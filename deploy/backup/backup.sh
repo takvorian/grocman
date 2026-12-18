@@ -8,8 +8,9 @@
 #   health    health check of the image
 #
 # Environment: BACKUP_TIME (HH:MM), BACKUP_KEEP_DAYS (1-9999), TZ (time zone of BACKUP_TIME and the file names),
-# MYSQL_PWD (password of the database user grocman on host db).
-# Files: /backup/grocman-YYYY-MM-DD_HHMMSS.sql.gz. Tests: deploy/backup/test.sh (sources this file).
+# MYSQL_PWD (password of the database user grocman on host db). The image sets the same defaults as Compose.
+# Files: /backup/grocman-YYYY-MM-DD_HHMMSS.sql.gz (a volume must be mounted there).
+# Tests: deploy/backup/test.sh (sources this file and replaces the clock seams and the paths).
 
 set -u -o pipefail
 umask 077
@@ -26,33 +27,50 @@ HEALTHY_AGE_MINUTES=1560
 FIRST_DUMP_GRACE_MINUTES=60
 LOG_PREFIX=
 WARNED_FUTURE=
+FAILURES=0
+RETRY_AT=0
 
 # Clock seams; the tests replace them.
 now_stamp() { date +%Y-%m-%d_%H%M; }
 today() { date +%F; }
+epoch_now() { date +%s; }
 
 # Manual runs (docker exec) also write to the container log, i.e. the standard output of PID 1.
 log() {
     local line
     line="$(date -Iseconds) $LOG_PREFIX$*"
     echo "$line"
-    if [[ -n "$LOG_PREFIX" ]]; then
+    if [[ -n "$LOG_PREFIX" && $$ -ne 1 ]]; then
         echo "$line" >> /proc/1/fd/1 2> /dev/null || true
     fi
 }
 
 validate() {
     local ok=0
-    if [[ ! "$BACKUP_TIME" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
-        log "Invalid GROCMAN_BACKUP_TIME '$BACKUP_TIME': expected HH:MM between 00:00 and 23:59" >&2
+    if [[ ! "${BACKUP_TIME-}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
+        log "Invalid GROCMAN_BACKUP_TIME '${BACKUP_TIME-}': expected HH:MM between 00:00 and 23:59" >&2
         ok=1
     fi
-    if [[ ! "$BACKUP_KEEP_DAYS" =~ ^[1-9][0-9]{0,3}$ ]]; then
-        log "Invalid GROCMAN_BACKUP_KEEP_DAYS '$BACKUP_KEEP_DAYS': expected a whole number from 1 to 9999" >&2
+    if [[ ! "${BACKUP_KEEP_DAYS-}" =~ ^[1-9][0-9]{0,3}$ ]]; then
+        log "Invalid GROCMAN_BACKUP_KEEP_DAYS '${BACKUP_KEEP_DAYS-}': expected a whole number from 1 to 9999" >&2
         ok=1
     fi
-    if [[ -z "$TZ" || "$TZ" == *..* || ! -f "/usr/share/zoneinfo/$TZ" ]]; then
-        log "Invalid GROCMAN_BACKUP_TIME_ZONE '$TZ': expected a time zone such as Europe/Berlin" >&2
+    if [[ -z "${TZ-}" || "$TZ" == *..* || ! -f "/usr/share/zoneinfo/$TZ" ]]; then
+        log "Invalid GROCMAN_BACKUP_TIME_ZONE '${TZ-}': expected a time zone such as Europe/Berlin" >&2
+        ok=1
+    fi
+    return $ok
+}
+
+# Checks what a dump needs besides valid settings: the password and a volume at /backup.
+require_environment() {
+    local ok=0
+    if [[ -z "${MYSQL_PWD-}" ]]; then
+        log "MYSQL_PWD is not set: pass the password of the database user grocman (GROCMAN_DB_PASSWORD)" >&2
+        ok=1
+    fi
+    if ! mountpoint -q "$DIR"; then
+        log "No volume is mounted at $DIR: dumps would be lost with the container (e.g. -v grocman-backup:$DIR)" >&2
         ok=1
     fi
     return $ok
@@ -165,29 +183,34 @@ stop() {
     exit 0
 }
 
+# One pass of the scheduler loop. A failed attempt (also a manual one) is retried until a dump succeeds.
+tick() {
+    local now delay
+    now=$(now_stamp)
+    warn_future "$now"
+    if (($(epoch_now) >= RETRY_AT)) \
+        && { [[ -e "$FAILED" ]] || due "$now" "$(newest_dump_until "$now")"; }; then
+        dump &
+        if wait $!; then
+            FAILURES=0 RETRY_AT=0
+        else
+            FAILURES=$((FAILURES + 1))
+            delay=$(retry_delay "$FAILURES")
+            RETRY_AT=$(($(epoch_now) + delay))
+            log "Next attempt in $((delay / 60)) min"
+        fi
+    fi
+}
+
 schedule() {
-    local failures=0 retry_at=0 delay now
     validate || exit 1
+    require_environment || exit 1
     rm -f "$DIR"/*.part "$FAILED"
     touch "$STARTED"
     trap stop TERM INT
     log "Daily backup at $BACKUP_TIME ($TZ), keeping $BACKUP_KEEP_DAYS days"
     while true; do
-        now=$(now_stamp)
-        warn_future "$now"
-        # A failed attempt (also a manual one) is retried until a dump succeeds.
-        if (($(date +%s) >= retry_at)) \
-            && { [[ -e "$FAILED" ]] || due "$now" "$(newest_dump_until "$now")"; }; then
-            dump &
-            if wait $!; then
-                failures=0 retry_at=0
-            else
-                failures=$((failures + 1))
-                delay=$(retry_delay "$failures")
-                retry_at=$(($(date +%s) + delay))
-                log "Next attempt in $((delay / 60)) min"
-            fi
-        fi
+        tick
         sleep "$POLL_SECONDS" &
         wait $!
     done
@@ -215,7 +238,7 @@ main() {
         schedule) schedule ;;
         now)
             LOG_PREFIX="Manual: "
-            validate && dump
+            validate && require_environment && dump
             ;;
         health) health ;;
         *)
