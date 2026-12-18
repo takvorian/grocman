@@ -1,30 +1,46 @@
 package de.tiktak.grocman;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import archfixture.MisplacedConfig;
+import archfixture.SystemTimeUser;
+import archfixture.api.TransactionalController;
+import archfixture.config.LogicConfig;
+import archfixture.config.PlainConfig;
+import archfixture.persistence.BulkUpdateRepository;
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.GeneralCodingRules;
 import java.time.Clock;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Architecture rules of the modular monolith (Pflichtenheft 2.3/3.2, CLAUDE.md "Backend conventions").
- * A new module only adds its name to {@link #MODULES}.
+ * A new module only adds its name to {@link #MODULES}. Rules that are easy to get wrong have a self-test against the
+ * deliberate violations in the test package {@code archfixture}.
  */
 class ArchitectureTest {
 
@@ -32,29 +48,53 @@ class ArchitectureTest {
     static final List<String> MODULES = List.of("settings");
 
     private static final String ROOT = "de.tiktak.grocman";
-    private static final String COMMON = ROOT + ".common..";
+    private static final String COMMON = "common";
+    /** Sub-packages of a module (L7); other modules may only use {@code domain}. */
+    private static final Set<String> MODULE_PACKAGES = Set.of("api", "domain", "persistence", "config");
+    /** {@code common} additionally has its shared building blocks, all usable by every module. */
+    private static final Set<String> COMMON_PACKAGES = Set.of("api", "domain", "persistence", "config", "error",
+            "text", "validation");
     private static final JavaClasses CLASSES = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages(ROOT);
 
     static Stream<String> allModules() {
-        return Stream.concat(Stream.of("common"), MODULES.stream());
+        return Stream.concat(Stream.of(COMMON), MODULES.stream());
     }
 
     static Stream<String> modules() {
         return MODULES.stream();
     }
 
+    // --- Module structure (L7) ----------------------------------------------------------------------------------
+
     @Test
-    void everyTopLevelPackage_isARegisteredModule() {
-        Set<String> packages = CLASSES.stream()
+    void rootPackage_containsOnlyTheApplicationClass() {
+        classes().that().resideInAPackage(ROOT).should().haveSimpleName(GrocmanApplication.class.getSimpleName())
+                .check(CLASSES);
+    }
+
+    @Test
+    void everyClass_residesInARegisteredModuleAndAnAllowedSubPackage() {
+        List<String> misplaced = CLASSES.stream()
                 .map(JavaClass::getPackageName)
                 .filter(name -> name.startsWith(ROOT + "."))
-                .map(name -> name.substring(ROOT.length() + 1).split("\\.")[0])
-                .collect(Collectors.toCollection(TreeSet::new));
+                .distinct()
+                .filter(name -> !isAllowedPackage(name.substring(ROOT.length() + 1).split("\\.")))
+                .toList();
 
-        assertThat(allModules().toList()).as("register new modules in ArchitectureTest.MODULES")
-                .containsAll(packages);
+        assertThat(misplaced).as("packages outside %s / module sub-packages %s (common: %s); register new modules "
+                + "in ArchitectureTest.MODULES", MODULES, MODULE_PACKAGES, COMMON_PACKAGES).isEmpty();
+    }
+
+    private static boolean isAllowedPackage(String[] segments) {
+        if (segments.length < 2) {
+            return false;
+        }
+        if (segments[0].equals(COMMON)) {
+            return COMMON_PACKAGES.contains(segments[1]);
+        }
+        return MODULES.contains(segments[0]) && MODULE_PACKAGES.contains(segments[1]);
     }
 
     /** Rule 1: inside a module api → domain → persistence. */
@@ -70,13 +110,15 @@ class ArchitectureTest {
                 .allowEmptyShould(true).check(CLASSES);
     }
 
-    /** Rule 2: other modules use a module only through its domain services, never its persistence or api. */
+    /** Rule 2: other modules use a module only through its domain (services, value types). */
     @ParameterizedTest
     @MethodSource("modules")
-    void modules_doNotTouchForeignPersistenceOrApi(String module) {
+    void modules_useOtherModulesOnlyThroughTheirDomain(String module) {
         String base = ROOT + "." + module;
         noClasses().that().resideOutsideOfPackage(base + "..")
-                .should().dependOnClassesThat().resideInAnyPackage(base + ".persistence..", base + ".api..")
+                .should().dependOnClassesThat(DescribedPredicate.describe("are in " + module + " outside its domain",
+                        target -> target.getPackageName().startsWith(base + ".")
+                                && !target.getPackageName().startsWith(base + ".domain")))
                 .check(CLASSES);
     }
 
@@ -84,20 +126,49 @@ class ArchitectureTest {
     @Test
     void common_usesNoOtherModule() {
         String[] modulePackages = MODULES.stream().map(module -> ROOT + "." + module + "..").toArray(String[]::new);
-        noClasses().that().resideInAPackage(COMMON)
+        noClasses().that().resideInAPackage(ROOT + "." + COMMON + "..")
                 .should().dependOnClassesThat().resideInAnyPackage(modulePackages)
                 .check(CLASSES);
+    }
+
+    // --- Time (rule 3, L6) --------------------------------------------------------------------------------------
+
+    private static final ArchRule NO_SYSTEM_TIME = noClasses()
+            .should().callMethodWhere(DescribedPredicate.describe("reads the system time without the Clock bean",
+                    ArchitectureTest::readsSystemTime))
+            .orShould().callConstructorWhere(DescribedPredicate.describe("new java.util.Date()",
+                    ArchitectureTest::isCurrentDate));
+
+    private static boolean readsSystemTime(JavaMethodCall call) {
+        JavaClass owner = call.getTarget().getOwner();
+        List<JavaClass> parameters = call.getTarget().getRawParameterTypes();
+        boolean javaTimeNow = owner.getPackageName().equals("java.time") && call.getName().equals("now")
+                && !(parameters.size() == 1 && parameters.getFirst().isEquivalentTo(Clock.class));
+        boolean currentTimeMillis = owner.isEquivalentTo(System.class) && call.getName().equals("currentTimeMillis");
+        boolean calendar = owner.isAssignableTo(Calendar.class) && call.getName().equals("getInstance");
+        return javaTimeNow || currentTimeMillis || calendar;
+    }
+
+    private static boolean isCurrentDate(JavaConstructorCall call) {
+        return call.getTarget().getOwner().isEquivalentTo(Date.class) && call.getTarget().getRawParameterTypes().isEmpty();
     }
 
     /** Rule 3: the current time only comes from the injected Clock. */
     @Test
     void time_isReadOnlyFromTheClockBean() {
-        NO_NOW_WITHOUT_CLOCK.check(CLASSES);
+        NO_SYSTEM_TIME.check(CLASSES);
         noClasses().that().resideOutsideOfPackage(ROOT + ".common.config..")
-                .should().callMethodWhere(target("system clock", call -> call.getTarget().getOwner()
-                        .isEquivalentTo(Clock.class) && call.getName().startsWith("system")))
+                .should().callMethodWhere(DescribedPredicate.describe("Clock.system*()", call -> call.getTarget()
+                        .getOwner().isEquivalentTo(Clock.class) && call.getName().startsWith("system")))
                 .check(CLASSES);
     }
+
+    @Test
+    void timeRule_detectsEveryWayToReadTheSystemTime() {
+        assertThat(violations(NO_SYSTEM_TIME, SystemTimeUser.class)).isEqualTo(5);
+    }
+
+    // --- Coding rules (rules 4, 5) ------------------------------------------------------------------------------
 
     /** Rule 4: logging only through SLF4J. */
     @Test
@@ -111,42 +182,92 @@ class ArchitectureTest {
         GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION.check(CLASSES);
     }
 
-    /** Q-NF-3: transactions are opened in domain services, never in controllers or with the JTA annotation. */
+    // --- Transactions (Q-NF-3, F3) ------------------------------------------------------------------------------
+
+    private static final ArchRule NO_TRANSACTIONS_IN_API = noClasses().that().resideInAPackage("..api..")
+            .should().beAnnotatedWith(Transactional.class)
+            .orShould().beAnnotatedWith(jakarta.transaction.Transactional.class);
+
+    private static final ArchRule NO_TRANSACTIONAL_METHODS_IN_API = noMethods()
+            .that().areDeclaredInClassesThat().resideInAPackage("..api..")
+            .should().beAnnotatedWith(Transactional.class)
+            .orShould().beAnnotatedWith(jakarta.transaction.Transactional.class);
+
+    private static final ArchRule NO_JTA_TRANSACTIONAL = noClasses()
+            .should().dependOnClassesThat().haveFullyQualifiedName(jakarta.transaction.Transactional.class.getName());
+
+    /** Q-NF-3: transactions are opened in domain services (Spring's annotation), never in controllers. */
     @Test
     void transactions_belongToTheDomainLayer() {
-        noClasses().that().resideInAPackage("..api..")
-                .should().beAnnotatedWith(Transactional.class)
-                .orShould().dependOnClassesThat().haveFullyQualifiedName("jakarta.transaction.Transactional")
-                .check(CLASSES);
+        NO_TRANSACTIONS_IN_API.check(CLASSES);
+        NO_TRANSACTIONAL_METHODS_IN_API.allowEmptyShould(true).check(CLASSES);
+        NO_JTA_TRANSACTIONAL.check(CLASSES);
     }
 
     @Test
-    void clockRule_detectsViolations() {
-        JavaClasses violating = new ClassFileImporter().importClasses(UsesSystemTime.class);
-
-        assertThat(NO_NOW_WITHOUT_CLOCK.evaluate(violating).hasViolation()).isTrue();
+    void transactionRules_detectMethodLevelAnnotations() {
+        assertThat(violations(NO_TRANSACTIONAL_METHODS_IN_API, TransactionalController.class)).isEqualTo(2);
+        assertThat(NO_JTA_TRANSACTIONAL.evaluate(importClasses(TransactionalController.class)).hasViolation())
+                .isTrue();
     }
 
-    private static final ArchRule NO_NOW_WITHOUT_CLOCK = noClasses()
-            .should().callMethodWhere(target("java.time now() without Clock", ArchitectureTest::isNowWithoutClock));
+    // --- Bulk updates (Q-SEC-10, Q-NF-2, L4) --------------------------------------------------------------------
 
-    private static boolean isNowWithoutClock(JavaMethodCall call) {
-        List<?> parameters = call.getTarget().getRawParameterTypes();
-        boolean withClock = parameters.size() == 1
-                && call.getTarget().getRawParameterTypes().getFirst().isEquivalentTo(Clock.class);
-        return call.getTarget().getOwner().getPackageName().equals("java.time")
-                && call.getName().equals("now") && !withClock;
+    private static final ArchRule NO_BULK_UPDATES = noMethods()
+            .should().beAnnotatedWith(DescribedPredicate.describe("@Query with a JPQL bulk update",
+                    ArchitectureTest::isBulkUpdate))
+            .because("bulk updates bypass the audit columns and optimistic locking of BaseEntity");
+
+    private static boolean isBulkUpdate(JavaAnnotation<?> annotation) {
+        return annotation.getRawType().isEquivalentTo(Query.class)
+                && String.valueOf(annotation.get("value").orElse("")).matches("(?is)\\s*update\\b.*");
     }
 
-    private static DescribedPredicate<JavaMethodCall> target(String description,
-            java.util.function.Predicate<JavaMethodCall> predicate) {
-        return DescribedPredicate.describe(description, predicate);
+    @Test
+    void noBulkUpdateQueries() {
+        NO_BULK_UPDATES.allowEmptyShould(true).check(CLASSES);
     }
 
-    /** Fixture for {@link #clockRule_detectsViolations()}. */
-    static final class UsesSystemTime {
-        java.time.LocalDate today() {
-            return java.time.LocalDate.now();
-        }
+    @Test
+    void bulkUpdateRule_detectsUpdatesButAllowsDeletes() {
+        assertThat(violations(NO_BULK_UPDATES, BulkUpdateRepository.class)).isEqualTo(1);
+    }
+
+    // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------
+
+    private static final ArchRule CONFIG_IN_CONFIG_PACKAGE = classes().that().haveSimpleNameEndingWith("Config")
+            .should().resideInAPackage("..config..");
+
+    private static final ArchRule CONFIG_IS_SPRING_CONFIGURATION = classes()
+            .that().resideInAPackage("..config..").and().haveSimpleNameEndingWith("Config")
+            .should().beMetaAnnotatedWith(Configuration.class);
+
+    private static final ArchRule CONFIG_HAS_ONLY_BEAN_METHODS = methods()
+            .that().areDeclaredInClassesThat(DescribedPredicate.describe("are *Config classes",
+                    (JavaClass owner) -> owner.getSimpleName().endsWith("Config")))
+            .and().doNotHaveModifier(JavaModifier.PRIVATE)
+            .should().beAnnotatedWith(Bean.class);
+
+    /** *Config classes are excluded from coverage, so they must not contain logic. */
+    @Test
+    void configClasses_containOnlyBeanDefinitions() {
+        CONFIG_IN_CONFIG_PACKAGE.check(CLASSES);
+        CONFIG_IS_SPRING_CONFIGURATION.check(CLASSES);
+        CONFIG_HAS_ONLY_BEAN_METHODS.check(CLASSES);
+    }
+
+    @Test
+    void configRules_detectViolations() {
+        assertThat(violations(CONFIG_IN_CONFIG_PACKAGE, MisplacedConfig.class)).isEqualTo(1);
+        assertThat(violations(CONFIG_IS_SPRING_CONFIGURATION, PlainConfig.class, LogicConfig.class)).isEqualTo(1);
+        assertThat(violations(CONFIG_HAS_ONLY_BEAN_METHODS, LogicConfig.class)).isEqualTo(1);
+    }
+
+    private static int violations(ArchRule rule, Class<?>... fixtures) {
+        return rule.evaluate(importClasses(fixtures)).getFailureReport().getDetails().size();
+    }
+
+    private static JavaClasses importClasses(Class<?>... fixtures) {
+        return new ClassFileImporter().importClasses(fixtures);
     }
 }
