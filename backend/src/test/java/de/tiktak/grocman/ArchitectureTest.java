@@ -16,6 +16,18 @@ import archfixture.config.LogicConfig;
 import archfixture.config.ConstructorLogicConfig;
 import archfixture.config.PlainConfig;
 import archfixture.config.StatefulConfig;
+import archfixture.nativesql.EntityManagerNativeQuery;
+import archfixture.nativesql.FormulaEntity;
+import archfixture.nativesql.HibernateNativeQuery;
+import archfixture.nativesql.JdbcClientUser;
+import archfixture.nativesql.JdbcTemplateUser;
+import archfixture.nativesql.MetadataReaderElsewhere;
+import archfixture.nativesql.NamedJdbcTemplateUser;
+import archfixture.nativesql.NamedNativeQueryEntity;
+import archfixture.nativesql.NativeQueryAnnotationRepository;
+import archfixture.nativesql.NativeQueryRepository;
+import archfixture.nativesql.RawStatementUser;
+import archfixture.nativesql.SqlRestrictionEntity;
 import archfixture.persistence.BulkUpdateRepository;
 import archfixture.persistence.EntityManagerBulkUpdates;
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -46,6 +58,8 @@ import java.lang.reflect.AnnotatedWildcardType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.time.Clock;
 import java.util.Calendar;
 import java.util.Date;
@@ -55,9 +69,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.Query;
@@ -256,6 +272,9 @@ class ArchitectureTest {
                     ArchitectureTest::isProgrammaticBulkChange))
             .because("bulk updates bypass BaseEntity; bulk deletes use Spring Data @Modifying @Query(\"delete …\")");
 
+    private static final Set<String> BULK_METHODS = Set.of("executeUpdate", "createCriteriaUpdate",
+            "createCriteriaDelete", "createMutationQuery");
+
     private static boolean isProgrammaticBulkChange(JavaMethodCall call) {
         JavaClass owner = call.getTarget().getOwner();
         String name = call.getName();
@@ -263,8 +282,7 @@ class ArchitectureTest {
                 || owner.isAssignableTo(jakarta.persistence.EntityManager.class)
                 || owner.isAssignableTo(jakarta.persistence.criteria.CriteriaBuilder.class)
                 || owner.getPackageName().startsWith("org.hibernate");
-        return jpaOrHibernate && (name.equals("executeUpdate") || name.equals("createCriteriaUpdate")
-                || name.equals("createMutationQuery"));
+        return jpaOrHibernate && BULK_METHODS.contains(name);
     }
 
     @Test
@@ -275,7 +293,85 @@ class ArchitectureTest {
 
     @Test // N3
     void programmaticBulkRule_detectsEntityManagerAndHibernateCalls() {
-        assertThat(violations(NO_PROGRAMMATIC_BULK_CHANGES, EntityManagerBulkUpdates.class)).isEqualTo(4);
+        assertThat(violations(NO_PROGRAMMATIC_BULK_CHANGES, EntityManagerBulkUpdates.class)).isEqualTo(5);
+    }
+
+    // --- Native SQL (CLAUDE.md "JPQL/Criteria only", H-b) -------------------------------------------------------
+
+    /** The one class allowed to open a JDBC connection: it reads {@code DatabaseMetaData}, never SQL. */
+    private static final String DATABASE_INFO_READER = ROOT + ".settings.persistence.DatabaseInfoReader";
+
+    private static final ArchRule NO_JDBC_SQL = noClasses()
+            .should().dependOnClassesThat().resideInAPackage("org.springframework.jdbc.core..")
+            .orShould().dependOnClassesThat().areAssignableTo(Statement.class)
+            .because("SQL is written in JPQL or Criteria only (JdbcTemplate, NamedParameterJdbcTemplate, JdbcClient, "
+                    + "JDBC statements)");
+
+    private static final ArchRule RAW_JDBC_ONLY_FOR_METADATA = noClasses()
+            .that().doNotHaveFullyQualifiedName(DATABASE_INFO_READER)
+            .should().dependOnClassesThat().areAssignableTo(Connection.class)
+            .orShould().dependOnClassesThat().areAssignableTo(DataSource.class)
+            .because("only " + DATABASE_INFO_READER + " reads the JDBC metadata");
+
+    private static final ArchRule DATABASE_INFO_READER_READS_ONLY_METADATA = noClasses()
+            .that().haveFullyQualifiedName(DATABASE_INFO_READER)
+            .should().callMethodWhere(DescribedPredicate.describe("uses a connection for more than its metadata",
+                    call -> call.getTarget().getOwner().isAssignableTo(Connection.class)
+                            && !Set.of("getMetaData", "close").contains(call.getName())))
+            .allowEmptyShould(true);
+
+    private static final ArchRule NO_NATIVE_QUERY_CALLS = noClasses()
+            .should().callMethodWhere(DescribedPredicate.describe("creates a native query or works on the connection",
+                    ArchitectureTest::isNativeQueryCall));
+
+    private static boolean isNativeQueryCall(JavaMethodCall call) {
+        String owner = call.getTarget().getOwner().getPackageName();
+        boolean jpaOrHibernate = owner.startsWith("jakarta.persistence") || owner.startsWith("org.hibernate");
+        return jpaOrHibernate && call.getName().matches("(?i).*(native|storedprocedure).*|doWork|doReturningWork");
+    }
+
+    private static final ArchRule NO_NATIVE_QUERY_ANNOTATIONS = noClasses()
+            .should().dependOnClassesThat(DescribedPredicate.describe("are annotations carrying SQL",
+                    ArchitectureTest::isSqlAnnotation))
+            .orShould(new ArchCondition<JavaClass>("declare @Query(nativeQuery = true)") {
+                @Override
+                public void check(JavaClass javaClass, ConditionEvents events) {
+                    javaClass.getMethods().stream()
+                            .filter(method -> method.tryGetAnnotationOfType(Query.class.getName())
+                                    .flatMap(query -> query.get("nativeQuery")).map(Boolean.TRUE::equals)
+                                    .orElse(false))
+                            .forEach(method -> events.add(SimpleConditionEvent.satisfied(method,
+                                    method.getFullName() + " declares a native query")));
+                }
+            });
+
+    private static boolean isSqlAnnotation(JavaClass type) {
+        String name = type.getName();
+        return name.equals("org.springframework.data.jpa.repository.NativeQuery")
+                || name.startsWith("jakarta.persistence.NamedNativeQuer")
+                || name.startsWith("jakarta.persistence.SqlResultSetMapping")
+                || name.startsWith("org.hibernate.annotations.SQL")
+                || Set.of("Formula", "JoinFormula", "Subselect", "ColumnTransformer", "ColumnTransformers")
+                        .contains(type.getSimpleName()) && type.getPackageName().equals("org.hibernate.annotations");
+    }
+
+    private static final ArchRule NO_NATIVE_SQL = CompositeArchRule.of(NO_BULK_UPDATES.allowEmptyShould(true))
+            .and(NO_PROGRAMMATIC_BULK_CHANGES).and(NO_JDBC_SQL).and(RAW_JDBC_ONLY_FOR_METADATA)
+            .and(DATABASE_INFO_READER_READS_ONLY_METADATA).and(NO_NATIVE_QUERY_CALLS).and(NO_NATIVE_QUERY_ANNOTATIONS);
+
+    /** No native SQL, no database-specific functions (CLAUDE.md "Rules for all code"). */
+    @Test
+    void sql_isJpqlOrCriteriaOnly() {
+        NO_NATIVE_SQL.check(CLASSES);
+    }
+
+    @ParameterizedTest // H-b
+    @ValueSource(classes = {JdbcTemplateUser.class, NamedJdbcTemplateUser.class, JdbcClientUser.class,
+        RawStatementUser.class, MetadataReaderElsewhere.class, EntityManagerNativeQuery.class,
+        HibernateNativeQuery.class, NativeQueryRepository.class, NativeQueryAnnotationRepository.class,
+        FormulaEntity.class, NamedNativeQueryEntity.class, SqlRestrictionEntity.class})
+    void nativeSqlRules_detectEveryEscapeRoute(Class<?> fixture) {
+        assertThat(NO_NATIVE_SQL.evaluate(importClasses(fixture)).hasViolation()).as(fixture.getName()).isTrue();
     }
 
     @Test
