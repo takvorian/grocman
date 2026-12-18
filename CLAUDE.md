@@ -54,39 +54,62 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Modular monolith. Modules are packages under `de.tiktak.grocman`: `common`, `security`, `i18n`, `settings`, `files`,
   `keys`, `masterdata`, `labels`, `stock`, `inventory`, `shopping`, `recipe`, `mealplan`, `cooking`, `notification`,
   `barcode`, `importing`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and `persistence`
-  (repositories). A module uses other modules only through their services, never through their repositories or
-  entities' repositories. ArchUnit tests enforce this (`ArchitectureTest`; a new module adds its name to `MODULES`).
-  `common` holds the shared building blocks: `common.domain` (`BaseEntity`, `CurrentUserProvider`,
-  `OptimisticLocking`), `common.error` (`ErrorCodes`, `GrocmanException` and subclasses, `GlobalExceptionHandler`),
-  `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`), `common.text` (`MessageResolver`).
-  The current time only comes from the injected `java.time.Clock` (UTC); never call `now()` without it.
+  (repositories), optionally `config` (`*Config` classes with `@Bean` methods only). No other sub-packages; the root
+  package holds only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value
+  types), never through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new
+  module adds its name to `MODULES`).
+  `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
+  `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
+  subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`),
+  `common.text` (`MessageResolver`), `common.validation` (`@Amount`, `@Factor`, `@Price`).
+  The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
+  `System.currentTimeMillis()`, `new Date()` or `Calendar.getInstance()`.
 - Entities extend `common.domain.BaseEntity`: `id` (BIGINT from a sequence `<table>_seq`, increment 50; the table
   name is the entity name in `snake_case`), `version` (optimistic lock), `created_at`, `created_by`, `updated_at`,
   `updated_by` (filled automatically; user id or `null` = system). Tables: English, `snake_case`, singular.
   Liquibase types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`.
   Amounts `DECIMAL(15,4)`, factors `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time,
   `LocalDate` for dates, `BigDecimal` for amounts and prices. Foreign keys and uniqueness are enforced in the database.
+- Every `BigDecimal` of a request carries `@Amount`, `@Factor` or `@Price` (`common.validation`): too many digits
+  are a 400 field error, never rounded. Every other column limit (length, not null) is validated in the request too;
+  a value the database rejects is logged as a validation gap and answered with 400 without field.
+- Instants from clients go through `TimePrecision.toStored(…)` (truncated to microseconds) before saving; responses
+  are built from the persisted state, so the client gets back exactly what is stored.
+- No JPQL bulk `UPDATE` on entities extending `BaseEntity`: it bypasses the audit columns and optimistic locking
+  (ArchUnit rejects `@Query("update …")`). Load, change and save the entities instead. Bulk deletes of technical
+  records are fine.
 - Liquibase: master `db/changelog/db.changelog-master.yaml` includes one file per change,
   `db/changelog/<module>/<nnn>-<name>.yaml`; changeSet id `<module>-<nnn>-<n>`, author `grocman`. Abstract types only.
   A changeSet that has been merged to `main` is never edited; add a new one.
 - API: base `/api/v1`, JSON camelCase. DTOs are records named `…Request` / `…Response`; entities never leave the
   service layer boundary of the API. Mappers are hand-written classes named `…Mapper`.
   Lists return `{ content, page, size, totalElements }`. References are `{ id, name }`.
+  JSON values must have their JSON type (no string ↔ number ↔ boolean coercion, dates and instants only as ISO
+  strings). In the OpenAPI description every record component is `required` unless annotated with JSpecify's
+  `@Nullable` (`RequiredRecordComponentsConverter`); mark optional fields accordingly.
 - Errors: RFC 9457 problem details with a stable `code`, `detail` in the language of `Accept-Language`, and for
   validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and
   arguments (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException`
-  400); codes are constants in `ErrorCodes`; the text comes from `server.error.<CODE>`, field texts from
-  `server.validation.<CODE>`. Never return error bodies by hand.
+  400); codes are constants in `ErrorCodes`; the text comes from `server.error.<CODE>`. Field errors have the code
+  of the constant (`FIELD_…`) or, for bean validation, the annotation name in UPPER_SNAKE_CASE (`@NotBlank` →
+  `NOT_BLANK`); their text is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text
+  (`ConstraintTextsTest`); otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are
+  shown in `detail`: never pass raw user input. Errors outside Spring MVC (`/error`) are problem details too.
+  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()`, else
+  English. Never return error bodies by hand.
 - Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
-  `PageResponse.of(page, mapper::toResponse)`. `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking`.
+  `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
+  `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`).
 - Security: every controller method declares its permission with `@PreAuthorize("hasAuthority('…')")` or is marked
   as public/authenticated-only with the annotations in `security`; an ArchUnit test rejects unannotated endpoints.
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
   service method, never in `api`. Optimistic locking conflicts return 409.
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
+  `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
 - Tests: unit tests `*Test`; integration tests `*IT` are annotated `@IntegrationTest` (`testsupport`) and run
   against H2, MariaDB and PostgreSQL (Testcontainers). They share one database per JVM: use unique values.
+  All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies.
 
 ## Web conventions
 
