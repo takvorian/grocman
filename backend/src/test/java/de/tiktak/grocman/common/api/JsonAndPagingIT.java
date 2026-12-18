@@ -12,9 +12,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestItemController;
+import de.tiktak.grocman.testsupport.TestUsers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -22,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -33,7 +36,15 @@ class JsonAndPagingIT {
     private static final String ITEMS = "/api/v1/test-items";
 
     @Autowired
+    private WebApplicationContext context;
+
+    /** Every request as a signed-in user with a valid CSRF token: these tests are about the API building blocks. */
     private MockMvc mvc;
+
+    @BeforeEach
+    void actAsSignedInUser() {
+        mvc = TestUsers.mockMvc(context, TestUsers.withPermissions());
+    }
 
     @Autowired
     private JsonMapper jsonMapper;

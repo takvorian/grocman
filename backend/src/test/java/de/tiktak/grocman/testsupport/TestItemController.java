@@ -8,6 +8,7 @@ import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.validation.Amount;
+import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
@@ -38,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Test-only endpoints for the shared API building blocks. {@code @TestComponent}: not picked up by component scanning,
  * tests add it with {@code @Import(TestItemController.class)} (so it never appears in the OpenAPI contract).
+ * Every endpoint is open to any signed-in user.
  */
 @TestComponent
 @RestController
@@ -81,6 +83,7 @@ public class TestItemController {
     }
 
     @PostMapping
+    @AuthenticatedEndpoint
     public ResponseEntity<TestItemResponse> create(@Valid @RequestBody TestItemRequest request) {
         // happenedAt is already truncated to microseconds by StrictInstantDeserializer (L3, N6b).
         TestItem item = repository.saveAndFlush(new TestItem(request.name(), request.amount(), request.bestBefore(),
@@ -90,6 +93,7 @@ public class TestItemController {
     }
 
     @PostMapping("/unchecked")
+    @AuthenticatedEndpoint
     public TestItemResponse createUnchecked(@RequestBody UncheckedItemRequest request) {
         TestItem item = new TestItem(request.name(), request.amount(), null, null);
         item.setParentId(request.parentId());
@@ -98,16 +102,19 @@ public class TestItemController {
 
     /** List body: element constraints are reported by method validation (H7). */
     @PostMapping("/batch")
+    @AuthenticatedEndpoint
     public int createBatch(@Valid @RequestBody List<TestItemRequest> items) {
         return items.size();
     }
 
     @PostMapping("/amounts")
+    @AuthenticatedEndpoint
     public int amounts(@Valid @RequestBody AmountsRequest request) {
         return request.amounts().size();
     }
 
     @GetMapping
+    @AuthenticatedEndpoint
     public PageResponse<TestItemResponse> list(@ParameterObject PageQuery query,
             @RequestParam(required = false) BigDecimal amount) {
         var pageable = Paging.toPageable(query, SORTABLE);
@@ -116,11 +123,13 @@ public class TestItemController {
     }
 
     @GetMapping("/{id}")
+    @AuthenticatedEndpoint
     public TestItemResponse get(@PathVariable long id) {
         return TestItemResponse.of(find(id));
     }
 
     @PutMapping("/{id}")
+    @AuthenticatedEndpoint
     public TestItemResponse rename(@PathVariable long id, @Valid @RequestBody RenameRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
         TestItem item = find(id);
@@ -131,12 +140,14 @@ public class TestItemController {
 
     /** Business rule (422) with arguments. */
     @PostMapping("/rule")
+    @AuthenticatedEndpoint
     public void rule() {
         throw new BusinessRuleException(TEST_RULE, "R1", "test");
     }
 
     /** Unexpected exception (500). */
     @PostMapping("/crash")
+    @AuthenticatedEndpoint
     public void crash() {
         throw new IllegalStateException("secret internal detail");
     }
@@ -146,6 +157,7 @@ public class TestItemController {
      * deliberately has no text (generic fallback, L9).
      */
     @GetMapping("/check")
+    @AuthenticatedEndpoint
     public int check(@RequestParam @Min(1) int count, @RequestHeader("X-Check") String check,
             @RequestParam(required = false) @Negative Integer delta) {
         return count + check.length() + (delta == null ? 0 : delta);

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestUsers;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,7 +34,7 @@ class OpenApiContractTest {
 
     @Test
     void committedContract_matchesTheCode() throws Exception {
-        String generated = normalize(mvc.perform(get("/v3/api-docs")).andReturn().getResponse()
+        String generated = normalize(mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions())).andReturn().getResponse()
                 .getContentAsString(StandardCharsets.UTF_8));
         if (Boolean.getBoolean(UPDATE_PROPERTY)) {
             Files.writeString(CONTRACT, generated, StandardCharsets.UTF_8);

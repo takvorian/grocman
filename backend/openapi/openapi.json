@@ -20,6 +20,71 @@
         "required" : [ "code", "field", "message" ],
         "type" : "object"
       },
+      "LoginRequest" : {
+        "properties" : {
+          "password" : {
+            "type" : "string"
+          },
+          "rememberMe" : {
+            "type" : "boolean"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "password", "username" ],
+        "type" : "object"
+      },
+      "MeResponse" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "language" : {
+            "type" : "string"
+          },
+          "mustChangePassword" : {
+            "type" : "boolean"
+          },
+          "permissions" : {
+            "items" : {
+              "enum" : [ "STOCK_READ", "STOCK_BOOK", "STOCK_REVERSE", "SHOPPING_READ", "SHOPPING_WRITE", "INVENTORY_READ", "INVENTORY_WRITE", "RECIPE_READ", "RECIPE_WRITE", "MEALPLAN_READ", "MEALPLAN_WRITE", "MASTERDATA_READ", "MASTERDATA_WRITE", "KEYS_WRITE", "JOURNAL_READ", "SETTINGS_ADMIN", "USER_ADMIN" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "roles" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Ref"
+            },
+            "type" : "array"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "displayName", "id", "mustChangePassword", "permissions", "roles", "username" ],
+        "type" : "object"
+      },
+      "PasswordChangeRequest" : {
+        "properties" : {
+          "currentPassword" : {
+            "type" : "string"
+          },
+          "newPassword" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "currentPassword", "newPassword" ],
+        "type" : "object"
+      },
       "Problem" : {
         "description" : "RFC 9457 problem details with a stable error code (API-C-5).",
         "properties" : {
@@ -60,6 +125,19 @@
         "required" : [ "code", "detail", "instance", "status", "type" ],
         "type" : "object"
       },
+      "Ref" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
       "SystemInfoResponse" : {
         "properties" : {
           "databaseProduct" : {
@@ -82,6 +160,20 @@
         "required" : [ "databaseProduct", "databaseVersion", "defaultTimeZone", "serverTime", "version" ],
         "type" : "object"
       }
+    },
+    "securitySchemes" : {
+      "csrfHeader" : {
+        "description" : "Value of the cookie XSRF-TOKEN; required for state-changing requests.",
+        "in" : "header",
+        "name" : "X-XSRF-TOKEN",
+        "type" : "apiKey"
+      },
+      "sessionCookie" : {
+        "description" : "Web session from POST /api/v1/auth/login (Q-SEC-2).",
+        "in" : "cookie",
+        "name" : "GROCMAN_SESSION",
+        "type" : "apiKey"
+      }
     }
   },
   "info" : {
@@ -94,6 +186,151 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/v1/auth/login" : {
+      "post" : {
+        "description" : "Needs the CSRF token like every state-changing request. 401 INVALID_CREDENTIALS for any wrong input, 429 LOGIN_LOCKED with Retry-After after five failures (Q-SEC-4).",
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ]
+        } ],
+        "summary" : "Sign in with user name and password; starts a web session (cookie GROCMAN_SESSION)",
+        "tags" : [ "auth" ],
+        "x-access" : "public"
+      }
+    },
+    "/api/v1/auth/logout" : {
+      "post" : {
+        "operationId" : "logout",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Sign out: ends the web session and clears its cookie",
+        "tags" : [ "auth" ],
+        "x-access" : "authenticated",
+        "x-allowed-during-password-change" : true
+      }
+    },
+    "/api/v1/me" : {
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "The signed-in user with roles, effective permissions and pending password change",
+        "tags" : [ "auth" ],
+        "x-access" : "authenticated",
+        "x-allowed-during-password-change" : true
+      }
+    },
+    "/api/v1/me/password" : {
+      "put" : {
+        "description" : "Clears a pending password change, ends all other sessions of the user and renews the session id. A wrong current password is a field error WRONG_PASSWORD and counts as failed sign-in (Q-SEC-4).",
+        "operationId" : "changePassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Change the own password",
+        "tags" : [ "auth" ],
+        "x-access" : "authenticated",
+        "x-allowed-during-password-change" : true
+      }
+    },
     "/api/v1/system/info" : {
       "get" : {
         "operationId" : "getSystemInfo",
@@ -119,8 +356,12 @@
             "description" : "Error as RFC 9457 problem details (API-C-5)."
           }
         },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
         "summary" : "Application version, database product and version, server time, default time zone",
-        "tags" : [ "system" ]
+        "tags" : [ "system" ],
+        "x-access" : "authenticated"
       }
     }
   },
