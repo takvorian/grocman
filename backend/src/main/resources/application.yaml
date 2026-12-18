@@ -1,0 +1,82 @@
+# Configuration by environment: GROCMAN_DB_URL, GROCMAN_DB_USER, GROCMAN_DB_PASSWORD, GROCMAN_PORT (default 8080).
+# Profile "dev" runs against an in-memory H2 without any of them (application-dev.yaml).
+spring:
+  application:
+    name: grocman
+  datasource:
+    url: ${GROCMAN_DB_URL}
+    username: ${GROCMAN_DB_USER}
+    password: ${GROCMAN_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
+    properties:
+      # Instants are stored as DATETIME(6) in UTC on every database.
+      hibernate.jdbc.time_zone: UTC
+      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  # API-C-1: BigDecimal as plain JSON number, unknown properties rejected. Dates (YYYY-MM-DD) and instants (ISO 8601)
+  # are Jackson 3 defaults.
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+    write:
+      write-bigdecimal-as-plain: true
+  web:
+    # Language of server texts: Accept-Language, English when absent (Q-I18N).
+    locale: en
+    locale-resolver: accept-header
+  mvc:
+    # Never log request parameters and headers (Authorization, cookies; Q-NF-4).
+    log-request-details: false
+
+server:
+  port: ${GROCMAN_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  # Deliberately enabled in production (API-C-12).
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui
+  # Stable, pretty-printed output for the committed contract openapi/openapi.json (API-C-12).
+  writer-with-order-by-keys: true
+  writer-with-default-pretty-printer: true
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+
+logging:
+  level:
+    # Hibernate logs failed statements with the rejected values (e.g. a duplicate name) at WARN: personal data (Q-NF-4).
+    # GlobalExceptionHandler reports them at DEBUG instead.
+    org.hibernate.orm.jdbc.error: ERROR
+
+grocman:
+  # Q-NF-5 default until the settings module stores it in the database.
+  default-time-zone: Europe/Berlin
+
+---
+# Q-NF-4: structured JSON logs everywhere except during development and tests.
+spring:
+  config:
+    activate:
+      on-profile: "!dev & !test"
+logging:
+  structured:
+    format:
+      console: ecs

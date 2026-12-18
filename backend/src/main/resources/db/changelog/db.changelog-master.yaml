@@ -1,0 +1,5 @@
+# Liquibase master changelog. One file per change: db/changelog/<module>/<nnn>-<name>.yaml,
+# changeSet id <module>-<nnn>-<n>, author grocman, abstract types only. Append one include line per file, in order.
+databaseChangeLog:
+  - include:
+      file: db/changelog/common/001-baseline.yaml
