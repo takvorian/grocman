@@ -1,6 +1,7 @@
 package de.tiktak.grocman.security.domain;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
+import de.tiktak.grocman.common.text.UniqueNames;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
@@ -29,7 +30,7 @@ public class UserAccount extends BaseEntity {
     @Column(nullable = false, length = Usernames.MAX_LENGTH)
     private String username;
 
-    @Column(nullable = false, unique = true, length = Usernames.KEY_MAX_LENGTH)
+    @Column(nullable = false, unique = true, length = UniqueNames.KEY_MAX_LENGTH)
     private String normalizedUsername;
 
     @Column(nullable = false, length = DISPLAY_NAME_MAX_LENGTH)

@@ -66,7 +66,9 @@ public class CredentialService {
     public long authenticate(String username, String password) {
         requireNoTransaction();
         String normalizedName = Usernames.normalize(username);
-        Optional<UserAccount> user = users.findByNormalizedUsername(normalizedName);
+        Optional<UserAccount> user = Usernames.isValidKey(normalizedName)
+                ? users.findByNormalizedUsername(normalizedName)
+                : Optional.empty(); // cannot be a user: never handed to a collation
         if (user.isEmpty()) {
             throw rejectUnknown(normalizedName, password);
         }

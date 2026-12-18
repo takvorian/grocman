@@ -59,7 +59,9 @@ public final class ErrorCodes {
     /** Field: the list cannot be sorted by field {0}. */
     public static final String FIELD_NOT_SORTABLE = "NOT_SORTABLE";
 
-    /** Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, Cyrillic: no), digits and . _ - @. */
+    /** Field: the name is too long for its column or its comparison key ({@code UniqueNames}). */
+    public static final String FIELD_NAME_TOO_LONG = "NAME_TOO_LONG";
+    /** Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, ł, Cyrillic: no), digits and . _ - @. */
     public static final String FIELD_USERNAME_INVALID = "USERNAME_INVALID";
     /** Field: the current password is wrong (counts as a failed sign-in, Q-SEC-4). */
     public static final String FIELD_WRONG_PASSWORD = "WRONG_PASSWORD";

@@ -24,7 +24,7 @@ public class Role extends BaseEntity {
     @Column(nullable = false, length = NAME_MAX_LENGTH)
     private String name;
 
-    @Column(nullable = false, unique = true, length = NAME_MAX_LENGTH)
+    @Column(nullable = false, unique = true, length = UniqueNames.KEY_MAX_LENGTH)
     private String normalizedName;
 
     @Enumerated(EnumType.STRING)

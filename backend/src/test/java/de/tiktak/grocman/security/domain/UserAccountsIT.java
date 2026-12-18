@@ -41,12 +41,25 @@ class UserAccountsIT {
 
     @Test // user names: letters must reduce to a-z, so that every database compares them alike
     void invalidUsername_isFieldError() {
-        for (String name : new String[] {"Bjørn", "Иван", "ab", "with space", "Jö rg", "x".repeat(51)}) {
+        for (String name : new String[] {"Bjørn", "Иван", "ab", "with space", "Jö rg", "x".repeat(51),
+                "\uD835\uDC1A".repeat(44) + "abcdef", "q\u0301\u0301", "z\u200Bw193135"}) { // N1, N3
             assertThatThrownBy(() -> create(name))
                     .isInstanceOfSatisfying(ValidationException.class, invalid -> assertThat(invalid.getViolations())
                             .containsExactly(new FieldViolation(UserAccountService.USERNAME_FIELD,
                                     ErrorCodes.FIELD_USERNAME_INVALID, Usernames.MIN_LENGTH, Usernames.MAX_LENGTH)));
         }
+    }
+
+    @Test // N3: the longest name in composed form fits the column on every database and is stored composed
+    void longestComposedName_isStoredComposed() {
+        String suffix = Long.toString(Math.abs(UUID.randomUUID().getMostSignificantBits()) % 1_000_000L);
+        String name = "e\u0323\u0302".repeat(Usernames.MAX_LENGTH - suffix.length()) + suffix;
+
+        long id = create(name);
+
+        assertThat(accounts.profile(id).username())
+                .isEqualTo("\u1EC7".repeat(Usernames.MAX_LENGTH - suffix.length()) + suffix);
+        assertThat(credentials.authenticate(name, TestUsers.PASSWORD)).isEqualTo(id);
     }
 
     @Test // user names are unique ignoring case and accents; any spelling signs in to the same user

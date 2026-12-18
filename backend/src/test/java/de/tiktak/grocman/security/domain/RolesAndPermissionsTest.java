@@ -75,6 +75,25 @@ class RolesAndPermissionsTest {
                 "smile\uD83D\uDE00", "")).noneMatch(Usernames::isValid);
     }
 
+    @Test // N1, N3: invisible characters, letters without ASCII base and too short keys are invalid
+    void usernames_needAnAsciiKeyOfThreeCharacters() {
+        assertThat(List.of("z\u200Bw193135", "z\u00ADw193135", "j\u00F8rg", "\u0142ukasz", "\u0111ura",
+                "q\u0301\u0301", "ab\u0301")).noneMatch(Usernames::isValid);
+        assertThat(Usernames.isValidKey("jorg")).isTrue();
+        assertThat(Usernames.isValidKey("j{f8}rg")).isFalse();
+        assertThat(Usernames.isValidKey("jo")).isFalse();
+    }
+
+    @Test // N3: the length is counted in UTF-16 characters of the stored NFC form, as VARCHAR(50) holds it everywhere
+    void usernameLength_isTheStoredLength() {
+        String composable = "e\u0323\u0302".repeat(44) + "abcdef";
+        assertThat(Usernames.isValid(composable)).isTrue();
+        assertThat(Usernames.displayForm(composable)).hasSize(Usernames.MAX_LENGTH)
+                .isEqualTo("\u1EC7".repeat(44) + "abcdef");
+        assertThat(Usernames.isValid("\uD835\uDC1A".repeat(44) + "abcdef")).isFalse();
+        assertThat(Usernames.isValid("\uD835\uDC1A".repeat(22) + "abcdef")).isTrue();
+    }
+
     @Test // Q-SEC-4: Retry-After in whole seconds, rounded up, at least one
     void retryAfter_isRoundedUp() {
         assertThat(new LoginLockedException(java.time.Duration.ofMillis(300_001)).getRetryAfterSeconds())

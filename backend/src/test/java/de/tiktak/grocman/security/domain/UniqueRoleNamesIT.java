@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.security.persistence.RoleRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -45,6 +46,30 @@ class UniqueRoleNamesIT {
 
         assertThatThrownBy(() -> roles.saveAndFlush(new Role("KUCHE " + suffix, Set.of())))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test // N1: names differing by characters a collation may ignore or equate are different names everywhere
+    void namesDifferingByIgnorableCharacters_areDifferent() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String[] names = {"lukasz", "\u0142ukasz", "jorg", "j\u00F8rg", "dura", "\u0111ura", "ab", "a\u200Bb",
+            "a\u00ADb", "\u304B", "\u304C"};
+        for (String name : names) {
+            roleService.createRole(name + " " + suffix, Set.of());
+        }
+        assertThat(roles.findAll()).filteredOn(role -> role.getName().endsWith(suffix)).hasSize(names.length);
+    }
+
+    @Test // N1: a name too long for its column or its key is a field error, never a database error
+    void tooLongName_isFieldError() {
+        for (String name : new String[] {"x".repeat(Role.NAME_MAX_LENGTH + 1), "\uFDFA".repeat(15)}) {
+            assertThatThrownBy(() -> roleService.createRole(name, Set.of()))
+                    .isInstanceOfSatisfying(ValidationException.class, invalid -> assertThat(invalid.getViolations())
+                            .containsExactly(new FieldViolation(RoleService.NAME_FIELD,
+                                    ErrorCodes.FIELD_NAME_TOO_LONG)));
+        }
+        String longest = UUID.randomUUID() + "x".repeat(Role.NAME_MAX_LENGTH - UUID.randomUUID().toString().length());
+        assertThat(roles.findById(roleService.createRole(longest, Set.of())).orElseThrow().getName())
+                .isEqualTo(longest);
     }
 
     @Test

@@ -48,7 +48,7 @@ databaseChangeLog:
               # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
               - column:
                   name: normalized_name
-                  type: VARCHAR(100)
+                  type: VARCHAR(255)
                   constraints:
                     nullable: false
                     unique: true
@@ -127,7 +127,7 @@ databaseChangeLog:
               # case and accents identically on every database.
               - column:
                   name: normalized_username
-                  type: VARCHAR(100)
+                  type: VARCHAR(255)
                   constraints:
                     nullable: false
                     unique: true

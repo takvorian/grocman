@@ -128,6 +128,12 @@ public class TestUsers {
         return create(name, roleId, mustChangePassword);
     }
 
+    /** Creates a user with this name and an own role without permissions; password {@link #PASSWORD}. */
+    public CreatedUser createUser(String username) {
+        long roleId = roles.createRole("role-" + uniqueName(), permissionSet());
+        return create(username, roleId, false);
+    }
+
     /** Creates a user with a shipped role; password {@link #PASSWORD}. */
     public CreatedUser createUser(SystemRole role) {
         return create(uniqueName(), roles.systemRoleId(role), false);
