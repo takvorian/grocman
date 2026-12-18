@@ -1,0 +1,96 @@
+package de.tiktak.grocman.security.api;
+
+import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
+import de.tiktak.grocman.security.domain.AuthenticatedUser;
+import de.tiktak.grocman.security.domain.PublicEndpoint;
+import de.tiktak.grocman.security.domain.RequiresPermission;
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.AuthorizationResult;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
+import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
+
+/**
+ * Access to {@code /api} in the filter chain (Q-SEC-1, W01.3), in addition to method security:
+ * <ul>
+ *   <li>a method of the application's own controllers without exactly one access annotation is denied (programming
+ *       error that ArchitectureTest catches at build time; logged at ERROR once per method, and only for signed-in
+ *       users, so that anonymous clients cannot fill the log);</li>
+ *   <li>handlers of the framework or of libraries (for example the one answering {@code OPTIONS}) carry no access
+ *       annotation: they follow the rule for requests without handler;</li>
+ *   <li>{@link PublicEndpoint} is open;</li>
+ *   <li>everything else needs a signed-in user, and while the password change is pending only the methods marked
+ *       {@code @AuthenticatedEndpoint(allowPendingPasswordChange = true)} are allowed.</li>
+ * </ul>
+ * A request that no controller method matches needs a signed-in user without pending password change; Spring MVC then
+ * answers 404 or 405.
+ */
+@Component
+public class EndpointAccess implements AuthorizationManager<RequestAuthorizationContext> {
+
+    private static final Logger LOG = LoggerFactory.getLogger(EndpointAccess.class);
+    private static final AuthenticationTrustResolver TRUST_RESOLVER = new AuthenticationTrustResolverImpl();
+    private static final List<Class<? extends java.lang.annotation.Annotation>> ACCESS_ANNOTATIONS = List.of(
+            RequiresPermission.class, AuthenticatedEndpoint.class, PublicEndpoint.class);
+
+    /** Controllers of the application; the rule of exactly one access annotation applies to them. */
+    private static final String APPLICATION_PACKAGE = "de.tiktak.grocman.";
+
+    private final HandlerMethods handlerMethods;
+    /** Methods already reported as missing an access annotation: one ERROR line each, not one per request. */
+    private final Set<Method> reportedMethods = ConcurrentHashMap.newKeySet();
+
+    public EndpointAccess(HandlerMethods handlerMethods) {
+        this.handlerMethods = handlerMethods;
+    }
+
+    @Override
+    public AuthorizationResult authorize(Supplier<? extends Authentication> authentication,
+            RequestAuthorizationContext context) {
+        Optional<HandlerMethod> handler = handlerMethods.find(context.getRequest());
+        return new AuthorizationDecision(handler.map(method -> allows(method, authentication.get()))
+                .orElseGet(() -> isReady(authentication.get())));
+    }
+
+    boolean allows(HandlerMethod method, Authentication authentication) {
+        if (!method.getBeanType().getName().startsWith(APPLICATION_PACKAGE)) {
+            return isReady(authentication);
+        }
+        long rules = ACCESS_ANNOTATIONS.stream().filter(method::hasMethodAnnotation).count();
+        if (rules != 1) {
+            if (isSignedIn(authentication) && reportedMethods.add(method.getMethod())) {
+                LOG.error("Denied {}: an endpoint needs exactly one of @RequiresPermission, @AuthenticatedEndpoint, "
+                        + "@PublicEndpoint, it has {}", method, rules);
+            }
+            return false;
+        }
+        if (method.hasMethodAnnotation(PublicEndpoint.class)) {
+            return true;
+        }
+        AuthenticatedEndpoint authenticated = method.getMethodAnnotation(AuthenticatedEndpoint.class);
+        boolean allowsPendingChange = authenticated != null && authenticated.allowPendingPasswordChange();
+        return allowsPendingChange ? isSignedIn(authentication) : isReady(authentication);
+    }
+
+    /** Signed in and not obliged to change the password first (W01.3). */
+    static boolean isReady(Authentication authentication) {
+        return isSignedIn(authentication) && authentication.getAuthorities().stream()
+                .noneMatch(authority -> AuthenticatedUser.PASSWORD_CHANGE_PENDING.equals(authority.getAuthority()));
+    }
+
+    private static boolean isSignedIn(Authentication authentication) {
+        return TRUST_RESOLVER.isAuthenticated(authentication);
+    }
+}

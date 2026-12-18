@@ -1,8 +1,18 @@
-# Configuration by environment: GROCMAN_DB_URL, GROCMAN_DB_USER, GROCMAN_DB_PASSWORD, GROCMAN_PORT (default 8080).
+# Configuration by environment: GROCMAN_DB_URL, GROCMAN_DB_USER, GROCMAN_DB_PASSWORD, GROCMAN_PORT (default 8080),
+# GROCMAN_ADMIN_USERNAME / GROCMAN_ADMIN_PASSWORD (bootstrap administrator, Q-SEC-8), GROCMAN_INSTALL_LANGUAGE
+# (Q-I18N-7), GROCMAN_FORWARD_HEADERS_STRATEGY (reverse proxy, see server.forward-headers-strategy).
 # Profile "dev" runs against an in-memory H2 without any of them (application-dev.yaml).
 spring:
   application:
     name: grocman
+  autoconfigure:
+    # Users come from the database (security module): no in-memory user with a generated password in the log.
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  session:
+    # Q-SEC-2, D6: sessions live in the database (Spring Session JDBC); the tables come from Liquibase.
+    timeout: ${grocman.security.session.idle-timeout}
+    jdbc:
+      initialize-schema: never
   datasource:
     url: ${GROCMAN_DB_URL}
     username: ${GROCMAN_DB_USER}
@@ -32,6 +42,15 @@ spring:
 
 server:
   port: ${GROCMAN_PORT:8080}
+  # Behind a reverse proxy that terminates TLS set GROCMAN_FORWARD_HEADERS_STRATEGY=native (trust X-Forwarded-*,
+  # so that the request counts as secure and the cookies get the Secure flag) or framework. Default: trust nothing,
+  # because a client could otherwise forge these headers.
+  forward-headers-strategy: ${GROCMAN_FORWARD_HEADERS_STRATEGY:none}
+  servlet:
+    session:
+      timeout: ${grocman.security.session.idle-timeout}
+      # The session cookie (GROCMAN_SESSION, HttpOnly, SameSite=Strict, Secure on secure requests) is configured in
+      # security.config.SecurityConfig, the same in every deployment.
 
 management:
   endpoints:
@@ -50,6 +69,12 @@ springdoc:
   swagger-ui:
     enabled: true
     path: /swagger-ui
+    # "Try it out" sends the CSRF token: header X-XSRF-TOKEN with the value of the cookie XSRF-TOKEN
+    # (security.api.SessionCookies).
+    csrf:
+      enabled: true
+      cookie-name: XSRF-TOKEN
+      header-name: X-XSRF-TOKEN
   # Stable, pretty-printed output for the committed contract openapi/openapi.json (API-C-12).
   writer-with-order-by-keys: true
   writer-with-default-pretty-printer: true
@@ -67,6 +92,20 @@ logging:
 grocman:
   # Q-NF-5 default until the settings module stores it in the database.
   default-time-zone: Europe/Berlin
+  installation:
+    # Q-I18N-7: language of the shipped master data (roles, units, keys) created at the first start (BCP-47 tag).
+    language: ${GROCMAN_INSTALL_LANGUAGE:en}
+  admin:
+    # Q-SEC-8: the administrator created when no user exists; ignored as soon as a user exists. Without a valid
+    # password (at least 8 characters, at most 72 bytes, not the user name) the first start fails.
+    username: ${GROCMAN_ADMIN_USERNAME:admin}
+    password: ${GROCMAN_ADMIN_PASSWORD:}
+  security:
+    session:
+      # D6: idle timeout of a web session without "stay signed in" (browser-session cookie).
+      idle-timeout: 12h
+      # Q-SEC-2: idle timeout with "stay signed in" (persistent cookie).
+      remember-me-idle-timeout: 30d
 
 ---
 # Q-NF-4: structured JSON logs everywhere except during development and tests.

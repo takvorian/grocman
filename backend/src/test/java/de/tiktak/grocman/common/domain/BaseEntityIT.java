@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -63,7 +64,9 @@ class BaseEntityIT {
             return new MutableClock(START);
         }
 
+        /** Primary: the security module declares its own provider (the signed-in user). */
         @Bean
+        @Primary
         CurrentUserProvider testUserProvider() {
             return () -> Optional.ofNullable(CURRENT_USER.get());
         }

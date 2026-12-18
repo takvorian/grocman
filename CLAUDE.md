@@ -63,7 +63,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`),
-  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`), `common.validation` (`@Amount`, `@Factor`,
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`),
+  `common.validation` (`@Amount`, `@Factor`,
   `@Price`).
   The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
   `System.currentTimeMillis()`, `new Date()`, `new GregorianCalendar()` or `Calendar.getInstance()`.
@@ -73,6 +74,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Liquibase types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`.
   Amounts `DECIMAL(15,4)`, factors `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time,
   `LocalDate` for dates, `BigDecimal` for amounts and prices. Foreign keys and uniqueness are enforced in the database.
+- Every free-text name is validated with `UniqueNames.requireValidName(field, name, maxLength)`: `REQUIRED` when
+  empty after trimming, `NAME_INVALID_CHARACTER` for control, format (zero-width, bidirectional), private-use and
+  unassigned characters, unpaired surrogates and line/paragraph separators, `NAME_TOO_LONG` beyond `maxLength`
+  UTF-16 characters or a key longer than `UniqueNames.KEY_MAX_LENGTH`. Other free texts must at least reject NUL and
+  unpaired surrogates: `@StorableText` (`common.validation`) on the request component.
+- Names that must be unique (roles, master data): the entity stores the display name trimmed
+  (`UniqueNames.displayName`; white space is every Unicode space separator plus tab, LF, VT, FF, CR) and the
+  comparison key `UniqueNames.comparisonKey` (NFKD, lower case, `ß` → `ss`, `ς` → `σ`, accents U+0300–U+036F removed
+  where they sit on a letter, white space collapsed, every other non-ASCII character escaped as `{hex}`) in a column
+  `normalized_name` `VARCHAR(255)` (`UniqueNames.KEY_MAX_LENGTH`) with the unique constraint. Compatibility forms are
+  folded on purpose (`ſ`, full-width letters, Roman-numeral characters, ligatures). Keys of code points that a later
+  Unicode version assigns may differ between JDK versions; that is accepted. Keys are
+  printable ASCII, so no collation can equate two different keys: never compare names through the collation, only
+  by key. The service validates the name (above), checks the key before saving and throws
+  `ConflictException(ErrorCodes.NAME_NOT_UNIQUE)` (409). User names use the
+  same key (`normalized_username`), which must consist of `a-z 0-9 . _ - @` (`Usernames.isValid`).
+- Records holding a secret (component named `*password*`, `*secret*`, `*token*`) override `toString` without it
+  (`SecretRecordsTest`).
 - Request records (`*Request` and every type reachable from them: nested records, elements of collections, maps,
   `Optional`, arrays) have no primitive components (wrapper type plus `@NotNull` where required), every `BigDecimal`,
   also as type argument (`List<@Amount BigDecimal>`), carries exactly one of `@Amount`, `@Factor`, `@Price`
@@ -120,15 +139,44 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
   `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`).
-- Security: every controller method declares its permission with `@PreAuthorize("hasAuthority('…')")` or is marked
-  as public/authenticated-only with the annotations in `security`; an ArchUnit test rejects unannotated endpoints.
+- Security: every controller method carries exactly one of the annotations in `security.domain`:
+  `@RequiresPermission(Permission.STOCK_READ)` (the normal case), `@AuthenticatedEndpoint` (any signed-in user) or
+  `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
+  `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the short allow-lists in
+  `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`) for the
+  application's own controllers: a method without exactly one annotation is denied, with one ERROR line per method
+  and only for signed-in callers. Framework handlers (such as `OPTIONS`) follow the normal rule: signed in, no
+  pending password change. A library controller mounted under `/api` would therefore be open to every signed-in
+  user without a permission check: never add one without wrapping it in an own, annotated controller. A pending
+  password change blocks everything but the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything
+  outside `/api`, `/actuator/health` and the API documentation is closed. Permissions are the fixed enum
+  `security.domain.Permission`; the signed-in user comes from `security.domain.CurrentUser` (`get()`, `require()`),
+  and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
+  included, also for unknown user names); call it outside any transaction (it records attempts in transactions of
+  its own and refuses to run inside one). Never call a `REQUIRES_NEW` method from inside a transaction: the request
+  would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Requests with `Authorization: Bearer` are stateless and never reach sign-in/sign-out. Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
+  `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
+  `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
+  `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`. Shipped data is named with
+  `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
-  service method, never in `api`. Optimistic locking conflicts return 409.
+  service method, never in `api`. Optimistic locking conflicts return 409. `GlobalExceptionHandler` answers every
+  concurrency failure (optimistic or pessimistic lock, lock timeout, deadlock, serialisation or snapshot-isolation
+  conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
+  a 500): save an entity with the version it was checked against instead of
+  reloading it.
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
 - Tests: unit tests `*Test`; integration tests `*IT` are annotated `@IntegrationTest` (`testsupport`) and run
   against H2, MariaDB and PostgreSQL (Testcontainers). They share one database per JVM: use unique values.
+  Every endpoint needs a user. Module tests use the cheap variant
+  `mvc.perform(post(…).with(TestUsers.withPermissions(Permission.STOCK_BOOK)))` (synthetic user, valid CSRF token,
+  real filter chain and method security; for a whole class `TestUsers.mockMvc(context, TestUsers.withPermissions(…))`).
+  Tests of sign-in, sessions or audit users autowire `TestUsers` and sign in for real
+  (`users.loginWithPermissions(…)`, `loginAsAdministrator()`, `createUser(…)` + `login(…)`, `anonymous()`); the
+  returned `TestSession` is applied with `.with(session)`. Never change the password of or lock the bootstrap
+  administrator `admin` of the shared test database.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.
 
@@ -157,7 +205,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 
 | Part | Command | Notes |
 |---|---|---|
-| Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin` |
+| Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
 | Web | _to be added in M0_ | Node 24 |
 | Android | _to be added in M0_ | JDK 21 |
 | Stack | image: in `backend/`: `./gradlew bootJar` then `docker build -t grocman:local .`; test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after `bootJar`), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh` | `deploy/docker-compose.dev.yml`: app http://localhost:18080, Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |

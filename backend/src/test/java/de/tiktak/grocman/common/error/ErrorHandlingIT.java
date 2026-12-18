@@ -13,8 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestItemController;
+import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.servlet.RequestDispatcher;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -24,6 +26,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,10 +39,69 @@ class ErrorHandlingIT {
     private static final String ITEMS = "/api/v1/test-items";
 
     @Autowired
+    private WebApplicationContext context;
+
+    /** Every request as a signed-in user with a valid CSRF token: these tests are about the API building blocks. */
     private MockMvc mvc;
+
+    @BeforeEach
+    void actAsSignedInUser() {
+        mvc = TestUsers.mockMvc(context, TestUsers.withPermissions());
+    }
 
     @Autowired
     private JsonMapper json;
+
+    @org.junit.jupiter.params.ParameterizedTest // Q-NF-2: every kind of concurrency failure is 409, never 500
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"optimistic", "pessimistic", "lock-acquisition",
+            "jpa-optimistic", "serialization", "deadlock", "snapshot-isolation"})
+    void concurrencyFailures_areConflicts(String kind) throws Exception {
+        mvc.perform(post(ITEMS + "/concurrency-failure/" + kind))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+    }
+
+    @Test // Q-NF-2: anything else stays an unexpected error
+    void otherFailure_isInternalError() throws Exception {
+        mvc.perform(post(ITEMS + "/concurrency-failure/other"))
+                .andExpect(status().isInternalServerError());
+    }
+
+    @Test // H-a: an optimistic conflict is routine (DEBUG); a lock wait or deadlock is 409 too, but visible (WARN)
+    void lockFailures_areLoggedAtWarnWithoutMessage(CapturedOutput output) throws Exception {
+        int start = output.getOut().length();
+        mvc.perform(post(ITEMS + "/concurrency-failure/optimistic")).andExpect(status().isConflict());
+        assertThat(output.getOut().substring(start)).doesNotContain("WARN");
+
+        mvc.perform(post(ITEMS + "/concurrency-failure/deadlock")).andExpect(status().isConflict());
+        mvc.perform(post(ITEMS + "/concurrency-failure/lock-acquisition")).andExpect(status().isConflict());
+
+        String logged = output.getOut().substring(start);
+        assertThat(logged.lines().filter(line -> line.contains("WARN"))).hasSize(2)
+                .anySatisfy(line -> assertThat(line).contains("deadlock", "SQLState 40P01",
+                        "POST /api/v1/test-items/concurrency-failure/{kind}"))
+                .allSatisfy(line -> assertThat(line).doesNotContain("deadlock detected", "lock wait timeout"));
+    }
+
+    @Test // H-a: 40003 (connection lost during commit, outcome unknown) is not a conflict
+    void commitOutcomeUnknown_isInternalError(CapturedOutput output) throws Exception {
+        int start = output.getOut().length();
+        mvc.perform(post(ITEMS + "/concurrency-failure/commit-unknown"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.INTERNAL_ERROR));
+        assertThat(output.getOut().substring(start)).contains("ERROR");
+    }
+
+    @Test // H-b: NUL is never stored (PostgreSQL cannot): 400 with a field code on every database
+    void nulInText_isFieldError() throws Exception {
+        postItem("{\"name\":\"a\\u0000b\",\"amount\":1}", "en")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].code").value("STORABLE_TEXT"));
+        postItem("{\"name\":\"a\\ud800b\",\"amount\":1}", "en")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].code").value("STORABLE_TEXT"));
+    }
 
     @Test
     void beanValidationFailure_listsFieldErrorsInEnglish() throws Exception {
@@ -96,8 +158,11 @@ class ErrorHandlingIT {
     void errorPage_rendersProblemDetails() throws Exception {
         errorPage(403).andExpect(status().isForbidden())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value(ErrorCodes.REQUEST_REJECTED))
+                .andExpect(jsonPath("$.code").value(ErrorCodes.FORBIDDEN))
                 .andExpect(jsonPath("$.instance").value("/api/v1/original"));
+        errorPage(401).andExpect(status().isUnauthorized()) // API-C-5
+                .andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHENTICATED));
+        errorPage(414).andExpect(jsonPath("$.code").value(ErrorCodes.REQUEST_REJECTED));
         errorPage(413).andExpect(jsonPath("$.code").value(ErrorCodes.PAYLOAD_TOO_LARGE));
         errorPage(400).andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST));
         errorPage(431).andExpect(status().is(431)).andExpect(jsonPath("$.code").value(ErrorCodes.REQUEST_REJECTED));

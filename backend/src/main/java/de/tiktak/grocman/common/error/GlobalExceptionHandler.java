@@ -11,9 +11,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -59,7 +59,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(GrocmanException.class)
     ResponseEntity<ProblemResponse> handleGrocman(GrocmanException ex, HttpServletRequest request) {
-        return problems.problem(ex.getStatus(), ex.getCode(), ex.getArgs(), request.getRequestURI());
+        return problems.problem(ex.getStatus(), ex.getCode(), ex.getArgs(), null, request.getRequestURI(),
+                ex.getHeaders());
     }
 
     @ExceptionHandler(BindException.class)
@@ -104,12 +105,12 @@ public class GlobalExceptionHandler {
                 request.getRequestURI());
     }
 
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    ResponseEntity<ProblemResponse> handleOptimisticLock(OptimisticLockingFailureException ex,
+    /** Optimistic and pessimistic locking failures, lock timeouts, deadlock losers: 409 (Q-NF-2). */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    ResponseEntity<ProblemResponse> handleConcurrencyFailure(ConcurrencyFailureException ex,
             HttpServletRequest request) {
-        LOG.debug("Optimistic lock conflict", ex);
-        return problems.problem(HttpStatus.CONFLICT, ErrorCodes.CONCURRENT_MODIFICATION, List.of(),
-                request.getRequestURI());
+        return ConcurrencyFailures.classify(ex).map(failure -> concurrentModification(failure, ex, request))
+                .orElseGet(() -> unexpected(ex, request));
     }
 
     /**
@@ -141,8 +142,28 @@ public class GlobalExceptionHandler {
             return problems.problem(status, ProblemResponseFactory.codeFor(status), List.of(), null,
                     request.getRequestURI(), errorResponse.getHeaders());
         }
+        return ConcurrencyFailures.classify(ex).map(failure -> concurrentModification(failure, ex, request))
+                .orElseGet(() -> unexpected(ex, request));
+    }
+
+    private ResponseEntity<ProblemResponse> unexpected(Exception ex, HttpServletRequest request) {
         LOG.error("Unexpected error in {} {}", request.getMethod(), request.getRequestURI(), ex);
         return problems.problem(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCodes.INTERNAL_ERROR, List.of(),
+                request.getRequestURI());
+    }
+
+    /**
+     * A failure caused by a concurrent change (see {@link ConcurrencyFailures}): 409. Lock waits and deadlocks are
+     * logged at WARN in one line without message or values; routine conflicts at DEBUG.
+     */
+    private ResponseEntity<ProblemResponse> concurrentModification(ConcurrencyFailures.Failure failure, Exception ex,
+            HttpServletRequest request) {
+        if (failure.lockWait()) {
+            LOG.warn("Lock failure answered with 409: {} (SQLState {}, vendor code {}) in {} {}", failure.kind(),
+                    failure.sqlState(), failure.vendorCode(), request.getMethod(), routePattern(request));
+        }
+        LOG.debug("Concurrent modification", ex);
+        return problems.problem(HttpStatus.CONFLICT, ErrorCodes.CONCURRENT_MODIFICATION, List.of(),
                 request.getRequestURI());
     }
 

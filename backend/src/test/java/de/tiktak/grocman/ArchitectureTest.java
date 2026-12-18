@@ -10,6 +10,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import archfixture.MisplacedConfig;
 import archfixture.SystemTimeUser;
+import archfixture.api.CustomErrorController;
+import archfixture.api.EndpointAccess;
 import archfixture.api.InvalidRequests;
 import archfixture.api.TransactionalController;
 import archfixture.config.LogicConfig;
@@ -36,6 +38,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -49,6 +52,9 @@ import com.tngtech.archunit.library.GeneralCodingRules;
 import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.Factor;
 import de.tiktak.grocman.common.validation.Price;
+import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
+import de.tiktak.grocman.security.domain.PublicEndpoint;
+import de.tiktak.grocman.security.domain.RequiresPermission;
 import jakarta.validation.Valid;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.AnnotatedArrayType;
@@ -74,10 +80,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Architecture rules of the modular monolith (Pflichtenheft 2.3/3.2, CLAUDE.md "Backend conventions").
@@ -87,7 +95,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ArchitectureTest {
 
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
-    static final List<String> MODULES = List.of("settings");
+    static final List<String> MODULES = List.of("security", "settings");
 
     private static final String ROOT = "de.tiktak.grocman";
     private static final String COMMON = "common";
@@ -485,6 +493,59 @@ class ArchitectureTest {
     void requestRule_detectsPrimitivesAndUnconstrainedDecimals() {
         assertThat(violations(REQUEST_COMPONENTS_ARE_SAFE, InvalidRequests.class.getDeclaredClasses()))
                 .isEqualTo(10);
+    }
+
+    // --- Endpoint access (Q-SEC-1, Q-SEC-5, API-C-11) ---------------------------------------------------------------
+
+    private static final List<Class<? extends Annotation>> ACCESS_ANNOTATIONS = List.of(RequiresPermission.class,
+            AuthenticatedEndpoint.class, PublicEndpoint.class);
+
+    /** Q-SEC-1: the only endpoints without sign-in, as {@code Class#method}. Keep this list short. */
+    private static final Set<String> PUBLIC_ENDPOINTS = Set.of(
+            ROOT + ".security.api.AuthController#login");
+
+    /** W01.3: the only endpoints a user may call before the forced password change. */
+    private static final Set<String> CALLABLE_DURING_PASSWORD_CHANGE = Set.of(
+            ROOT + ".security.api.MeController#me",
+            ROOT + ".security.api.MeController#changePassword",
+            ROOT + ".security.api.AuthController#logout");
+
+    /** The error page ({@link ErrorController}) renders the errors of all requests and is exempt. */
+    private static final ArchRule ENDPOINTS_DECLARE_THEIR_ACCESS = methods()
+            .that().areMetaAnnotatedWith(RequestMapping.class)
+            .and().areDeclaredInClassesThat().areNotAssignableTo(ErrorController.class)
+            .should(new ArchCondition<JavaMethod>("carry exactly one of @RequiresPermission, @AuthenticatedEndpoint, "
+                    + "@PublicEndpoint; @PublicEndpoint and allowPendingPasswordChange only on the allow-lists") {
+                @Override
+                public void check(JavaMethod method, ConditionEvents events) {
+                    long rules = ACCESS_ANNOTATIONS.stream().filter(method::isAnnotatedWith).count();
+                    String name = method.getOwner().getName() + "#" + method.getName();
+                    if (rules != 1) {
+                        events.add(SimpleConditionEvent.violated(method, name + " has " + rules + " access rules"));
+                    }
+                    if (method.isAnnotatedWith(PublicEndpoint.class) && !PUBLIC_ENDPOINTS.contains(name)) {
+                        events.add(SimpleConditionEvent.violated(method, name + " is public but not on the allow-list "
+                                + "ArchitectureTest.PUBLIC_ENDPOINTS"));
+                    }
+                    if (method.isAnnotatedWith(AuthenticatedEndpoint.class)
+                            && method.getAnnotationOfType(AuthenticatedEndpoint.class).allowPendingPasswordChange()
+                            && !CALLABLE_DURING_PASSWORD_CHANGE.contains(name)) {
+                        events.add(SimpleConditionEvent.violated(method, name + " allows a pending password change but "
+                                + "is not on the allow-list ArchitectureTest.CALLABLE_DURING_PASSWORD_CHANGE"));
+                    }
+                }
+            });
+
+    /** API-C-11: every endpoint checks its permission or is explicitly open. */
+    @Test
+    void endpoints_declareExactlyOneAccessRule() {
+        ENDPOINTS_DECLARE_THEIR_ACCESS.check(CLASSES);
+    }
+
+    @Test // API-C-11
+    void endpointAccessRule_detectsMissingDoubleAndUnlistedRules() {
+        assertThat(violations(ENDPOINTS_DECLARE_THEIR_ACCESS, EndpointAccess.class, CustomErrorController.class))
+                .isEqualTo(4);
     }
 
     // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------
