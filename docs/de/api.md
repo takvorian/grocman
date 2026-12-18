@@ -1,0 +1,38 @@
+# API
+
+[English](../en/api.md) | Deutsch
+
+Weboberfläche, Android-App und Skripte verwenden dieselbe REST-API. Alles, was die Oberflächen können, ist auch über
+sie erreichbar.
+
+## Beschreibung und Swagger-UI
+
+| Was | Wo |
+|---|---|
+| Interaktive Dokumentation (Swagger-UI) | `http://<server>:<port>/swagger-ui` |
+| OpenAPI-Beschreibung des laufenden Servers | `http://<server>:<port>/v3/api-docs` |
+| Im Repository abgelegter API-Vertrag | [`backend/openapi/openapi.json`](../../backend/openapi/openapi.json) |
+
+Der abgelegte Vertrag ist die Quelle für die erzeugten Clients von Web und App. Ein Test schlägt fehl, wenn er nicht
+mehr zum Code passt; `./gradlew updateOpenApi` (in `backend/`) schreibt ihn neu.
+
+## Konventionen
+
+- Basispfad `/api/v1`, JSON mit Eigenschaftsnamen in camelCase.
+- Mengen und Preise sind JSON-Zahlen, Daten `JJJJ-MM-TT`, Zeitpunkte ISO 8601 in UTC.
+- Listen liefern `{ content, page, size, totalElements }`; Verweise auf andere Datensätze sind `{ id, name }`.
+- Fehler sind Problem-Details nach RFC 9457 mit einem festen `code`; `detail` steht in der Sprache von
+  `Accept-Language`. Prüffehler nennen die Felder in `errors[{ field, code, message }]`.
+- Gleichzeitige Änderungen werden über die Eigenschaft `version` erkannt; ein Konflikt antwortet mit `409`.
+
+## Vorhandene Endpunkte
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /actuator/health` | Health-Check, antwortet `{"status":"UP"}`; bleibt öffentlich |
+| `GET /api/v1/system/info` | Version, Datenbankprodukt und -version, Serverzeit, Standard-Zeitzone; erfordert die Anmeldung, sobald es sie gibt |
+
+## Anmeldung
+
+Geplant innerhalb von Meilenstein M0: Die Weboberfläche meldet sich mit einem Sitzungs-Cookie und einem CSRF-Token an;
+App und Skripte verwenden persönliche Zugriffstoken im Header `Authorization: Bearer <token>`.
