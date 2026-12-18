@@ -75,10 +75,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Amounts `DECIMAL(15,4)`, factors `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time,
   `LocalDate` for dates, `BigDecimal` for amounts and prices. Foreign keys and uniqueness are enforced in the database.
 - Names that must be unique (roles, master data): the entity stores the display name trimmed
-  (`UniqueNames.displayName`) and the comparison key `UniqueNames.comparisonKey` (NFKD, accents removed, lower case,
-  `ß` → `ss`, white space collapsed) in a column `normalized_name` with the unique constraint; the service checks the
-  key before saving and throws `ConflictException(ErrorCodes.NAME_NOT_UNIQUE)` (409). Never rely on the database
-  collation. User names use the same key (`normalized_username`) and must reduce to ASCII (`Usernames.isValid`).
+  (`UniqueNames.displayName`) and the comparison key `UniqueNames.comparisonKey` (NFKD, lower case, `ß` → `ss`,
+  accents U+0300–U+036F removed, white space collapsed, every other non-ASCII character escaped as `{hex}`) in a
+  column `normalized_name` `VARCHAR(255)` (`UniqueNames.KEY_MAX_LENGTH`) with the unique constraint. Keys are
+  printable ASCII, so no collation can equate two different keys: never compare names through the collation, only
+  by key. The service rejects a name whose key does not fit (`UniqueNames.keyFits`, field error `NAME_TOO_LONG`),
+  checks the key before saving and throws `ConflictException(ErrorCodes.NAME_NOT_UNIQUE)` (409). User names use the
+  same key (`normalized_username`), which must consist of `a-z 0-9 . _ - @` (`Usernames.isValid`).
 - Records holding a secret (component named `*password*`, `*secret*`, `*token*`) override `toString` without it
   (`SecretRecordsTest`).
 - Request records (`*Request` and every type reachable from them: nested records, elements of collections, maps,
@@ -140,13 +143,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
   included, also for unknown user names); call it outside any transaction (it records attempts in transactions of
   its own and refuses to run inside one). Never call a `REQUIRES_NEW` method from inside a transaction: the request
-  would hold two connections. Requests with `Authorization: Bearer` are stateless and never reach sign-in/sign-out. Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
+  would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Requests with `Authorization: Bearer` are stateless and never reach sign-in/sign-out. Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
   `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
   `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
   `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`. Shipped data is named with
   `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
-  service method, never in `api`. Optimistic locking conflicts return 409.
+  service method, never in `api`. Optimistic locking conflicts return 409. `GlobalExceptionHandler` answers every
+  concurrency failure (optimistic or pessimistic lock, lock timeout, deadlock, serialisation or snapshot-isolation
+  conflict) with 409 `CONCURRENT_MODIFICATION`: save an entity with the version it was checked against instead of
+  reloading it.
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
