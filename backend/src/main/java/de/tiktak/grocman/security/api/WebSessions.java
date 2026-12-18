@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.Optional;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.security.web.authentication.SpringSessionRememberMeServices;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,8 +17,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class WebSessions {
 
-    /** Request attribute that makes the session cookie persistent (see {@code SecurityConfig}). */
-    public static final String REMEMBER_ME_ATTRIBUTE = WebSessions.class.getName() + ".REMEMBER_ME";
+    /** Name of the session cookie (Q-SEC-2). */
+    public static final String SESSION_COOKIE = "GROCMAN_SESSION";
+    /** Same-site policy of the session and CSRF cookies (Q-SEC-2). */
+    public static final String SAME_SITE = "Strict";
+    /** Path of the session and CSRF cookies. */
+    public static final String COOKIE_PATH = "/";
+    /**
+     * Request attribute that makes the session cookie persistent. Spring Boot configures Spring Session's cookie
+     * serializer with this attribute name when Spring Security is present.
+     */
+    public static final String REMEMBER_ME_ATTRIBUTE = SpringSessionRememberMeServices.REMEMBER_ME_LOGIN_ATTR;
     private static final String USER_ATTRIBUTE = FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME;
 
     private final FindByIndexNameSessionRepository<?> sessions;

@@ -49,12 +49,8 @@ server:
   servlet:
     session:
       timeout: ${grocman.security.session.idle-timeout}
-      # Q-SEC-2: session cookie. Secure is set whenever the request is secure (HTTPS or trusted forwarded header).
-      cookie:
-        name: GROCMAN_SESSION
-        http-only: true
-        same-site: strict
-        path: /
+      # The session cookie (GROCMAN_SESSION, HttpOnly, SameSite=Strict, Secure on secure requests) is configured in
+      # security.config.SecurityConfig, the same in every deployment.
 
 management:
   endpoints:

@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,6 +41,8 @@ public class AuthController {
             description = "Needs the CSRF token like every state-changing request. 401 INVALID_CREDENTIALS for any "
                     + "wrong input, 429 LOGIN_LOCKED with Retry-After after five failures (Q-SEC-4).")
     public MeResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        // A sign-in is never done on behalf of a user still signed in with this browser: attempts are system changes.
+        SecurityContextHolder.clearContext();
         long userId = credentials.authenticate(request.username(), request.password());
         webSessions.start(httpRequest, userId, Boolean.TRUE.equals(request.rememberMe()));
         return mapper.toResponse(accounts.profile(userId));

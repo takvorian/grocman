@@ -76,9 +76,11 @@ databaseChangeLog:
                   type: VARCHAR(200)
                   constraints:
                     nullable: false
+              # Liquibase's LONGBLOB: BLOB on H2, LONGBLOB on MariaDB, BYTEA on PostgreSQL (its BLOB would be an OID,
+              # which Spring Session cannot write).
               - column:
                   name: ATTRIBUTE_BYTES
-                  type: BLOB
+                  type: LONGBLOB
                   constraints:
                     nullable: false
         - addPrimaryKey:

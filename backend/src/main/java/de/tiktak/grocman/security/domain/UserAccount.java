@@ -10,6 +10,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A user (W24.1, table {@code user_account}: {@code user} is a reserved word). Without password hash the user cannot
@@ -108,8 +109,11 @@ public class UserAccount extends BaseEntity {
         return mustChangePassword;
     }
 
-    /** Sets a password (hash); {@code mustChange} forces a change at the next sign-in (W01.3). */
-    public void setPassword(String hash, boolean mustChange) {
+    /**
+     * Sets a password (hash); {@code null} removes it (technical user without password sign-in). {@code mustChange}
+     * forces a change at the next sign-in (W01.3).
+     */
+    public void setPassword(@Nullable String hash, boolean mustChange) {
         this.passwordHash = hash;
         this.mustChangePassword = mustChange;
     }

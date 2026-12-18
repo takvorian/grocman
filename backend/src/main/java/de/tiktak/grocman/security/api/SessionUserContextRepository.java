@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.Optional;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.DeferredSecurityContext;
@@ -18,8 +17,11 @@ import org.springframework.stereotype.Component;
 
 /**
  * Security context from the web session: the session holds only the user id; user and permissions are loaded from the
- * database on first use in every request, so deactivating a user or changing a role takes effect with the next
+ * database at the start of every request, so deactivating a user or changing a role takes effect with the next
  * request. A session of a deleted or deactivated user is ended (401).
+ *
+ * <p>Loading is eager on purpose: loaded lazily, the first access could come from the audit listener while Hibernate
+ * flushes, and the query would flush again (endless recursion).
  *
  * <p>Saving does nothing: only {@link WebSessions#start} binds a session to a user, after a successful sign-in.
  */
@@ -34,7 +36,7 @@ public class SessionUserContextRepository implements SecurityContextRepository {
 
     @Override
     public DeferredSecurityContext loadDeferredContext(HttpServletRequest request) {
-        return new LazyContext(() -> load(request));
+        return new LoadedContext(load(request));
     }
 
     /** Still called by Spring Security's test support; same result as {@link #loadDeferredContext}. */
@@ -72,32 +74,25 @@ public class SessionUserContextRepository implements SecurityContextRepository {
         return context;
     }
 
-    /** Loads once, on first access; an empty context when there is no signed-in user. */
-    private static final class LazyContext implements DeferredSecurityContext {
+    /** The context loaded for this request; an empty context when there is no signed-in user. */
+    private static final class LoadedContext implements DeferredSecurityContext {
 
-        private final Supplier<@Nullable SecurityContext> loader;
-        private @Nullable SecurityContext context;
-        private boolean generated;
+        private final SecurityContext context;
+        private final boolean generated;
 
-        LazyContext(Supplier<@Nullable SecurityContext> loader) {
-            this.loader = loader;
+        LoadedContext(@Nullable SecurityContext loaded) {
+            this.generated = loaded == null;
+            this.context = loaded == null ? SecurityContextHolder.getContextHolderStrategy().createEmptyContext()
+                    : loaded;
         }
 
         @Override
         public SecurityContext get() {
-            if (context == null) {
-                context = loader.get();
-                if (context == null) {
-                    generated = true;
-                    context = SecurityContextHolder.getContextHolderStrategy().createEmptyContext();
-                }
-            }
             return context;
         }
 
         @Override
         public boolean isGenerated() {
-            get();
             return generated;
         }
     }

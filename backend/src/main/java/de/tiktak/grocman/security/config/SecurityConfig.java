@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.session.autoconfigure.DefaultCookieSerializerCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -53,10 +54,20 @@ public class SecurityConfig {
         return apiSecurity.sessionChain(http);
     }
 
-    /** "Stay signed in" (Q-SEC-2): the session cookie becomes persistent when WebSessions marks the request. */
+    /**
+     * Session cookie (Q-SEC-2) set here rather than through {@code server.servlet.session.cookie.*}, which a mock or WAR
+     * servlet context ignores. Secure follows the request; "stay signed in" makes it persistent.
+     */
     @Bean
-    DefaultCookieSerializerCustomizer rememberMeSessionCookie() {
-        return serializer -> serializer.setRememberMeRequestAttribute(WebSessions.REMEMBER_ME_ATTRIBUTE);
+    @Order(Ordered.LOWEST_PRECEDENCE)
+    DefaultCookieSerializerCustomizer sessionCookie() {
+        return serializer -> {
+            serializer.setCookieName(WebSessions.SESSION_COOKIE);
+            serializer.setUseHttpOnlyCookie(true);
+            serializer.setSameSite(WebSessions.SAME_SITE);
+            serializer.setCookiePath(WebSessions.COOKIE_PATH);
+            serializer.setRememberMeRequestAttribute(WebSessions.REMEMBER_ME_ATTRIBUTE);
+        };
     }
 
     /** Shipped roles and first administrator (Q-SEC-6, Q-SEC-8), after Liquibase and before requests are served. */
