@@ -1,0 +1,41 @@
+package de.tiktak.grocman.common.error;
+
+import java.io.Serial;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+
+/**
+ * Base class of all expected errors (API-C-5). Carries a stable {@link ErrorCodes code}, the HTTP status and the
+ * arguments for the text {@code server.error.<code>}. The Java message is technical (code only) and never shown
+ * to users. Throw one of the subclasses.
+ */
+public abstract class GrocmanException extends RuntimeException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    private final String code;
+    private final HttpStatus status;
+    private final transient List<Object> args;
+
+    protected GrocmanException(HttpStatus status, String code, Object... args) {
+        super(code);
+        this.code = code;
+        this.status = status;
+        this.args = Collections.unmodifiableList(Arrays.asList(args.clone()));
+    }
+
+    public String getCode() {
+        return code;
+    }
+
+    public HttpStatus getStatus() {
+        return status;
+    }
+
+    public List<Object> getArgs() {
+        return args;
+    }
+}

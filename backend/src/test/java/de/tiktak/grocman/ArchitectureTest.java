@@ -1,0 +1,579 @@
+package de.tiktak.grocman;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.constructors;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import archfixture.MisplacedConfig;
+import archfixture.SystemTimeUser;
+import archfixture.api.InvalidRequests;
+import archfixture.api.TransactionalController;
+import archfixture.config.LogicConfig;
+import archfixture.config.ConstructorLogicConfig;
+import archfixture.config.PlainConfig;
+import archfixture.config.StatefulConfig;
+import archfixture.nativesql.EntityManagerNativeQuery;
+import archfixture.nativesql.FormulaEntity;
+import archfixture.nativesql.HibernateNativeQuery;
+import archfixture.nativesql.JdbcClientUser;
+import archfixture.nativesql.JdbcTemplateUser;
+import archfixture.nativesql.MetadataReaderElsewhere;
+import archfixture.nativesql.NamedJdbcTemplateUser;
+import archfixture.nativesql.NamedNativeQueryEntity;
+import archfixture.nativesql.NativeQueryAnnotationRepository;
+import archfixture.nativesql.NativeQueryRepository;
+import archfixture.nativesql.RawStatementUser;
+import archfixture.nativesql.SqlRestrictionEntity;
+import archfixture.persistence.BulkUpdateRepository;
+import archfixture.persistence.EntityManagerBulkUpdates;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaAnnotation;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
+import com.tngtech.archunit.core.domain.JavaConstructorCall;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.CompositeArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+import com.tngtech.archunit.library.GeneralCodingRules;
+import de.tiktak.grocman.common.validation.Amount;
+import de.tiktak.grocman.common.validation.Factor;
+import de.tiktak.grocman.common.validation.Price;
+import jakarta.validation.Valid;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.AnnotatedArrayType;
+import java.lang.reflect.AnnotatedParameterizedType;
+import java.lang.reflect.AnnotatedType;
+import java.lang.reflect.AnnotatedWildcardType;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.time.Clock;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.GregorianCalendar;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Architecture rules of the modular monolith (Pflichtenheft 2.3/3.2, CLAUDE.md "Backend conventions").
+ * A new module only adds its name to {@link #MODULES}. Rules that are easy to get wrong have a self-test against the
+ * deliberate violations in the test package {@code archfixture}.
+ */
+class ArchitectureTest {
+
+    /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
+    static final List<String> MODULES = List.of("settings");
+
+    private static final String ROOT = "de.tiktak.grocman";
+    private static final String COMMON = "common";
+    /** Sub-packages of a module (L7); other modules may only use {@code domain}. */
+    private static final Set<String> MODULE_PACKAGES = Set.of("api", "domain", "persistence", "config");
+    /** {@code common} additionally has its shared building blocks, all usable by every module. */
+    private static final Set<String> COMMON_PACKAGES = Set.of("api", "domain", "persistence", "config", "error",
+            "json", "text", "validation");
+    private static final JavaClasses CLASSES = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages(ROOT);
+
+    static Stream<String> allModules() {
+        return Stream.concat(Stream.of(COMMON), MODULES.stream());
+    }
+
+    static Stream<String> modules() {
+        return MODULES.stream();
+    }
+
+    // --- Module structure (L7) ----------------------------------------------------------------------------------
+
+    @Test
+    void rootPackage_containsOnlyTheApplicationClass() {
+        classes().that().resideInAPackage(ROOT).should().haveSimpleName(GrocmanApplication.class.getSimpleName())
+                .check(CLASSES);
+    }
+
+    @Test
+    void everyClass_residesInARegisteredModuleAndAnAllowedSubPackage() {
+        List<String> misplaced = CLASSES.stream()
+                .map(JavaClass::getPackageName)
+                .filter(name -> name.startsWith(ROOT + "."))
+                .distinct()
+                .filter(name -> !isAllowedPackage(name.substring(ROOT.length() + 1).split("\\.")))
+                .toList();
+
+        assertThat(misplaced).as("packages outside %s / module sub-packages %s (common: %s); register new modules "
+                + "in ArchitectureTest.MODULES", MODULES, MODULE_PACKAGES, COMMON_PACKAGES).isEmpty();
+    }
+
+    private static boolean isAllowedPackage(String[] segments) {
+        if (segments.length < 2) {
+            return false;
+        }
+        if (segments[0].equals(COMMON)) {
+            return COMMON_PACKAGES.contains(segments[1]);
+        }
+        return MODULES.contains(segments[0]) && MODULE_PACKAGES.contains(segments[1]);
+    }
+
+    /** Rule 1: inside a module api → domain → persistence. */
+    @ParameterizedTest
+    @MethodSource("allModules")
+    void layers_dependOnlyDownwards(String module) {
+        String base = ROOT + "." + module;
+        noClasses().that().resideInAnyPackage(base + ".domain..", base + ".persistence..")
+                .should().dependOnClassesThat().resideInAPackage(base + ".api..")
+                .allowEmptyShould(true).check(CLASSES);
+        noClasses().that().resideInAPackage(base + ".api..")
+                .should().dependOnClassesThat().resideInAPackage(base + ".persistence..")
+                .allowEmptyShould(true).check(CLASSES);
+    }
+
+    /** Rule 2: other modules use a module only through its domain (services, value types). */
+    @ParameterizedTest
+    @MethodSource("modules")
+    void modules_useOtherModulesOnlyThroughTheirDomain(String module) {
+        String base = ROOT + "." + module;
+        noClasses().that().resideOutsideOfPackage(base + "..")
+                .should().dependOnClassesThat(DescribedPredicate.describe("are in " + module + " outside its domain",
+                        target -> target.getPackageName().startsWith(base + ".")
+                                && !target.getPackageName().startsWith(base + ".domain")))
+                .check(CLASSES);
+    }
+
+    /** Rule 2: common is used by all modules and uses none. */
+    @Test
+    void common_usesNoOtherModule() {
+        String[] modulePackages = MODULES.stream().map(module -> ROOT + "." + module + "..").toArray(String[]::new);
+        noClasses().that().resideInAPackage(ROOT + "." + COMMON + "..")
+                .should().dependOnClassesThat().resideInAnyPackage(modulePackages)
+                .check(CLASSES);
+    }
+
+    // --- Time (rule 3, L6) --------------------------------------------------------------------------------------
+
+    private static final ArchRule NO_SYSTEM_TIME = noClasses()
+            .should().callMethodWhere(DescribedPredicate.describe("reads the system time without the Clock bean",
+                    ArchitectureTest::readsSystemTime))
+            .orShould().callConstructorWhere(DescribedPredicate.describe("new Date() or new GregorianCalendar()",
+                    ArchitectureTest::isCurrentDate));
+
+    private static boolean readsSystemTime(JavaMethodCall call) {
+        JavaClass owner = call.getTarget().getOwner();
+        List<JavaClass> parameters = call.getTarget().getRawParameterTypes();
+        boolean javaTimeNow = owner.getPackageName().equals("java.time") && call.getName().equals("now")
+                && !(parameters.size() == 1 && parameters.getFirst().isEquivalentTo(Clock.class));
+        boolean currentTimeMillis = owner.isEquivalentTo(System.class) && call.getName().equals("currentTimeMillis");
+        boolean calendar = owner.isAssignableTo(Calendar.class) && call.getName().equals("getInstance");
+        return javaTimeNow || currentTimeMillis || calendar;
+    }
+
+    private static boolean isCurrentDate(JavaConstructorCall call) {
+        JavaClass owner = call.getTarget().getOwner();
+        return (owner.isEquivalentTo(Date.class) || owner.isEquivalentTo(GregorianCalendar.class))
+                && call.getTarget().getRawParameterTypes().isEmpty();
+    }
+
+    /** Rule 3: the current time only comes from the injected Clock. */
+    @Test
+    void time_isReadOnlyFromTheClockBean() {
+        NO_SYSTEM_TIME.check(CLASSES);
+        noClasses().that().resideOutsideOfPackage(ROOT + ".common.config..")
+                .should().callMethodWhere(DescribedPredicate.describe("Clock.system*()", call -> call.getTarget()
+                        .getOwner().isEquivalentTo(Clock.class) && call.getName().startsWith("system")))
+                .check(CLASSES);
+    }
+
+    @Test
+    void timeRule_detectsEveryWayToReadTheSystemTime() {
+        assertThat(violations(NO_SYSTEM_TIME, SystemTimeUser.class)).isEqualTo(6);
+    }
+
+    // --- Coding rules (rules 4, 5) ------------------------------------------------------------------------------
+
+    /** Rule 4: logging only through SLF4J. */
+    @Test
+    void noStandardStreamsOrPrintStackTrace() {
+        GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS.check(CLASSES);
+    }
+
+    /** Rule 5: constructor injection only. */
+    @Test
+    void noFieldInjection() {
+        GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION.check(CLASSES);
+    }
+
+    // --- Transactions (Q-NF-3, F3) ------------------------------------------------------------------------------
+
+    private static final ArchRule NO_TRANSACTIONS_IN_API = noClasses().that().resideInAPackage("..api..")
+            .should().beAnnotatedWith(Transactional.class)
+            .orShould().beAnnotatedWith(jakarta.transaction.Transactional.class);
+
+    private static final ArchRule NO_TRANSACTIONAL_METHODS_IN_API = noMethods()
+            .that().areDeclaredInClassesThat().resideInAPackage("..api..")
+            .should().beAnnotatedWith(Transactional.class)
+            .orShould().beAnnotatedWith(jakarta.transaction.Transactional.class);
+
+    private static final ArchRule NO_JTA_TRANSACTIONAL = noClasses()
+            .should().dependOnClassesThat().haveFullyQualifiedName(jakarta.transaction.Transactional.class.getName());
+
+    /** Q-NF-3: transactions are opened in domain services (Spring's annotation), never in controllers. */
+    @Test
+    void transactions_belongToTheDomainLayer() {
+        NO_TRANSACTIONS_IN_API.check(CLASSES);
+        NO_TRANSACTIONAL_METHODS_IN_API.allowEmptyShould(true).check(CLASSES);
+        NO_JTA_TRANSACTIONAL.check(CLASSES);
+    }
+
+    @Test
+    void transactionRules_detectMethodLevelAnnotations() {
+        assertThat(violations(NO_TRANSACTIONAL_METHODS_IN_API, TransactionalController.class)).isEqualTo(2);
+        assertThat(NO_JTA_TRANSACTIONAL.evaluate(importClasses(TransactionalController.class)).hasViolation())
+                .isTrue();
+    }
+
+    // --- Bulk updates (Q-SEC-10, Q-NF-2, L4) --------------------------------------------------------------------
+
+    private static final ArchRule NO_BULK_UPDATES = noMethods()
+            .should().beAnnotatedWith(DescribedPredicate.describe("@Query with a JPQL bulk update",
+                    ArchitectureTest::isBulkUpdate))
+            .because("bulk updates bypass the audit columns and optimistic locking of BaseEntity");
+
+    private static boolean isBulkUpdate(JavaAnnotation<?> annotation) {
+        return annotation.getRawType().isEquivalentTo(Query.class)
+                && String.valueOf(annotation.get("value").orElse("")).matches("(?is)\\s*update\\b.*");
+    }
+
+    private static final ArchRule NO_PROGRAMMATIC_BULK_CHANGES = noClasses()
+            .should().callMethodWhere(DescribedPredicate.describe("executes a bulk update or delete",
+                    ArchitectureTest::isProgrammaticBulkChange))
+            .because("bulk updates bypass BaseEntity; bulk deletes use Spring Data @Modifying @Query(\"delete …\")");
+
+    private static final Set<String> BULK_METHODS = Set.of("executeUpdate", "createCriteriaUpdate",
+            "createCriteriaDelete", "createMutationQuery");
+
+    private static boolean isProgrammaticBulkChange(JavaMethodCall call) {
+        JavaClass owner = call.getTarget().getOwner();
+        String name = call.getName();
+        boolean jpaOrHibernate = owner.isAssignableTo(jakarta.persistence.Query.class)
+                || owner.isAssignableTo(jakarta.persistence.EntityManager.class)
+                || owner.isAssignableTo(jakarta.persistence.criteria.CriteriaBuilder.class)
+                || owner.getPackageName().startsWith("org.hibernate");
+        return jpaOrHibernate && BULK_METHODS.contains(name);
+    }
+
+    @Test
+    void noBulkUpdateQueries() {
+        NO_BULK_UPDATES.allowEmptyShould(true).check(CLASSES);
+        NO_PROGRAMMATIC_BULK_CHANGES.check(CLASSES);
+    }
+
+    @Test // N3
+    void programmaticBulkRule_detectsEntityManagerAndHibernateCalls() {
+        assertThat(violations(NO_PROGRAMMATIC_BULK_CHANGES, EntityManagerBulkUpdates.class)).isEqualTo(5);
+    }
+
+    // --- Native SQL (CLAUDE.md "JPQL/Criteria only", H-b) -------------------------------------------------------
+
+    /** The one class allowed to open a JDBC connection: it reads {@code DatabaseMetaData}, never SQL. */
+    private static final String DATABASE_INFO_READER = ROOT + ".settings.persistence.DatabaseInfoReader";
+
+    private static final ArchRule NO_JDBC_SQL = noClasses()
+            .should().dependOnClassesThat().resideInAPackage("org.springframework.jdbc.core..")
+            .orShould().dependOnClassesThat().areAssignableTo(Statement.class)
+            .because("SQL is written in JPQL or Criteria only (JdbcTemplate, NamedParameterJdbcTemplate, JdbcClient, "
+                    + "JDBC statements)");
+
+    private static final ArchRule RAW_JDBC_ONLY_FOR_METADATA = noClasses()
+            .that().doNotHaveFullyQualifiedName(DATABASE_INFO_READER)
+            .should().dependOnClassesThat().areAssignableTo(Connection.class)
+            .orShould().dependOnClassesThat().areAssignableTo(DataSource.class)
+            .because("only " + DATABASE_INFO_READER + " reads the JDBC metadata");
+
+    private static final ArchRule DATABASE_INFO_READER_READS_ONLY_METADATA = noClasses()
+            .that().haveFullyQualifiedName(DATABASE_INFO_READER)
+            .should().callMethodWhere(DescribedPredicate.describe("uses a connection for more than its metadata",
+                    call -> call.getTarget().getOwner().isAssignableTo(Connection.class)
+                            && !Set.of("getMetaData", "close").contains(call.getName())))
+            .allowEmptyShould(true);
+
+    private static final ArchRule NO_NATIVE_QUERY_CALLS = noClasses()
+            .should().callMethodWhere(DescribedPredicate.describe("creates a native query or works on the connection",
+                    ArchitectureTest::isNativeQueryCall));
+
+    private static boolean isNativeQueryCall(JavaMethodCall call) {
+        String owner = call.getTarget().getOwner().getPackageName();
+        boolean jpaOrHibernate = owner.startsWith("jakarta.persistence") || owner.startsWith("org.hibernate");
+        return jpaOrHibernate && call.getName().matches("(?i).*(native|storedprocedure).*|doWork|doReturningWork");
+    }
+
+    private static final ArchRule NO_NATIVE_QUERY_ANNOTATIONS = noClasses()
+            .should().dependOnClassesThat(DescribedPredicate.describe("are annotations carrying SQL",
+                    ArchitectureTest::isSqlAnnotation))
+            .orShould(new ArchCondition<JavaClass>("declare @Query(nativeQuery = true)") {
+                @Override
+                public void check(JavaClass javaClass, ConditionEvents events) {
+                    javaClass.getMethods().stream()
+                            .filter(method -> method.tryGetAnnotationOfType(Query.class.getName())
+                                    .flatMap(query -> query.get("nativeQuery")).map(Boolean.TRUE::equals)
+                                    .orElse(false))
+                            .forEach(method -> events.add(SimpleConditionEvent.satisfied(method,
+                                    method.getFullName() + " declares a native query")));
+                }
+            });
+
+    private static boolean isSqlAnnotation(JavaClass type) {
+        String name = type.getName();
+        return name.equals("org.springframework.data.jpa.repository.NativeQuery")
+                || name.startsWith("jakarta.persistence.NamedNativeQuer")
+                || name.startsWith("jakarta.persistence.SqlResultSetMapping")
+                || name.startsWith("org.hibernate.annotations.SQL")
+                || Set.of("Formula", "JoinFormula", "Subselect", "ColumnTransformer", "ColumnTransformers")
+                        .contains(type.getSimpleName()) && type.getPackageName().equals("org.hibernate.annotations");
+    }
+
+    private static final ArchRule NO_NATIVE_SQL = CompositeArchRule.of(NO_BULK_UPDATES.allowEmptyShould(true))
+            .and(NO_PROGRAMMATIC_BULK_CHANGES).and(NO_JDBC_SQL).and(RAW_JDBC_ONLY_FOR_METADATA)
+            .and(DATABASE_INFO_READER_READS_ONLY_METADATA).and(NO_NATIVE_QUERY_CALLS).and(NO_NATIVE_QUERY_ANNOTATIONS);
+
+    /** No native SQL, no database-specific functions (CLAUDE.md "Rules for all code"). */
+    @Test
+    void sql_isJpqlOrCriteriaOnly() {
+        NO_NATIVE_SQL.check(CLASSES);
+    }
+
+    @ParameterizedTest // H-b
+    @ValueSource(classes = {JdbcTemplateUser.class, NamedJdbcTemplateUser.class, JdbcClientUser.class,
+        RawStatementUser.class, MetadataReaderElsewhere.class, EntityManagerNativeQuery.class,
+        HibernateNativeQuery.class, NativeQueryRepository.class, NativeQueryAnnotationRepository.class,
+        FormulaEntity.class, NamedNativeQueryEntity.class, SqlRestrictionEntity.class})
+    void nativeSqlRules_detectEveryEscapeRoute(Class<?> fixture) {
+        assertThat(NO_NATIVE_SQL.evaluate(importClasses(fixture)).hasViolation()).as(fixture.getName()).isTrue();
+    }
+
+    @Test
+    void bulkUpdateRule_detectsUpdatesButAllowsDeletes() {
+        assertThat(violations(NO_BULK_UPDATES, BulkUpdateRepository.class)).isEqualTo(1);
+    }
+
+    // --- Request DTOs (N6b) ---------------------------------------------------------------------------------------
+
+    private static final Set<Class<?>> DECIMAL_CONSTRAINTS = Set.of(Amount.class, Factor.class, Price.class);
+
+    private static final ArchRule REQUEST_COMPONENTS_ARE_SAFE = classes()
+            .that().haveSimpleNameEndingWith("Request").and().areAssignableTo(Record.class)
+            .should(new RequestComponentsCondition())
+            .allowEmptyShould(true);
+
+    /**
+     * Walks a request record and everything reachable from it (nested value types of the same root package, element
+     * and value types of collections, maps, {@code Optional}, arrays) by reflection: ArchUnit does not import type
+     * annotations such as {@code List<@Amount BigDecimal>}.
+     */
+    private static final class RequestComponentsCondition extends ArchCondition<JavaClass> {
+
+        RequestComponentsCondition() {
+            super("have no primitive components, exactly one of @Amount, @Factor, @Price on every BigDecimal (also as "
+                    + "type argument) and @Valid on every nested value type, transitively");
+        }
+
+        @Override
+        public void check(JavaClass request, ConditionEvents events) {
+            String rootPackage = request.getPackageName().startsWith(ROOT) ? ROOT
+                    : request.getPackageName().split("\\.")[0]; // fixtures
+            new Walk(rootPackage, message -> events.add(SimpleConditionEvent.violated(request, message)))
+                    .fields(request.reflect(), request.reflect().getName());
+        }
+
+        private record Walk(String rootPackage, Consumer<String> violation, Set<Class<?>> visited) {
+
+            Walk(String rootPackage, Consumer<String> violation) {
+                this(rootPackage, violation, new HashSet<>());
+            }
+
+            void fields(Class<?> type, String path) {
+                if (!visited.add(type)) {
+                    return; // cycle or already checked
+                }
+                for (Field field : type.getDeclaredFields()) {
+                    if (!Modifier.isStatic(field.getModifiers()) && !field.isSynthetic()) {
+                        type(field.getAnnotatedType(), annotationTypes(field.getDeclaredAnnotations()),
+                                path + "." + field.getName(), false);
+                    }
+                }
+            }
+
+            void type(AnnotatedType type, Set<Class<?>> declared, String path, boolean cascadedBefore) {
+                Set<Class<?>> annotations = new HashSet<>(declared);
+                annotations.addAll(annotationTypes(type.getAnnotations()));
+                boolean cascaded = cascadedBefore || annotations.contains(Valid.class);
+                switch (type) {
+                    case AnnotatedParameterizedType parameterized -> {
+                        for (AnnotatedType argument : parameterized.getAnnotatedActualTypeArguments()) {
+                            type(argument, Set.of(), path + "<>", cascaded);
+                        }
+                    }
+                    case AnnotatedArrayType array ->
+                        type(array.getAnnotatedGenericComponentType(), Set.of(), path + "[]", cascaded);
+                    case AnnotatedWildcardType wildcard -> {
+                        for (AnnotatedType bound : wildcard.getAnnotatedUpperBounds()) {
+                            type(bound, Set.of(), path, cascaded);
+                        }
+                    }
+                    default -> {
+                        if (type.getType() instanceof Class<?> raw) {
+                            leaf(raw, annotations, path, cascaded);
+                        }
+                    }
+                }
+            }
+
+            private void leaf(Class<?> raw, Set<Class<?>> annotations, String path, boolean cascaded) {
+                if (raw.isPrimitive()) {
+                    violation.accept(path + " is primitive: a missing value would silently become 0/false");
+                } else if (raw == BigDecimal.class) {
+                    if (annotations.stream().filter(DECIMAL_CONSTRAINTS::contains).count() != 1) {
+                        violation.accept(path + " needs exactly one of @Amount, @Factor, @Price");
+                    }
+                } else if (raw.getName().startsWith(rootPackage + ".") && !raw.isEnum()) {
+                    if (!cascaded) {
+                        violation.accept(path + " is not validated: add @Valid");
+                    }
+                    fields(raw, path);
+                }
+            }
+
+            private static Set<Class<?>> annotationTypes(Annotation[] annotations) {
+                Set<Class<?>> types = new HashSet<>();
+                for (Annotation annotation : annotations) {
+                    types.add(annotation.annotationType());
+                }
+                return types;
+            }
+        }
+    }
+
+    @Test // N6b, L-A
+    void requestRecords_haveNoPrimitivesAndConstrainedDecimals() {
+        REQUEST_COMPONENTS_ARE_SAFE.check(CLASSES);
+    }
+
+    @Test // N6b, L-A: nested records, type arguments, arrays and cycles
+    void requestRule_detectsPrimitivesAndUnconstrainedDecimals() {
+        assertThat(violations(REQUEST_COMPONENTS_ARE_SAFE, InvalidRequests.class.getDeclaredClasses()))
+                .isEqualTo(10);
+    }
+
+    // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------
+
+    private static final ArchRule CONFIG_IN_CONFIG_PACKAGE = classes().that().haveSimpleNameEndingWith("Config")
+            .should().resideInAPackage("..config..");
+
+    private static final ArchRule CONFIG_IS_SPRING_CONFIGURATION = classes()
+            .that().resideInAPackage("..config..").and().haveSimpleNameEndingWith("Config")
+            .should().beMetaAnnotatedWith(Configuration.class);
+
+    private static final DescribedPredicate<JavaClass> CONFIG_CLASSES = DescribedPredicate.describe(
+            "are *Config classes", owner -> owner.getSimpleName().endsWith("Config"));
+
+    /** Any visibility; only compiler-generated lambda bodies are exempt (they belong to a {@code @Bean} method). */
+    private static final ArchRule CONFIG_HAS_ONLY_BEAN_METHODS = methods()
+            .that().areDeclaredInClassesThat(CONFIG_CLASSES)
+            .and().doNotHaveModifier(JavaModifier.SYNTHETIC)
+            .should().beAnnotatedWith(Bean.class);
+
+    /** L-B: no state; dependencies come in as {@code @Bean} method parameters. */
+    private static final ArchRule CONFIG_HAS_ONLY_CONSTANTS = fields()
+            .that().areDeclaredInClassesThat(CONFIG_CLASSES)
+            .should().beStatic().andShould().beFinal()
+            .because("dependencies come in as @Bean method parameters")
+            .allowEmptyShould(true);
+
+    /** L-B: only the implicit default constructor (no parameters, nothing but the call of super()). */
+    private static final ArchRule CONFIG_HAS_NO_DECLARED_CONSTRUCTOR = constructors()
+            .that().areDeclaredInClassesThat(CONFIG_CLASSES)
+            .should(new ArchCondition<JavaConstructor>("be the implicit default constructor") {
+                @Override
+                public void check(JavaConstructor constructor, ConditionEvents events) {
+                    boolean implicit = constructor.getRawParameterTypes().isEmpty()
+                            && constructor.getAccessesFromSelf().size() == 1
+                            && constructor.getConstructorCallsFromSelf().size() == 1;
+                    if (!implicit) {
+                        events.add(SimpleConditionEvent.violated(constructor, constructor.getFullName()
+                                + " is declared: inject dependencies as @Bean method parameters, keep no state"));
+                    }
+                }
+            });
+
+    private static final ArchRule CONFIG_HAS_NO_NESTED_CLASSES = noClasses()
+            .should(new ArchCondition<JavaClass>("be nested in a *Config class") {
+                @Override
+                public void check(JavaClass javaClass, ConditionEvents events) {
+                    javaClass.getEnclosingClass()
+                            .filter(enclosing -> enclosing.getSimpleName().endsWith("Config"))
+                            .ifPresent(enclosing -> events.add(SimpleConditionEvent.satisfied(javaClass,
+                                    javaClass.getName() + " is nested in " + enclosing.getName())));
+                }
+            });
+
+    /** *Config classes are excluded from coverage, so they must not contain logic. */
+    @Test
+    void configClasses_containOnlyBeanDefinitions() {
+        CONFIG_IN_CONFIG_PACKAGE.check(CLASSES);
+        CONFIG_IS_SPRING_CONFIGURATION.check(CLASSES);
+        CONFIG_HAS_ONLY_BEAN_METHODS.check(CLASSES);
+        CONFIG_HAS_NO_NESTED_CLASSES.check(CLASSES);
+        CONFIG_HAS_ONLY_CONSTANTS.check(CLASSES);
+        CONFIG_HAS_NO_DECLARED_CONSTRUCTOR.check(CLASSES);
+    }
+
+    @Test
+    void configRules_detectViolations() {
+        assertThat(violations(CONFIG_IN_CONFIG_PACKAGE, MisplacedConfig.class)).isEqualTo(1);
+        assertThat(violations(CONFIG_IS_SPRING_CONFIGURATION, PlainConfig.class, LogicConfig.class)).isEqualTo(1);
+        assertThat(violations(CONFIG_HAS_ONLY_BEAN_METHODS, LogicConfig.class)).isEqualTo(2);
+        assertThat(violations(CONFIG_HAS_NO_NESTED_CLASSES, LogicConfig.class, LogicConfig.Calculator.class))
+                .isEqualTo(1);
+    }
+
+    @Test // L-B: no state, no constructor logic, no constructor injection
+    void configRules_detectStateAndConstructors() {
+        ArchRule all = CompositeArchRule.of(CONFIG_IN_CONFIG_PACKAGE).and(CONFIG_IS_SPRING_CONFIGURATION)
+                .and(CONFIG_HAS_ONLY_BEAN_METHODS).and(CONFIG_HAS_NO_NESTED_CLASSES).and(CONFIG_HAS_ONLY_CONSTANTS)
+                .and(CONFIG_HAS_NO_DECLARED_CONSTRUCTOR);
+        assertThat(violations(all, StatefulConfig.class)).isEqualTo(2);
+        assertThat(violations(all, ConstructorLogicConfig.class)).isEqualTo(1);
+        assertThat(violations(all, LogicConfig.class, PlainConfig.class)).isEqualTo(3); // implicit constructors pass
+    }
+
+    private static int violations(ArchRule rule, Class<?>... fixtures) {
+        return rule.evaluate(importClasses(fixtures)).getFailureReport().getDetails().size();
+    }
+
+    private static JavaClasses importClasses(Class<?>... fixtures) {
+        return new ClassFileImporter().importClasses(fixtures);
+    }
+}

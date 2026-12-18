@@ -1,0 +1,53 @@
+package de.tiktak.grocman;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
+import de.tiktak.grocman.testsupport.IntegrationTest;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * API-C-12: the committed contract {@code openapi/openapi.json} must match the description generated from the code.
+ * {@code ./gradlew updateOpenApi} runs this test with {@value #UPDATE_PROPERTY}=true and rewrites the file.
+ */
+@IntegrationTest
+class OpenApiContractTest {
+
+    static final String UPDATE_PROPERTY = "grocman.openapi.update";
+    private static final Path CONTRACT = Path.of("openapi", "openapi.json");
+    private static final JsonMapper PRINTER = JsonMapper.builder()
+            .enable(SerializationFeature.INDENT_OUTPUT)
+            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+            .build();
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Test
+    void committedContract_matchesTheCode() throws Exception {
+        String generated = normalize(mvc.perform(get("/v3/api-docs")).andReturn().getResponse()
+                .getContentAsString(StandardCharsets.UTF_8));
+        if (Boolean.getBoolean(UPDATE_PROPERTY)) {
+            Files.writeString(CONTRACT, generated, StandardCharsets.UTF_8);
+        }
+        String committed = Files.exists(CONTRACT) ? Files.readString(CONTRACT, StandardCharsets.UTF_8) : "";
+        assertThat(committed)
+                .as("%s does not match the API generated from the code. Review the change and run "
+                        + "'./gradlew updateOpenApi' to update the contract.", CONTRACT.toAbsolutePath())
+                .isEqualTo(generated);
+    }
+
+    /** Sorted keys, two-space indentation, LF, trailing newline: identical on every platform. */
+    private static String normalize(String json) {
+        JsonNode tree = PRINTER.readTree(json);
+        return PRINTER.writeValueAsString(PRINTER.treeToValue(tree, Object.class)).replace("\r\n", "\n") + "\n";
+    }
+}

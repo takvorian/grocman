@@ -1,0 +1,6 @@
+# Local development: in-memory H2, readable console logs. Start with --spring.profiles.active=dev
+spring:
+  datasource:
+    url: jdbc:h2:mem:grocman;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""

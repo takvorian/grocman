@@ -1,0 +1,8 @@
+# Marks the empty schema so that every later change has a defined starting point.
+databaseChangeLog:
+  - changeSet:
+      id: common-001-1
+      author: grocman
+      changes:
+        - tagDatabase:
+            tag: baseline

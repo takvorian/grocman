@@ -1,0 +1,88 @@
+package de.tiktak.grocman.common.error;
+
+import de.tiktak.grocman.common.text.MessageResolver;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Component;
+
+/**
+ * Builds problem responses (API-C-5) with texts in the request language; used by {@link GlobalExceptionHandler} and
+ * {@link ProblemErrorController}.
+ */
+@Component
+public class ProblemResponseFactory {
+
+    /** Longest client value echoed in a field message (H4); longer values are cut. */
+    static final int MAX_ECHOED_LENGTH = 50;
+    private static final String ERROR_KEY_PREFIX = "server.error.";
+    private static final String VALIDATION_KEY_PREFIX = "server.validation.";
+    private static final String ELLIPSIS = "…";
+
+    private final MessageResolver messages;
+
+    public ProblemResponseFactory(MessageResolver messages) {
+        this.messages = messages;
+    }
+
+    /** The error code for a status without a more specific code. */
+    public static String codeFor(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 400 -> ErrorCodes.MALFORMED_REQUEST;
+            case 404 -> ErrorCodes.NOT_FOUND;
+            case 405 -> ErrorCodes.METHOD_NOT_ALLOWED;
+            case 406, 415 -> ErrorCodes.MEDIA_TYPE_NOT_SUPPORTED;
+            case 413 -> ErrorCodes.PAYLOAD_TOO_LARGE;
+            default -> status.is4xxClientError() ? ErrorCodes.REQUEST_REJECTED : ErrorCodes.INTERNAL_ERROR;
+        };
+    }
+
+    /** 400 {@code VALIDATION_FAILED} listing the invalid fields (may be empty). */
+    public ResponseEntity<ProblemResponse> validation(List<FieldViolation> violations, String instance) {
+        Locale locale = LocaleContextHolder.getLocale();
+        List<ProblemResponse.FieldErrorResponse> errors = violations.stream()
+                .map(violation -> new ProblemResponse.FieldErrorResponse(violation.field(), violation.code(),
+                        fieldMessage(violation, locale)))
+                .toList();
+        return problem(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_FAILED, List.of(), errors, instance,
+                HttpHeaders.EMPTY);
+    }
+
+    public ResponseEntity<ProblemResponse> problem(HttpStatusCode status, String code, List<Object> args,
+            String instance) {
+        return problem(status, code, args, null, instance, HttpHeaders.EMPTY);
+    }
+
+    public ResponseEntity<ProblemResponse> problem(HttpStatusCode status, String code, List<Object> args,
+            List<ProblemResponse.FieldErrorResponse> errors, String instance, HttpHeaders extraHeaders) {
+        Locale locale = LocaleContextHolder.getLocale();
+        String detail = messages.resolve(ERROR_KEY_PREFIX + code, locale, args.toArray());
+        String title = status instanceof HttpStatus known ? known.getReasonPhrase() : null;
+        ProblemResponse body = new ProblemResponse(ProblemResponse.TYPE, title, status.value(), detail, instance, code,
+                errors);
+        HttpHeaders headers = new HttpHeaders();
+        headers.addAll(extraHeaders);
+        headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        headers.setContentLanguage(locale);
+        return ResponseEntity.status(status).headers(headers).body(body);
+    }
+
+    /** Text {@code server.validation.<code>}; a constraint without its own text gets the generic invalid-value text. */
+    private String fieldMessage(FieldViolation violation, Locale locale) {
+        String key = VALIDATION_KEY_PREFIX + violation.code();
+        Object[] args = violation.args().stream().map(ProblemResponseFactory::capEchoedValue).toArray();
+        String message = messages.resolve(key, locale, args);
+        return key.equals(message) ? messages.resolve(VALIDATION_KEY_PREFIX + ErrorCodes.FIELD_INVALID, locale) : message;
+    }
+
+    private static Object capEchoedValue(Object arg) {
+        return arg instanceof CharSequence text && text.length() > MAX_ECHOED_LENGTH
+                ? text.subSequence(0, MAX_ECHOED_LENGTH) + ELLIPSIS
+                : arg;
+    }
+}
