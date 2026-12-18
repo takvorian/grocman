@@ -37,9 +37,10 @@ public class ProblemErrorController implements ErrorController {
         String code = ProblemResponseFactory.codeFor(status);
         if (ErrorCodes.INTERNAL_ERROR.equals(code)) {
             status = HttpStatus.INTERNAL_SERVER_ERROR;
-            Object exception = request.getAttribute(RequestDispatcher.ERROR_EXCEPTION);
-            LOG.error("Unexpected error outside Spring MVC in {}", instance,
-                    exception instanceof Throwable throwable ? throwable : null);
+            // Only real failures are logged as errors; a client calling /error directly must not flood the log.
+            if (request.getAttribute(RequestDispatcher.ERROR_EXCEPTION) instanceof Throwable exception) {
+                LOG.error("Unexpected error outside Spring MVC in {}", instance, exception);
+            }
         }
         return problems.problem(status, code, List.of(), instance);
     }
