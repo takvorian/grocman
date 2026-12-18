@@ -52,6 +52,23 @@ class ErrorHandlingIT {
     @Autowired
     private JsonMapper json;
 
+    @org.junit.jupiter.params.ParameterizedTest // Q-NF-2: every kind of concurrency failure is 409, never 500
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"optimistic", "pessimistic", "lock-acquisition",
+            "jpa-optimistic", "serialization", "deadlock", "snapshot-isolation"})
+    void concurrencyFailures_areConflicts(String kind) throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post(ITEMS + "/concurrency-failure/" + kind))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+    }
+
+    @Test // Q-NF-2: anything else stays an unexpected error
+    void otherFailure_isInternalError() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post(ITEMS + "/concurrency-failure/other"))
+                .andExpect(status().isInternalServerError());
+    }
+
     @Test
     void beanValidationFailure_listsFieldErrorsInEnglish() throws Exception {
         postItem("{\"name\":\" \",\"amount\":-1}", "en")

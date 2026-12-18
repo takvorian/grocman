@@ -32,6 +32,8 @@ class PasswordChangeIT {
 
     private static final String PASSWORD = "/api/v1/me/password";
     private static final String NEW_PASSWORD = "a-new-long-password";
+    /** At most four wrong-password answers: the lock (five) is not reached. */
+    private static final int PARALLEL_CHANGES = 5;
 
     @Autowired
     private MockMvc mvc;
@@ -126,6 +128,33 @@ class PasswordChangeIT {
         change(session.withoutCsrfHeader(), TestUsers.PASSWORD, NEW_PASSWORD).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.CSRF_TOKEN_INVALID));
         change(users.anonymous(), TestUsers.PASSWORD, NEW_PASSWORD).andExpect(status().isUnauthorized());
+    }
+
+    @Test // N4, Q-NF-2: parallel changes from one session: exactly one wins, the others never get 500
+    void parallelChanges_exactlyOneWins() throws Exception {
+        CreatedUser user = users.createUser(false);
+        TestSession session = users.login(user.username(), TestUsers.PASSWORD, false);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<Integer> statuses;
+        try (java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(
+                PARALLEL_CHANGES)) {
+            java.util.List<java.util.concurrent.Future<Integer>> futures = java.util.stream.IntStream
+                    .range(0, PARALLEL_CHANGES).mapToObj(index -> executor.submit(() -> {
+                        start.await();
+                        return change(session, TestUsers.PASSWORD, NEW_PASSWORD + index).andReturn().getResponse()
+                                .getStatus();
+                    })).toList();
+            start.countDown();
+            statuses = new java.util.ArrayList<>();
+            for (java.util.concurrent.Future<Integer> future : futures) {
+                statuses.add(future.get());
+            }
+        }
+
+        assertThat(statuses).filteredOn(status -> status == 204).hasSize(1);
+        // 409: lost the race; 400: checked against the new password; 401: started after the session id was renewed
+        assertThat(statuses).allMatch(status -> status == 204 || status == 409 || status == 400 || status == 401,
+                "204, 409, 400 or 401");
     }
 
     private ResultActions change(RequestPostProcessor session, String current, String next) throws Exception {

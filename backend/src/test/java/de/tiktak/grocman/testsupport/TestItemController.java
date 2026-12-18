@@ -100,6 +100,25 @@ public class TestItemController {
         return TestItemResponse.of(repository.saveAndFlush(item));
     }
 
+    /** Throws a concurrency failure of the given kind, as the persistence layer would (Q-NF-2). */
+    @PostMapping("/concurrency-failure/{kind}")
+    @AuthenticatedEndpoint
+    public void concurrencyFailure(@PathVariable String kind) {
+        throw switch (kind) {
+            case "optimistic" -> new org.springframework.orm.ObjectOptimisticLockingFailureException(TestItem.class, 1L);
+            case "pessimistic" -> new org.springframework.dao.PessimisticLockingFailureException("locked");
+            case "lock-acquisition" -> new org.springframework.dao.CannotAcquireLockException("lock wait timeout");
+            case "jpa-optimistic" -> new jakarta.persistence.OptimisticLockException("stale");
+            case "serialization" -> new org.springframework.orm.jpa.JpaSystemException(new RuntimeException(
+                    new java.sql.SQLException("could not serialize access", "40001")));
+            case "deadlock" -> new org.springframework.orm.jpa.JpaSystemException(new RuntimeException(
+                    new java.sql.SQLException("deadlock detected", "40P01")));
+            case "snapshot-isolation" -> new org.springframework.orm.jpa.JpaSystemException(new RuntimeException(
+                    new java.sql.SQLException("Record has changed since last read", "HY000", 1020)));
+            default -> new IllegalStateException("not a concurrency failure");
+        };
+    }
+
     /** List body: element constraints are reported by method validation (H7). */
     @PostMapping("/batch")
     @AuthenticatedEndpoint

@@ -83,8 +83,16 @@ public class CredentialService {
      * @throws LoginLockedException while the sign-in is locked
      */
     public void verifyPassword(long userId, String password) {
+        verifyPassword(users.findById(userId).orElseThrow(InvalidCredentialsException::new), password);
+    }
+
+    /**
+     * Checks the password against exactly this state of the user, so that the caller can save a change with the
+     * version that was checked (a concurrent change then fails with an optimistic lock, 409).
+     */
+    void verifyPassword(UserAccount user, String password) {
         requireNoTransaction();
-        check(users.findById(userId).orElseThrow(InvalidCredentialsException::new), password, false);
+        check(user, password, false);
     }
 
     /** Same steps and answers as for an existing user with a wrong password. */

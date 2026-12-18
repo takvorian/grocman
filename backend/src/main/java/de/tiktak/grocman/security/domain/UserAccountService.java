@@ -109,16 +109,18 @@ public class UserAccountService {
      * @throws ValidationException 400: current password wrong ({@code WRONG_PASSWORD}), new password breaks
      *     {@link PasswordPolicy} or equals the current one
      * @throws LoginLockedException 429 while the sign-in is locked
+     * @throws org.springframework.dao.OptimisticLockingFailureException 409 when the user changed since it was read
      */
-    // No transaction around the check: CredentialService records the attempt in a transaction of its own (Q-SEC-4);
-    // the change itself touches one row and is saved in the repository's transaction.
+    // No transaction around the check: CredentialService records the attempt in a transaction of its own (Q-SEC-4).
+    // The user is read once; the password is checked against that state and the change saved with its version, so of
+    // parallel changes exactly one wins and the others fail with an optimistic lock (409 CONCURRENT_MODIFICATION).
     public void changeOwnPassword(long userId, String currentPassword, String newPassword) {
+        UserAccount user = users.findById(userId).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
         try {
-            credentials.verifyPassword(userId, currentPassword);
+            credentials.verifyPassword(user, currentPassword);
         } catch (InvalidCredentialsException wrongPassword) {
             throw new ValidationException(new FieldViolation(CURRENT_PASSWORD_FIELD, ErrorCodes.FIELD_WRONG_PASSWORD));
         }
-        UserAccount user = users.findById(userId).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
         List<FieldViolation> violations = new ArrayList<>(
                 PasswordPolicy.check(NEW_PASSWORD_FIELD, newPassword, user.getUsername()));
         if (newPassword.equals(currentPassword)) {
