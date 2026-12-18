@@ -1,6 +1,47 @@
 {
   "components" : {
     "schemas" : {
+      "AccessTokenRequest" : {
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
+      "AccessTokenResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "current" : {
+            "type" : "boolean"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lastUsedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "current", "id", "name" ],
+        "type" : "object"
+      },
       "FieldError" : {
         "description" : "One invalid field of a VALIDATION_FAILED problem.",
         "properties" : {
@@ -18,6 +59,18 @@
           }
         },
         "required" : [ "code", "field", "message" ],
+        "type" : "object"
+      },
+      "IssuedTokenResponse" : {
+        "properties" : {
+          "accessToken" : {
+            "$ref" : "#/components/schemas/AccessTokenResponse"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "accessToken", "token" ],
         "type" : "object"
       },
       "LoginRequest" : {
@@ -70,9 +123,37 @@
           },
           "username" : {
             "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
-        "required" : [ "displayName", "id", "mustChangePassword", "permissions", "roles", "username" ],
+        "required" : [ "displayName", "id", "mustChangePassword", "permissions", "roles", "username", "version" ],
+        "type" : "object"
+      },
+      "PageResponseAccessTokenResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccessTokenResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
         "type" : "object"
       },
       "PasswordChangeRequest" : {
@@ -127,6 +208,24 @@
         "required" : [ "code", "detail", "instance", "status", "type" ],
         "type" : "object"
       },
+      "ProfileUpdateRequest" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "language" : {
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "Ref" : {
         "properties" : {
           "id" : {
@@ -161,9 +260,46 @@
         },
         "required" : [ "databaseProduct", "databaseVersion", "defaultTimeZone", "serverTime", "version" ],
         "type" : "object"
+      },
+      "TokenSignInRequest" : {
+        "properties" : {
+          "deviceName" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string"
+          },
+          "username" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "deviceName", "password", "username" ],
+        "type" : "object"
+      },
+      "TokenSignInResponse" : {
+        "properties" : {
+          "accessToken" : {
+            "$ref" : "#/components/schemas/AccessTokenResponse"
+          },
+          "token" : {
+            "type" : "string"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/MeResponse"
+          }
+        },
+        "required" : [ "accessToken", "token", "user" ],
+        "type" : "object"
       }
     },
     "securitySchemes" : {
+      "bearerToken" : {
+        "description" : "Personal access token from POST /api/v1/auth/tokens or POST /api/v1/me/tokens (Q-SEC-3); no session, no CSRF header.",
+        "scheme" : "bearer",
+        "type" : "http"
+      },
       "csrfHeader" : {
         "description" : "Value of the cookie XSRF-TOKEN; required for state-changing requests.",
         "in" : "header",
@@ -258,7 +394,50 @@
         "summary" : "Sign out: ends the web session and clears its cookie",
         "tags" : [ "auth" ],
         "x-access" : "authenticated",
-        "x-allowed-during-password-change" : true
+        "x-allowed-during-password-change" : true,
+        "x-session-only" : true
+      }
+    },
+    "/api/v1/auth/tokens" : {
+      "post" : {
+        "description" : "Same checks and answers as POST /auth/login: 401 INVALID_CREDENTIALS for any wrong input (also an inactive user), 429 LOGIN_LOCKED with Retry-After after five failures (Q-SEC-4). The token is shown only in this answer; send it as 'Authorization: Bearer <token>'. It does not expire; DELETE /me/tokens/{id} revokes it. A user who must change the password gets a token too (user.mustChangePassword), which opens only the endpoints allowed before the change. No CSRF token needed; no session, no cookie.",
+        "operationId" : "issueToken",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TokenSignInRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenSignInResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ ],
+        "summary" : "Sign in with user name and password and get a personal access token (app)",
+        "tags" : [ "auth" ],
+        "x-access" : "public"
       }
     },
     "/api/v1/me" : {
@@ -288,16 +467,71 @@
         },
         "security" : [ {
           "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
         } ],
         "summary" : "The signed-in user with roles, effective permissions and pending password change",
         "tags" : [ "auth" ],
         "x-access" : "authenticated",
         "x-allowed-during-password-change" : true
+      },
+      "patch" : {
+        "description" : "Partial update: an absent property stays unchanged, null clears it (display name: 400 NOT_NULL), a value sets it. Needs the version from GET /me as field version or header If-Match; 409 CONCURRENT_MODIFICATION when the user changed meanwhile. The language must be one of the languages texts exist in (400 LANGUAGE_NOT_SUPPORTED). Answers the changed user.",
+        "operationId" : "updateProfile",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProfileUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Change the own display name, e-mail address and language",
+        "tags" : [ "auth" ],
+        "x-access" : "authenticated"
       }
     },
     "/api/v1/me/password" : {
       "put" : {
-        "description" : "Clears a pending password change, ends all other sessions of the user and renews the session id. A wrong current password is a field error WRONG_PASSWORD and counts as failed sign-in (Q-SEC-4).",
+        "description" : "Clears a pending password change, ends all other web sessions of the user (with an access token: all of them) and renews the session id. The user's access tokens stay valid; they are revoked one by one (DELETE /me/tokens/{id}). A wrong current password is a field error WRONG_PASSWORD and counts as failed sign-in (Q-SEC-4).",
         "operationId" : "changePassword",
         "requestBody" : {
           "content" : {
@@ -327,8 +561,172 @@
         "security" : [ {
           "csrfHeader" : [ ],
           "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
         } ],
         "summary" : "Change the own password",
+        "tags" : [ "auth" ],
+        "x-access" : "authenticated",
+        "x-allowed-during-password-change" : true
+      }
+    },
+    "/api/v1/me/tokens" : {
+      "get" : {
+        "description" : "current marks the token of this request. Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked.",
+        "operationId" : "listOwnTokens",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable.",
+          "example" : "name,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "example" : "name,asc",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "example" : "name,asc",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseAccessTokenResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The own access tokens: name, created, last used, expiry; never the token itself",
+        "tags" : [ "auth" ],
+        "x-access" : "authenticated"
+      },
+      "post" : {
+        "description" : "Only with a web session: with an access token 403 SESSION_REQUIRED, so that a leaked token cannot create tokens that outlive its own revocation. expiresAt must lie in the future (400 NOT_IN_FUTURE); without it the token does not expire.",
+        "operationId" : "createOwnToken",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccessTokenRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IssuedTokenResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Create an access token for a script; the token is shown only in this answer",
+        "tags" : [ "auth" ],
+        "x-access" : "authenticated",
+        "x-session-only" : true
+      }
+    },
+    "/api/v1/me/tokens/{id}" : {
+      "delete" : {
+        "description" : "With a web session or an access token, also before a forced password change. 404 for an unknown token or a token of another user. Needs no version: the version of a token changes whenever its use is recorded.",
+        "operationId" : "revokeOwnToken",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Revoke an own access token, also the one of this request (the app's sign-out)",
         "tags" : [ "auth" ],
         "x-access" : "authenticated",
         "x-allowed-during-password-change" : true
@@ -361,6 +759,8 @@
         },
         "security" : [ {
           "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
         } ],
         "summary" : "Application version, database product and version, server time, default time zone",
         "tags" : [ "system" ],

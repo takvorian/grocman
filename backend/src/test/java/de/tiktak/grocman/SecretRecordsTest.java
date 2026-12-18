@@ -71,7 +71,8 @@ class SecretRecordsTest {
     @org.junit.jupiter.api.Test // guards the scan itself
     void scan_findsTheKnownSecretRecords() {
         assertThat(secretRecords().map(Class::getSimpleName)).contains("LoginRequest", "PasswordChangeRequest",
-                "NewUserAccount");
+                "NewUserAccount", "TokenSignInRequest", "TokenSignInResponse", "IssuedTokenResponse",
+                "IssuedAccessToken");
     }
 
     @ParameterizedTest
@@ -98,7 +99,7 @@ class SecretRecordsTest {
 
     @org.junit.jupiter.api.Test // guards the scan itself
     void scan_findsTheKnownSecretEntities() {
-        assertThat(secretEntities().map(Class::getSimpleName)).contains("UserAccount");
+        assertThat(secretEntities().map(Class::getSimpleName)).contains("UserAccount", "AccessToken");
     }
 
     @ParameterizedTest
@@ -142,8 +143,14 @@ class SecretRecordsTest {
         if (type == boolean.class) {
             return false;
         }
+        if (type == long.class) {
+            return 0L; // separate: in one conditional expression 0L would be promoted to a double
+        }
+        if (type == double.class) {
+            return 0.0;
+        }
         if (type.isPrimitive()) {
-            return type == long.class ? 0L : type == double.class ? 0.0 : 0;
+            return 0;
         }
         if (type == Set.class) {
             return Set.of();

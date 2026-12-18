@@ -1,8 +1,10 @@
 package de.tiktak.grocman.security.api;
 
 import jakarta.servlet.DispatcherType;
+import de.tiktak.grocman.security.domain.AccessTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
+import java.util.Optional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
@@ -12,9 +14,12 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 
@@ -22,9 +27,13 @@ import org.springframework.stereotype.Component;
  * The two security filter chains (Q-SEC-1, Q-SEC-2, API-C-2), built by {@code SecurityConfig}.
  *
  * <ul>
- *   <li>{@link #bearerTokenChain}: requests with {@code Authorization: Bearer …} (app, scripts). Stateless: never
- *       reads or creates a session, no CSRF; the session endpoints (sign-in, sign-out) are closed to it. The token
- *       package adds its authentication filter here; until then such requests are anonymous.</li>
+ *   <li>{@link #statelessChain}: requests with {@code Authorization: Bearer …} (app, scripts, Q-SEC-3) and the app's
+ *       token sign-in {@code /api/v1/auth/tokens}. Stateless: never reads, creates or changes a session, even when a
+ *       session cookie comes along ({@link SessionlessRequestFilter}), sets no cookie and needs no CSRF token (there is
+ *       no ambient credential to abuse); the session endpoints (sign-in, sign-out) are closed to it.
+ *       {@link AccessTokenFilter} authenticates valid tokens; a request with any other token stays anonymous, so
+ *       public endpoints stay public and every other endpoint answers 401 with
+ *       {@code WWW-Authenticate: Bearer error="invalid_token"}.</li>
  *   <li>{@link #sessionChain}: everything else. Session cookie {@value SessionCookies#SESSION_COOKIE}, CSRF protection
  *       with cookie {@value SessionCookies#CSRF_COOKIE} and header {@value SessionCookies#CSRF_HEADER} for every
  *       state-changing request, the sign-in included.</li>
@@ -36,8 +45,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ApiSecurity {
 
-    /** Header value prefix of token requests (RFC 6750). */
-    static final String BEARER_PREFIX = "bearer ";
+    /** Authentication scheme of token requests (RFC 6750), compared ignoring case. */
+    private static final String BEARER_SCHEME = "bearer";
     private static final String API = "/api/**";
     private static final String ERROR_PAGE = "/error";
     private static final String[] HEALTH = {"/actuator/health/**"};
@@ -49,28 +58,48 @@ public class ApiSecurity {
     private final SecurityProblems problems;
     private final SessionUserContextRepository sessionUsers;
     private final CsrfTokens csrfTokens;
+    private final AccessTokenService accessTokens;
 
     public ApiSecurity(EndpointAccess endpointAccess, SecurityProblems problems,
-            SessionUserContextRepository sessionUsers, CsrfTokens csrfTokens) {
+            SessionUserContextRepository sessionUsers, CsrfTokens csrfTokens, AccessTokenService accessTokens) {
         this.endpointAccess = endpointAccess;
         this.problems = problems;
         this.sessionUsers = sessionUsers;
         this.csrfTokens = csrfTokens;
+        this.accessTokens = accessTokens;
     }
 
-    /** Requests that carry a bearer token. */
+    /** Requests that carry a bearer token: scheme {@code Bearer} (any case), with or without token. */
     static boolean isBearerTokenRequest(HttpServletRequest request) {
-        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-        return authorization != null && authorization.toLowerCase(Locale.ROOT).startsWith(BEARER_PREFIX);
+        return bearerToken(request).isPresent();
     }
 
-    public SecurityFilterChain bearerTokenChain(HttpSecurity http) throws Exception {
-        RequestMatcher bearerTokenRequests = ApiSecurity::isBearerTokenRequest;
-        common(http.securityMatcher(bearerTokenRequests), true)
-                .securityContext(context -> context.securityContextRepository(
-                        new RequestAttributeSecurityContextRepository()))
+    /**
+     * The token of {@code Authorization: Bearer <token>} without surrounding white space (empty text when the scheme
+     * comes without token); empty when the request has no bearer credentials.
+     */
+    static Optional<String> bearerToken(HttpServletRequest request) {
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (authorization == null) {
+            return Optional.empty();
+        }
+        String[] schemeAndToken = authorization.strip().split("\\s+", 2);
+        if (!schemeAndToken[0].toLowerCase(Locale.ROOT).equals(BEARER_SCHEME)) {
+            return Optional.empty();
+        }
+        return Optional.of(schemeAndToken.length > 1 ? schemeAndToken[1] : "");
+    }
+
+    public SecurityFilterChain statelessChain(HttpSecurity http) throws Exception {
+        RequestMatcher tokenSignIn = PathPatternRequestMatcher.withDefaults().matcher(AuthController.TOKENS_PATH);
+        RequestMatcher statelessRequests = request -> isBearerTokenRequest(request) || tokenSignIn.matches(request);
+        RequestAttributeSecurityContextRepository contexts = new RequestAttributeSecurityContextRepository();
+        common(http.securityMatcher(statelessRequests), true)
+                .securityContext(context -> context.securityContextRepository(contexts))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(AbstractHttpConfigurer::disable);
+                .csrf(AbstractHttpConfigurer::disable)
+                .addFilterBefore(new SessionlessRequestFilter(), SecurityContextHolderFilter.class)
+                .addFilterAt(new AccessTokenFilter(accessTokens, contexts), BasicAuthenticationFilter.class);
         return http.build();
     }
 
