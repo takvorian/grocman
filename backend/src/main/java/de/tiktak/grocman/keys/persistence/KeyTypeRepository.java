@@ -1,0 +1,44 @@
+package de.tiktak.grocman.keys.persistence;
+
+import de.tiktak.grocman.keys.domain.BookingType;
+import de.tiktak.grocman.keys.domain.KeyType;
+import de.tiktak.grocman.keys.domain.KeyUsage;
+import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface KeyTypeRepository extends JpaRepository<KeyType, Long> {
+
+    Page<KeyType> findByUsage(KeyUsage usage, Pageable pageable);
+
+    /**
+     * The key type locked for update: every change of a key type or its keys runs under this lock, so changes of the
+     * same key type are serialised and "at most one default key" holds under concurrency (FM-K-3).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from KeyType t where t.id = :id")
+    Optional<KeyType> findLockedById(@Param("id") long id);
+
+    boolean existsByNormalizedName(String normalizedName);
+
+    boolean existsByNormalizedNameAndIdNot(String normalizedName, long id);
+
+    /** Whether the shipped key types have been created (Q-I18N-7: first installation). */
+    boolean existsByShippedKeyIsNotNull();
+
+    /** The key types other than {@code id} that own one of the booking types (FM-BK-4). */
+    @Query("select distinct t from KeyType t join t.bookingTypes b where b in :bookingTypes and t.id <> :id")
+    List<KeyType> findOwnersOfAnyExcept(@Param("bookingTypes") Collection<BookingType> bookingTypes,
+            @Param("id") long id);
+
+    /** Every key type assigned to at least one booking type, with its booking types. */
+    @Query("select distinct t from KeyType t join fetch t.bookingTypes")
+    List<KeyType> findAllWithBookingTypes();
+}

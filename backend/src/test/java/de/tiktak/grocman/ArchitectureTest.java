@@ -95,7 +95,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 class ArchitectureTest {
 
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
-    static final List<String> MODULES = List.of("security", "settings");
+    static final List<String> MODULES = List.of("security", "settings", "keys");
 
     private static final String ROOT = "de.tiktak.grocman";
     private static final String COMMON = "common";

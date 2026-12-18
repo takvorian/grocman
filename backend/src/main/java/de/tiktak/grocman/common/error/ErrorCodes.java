@@ -46,6 +46,18 @@ public final class ErrorCodes {
     /** 500: unexpected error; details only in the server log. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
+    // --- keys (FM-K, FM-BK-4, W22) ---
+    /** 409: one of the booking types already belongs to another key type (FM-BK-4, W22.3). */
+    public static final String BOOKING_TYPE_ALREADY_ASSIGNED = "BOOKING_TYPE_ALREADY_ASSIGNED";
+    /** 422: shipped system key types can be renamed but not deleted (FM-K-2, W22.3). */
+    public static final String SYSTEM_KEY_TYPE_NOT_DELETABLE = "SYSTEM_KEY_TYPE_NOT_DELETABLE";
+    /** 409: the key type cannot be deleted while one of its keys is used (FM-K-3). */
+    public static final String KEY_TYPE_IN_USE = "KEY_TYPE_IN_USE";
+    /** 409: the key is used by bookings or products: deactivate it instead (FM-K-3). */
+    public static final String KEY_IN_USE = "KEY_IN_USE";
+    /** 409: the new order does not list exactly the current keys of the key type (W22.2). */
+    public static final String KEY_ORDER_MISMATCH = "KEY_ORDER_MISMATCH";
+
     /** Field: a value is required. */
     public static final String FIELD_REQUIRED = "REQUIRED";
     /** Field: the value has the wrong type or format. */
@@ -75,6 +87,12 @@ public final class ErrorCodes {
     public static final String FIELD_PASSWORD_EQUALS_USERNAME = "PASSWORD_EQUALS_USERNAME";
     /** Field: the new password equals the current one. */
     public static final String FIELD_PASSWORD_UNCHANGED = "PASSWORD_UNCHANGED";
+
+    // --- keys (FM-K, W22) ---
+    /** Field: an inactive key cannot be the default of its key type (FM-K-3). */
+    public static final String FIELD_DEFAULT_KEY_INACTIVE = "DEFAULT_KEY_INACTIVE";
+    /** Field: key types for products have no booking types and are never required (FM-K-4). */
+    public static final String FIELD_NOT_FOR_PRODUCT_KEYS = "NOT_FOR_PRODUCT_KEYS";
 
     private ErrorCodes() {
     }
