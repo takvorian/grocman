@@ -47,6 +47,16 @@ Zuletzt geändert: 18.12.2026
 
 Barcode-Dienste (FM-BC-5): Recherche vom 18.12.2026 in `Planung/Recherche/Barcode-Dienste.md`. Wichtig für M1: opengtindb.org ist nur mit eigener Kennung des Benutzers nutzbar (Spende ab 35 € oder Vertrag), die öffentliche Testkennung ist erschöpft, die API-Beschreibung steht nur noch im Webarchiv. Open Food Facts liefert die Nährwerte ab API 3.5 in neuer Form (beide Formen lesen). Ein Produkt liegt in genau einer der Schwesterdatenbanken (Verweis im 404 auswerten). Als weiterer eingebauter Anbieter kommt nur USDA FoodData Central in Frage (kostenloser Schlüssel je Installation).
 
+Komponentenbibliothek (Recherche vom 18.12.2026): OpenVue ist gewählt (D10). Plan B, falls OpenVue sich nicht bewährt:
+Vuetify 4 (MIT, Vuetify LLC, wöchentliche Ausgaben, gute Bausteine für Handy-Ansichten), danach Quasar. Ausgeschieden:
+Ant Design Vue (seit 2024 ohne Ausgabe), Naive UI (Entwicklung lässt nach), PrimeVue 4 (nur noch Sicherheitskorrekturen;
+`@primeuix/themes` ab 3.0.0 ist proprietär, für einen Rückfall also `@primeuix/themes@2.0.3` festschreiben).
+Für die Massenpflege W06 (M1) ist **Tabulator** (`tabulator-tables` 6.7, MIT) das einzige Raster, bei dem Einfügen eines
+Zellbereichs, Rückgängig, Tastaturnavigation und Spaltenauswahl frei enthalten sind; es hat keine Vue-Hülle und wird über
+eine eigene Komponente eingebunden. RevoGrid hat Rückgängig und Spaltenauswahl nur in der Bezahlfassung, AG Grid Community
+kein Einfügen von Bereichen, Handsontable ist nicht frei. Entscheidung in M1: Tabulator oder OpenVue-DataTable mit eigener
+Zwischenablage-Logik.
+
 ## 3. Meilensteine
 
 | Nr. | Meilenstein | Status | Branch | Abschluss-Review | Push |
