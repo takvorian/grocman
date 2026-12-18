@@ -1,0 +1,123 @@
+# GrocMan - production stack (Pflichtenheft 3.4).
+#
+# openmediavault: paste this file unchanged into "Services > Compose > Files" and put the variables from
+# .env.example into the "Environment" field of the same file. Elsewhere: docker compose --env-file <file> up -d.
+# The file is self-contained: no build, no relative bind mounts, no env_file.
+# Required secrets have no default; "docker compose config" names the first one that is missing.
+# Documentation: docs/en/operations.md (English), docs/de/operations.md (German).
+
+name: grocman
+
+services:
+  app:
+    image: ghcr.io/takvorian/grocman:${GROCMAN_VERSION:-latest}
+    container_name: grocman-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${GROCMAN_HTTP_PORT:-8080}:8080"
+    environment:
+      GROCMAN_DB_URL: jdbc:mariadb://db:3306/grocman
+      GROCMAN_DB_USER: grocman
+      GROCMAN_DB_PASSWORD: ${GROCMAN_DB_PASSWORD:?set GROCMAN_DB_PASSWORD (password of the database user grocman)}
+      GROCMAN_ADMIN_USERNAME: ${GROCMAN_ADMIN_USERNAME:-admin}
+      GROCMAN_ADMIN_PASSWORD: ${GROCMAN_ADMIN_PASSWORD:?set GROCMAN_ADMIN_PASSWORD (initial administrator password, changed at first login)}
+      GROCMAN_INSTALL_LANGUAGE: ${GROCMAN_INSTALL_LANGUAGE:-en}
+      GROCMAN_FORWARD_HEADERS_STRATEGY: ${GROCMAN_FORWARD_HEADERS_STRATEGY:-none}
+      GROCMAN_SECRET_KEY: ${GROCMAN_SECRET_KEY:?set GROCMAN_SECRET_KEY (key for encrypted settings, keep it with your backups)}
+    # The JVM heap takes 75 % of this limit.
+    mem_limit: ${GROCMAN_APP_MEMORY:-1g}
+    stop_grace_period: 30s
+    # Health check: defined in the image (GET /actuator/health).
+    networks:
+      - grocman
+
+  db:
+    image: mariadb:12.3
+    container_name: grocman-db
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: grocman
+      MARIADB_USER: grocman
+      MARIADB_PASSWORD: ${GROCMAN_DB_PASSWORD:?set GROCMAN_DB_PASSWORD (password of the database user grocman)}
+      MARIADB_ROOT_PASSWORD: ${GROCMAN_DB_ROOT_PASSWORD:?set GROCMAN_DB_ROOT_PASSWORD (password of the database user root)}
+      # Upgrades the system tables after a new MariaDB patch release.
+      MARIADB_AUTO_UPGRADE: "1"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - grocman
+
+  # Daily dump of the database into the volume grocman-backup, files grocman-<date>_<time>.sql.gz.
+  # Dumps older than GROCMAN_BACKUP_KEEP_DAYS days are deleted. The log shows "Backup ok: <file>" or
+  # "BACKUP FAILED"; a failed dump leaves no file behind. Needs no Docker socket.
+  # Immediate dump (e.g. before an update): docker exec grocman-backup backup-now
+  backup:
+    image: mariadb:12.3
+    container_name: grocman-backup
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # The MariaDB client tools read the password from MYSQL_PWD.
+      MYSQL_PWD: ${GROCMAN_DB_PASSWORD:?set GROCMAN_DB_PASSWORD (password of the database user grocman)}
+      TZ: ${GROCMAN_BACKUP_TIME_ZONE:-Europe/Berlin}
+      BACKUP_TIME: ${GROCMAN_BACKUP_TIME:-03:00}
+      BACKUP_KEEP_DAYS: ${GROCMAN_BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - backup:/backup
+    # The image declares /var/lib/mysql as a volume; this container runs no server, so keep it off disk.
+    tmpfs:
+      - /var/lib/mysql
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        cat > /usr/local/bin/backup-now <<'SCRIPT'
+        #!/bin/bash
+        set -o pipefail
+        file="/backup/grocman-$$(date +%Y-%m-%d_%H%M%S).sql.gz"
+        if mariadb-dump --host=db --user=grocman --single-transaction grocman | gzip > "$$file.part" \
+            && mv "$$file.part" "$$file"; then
+          echo "$$(date -Iseconds) Backup ok: $$file"
+        else
+          rm -f "$$file.part"
+          echo "$$(date -Iseconds) BACKUP FAILED" >&2
+          exit 1
+        fi
+        find /backup -name 'grocman-*.sql.gz' -mtime +"$$BACKUP_KEEP_DAYS" -delete
+        SCRIPT
+        chmod +x /usr/local/bin/backup-now
+        echo "$$(date -Iseconds) Backup daily at $$BACKUP_TIME ($$TZ), keeping $$BACKUP_KEEP_DAYS days"
+        while true; do
+          next=$$(date -d "today $$BACKUP_TIME" +%s)
+          [ "$$next" -gt "$$(date +%s)" ] || next=$$(date -d "tomorrow $$BACKUP_TIME" +%s)
+          sleep $$(( next - $$(date +%s) ))
+          backup-now || true
+        done
+    healthcheck:
+      test: ["CMD", "test", "-x", "/usr/local/bin/backup-now"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - grocman
+
+volumes:
+  db:
+    name: grocman-db
+  backup:
+    name: grocman-backup
+
+networks:
+  grocman:
+    name: grocman
