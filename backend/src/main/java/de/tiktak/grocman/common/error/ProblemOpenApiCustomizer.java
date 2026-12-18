@@ -2,6 +2,7 @@ package de.tiktak.grocman.common.error;
 
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.SpecVersion;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
@@ -18,7 +19,8 @@ public class ProblemOpenApiCustomizer implements OpenApiCustomizer {
 
     @Override
     public void customise(OpenAPI openApi) {
-        ModelConverters.getInstance().readAll(ProblemResponse.class)
+        boolean openApi31 = openApi.getSpecVersion() == SpecVersion.V31;
+        ModelConverters.getInstance(openApi31).readAll(ProblemResponse.class)
                 .forEach((name, schema) -> openApi.getComponents().addSchemas(name, schema));
         ApiResponse problem = new ApiResponse()
                 .description("Error as RFC 9457 problem details (API-C-5).")

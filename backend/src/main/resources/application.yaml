@@ -55,6 +55,8 @@ springdoc:
   writer-with-default-pretty-printer: true
   default-produces-media-type: application/json
   default-consumes-media-type: application/json
+  # Objects carry "type: object" (generated clients rely on it); required fields: see RequiredRecordComponentsConverter.
+  explicit-object-schema: true
 
 logging:
   level:

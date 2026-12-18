@@ -1,5 +1,6 @@
 package de.tiktak.grocman.settings.api;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.not;
@@ -53,7 +54,12 @@ class SystemInfoIT {
     void apiDescriptionAndSwaggerUi_areServed() throws Exception { // API-C-12
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/v1/system/info']").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/system/info']").exists())
+                // H5: record components are required unless @Nullable; objects carry their type
+                .andExpect(jsonPath("$.components.schemas.Problem.type").value("object"))
+                .andExpect(jsonPath("$.components.schemas.Problem.required").value(
+                        containsInAnyOrder("type", "status", "detail", "instance", "code")))
+                .andExpect(jsonPath("$.components.schemas.SystemInfoResponse.required.length()").value(5));
         mvc.perform(get("/swagger-ui"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(header().string("Location", containsString("swagger-ui/index.html")));
