@@ -1,0 +1,103 @@
+# GrocMan – Umsetzungsstand
+
+Gedächtnis der Umsetzung über Sitzungen hinweg. Nach jedem Arbeitspaket aktuell.
+Status: **offen** · **in Arbeit** · **im Review** · **erledigt** · **wartet auf Praxistest** (nur am Gerät bzw. Drucker des Auftraggebers prüfbar).
+
+Zuletzt geändert: 18.12.2026
+
+## 1. Wo es weitergeht
+
+- Laufender Meilenstein: **M0 Fundament**, Branch `m0`.
+- Nächster Schritt: Arbeitspaket **M0-B1** (Backend-Grundgerüst) starten.
+- Offene Entscheidungen des Auftraggebers: keine.
+- Offen beim Auftraggeber: Signaturschlüssel für das APK als
+  GitHub-Secret (wird vor dem ersten Push gebraucht, siehe M0-I1).
+
+## 2. Rahmen
+
+### 2.1 Entscheidungen des Auftraggebers (18.12.2026)
+
+- GitHub: öffentliches Repository `takvorian/grocman`, Lizenz GPL-3.0 wie Cookbook. **Push von `main` je Meilenstein**
+  nach bestandenem Meilenstein-Review, erstmals nach M0. Releases nur nach Rückfrage.
+- Adresse in Skizze W26 ersetzt und neu gerendert (Abweichung D9).
+- Android SDK liegt lokal unter `.tools/android-sdk` (nicht im Repository); SDK-Lizenzen im Namen des Auftraggebers angenommen.
+  Kein Emulator.
+- Annahmen N2–N5 des Pflichtenhefts gelten.
+
+### 2.2 Entwicklungsrechner
+
+- Windows 11, Git 2.45, Node 24.22, Docker Desktop 29.9 (Compose 5.7), `gh` angemeldet als `takvorian`.
+- JDK 25 und 21 unter `C:\tools\Java\Bellsoft Liberica\`; `JAVA_HOME` des Systems zeigt auf einen Ordner, den es nicht gibt,
+  und `java` ist nicht im Pfad. Deshalb vor jedem Build `.tools/env.ps1` bzw. `.tools/env.sh` laden (setzt JDK, Gradle-,
+  npm-Cache, Android SDK und Temp nach `P:\tiktak\grocman\.tools`).
+- Laufwerk C: war am 18.12. voll. Aufgeräumt mit Zustimmung: Docker-Build-Cache und ungenutzte Images, drei alte Ordner in
+  `%TEMP%` (2.306 Dateien ließen sich nicht löschen – gesperrt oder ohne Rechte). Die Docker-Datenplatte
+  (`docker_data.vhdx`) hat der Auftraggeber von 74 auf 42 GB verdichtet; C: hat danach 66 GB frei.
+- Edge fehlt; Skizzen und PDF werden mit Chrome gerendert (gleiche Kommandozeile wie in `render.ps1` / `build-pdf.ps1`).
+
+### 2.3 Versionen (ermittelt am 18.12.2026 aus Maven Central, npm, Google Maven, Docker Hub)
+
+| Bereich | Bausteine |
+|---|---|
+| Backend | Spring Boot 4.2.1 (Framework 7.1, Security 7.2, Hibernate 7.4, **Jackson 3**, JUnit 6), Gradle 9.9.4, Java 25, springdoc-openapi 3.3.0, Liquibase 5.0 (von Boot verwaltet), Testcontainers 2.0 (neue Artefaktnamen `testcontainers-mariadb` …), JaCoCo 0.8.16, ArchUnit 1.5.1, PDFBox 3.0.8, ZXing 3.5.4, Spring Session JDBC 4.2 |
+| Datenbanken | MariaDB 12.3 (LTS), PostgreSQL 18, H2 2.5; Adminer 6.3.2, Mailpit v1.35.1 |
+| Web | Node 24 (lokal installiert; 26 ist neuere LTS), Vue 3.5, Vite 8.4, TypeScript **6.0** (nicht 7: typescript-eslint verlangt < 6.1), vue-tsc 3.4, Vue Router 5.7, Pinia 4.1, vue-i18n 11.5, **PrimeVue 4.5.5** (nicht 5, Abweichung D10), Vitest 5.1, Testing Library Vue 8.1, ESLint 10, Playwright 1.66, openapi-typescript 7.13 + openapi-fetch 0.17 |
+| Android | AGP 9.5.3 (eingebautes Kotlin, kein `kotlin.android`-Plugin), Kotlin **2.4.21** (2.5.0 ist mit Hilt 2.61 ungeprüft), KSP 2.3.16, Compose BOM 2026.12.00, Navigation 2.10.2, Hilt 2.61, Retrofit 3.0 + OkHttp 5.5, kotlinx.serialization 1.13, Room 2.8.5, WorkManager 2.12, DataStore 1.3, CameraX 1.7, ML Kit Barcode 17.3.0, Biometric 1.4.0, Kover 0.9.11 (mit AGP 9 ungeprüft), Robolectric 4.18.1, compileSdk/targetSdk 37, minSdk 26 |
+| CI | checkout v7, setup-java v6, setup-node v7, setup-gradle v6, build-push-action v7, login-action v4, setup-buildx v4 |
+
+Noch zu ermitteln vor M1: Schnittstellen und Nutzungsbedingungen der Barcode-Dienste (FM-BC-5).
+
+## 3. Meilensteine
+
+| Nr. | Meilenstein | Status | Branch | Abschluss-Review | Push |
+|---|---|---|---|---|---|
+| M0 | Fundament | in Arbeit | `m0` | – | – |
+| M1 | Stammdaten | offen | | | |
+| M2 | Bestand | offen | | | |
+| M3 | Grocy-Import | offen | | | |
+| M4 | Inventur | offen | | | |
+| M5 | Einkauf | offen | | | |
+| M6 | Rezepte | offen | | | |
+| M7 | Wochenplan und Kochen | offen | | | |
+| M8 | App-Rest | offen | | | |
+| M9 | Abschluss | offen | | | |
+
+## 4. M0 Fundament – Arbeitspakete
+
+„Fertig, wenn" (Pflichtenheft 6): Anmeldung in Web und App funktioniert, App entsperrt mit Biometrie, Sprachwechsel ohne
+Neuladen, Abdeckungsschwellen aktiv, Image wird gebaut.
+
+Reihenfolge: B1 zuerst (legt die gemeinsamen Grundlagen), danach B2–B6 nacheinander oder parallel, soweit sie sich nicht
+berühren; W1 und A1 nach B3 (brauchen Anmeldung und Texte in `openapi.json`); W2–W5 nach W1; I1 nach W1 und A1.
+
+| Paket | Inhalt | Kennungen | Status | Branch | Datum | Besonderheiten |
+|---|---|---|---|---|---|---|
+| M0-B1 | Backend-Grundgerüst: Gradle-Projekt, Basisentität mit Audit, Fehlerformat, Seitenformat, Liquibase, Testmatrix H2/MariaDB/PostgreSQL, JaCoCo-Schwellen, ArchUnit, OpenAPI-Vertrag mit Prüftest, Health-Check, `GET /system/info` | Q-QA-1/2/4/6, Q-NF-2/3/4, Q-SEC-10, API-C-1/3/4/5/6/12, API-SYS (`/system/info`, Health) | offen | `m0/b1-backend-skeleton` | | Testcontainers-Läufe brauchen Docker |
+| M0-B2 | Texte: Sprachen, `ui_text`, Abgleich der Standardtexte beim Start, Auslieferung mit ETag, Textpflege, Platzhalterprüfung, Export/Import, lokalisierte Fehlermeldungen | Q-I18N-1/2/3/5/7/8, API-BASE (i18n), W25 (API), API-C-5 (`detail` nach Sprache) | offen | | | D1, D2 |
+| M0-B3 | Anmeldung: Benutzer, Rollen, Rechte, Web-Sitzung in der DB mit CSRF, „Angemeldet bleiben", Zugriffstoken, Sperre nach Fehlversuchen, Erst-Administrator, `/me`, Passwortwechsel | Q-SEC-1/2/3/4/5/6/8, API-C-2/11, API-AUTH (login, logout, tokens, me), W01.2/W01.3 (API) | offen | | | D6 |
+| M0-B4 | Benutzerverwaltung: Benutzer, Rollen, Token je Benutzer, letzter Administrator, QR-Kopplung | Q-SEC-3/5/6/7, API-AUTH (users, roles, permissions, pairing), W24 (API), W24.4 | offen | | | D3, D4, D5 |
+| M0-B5 | Einstellungen und Dateiablage: `setting` global/je Benutzer, verschlüsselte Geheimnisse, Zeitzone/Währung, `stored_file` | FM-SET, Q-SEC-9, Q-NF-5, E6, API-C-10, API-BASE (settings), W23 (API, Reiter Allgemein und System) | offen | | | SMTP-Test und Barcode-Test folgen in M2 bzw. M1 |
+| M0-B6 | Schlüssel: Schlüsselarten, Buchungstypen, Schlüssel, mitgelieferte Daten | FM-K-1/2/3, FM-BK-4 (Zuordnung), Q-I18N-7, API-BASE (key-types, booking-types), W22 (API) | offen | | | Zähler „Anzahl Buchungen" ab M2, Kennzeichen an Lebensmitteln (FM-K-4) ab M1 |
+| M0-W1 | Web-Rahmen: Vite/Vue/PrimeVue 4, erzeugter API-Client, Texte mit Sprachwechsel, Anmeldung, Rahmen mit Navigation, Farbschema, Abdeckungsschwelle, ESLint, Einbettung in das Backend-JAR | W00.1/2/3/6/7, W01.1/2/3, Q-I18N-3/6/8, Q-SEC-7, Q-UX-1/6, Q-QA-2/6 | offen | | | D10; W00.4/W00.5 (Suche, Glocke) als Platzhalter bis M1/M2 |
+| M0-W2 | Schlüssel-Dialog | W22.1–W22.4 | offen | | | W22.4-Absprung in die Massenpflege ab M1 |
+| M0-W3 | Benutzer und Rollen, Profil (Sprache, Farbschema, Passwort, eigene Token, QR-Code für die App) | W24.1–W24.4, W23.5 | offen | | | |
+| M0-W4 | Sprachen und Texte | W25.1–W25.5 | offen | | | |
+| M0-W5 | Einstellungen: Rahmen mit Reitern, Allgemein, System | W23.1, W23.4, FM-SET (Allgemein, System, je Benutzer) | offen | | | übrige Reiter mit ihren Meilensteinen |
+| M0-A1 | App-Rahmen: Gradle-Projekt, Navigation, Farbschema, Texte vom Server mit eingebautem Rückfall, Anmeldung, Token im Keystore, Entsperren mit Biometrie, App-Einstellungen, Kover-Schwelle, Lint | A00.1/2/3/5/8/9/11, A01.1/2/6, Q-I18N-4, Q-SEC-11, Q-QA-2/6 | offen | | | D5, D7; Biometrie → wartet auf Praxistest |
+| M0-I1 | Betrieb: Dockerfile, Compose für Betrieb und Test (`grocman-app`, `-db`, `-backup`, `-adminer`, `-mailpit`), `.env.example`, GitHub-Workflows (Test, APK, Image nach GHCR), README en/de, Gerüst `docs/en`, `docs/de` | E1, E3, Pflichtenheft 3.3/3.4, Q-DOC-1/2 (Gerüst), Q-NF-4 | offen | | | CI erst nach dem ersten Push prüfbar |
+| M0-R | Meilenstein-Review: Build von Grund auf, Stack starten, Anmeldung Web/App, Sprachwechsel, Schwellen, Image | „Fertig, wenn" M0 | offen | | | |
+
+## 5. Wartet auf Praxistest
+
+| Punkt | Kennung | Meilenstein | Prüfanleitung | Status |
+|---|---|---|---|---|
+| Entsperren mit Fingerabdruck/Gesicht, Verfall des Schlüssels bei neuem Fingerabdruck | A00.11, Q-SEC-11 | M0 | folgt mit M0-A1 | offen |
+| Kamera-Scan von Barcode und QR-Etikett | A00.4, A00.10 | M4 | | offen |
+| Spracherkennung in der Küche | FM-CK-11, Pflichtenheft 8.2 | M7 | | offen |
+| Etikettendruck auf echtem Bogen | FM-QR-4/5 | M1 | | offen |
+| Timer-Alarm bei gesperrtem Gerät | A03.7 | M7 | | offen |
+
+## 6. Was nicht geprüft werden konnte
+
+- Neu erzeugtes `GrocMan-Planung.pdf`: Seitenzahl (126) und Größe stimmen mit der Vorfassung überein; die Seiten selbst
+  wurden nicht angesehen (kein PDF-Renderer auf dem Rechner).

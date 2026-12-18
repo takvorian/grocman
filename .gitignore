@@ -1,0 +1,45 @@
+# Local tools, caches and SDKs of the development machine
+.tools/
+
+# Gradle / build output
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.kotlin/
+
+# Node / web build output
+node_modules/
+dist/
+coverage/
+web/src/api/generated/
+playwright-report/
+test-results/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+out/
+
+# Android
+local.properties
+*.apk
+!backend/src/test/resources/**/*.apk
+
+# Local secrets
+.env
+deploy/.env
+
+# Signing key: never commit (public repository)
+*.jks
+*.jks.bak
+keystore.properties
+
+# Claude Code: local settings and agent worktrees
+.claude/settings.local.json
+.claude/worktrees/
+
+# Crash dumps and OS files
+*.stackdump
+Thumbs.db
+.DS_Store

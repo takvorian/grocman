@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>GrocMan wireframe</title>
+<link rel="stylesheet" href="wire.css">
+</head>
+<body>
+<script src="wire.js"></script>
+<script src="screens-web-1.js"></script>
+<script src="screens-web-2.js"></script>
+<script src="screens-web-3.js"></script>
+<script src="screens-web-4.js"></script>
+<script src="screens-android.js"></script>
+<script>
+  // mock.html?id=W03 renders one screen; without id it lists all screens.
+  const id = new URLSearchParams(location.search).get('id');
+  if (id && S[id]) {
+    document.title = id + ' ' + S[id].title;
+    document.body.innerHTML = S[id].html + `<span class="tag">Skizze ${id}</span>`;
+  } else {
+    document.body.innerHTML = '<div style="padding:20px"><h1>GrocMan – Skizzen</h1><ul>' +
+      Object.keys(S).map(k => `<li><a href="?id=${k}">${k} – ${S[k].title}</a> (${S[k].w}×${S[k].h})</li>`).join('') + '</ul></div>';
+  }
+</script>
+</body>
+</html>
