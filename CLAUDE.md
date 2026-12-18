@@ -63,7 +63,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`),
-  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`), `common.validation` (`@Amount`, `@Factor`,
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`), `common.validation` (`@Amount`, `@Factor`,
   `@Price`).
   The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
   `System.currentTimeMillis()`, `new Date()`, `new GregorianCalendar()` or `Calendar.getInstance()`.
@@ -120,8 +120,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
   `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`).
-- Security: every controller method declares its permission with `@PreAuthorize("hasAuthority('…')")` or is marked
-  as public/authenticated-only with the annotations in `security`; an ArchUnit test rejects unannotated endpoints.
+- Security: every controller method carries exactly one of the annotations in `security.domain`:
+  `@RequiresPermission(Permission.STOCK_READ)` (the normal case), `@AuthenticatedEndpoint` (any signed-in user) or
+  `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
+  `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the short allow-lists in
+  `ArchitectureTest`. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything outside
+  `/api`, `/actuator/health` and the API documentation is closed. Permissions are the fixed enum
+  `security.domain.Permission`; the signed-in user comes from `security.domain.CurrentUser` (`get()`, `require()`),
+  and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
+  included). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
+  `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN`. Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
+  `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`. Shipped data is named with
+  `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
   service method, never in `api`. Optimistic locking conflicts return 409.
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
@@ -129,6 +139,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
 - Tests: unit tests `*Test`; integration tests `*IT` are annotated `@IntegrationTest` (`testsupport`) and run
   against H2, MariaDB and PostgreSQL (Testcontainers). They share one database per JVM: use unique values.
+  Every endpoint needs a user. Module tests use the cheap variant
+  `mvc.perform(post(…).with(TestUsers.withPermissions(Permission.STOCK_BOOK)))` (synthetic user, valid CSRF token,
+  real filter chain and method security; for a whole class `TestUsers.mockMvc(context, TestUsers.withPermissions(…))`).
+  Tests of sign-in, sessions or audit users autowire `TestUsers` and sign in for real
+  (`users.loginWithPermissions(…)`, `loginAsAdministrator()`, `createUser(…)` + `login(…)`, `anonymous()`); the
+  returned `TestSession` is applied with `.with(session)`. Never change the password of or lock the bootstrap
+  administrator `admin` of the shared test database.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.
 
@@ -157,7 +174,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 
 | Part | Command | Notes |
 |---|---|---|
-| Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin` |
+| Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
 | Web | _to be added in M0_ | Node 24 |
 | Android | _to be added in M0_ | JDK 21 |
 | Stack | _to be added in M0_ | `deploy/docker-compose.dev.yml` |
