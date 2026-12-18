@@ -4,7 +4,6 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 
 /**
  * Fills the audit columns of {@link BaseEntity} on every insert and update (Q-SEC-10). Hibernate obtains it from the
@@ -33,9 +32,8 @@ public class AuditListener {
         entity.markUpdated(now(), currentUser());
     }
 
-    /** Microseconds: the precision of the {@code DATETIME(6)} columns, so stored and in-memory values are equal. */
     private Instant now() {
-        return Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+        return TimePrecision.toStored(Instant.now(clock));
     }
 
     private Long currentUser() {

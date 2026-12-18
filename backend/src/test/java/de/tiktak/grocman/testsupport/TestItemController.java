@@ -4,18 +4,22 @@ import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.common.validation.Amount;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Negative;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.boot.test.context.TestComponent;
@@ -41,7 +45,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class TestItemController {
 
     public static final String TEST_RULE = "TEST_RULE";
-    private static final Set<String> SORTABLE = Set.of("id", "name");
+    private static final Set<String> SORTABLE = Set.of("id", "name", "amount");
 
     private final TestItemRepository repository;
 
@@ -49,8 +53,12 @@ public class TestItemController {
         this.repository = repository;
     }
 
-    public record TestItemRequest(@NotBlank @Size(max = 100) String name, @DecimalMin("0") BigDecimal amount,
-            LocalDate bestBefore, Instant happenedAt) {
+    public record TestItemRequest(@NotBlank @Size(max = 100) String name, @DecimalMin("0") @Amount BigDecimal amount,
+            LocalDate bestBefore, Instant happenedAt, Boolean active) {
+    }
+
+    /** Deliberately without bean validation: lets values reach the database (F7). */
+    public record UncheckedItemRequest(String name, BigDecimal amount, Long parentId) {
     }
 
     public record RenameRequest(@NotBlank String name, Long version) {
@@ -67,15 +75,31 @@ public class TestItemController {
 
     @PostMapping
     public ResponseEntity<TestItemResponse> create(@Valid @RequestBody TestItemRequest request) {
-        TestItem item = repository.saveAndFlush(
-                new TestItem(request.name(), request.amount(), request.bestBefore(), request.happenedAt()));
+        TestItem item = repository.saveAndFlush(new TestItem(request.name(), request.amount(), request.bestBefore(),
+                TimePrecision.toStored(request.happenedAt())));
         return ResponseEntity.created(URI.create("/api/v1/test-items/" + item.getId()))
                 .body(TestItemResponse.of(item));
     }
 
+    @PostMapping("/unchecked")
+    public TestItemResponse createUnchecked(@RequestBody UncheckedItemRequest request) {
+        TestItem item = new TestItem(request.name(), request.amount(), null, null);
+        item.setParentId(request.parentId());
+        return TestItemResponse.of(repository.saveAndFlush(item));
+    }
+
+    /** List body: element constraints are reported by method validation (H7). */
+    @PostMapping("/batch")
+    public int createBatch(@Valid @RequestBody List<TestItemRequest> items) {
+        return items.size();
+    }
+
     @GetMapping
-    public PageResponse<TestItemResponse> list(@ParameterObject PageQuery query) {
-        return PageResponse.of(repository.findAll(Paging.toPageable(query, SORTABLE)), TestItemResponse::of);
+    public PageResponse<TestItemResponse> list(@ParameterObject PageQuery query,
+            @RequestParam(required = false) BigDecimal amount) {
+        var pageable = Paging.toPageable(query, SORTABLE);
+        var page = amount == null ? repository.findAll(pageable) : repository.findByAmount(amount, pageable);
+        return PageResponse.of(page, TestItemResponse::of);
     }
 
     @GetMapping("/{id}")
@@ -104,10 +128,14 @@ public class TestItemController {
         throw new IllegalStateException("secret internal detail");
     }
 
-    /** Constraint on a plain parameter (method validation), required parameter and required header. */
+    /**
+     * Constraint on a plain parameter (method validation), required parameter and required header; {@code @Negative}
+     * deliberately has no text (generic fallback, L9).
+     */
     @GetMapping("/check")
-    public int check(@RequestParam @Min(1) int count, @RequestHeader("X-Check") String check) {
-        return count + check.length();
+    public int check(@RequestParam @Min(1) int count, @RequestHeader("X-Check") String check,
+            @RequestParam(required = false) @Negative Integer delta) {
+        return count + check.length() + (delta == null ? 0 : delta);
     }
 
     private TestItem find(long id) {

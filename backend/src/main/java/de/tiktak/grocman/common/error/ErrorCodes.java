@@ -5,15 +5,20 @@ package de.tiktak.grocman.common.error;
  *
  * <p>Error codes ({@code code} of a problem response) have the text key {@code server.error.<CODE>}. Field codes
  * ({@code errors[].code}, constants starting with {@code FIELD_}) have the text key {@code server.validation.<CODE>};
- * field codes of bean-validation constraints are derived from the annotation ({@code @NotBlank} → {@code NOT_BLANK}).
- * A test checks that every constant has an English and German text. Modules add their codes here.
+ * field codes of bean-validation constraints are derived from the annotation by {@link #constraintCode(String)}
+ * ({@code @NotBlank} → {@code NOT_BLANK}). Tests check that every constant here and every constraint annotation used in
+ * the main code has an English and a German text. Modules add their codes here.
  */
 public final class ErrorCodes {
 
     /** 400: one or more fields are invalid; details in {@code errors}. */
     public static final String VALIDATION_FAILED = "VALIDATION_FAILED";
-    /** 400: the request cannot be read (malformed JSON, missing or wrong parameter, unsupported header value). */
+    /** 400: the request cannot be read (malformed JSON, missing header, unsupported header value). */
     public static final String MALFORMED_REQUEST = "MALFORMED_REQUEST";
+    /** Any other 4xx status without a more specific code (e.g. 403 before the security module, 414, 431). */
+    public static final String REQUEST_REJECTED = "REQUEST_REJECTED";
+    /** 413: the request body is too large. */
+    public static final String PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE";
     /** 404: unknown route or resource. */
     public static final String NOT_FOUND = "NOT_FOUND";
     /** 405: the route exists, the HTTP method does not. */
@@ -41,5 +46,10 @@ public final class ErrorCodes {
     public static final String FIELD_NOT_SORTABLE = "NOT_SORTABLE";
 
     private ErrorCodes() {
+    }
+
+    /** Field code of a bean-validation constraint: its simple annotation name in UPPER_SNAKE_CASE. */
+    public static String constraintCode(String constraintName) {
+        return constraintName.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toUpperCase(java.util.Locale.ROOT);
     }
 }

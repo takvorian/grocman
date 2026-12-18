@@ -54,3 +54,9 @@ databaseChangeLog:
               - column:
                   name: happened_at
                   type: DATETIME(6)
+              - column:
+                  name: parent_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_test_item_parent
+                    references: test_item(id)

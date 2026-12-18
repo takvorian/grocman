@@ -21,6 +21,9 @@ public class TestItem extends BaseEntity {
 
     private Instant happenedAt;
 
+    /** Plain column with a foreign key to {@code test_item(id)}, to provoke foreign-key violations. */
+    private Long parentId;
+
     protected TestItem() {
     }
 
@@ -49,5 +52,13 @@ public class TestItem extends BaseEntity {
 
     public Instant getHappenedAt() {
         return happenedAt;
+    }
+
+    public Long getParentId() {
+        return parentId;
+    }
+
+    public void setParentId(Long parentId) {
+        this.parentId = parentId;
     }
 }

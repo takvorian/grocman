@@ -26,10 +26,6 @@ spring:
       fail-on-unknown-properties: true
     write:
       write-bigdecimal-as-plain: true
-  web:
-    # Language of server texts: Accept-Language, English when absent (Q-I18N).
-    locale: en
-    locale-resolver: accept-header
   mvc:
     # Never log request parameters and headers (Authorization, cookies; Q-NF-4).
     log-request-details: false

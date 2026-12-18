@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestItemController;
+import jakarta.servlet.RequestDispatcher;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +57,7 @@ class ErrorHandlingIT {
     void beanValidationFailure_isGermanForAcceptLanguageDe() throws Exception {
         postItem("{\"name\":\"" + "x".repeat(101) + "\"}", "de-DE,de;q=0.9")
                 .andExpect(status().isBadRequest())
-                .andExpect(header().string(HttpHeaders.CONTENT_LANGUAGE, "de-DE"))
+                .andExpect(header().string(HttpHeaders.CONTENT_LANGUAGE, "de"))
                 .andExpect(jsonPath("$.detail").value("Die Anfrage enthält ungültige Werte."))
                 .andExpect(jsonPath("$.errors[0].code").value("SIZE"))
                 .andExpect(jsonPath("$.errors[0].message").value("Die Länge muss zwischen 0 und 100 liegen."));
@@ -64,10 +65,84 @@ class ErrorHandlingIT {
 
     @Test
     void unsupportedLanguage_fallsBackToEnglish() throws Exception {
-        mvc.perform(get("/api/v1/unknown-route").header(HttpHeaders.ACCEPT_LANGUAGE, "fr"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NOT_FOUND))
-                .andExpect(jsonPath("$.detail").value("The requested resource does not exist."));
+        for (String header : new String[] {"fr", "fr-CA, it;q=0.5", "@@@;q=x", ""}) {
+            mvc.perform(get("/api/v1/unknown-route").header(HttpHeaders.ACCEPT_LANGUAGE, header))
+                    .andExpect(status().isNotFound())
+                    .andExpect(header().string(HttpHeaders.CONTENT_LANGUAGE, "en"))
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.NOT_FOUND))
+                    .andExpect(jsonPath("$.detail").value("The requested resource does not exist."));
+        }
+    }
+
+    @Test // F5: best supported language by q-value; Content-Language names the language used
+    void language_isNegotiatedByQualityAmongSupportedLanguages() throws Exception {
+        mvc.perform(get("/api/v1/unknown-route").header(HttpHeaders.ACCEPT_LANGUAGE, "fr;q=1, de;q=0.5, en;q=0.1"))
+                .andExpect(header().string(HttpHeaders.CONTENT_LANGUAGE, "de"))
+                .andExpect(jsonPath("$.detail").value("Das Angeforderte gibt es nicht."));
+        mvc.perform(get("/api/v1/unknown-route").header(HttpHeaders.ACCEPT_LANGUAGE, "de;q=0.4, en-GB;q=0.8"))
+                .andExpect(header().string(HttpHeaders.CONTENT_LANGUAGE, "en"));
+    }
+
+    @Test // H2/H3: errors outside Spring MVC are problem details too, with a code per status
+    void errorPage_rendersProblemDetails() throws Exception {
+        errorPage(403).andExpect(status().isForbidden())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value(ErrorCodes.REQUEST_REJECTED))
+                .andExpect(jsonPath("$.instance").value("/api/v1/original"));
+        errorPage(413).andExpect(jsonPath("$.code").value(ErrorCodes.PAYLOAD_TOO_LARGE));
+        errorPage(400).andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST));
+        errorPage(503).andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.INTERNAL_ERROR));
+        mvc.perform(get("/error")).andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.instance").value("/error"));
+    }
+
+    @Test // F7: column limits are validated with the shared decimal constraints, never rounded
+    void tooManyDigits_isFieldError() throws Exception {
+        postItem("{\"name\":\"a\",\"amount\":1E+20}", "en").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("amount"))
+                .andExpect(jsonPath("$.errors[0].code").value("AMOUNT"));
+        postItem("{\"name\":\"a\",\"amount\":0.00001}", "de").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].code").value("AMOUNT"))
+                .andExpect(jsonPath("$.errors[0].message")
+                        .value("Eine Menge darf höchstens 11 Stellen vor und 4 nach dem Komma haben."));
+    }
+
+    @Test // F7: uniqueness and foreign keys are conflicts (409) on every database
+    void uniqueAndForeignKeyViolations_areConflicts() throws Exception {
+        String name = uniqueName();
+        unchecked("{\"name\":\"" + name + "\"}").andExpect(status().isOk());
+        unchecked("{\"name\":\"" + name + "\"}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONSTRAINT_VIOLATION));
+        unchecked("{\"name\":\"" + uniqueName() + "\",\"parentId\":-1}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONSTRAINT_VIOLATION));
+    }
+
+    @Test // F7: values the database rejects are a validation gap: 400 without field
+    void valuesRejectedByTheDatabase_areValidationFailures() throws Exception {
+        for (String body : new String[] {"{}", "{\"name\":\"" + "x".repeat(101) + "\"}",
+            "{\"name\":\"" + uniqueName() + "\",\"amount\":1E+20}"}) {
+            unchecked(body).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED))
+                    .andExpect(jsonPath("$.errors").isEmpty());
+        }
+    }
+
+    @Test // H7: elements of a list body are reported with their full path
+    void listBodyElements_haveFullPath() throws Exception {
+        mvc.perform(post(ITEMS + "/batch").contentType(MediaType.APPLICATION_JSON)
+                        .content("[{\"name\":\"a\"},{\"name\":\" \",\"amount\":-1}]"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'items[1].name')].code").value("NOT_BLANK"))
+                .andExpect(jsonPath("$.errors[?(@.field == 'items[1].amount')].code").value("DECIMAL_MIN"));
+    }
+
+    @Test // L9: a constraint without its own text gets the generic invalid-value text, never the key
+    void constraintWithoutText_usesGenericText() throws Exception {
+        mvc.perform(get(ITEMS + "/check").param("count", "1").param("delta", "5").header("X-Check", "x"))
+                .andExpect(jsonPath("$.errors[0].code").value("NEGATIVE"))
+                .andExpect(jsonPath("$.errors[0].message").value("The value is invalid."));
     }
 
     @Test
@@ -186,6 +261,16 @@ class ErrorHandlingIT {
     private ResultActions postItem(String body, String language) throws Exception {
         return mvc.perform(post(ITEMS).contentType(MediaType.APPLICATION_JSON).content(body)
                 .header(HttpHeaders.ACCEPT_LANGUAGE, language));
+    }
+
+    private ResultActions errorPage(int status) throws Exception {
+        return mvc.perform(get("/error").requestAttr(RequestDispatcher.ERROR_STATUS_CODE, status)
+                .requestAttr(RequestDispatcher.ERROR_REQUEST_URI, "/api/v1/original")
+                .requestAttr(RequestDispatcher.ERROR_EXCEPTION, new IllegalStateException("outside MVC")));
+    }
+
+    private ResultActions unchecked(String body) throws Exception {
+        return mvc.perform(post(ITEMS + "/unchecked").contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private ResultActions rename(long id, String body, String ifMatch) throws Exception {

@@ -23,6 +23,11 @@ class PropertiesMessageResolverTest {
         assertThat(resolver.resolve("server.error.UNKNOWN", Locale.GERMAN)).isEqualTo("server.error.UNKNOWN");
     }
 
+    @Test // F5: the negotiable languages come from the text files
+    void supportedLocales_areTheLanguagesOfTheFiles() {
+        assertThat(resolver.supportedLocales()).containsExactlyInAnyOrder(Locale.ENGLISH, Locale.GERMAN);
+    }
+
     @Test
     void placeholdersAreReplacedLiterally() {
         assertThat(resolver.resolve(KEY, Locale.ENGLISH, "$1 {0}", null)).isEqualTo("Rule $1 {0} forbids this for null.");

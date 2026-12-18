@@ -8,7 +8,9 @@ import de.tiktak.grocman.common.text.PropertiesMessageResolver;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -36,7 +38,7 @@ class CommonDefaultsConfigTest {
             assertThat(context).hasSingleBean(Clock.class).hasSingleBean(CurrentUserProvider.class)
                     .hasSingleBean(MessageResolver.class);
             assertThat(context.getBean(CurrentUserProvider.class).currentUserId()).contains(42L);
-            assertThat(context.getBean(MessageResolver.class).resolve("k", java.util.Locale.ENGLISH)).isEqualTo("db");
+            assertThat(context.getBean(MessageResolver.class).resolve("k", Locale.ENGLISH)).isEqualTo("db");
         });
     }
 
@@ -55,7 +57,17 @@ class CommonDefaultsConfigTest {
 
         @Bean
         MessageResolver databaseMessageResolver() {
-            return (key, locale, args) -> "db";
+            return new MessageResolver() {
+                @Override
+                public String resolve(String key, Locale locale, Object... args) {
+                    return "db";
+                }
+
+                @Override
+                public Set<Locale> supportedLocales() {
+                    return Set.of(FALLBACK_LOCALE);
+                }
+            };
         }
     }
 }

@@ -6,9 +6,11 @@ import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.core.io.Resource;
@@ -19,9 +21,6 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
  * (UTF-8). Placeholders are replaced literally (no {@code MessageFormat} quoting rules), the same way the clients do.
  */
 public class PropertiesMessageResolver implements MessageResolver {
-
-    /** Language used when the requested language or key is not available. */
-    public static final String FALLBACK_LANGUAGE = "en";
 
     private static final String LOCATION_PATTERN = "classpath*:i18n/*_*.properties";
     private static final Pattern FILE_NAME = Pattern.compile("^[a-z0-9-]+_([a-z]{2})\\.properties$");
@@ -37,9 +36,16 @@ public class PropertiesMessageResolver implements MessageResolver {
     public String resolve(String key, Locale locale, Object... args) {
         String text = lookup(locale.getLanguage(), key);
         if (text == null) {
-            text = lookup(FALLBACK_LANGUAGE, key);
+            text = lookup(FALLBACK_LOCALE.getLanguage(), key);
         }
         return text == null ? key : fillPlaceholders(text, args);
+    }
+
+    @Override
+    public Set<Locale> supportedLocales() {
+        Set<Locale> locales = new HashSet<>(Set.of(FALLBACK_LOCALE));
+        textsByLanguage.keySet().forEach(language -> locales.add(Locale.of(language)));
+        return Set.copyOf(locales);
     }
 
     private String lookup(String language, String key) {
@@ -73,7 +79,7 @@ public class PropertiesMessageResolver implements MessageResolver {
     }
 
     /** Reads one property file as UTF-8. */
-    public static Map<String, String> read(Resource resource) throws IOException {
+    static Map<String, String> read(Resource resource) throws IOException {
         Properties properties = new Properties();
         try (Reader reader = new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8)) {
             properties.load(reader);
