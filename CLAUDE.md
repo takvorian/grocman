@@ -165,6 +165,15 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
   a 500): save an entity with the version it was checked against instead of
   reloading it.
+- Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
+  as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
+  `shipped_key` exists; shipped rows that cannot be deleted prove it), so renamed or deleted shipped data never comes
+  back. Two instances starting at once are separated by unique constraints; the loser retries once
+  (`keys.domain.KeysBootstrap`). Shipped names are texts `common.<…>` in `i18n/<module>_*.properties`.
+- Keys (`keys`): booking types are the enum `keys.domain.BookingType`; a booking dialog reads
+  `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
+  bookings) declares a bean implementing `keys.domain.KeyUsageCounter`: the keys module then refuses to delete used
+  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well.
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
