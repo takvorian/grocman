@@ -1,9 +1,7 @@
 package de.tiktak.grocman.settings.api;
 
-import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
-import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -11,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
@@ -27,11 +26,19 @@ class SystemInfoIT {
         mvc.perform(get("/api/v1/system/info"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(not("")))
-                .andExpect(jsonPath("$.databaseProduct").value(anyOf(equalTo("H2"), equalTo("MariaDB"),
-                        equalTo("PostgreSQL"))))
+                .andExpect(jsonPath("$.databaseProduct").value(expectedDatabaseProduct()))
                 .andExpect(jsonPath("$.databaseVersion").value(not("")))
                 .andExpect(jsonPath("$.serverTime").value(endsWith("Z")))
                 .andExpect(jsonPath("$.defaultTimeZone").value("Europe/Berlin"));
+    }
+
+    /** L5: the product of the database this task runs against; a silent fallback to H2 fails. */
+    private static String expectedDatabaseProduct() {
+        return switch (System.getProperty(TestDatabaseInitializer.DATABASE_PROPERTY, "h2")) {
+            case "mariadb" -> "MariaDB";
+            case "postgres" -> "PostgreSQL";
+            default -> "H2";
+        };
     }
 
     @Test

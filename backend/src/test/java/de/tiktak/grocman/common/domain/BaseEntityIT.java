@@ -8,18 +8,26 @@ import de.tiktak.grocman.testsupport.MutableClock;
 import de.tiktak.grocman.testsupport.TestItem;
 import de.tiktak.grocman.testsupport.TestItemRepository;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Base entity on every database (Q-QA-4): sequence ids, audit columns (Q-SEC-10), optimistic locking (Q-NF-2) and
@@ -37,6 +45,14 @@ class BaseEntityIT {
 
     @Autowired
     private MutableClock clock;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @AfterEach
+    void resetUser() {
+        CURRENT_USER.set(null);
+    }
 
     @TestConfiguration
     static class ReplacedDefaults {
@@ -110,6 +126,45 @@ class BaseEntityIT {
         assertThat(loaded.getBestBefore()).isEqualTo(dstChange);
         assertThat(loaded.getHappenedAt()).isEqualTo(instant);
         assertThat(loaded.getCreatedAt()).isEqualTo(clock.instant());
+    }
+
+    @Test // L1: stored wall-clock values are UTC whatever the JVM time zone (tests run in Europe/Berlin)
+    void storedValues_areUtcWallClock() {
+        assertThat(TimeZone.getDefault().getID()).isEqualTo("Europe/Berlin");
+        Instant instant = Instant.parse("2026-07-01T22:30:00.123456Z");
+        LocalDate date = LocalDate.of(2026, 7, 2);
+        Instant now = clock.instant();
+        TestItem item = repository.saveAndFlush(new TestItem(uniqueName(), null, date, instant));
+
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT happened_at, best_before, created_at FROM test_item WHERE id = ?", item.getId());
+        assertThat(toLocalDateTime(row.get("happened_at")))
+                .isEqualTo(LocalDateTime.of(2026, 7, 1, 22, 30, 0, 123_456_000));
+        assertThat(toLocalDateTime(row.get("created_at"))).isEqualTo(LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+        assertThat(String.valueOf(row.get("best_before"))).isEqualTo("2026-07-02");
+    }
+
+    @Test // L4: the creation columns cannot be overwritten by merging a detached instance
+    void creationColumns_surviveMergeOfDetachedInstance() {
+        CURRENT_USER.set(11L);
+        TestItem item = repository.saveAndFlush(newItem());
+        Instant createdAt = item.getCreatedAt();
+        CURRENT_USER.set(12L);
+        TestItem detached = repository.findById(item.getId()).orElseThrow();
+        ReflectionTestUtils.setField(detached, "createdAt", null);
+        ReflectionTestUtils.setField(detached, "createdBy", null);
+        detached.setName("merged-" + UUID.randomUUID());
+        repository.saveAndFlush(detached);
+
+        TestItem reloaded = repository.findById(item.getId()).orElseThrow();
+        assertThat(reloaded.getCreatedAt()).isEqualTo(createdAt);
+        assertThat(reloaded.getCreatedBy()).isEqualTo(11L);
+        assertThat(reloaded.getUpdatedBy()).isEqualTo(12L);
+    }
+
+    /** Drivers return TIMESTAMP columns as {@code java.sql.Timestamp} or {@code LocalDateTime}; both without zone. */
+    private static LocalDateTime toLocalDateTime(Object value) {
+        return value instanceof Timestamp timestamp ? timestamp.toLocalDateTime() : (LocalDateTime) value;
     }
 
     private static TestItem newItem() {
