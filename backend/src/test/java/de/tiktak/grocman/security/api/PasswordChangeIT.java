@@ -14,6 +14,7 @@ import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestUsers;
 import de.tiktak.grocman.testsupport.TestUsers.CreatedUser;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -32,8 +33,8 @@ class PasswordChangeIT {
 
     private static final String PASSWORD = "/api/v1/me/password";
     private static final String NEW_PASSWORD = "a-new-long-password";
-    /** At most four wrong-password answers: the lock (five) is not reached. */
-    private static final int PARALLEL_CHANGES = 5;
+    /** As many as the review used to show two winners. */
+    private static final int PARALLEL_CHANGES = 8;
 
     @Autowired
     private MockMvc mvc;
@@ -152,9 +153,10 @@ class PasswordChangeIT {
         }
 
         assertThat(statuses).filteredOn(status -> status == 204).hasSize(1);
-        // 409: lost the race; 400: checked against the new password; 401: started after the session id was renewed
-        assertThat(statuses).allMatch(status -> status == 204 || status == 409 || status == 400 || status == 401,
-                "204, 409, 400 or 401");
+        // 409: lost the race; 400: checked against the new password; 429: such wrong passwords reached the lock;
+        // 401: started after the session id was renewed
+        assertThat(statuses).as(statuses.toString()).allMatch(
+                status -> List.of(204, 409, 400, 429, 401).contains(status), "204, 409, 400, 429 or 401");
     }
 
     private ResultActions change(RequestPostProcessor session, String current, String next) throws Exception {
