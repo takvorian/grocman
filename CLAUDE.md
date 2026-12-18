@@ -139,6 +139,15 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
   `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`).
+- PATCH (partial update): every changeable property of the `*Request` is a `common.api.Patch<T>`. Absent property =
+  unchanged (`Patch.absent()`), JSON `null` = clear (`Patch.ofNull()`), a value = set (`Patch.of(…)`); `version` stays
+  a plain `@Nullable Long`. Constraints go on the value type and apply only when the property is sent:
+  `Patch<@NotNull @Size(max = 100) String> displayName` (`@NotNull` makes `null` a 400 `NOT_NULL`, i.e. the value
+  cannot be cleared), `Patch<@Email String> email` (clearable). The value is read with the strict JSON rules of its
+  type; ArchUnit checks it like a type argument (`Patch<@Amount BigDecimal>`, `Patch<@Valid Line>`). In OpenAPI a
+  `Patch` property is its value type, never required, and nullable unless `@NotNull`. Apply it in the domain service
+  with `patch.ifPresent(entity::setX)`; rules that need the database (names, languages) are checked there and
+  reported as field errors. Example: `PATCH /me` (`MeController`, `UserAccountService.updateOwnProfile`).
 - Security: every controller method carries exactly one of the annotations in `security.domain`:
   `@RequiresPermission(Permission.STOCK_READ)` (the normal case), `@AuthenticatedEndpoint` (any signed-in user) or
   `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
@@ -154,10 +163,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
   included, also for unknown user names); call it outside any transaction (it records attempts in transactions of
   its own and refuses to run inside one). Never call a `REQUIRES_NEW` method from inside a transaction: the request
-  would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Requests with `Authorization: Bearer` are stateless and never reach sign-in/sign-out. Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
+  would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Personal access tokens (Q-SEC-3): the app and scripts send
+  `Authorization: Bearer gms_…`; `AccessTokenService` stores only the SHA-256 hash and never logs a token. Bearer
+  requests and the token sign-in `POST /auth/tokens` go through the stateless filter chain (`ApiSecurity`): no
+  session (a session cookie that comes along is invisible), no CSRF token, no cookie, never sign-in/sign-out. A valid
+  token authenticates as the same `AuthenticatedUser` as a session (permissions read per request); any other token
+  leaves the request anonymous, so public endpoints stay public and all others answer 401 with
+  `WWW-Authenticate: Bearer error="invalid_token"`. `CurrentUser.accessTokenId()` tells token requests apart;
+  `@AuthenticatedEndpoint(sessionOnly = true)` closes an endpoint to tokens (403 `SESSION_REQUIRED`), e.g. creating
+  tokens. Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
   `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
   `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
-  `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`. Shipped data is named with
+  `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`, `SESSION_REQUIRED`. Shipped data is named with
   `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
   service method, never in `api`. Optimistic locking conflicts return 409. `GlobalExceptionHandler` answers every
@@ -175,7 +192,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   real filter chain and method security; for a whole class `TestUsers.mockMvc(context, TestUsers.withPermissions(…))`).
   Tests of sign-in, sessions or audit users autowire `TestUsers` and sign in for real
   (`users.loginWithPermissions(…)`, `loginAsAdministrator()`, `createUser(…)` + `login(…)`, `anonymous()`); the
-  returned `TestSession` is applied with `.with(session)`. Never change the password of or lock the bootstrap
+  returned `TestSession` is applied with `.with(session)`. Token requests sign in like the app:
+  `users.tokenWithPermissions(…)` or `users.signInWithToken(username, password)` return a `TestToken`, applied with
+  `.with(token)` (only the `Authorization` header). Never change the password of or lock the bootstrap
   administrator `admin` of the shared test database.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.
