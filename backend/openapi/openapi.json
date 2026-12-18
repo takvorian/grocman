@@ -1,0 +1,125 @@
+{
+  "components" : {
+    "schemas" : {
+      "FieldError" : {
+        "description" : "One invalid field of a VALIDATION_FAILED problem.",
+        "properties" : {
+          "code" : {
+            "description" : "Stable field error code, e.g. NOT_BLANK.",
+            "type" : "string"
+          },
+          "field" : {
+            "description" : "Path of the field, e.g. items[0].amount.",
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "Explanation in the language of Accept-Language.",
+            "type" : "string"
+          }
+        }
+      },
+      "Problem" : {
+        "description" : "RFC 9457 problem details with a stable error code (API-C-5).",
+        "properties" : {
+          "code" : {
+            "description" : "Stable error code, see ErrorCodes.",
+            "example" : "VALIDATION_FAILED",
+            "type" : "string"
+          },
+          "detail" : {
+            "description" : "Explanation in the language of Accept-Language.",
+            "type" : "string"
+          },
+          "errors" : {
+            "description" : "Invalid fields; only for VALIDATION_FAILED.",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            },
+            "type" : "array"
+          },
+          "instance" : {
+            "description" : "Path of the request.",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "HTTP status code.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "description" : "HTTP reason phrase.",
+            "type" : "string"
+          },
+          "type" : {
+            "description" : "Problem type URI; always about:blank, use code instead.",
+            "type" : "string"
+          }
+        }
+      },
+      "SystemInfoResponse" : {
+        "properties" : {
+          "databaseProduct" : {
+            "type" : "string"
+          },
+          "databaseVersion" : {
+            "type" : "string"
+          },
+          "defaultTimeZone" : {
+            "type" : "string"
+          },
+          "serverTime" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      }
+    }
+  },
+  "info" : {
+    "license" : {
+      "name" : "GPL-3.0",
+      "url" : "https://www.gnu.org/licenses/gpl-3.0.html"
+    },
+    "title" : "GrocMan API",
+    "version" : "v1"
+  },
+  "openapi" : "3.1.0",
+  "paths" : {
+    "/api/v1/system/info" : {
+      "get" : {
+        "operationId" : "getSystemInfo",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SystemInfoResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "summary" : "Application version, database product and version, server time, default time zone",
+        "tags" : [ "system" ]
+      }
+    }
+  },
+  "servers" : [ {
+    "url" : "/"
+  } ]
+}
