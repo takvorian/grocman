@@ -56,17 +56,51 @@ class ErrorHandlingIT {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"optimistic", "pessimistic", "lock-acquisition",
             "jpa-optimistic", "serialization", "deadlock", "snapshot-isolation"})
     void concurrencyFailures_areConflicts(String kind) throws Exception {
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .post(ITEMS + "/concurrency-failure/" + kind))
+        mvc.perform(post(ITEMS + "/concurrency-failure/" + kind))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
     }
 
     @Test // Q-NF-2: anything else stays an unexpected error
     void otherFailure_isInternalError() throws Exception {
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .post(ITEMS + "/concurrency-failure/other"))
+        mvc.perform(post(ITEMS + "/concurrency-failure/other"))
                 .andExpect(status().isInternalServerError());
+    }
+
+    @Test // H-a: an optimistic conflict is routine (DEBUG); a lock wait or deadlock is 409 too, but visible (WARN)
+    void lockFailures_areLoggedAtWarnWithoutMessage(CapturedOutput output) throws Exception {
+        int start = output.getOut().length();
+        mvc.perform(post(ITEMS + "/concurrency-failure/optimistic")).andExpect(status().isConflict());
+        assertThat(output.getOut().substring(start)).doesNotContain("WARN");
+
+        mvc.perform(post(ITEMS + "/concurrency-failure/deadlock")).andExpect(status().isConflict());
+        mvc.perform(post(ITEMS + "/concurrency-failure/lock-acquisition")).andExpect(status().isConflict());
+
+        String logged = output.getOut().substring(start);
+        assertThat(logged.lines().filter(line -> line.contains("WARN"))).hasSize(2)
+                .anySatisfy(line -> assertThat(line).contains("deadlock", "SQLState 40P01",
+                        "POST /api/v1/test-items/concurrency-failure/{kind}"))
+                .allSatisfy(line -> assertThat(line).doesNotContain("deadlock detected", "lock wait timeout"));
+    }
+
+    @Test // H-a: 40003 (connection lost during commit, outcome unknown) is not a conflict
+    void commitOutcomeUnknown_isInternalError(CapturedOutput output) throws Exception {
+        int start = output.getOut().length();
+        mvc.perform(post(ITEMS + "/concurrency-failure/commit-unknown"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.INTERNAL_ERROR));
+        assertThat(output.getOut().substring(start)).contains("ERROR");
+    }
+
+    @Test // H-b: NUL is never stored (PostgreSQL cannot): 400 with a field code on every database
+    void nulInText_isFieldError() throws Exception {
+        postItem("{\"name\":\"a\\u0000b\",\"amount\":1}", "en")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].code").value("STORABLE_TEXT"));
+        postItem("{\"name\":\"a\\ud800b\",\"amount\":1}", "en")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].code").value("STORABLE_TEXT"));
     }
 
     @Test

@@ -51,8 +51,8 @@ class UniqueRoleNamesIT {
     @Test // N1: names differing by characters a collation may ignore or equate are different names everywhere
     void namesDifferingByIgnorableCharacters_areDifferent() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        String[] names = {"lukasz", "\u0142ukasz", "jorg", "j\u00F8rg", "dura", "\u0111ura", "ab", "a\u200Bb",
-            "a\u00ADb", "\u304B", "\u304C"};
+        String[] names = {"lukasz", "\u0142ukasz", "jorg", "j\u00F8rg", "dura", "\u0111ura", "a=b", "a\u2260b",
+            "\u304B", "\u304C"}; // ZWSP and soft hyphen are refused (invisibleAndBrokenCharacters_areFieldErrors)
         for (String name : names) {
             roleService.createRole(name + " " + suffix, Set.of());
         }
@@ -70,6 +70,31 @@ class UniqueRoleNamesIT {
         String longest = UUID.randomUUID() + "x".repeat(Role.NAME_MAX_LENGTH - UUID.randomUUID().toString().length());
         assertThat(roles.findById(roleService.createRole(longest, Set.of())).orElseThrow().getName())
                 .isEqualTo(longest);
+    }
+
+    @Test // H-b: NUL, a lone surrogate, zero-width and bidirectional controls are a field error on every database
+    void invisibleAndBrokenCharacters_areFieldErrors() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        for (String name : new String[] {"a\u0000b " + suffix, "a\uD800b " + suffix, "\u200B\u200B\u200Bx " + suffix,
+            "a\u202Eb " + suffix}) {
+            assertThatThrownBy(() -> roleService.createRole(name, Set.of()))
+                    .isInstanceOfSatisfying(ValidationException.class, invalid -> assertThat(invalid.getViolations())
+                            .containsExactly(new FieldViolation(RoleService.NAME_FIELD,
+                                    ErrorCodes.FIELD_NAME_INVALID_CHARACTER)));
+        }
+    }
+
+    @Test // H-b: Unicode spaces are trimmed and collapsed like ASCII spaces; only spaces is REQUIRED
+    void unicodeSpaces_areWhitespace() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        long id = roleService.createRole("\u00A0K\u00FCche\u3000" + suffix + "\u202F", Set.of());
+
+        assertThat(roles.findById(id).orElseThrow().getName()).isEqualTo("K\u00FCche\u3000" + suffix);
+        assertThatThrownBy(() -> roleService.createRole("kuche " + suffix, Set.of()))
+                .isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> roleService.createRole("\u00A0\u3000", Set.of()))
+                .isInstanceOfSatisfying(ValidationException.class, invalid -> assertThat(invalid.getViolations())
+                        .containsExactly(new FieldViolation(RoleService.NAME_FIELD, ErrorCodes.FIELD_REQUIRED)));
     }
 
     @Test

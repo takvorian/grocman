@@ -59,6 +59,8 @@ public final class ErrorCodes {
     /** Field: the list cannot be sorted by field {0}. */
     public static final String FIELD_NOT_SORTABLE = "NOT_SORTABLE";
 
+    /** Field: the name contains a control, invisible, private-use or unassigned character ({@code UniqueNames}). */
+    public static final String FIELD_NAME_INVALID_CHARACTER = "NAME_INVALID_CHARACTER";
     /** Field: the name is too long for its column or its comparison key ({@code UniqueNames}). */
     public static final String FIELD_NAME_TOO_LONG = "NAME_TOO_LONG";
     /** Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, ł, Cyrillic: no), digits and . _ - @. */

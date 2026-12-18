@@ -2,7 +2,6 @@ package de.tiktak.grocman.security.domain;
 
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
-import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.security.persistence.RoleRepository;
@@ -26,19 +25,14 @@ public class RoleService {
     /**
      * Creates a role.
      *
-     * @throws ValidationException 400 when the name is blank, longer than {@link Role#NAME_MAX_LENGTH} UTF-16
-     *     characters or its comparison key longer than {@link UniqueNames#KEY_MAX_LENGTH}
+     * @throws ValidationException 400 when the name breaks {@link UniqueNames#requireValidName} (at most
+     *     {@link Role#NAME_MAX_LENGTH} characters)
      * @throws ConflictException 409 {@code NAME_NOT_UNIQUE} when another role has the same name ignoring case and
      *     accents
      */
     @Transactional
     public long createRole(String name, Set<Permission> permissions) {
-        if (name.isBlank()) {
-            throw new ValidationException(new FieldViolation(NAME_FIELD, ErrorCodes.FIELD_REQUIRED));
-        }
-        if (UniqueNames.displayName(name).length() > Role.NAME_MAX_LENGTH || !UniqueNames.keyFits(name)) {
-            throw new ValidationException(new FieldViolation(NAME_FIELD, ErrorCodes.FIELD_NAME_TOO_LONG));
-        }
+        UniqueNames.requireValidName(NAME_FIELD, name, Role.NAME_MAX_LENGTH);
         if (roles.existsByNormalizedName(UniqueNames.comparisonKey(name))) {
             throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
         }

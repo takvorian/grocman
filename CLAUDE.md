@@ -74,13 +74,21 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Liquibase types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`.
   Amounts `DECIMAL(15,4)`, factors `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time,
   `LocalDate` for dates, `BigDecimal` for amounts and prices. Foreign keys and uniqueness are enforced in the database.
+- Every free-text name is validated with `UniqueNames.requireValidName(field, name, maxLength)`: `REQUIRED` when
+  empty after trimming, `NAME_INVALID_CHARACTER` for control, format (zero-width, bidirectional), private-use and
+  unassigned characters, unpaired surrogates and line/paragraph separators, `NAME_TOO_LONG` beyond `maxLength`
+  UTF-16 characters or a key longer than `UniqueNames.KEY_MAX_LENGTH`. Other free texts must at least reject NUL and
+  unpaired surrogates: `@StorableText` (`common.validation`) on the request component.
 - Names that must be unique (roles, master data): the entity stores the display name trimmed
-  (`UniqueNames.displayName`) and the comparison key `UniqueNames.comparisonKey` (NFKD, lower case, `ß` → `ss`,
-  accents U+0300–U+036F removed, white space collapsed, every other non-ASCII character escaped as `{hex}`) in a
-  column `normalized_name` `VARCHAR(255)` (`UniqueNames.KEY_MAX_LENGTH`) with the unique constraint. Keys are
+  (`UniqueNames.displayName`; white space is every Unicode space separator plus tab, LF, VT, FF, CR) and the
+  comparison key `UniqueNames.comparisonKey` (NFKD, lower case, `ß` → `ss`, `ς` → `σ`, accents U+0300–U+036F removed
+  where they sit on a letter, white space collapsed, every other non-ASCII character escaped as `{hex}`) in a column
+  `normalized_name` `VARCHAR(255)` (`UniqueNames.KEY_MAX_LENGTH`) with the unique constraint. Compatibility forms are
+  folded on purpose (`ſ`, full-width letters, Roman-numeral characters, ligatures). Keys of code points that a later
+  Unicode version assigns may differ between JDK versions; that is accepted. Keys are
   printable ASCII, so no collation can equate two different keys: never compare names through the collation, only
-  by key. The service rejects a name whose key does not fit (`UniqueNames.keyFits`, field error `NAME_TOO_LONG`),
-  checks the key before saving and throws `ConflictException(ErrorCodes.NAME_NOT_UNIQUE)` (409). User names use the
+  by key. The service validates the name (above), checks the key before saving and throws
+  `ConflictException(ErrorCodes.NAME_NOT_UNIQUE)` (409). User names use the
   same key (`normalized_username`), which must consist of `a-z 0-9 . _ - @` (`Usernames.isValid`).
 - Records holding a secret (component named `*password*`, `*secret*`, `*token*`) override `toString` without it
   (`SecretRecordsTest`).
@@ -135,9 +143,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `@RequiresPermission(Permission.STOCK_READ)` (the normal case), `@AuthenticatedEndpoint` (any signed-in user) or
   `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
   `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the short allow-lists in
-  `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`): a handler
-  without exactly one annotation is denied (logged at ERROR), and a pending password change blocks everything but
-  the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything
+  `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`) for the
+  application's own controllers: a method without exactly one annotation is denied, with one ERROR line per method
+  and only for signed-in callers. Framework handlers (such as `OPTIONS`) follow the normal rule: signed in, no
+  pending password change. A library controller mounted under `/api` would therefore be open to every signed-in
+  user without a permission check: never add one without wrapping it in an own, annotated controller. A pending
+  password change blocks everything but the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything
   outside `/api`, `/actuator/health` and the API documentation is closed. Permissions are the fixed enum
   `security.domain.Permission`; the signed-in user comes from `security.domain.CurrentUser` (`get()`, `require()`),
   and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
@@ -151,7 +162,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
   service method, never in `api`. Optimistic locking conflicts return 409. `GlobalExceptionHandler` answers every
   concurrency failure (optimistic or pessimistic lock, lock timeout, deadlock, serialisation or snapshot-isolation
-  conflict) with 409 `CONCURRENT_MODIFICATION`: save an entity with the version it was checked against instead of
+  conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
+  a 500): save an entity with the version it was checked against instead of
   reloading it.
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.

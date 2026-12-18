@@ -58,7 +58,7 @@ public class TestItemController {
     /** Colour of a test item; only to exercise enum deserialization. */
     public enum Color { RED, GREEN }
 
-    public record TestItemRequest(@NotBlank @Size(max = 100) String name, @DecimalMin("0") @Amount BigDecimal amount,
+    public record TestItemRequest(@NotBlank @Size(max = 100) @de.tiktak.grocman.common.validation.StorableText String name, @DecimalMin("0") @Amount BigDecimal amount,
             LocalDate bestBefore, Instant happenedAt, Boolean active, Color color, Integer quantity, Long parentId) {
     }
 
@@ -115,6 +115,8 @@ public class TestItemController {
                     new java.sql.SQLException("deadlock detected", "40P01")));
             case "snapshot-isolation" -> new org.springframework.orm.jpa.JpaSystemException(new RuntimeException(
                     new java.sql.SQLException("Record has changed since last read", "HY000", 1020)));
+            case "commit-unknown" -> new org.springframework.dao.PessimisticLockingFailureException("commit",
+                    new java.sql.SQLException("statement completion unknown", "40003"));
             default -> new IllegalStateException("not a concurrency failure");
         };
     }
