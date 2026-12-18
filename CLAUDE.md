@@ -78,7 +78,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 ## Web conventions
 
-- Vue 3 with `<script setup lang="ts">`, Pinia, Vue Router, vue-i18n, PrimeVue. The web app is a pure REST client.
+- Vue 3 with `<script setup lang="ts">`, Pinia, Vue Router, vue-i18n, OpenVue (MIT fork of PrimeVue 4; never PrimeVue 5, which is proprietary). The web app is a pure REST client.
 - Layout: `web/src/app` (shell, router, global stores), `web/src/features/<module>` (views, components, stores),
   `web/src/shared` (reusable components, composables, i18n), `web/src/api` (generated client and its wrapper).
 - No literal text in templates or scripts: always `t('web.…')`. ESLint and a key-consistency test check this.

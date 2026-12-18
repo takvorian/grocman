@@ -41,11 +41,11 @@ Zuletzt geändert: 18.12.2026
 |---|---|
 | Backend | Spring Boot 4.2.1 (Framework 7.1, Security 7.2, Hibernate 7.4, **Jackson 3**, JUnit 6), Gradle 9.9.4, Java 25, springdoc-openapi 3.3.0, Liquibase 5.0 (von Boot verwaltet), Testcontainers 2.0 (neue Artefaktnamen `testcontainers-mariadb` …), JaCoCo 0.8.16, ArchUnit 1.5.1, PDFBox 3.0.8, ZXing 3.5.4, Spring Session JDBC 4.2 |
 | Datenbanken | MariaDB 12.3 (LTS), PostgreSQL 18, H2 2.5; Adminer 6.3.2, Mailpit v1.35.1 |
-| Web | Node 24 (lokal installiert; 26 ist neuere LTS), Vue 3.5, Vite 8.4, TypeScript **6.0** (nicht 7: typescript-eslint verlangt < 6.1), vue-tsc 3.4, Vue Router 5.7, Pinia 4.1, vue-i18n 11.5, **PrimeVue 4.5.5** (nicht 5, Abweichung D10), Vitest 5.1, Testing Library Vue 8.1, ESLint 10, Playwright 1.66, openapi-typescript 7.13 + openapi-fetch 0.17 |
+| Web | Node 24 (lokal installiert; 26 ist neuere LTS), Vue 3.5, Vite 8.4, TypeScript **6.0** (nicht 7: typescript-eslint verlangt < 6.1), vue-tsc 3.4, Vue Router 5.7, Pinia 4.1, vue-i18n 11.5, **OpenVue 1.2.0** (MIT-Abspaltung von PrimeVue 4.5.5; PrimeVue 5 ist proprietär, Abweichung D10), Vitest 5.1, Testing Library Vue 8.1, ESLint 10, Playwright 1.66, openapi-typescript 7.13 + openapi-fetch 0.17 |
 | Android | AGP 9.5.3 (eingebautes Kotlin, kein `kotlin.android`-Plugin), Kotlin **2.4.21** (2.5.0 ist mit Hilt 2.61 ungeprüft), KSP 2.3.16, Compose BOM 2026.12.00, Navigation 2.10.2, Hilt 2.61, Retrofit 3.0 + OkHttp 5.5, kotlinx.serialization 1.13, Room 2.8.5, WorkManager 2.12, DataStore 1.3, CameraX 1.7, ML Kit Barcode 17.3.0, Biometric 1.4.0, Kover 0.9.11 (mit AGP 9 ungeprüft), Robolectric 4.18.1, compileSdk/targetSdk 37, minSdk 26 |
 | CI | checkout v7, setup-java v6, setup-node v7, setup-gradle v6, build-push-action v7, login-action v4, setup-buildx v4 |
 
-Noch zu ermitteln vor M1: Schnittstellen und Nutzungsbedingungen der Barcode-Dienste (FM-BC-5).
+Barcode-Dienste (FM-BC-5): Recherche vom 18.12.2026 in `Planung/Recherche/Barcode-Dienste.md`. Wichtig für M1: opengtindb.org ist nur mit eigener Kennung des Benutzers nutzbar (Spende ab 35 € oder Vertrag), die öffentliche Testkennung ist erschöpft, die API-Beschreibung steht nur noch im Webarchiv. Open Food Facts liefert die Nährwerte ab API 3.5 in neuer Form (beide Formen lesen). Ein Produkt liegt in genau einer der Schwesterdatenbanken (Verweis im 404 auswerten). Als weiterer eingebauter Anbieter kommt nur USDA FoodData Central in Frage (kostenloser Schlüssel je Installation).
 
 ## 3. Meilensteine
 
@@ -78,7 +78,7 @@ berühren; W1 und A1 nach B3 (brauchen Anmeldung und Texte in `openapi.json`); W
 | M0-B4 | Benutzerverwaltung: Benutzer, Rollen, Token je Benutzer, letzter Administrator, QR-Kopplung | Q-SEC-3/5/6/7, API-AUTH (users, roles, permissions, pairing), W24 (API), W24.4 | offen | | | D3, D4, D5 |
 | M0-B5 | Einstellungen und Dateiablage: `setting` global/je Benutzer, verschlüsselte Geheimnisse, Zeitzone/Währung, `stored_file` | FM-SET, Q-SEC-9, Q-NF-5, E6, API-C-10, API-BASE (settings), W23 (API, Reiter Allgemein und System) | offen | | | SMTP-Test und Barcode-Test folgen in M2 bzw. M1 |
 | M0-B6 | Schlüssel: Schlüsselarten, Buchungstypen, Schlüssel, mitgelieferte Daten | FM-K-1/2/3, FM-BK-4 (Zuordnung), Q-I18N-7, API-BASE (key-types, booking-types), W22 (API) | offen | | | Zähler „Anzahl Buchungen" ab M2, Kennzeichen an Lebensmitteln (FM-K-4) ab M1 |
-| M0-W1 | Web-Rahmen: Vite/Vue/PrimeVue 4, erzeugter API-Client, Texte mit Sprachwechsel, Anmeldung, Rahmen mit Navigation, Farbschema, Abdeckungsschwelle, ESLint, Einbettung in das Backend-JAR | W00.1/2/3/6/7, W01.1/2/3, Q-I18N-3/6/8, Q-SEC-7, Q-UX-1/6, Q-QA-2/6 | offen | | | D10; W00.4/W00.5 (Suche, Glocke) als Platzhalter bis M1/M2 |
+| M0-W1 | Web-Rahmen: Vite/Vue/OpenVue, erzeugter API-Client, Texte mit Sprachwechsel, Anmeldung, Rahmen mit Navigation, Farbschema, Abdeckungsschwelle, ESLint, Einbettung in das Backend-JAR | W00.1/2/3/6/7, W01.1/2/3, Q-I18N-3/6/8, Q-SEC-7, Q-UX-1/6, Q-QA-2/6 | offen | | | D10; W00.4/W00.5 (Suche, Glocke) als Platzhalter bis M1/M2 |
 | M0-W2 | Schlüssel-Dialog | W22.1–W22.4 | offen | | | W22.4-Absprung in die Massenpflege ab M1 |
 | M0-W3 | Benutzer und Rollen, Profil (Sprache, Farbschema, Passwort, eigene Token, QR-Code für die App) | W24.1–W24.4, W23.5 | offen | | | |
 | M0-W4 | Sprachen und Texte | W25.1–W25.5 | offen | | | |
