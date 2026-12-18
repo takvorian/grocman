@@ -108,7 +108,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 
 ## Git
 
-- One branch per milestone (`m0`, `m1`, …), one sub-branch or worktree per work package (`m0/b1-backend-skeleton`).
+- One branch per milestone (`m0`, `m1`, …), one sub-branch or worktree per work package (`m0-b1-backend-skeleton`; not `m0/…`, git cannot hold both `m0` and `m0/x`).
 - Small commits with English messages. Merge after the review has passed.
 - Push, releases and repository settings only after the owner has confirmed.
 
