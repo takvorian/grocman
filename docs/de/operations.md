@@ -178,9 +178,13 @@ Einstellungen einer wiederhergestellten Datenbank nicht lesen.
 
 ### Sicherungs-Image
 
-Die Sicherung läuft in einem eigenen kleinen Image `ghcr.io/takvorian/grocman-backup`: die MariaDB-Client-Werkzeuge
-von `mariadb:12.3` und das Skript [`deploy/backup/backup.sh`](../../deploy/backup/backup.sh). Es wird zusammen mit
-dem App-Image unter derselben Version veröffentlicht. Beide Images lokal bauen und die Tests der Sicherungsregeln
+Die Sicherung läuft in einem eigenen Image `ghcr.io/takvorian/grocman-backup`: das Image `mariadb:12.3` (wegen
+seiner Client-Werkzeuge) und das Skript [`deploy/backup/backup.sh`](../../deploy/backup/backup.sh). Auf dem Server
+teilt es seine Schichten mit `grocman-db` und braucht daher kaum zusätzlichen Speicherplatz. Es ist noch nicht
+veröffentlicht; es wird zusammen mit dem App-Image mit dem ersten Release unter derselben Version veröffentlicht.
+Allein mit `docker run` gestartet braucht das Image `-e MYSQL_PWD=<passwort>`, ein Volume unter `/backup` und
+`--tmpfs /var/lib/mysql`; ohne die letzte Option hinterlässt Docker ein anonymes Volume, weil das MariaDB-Basisimage
+dort eines festlegt. Beide Images lokal bauen und die Tests der Sicherungsregeln
 (Zeitplan einschließlich der Tage der Zeitumstellung, Aufbewahrung, Wartezeiten; ohne Datenbank) ausführen, im
 Wurzelverzeichnis des Repositorys:
 
@@ -232,6 +236,9 @@ Der Sicherungscontainer kennt das Datenbankpasswort bereits; es muss nicht einge
 Mit `GROCMAN_VERSION=latest` bringt jedes Pull das neueste Release. Wer auf einer Version bleiben will, setzt
 `GROCMAN_VERSION` auf diese Version und ändert sie bewusst. Zurück auf eine ältere Version geht es nur mit der
 Sicherung von vor dem Update, weil die Datenbank bereits geändert sein kann.
+
+Beide Images tragen immer dieselben Tags. Gibt es einen Tag nur für eines von beiden, schlägt **Pull** für den
+ganzen Stack fehl: `GROCMAN_VERSION` auf eine Version setzen, die es für beide gibt.
 
 Neue MariaDB-Patch-Versionen der Linie 12.3 kommen ebenfalls mit **Pull**; `grocman-db` aktualisiert seine
 Systemtabellen selbst.

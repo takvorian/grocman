@@ -172,9 +172,12 @@ safe place apart from the server: without the key, encrypted settings in a resto
 
 ### Backup image
 
-The backup runs in its own small image `ghcr.io/takvorian/grocman-backup`: the MariaDB client tools of `mariadb:12.3`
-plus the script [`deploy/backup/backup.sh`](../../deploy/backup/backup.sh). It is published together with the app
-image under the same version. To build both images locally and run the tests of the backup rules (schedule
+The backup runs in its own image `ghcr.io/takvorian/grocman-backup`: the image `mariadb:12.3` (for its client
+tools) plus the script [`deploy/backup/backup.sh`](../../deploy/backup/backup.sh). On the server it shares its layers
+with `grocman-db`, so it needs almost no extra disk space. It is not published yet; it will be published together
+with the app image with the first release, under the same version. Run on its own with `docker run`, the image
+needs `-e MYSQL_PWD=<password>`, a volume at `/backup` and `--tmpfs /var/lib/mysql`; without the last option
+Docker leaves an anonymous volume behind, because the MariaDB base image declares one there. To build both images locally and run the tests of the backup rules (schedule
 including daylight saving time days, retention, back-off; no database needed), run from the repository root:
 
 ```sh
@@ -223,6 +226,9 @@ The backup container already knows the database password, so no password has to 
 With `GROCMAN_VERSION=latest` every pull brings the newest release. To stay on a version, set `GROCMAN_VERSION` to
 it and change it deliberately. Going back to an older version requires restoring the dump made before the update,
 because the database may already have been changed.
+
+Both images always carry the same tags. If a tag exists for only one of them, **Pull** fails for the whole stack:
+set `GROCMAN_VERSION` to a version that exists for both.
 
 New MariaDB patch releases of the 12.3 line arrive with **Pull** as well; `grocman-db` upgrades its system tables
 by itself.
