@@ -1,0 +1,35 @@
+package de.tiktak.grocman.testsupport;
+
+import de.tiktak.grocman.common.api.Patch;
+import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.springframework.boot.test.context.TestComponent;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Test-only endpoint showing how {@link Patch} appears in the OpenAPI description (API-C-3, API-C-12).
+ * {@code @TestComponent}: add it with {@code @Import(PatchProbeController.class)}.
+ */
+@TestComponent
+@RestController
+@RequestMapping("/api/v1/test-patch")
+public class PatchProbeController {
+
+    public record ProbeLine(String text) {
+    }
+
+    public record PatchProbeRequest(Patch<@NotNull @Size(max = 10) String> required, Patch<String> optional,
+            @NotNull Patch<Integer> requiredOnComponent, Patch<@Valid ProbeLine> line, Long plain) {
+    }
+
+    @PatchMapping
+    @AuthenticatedEndpoint
+    public String change(@Valid @RequestBody PatchProbeRequest request) {
+        return request.optional().orElse("absent");
+    }
+}
