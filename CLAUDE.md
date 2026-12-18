@@ -55,14 +55,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `keys`, `masterdata`, `labels`, `stock`, `inventory`, `shopping`, `recipe`, `mealplan`, `cooking`, `notification`,
   `barcode`, `importing`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and `persistence`
   (repositories), optionally `config` (`*Config` classes with nothing but `@Bean` methods: no helpers of any
-  visibility, no nested classes; they are excluded from coverage). No other sub-packages; the root
+  visibility, no nested classes, no fields except `static final` constants, no declared constructor; dependencies
+  come in as `@Bean` method parameters; they are excluded from coverage). No other sub-packages; the root
   package holds only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value
   types), never through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new
   module adds its name to `MODULES`).
   `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`),
-  `common.text` (`MessageResolver`), `common.validation` (`@Amount`, `@Factor`, `@Price`).
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`), `common.validation` (`@Amount`, `@Factor`,
+  `@Price`).
   The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
   `System.currentTimeMillis()`, `new Date()`, `new GregorianCalendar()` or `Calendar.getInstance()`.
 - Entities extend `common.domain.BaseEntity`: `id` (BIGINT from a sequence `<table>_seq`, increment 50; the table
@@ -71,18 +73,25 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Liquibase types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`.
   Amounts `DECIMAL(15,4)`, factors `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time,
   `LocalDate` for dates, `BigDecimal` for amounts and prices. Foreign keys and uniqueness are enforced in the database.
-- Request records (`*Request`, also nested) have no primitive components (wrapper type plus `@NotNull` where
-  required), and every `BigDecimal` component carries exactly one of `@Amount`, `@Factor`, `@Price`
-  (`common.validation`): too many digits are a 400 field error, never rounded. ArchUnit enforces both. Every other
+- Request records (`*Request` and every type reachable from them: nested records, elements of collections, maps,
+  `Optional`, arrays) have no primitive components (wrapper type plus `@NotNull` where required), every `BigDecimal`,
+  also as type argument (`List<@Amount BigDecimal>`), carries exactly one of `@Amount`, `@Factor`, `@Price`
+  (`common.validation`): too many digits are a 400 field error, never rounded. Nested value types are marked
+  `@Valid` (`List<@Valid Line>`). ArchUnit enforces all three. Every other
   column limit (length, not null) is validated in the request too; a value the database rejects is logged at ERROR
   as a validation gap and answered with 400 without field.
 - Instants in JSON request bodies are truncated to microseconds (the stored precision) by the JSON deserializer;
   instants from other sources (query parameters, imports) go through `TimePrecision.toStored(…)` before saving.
   Responses are built from the persisted state, so the client gets back exactly what is stored.
 - No bulk updates: they bypass the audit columns and optimistic locking of `BaseEntity`. ArchUnit rejects
-  `@Query("update …")` and any call of `executeUpdate`, `createCriteriaUpdate` or `createMutationQuery`. Load,
+  `@Query("update …")` and any call of `executeUpdate`, `createCriteriaUpdate`, `createCriteriaDelete` or
+  `createMutationQuery`. Load,
   change and save the entities instead. Bulk deletes of technical records go through a Spring Data
   `@Modifying @Query("delete …")`.
+- JPQL/Criteria only, enforced by ArchUnit: no `JdbcTemplate`, `NamedParameterJdbcTemplate`, `JdbcClient` or JDBC
+  statements, no native or stored-procedure queries and no `Session#doWork`, no `@Query(nativeQuery = true)`,
+  `@NativeQuery`, `@NamedNativeQuery` or Hibernate SQL annotations (`@Formula`, `@Subselect`, `@SQLRestriction`, …).
+  Only `settings.persistence.DatabaseInfoReader` opens a JDBC connection, and only to read its `DatabaseMetaData`.
 - Liquibase: master `db/changelog/db.changelog-master.yaml` includes one file per change,
   `db/changelog/<module>/<nnn>-<name>.yaml`; changeSet id `<module>-<nnn>-<n>`, author `grocman`. Abstract types only.
   A changeSet that has been merged to `main` is never edited; add a new one.
@@ -93,6 +102,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `null`, no array unwrapping, enums only by exact name, dates only as `YYYY-MM-DD`, instants only as ISO-8601
   strings; anything else is 400 `INVALID` on the field. In the OpenAPI description every record component is `required` unless annotated with JSpecify's
   `@Nullable` (`RequiredRecordComponentsConverter`); mark optional fields accordingly.
+  External JSON (barcode services, imports) is read with `common.json.ExternalJson` (Jackson's default coercions,
+  unknown properties ignored), never with the injected API `JsonMapper`; never declare a second `JsonMapper` bean.
+  Outbound clients start from `ExternalJson.restClientBuilder()`: Spring Boot's `RestClient.Builder` and its client
+  message converters use the strict API mapper.
 - Errors: RFC 9457 problem details with a stable `code`, `detail` in the language of `Accept-Language`, and for
   validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and
   arguments (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException`
