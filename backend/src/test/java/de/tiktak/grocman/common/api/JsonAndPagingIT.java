@@ -54,6 +54,7 @@ class JsonAndPagingIT {
     @CsvSource(delimiter = '|', value = {
         "bestBefore | 20261224",
         "happenedAt | 1766053800",
+        "happenedAt | \"yesterday\"",
         "name       | 123",
         "name       | true",
         "amount     | \"1.5\"",
