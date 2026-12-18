@@ -9,7 +9,8 @@ Zuletzt geändert: 18.12.2026
 
 - Laufender Meilenstein: **M0 Fundament**, Branch `m0`.
 - Erledigt: **M0-B1** (Backend-Grundgerüst), zusammengeführt in `m0`.
-- In Arbeit: **M0-B3** (Anmeldung, Sitzung, Rechte) im Review, Branch `m0-b3-authentication`; **M0-I1a** (Dockerfile, Compose, README, Doku-Gerüst) beim Implementierer, Branch `m0-i1a-deploy`.
+- Erledigt außerdem: **M0-I1a** (Dockerfile, Compose, README, Doku-Gerüst), zusammengeführt in `m0`.
+- In Arbeit: **M0-B3** (Anmeldung, Sitzung, Rechte) im Review (Runde 3), Branch `m0-b3-authentication`.
 - Danach: B7, parallel dazu B2, B5, B6.
 - Offene Entscheidungen des Auftraggebers: keine.
 - Offen beim Auftraggeber: Signaturschlüssel für das APK als
@@ -99,7 +100,7 @@ B2; W2–W5 nach W1; I1a sofort (berührt nur `deploy/`, `docs/`, README), I1b n
 | M0-W4 | Sprachen und Texte | W25.1–W25.5 | offen | | | |
 | M0-W5 | Einstellungen: Rahmen mit Reitern, Allgemein, System | W23.1, W23.4, FM-SET (Allgemein, System, je Benutzer) | offen | | | übrige Reiter mit ihren Meilensteinen |
 | M0-A1 | App-Rahmen: Gradle-Projekt, Navigation, Farbschema, Texte vom Server mit eingebautem Rückfall, Anmeldung, Token im Keystore, Entsperren mit Biometrie, App-Einstellungen, Kover-Schwelle, Lint | A00.1/2/3/5/8/9/11, A01.1/2/6, Q-I18N-4, Q-SEC-11, Q-QA-2/6 | offen | | | D5, D7; Biometrie → wartet auf Praxistest |
-| M0-I1a | Betrieb I: Dockerfile, Compose für Betrieb und Test (`grocman-app`, `-db`, `-backup`, `-adminer`, `-mailpit`), `.env.example`, README en/de, Gerüst `docs/en`, `docs/de` mit Gleichheitsprüfung | E1, E3, Pflichtenheft 3.3/3.4, Q-DOC-1/2 (Gerüst), Q-NF-4 | in Arbeit | `m0-i1a-deploy` | 18.12.2026 | vorgezogen, weil unabhängig von B3 |
+| M0-I1a | Betrieb I: Dockerfile, Compose für Betrieb und Test (`grocman-app`, `-db`, `-backup`, `-adminer`, `-mailpit`), `.env.example`, README en/de, Gerüst `docs/en`, `docs/de` mit Gleichheitsprüfung | E1, E3, Pflichtenheft 3.3/3.4, Q-DOC-1/2 (Gerüst), Q-NF-4 | erledigt | `m0-i1a-deploy` (in `m0`: `1ad97c7`) | 18.12.2026 | 2 Review-Runden (2 Fehler, 7 Lücken behoben; Runde 2 von mir nachgeprüft). Eigener Lauf: Image gebaut, Test-Stack (4 Dienste healthy, MariaDB 12.3.4, App als Benutzer 10001), Betriebs-Stack mit lokalem Image (3 Dienste healthy, erste Sicherung beim Start, `backup now`, `backup health`), `scripts/check-docs.sh` grün. Sicherungsskript steht inline in der Compose-Datei (muss allein einfügbar sein). Nicht prüfbar: openmediavault-Plugin, Bezug von GHCR, ARM. Fehlersuche-Tabelle in `operations.md` zitiert Startmeldungen aus B3 – bei Änderung dort nachziehen. |
 | M0-I1b | Betrieb II: GitHub-Workflows (Test, Web-Build, signiertes APK, Image nach GHCR), Einbettung von Web und APK in das Image | E1, Pflichtenheft 3.4, Q-QA-5 | offen | | | nach W1 und A1; CI erst nach dem ersten Push prüfbar |
 | M0-R | Meilenstein-Review: Build von Grund auf, Stack starten, Anmeldung Web/App, Sprachwechsel, Schwellen, Image | „Fertig, wenn" M0 | offen | | | |
 
