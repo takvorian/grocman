@@ -8,7 +8,8 @@ Zuletzt geändert: 18.12.2026
 ## 1. Wo es weitergeht
 
 - Laufender Meilenstein: **M0 Fundament**, Branch `m0`.
-- Nächster Schritt: Arbeitspaket **M0-B1** (Backend-Grundgerüst) starten.
+- Erledigt: **M0-B1** (Backend-Grundgerüst), zusammengeführt in `m0`.
+- Nächster Schritt: Arbeitspaket **M0-B3** (Anmeldung, Sitzung, Rechte) starten; danach B7, parallel dazu B2, B5, B6.
 - Offene Entscheidungen des Auftraggebers: keine.
 - Offen beim Auftraggeber: Signaturschlüssel für das APK als
   GitHub-Secret (wird vor dem ersten Push gebraucht, siehe M0-I1).
@@ -77,15 +78,18 @@ Zwischenablage-Logik.
 „Fertig, wenn" (Pflichtenheft 6): Anmeldung in Web und App funktioniert, App entsperrt mit Biometrie, Sprachwechsel ohne
 Neuladen, Abdeckungsschwellen aktiv, Image wird gebaut.
 
-Reihenfolge: B1 zuerst (legt die gemeinsamen Grundlagen), danach B2–B6 nacheinander oder parallel, soweit sie sich nicht
-berühren; W1 und A1 nach B3 (brauchen Anmeldung und Texte in `openapi.json`); W2–W5 nach W1; I1 nach W1 und A1.
+Reihenfolge: B1 zuerst (legt die gemeinsamen Grundlagen), dann B3 (Rechteprüfung, die alle weiteren Endpunkte brauchen).
+Danach B7 → B4 nacheinander (beide im Modul `security`) und parallel dazu B2, B5, B6 (eigene Module; `openapi.json`,
+Liquibase-Master und `ArchitectureTest.MODULES` werden beim Zusammenführen abgeglichen). W1 nach B3 und B2, A1 nach B7 und
+B2; W2–W5 nach W1; I1 nach W1 und A1.
 
 | Paket | Inhalt | Kennungen | Status | Branch | Datum | Besonderheiten |
 |---|---|---|---|---|---|---|
-| M0-B1 | Backend-Grundgerüst: Gradle-Projekt, Basisentität mit Audit, Fehlerformat, Seitenformat, Liquibase, Testmatrix H2/MariaDB/PostgreSQL, JaCoCo-Schwellen, ArchUnit, OpenAPI-Vertrag mit Prüftest, Health-Check, `GET /system/info` | Q-QA-1/2/4/6, Q-NF-2/3/4, Q-SEC-10, API-C-1/3/4/5/6/12, API-SYS (`/system/info`, Health) | in Arbeit | `m0-b1-backend-skeleton` | | Testcontainers-Läufe brauchen Docker |
+| M0-B1 | Backend-Grundgerüst: Gradle-Projekt, Basisentität mit Audit, Fehlerformat, Seitenformat, strenge JSON-Typen, Liquibase, Testmatrix H2/MariaDB/PostgreSQL, JaCoCo-Schwellen, ArchUnit, OpenAPI-Vertrag mit Prüftest, Health-Check, `GET /system/info` | Q-QA-1/2/4/6, Q-NF-2/3/4, Q-SEC-10, API-C-1/3/4/5/6/12, API-SYS (`/system/info`, Health) | erledigt | `m0-b1-backend-skeleton` (in `m0`: `5fefabd`) | 18.12.2026 | 3 Review-Runden (7 Fehler, 11 Lücken behoben; Runde 3 von mir nachgeprüft). Eigener Lauf `./gradlew clean check`: 165 Tests H2, je 91 MariaDB 12.3 und PostgreSQL 18, 0 Fehler; Abdeckung 96,1 % Zeilen (390/406), 86,5 % Zweige (199/230). Nicht geprüft: Lauf unter Linux/CI. Bekannt: Tomcat beantwortet nicht dekodierbare Adressen und übergroße Kopfzeilen mit eigener HTML-Seite statt Problem-Details. |
 | M0-B2 | Texte: Sprachen, `ui_text`, Abgleich der Standardtexte beim Start, Auslieferung mit ETag, Textpflege, Platzhalterprüfung, Export/Import, lokalisierte Fehlermeldungen | Q-I18N-1/2/3/5/7/8, API-BASE (i18n), W25 (API), API-C-5 (`detail` nach Sprache) | offen | | | D1, D2 |
-| M0-B3 | Anmeldung: Benutzer, Rollen, Rechte, Web-Sitzung in der DB mit CSRF, „Angemeldet bleiben", Zugriffstoken, Sperre nach Fehlversuchen, Erst-Administrator, `/me`, Passwortwechsel | Q-SEC-1/2/3/4/5/6/8, API-C-2/11, API-AUTH (login, logout, tokens, me), W01.2/W01.3 (API) | offen | | | D6 |
-| M0-B4 | Benutzerverwaltung: Benutzer, Rollen, Token je Benutzer, letzter Administrator, QR-Kopplung | Q-SEC-3/5/6/7, API-AUTH (users, roles, permissions, pairing), W24 (API), W24.4 | offen | | | D3, D4, D5 |
+| M0-B3 | Anmeldung I: Benutzer, Rollen, Rechte, Passwort-Hash, Sperre nach Fehlversuchen, Erst-Administrator mit erzwungenem Passwortwechsel, Web-Sitzung in der DB mit CSRF, „Angemeldet bleiben", 401/403 als Problem-Details, Rechte-Annotationen mit ArchUnit-Prüfung, `GET /me`, `PUT /me/password` | Q-SEC-1/2/4/5/6/8, API-C-2/5/11, API-AUTH (login, logout, me, me/password), W01.2/W01.3 (API), Q-I18N-7 (Rollen) | offen | | | D4, D6 |
+| M0-B7 | Anmeldung II: Zugriffstoken (`POST /auth/tokens`, Bearer-Anmeldung, „zuletzt benutzt", Ablauf, Widerruf), `/me/tokens`, `PATCH /me` (Sprache, Anzeigename) | Q-SEC-3, API-C-2, API-AUTH (tokens, me/tokens, PATCH me), W23.5 (API) | offen | | | nach B3 |
+| M0-B4 | Benutzerverwaltung: Benutzer, Rollen, Token je Benutzer, letzter Administrator, QR-Kopplung | Q-SEC-3/5/6/7, API-AUTH (users, roles, permissions, pairing), W24 (API), W24.4 | offen | | | D3, D4, D5; nach B7 |
 | M0-B5 | Einstellungen und Dateiablage: `setting` global/je Benutzer, verschlüsselte Geheimnisse, Zeitzone/Währung, `stored_file` | FM-SET, Q-SEC-9, Q-NF-5, E6, API-C-10, API-BASE (settings), W23 (API, Reiter Allgemein und System) | offen | | | SMTP-Test und Barcode-Test folgen in M2 bzw. M1 |
 | M0-B6 | Schlüssel: Schlüsselarten, Buchungstypen, Schlüssel, mitgelieferte Daten | FM-K-1/2/3, FM-BK-4 (Zuordnung), Q-I18N-7, API-BASE (key-types, booking-types), W22 (API) | offen | | | Zähler „Anzahl Buchungen" ab M2, Kennzeichen an Lebensmitteln (FM-K-4) ab M1 |
 | M0-W1 | Web-Rahmen: Vite/Vue/OpenVue, erzeugter API-Client, Texte mit Sprachwechsel, Anmeldung, Rahmen mit Navigation, Farbschema, Abdeckungsschwelle, ESLint, Einbettung in das Backend-JAR | W00.1/2/3/6/7, W01.1/2/3, Q-I18N-3/6/8, Q-SEC-7, Q-UX-1/6, Q-QA-2/6 | offen | | | D10; W00.4/W00.5 (Suche, Glocke) als Platzhalter bis M1/M2 |
