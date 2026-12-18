@@ -20,29 +20,46 @@ public final class OptimisticLocking {
     /** Field name reported in the validation error when no version was sent. */
     public static final String VERSION_FIELD = "version";
 
-    private static final Pattern ENTITY_TAG = Pattern.compile("^(?:W/)?\"?(\\d+)\"?$");
+    /** A bare number or a strong entity tag ({@code "3"}); weak tags are not precise enough for a version. */
+    private static final Pattern ENTITY_TAG = Pattern.compile("^(?:(\\d+)|\"(\\d+)\")$");
 
     private OptimisticLocking() {
     }
 
     /**
-     * Returns the version the client sent: the body field if present, otherwise the {@code If-Match} header
-     * ({@code 3}, {@code "3"} or {@code W/"3"}).
+     * Returns the version the client sent, as body field {@code version} or as {@code If-Match} header ({@code 3} or
+     * {@code "3"}).
      *
-     * @throws ValidationException 400 {@code VALIDATION_FAILED} when neither is present or the header is not a version
+     * @throws ValidationException 400 {@code VALIDATION_FAILED} on field {@code version}: {@code REQUIRED} when neither
+     *     is present; {@code INVALID} when the header is not a non-negative number fitting a {@code long} (weak tags and
+     *     unbalanced quotes included) or when body and header name different versions
      */
     public static long requestedVersion(Long bodyVersion, String ifMatchHeader) {
-        if (bodyVersion != null) {
+        boolean hasHeader = ifMatchHeader != null && !ifMatchHeader.isBlank();
+        if (!hasHeader) {
+            if (bodyVersion == null) {
+                throw invalidVersion(ErrorCodes.FIELD_REQUIRED);
+            }
             return bodyVersion;
         }
-        if (ifMatchHeader == null || ifMatchHeader.isBlank()) {
-            throw invalidVersion(ErrorCodes.FIELD_REQUIRED);
+        long headerVersion = parseIfMatch(ifMatchHeader.strip());
+        if (bodyVersion != null && bodyVersion != headerVersion) {
+            throw invalidVersion(ErrorCodes.FIELD_INVALID);
         }
-        Matcher matcher = ENTITY_TAG.matcher(ifMatchHeader.strip());
+        return headerVersion;
+    }
+
+    private static long parseIfMatch(String header) {
+        Matcher matcher = ENTITY_TAG.matcher(header);
         if (!matcher.matches()) {
             throw invalidVersion(ErrorCodes.FIELD_INVALID);
         }
-        return Long.parseLong(matcher.group(1));
+        String digits = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
+        try {
+            return Long.parseLong(digits);
+        } catch (NumberFormatException tooLarge) {
+            throw invalidVersion(ErrorCodes.FIELD_INVALID);
+        }
     }
 
     /**

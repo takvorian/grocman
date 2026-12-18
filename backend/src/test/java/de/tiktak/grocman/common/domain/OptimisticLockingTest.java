@@ -19,12 +19,19 @@ import org.springframework.test.util.ReflectionTestUtils;
 class OptimisticLockingTest {
 
     @Test
-    void bodyVersion_winsOverHeader() {
-        assertThat(OptimisticLocking.requestedVersion(4L, "\"9\"")).isEqualTo(4L);
+    void bodyVersion_isUsedWithoutHeader() {
+        assertThat(OptimisticLocking.requestedVersion(4L, null)).isEqualTo(4L);
+        assertThat(OptimisticLocking.requestedVersion(4L, " ")).isEqualTo(4L);
+    }
+
+    @Test
+    void bodyAndHeader_mustAgree() {
+        assertThat(OptimisticLocking.requestedVersion(4L, "\"4\"")).isEqualTo(4L);
+        assertViolation(4L, "\"9\"", ErrorCodes.FIELD_INVALID);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"3", "\"3\"", "W/\"3\"", " 3 "})
+    @ValueSource(strings = {"3", "\"3\"", " 3 "})
     void ifMatchHeader_isParsed(String header) {
         assertThat(OptimisticLocking.requestedVersion(null, header)).isEqualTo(3L);
     }
@@ -32,13 +39,15 @@ class OptimisticLockingTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "  "})
     void missingVersion_isRequiredField(String header) {
-        assertViolation(header, ErrorCodes.FIELD_REQUIRED);
-        assertViolation(null, ErrorCodes.FIELD_REQUIRED);
+        assertViolation(null, header, ErrorCodes.FIELD_REQUIRED);
+        assertViolation(null, null, ErrorCodes.FIELD_REQUIRED);
     }
 
-    @Test
-    void malformedIfMatch_isInvalidField() {
-        assertViolation("*", ErrorCodes.FIELD_INVALID);
+    @ParameterizedTest // F1/H1: overflow, weak tags, unbalanced quotes, lists and wildcards are not a version
+    @ValueSource(strings = {"*", "99999999999999999999", "\"99999999999999999999\"", "W/\"3\"", "\"3", "3\"",
+        "-1", "\"3\", \"4\""})
+    void malformedIfMatch_isInvalidField(String header) {
+        assertViolation(null, header, ErrorCodes.FIELD_INVALID);
     }
 
     @Test
@@ -60,8 +69,8 @@ class OptimisticLockingTest {
                 .isInstanceOf(ConflictException.class);
     }
 
-    private static void assertViolation(String header, String code) {
-        assertThatThrownBy(() -> OptimisticLocking.requestedVersion(null, header))
+    private static void assertViolation(Long bodyVersion, String header, String code) {
+        assertThatThrownBy(() -> OptimisticLocking.requestedVersion(bodyVersion, header))
                 .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getViolations())
                         .containsExactly(new FieldViolation(OptimisticLocking.VERSION_FIELD, code)));
     }

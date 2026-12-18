@@ -166,7 +166,7 @@ class ErrorHandlingIT {
     @Test
     void versionFromIfMatchHeader_isAccepted() throws Exception { // API-C-6
         long id = createItem();
-        rename(id, "{\"name\":\"" + uniqueName() + "\"}", "W/\"0\"").andExpect(status().isOk());
+        rename(id, "{\"name\":\"" + uniqueName() + "\"}", "\"0\"").andExpect(status().isOk());
         rename(id, "{\"name\":\"" + uniqueName() + "\"}", "\"0\"").andExpect(status().isConflict());
     }
 
@@ -177,6 +177,9 @@ class ErrorHandlingIT {
                 .andExpect(jsonPath("$.errors[0].field").value("version"))
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_REQUIRED));
         rename(id, "{\"name\":\"x\"}", "abc").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_INVALID));
+        rename(id, "{\"name\":\"x\"}", "99999999999999999999").andExpect(status().isBadRequest()) // F1
+                .andExpect(jsonPath("$.errors[0].field").value("version"))
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_INVALID));
     }
 
