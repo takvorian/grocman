@@ -39,6 +39,8 @@ Alle Container teilen sich das Netz `grocman`. Die Datenbank ist nur innerhalb d
    - **Umgebung**: der Betriebsteil von [`deploy/.env.example`](../../deploy/.env.example). Jeden leeren Pflichtwert
      ausfüllen (siehe [Variablen](#variablen) und [Format der Werte](#format-der-werte)). Die Pflicht-Geheimnisse
      sind im Beispiel absichtlich leer, damit der Stack nicht mit öffentlich bekannten Werten startet.
+     Für den allerersten Start auch `GROCMAN_ADMIN_PASSWORD` setzen; ohne diesen Wert startet die Anwendung nicht,
+     solange es keinen Benutzer gibt (siehe [Fehlersuche](#fehlersuche)).
 4. Speichern, die Datei auswählen und **Up** drücken.
 5. Warten, bis alle drei Container gesund sind (**Dienste > Compose > Container** oder `docker ps`). Der erste Start
    legt das Datenbankschema an und dauert bis zu einer Minute; der Sicherungscontainer erstellt sofort die erste
@@ -49,6 +51,18 @@ Alle Container teilen sich das Netz `grocman`. Die Datenbank ist nur innerhalb d
    `/api/v1/system/info` und die API-Beschreibung `/swagger-ui` funktionieren.
 
 Fehlt eine Pflichtvariable, startet das Plugin den Stack nicht und nennt die Variable.
+
+### Fehlersuche
+
+| Anzeichen | Ursache und Abhilfe |
+|---|---|
+| Das Plugin startet den Stack nicht und nennt eine Variable | Eine Pflichtvariable ist leer: ausfüllen. |
+| `grocman-app` startet immer wieder neu; `docker logs grocman-app` enthält `No user exists and GROCMAN_ADMIN_PASSWORD is not set` | Erster Start ohne `GROCMAN_ADMIN_PASSWORD`: setzen und erneut **Up** drücken. |
+| `docker logs grocman-app` enthält `GROCMAN_ADMIN_PASSWORD breaks the password rules` | Ein Passwort mit mindestens 8 Zeichen, höchstens 72 Bytes, nicht gleich dem Benutzernamen wählen. |
+| Der Port ist schon belegt | `GROCMAN_HTTP_PORT` auf einen freien Port setzen. |
+| `grocman-backup` ist ungesund | `docker logs grocman-backup` nennt den Grund; siehe [Sicherung](#sicherung). |
+
+Die beiden Meldungen zu `GROCMAN_ADMIN_PASSWORD` kommen mit der Anmeldung innerhalb von Meilenstein M0.
 
 ### Andere Docker-Rechner
 
@@ -141,7 +155,8 @@ Der Container `grocman-backup` sichert die Datenbank in das Volume `grocman-back
   werden nie angefasst.
 - Der Container ist ungesund, wenn der letzte Versuch fehlgeschlagen ist oder die neueste Sicherung älter als
   26 Stunden ist.
-- Das Protokoll (`docker logs grocman-backup`) zeigt `Backup ok: <datei>` oder `BACKUP FAILED`.
+- Das Protokoll (`docker logs grocman-backup`) zeigt `Backup ok: <datei>` oder `BACKUP FAILED`, auch für
+  manuelle Läufe (markiert mit `Manual:`). Ein fehlgeschlagener manueller Lauf wird ebenfalls vom Zeitplan wiederholt.
 - Ungültige Werte von `GROCMAN_BACKUP_TIME`, `GROCMAN_BACKUP_TIME_ZONE` oder `GROCMAN_BACKUP_KEEP_DAYS` beenden den
   Container beim Start mit einer Meldung im Protokoll.
 - Bilder, Sprachnotizen und alle anderen Dateien liegen in der Datenbank und sind Teil der Sicherung.

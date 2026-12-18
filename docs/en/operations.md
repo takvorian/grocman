@@ -38,6 +38,8 @@ All containers share the network `grocman`. The database is reachable only insid
    - **Environment**: the production block of [`deploy/.env.example`](../../deploy/.env.example). Fill in every
      empty required value (see [Variables](#variables) and [Format of the values](#format-of-the-values)).
      Required secrets are empty in the example on purpose, so the stack does not start with publicly known values.
+     For the very first start also set `GROCMAN_ADMIN_PASSWORD`; without it the application does not start while
+     no user exists (see [Troubleshooting](#troubleshooting)).
 4. Save, select the file and press **Up**.
 5. Wait until all three containers are healthy (**Services > Compose > Containers**, or `docker ps`). The first
    start creates the database schema and takes up to a minute; the backup container makes its first dump right
@@ -48,6 +50,18 @@ All containers share the network `grocman`. The database is reachable only insid
    `/api/v1/system/info` and the API description `/swagger-ui` work.
 
 If a required variable is missing, the plugin refuses to start the stack and names the variable.
+
+### Troubleshooting
+
+| Symptom | Cause and solution |
+|---|---|
+| The plugin refuses to start the stack and names a variable | A required variable is empty: fill it in. |
+| `grocman-app` restarts again and again; `docker logs grocman-app` contains `No user exists and GROCMAN_ADMIN_PASSWORD is not set` | First start without `GROCMAN_ADMIN_PASSWORD`: set it and press **Up** again. |
+| `docker logs grocman-app` contains `GROCMAN_ADMIN_PASSWORD breaks the password rules` | Choose a password with at least 8 characters, at most 72 bytes, not equal to the user name. |
+| The port is already in use | Set `GROCMAN_HTTP_PORT` to a free port. |
+| `grocman-backup` is unhealthy | `docker logs grocman-backup` shows the reason; see [Backup](#backup). |
+
+The two messages about `GROCMAN_ADMIN_PASSWORD` arrive with the login within milestone M0.
 
 ### Other Docker hosts
 
@@ -136,7 +150,8 @@ The container `grocman-backup` dumps the database into the volume `grocman-backu
   `GROCMAN_BACKUP_KEEP_DAYS` days before today are deleted. With `14` on 18 December, dumps from 4 December on are
   kept. The newest dump is never deleted, however old it is. Files with other names are never touched.
 - The container is unhealthy when the last attempt failed or the newest dump is older than 26 hours.
-- The log (`docker logs grocman-backup`) shows `Backup ok: <file>` or `BACKUP FAILED`.
+- The log (`docker logs grocman-backup`) shows `Backup ok: <file>` or `BACKUP FAILED`, also for
+  manual runs (marked `Manual:`). A failed manual run is retried by the schedule as well.
 - Invalid values of `GROCMAN_BACKUP_TIME`, `GROCMAN_BACKUP_TIME_ZONE` or `GROCMAN_BACKUP_KEEP_DAYS` stop the
   container at start with a message in the log.
 - Images, voice notes and all other files are stored in the database and are part of the dump.

@@ -3,7 +3,8 @@
 #   - docs/en and docs/de contain the same files;
 #   - README.md / README.de.md and every pair of files under docs/ agree section by section in:
 #     heading level and dialog identifiers (W01, A03, ...), code spans (`...`, placeholders <...> may be
-#     translated), numbers in the text, number of table rows, list items and code blocks, and link targets
+#     translated), numbers in the text, number of table rows, list items and code blocks, the content of fenced
+#     code blocks line by line (placeholders <...> may be translated), and link targets
 #     (language folders and README.de.md are mapped to their English counterparts, #anchors are ignored).
 # Needs only POSIX sh, find, awk, sort and diff (Linux and Windows Git Bash). Run from anywhere:
 #   sh scripts/check-docs.sh
@@ -34,10 +35,11 @@ fingerprint() {
             print "  numbers:    " numbers
             print "  links:      " links
             print "  table rows: " rows "  list items: " items "  code blocks: " blocks
+            printf "%s", code
         }
         function start(heading) {
             flush()
-            section = heading; spans = ""; numbers = ""; links = ""; rows = 0; items = 0; blocks = 0
+            section = heading; spans = ""; numbers = ""; links = ""; rows = 0; items = 0; blocks = 0; code = ""
         }
         function add_spans(text,   span) {
             while (match(text, /`[^`]+`/)) {
@@ -60,19 +62,25 @@ fingerprint() {
             }
             return text
         }
+        # Fenced code is compared line by line; only <...> placeholders may be translated.
+        function add_code(text) {
+            gsub(/<[^>]*>/, "<>", text)
+            code = code "  code:       " text "\n"
+        }
         function add_numbers(text) {
             while (match(text, /[0-9]+/)) {
                 numbers = numbers " " substr(text, RSTART, RLENGTH)
                 text = substr(text, RSTART + RLENGTH)
             }
         }
-        BEGIN { section = "(before first heading)"; rows = 0; items = 0; blocks = 0 }
+        BEGIN { section = "(before first heading)"; rows = 0; items = 0; blocks = 0; code = "" }
         /^[ \t]*(```|~~~)/ {
             if (!in_fence) blocks++
             in_fence = !in_fence
+            add_code($0)
             next
         }
-        in_fence { next }
+        in_fence { add_code($0); next }
         /^#+[ \t]/ {
             match($0, /^#+/)
             heading = substr($0, 1, RLENGTH)

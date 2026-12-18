@@ -92,8 +92,9 @@ Variablen, Sicherung, Wiederherstellung und Update im Einzelnen.
 3. Den Inhalt von [`deploy/docker-compose.yml`](deploy/docker-compose.yml) unverändert in das Feld **Datei**
    einfügen.
 4. Den Betriebsteil von [`deploy/.env.example`](deploy/.env.example) in das Feld **Umgebung** einfügen und die leeren
-   Pflichtwerte ausfüllen, zum Beispiel erzeugt mit `openssl rand -hex 32` (nur Buchstaben und Ziffern). Ist Port
-   8080 auf dem Server schon belegt, `GROCMAN_HTTP_PORT` auf einen freien Port setzen.
+   Pflichtwerte ausfüllen, zum Beispiel erzeugt mit `openssl rand -hex 32` (nur Buchstaben und Ziffern). Für den
+   allerersten Start auch `GROCMAN_ADMIN_PASSWORD` setzen; ohne diesen Wert startet die Anwendung nicht, solange es
+   keinen Benutzer gibt. Ist Port 8080 auf dem Server schon belegt, `GROCMAN_HTTP_PORT` auf einen freien Port setzen.
 5. Speichern, die Datei auswählen und **Up** drücken. Der erste Start legt die Datenbank und die erste Sicherung an.
 6. `http://<server>:8080/actuator/health` aufrufen (oder den Port aus `GROCMAN_HTTP_PORT`), z. B.
    `http://nas.example.org:8080/actuator/health`; die Antwort lautet `{"groups":["liveness","readiness"],"status":"UP"}`.

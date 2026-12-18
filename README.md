@@ -93,7 +93,8 @@ backup, restore and update in detail.
    unchanged.
 4. Paste the production block of [`deploy/.env.example`](deploy/.env.example) into the field **Environment** and
    fill in the empty required values, generated for example with `openssl rand -hex 32` (letters and digits only).
-   If port 8080 is already taken on the server, set `GROCMAN_HTTP_PORT` to a free port.
+   For the very first start also set `GROCMAN_ADMIN_PASSWORD`; without it the application does not start while no
+   user exists. If port 8080 is already taken on the server, set `GROCMAN_HTTP_PORT` to a free port.
 5. Save, select the file and press **Up**. The first start creates the database and the first backup.
 6. Check `http://<server>:8080/actuator/health` (or the port set in `GROCMAN_HTTP_PORT`), e.g.
    `http://nas.example.org:8080/actuator/health`; it answers `{"groups":["liveness","readiness"],"status":"UP"}`.

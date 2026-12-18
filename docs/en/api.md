@@ -32,7 +32,7 @@ and the sign-in, `/swagger-ui` and `/v3/api-docs` require a signed-in user (Q-SE
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /actuator/health` | Health check, answers `{"status":"UP"}`; stays public |
+| `GET /actuator/health` | Health check, answers `{"groups":["liveness","readiness"],"status":"UP"}`; stays public |
 | `GET /api/v1/system/info` | Version, database product and version, server time, default time zone; requires a signed-in user once authentication arrives in M0 |
 
 ## Authentication

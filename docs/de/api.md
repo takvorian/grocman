@@ -32,7 +32,7 @@ und Anmeldung erfordern `/swagger-ui` und `/v3/api-docs` einen angemeldeten Benu
 
 | Endpunkt | Zweck |
 |---|---|
-| `GET /actuator/health` | Health-Check, antwortet `{"status":"UP"}`; bleibt öffentlich |
+| `GET /actuator/health` | Health-Check, antwortet `{"groups":["liveness","readiness"],"status":"UP"}`; bleibt öffentlich |
 | `GET /api/v1/system/info` | Version, Datenbankprodukt und -version, Serverzeit, Standard-Zeitzone; erfordert einen angemeldeten Benutzer, sobald die Anmeldung in M0 kommt |
 
 ## Anmeldung
