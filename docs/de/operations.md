@@ -12,7 +12,7 @@ Docker-Rechner verwenden. Alle Einstellungen, die hier nicht aufgeführt sind, w
 |---|---|---|
 | `grocman-app` | Backend (später auch Weboberfläche und APK-Download), Image `ghcr.io/takvorian/grocman` | Port `GROCMAN_HTTP_PORT` (Standard 8080) |
 | `grocman-db` | MariaDB 12.3 (LTS), Volume `grocman-db` | nein |
-| `grocman-backup` | Tägliche Datenbanksicherung in das Volume `grocman-backup` | nein |
+| `grocman-backup` | Tägliche Datenbanksicherung in das Volume `grocman-backup`, Image `ghcr.io/takvorian/grocman-backup` | nein |
 
 Alle Container teilen sich das Netz `grocman`. Die Datenbank ist nur innerhalb dieses Netzes erreichbar.
 
@@ -25,9 +25,10 @@ Alle Container teilen sich das Netz `grocman`. Die Datenbank ist nur innerhalb d
 - Etwa 1 GB freier Arbeitsspeicher für die App (`GROCMAN_APP_MEMORY`) zuzüglich Datenbank.
 - Ein freier Port auf dem Server, Standard 8080. Auf einem NAS ist dieser Port oft schon belegt (z. B. durch eine
   andere Weboberfläche); dann mit `GROCMAN_HTTP_PORT` einen anderen wählen, z. B. `8090`.
-- Das Image wird von `ghcr.io/takvorian/grocman` geladen. Veröffentlicht wird es von den CI-Workflows, die innerhalb
-  von Meilenstein M0 geplant sind. Ist das Paket nicht öffentlich, einmalig auf dem Server mit `docker login ghcr.io`
-  und einem Token anmelden, das nur das Recht `read:packages` hat.
+- Die Images werden von `ghcr.io/takvorian/grocman` und `ghcr.io/takvorian/grocman-backup` geladen, beide mit dem
+  Tag `GROCMAN_VERSION`. Sie sind noch nicht veröffentlicht; beide werden zusammen mit dem ersten Release
+  veröffentlicht. Sind die Pakete nicht öffentlich, einmalig auf dem Server mit `docker login ghcr.io` und einem
+  Token anmelden, das nur das Recht `read:packages` hat.
 
 ### openmediavault mit dem Compose-Plugin
 
@@ -95,7 +96,7 @@ Variablen von `deploy/docker-compose.yml`. Pflichtvariablen haben keinen Standar
 
 | Variable | Pflicht | Standard | Bedeutung |
 |---|---|---|---|
-| `GROCMAN_VERSION` | nein | `latest` | Image-Tag von `ghcr.io/takvorian/grocman`, z. B. eine Release-Version |
+| `GROCMAN_VERSION` | nein | `latest` | Tag beider Images, `ghcr.io/takvorian/grocman` und `ghcr.io/takvorian/grocman-backup`, z. B. eine Release-Version |
 | `GROCMAN_HTTP_PORT` | nein | `8080` | Port auf dem Server für Weboberfläche und API |
 | `GROCMAN_APP_MEMORY` | nein | `1g` | Speichergrenze des App-Containers; der Java-Heap nimmt 60 % davon |
 | `GROCMAN_DB_PASSWORD` | ja | – | Passwort des Datenbankbenutzers `grocman` (App, Datenbank, Sicherung) |
@@ -175,6 +176,21 @@ Datenträger oder Rechner kopieren (z. B. mit einem rsync-Auftrag in openmediava
 vor allem `GROCMAN_SECRET_KEY`, getrennt vom Server sicher aufbewahren: Ohne den Schlüssel lassen sich verschlüsselte
 Einstellungen einer wiederhergestellten Datenbank nicht lesen.
 
+### Sicherungs-Image
+
+Die Sicherung läuft in einem eigenen kleinen Image `ghcr.io/takvorian/grocman-backup`: die MariaDB-Client-Werkzeuge
+von `mariadb:12.3` und das Skript [`deploy/backup/backup.sh`](../../deploy/backup/backup.sh). Es wird zusammen mit
+dem App-Image unter derselben Version veröffentlicht. Beide Images lokal bauen und die Tests der Sicherungsregeln
+(Zeitplan einschließlich der Tage der Zeitumstellung, Aufbewahrung, Wartezeiten; ohne Datenbank) ausführen, im
+Wurzelverzeichnis des Repositorys:
+
+```sh
+(cd backend && ./gradlew bootJar)
+docker build -t grocman:local backend
+docker build -t grocman-backup:local deploy/backup
+bash deploy/backup/test.sh
+```
+
 ## Wiederherstellung
 
 Eine Wiederherstellung ersetzt die gesamte Datenbank durch den Inhalt einer Sicherung. Alle Änderungen nach der
@@ -209,8 +225,8 @@ Der Sicherungscontainer kennt das Datenbankpasswort bereits; es muss nicht einge
 ## Update
 
 1. Eine Sicherung erstellen: `docker exec grocman-backup backup now`
-2. openmediavault: die Datei unter **Dienste > Compose > Dateien** auswählen und **Pull**, danach **Up** drücken.
-   Andere Rechner: `docker compose pull` und `docker compose up -d`.
+2. openmediavault: die Datei unter **Dienste > Compose > Dateien** auswählen und **Pull**, danach **Up** drücken;
+   **Pull** lädt beide Images. Andere Rechner: `docker compose pull` und `docker compose up -d`.
 3. Warten, bis `grocman-app` gesund ist. Änderungen an der Datenbank werden beim Start automatisch ausgeführt.
 
 Mit `GROCMAN_VERSION=latest` bringt jedes Pull das neueste Release. Wer auf einer Version bleiben will, setzt

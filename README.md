@@ -31,7 +31,7 @@ GrocMan is in development. The current milestone is **M0 (foundation)**.
 | `backend/` | Spring Boot application (Gradle), `Dockerfile` of the image |
 | `web/` | Vue application (planned) |
 | `android/` | Android app (planned) |
-| `deploy/` | `docker-compose.yml` (production), `docker-compose.dev.yml` (test stack), `.env.example` |
+| `deploy/` | `docker-compose.yml` (production), `docker-compose.dev.yml` (test stack), `.env.example`, `backup/` (backup image) |
 | `docs/` | Documentation in English (`docs/en`) and German (`docs/de`) |
 | `schema/` | JSON schemas for recipe and meal plan (planned) |
 | `scripts/` | Helper scripts; `check-docs.sh` checks the documentation |
@@ -75,6 +75,18 @@ Stop with `docker compose -f deploy/docker-compose.dev.yml down`; add `-v` to de
 changed with `GROCMAN_DEV_HTTP_PORT`, `GROCMAN_DEV_ADMINER_PORT` and `GROCMAN_DEV_MAILPIT_PORT`. The test stack and
 the production stack use the same container names and cannot run at the same time on one machine.
 
+### Images
+
+Both images are built locally from the repository root; the last command runs the tests of the backup schedule,
+retention and back-off inside the backup image (no database needed):
+
+```sh
+(cd backend && ./gradlew bootJar)
+docker build -t grocman:local backend
+docker build -t grocman-backup:local deploy/backup
+bash deploy/backup/test.sh
+```
+
 ### Documentation check
 
 `sh scripts/check-docs.sh` checks that the English and German documentation match: same files and, section by
@@ -83,7 +95,7 @@ section, the same headings, code spans, numbers, links, table rows, list items a
 ## Deployment on openmediavault
 
 GrocMan runs as a Docker Compose stack with three containers: `grocman-app`, `grocman-db` (MariaDB) and
-`grocman-backup` (daily database dump). The [operations guide](docs/en/operations.md) describes every variable,
+`grocman-backup` (daily database dump, own image `ghcr.io/takvorian/grocman-backup`). The [operations guide](docs/en/operations.md) describes every variable,
 backup, restore and update in detail.
 
 1. Install the plugin **openmediavault-compose** and select a shared folder for it under
@@ -105,7 +117,7 @@ backup, restore and update in detail.
    then remove `GROCMAN_ADMIN_PASSWORD` from the environment. Login arrives within milestone M0.
 
 **Update:** create an immediate backup (`docker exec grocman-backup backup now`), then select the file and press
-**Pull** and **Up**. To stay on a fixed version, set `GROCMAN_VERSION` to it.
+**Pull** (fetches both images) and **Up**. To stay on a fixed version, set `GROCMAN_VERSION` to it.
 
 **Backup and restore:** once a day after `GROCMAN_BACKUP_TIME` (also catching up after the server was off) the
 backup container writes `grocman-<date>_<time>.sql.gz` into the volume `grocman-backup`. It keeps the dumps of today

@@ -31,7 +31,7 @@ GrocMan ist in Entwicklung. Der laufende Meilenstein ist **M0 (Fundament)**.
 | `backend/` | Spring-Boot-Anwendung (Gradle), `Dockerfile` des Images |
 | `web/` | Vue-Anwendung (geplant) |
 | `android/` | Android-App (geplant) |
-| `deploy/` | `docker-compose.yml` (Betrieb), `docker-compose.dev.yml` (Test-Stack), `.env.example` |
+| `deploy/` | `docker-compose.yml` (Betrieb), `docker-compose.dev.yml` (Test-Stack), `.env.example`, `backup/` (Sicherungs-Image) |
 | `docs/` | Dokumentation auf Englisch (`docs/en`) und Deutsch (`docs/de`) |
 | `schema/` | JSON-Schemas für Rezept und Wochenplan (geplant) |
 | `scripts/` | Hilfsskripte; `check-docs.sh` prüft die Dokumentation |
@@ -75,6 +75,18 @@ Beenden mit `docker compose -f deploy/docker-compose.dev.yml down`; mit `-v` wer
 lassen sich mit `GROCMAN_DEV_HTTP_PORT`, `GROCMAN_DEV_ADMINER_PORT` und `GROCMAN_DEV_MAILPIT_PORT` ändern. Test- und
 Betriebs-Stack verwenden dieselben Containernamen und können nicht gleichzeitig auf einem Rechner laufen.
 
+### Images
+
+Beide Images werden im Wurzelverzeichnis des Repositorys gebaut; der letzte Befehl führt die Tests von Zeitplan,
+Aufbewahrung und Wartezeiten der Sicherung im Sicherungs-Image aus (ohne Datenbank):
+
+```sh
+(cd backend && ./gradlew bootJar)
+docker build -t grocman:local backend
+docker build -t grocman-backup:local deploy/backup
+bash deploy/backup/test.sh
+```
+
 ### Prüfung der Dokumentation
 
 `sh scripts/check-docs.sh` prüft, dass die englische und die deutsche Dokumentation übereinstimmen: dieselben Dateien
@@ -83,7 +95,7 @@ und je Abschnitt dieselben Überschriften, Code-Stellen, Zahlen, Links, Tabellen
 ## Betrieb auf openmediavault
 
 GrocMan läuft als Docker-Compose-Stack mit drei Containern: `grocman-app`, `grocman-db` (MariaDB) und
-`grocman-backup` (tägliche Datenbanksicherung). Das [Betriebshandbuch](docs/de/operations.md) beschreibt alle
+`grocman-backup` (tägliche Datenbanksicherung, eigenes Image `ghcr.io/takvorian/grocman-backup`). Das [Betriebshandbuch](docs/de/operations.md) beschreibt alle
 Variablen, Sicherung, Wiederherstellung und Update im Einzelnen.
 
 1. Das Plugin **openmediavault-compose** installieren und unter **Dienste > Compose > Einstellungen** einen
@@ -106,7 +118,7 @@ Variablen, Sicherung, Wiederherstellung und Update im Einzelnen.
    von Meilenstein M0.
 
 **Update:** eine Sicherung sofort erstellen (`docker exec grocman-backup backup now`), dann die Datei auswählen und
-**Pull** und **Up** drücken. Wer auf einer festen Version bleiben will, setzt `GROCMAN_VERSION` auf diese Version.
+**Pull** (lädt beide Images) und **Up** drücken. Wer auf einer festen Version bleiben will, setzt `GROCMAN_VERSION` auf diese Version.
 
 **Sicherung und Wiederherstellung:** einmal täglich nach `GROCMAN_BACKUP_TIME` (auch nachgeholt, wenn der Server aus
 war) schreibt der Sicherungscontainer `grocman-<datum>_<uhrzeit>.sql.gz` in das Volume `grocman-backup`. Er behält
