@@ -29,7 +29,7 @@ public class UserAccount extends BaseEntity {
     @Column(nullable = false, length = Usernames.MAX_LENGTH)
     private String username;
 
-    @Column(nullable = false, unique = true, length = Usernames.MAX_LENGTH)
+    @Column(nullable = false, unique = true, length = Usernames.KEY_MAX_LENGTH)
     private String normalizedUsername;
 
     @Column(nullable = false, length = DISPLAY_NAME_MAX_LENGTH)
@@ -62,7 +62,7 @@ public class UserAccount extends BaseEntity {
         if (roles.isEmpty()) {
             throw new IllegalArgumentException("A user has at least one role");
         }
-        this.username = username;
+        this.username = Usernames.displayForm(username);
         this.normalizedUsername = Usernames.normalize(username);
         this.displayName = displayName;
         this.roles.addAll(roles);
@@ -121,6 +121,19 @@ public class UserAccount extends BaseEntity {
     /** Replaces the hash of the unchanged password by one in the current format (DelegatingPasswordEncoder). */
     void upgradePasswordHash(String hash) {
         this.passwordHash = hash;
+    }
+
+    /**
+     * Replaces the roles (user administration).
+     *
+     * @throws IllegalArgumentException without any role: every user has at least one
+     */
+    public void setRoles(Set<Role> assigned) {
+        if (assigned.isEmpty()) {
+            throw new IllegalArgumentException("A user has at least one role");
+        }
+        roles.clear();
+        roles.addAll(assigned);
     }
 
     public Set<Role> getRoles() {

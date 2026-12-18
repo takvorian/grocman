@@ -48,6 +48,13 @@ class SecurityBootstrapStartTest {
         }
     }
 
+    @Test // Q-SEC-8: the administrator name follows the user name rules
+    void invalidAdministratorName_failsTheStart() {
+        assertThatThrownBy(() -> start("first-password", "en", "Bjørn").close())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("GROCMAN_ADMIN_USERNAME 'Bjørn' is not a valid user name");
+    }
+
     @Test // Q-I18N-7: an empty installation language is refused
     void emptyLanguage_failsTheStart() {
         assertThatThrownBy(() -> start("first-password", "").close())
@@ -56,12 +63,16 @@ class SecurityBootstrapStartTest {
     }
 
     private static ConfigurableApplicationContext start(String password, String language) {
+        return start(password, language, "Chef");
+    }
+
+    private static ConfigurableApplicationContext start(String password, String language, String username) {
         // Profile test: its changelog adds the tables of the test entities. Command-line arguments override the yaml.
         return new SpringApplicationBuilder(GrocmanApplication.class).profiles("test").run("--server.port=0",
                 "--spring.datasource.url=jdbc:h2:mem:bootstrap-" + UUID.randomUUID(),
                 "--spring.datasource.username=sa",
                 "--spring.datasource.password=",
-                "--grocman.admin.username=Chef",
+                "--grocman.admin.username=" + username,
                 "--grocman.admin.password=" + password,
                 "--grocman.installation.language=" + language);
     }

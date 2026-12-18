@@ -3,6 +3,7 @@ package de.tiktak.grocman.security.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -62,11 +63,16 @@ class RolesAndPermissionsTest {
         assertThat(ready.getName()).isEqualTo("anna");
     }
 
-    @Test // user names are compared case-insensitively
-    void usernames_areNormalised() {
-        assertThat(Usernames.normalize("  Anna ")).isEqualTo("anna");
-        assertThat(Usernames.normalize("ＡＮＮＡ")).isEqualTo("anna");
-        assertThat(Usernames.normalize("ÄRGER")).isEqualTo(Usernames.normalize("ärger"));
+    @Test // user names: letters reducing to a-z, digits and . _ - @, 3 to 50 characters; compared by the name key
+    void usernames_reduceToAsciiKeys() {
+        assertThat(Usernames.normalize("  Jörg ")).isEqualTo("jorg");
+        assertThat(Usernames.normalize("Strauß")).isEqualTo("strauss");
+        assertThat(Usernames.normalize("Jo\u0308rg")).isEqualTo(Usernames.normalize("JÖRG"));
+        assertThat(Usernames.displayForm("  Jörg ")).isEqualTo("Jörg");
+        assertThat(List.of("abc", "a_b-c.d@e", "X".repeat(50), "007", "Jörg", "René", "Strauß", "Jo\u0308rg",
+                " anna ", "Ölçü")).allMatch(Usernames::isValid);
+        assertThat(List.of("ab", "X".repeat(51), "Bjørn", "Иван", "Ωmega", "名前名", "an na", "Jö rg", "anna!",
+                "smile\uD83D\uDE00", "")).noneMatch(Usernames::isValid);
     }
 
     @Test // Q-SEC-4: Retry-After in whole seconds, rounded up, at least one

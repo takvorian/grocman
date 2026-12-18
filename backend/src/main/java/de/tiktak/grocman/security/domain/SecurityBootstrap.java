@@ -67,8 +67,10 @@ public class SecurityBootstrap {
     }
 
     private void createAdministrator() {
-        if (adminUsername.isBlank()) {
-            throw startFailure(USERNAME_VARIABLE + " is empty: it names the first administrator (default admin).");
+        if (!Usernames.isValid(adminUsername)) {
+            throw startFailure(USERNAME_VARIABLE + " '" + adminUsername + "' is not a valid user name: "
+                    + Usernames.MIN_LENGTH + " to " + Usernames.MAX_LENGTH
+                    + " characters, letters that reduce to a-z (ä, é: yes; ø, Cyrillic: no), digits and . _ - @ (default admin).");
         }
         if (adminPassword.isEmpty()) {
             throw startFailure("No user exists and " + PASSWORD_VARIABLE + " is not set: set it to the initial "

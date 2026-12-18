@@ -39,13 +39,20 @@ databaseChangeLog:
               - column:
                   name: updated_by
                   type: BIGINT
+              # As entered (trimmed); shown in the user interface.
               - column:
                   name: name
                   type: VARCHAR(100)
                   constraints:
                     nullable: false
+              # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
                     unique: true
-                    uniqueConstraintName: uk_role_name
+                    uniqueConstraintName: uk_role_normalized_name
               # Stable key of the four shipped roles (SystemRole); null for roles created by users.
               - column:
                   name: system_key
@@ -110,13 +117,14 @@ databaseChangeLog:
               - column:
                   name: updated_by
                   type: BIGINT
-              # As entered; shown in the user interface.
+              # As entered (trimmed): letters, digits and . _ - @, 3 to 50 characters (Usernames).
               - column:
                   name: username
-                  type: VARCHAR(100)
+                  type: VARCHAR(50)
                   constraints:
                     nullable: false
-              # Case-insensitive uniqueness without database functions: NFKC, lower case (Usernames.normalize).
+              # Comparison key (UniqueNames.comparisonKey), always ASCII: sign-in, lock-out and uniqueness ignore
+              # case and accents identically on every database.
               - column:
                   name: normalized_username
                   type: VARCHAR(100)
@@ -224,6 +232,10 @@ databaseChangeLog:
                   type: INT
                   constraints:
                     nullable: false
+              # Time of the last failed attempt: failures older than the lock duration are forgotten.
+              - column:
+                  name: last_failed_at
+                  type: DATETIME(6)
               - column:
                   name: locked_until
                   type: DATETIME(6)

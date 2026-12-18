@@ -29,6 +29,8 @@ public final class ErrorCodes {
     public static final String CONCURRENT_MODIFICATION = "CONCURRENT_MODIFICATION";
     /** 409: a database constraint (uniqueness, foreign key) rejected the change. */
     public static final String CONSTRAINT_VIOLATION = "CONSTRAINT_VIOLATION";
+    /** 409: the name is already used, ignoring case and accents ({@code common.text.UniqueNames}). */
+    public static final String NAME_NOT_UNIQUE = "NAME_NOT_UNIQUE";
     /** 401: the request needs a signed-in user (API-C-5, Q-SEC-1). */
     public static final String UNAUTHENTICATED = "UNAUTHENTICATED";
     /** 403: the signed-in user lacks the permission the endpoint requires (Q-SEC-5, Q-SEC-7). */
@@ -57,6 +59,8 @@ public final class ErrorCodes {
     /** Field: the list cannot be sorted by field {0}. */
     public static final String FIELD_NOT_SORTABLE = "NOT_SORTABLE";
 
+    /** Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, Cyrillic: no), digits and . _ - @. */
+    public static final String FIELD_USERNAME_INVALID = "USERNAME_INVALID";
     /** Field: the current password is wrong (counts as a failed sign-in, Q-SEC-4). */
     public static final String FIELD_WRONG_PASSWORD = "WRONG_PASSWORD";
     /** Field: the new password is shorter than {0} characters. */

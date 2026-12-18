@@ -1,6 +1,7 @@
 package de.tiktak.grocman.security.domain;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
+import de.tiktak.grocman.common.text.UniqueNames;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -20,8 +21,11 @@ public class Role extends BaseEntity {
     /** Longest role name (column {@code role.name}). */
     public static final int NAME_MAX_LENGTH = 100;
 
-    @Column(nullable = false, unique = true, length = NAME_MAX_LENGTH)
+    @Column(nullable = false, length = NAME_MAX_LENGTH)
     private String name;
+
+    @Column(nullable = false, unique = true, length = NAME_MAX_LENGTH)
+    private String normalizedName;
 
     @Enumerated(EnumType.STRING)
     @Column(unique = true, length = 30)
@@ -36,8 +40,10 @@ public class Role extends BaseEntity {
     protected Role() {
     }
 
+    /** A role named {@code name} (trimmed); unique ignoring case and accents ({@link UniqueNames}). */
     public Role(String name, Set<Permission> permissions) {
-        this.name = name;
+        this.name = UniqueNames.displayName(name);
+        this.normalizedName = UniqueNames.comparisonKey(name);
         this.permissions.addAll(permissions);
     }
 
@@ -50,6 +56,23 @@ public class Role extends BaseEntity {
 
     public String getName() {
         return name;
+    }
+
+    public String getNormalizedName() {
+        return normalizedName;
+    }
+
+    /**
+     * Replaces the granted permissions (role administration).
+     *
+     * @throws IllegalStateException for the administrator role, which always has every permission (Q-SEC-6)
+     */
+    public void setPermissions(Set<Permission> granted) {
+        if (systemKey != null && !systemKey.isEditable()) {
+            throw new IllegalStateException("The role " + systemKey + " cannot be changed");
+        }
+        permissions.clear();
+        permissions.addAll(granted);
     }
 
     public Optional<SystemRole> getSystemKey() {
