@@ -63,11 +63,17 @@ services:
   # - Checks the clock every minute and dumps when the daily time has passed without a dump since then:
   #   also right after the first start, after the host was off and after a suspend. One dump per calendar day,
   #   also on the days of a daylight saving time change.
-  # - A failed dump is retried after 1, 2, 4 ... at most 60 minutes. A failed dump leaves no file behind.
+  #   The first dump of a new installation is small (taken before the app has created its tables), and a stack
+  #   started shortly before the daily time gets two dumps that day; both are intended.
+  # - A failed dump (scheduled or manual) is retried after 1, 2, 4 ... at most 60 minutes until one succeeds.
+  #   A failed dump leaves no file behind.
+  # - Dumps dated after "now" (clock was ahead) are ignored for scheduling and health, kept, and logged once.
   # - Keeps the dumps of today and of the last GROCMAN_BACKUP_KEEP_DAYS days (by the date in the file name);
   #   the newest dump is never deleted. Other file names in the volume are never touched.
-  # - Unhealthy when the last attempt failed or the newest dump is older than 26 hours.
-  # - Log: "Backup ok: <file>" or "BACKUP FAILED". Immediate dump: docker exec grocman-backup backup now
+  # - Unhealthy when the last attempt failed or the newest dump is older than 26 hours. A container restart
+  #   forgets a failed attempt; the 26-hour rule still reports a backup that keeps failing.
+  # - Log: "Backup ok: <file>" or "BACKUP FAILED"; manual runs appear there too, marked "Manual:".
+  #   Immediate dump: docker exec grocman-backup backup now
   # - Needs no Docker socket.
   backup:
     image: mariadb:12.3
@@ -104,7 +110,18 @@ services:
         HEALTHY_AGE_MINUTES=1560
         FIRST_DUMP_GRACE_MINUTES=60
 
-        log() { echo "$$(date -Iseconds) $$*"; }
+        LOG_PREFIX=
+        WARNED_FUTURE=
+
+        # Manual runs (docker exec) also write to the container log, i.e. the standard output of PID 1.
+        log() {
+          local line
+          line="$$(date -Iseconds) $$LOG_PREFIX$$*"
+          echo "$$line"
+          if [[ -n "$$LOG_PREFIX" ]]; then
+            echo "$$line" >> /proc/1/fd/1 2>/dev/null || true
+          fi
+        }
 
         validate() {
           local ok=0
@@ -122,6 +139,30 @@ services:
 
         # File names sort chronologically.
         newest_dump() { ls -1 "$$DIR"/$$PATTERN 2>/dev/null | tail -n 1; }
+
+        # $$1 = now as YYYY-MM-DD_HHMM. Prints the newest dump that is not dated after now, or nothing.
+        newest_dump_until() {
+          local file stamp newest=
+          for file in "$$DIR"/$$PATTERN; do
+            [[ -e "$$file" ]] || continue
+            stamp=$${file##*/grocman-}
+            [[ "$${stamp:0:15}" > "$$1" ]] || newest=$$file
+          done
+          echo "$$newest"
+        }
+
+        # $$1 = now as YYYY-MM-DD_HHMM. Logs each dump dated after now once.
+        warn_future() {
+          local file stamp
+          for file in "$$DIR"/$$PATTERN; do
+            [[ -e "$$file" ]] || continue
+            stamp=$${file##*/grocman-}
+            if [[ "$${stamp:0:15}" > "$$1" && " $$WARNED_FUTURE " != *" $$file "* ]]; then
+              log "WARNING: $$file is dated in the future and is ignored; check the clock of the host" >&2
+              WARNED_FUTURE="$$WARNED_FUTURE $$file"
+            fi
+          done
+        }
 
         # $$1 = now as YYYY-MM-DD_HHMM. Prints the most recent scheduled point in time in the same format. Only noon
         # is used for date arithmetic, so daylight saving time gaps and overlaps cannot break it.
@@ -186,14 +227,18 @@ services:
         }
 
         schedule() {
-          local failures=0 retry_at=0 delay
+          local failures=0 retry_at=0 delay now
           validate || exit 1
           rm -f "$$DIR"/*.part "$$FAILED"
           touch "$$STARTED"
           trap stop TERM INT
           log "Daily backup at $$BACKUP_TIME ($$TZ), keeping $$BACKUP_KEEP_DAYS days"
           while true; do
-            if (( $$(date +%s) >= retry_at )) && due "$$(date +%Y-%m-%d_%H%M)" "$$(newest_dump)"; then
+            now=$$(date +%Y-%m-%d_%H%M)
+            warn_future "$$now"
+            # A failed attempt (also a manual one) is retried until a dump succeeds.
+            if (( $$(date +%s) >= retry_at )) \
+                && { [[ -e "$$FAILED" ]] || due "$$now" "$$(newest_dump_until "$$now")"; }; then
               dump &
               if wait $$!; then
                 failures=0 retry_at=0
@@ -213,7 +258,7 @@ services:
         health() {
           local newest
           if [[ -e "$$FAILED" ]]; then echo "last backup failed"; exit 1; fi
-          newest=$$(newest_dump)
+          newest=$$(newest_dump_until "$$(date +%Y-%m-%d_%H%M)")
           if [[ -n "$$newest" ]]; then
             [[ -n "$$(find "$$newest" -mmin -"$$HEALTHY_AGE_MINUTES")" ]] && exit 0
             echo "newest backup is older than 26 hours"; exit 1
@@ -224,7 +269,7 @@ services:
 
         case "$${1:-}" in
           schedule) schedule ;;
-          now) validate && dump ;;
+          now) LOG_PREFIX="Manual: "; validate && dump ;;
           health) health ;;
           *) echo "Usage: backup schedule | now | health" >&2; exit 2 ;;
         esac
