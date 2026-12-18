@@ -2,57 +2,171 @@
 
 [English](../en/user-guide.md) | Deutsch
 
-Ein Abschnitt je Dialoggruppe. Die Kennungen in Klammern verweisen auf das Pflichtenheft (`W..` Weboberfläche,
-`A..` Android-App). Die Abschnitte entstehen mit dem Meilenstein, der die Dialoge liefert.
+Ein Abschnitt je Dialog, nach Themen gruppiert. Die Kennungen verweisen auf das Pflichtenheft (`W..` Weboberfläche,
+`A..` Android-App). Jeder Abschnitt entsteht mit dem Meilenstein, der den Dialog liefert.
 
-## Anmeldung, Rahmen und Navigation (W00, W01, A00, A01)
+## Gemeinsamer Rahmen
+
+### W00 Gemeinsamer Rahmen der Weboberfläche
 
 Wird mit Meilenstein M0 geschrieben.
 
-## Start und Bestandsübersicht (W02, W03)
+### A00 Gemeinsames der App
+
+Wird mit Meilenstein M0 geschrieben.
+
+## Anmeldung und Start
+
+### W01 Anmeldung
+
+Wird mit Meilenstein M0 geschrieben.
+
+### W02 Start
 
 Wird mit Meilenstein M2 geschrieben.
 
-## Lebensmittel (W04, W05, W06, A02)
+### A01 Anmeldung, Entsperren, Start, Scan-Schnellaktionen
 
-Wird mit Meilenstein M1 geschrieben (App: M8).
+Wird mit Meilenstein M0 geschrieben (Scan-Schnellaktionen: M8).
 
-## Mengeneinheiten, Lagerorte, Aktionen und Einkaufsstätten (W07, W08, W09, W10)
+## Bestand
+
+### W03 Bestandsübersicht
+
+Wird mit Meilenstein M2 geschrieben.
+
+### W19 Dialoge Verbrauch, Verderb, Öffnen
+
+Wird mit Meilenstein M2 geschrieben.
+
+### W20 Dialoge Umlagern, Trennen, Mischen, Zustand ändern
+
+Wird mit Meilenstein M2 geschrieben.
+
+### W21 Bestandsjournal
+
+Wird mit Meilenstein M2 geschrieben.
+
+### A05 Öffnen und Umlagern
+
+Wird mit Meilenstein M8 geschrieben.
+
+### A06 Verbrauch und Verderb
+
+Wird mit Meilenstein M8 geschrieben.
+
+## Stammdaten
+
+### W04 Lebensmittel – Detail
 
 Wird mit Meilenstein M1 geschrieben.
 
-## QR-Etiketten (W27)
+### W05 Lebensmittel – Neuanlage mit Barcode-Suche
 
 Wird mit Meilenstein M1 geschrieben.
 
-## Buchungen und Journal (W19, W20, W21, A05, A06)
+### W06 Lebensmittel – Massenpflege
 
-Wird mit Meilenstein M2 geschrieben (App: M8).
+Wird mit Meilenstein M1 geschrieben.
 
-## Inventur (W11, A07)
+### W07 Mengeneinheiten und Umrechnungen
+
+Wird mit Meilenstein M1 geschrieben.
+
+### W08 Lagerorte und Behälterarten
+
+Wird mit Meilenstein M1 geschrieben.
+
+### W09 Aktionen, Zustände, Zustandswechsel
+
+Wird mit Meilenstein M1 geschrieben.
+
+### W10 Einkaufsstätten und Produktgruppen
+
+Wird mit Meilenstein M1 geschrieben.
+
+### W27 QR-Etiketten drucken
+
+Wird mit Meilenstein M1 geschrieben.
+
+### A02 Lebensmittel anlegen (Barcode und Assistent)
+
+Wird mit Meilenstein M8 geschrieben.
+
+## Inventur
+
+### W11 Inventur
 
 Wird mit Meilenstein M4 geschrieben.
 
-## Einkauf (W12, W13, A08)
+### A07 Inventur mit Taragewicht
+
+Wird mit Meilenstein M4 geschrieben.
+
+## Einkauf
+
+### W12 Einkaufszettel
 
 Wird mit Meilenstein M5 geschrieben.
 
-## Rezepte (W14, W15, W16)
+### W13 Einkauf verbuchen
+
+Wird mit Meilenstein M5 geschrieben.
+
+### A08 Einkauf
+
+Wird mit Meilenstein M5 geschrieben.
+
+## Rezepte
+
+### W14 Rezeptbibliothek
 
 Wird mit Meilenstein M6 geschrieben.
 
-## Wochenplan und Kochen (W17, W18, A03, A04)
+### W15 Rezept bearbeiten
+
+Wird mit Meilenstein M6 geschrieben.
+
+### W16 Rezeptimport und offene Zutaten-Zuordnungen
+
+Wird mit Meilenstein M6 geschrieben.
+
+## Wochenplan und Kochen
+
+### W17 Wochenplan
 
 Wird mit Meilenstein M7 geschrieben.
 
-## Schlüssel (W22)
+### W18 Kochen
+
+Wird mit Meilenstein M7 geschrieben.
+
+### A03 Kochen – Auswahl, Zutaten, Schritt, Timer
+
+Wird mit Meilenstein M7 geschrieben.
+
+### A04 Kochen – Schrittabschluss, Notiz, Timer-Meldung, Rezeptabschluss
+
+Wird mit Meilenstein M7 geschrieben.
+
+## Verwaltung
+
+### W22 Schlüssel
 
 Wird mit Meilenstein M0 geschrieben.
 
-## Einstellungen, Benutzer, Sprachen und Texte (W23, W24, W25)
+### W23 Einstellungen
 
 Wird mit Meilenstein M0 geschrieben.
 
-## Import aus Grocy und Cookbook (W26)
+### W24 Benutzer und Rollen
+
+Wird mit Meilenstein M0 geschrieben.
+
+### W25 Sprachen und Texte
+
+Wird mit Meilenstein M0 geschrieben.
+
+### W26 Import aus Grocy (und Cookbook)
 
 Wird mit Meilenstein M3 geschrieben (Cookbook: M6).

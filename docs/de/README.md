@@ -8,5 +8,5 @@
 | [Betriebshandbuch](operations.md) | Installation, Konfiguration, Sicherung, Wiederherstellung, Update, Import aus Grocy | Installation, Konfiguration, Sicherung, Wiederherstellung und Update vorhanden |
 | [API](api.md) | Wo die OpenAPI-Beschreibung liegt, Konventionen, Anmeldung | Vorhanden bis auf die Anmeldung |
 
-Die englische und die deutsche Dokumentation haben dieselben Dateien und Überschriften. `sh scripts/check-docs.sh`
+Die englische und die deutsche Dokumentation haben dieselben Dateien und je Abschnitt denselben Aufbau. `sh scripts/check-docs.sh`
 (im Wurzelverzeichnis des Repositorys ausführen) prüft das.

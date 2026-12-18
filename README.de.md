@@ -77,8 +77,8 @@ Betriebs-Stack verwenden dieselben Containernamen und können nicht gleichzeitig
 
 ### Prüfung der Dokumentation
 
-`sh scripts/check-docs.sh` prüft, dass die englische und die deutsche Dokumentation dieselben Dateien und
-Überschriften haben.
+`sh scripts/check-docs.sh` prüft, dass die englische und die deutsche Dokumentation übereinstimmen: dieselben Dateien
+und je Abschnitt dieselben Überschriften, Code-Stellen, Zahlen, Links, Tabellenzeilen, Listenpunkte und Codeblöcke.
 
 ## Betrieb auf openmediavault
 
@@ -91,22 +91,27 @@ Variablen, Sicherung, Wiederherstellung und Update im Einzelnen.
 2. Unter **Dienste > Compose > Dateien** eine neue Datei mit dem Namen `grocman` anlegen.
 3. Den Inhalt von [`deploy/docker-compose.yml`](deploy/docker-compose.yml) unverändert in das Feld **Datei**
    einfügen.
-4. Den Betriebsteil von [`deploy/.env.example`](deploy/.env.example) in das Feld **Umgebung** einfügen und jedes
-   `change-me` durch einen eigenen Wert ersetzen (zum Beispiel erzeugt mit `openssl rand -base64 32`).
-5. Speichern, die Datei auswählen und **Up** drücken. Der erste Start legt die Datenbank an.
-6. `http://<server>:8080` öffnen (oder den Port aus `GROCMAN_HTTP_PORT`), z. B. `http://nas.example.org:8080`.
-7. Erste Anmeldung: Benutzer `GROCMAN_ADMIN_USERNAME` (Standard `admin`) mit dem Passwort `GROCMAN_ADMIN_PASSWORD`.
-   Danach muss sofort ein neues Passwort gewählt werden. Die Anmeldung kommt innerhalb von Meilenstein M0, die
-   Weboberfläche später in M0.
+4. Den Betriebsteil von [`deploy/.env.example`](deploy/.env.example) in das Feld **Umgebung** einfügen und die leeren
+   Pflichtwerte ausfüllen, zum Beispiel erzeugt mit `openssl rand -hex 32` (nur Buchstaben und Ziffern). Ist Port
+   8080 auf dem Server schon belegt, `GROCMAN_HTTP_PORT` auf einen freien Port setzen.
+5. Speichern, die Datei auswählen und **Up** drücken. Der erste Start legt die Datenbank und die erste Sicherung an.
+6. `http://<server>:8080/actuator/health` aufrufen (oder den Port aus `GROCMAN_HTTP_PORT`), z. B.
+   `http://nas.example.org:8080/actuator/health`; die Antwort lautet `{"groups":["liveness","readiness"],"status":"UP"}`.
+   Die Weboberfläche kommt später in Meilenstein M0; bis dahin antwortet `/` mit 404, während `/api/v1/system/info`
+   und `/swagger-ui` funktionieren.
+7. Erste Anmeldung: Benutzer `GROCMAN_ADMIN_USERNAME` (Standard `admin`) mit dem Passwort `GROCMAN_ADMIN_PASSWORD`
+   (mindestens 8 Zeichen, höchstens 72 Bytes, nicht gleich dem Benutzernamen). Danach muss sofort ein neues Passwort
+   gewählt werden; anschließend `GROCMAN_ADMIN_PASSWORD` aus der Umgebung entfernen. Die Anmeldung kommt innerhalb
+   von Meilenstein M0.
 
-**Update:** eine Sicherung sofort erstellen (`docker exec grocman-backup backup-now`), dann die Datei auswählen und
+**Update:** eine Sicherung sofort erstellen (`docker exec grocman-backup backup now`), dann die Datei auswählen und
 **Pull** und **Up** drücken. Wer auf einer festen Version bleiben will, setzt `GROCMAN_VERSION` auf diese Version.
 
-**Sicherung und Wiederherstellung:** täglich um `GROCMAN_BACKUP_TIME` schreibt der Sicherungscontainer
-`grocman-<datum>_<uhrzeit>.sql.gz` in das Volume `grocman-backup` und löscht Sicherungen, die älter als
-`GROCMAN_BACKUP_KEEP_DAYS` Tage sind. Diese Dateien regelmäßig auf einen anderen Datenträger kopieren und die
-Variablen (vor allem `GROCMAN_SECRET_KEY`) sicher aufbewahren. Wiederherstellung: siehe
-[Betriebshandbuch](docs/de/operations.md#wiederherstellung).
+**Sicherung und Wiederherstellung:** einmal täglich nach `GROCMAN_BACKUP_TIME` (auch nachgeholt, wenn der Server aus
+war) schreibt der Sicherungscontainer `grocman-<datum>_<uhrzeit>.sql.gz` in das Volume `grocman-backup`. Er behält
+die Sicherungen von heute und den letzten `GROCMAN_BACKUP_KEEP_DAYS` Tagen und löscht nie die neueste. Diese Dateien
+regelmäßig auf einen anderen Datenträger kopieren und die Variablen (vor allem `GROCMAN_SECRET_KEY`) sicher
+aufbewahren. Wiederherstellung: siehe [Betriebshandbuch](docs/de/operations.md#wiederherstellung).
 
 ## Dokumentation
 
@@ -115,4 +120,5 @@ Variablen (vor allem `GROCMAN_SECRET_KEY`) sicher aufbewahren. Wiederherstellung
 
 ## Lizenz
 
-GrocMan ist freie Software unter der GNU General Public License Version 3, siehe [`LICENSE`](LICENSE).
+GrocMan ist freie Software unter der GNU General Public License, Version 3 oder (nach Ihrer Wahl) jeder späteren
+Version, siehe [`LICENSE`](LICENSE).

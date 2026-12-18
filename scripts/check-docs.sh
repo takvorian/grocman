@@ -1,10 +1,12 @@
 #!/bin/sh
-# Checks that the English and German documentation match in structure (Q-DOC-1, Q-DOC-2):
-#   - docs/en and docs/de contain the same files,
-#   - README.md / README.de.md and every pair of files under docs/ have the same headings: same order, same levels
-#     and the same dialog identifiers (W01, A03, ...) in each heading.
-# Headings inside fenced code blocks are ignored. Needs only POSIX sh, find, awk, sort, diff
-# (Linux and Windows Git Bash). Run from anywhere: sh scripts/check-docs.sh
+# Checks that the English and German documentation match (Q-DOC-1, Q-DOC-2):
+#   - docs/en and docs/de contain the same files;
+#   - README.md / README.de.md and every pair of files under docs/ agree section by section in:
+#     heading level and dialog identifiers (W01, A03, ...), code spans (`...`, placeholders <...> may be
+#     translated), numbers in the text, number of table rows, list items and code blocks, and link targets
+#     (language folders and README.de.md are mapped to their English counterparts, #anchors are ignored).
+# Needs only POSIX sh, find, awk, sort and diff (Linux and Windows Git Bash). Run from anywhere:
+#   sh scripts/check-docs.sh
 # Exit code 0 = consistent, 1 = differences (printed), 2 = usage problem.
 
 set -u
@@ -13,48 +15,106 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 2
 
 failures=0
+scratch=${TMPDIR:-/tmp}/check-docs.$$
+trap 'rm -f "$scratch".en "$scratch".de' EXIT
 
 fail() {
     echo "FAIL: $1"
     failures=$((failures + 1))
 }
 
-# Prints one line per heading: the level as "#" characters, followed by the identifiers found in the heading.
-heading_outline() {
+# Prints one block per section (a heading and the text up to the next heading) with everything that must be
+# identical in both languages.
+fingerprint() {
     awk '
-        /^[ \t]*(```|~~~)/ { in_fence = !in_fence; next }
+        function flush() {
+            if (section == "") return
+            print section
+            print "  code spans: " spans
+            print "  numbers:    " numbers
+            print "  links:      " links
+            print "  table rows: " rows "  list items: " items "  code blocks: " blocks
+        }
+        function start(heading) {
+            flush()
+            section = heading; spans = ""; numbers = ""; links = ""; rows = 0; items = 0; blocks = 0
+        }
+        function add_spans(text,   span) {
+            while (match(text, /`[^`]+`/)) {
+                span = substr(text, RSTART + 1, RLENGTH - 2)
+                gsub(/<[^>]*>/, "<>", span)
+                spans = spans " [" span "]"
+                text = substr(text, 1, RSTART - 1) " " substr(text, RSTART + RLENGTH)
+            }
+            return text
+        }
+        function add_links(text,   target) {
+            while (match(text, /\]\([^)]*\)/)) {
+                target = substr(text, RSTART + 2, RLENGTH - 3)
+                sub(/#.*/, "", target)
+                gsub(/README\.de\.md/, "README.md", target)
+                gsub(/\/de\//, "/en/", target)
+                sub(/^de\//, "en/", target)
+                links = links " " target
+                text = substr(text, 1, RSTART) " " substr(text, RSTART + RLENGTH)
+            }
+            return text
+        }
+        function add_numbers(text) {
+            while (match(text, /[0-9]+/)) {
+                numbers = numbers " " substr(text, RSTART, RLENGTH)
+                text = substr(text, RSTART + RLENGTH)
+            }
+        }
+        BEGIN { section = "(before first heading)"; rows = 0; items = 0; blocks = 0 }
+        /^[ \t]*(```|~~~)/ {
+            if (!in_fence) blocks++
+            in_fence = !in_fence
+            next
+        }
         in_fence { next }
         /^#+[ \t]/ {
             match($0, /^#+/)
-            line = substr($0, 1, RLENGTH)
+            heading = substr($0, 1, RLENGTH)
             rest = substr($0, RLENGTH + 1)
             while (match(rest, /[WA][0-9][0-9]/)) {
-                line = line " " substr(rest, RSTART, RLENGTH)
+                heading = heading " " substr(rest, RSTART, RLENGTH)
                 rest = substr(rest, RSTART + RLENGTH)
             }
-            print line
+            start(heading)
+            line = add_spans(rest)
+            add_numbers(line)
+            next
         }
+        /^\|/ && $0 !~ /^\|[ \t:|-]+$/ { rows++ }
+        /^[ \t]*([-*+]|[0-9]+\.)[ \t]/ {
+            items++
+            sub(/^[ \t]*([-*+]|[0-9]+\.)/, "")
+        }
+        {
+            line = add_spans($0)
+            line = add_links(line)
+            add_numbers(line)
+        }
+        END { flush() }
     ' "$1"
 }
 
-compare_headings() {
+compare_files() {
     english=$1
     german=$2
     if [ ! -f "$english" ] || [ ! -f "$german" ]; then
         fail "missing pair: $english / $german"
         return
     fi
-    outline_en=$(heading_outline "$english")
-    outline_de=$(heading_outline "$german")
-    if [ -z "$outline_en" ]; then
+    fingerprint "$english" > "$scratch".en
+    fingerprint "$german" > "$scratch".de
+    if ! grep -q '^#' "$scratch".en; then
         fail "$english has no headings"
     fi
-    if [ "$outline_en" != "$outline_de" ]; then
-        fail "different heading structure: $english / $german"
-        printf '%s\n' "$outline_en" > "${TMPDIR:-/tmp}/check-docs-en.$$"
-        printf '%s\n' "$outline_de" > "${TMPDIR:-/tmp}/check-docs-de.$$"
-        diff "${TMPDIR:-/tmp}/check-docs-en.$$" "${TMPDIR:-/tmp}/check-docs-de.$$" | sed 's/^/    /'
-        rm -f "${TMPDIR:-/tmp}/check-docs-en.$$" "${TMPDIR:-/tmp}/check-docs-de.$$"
+    if ! diff "$scratch".en "$scratch".de > /dev/null; then
+        fail "$english and $german differ (< English, > German):"
+        diff "$scratch".en "$scratch".de | sed 's/^/    /'
     fi
 }
 
@@ -71,9 +131,9 @@ if [ "$files_en" != "$files_de" ]; then
     printf '    de: %s\n' $files_de
 fi
 
-compare_headings README.md README.de.md
+compare_files README.md README.de.md
 for file in $files_en; do
-    compare_headings "docs/en/$file" "docs/de/$file"
+    compare_files "docs/en/$file" "docs/de/$file"
 done
 
 if [ "$failures" -gt 0 ]; then

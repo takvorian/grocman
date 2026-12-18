@@ -2,57 +2,171 @@
 
 English | [Deutsch](../de/user-guide.md)
 
-One section per dialog group. The identifiers in brackets refer to the specification (`W..` web UI, `A..` Android
-app). Sections are written together with the milestone that delivers the dialogs.
+One section per dialog, grouped by topic. The identifiers refer to the specification (`W..` web UI, `A..` Android
+app). Each section is written together with the milestone that delivers the dialog.
 
-## Login, layout and navigation (W00, W01, A00, A01)
+## Common frame
+
+### W00 Common frame of the web UI
 
 To be written with milestone M0.
 
-## Start page and stock overview (W02, W03)
+### A00 Common elements of the app
+
+To be written with milestone M0.
+
+## Login and start
+
+### W01 Login
+
+To be written with milestone M0.
+
+### W02 Start
 
 To be written with milestone M2.
 
-## Food (W04, W05, W06, A02)
+### A01 Login, unlock, start, scan quick actions
 
-To be written with milestone M1 (app: M8).
+To be written with milestone M0 (scan quick actions: M8).
 
-## Units, storage locations, actions and shops (W07, W08, W09, W10)
+## Stock
+
+### W03 Stock overview
+
+To be written with milestone M2.
+
+### W19 Dialogs consume, spoil, open
+
+To be written with milestone M2.
+
+### W20 Dialogs move, split, mix, change state
+
+To be written with milestone M2.
+
+### W21 Stock journal
+
+To be written with milestone M2.
+
+### A05 Open and move
+
+To be written with milestone M8.
+
+### A06 Consume and spoil
+
+To be written with milestone M8.
+
+## Master data
+
+### W04 Food – detail
 
 To be written with milestone M1.
 
-## QR labels (W27)
+### W05 Food – new with barcode lookup
 
 To be written with milestone M1.
 
-## Bookings and journal (W19, W20, W21, A05, A06)
+### W06 Food – bulk editing
 
-To be written with milestone M2 (app: M8).
+To be written with milestone M1.
 
-## Inventory (W11, A07)
+### W07 Units and conversions
+
+To be written with milestone M1.
+
+### W08 Storage locations and container types
+
+To be written with milestone M1.
+
+### W09 Actions, states, state changes
+
+To be written with milestone M1.
+
+### W10 Shops and product groups
+
+To be written with milestone M1.
+
+### W27 Print QR labels
+
+To be written with milestone M1.
+
+### A02 Create food (barcode and assistant)
+
+To be written with milestone M8.
+
+## Inventory
+
+### W11 Inventory
 
 To be written with milestone M4.
 
-## Shopping (W12, W13, A08)
+### A07 Inventory with tare weight
+
+To be written with milestone M4.
+
+## Shopping
+
+### W12 Shopping list
 
 To be written with milestone M5.
 
-## Recipes (W14, W15, W16)
+### W13 Book a purchase
+
+To be written with milestone M5.
+
+### A08 Shopping
+
+To be written with milestone M5.
+
+## Recipes
+
+### W14 Recipe library
 
 To be written with milestone M6.
 
-## Meal plan and cooking (W17, W18, A03, A04)
+### W15 Edit recipe
+
+To be written with milestone M6.
+
+### W16 Recipe import and open ingredient assignments
+
+To be written with milestone M6.
+
+## Meal plan and cooking
+
+### W17 Meal plan
 
 To be written with milestone M7.
 
-## Keys (W22)
+### W18 Cooking
+
+To be written with milestone M7.
+
+### A03 Cooking – selection, ingredients, step, timer
+
+To be written with milestone M7.
+
+### A04 Cooking – step completion, note, timer notification, recipe completion
+
+To be written with milestone M7.
+
+## Administration
+
+### W22 Keys
 
 To be written with milestone M0.
 
-## Settings, users, languages and texts (W23, W24, W25)
+### W23 Settings
 
 To be written with milestone M0.
 
-## Import from Grocy and Cookbook (W26)
+### W24 Users and roles
+
+To be written with milestone M0.
+
+### W25 Languages and texts
+
+To be written with milestone M0.
+
+### W26 Import from Grocy (and Cookbook)
 
 To be written with milestone M3 (Cookbook: M6).

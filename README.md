@@ -77,7 +77,8 @@ the production stack use the same container names and cannot run at the same tim
 
 ### Documentation check
 
-`sh scripts/check-docs.sh` checks that the English and German documentation have the same files and headings.
+`sh scripts/check-docs.sh` checks that the English and German documentation match: same files and, section by
+section, the same headings, code spans, numbers, links, table rows, list items and code blocks.
 
 ## Deployment on openmediavault
 
@@ -91,19 +92,25 @@ backup, restore and update in detail.
 3. Paste the content of [`deploy/docker-compose.yml`](deploy/docker-compose.yml) into the field **File**,
    unchanged.
 4. Paste the production block of [`deploy/.env.example`](deploy/.env.example) into the field **Environment** and
-   replace every `change-me` with your own value (for example generated with `openssl rand -base64 32`).
-5. Save, select the file and press **Up**. The first start creates the database.
-6. Open `http://<server>:8080` (or the port set in `GROCMAN_HTTP_PORT`), e.g. `http://nas.example.org:8080`.
-7. First login: user `GROCMAN_ADMIN_USERNAME` (default `admin`) with the password `GROCMAN_ADMIN_PASSWORD`. You are
-   asked to choose a new password right away. Login arrives within milestone M0; the web UI follows later in M0.
+   fill in the empty required values, generated for example with `openssl rand -hex 32` (letters and digits only).
+   If port 8080 is already taken on the server, set `GROCMAN_HTTP_PORT` to a free port.
+5. Save, select the file and press **Up**. The first start creates the database and the first backup.
+6. Check `http://<server>:8080/actuator/health` (or the port set in `GROCMAN_HTTP_PORT`), e.g.
+   `http://nas.example.org:8080/actuator/health`; it answers `{"groups":["liveness","readiness"],"status":"UP"}`.
+   The web interface arrives later in milestone M0; until then `/` answers 404, while `/api/v1/system/info` and
+   `/swagger-ui` work.
+7. First login: user `GROCMAN_ADMIN_USERNAME` (default `admin`) with the password `GROCMAN_ADMIN_PASSWORD` (at least
+   8 characters, at most 72 bytes, not equal to the user name). You are asked to choose a new password right away;
+   then remove `GROCMAN_ADMIN_PASSWORD` from the environment. Login arrives within milestone M0.
 
-**Update:** create an immediate backup (`docker exec grocman-backup backup-now`), then select the file and press
+**Update:** create an immediate backup (`docker exec grocman-backup backup now`), then select the file and press
 **Pull** and **Up**. To stay on a fixed version, set `GROCMAN_VERSION` to it.
 
-**Backup and restore:** every day at `GROCMAN_BACKUP_TIME` the backup container writes
-`grocman-<date>_<time>.sql.gz` into the volume `grocman-backup` and deletes dumps older than
-`GROCMAN_BACKUP_KEEP_DAYS` days. Copy these files to another disk regularly and keep the variables (especially
-`GROCMAN_SECRET_KEY`) in a safe place. Restoring: see the [operations guide](docs/en/operations.md#restore).
+**Backup and restore:** once a day after `GROCMAN_BACKUP_TIME` (also catching up after the server was off) the
+backup container writes `grocman-<date>_<time>.sql.gz` into the volume `grocman-backup`. It keeps the dumps of today
+and of the last `GROCMAN_BACKUP_KEEP_DAYS` days and never deletes the newest one. Copy these files to another disk
+regularly and keep the variables (especially `GROCMAN_SECRET_KEY`) in a safe place. Restoring: see the
+[operations guide](docs/en/operations.md#restore).
 
 ## Documentation
 
@@ -112,4 +119,5 @@ backup, restore and update in detail.
 
 ## Licence
 
-GrocMan is free software under the GNU General Public License version 3, see [`LICENSE`](LICENSE).
+GrocMan is free software under the GNU General Public License, version 3 or (at your option) any later version,
+see [`LICENSE`](LICENSE).
