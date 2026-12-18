@@ -1,0 +1,132 @@
+package de.tiktak.grocman.security.domain;
+
+import de.tiktak.grocman.common.domain.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * A user (W24.1, table {@code user_account}: {@code user} is a reserved word). Without password hash the user cannot
+ * sign in with a password (technical user). Sign-in counters live in {@link LoginState}.
+ */
+@Entity
+public class UserAccount extends BaseEntity {
+
+    /** Longest display name. */
+    public static final int DISPLAY_NAME_MAX_LENGTH = 100;
+    /** Longest e-mail address (RFC 5321). */
+    public static final int EMAIL_MAX_LENGTH = 254;
+    /** Longest BCP-47 language tag stored. */
+    public static final int LANGUAGE_MAX_LENGTH = 35;
+
+    @Column(nullable = false, length = Usernames.MAX_LENGTH)
+    private String username;
+
+    @Column(nullable = false, unique = true, length = Usernames.MAX_LENGTH)
+    private String normalizedUsername;
+
+    @Column(nullable = false, length = DISPLAY_NAME_MAX_LENGTH)
+    private String displayName;
+
+    @Column(length = EMAIL_MAX_LENGTH)
+    private String email;
+
+    @Column(length = LANGUAGE_MAX_LENGTH)
+    private String language;
+
+    @Column(nullable = false)
+    private boolean active;
+
+    private String passwordHash;
+
+    @Column(nullable = false)
+    private boolean mustChangePassword;
+
+    @ManyToMany
+    @JoinTable(name = "user_account_role", joinColumns = @JoinColumn(name = "user_account_id"),
+            inverseJoinColumns = @JoinColumn(name = "role_id"))
+    private Set<Role> roles = new HashSet<>();
+
+    protected UserAccount() {
+    }
+
+    /** An active user without password. */
+    public UserAccount(String username, String displayName, Set<Role> roles) {
+        if (roles.isEmpty()) {
+            throw new IllegalArgumentException("A user has at least one role");
+        }
+        this.username = username;
+        this.normalizedUsername = Usernames.normalize(username);
+        this.displayName = displayName;
+        this.roles.addAll(roles);
+        this.active = true;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public Optional<String> getEmail() {
+        return Optional.ofNullable(email);
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public Optional<String> getLanguage() {
+        return Optional.ofNullable(language);
+    }
+
+    public void setLanguage(String language) {
+        this.language = language;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    public Optional<String> getPasswordHash() {
+        return Optional.ofNullable(passwordHash);
+    }
+
+    public boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    /** Sets a password (hash); {@code mustChange} forces a change at the next sign-in (W01.3). */
+    public void setPassword(String hash, boolean mustChange) {
+        this.passwordHash = hash;
+        this.mustChangePassword = mustChange;
+    }
+
+    /** Replaces the hash of the unchanged password by one in the current format (DelegatingPasswordEncoder). */
+    void upgradePasswordHash(String hash) {
+        this.passwordHash = hash;
+    }
+
+    public Set<Role> getRoles() {
+        return Set.copyOf(roles);
+    }
+
+    /** Union of the effective permissions of all roles. */
+    public Set<Permission> effectivePermissions() {
+        Set<Permission> permissions = EnumSet.noneOf(Permission.class);
+        roles.forEach(role -> permissions.addAll(role.effectivePermissions()));
+        return permissions;
+    }
+}

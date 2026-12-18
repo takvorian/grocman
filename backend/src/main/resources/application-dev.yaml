@@ -4,3 +4,8 @@ spring:
     url: jdbc:h2:mem:grocman;DB_CLOSE_DELAY=-1
     username: sa
     password: ""
+grocman:
+  admin:
+    # Development only (Q-SEC-8): initial password of the bootstrap administrator "admin" so that bootRun works without
+    # environment variables. It must be changed at the first sign-in. Never used outside the profile "dev".
+    password: ${GROCMAN_ADMIN_PASSWORD:development}

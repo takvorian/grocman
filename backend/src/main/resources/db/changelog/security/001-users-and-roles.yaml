@@ -1,0 +1,232 @@
+# Users, roles and permissions (Q-SEC-5, Q-SEC-6, W24.1) and the login state of a user (Q-SEC-4).
+# "user" is a reserved word on H2, MariaDB and PostgreSQL: the user table is user_account.
+databaseChangeLog:
+  - changeSet:
+      id: security-001-1
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: role_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: role
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_role_name
+              # Stable key of the four shipped roles (SystemRole); null for roles created by users.
+              - column:
+                  name: system_key
+                  type: VARCHAR(30)
+                  constraints:
+                    unique: true
+                    uniqueConstraintName: uk_role_system_key
+        - createTable:
+            tableName: role_permission
+            columns:
+              - column:
+                  name: role_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_role_permission_role
+                    references: role(id)
+              - column:
+                  name: permission
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: role_permission
+            columnNames: role_id, permission
+            constraintName: pk_role_permission
+  - changeSet:
+      id: security-001-2
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: user_account_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: user_account
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # As entered; shown in the user interface.
+              - column:
+                  name: username
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Case-insensitive uniqueness without database functions: NFKC, lower case (Usernames.normalize).
+              - column:
+                  name: normalized_username
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_user_account_normalized_username
+              - column:
+                  name: display_name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: email
+                  type: VARCHAR(254)
+              # BCP-47 language tag, e.g. de or en-GB.
+              - column:
+                  name: language
+                  type: VARCHAR(35)
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # Upgradeable format {id}hash (DelegatingPasswordEncoder); null = no web login (technical user).
+              - column:
+                  name: password_hash
+                  type: VARCHAR(255)
+              - column:
+                  name: must_change_password
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: user_account_role
+            columns:
+              - column:
+                  name: user_account_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_user_account_role_user
+                    references: user_account(id)
+              - column:
+                  name: role_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_user_account_role_role
+                    references: role(id)
+        - addPrimaryKey:
+            tableName: user_account_role
+            columnNames: user_account_id, role_id
+            constraintName: pk_user_account_role
+  - changeSet:
+      id: security-001-3
+      author: grocman
+      comment: Separate from user_account so that sign-ins neither change its audit columns nor its version.
+      changes:
+        - createSequence:
+            sequenceName: login_state_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: login_state
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: user_account_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_login_state_user_account
+                    foreignKeyName: fk_login_state_user_account
+                    references: user_account(id)
+              - column:
+                  name: failed_attempts
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: locked_until
+                  type: DATETIME(6)
+              - column:
+                  name: last_login_at
+                  type: DATETIME(6)

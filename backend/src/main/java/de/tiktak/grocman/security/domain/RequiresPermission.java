@@ -1,0 +1,22 @@
+package de.tiktak.grocman.security.domain;
+
+import java.lang.annotation.Documented;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import org.springframework.security.access.prepost.PreAuthorize;
+
+/**
+ * The endpoint requires this permission (Q-SEC-5, API-C-11); otherwise 403 {@code FORBIDDEN} (or
+ * {@code PASSWORD_CHANGE_REQUIRED}). Every request-mapping method carries exactly one of {@code @RequiresPermission},
+ * {@link AuthenticatedEndpoint}, {@link PublicEndpoint} (ArchitectureTest).
+ */
+@Target(ElementType.METHOD)
+@Retention(RetentionPolicy.RUNTIME)
+@Documented
+@PreAuthorize("hasAuthority('{value}')")
+public @interface RequiresPermission {
+
+    Permission value();
+}

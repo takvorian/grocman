@@ -1,0 +1,87 @@
+# Web sessions in the database (Q-SEC-2): the tables of Spring Session JDBC, in abstract types instead of its
+# database-specific scripts (spring.session.jdbc.initialize-schema=never).
+# Upper-case names on purpose: Spring Session queries SPRING_SESSION and SPRING_SESSION_ATTRIBUTES unquoted, and
+# MariaDB on Linux compares table names case-sensitively (PostgreSQL folds both to lower case, H2 to upper case).
+databaseChangeLog:
+  - changeSet:
+      id: security-002-1
+      author: grocman
+      changes:
+        - createTable:
+            tableName: SPRING_SESSION
+            columns:
+              - column:
+                  name: PRIMARY_ID
+                  type: CHAR(36)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_spring_session
+                    nullable: false
+              - column:
+                  name: SESSION_ID
+                  type: CHAR(36)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_spring_session_session_id
+              - column:
+                  name: CREATION_TIME
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: LAST_ACCESS_TIME
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: MAX_INACTIVE_INTERVAL
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: EXPIRY_TIME
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              # The user id (WebSessions), used to find and end all sessions of a user.
+              - column:
+                  name: PRINCIPAL_NAME
+                  type: VARCHAR(100)
+        - createIndex:
+            tableName: SPRING_SESSION
+            indexName: ix_spring_session_expiry_time
+            columns:
+              - column:
+                  name: EXPIRY_TIME
+        - createIndex:
+            tableName: SPRING_SESSION
+            indexName: ix_spring_session_principal_name
+            columns:
+              - column:
+                  name: PRINCIPAL_NAME
+        - createTable:
+            tableName: SPRING_SESSION_ATTRIBUTES
+            columns:
+              - column:
+                  name: SESSION_PRIMARY_ID
+                  type: CHAR(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_spring_session_attributes_session
+                    references: SPRING_SESSION(PRIMARY_ID)
+                    deleteCascade: true
+              - column:
+                  name: ATTRIBUTE_NAME
+                  type: VARCHAR(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ATTRIBUTE_BYTES
+                  type: BLOB
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: SPRING_SESSION_ATTRIBUTES
+            columnNames: SESSION_PRIMARY_ID, ATTRIBUTE_NAME
+            constraintName: pk_spring_session_attributes

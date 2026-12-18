@@ -1,5 +1,6 @@
 package de.tiktak.grocman.settings.api;
 
+import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import de.tiktak.grocman.settings.domain.SystemInfoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,6 +23,7 @@ public class SystemInfoController {
     }
 
     @GetMapping("/info")
+    @AuthenticatedEndpoint
     @Operation(summary = "Application version, database product and version, server time, default time zone")
     public SystemInfoResponse getSystemInfo() {
         return mapper.toResponse(systemInfoService.systemInfo());
