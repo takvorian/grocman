@@ -1,0 +1,13 @@
+# Versions not managed by the Spring Boot BOM. Everything else takes its version from the BOM.
+[versions]
+spring-boot = "4.2.1"
+springdoc = "3.3.0"
+jacoco = "0.8.16"
+archunit = "1.5.1"
+
+[libraries]
+springdoc-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
