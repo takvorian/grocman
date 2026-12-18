@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Test-only endpoints that break the access rule (Q-SEC-1): the filter chain must deny them at runtime, also where
- * ArchitectureTest does not look (library controllers). {@code @TestComponent}: add it with {@code @Import}.
+ * ArchitectureTest does not look (test code). {@code @TestComponent}: add it with {@code @Import}.
  */
 @TestComponent
 @RestController

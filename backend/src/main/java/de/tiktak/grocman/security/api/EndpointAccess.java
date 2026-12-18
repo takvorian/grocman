@@ -4,8 +4,11 @@ import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import de.tiktak.grocman.security.domain.AuthenticatedUser;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import de.tiktak.grocman.security.domain.RequiresPermission;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,8 +25,11 @@ import org.springframework.web.method.HandlerMethod;
 /**
  * Access to {@code /api} in the filter chain (Q-SEC-1, W01.3), in addition to method security:
  * <ul>
- *   <li>a controller method without exactly one access annotation is denied (programming error, logged at ERROR;
- *       ArchitectureTest catches it for our controllers, this catches the rest);</li>
+ *   <li>a method of the application's own controllers without exactly one access annotation is denied (programming
+ *       error that ArchitectureTest catches at build time; logged at ERROR once per method, and only for signed-in
+ *       users, so that anonymous clients cannot fill the log);</li>
+ *   <li>handlers of the framework or of libraries (for example the one answering {@code OPTIONS}) carry no access
+ *       annotation: they follow the rule for requests without handler;</li>
  *   <li>{@link PublicEndpoint} is open;</li>
  *   <li>everything else needs a signed-in user, and while the password change is pending only the methods marked
  *       {@code @AuthenticatedEndpoint(allowPendingPasswordChange = true)} are allowed.</li>
@@ -39,7 +45,12 @@ public class EndpointAccess implements AuthorizationManager<RequestAuthorization
     private static final List<Class<? extends java.lang.annotation.Annotation>> ACCESS_ANNOTATIONS = List.of(
             RequiresPermission.class, AuthenticatedEndpoint.class, PublicEndpoint.class);
 
+    /** Controllers of the application; the rule of exactly one access annotation applies to them. */
+    private static final String APPLICATION_PACKAGE = "de.tiktak.grocman.";
+
     private final HandlerMethods handlerMethods;
+    /** Methods already reported as missing an access annotation: one ERROR line each, not one per request. */
+    private final Set<Method> reportedMethods = ConcurrentHashMap.newKeySet();
 
     public EndpointAccess(HandlerMethods handlerMethods) {
         this.handlerMethods = handlerMethods;
@@ -53,11 +64,16 @@ public class EndpointAccess implements AuthorizationManager<RequestAuthorization
                 .orElseGet(() -> isReady(authentication.get())));
     }
 
-    static boolean allows(HandlerMethod method, Authentication authentication) {
+    boolean allows(HandlerMethod method, Authentication authentication) {
+        if (!method.getBeanType().getName().startsWith(APPLICATION_PACKAGE)) {
+            return isReady(authentication);
+        }
         long rules = ACCESS_ANNOTATIONS.stream().filter(method::hasMethodAnnotation).count();
         if (rules != 1) {
-            LOG.error("Denied {}: an endpoint needs exactly one of @RequiresPermission, @AuthenticatedEndpoint, "
-                    + "@PublicEndpoint, it has {}", method, rules);
+            if (isSignedIn(authentication) && reportedMethods.add(method.getMethod())) {
+                LOG.error("Denied {}: an endpoint needs exactly one of @RequiresPermission, @AuthenticatedEndpoint, "
+                        + "@PublicEndpoint, it has {}", method, rules);
+            }
             return false;
         }
         if (method.hasMethodAnnotation(PublicEndpoint.class)) {
