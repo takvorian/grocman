@@ -55,9 +55,15 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `keys`, `masterdata`, `labels`, `stock`, `inventory`, `shopping`, `recipe`, `mealplan`, `cooking`, `notification`,
   `barcode`, `importing`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and `persistence`
   (repositories). A module uses other modules only through their services, never through their repositories or
-  entities' repositories. ArchUnit tests enforce this.
-- Entities extend the common base entity: `id` (BIGINT from a sequence `<table>_seq`), `version` (optimistic lock),
-  `created_at`, `created_by`, `updated_at`, `updated_by`. Tables: English, `snake_case`, singular.
+  entities' repositories. ArchUnit tests enforce this (`ArchitectureTest`; a new module adds its name to `MODULES`).
+  `common` holds the shared building blocks: `common.domain` (`BaseEntity`, `CurrentUserProvider`,
+  `OptimisticLocking`), `common.error` (`ErrorCodes`, `GrocmanException` and subclasses, `GlobalExceptionHandler`),
+  `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`), `common.text` (`MessageResolver`).
+  The current time only comes from the injected `java.time.Clock` (UTC); never call `now()` without it.
+- Entities extend `common.domain.BaseEntity`: `id` (BIGINT from a sequence `<table>_seq`, increment 50; the table
+  name is the entity name in `snake_case`), `version` (optimistic lock), `created_at`, `created_by`, `updated_at`,
+  `updated_by` (filled automatically; user id or `null` = system). Tables: English, `snake_case`, singular.
+  Liquibase types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`.
   Amounts `DECIMAL(15,4)`, factors `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time,
   `LocalDate` for dates, `BigDecimal` for amounts and prices. Foreign keys and uniqueness are enforced in the database.
 - Liquibase: master `db/changelog/db.changelog-master.yaml` includes one file per change,
@@ -68,13 +74,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Lists return `{ content, page, size, totalElements }`. References are `{ id, name }`.
 - Errors: RFC 9457 problem details with a stable `code`, `detail` in the language of `Accept-Language`, and for
   validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and
-  arguments; the text comes from `server.error.<CODE>`.
+  arguments (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException`
+  400); codes are constants in `ErrorCodes`; the text comes from `server.error.<CODE>`, field texts from
+  `server.validation.<CODE>`. Never return error bodies by hand.
+- Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
+  `PageResponse.of(page, mapper::toResponse)`. `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking`.
 - Security: every controller method declares its permission with `@PreAuthorize("hasAuthority('…')")` or is marked
   as public/authenticated-only with the annotations in `security`; an ArchUnit test rejects unannotated endpoints.
-- Every user action that changes several records runs in one transaction. Optimistic locking conflicts return 409.
+- Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
+  service method, never in `api`. Optimistic locking conflicts return 409.
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
-- Tests: unit tests `*Test`; integration tests `*IT` run against H2, MariaDB and PostgreSQL (Testcontainers).
+- Tests: unit tests `*Test`; integration tests `*IT` are annotated `@IntegrationTest` (`testsupport`) and run
+  against H2, MariaDB and PostgreSQL (Testcontainers). They share one database per JVM: use unique values.
 
 ## Web conventions
 
@@ -101,7 +113,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 
 | Part | Command | Notes |
 |---|---|---|
-| Backend | _to be added in M0_ | JDK 25 |
+| Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers |
 | Web | _to be added in M0_ | Node 24 |
 | Android | _to be added in M0_ | JDK 21 |
 | Stack | _to be added in M0_ | `deploy/docker-compose.dev.yml` |
