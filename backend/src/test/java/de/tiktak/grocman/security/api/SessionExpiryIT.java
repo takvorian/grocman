@@ -57,9 +57,15 @@ class SessionExpiryIT {
     }
 
     private void idle(TestSession session, Duration idle) {
+        String sessionId = LoginIT.sessionId(session);
         long lastAccess = Instant.now().minus(idle).toEpochMilli();
+        Integer maxInactiveSeconds = jdbc.queryForObject(
+                "SELECT MAX_INACTIVE_INTERVAL FROM SPRING_SESSION WHERE SESSION_ID = ?", Integer.class, sessionId);
+        // The expiry as Spring Session computes it, so that its cleanup job (every minute) never deletes a session
+        // that the test still expects to be alive.
+        long expiry = lastAccess + Duration.ofSeconds(maxInactiveSeconds).toMillis();
         int updated = jdbc.update("UPDATE SPRING_SESSION SET LAST_ACCESS_TIME = ?, EXPIRY_TIME = ? WHERE SESSION_ID = ?",
-                lastAccess, lastAccess + 1, LoginIT.sessionId(session));
+                lastAccess, expiry, sessionId);
         if (updated != 1) {
             throw new IllegalStateException("Session not found");
         }

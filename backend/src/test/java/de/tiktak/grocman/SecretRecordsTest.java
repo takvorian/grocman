@@ -5,8 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import jakarta.persistence.Entity;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -18,26 +23,49 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Records holding a secret (a text component, {@code String}, {@code char[]} or {@code byte[]}, named like
- * {@code *password*}, {@code *secret*}, {@code *token*}, ignoring case) never print it: their {@code toString} ends up in logs and exception messages (Q-NF-4). Applies to every record in main code,
- * also those of later packages.
+ * {@code *password*}, {@code *secret*}, {@code *token*}, ignoring case) never print it: their {@code toString} ends
+ * up in logs and exception messages (Q-NF-4). Entities never print a text field named like a secret or a
+ * {@code *hash*}. Applies to every record and entity in main code, also those of later packages.
  */
 class SecretRecordsTest {
 
     private static final Pattern SECRET = Pattern.compile("(?i).*(password|secret|token).*");
+    private static final Pattern SECRET_FIELD = Pattern.compile("(?i).*(password|secret|token|hash).*");
+    private static final Set<Class<?>> TEXT_TYPES = Set.of(String.class, char[].class, byte[].class);
     private static final String MARKER = "S3cret-Marker-";
 
-    static Stream<Class<?>> secretRecords() {
+    private static Stream<Class<?>> mainClasses() {
         return new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("de.tiktak.grocman").stream()
-                .map(JavaClass::reflect)
+                .map(JavaClass::reflect);
+    }
+
+    static Stream<Class<?>> secretEntities() {
+        return mainClasses().filter(type -> type.isAnnotationPresent(Entity.class))
+                .filter(type -> !secretFields(type).isEmpty());
+    }
+
+    private static List<Field> secretFields(Class<?> type) {
+        List<Field> fields = new ArrayList<>();
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            Arrays.stream(current.getDeclaredFields())
+                    .filter(field -> !Modifier.isStatic(field.getModifiers()))
+                    .filter(field -> TEXT_TYPES.contains(field.getType()))
+                    .filter(field -> SECRET_FIELD.matcher(field.getName()).matches())
+                    .forEach(fields::add);
+        }
+        return fields;
+    }
+
+    static Stream<Class<?>> secretRecords() {
+        return mainClasses()
                 .filter(Class::isRecord)
                 .filter(type -> Arrays.stream(type.getRecordComponents()).anyMatch(SecretRecordsTest::isSecret));
     }
 
     private static boolean isSecret(RecordComponent component) {
         Class<?> type = component.getType();
-        return (type == String.class || type == char[].class || type == byte[].class)
-                && SECRET.matcher(component.getName()).matches();
+        return TEXT_TYPES.contains(type) && SECRET.matcher(component.getName()).matches();
     }
 
     @org.junit.jupiter.api.Test // guards the scan itself
@@ -68,6 +96,32 @@ class SecretRecordsTest {
         }
     }
 
+    @org.junit.jupiter.api.Test // guards the scan itself
+    void scan_findsTheKnownSecretEntities() {
+        assertThat(secretEntities().map(Class::getSimpleName)).contains("UserAccount");
+    }
+
+    @ParameterizedTest
+    @MethodSource("secretEntities")
+    void entityToString_hidesSecretFields(Class<?> type) throws Exception {
+        Constructor<?> constructor = type.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Object entity = constructor.newInstance();
+        List<Field> fields = secretFields(type);
+        for (int index = 0; index < fields.size(); index++) {
+            Field field = fields.get(index);
+            field.setAccessible(true);
+            field.set(entity, sample(field.getType(), index));
+        }
+
+        String printed = entity.toString();
+
+        for (int index = 0; index < fields.size(); index++) {
+            assertThat(printed).as(type.getSimpleName() + "." + fields.get(index).getName())
+                    .doesNotContain(MARKER + index);
+        }
+    }
+
     @ParameterizedTest
     @MethodSource("secretRecords")
     void secretRecords_declareTheirOwnToString(Class<?> type) {
@@ -78,6 +132,12 @@ class SecretRecordsTest {
     private static Object sample(Class<?> type, int index) {
         if (type == String.class) {
             return MARKER + index;
+        }
+        if (type == char[].class) {
+            return (MARKER + index).toCharArray();
+        }
+        if (type == byte[].class) {
+            return (MARKER + index).getBytes(StandardCharsets.UTF_8);
         }
         if (type == boolean.class) {
             return false;
