@@ -111,7 +111,7 @@ tasks.register<Test>("updateOpenApi") {
 // ---------------------------------------------------------------------------------------------
 // Coverage (Q-QA-2): >= 90 % lines, >= 80 % branches over all three test runs.
 // Excluded only: the main class and pure configuration classes: *Config in a config package, containing only
-// @Bean methods (enforced by ArchitectureTest).
+// @Bean methods and no nested classes (enforced by ArchitectureTest).
 // ---------------------------------------------------------------------------------------------
 jacoco {
     toolVersion = libs.versions.jacoco.get()
@@ -120,7 +120,6 @@ jacoco {
 val coverageExclusions = listOf(
     "de/tiktak/grocman/GrocmanApplication.class",
     "de/tiktak/grocman/*/config/*Config.class",
-    "de/tiktak/grocman/*/config/*Config$*.class",
 )
 val coveredTestTasks = listOf(tasks.test, integrationTestMariadb, integrationTestPostgres)
 

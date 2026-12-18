@@ -8,24 +8,35 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import archfixture.MisplacedConfig;
 import archfixture.SystemTimeUser;
+import archfixture.api.InvalidRequests;
 import archfixture.api.TransactionalController;
 import archfixture.config.LogicConfig;
 import archfixture.config.PlainConfig;
 import archfixture.persistence.BulkUpdateRepository;
+import archfixture.persistence.EntityManagerBulkUpdates;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
+import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.library.GeneralCodingRules;
+import de.tiktak.grocman.common.validation.Amount;
+import de.tiktak.grocman.common.validation.Factor;
+import de.tiktak.grocman.common.validation.Price;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -136,7 +147,7 @@ class ArchitectureTest {
     private static final ArchRule NO_SYSTEM_TIME = noClasses()
             .should().callMethodWhere(DescribedPredicate.describe("reads the system time without the Clock bean",
                     ArchitectureTest::readsSystemTime))
-            .orShould().callConstructorWhere(DescribedPredicate.describe("new java.util.Date()",
+            .orShould().callConstructorWhere(DescribedPredicate.describe("new Date() or new GregorianCalendar()",
                     ArchitectureTest::isCurrentDate));
 
     private static boolean readsSystemTime(JavaMethodCall call) {
@@ -150,7 +161,9 @@ class ArchitectureTest {
     }
 
     private static boolean isCurrentDate(JavaConstructorCall call) {
-        return call.getTarget().getOwner().isEquivalentTo(Date.class) && call.getTarget().getRawParameterTypes().isEmpty();
+        JavaClass owner = call.getTarget().getOwner();
+        return (owner.isEquivalentTo(Date.class) || owner.isEquivalentTo(GregorianCalendar.class))
+                && call.getTarget().getRawParameterTypes().isEmpty();
     }
 
     /** Rule 3: the current time only comes from the injected Clock. */
@@ -165,7 +178,7 @@ class ArchitectureTest {
 
     @Test
     void timeRule_detectsEveryWayToReadTheSystemTime() {
-        assertThat(violations(NO_SYSTEM_TIME, SystemTimeUser.class)).isEqualTo(5);
+        assertThat(violations(NO_SYSTEM_TIME, SystemTimeUser.class)).isEqualTo(6);
     }
 
     // --- Coding rules (rules 4, 5) ------------------------------------------------------------------------------
@@ -223,14 +236,80 @@ class ArchitectureTest {
                 && String.valueOf(annotation.get("value").orElse("")).matches("(?is)\\s*update\\b.*");
     }
 
+    private static final ArchRule NO_PROGRAMMATIC_BULK_CHANGES = noClasses()
+            .should().callMethodWhere(DescribedPredicate.describe("executes a bulk update or delete",
+                    ArchitectureTest::isProgrammaticBulkChange))
+            .because("bulk updates bypass BaseEntity; bulk deletes use Spring Data @Modifying @Query(\"delete …\")");
+
+    private static boolean isProgrammaticBulkChange(JavaMethodCall call) {
+        JavaClass owner = call.getTarget().getOwner();
+        String name = call.getName();
+        boolean jpaOrHibernate = owner.isAssignableTo(jakarta.persistence.Query.class)
+                || owner.isAssignableTo(jakarta.persistence.EntityManager.class)
+                || owner.isAssignableTo(jakarta.persistence.criteria.CriteriaBuilder.class)
+                || owner.getPackageName().startsWith("org.hibernate");
+        return jpaOrHibernate && (name.equals("executeUpdate") || name.equals("createCriteriaUpdate")
+                || name.equals("createMutationQuery"));
+    }
+
     @Test
     void noBulkUpdateQueries() {
         NO_BULK_UPDATES.allowEmptyShould(true).check(CLASSES);
+        NO_PROGRAMMATIC_BULK_CHANGES.check(CLASSES);
+    }
+
+    @Test // N3
+    void programmaticBulkRule_detectsEntityManagerAndHibernateCalls() {
+        assertThat(violations(NO_PROGRAMMATIC_BULK_CHANGES, EntityManagerBulkUpdates.class)).isEqualTo(4);
     }
 
     @Test
     void bulkUpdateRule_detectsUpdatesButAllowsDeletes() {
         assertThat(violations(NO_BULK_UPDATES, BulkUpdateRepository.class)).isEqualTo(1);
+    }
+
+    // --- Request DTOs (N6b) ---------------------------------------------------------------------------------------
+
+    private static final Set<String> DECIMAL_CONSTRAINTS = Set.of(Amount.class.getName(), Factor.class.getName(),
+            Price.class.getName());
+
+    private static final ArchRule REQUEST_COMPONENTS_ARE_SAFE = classes()
+            .that().haveSimpleNameEndingWith("Request").and().areAssignableTo(Record.class)
+            .should(new ArchCondition<JavaClass>("have no primitive components and exactly one of @Amount, @Factor, "
+                    + "@Price on every BigDecimal") {
+                @Override
+                public void check(JavaClass request, ConditionEvents events) {
+                    request.getFields().stream()
+                            .filter(field -> !field.getModifiers().contains(JavaModifier.STATIC))
+                            .forEach(field -> {
+                                if (field.getRawType().isPrimitive()) {
+                                    events.add(SimpleConditionEvent.violated(field, field.getFullName()
+                                            + " is primitive: a missing value would silently become 0/false"));
+                                } else if (field.getRawType().isEquivalentTo(BigDecimal.class)
+                                        && decimalConstraints(field) != 1) {
+                                    events.add(SimpleConditionEvent.violated(field, field.getFullName()
+                                            + " needs exactly one of @Amount, @Factor, @Price"));
+                                }
+                            });
+                }
+            })
+            .allowEmptyShould(true);
+
+    private static long decimalConstraints(JavaField field) {
+        return field.getAnnotations().stream()
+                .filter(annotation -> DECIMAL_CONSTRAINTS.contains(annotation.getRawType().getName()))
+                .count();
+    }
+
+    @Test
+    void requestRecords_haveNoPrimitivesAndConstrainedDecimals() {
+        REQUEST_COMPONENTS_ARE_SAFE.check(CLASSES);
+    }
+
+    @Test
+    void requestRule_detectsPrimitivesAndUnconstrainedDecimals() {
+        assertThat(violations(REQUEST_COMPONENTS_ARE_SAFE, InvalidRequests.CountRequest.class,
+                InvalidRequests.AmountRequest.class, InvalidRequests.ValidRequest.class)).isEqualTo(4);
     }
 
     // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------
@@ -242,11 +321,23 @@ class ArchitectureTest {
             .that().resideInAPackage("..config..").and().haveSimpleNameEndingWith("Config")
             .should().beMetaAnnotatedWith(Configuration.class);
 
+    /** Any visibility; only compiler-generated lambda bodies are exempt (they belong to a {@code @Bean} method). */
     private static final ArchRule CONFIG_HAS_ONLY_BEAN_METHODS = methods()
             .that().areDeclaredInClassesThat(DescribedPredicate.describe("are *Config classes",
                     (JavaClass owner) -> owner.getSimpleName().endsWith("Config")))
-            .and().doNotHaveModifier(JavaModifier.PRIVATE)
+            .and().doNotHaveModifier(JavaModifier.SYNTHETIC)
             .should().beAnnotatedWith(Bean.class);
+
+    private static final ArchRule CONFIG_HAS_NO_NESTED_CLASSES = noClasses()
+            .should(new ArchCondition<JavaClass>("be nested in a *Config class") {
+                @Override
+                public void check(JavaClass javaClass, ConditionEvents events) {
+                    javaClass.getEnclosingClass()
+                            .filter(enclosing -> enclosing.getSimpleName().endsWith("Config"))
+                            .ifPresent(enclosing -> events.add(SimpleConditionEvent.satisfied(javaClass,
+                                    javaClass.getName() + " is nested in " + enclosing.getName())));
+                }
+            });
 
     /** *Config classes are excluded from coverage, so they must not contain logic. */
     @Test
@@ -254,13 +345,16 @@ class ArchitectureTest {
         CONFIG_IN_CONFIG_PACKAGE.check(CLASSES);
         CONFIG_IS_SPRING_CONFIGURATION.check(CLASSES);
         CONFIG_HAS_ONLY_BEAN_METHODS.check(CLASSES);
+        CONFIG_HAS_NO_NESTED_CLASSES.check(CLASSES);
     }
 
     @Test
     void configRules_detectViolations() {
         assertThat(violations(CONFIG_IN_CONFIG_PACKAGE, MisplacedConfig.class)).isEqualTo(1);
         assertThat(violations(CONFIG_IS_SPRING_CONFIGURATION, PlainConfig.class, LogicConfig.class)).isEqualTo(1);
-        assertThat(violations(CONFIG_HAS_ONLY_BEAN_METHODS, LogicConfig.class)).isEqualTo(1);
+        assertThat(violations(CONFIG_HAS_ONLY_BEAN_METHODS, LogicConfig.class)).isEqualTo(2);
+        assertThat(violations(CONFIG_HAS_NO_NESTED_CLASSES, LogicConfig.class, LogicConfig.Calculator.class))
+                .isEqualTo(1);
     }
 
     private static int violations(ArchRule rule, Class<?>... fixtures) {
