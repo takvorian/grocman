@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-/** Endpoint access rules: four violations, three correct methods. */
+/** Endpoint access rules: six violations, four correct methods. */
 public class EndpointAccess {
 
     @GetMapping("/none")
@@ -39,6 +39,24 @@ public class EndpointAccess {
     @RequiresPermission(Permission.STOCK_READ)
     public void withPermission() {
         // fixture: correct
+    }
+
+    @GetMapping("/any-of")
+    @RequiresPermission({Permission.STOCK_READ, Permission.SHOPPING_READ})
+    public void withAnyOfSeveralPermissions() {
+        // fixture: correct
+    }
+
+    @GetMapping("/no-permission")
+    @RequiresPermission({})
+    public void withEmptyPermissionList() {
+        // fixture: violation (no permission listed)
+    }
+
+    @GetMapping("/duplicate-permission")
+    @RequiresPermission({Permission.STOCK_READ, Permission.STOCK_READ})
+    public void withDuplicatePermission() {
+        // fixture: violation (permission listed twice)
     }
 
     @GetMapping("/authenticated")

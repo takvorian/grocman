@@ -1,6 +1,7 @@
 package de.tiktak.grocman.security.api;
 
 import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
+import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import de.tiktak.grocman.security.domain.RequiresPermission;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -8,6 +9,7 @@ import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
@@ -20,7 +22,9 @@ import org.springframework.web.method.HandlerMethod;
  * controller method:
  * <ul>
  *   <li>{@value #ACCESS_EXTENSION}: {@code public}, {@code authenticated} or {@code permission};</li>
- *   <li>{@value #PERMISSION_EXTENSION}: the required permission;</li>
+ *   <li>{@value #PERMISSION_EXTENSION}: the required permission, when the endpoint requires exactly one;</li>
+ *   <li>{@value #ANY_PERMISSION_EXTENSION}: the list of permissions of which any one is enough, when the endpoint
+ *       names several;</li>
  *   <li>{@value #PENDING_PASSWORD_CHANGE_EXTENSION}: {@code true} when callable before the forced password change;</li>
  *   <li>{@code security}: session cookie, plus the CSRF header for state-changing methods; public operations need no
  *       session. The token package adds the bearer scheme as alternative requirement.</li>
@@ -31,6 +35,7 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
 
     static final String ACCESS_EXTENSION = "x-access";
     static final String PERMISSION_EXTENSION = "x-required-permission";
+    static final String ANY_PERMISSION_EXTENSION = "x-required-any-permission";
     static final String PENDING_PASSWORD_CHANGE_EXTENSION = "x-allowed-during-password-change";
     static final String ACCESS_PUBLIC = "public";
     static final String ACCESS_AUTHENTICATED = "authenticated";
@@ -46,7 +51,7 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
         AuthenticatedEndpoint authenticated = handlerMethod.getMethodAnnotation(AuthenticatedEndpoint.class);
         if (permission != null) {
             operation.addExtension(ACCESS_EXTENSION, ACCESS_PERMISSION);
-            operation.addExtension(PERMISSION_EXTENSION, permission.value().name());
+            addPermissions(operation, permission.value());
         } else if (authenticated != null) {
             operation.addExtension(ACCESS_EXTENSION, ACCESS_AUTHENTICATED);
             if (authenticated.allowPendingPasswordChange()) {
@@ -56,6 +61,15 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
             operation.addExtension(ACCESS_EXTENSION, ACCESS_PUBLIC);
         }
         return operation;
+    }
+
+    /** One permission as {@value #PERMISSION_EXTENSION}, several as {@value #ANY_PERMISSION_EXTENSION}. */
+    private static void addPermissions(Operation operation, Permission[] permissions) {
+        if (permissions.length == 1) {
+            operation.addExtension(PERMISSION_EXTENSION, permissions[0].name());
+        } else {
+            operation.addExtension(ANY_PERMISSION_EXTENSION, Arrays.stream(permissions).map(Permission::name).toList());
+        }
     }
 
     @Override
