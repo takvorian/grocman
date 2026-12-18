@@ -49,4 +49,32 @@ class UnknownUsernameLockoutTest {
         }
         assertThat(lockout.recordFailure("a", NOW)).as("a kept its two earlier failures").isPositive();
     }
+
+    @Test // keys that cannot be a user's are held as a fixed-size digest, so an entry stays small
+    void invalidKeys_areDigested() {
+        String huge = "{fdfa}".repeat(1_000);
+        assertThat(UnknownUsernameLockout.trackingKey(huge)).hasSize(65).startsWith("#")
+                .isEqualTo(UnknownUsernameLockout.trackingKey(huge))
+                .isNotEqualTo(UnknownUsernameLockout.trackingKey(huge + "x"));
+        assertThat(UnknownUsernameLockout.trackingKey("nobody")).isEqualTo("nobody");
+
+        UnknownUsernameLockout lockout = new UnknownUsernameLockout();
+        for (int attempt = 1; attempt < LoginState.MAX_FAILED_ATTEMPTS; attempt++) {
+            lockout.recordFailure(huge, NOW);
+        }
+        assertThat(lockout.recordFailure(huge, NOW)).isEqualTo(LoginState.LOCK_DURATION);
+    }
+
+    @Test // expiry removes from the oldest end: a younger failure keeps its entry, an older one is gone
+    void expiry_followsTheOrderOfTheLastFailure() {
+        UnknownUsernameLockout lockout = new UnknownUsernameLockout();
+        lockout.recordFailure("a", NOW);
+        lockout.recordFailure("b", NOW.plusSeconds(100));
+        lockout.recordFailure("a", NOW.plusSeconds(200)); // a is now the youngest
+
+        assertThat(lockout.remainingLock("x", NOW.plusSeconds(100).plus(LoginState.LOCK_DURATION))).isZero();
+        assertThat(lockout.size()).as("only b expired").isEqualTo(1);
+        assertThat(lockout.remainingLock("x", NOW.plusSeconds(200).plus(LoginState.LOCK_DURATION))).isZero();
+        assertThat(lockout.size()).isZero();
+    }
 }
