@@ -1,0 +1,19 @@
+package de.tiktak.grocman.keys.api;
+
+import de.tiktak.grocman.keys.domain.BookingType;
+import de.tiktak.grocman.keys.domain.KeyUsage;
+import jakarta.validation.constraints.NotNull;
+import java.util.Set;
+
+/**
+ * Body of {@code POST /api/v1/key-types} (W22.3).
+ *
+ * @param name unique ignoring case and accents, at most 100 characters
+ * @param usage {@code BOOKING} or {@code PRODUCT}; fixed after creation
+ * @param required bookings of the assigned types must carry a key; {@code false} for {@code PRODUCT}
+ * @param bookingTypes booking types without key type so far (see {@code GET /booking-types}); empty for
+ *     {@code PRODUCT}
+ */
+public record KeyTypeCreateRequest(@NotNull String name, @NotNull KeyUsage usage, @NotNull Boolean required,
+        @NotNull Set<@NotNull BookingType> bookingTypes) {
+}

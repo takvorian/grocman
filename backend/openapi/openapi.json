@@ -1,6 +1,47 @@
 {
   "components" : {
     "schemas" : {
+      "BookingTypeKeyResponse" : {
+        "properties" : {
+          "color" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "color", "id", "isDefault", "name" ],
+        "type" : "object"
+      },
+      "BookingTypeResponse" : {
+        "properties" : {
+          "bookingType" : {
+            "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
+            "type" : "string"
+          },
+          "keyType" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "keys" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BookingTypeKeyResponse"
+            },
+            "type" : "array"
+          },
+          "required" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bookingType", "keys", "required" ],
+        "type" : "object"
+      },
       "FieldError" : {
         "description" : "One invalid field of a VALIDATION_FAILED problem.",
         "properties" : {
@@ -18,6 +59,197 @@
           }
         },
         "required" : [ "code", "field", "message" ],
+        "type" : "object"
+      },
+      "KeyCreateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "color" : {
+            "pattern" : "^#[0-9A-Fa-f]{6}$",
+            "type" : "string"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "color", "isDefault", "name" ],
+        "type" : "object"
+      },
+      "KeyOrderEntry" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "version" ],
+        "type" : "object"
+      },
+      "KeyOrderRequest" : {
+        "properties" : {
+          "keys" : {
+            "items" : {
+              "$ref" : "#/components/schemas/KeyOrderEntry"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "keys" ],
+        "type" : "object"
+      },
+      "KeyResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "color" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "keyType" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "usageCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "color", "id", "isDefault", "keyType", "name", "sortOrder", "usageCount", "version" ],
+        "type" : "object"
+      },
+      "KeyTypeCreateRequest" : {
+        "properties" : {
+          "bookingTypes" : {
+            "items" : {
+              "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "usage" : {
+            "enum" : [ "BOOKING", "PRODUCT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "bookingTypes", "name", "required", "usage" ],
+        "type" : "object"
+      },
+      "KeyTypeResponse" : {
+        "properties" : {
+          "bookingTypes" : {
+            "items" : {
+              "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "keyCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "system" : {
+            "type" : "boolean"
+          },
+          "usage" : {
+            "enum" : [ "BOOKING", "PRODUCT" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bookingTypes", "id", "keyCount", "name", "required", "system", "usage", "version" ],
+        "type" : "object"
+      },
+      "KeyTypeUpdateRequest" : {
+        "properties" : {
+          "bookingTypes" : {
+            "items" : {
+              "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bookingTypes", "name", "required" ],
+        "type" : "object"
+      },
+      "KeyUpdateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "color" : {
+            "pattern" : "^#[0-9A-Fa-f]{6}$",
+            "type" : "string"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "color", "isDefault", "name" ],
         "type" : "object"
       },
       "LoginRequest" : {
@@ -73,6 +305,78 @@
           }
         },
         "required" : [ "displayName", "id", "mustChangePassword", "permissions", "roles", "username" ],
+        "type" : "object"
+      },
+      "PageResponseBookingTypeResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BookingTypeResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseKeyResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/KeyResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseKeyTypeResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/KeyTypeResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
         "type" : "object"
       },
       "PasswordChangeRequest" : {
@@ -259,6 +563,693 @@
         "tags" : [ "auth" ],
         "x-access" : "authenticated",
         "x-allowed-during-password-change" : true
+      }
+    },
+    "/api/v1/booking-types" : {
+      "get" : {
+        "description" : "Per booking type its key type (null: free for a key type, W22.3), whether a key is required, and the active keys in order with the default marked: everything a booking dialog needs. The list is fixed and short, so it is not paged.",
+        "operationId" : "listBookingTypes",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseBookingTypeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "All booking types in one page",
+        "tags" : [ "keys" ],
+        "x-access" : "authenticated"
+      }
+    },
+    "/api/v1/key-types" : {
+      "get" : {
+        "description" : "Without sort parameter in creation order (the shipped ones first).",
+        "operationId" : "listKeyTypes",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable.",
+          "example" : "name,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "example" : "name,asc",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "example" : "name,asc",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Only key types of this usage (FM-K-4).",
+          "in" : "query",
+          "name" : "usage",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "BOOKING", "PRODUCT" ],
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseKeyTypeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Key types, optionally of one usage",
+        "tags" : [ "keys" ],
+        "x-access" : "authenticated"
+      },
+      "post" : {
+        "description" : "409 BOOKING_TYPE_ALREADY_ASSIGNED when a booking type belongs to another key type, 409 NAME_NOT_UNIQUE; 400 NOT_FOR_PRODUCT_KEYS for booking types or 'required' on a product key type.",
+        "operationId" : "createKeyType",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KeyTypeCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KeyTypeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Create a key type",
+        "tags" : [ "keys" ],
+        "x-access" : "permission",
+        "x-required-permission" : "KEYS_WRITE"
+      }
+    },
+    "/api/v1/key-types/{id}" : {
+      "delete" : {
+        "description" : "422 SYSTEM_KEY_TYPE_NOT_DELETABLE for shipped system key types, 409 KEY_TYPE_IN_USE when one of its keys is used, 409 CONCURRENT_MODIFICATION.",
+        "operationId" : "deleteKeyType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The version read; alternatively as If-Match header.",
+          "in" : "query",
+          "name" : "version",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Delete a key type with its keys",
+        "tags" : [ "keys" ],
+        "x-access" : "permission",
+        "x-required-permission" : "KEYS_WRITE"
+      },
+      "get" : {
+        "operationId" : "getKeyType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KeyTypeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "One key type",
+        "tags" : [ "keys" ],
+        "x-access" : "authenticated"
+      },
+      "put" : {
+        "description" : "The usage cannot be changed. 409 BOOKING_TYPE_ALREADY_ASSIGNED, NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
+        "operationId" : "updateKeyType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KeyTypeUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KeyTypeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Replace name, 'required' and booking types of a key type",
+        "tags" : [ "keys" ],
+        "x-access" : "permission",
+        "x-required-permission" : "KEYS_WRITE"
+      }
+    },
+    "/api/v1/key-types/{keyTypeId}/keys" : {
+      "get" : {
+        "description" : "Without sort parameter in their order (sortOrder).",
+        "operationId" : "listKeys",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "keyTypeId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable.",
+          "example" : "name,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "example" : "name,asc",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "example" : "name,asc",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseKeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Keys of a key type, active or not, with their use count",
+        "tags" : [ "keys" ],
+        "x-access" : "authenticated"
+      },
+      "post" : {
+        "description" : "A new default replaces the previous one. 409 NAME_NOT_UNIQUE within the key type; 400 DEFAULT_KEY_INACTIVE.",
+        "operationId" : "createKey",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "keyTypeId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KeyCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Add a key at the end of the order",
+        "tags" : [ "keys" ],
+        "x-access" : "permission",
+        "x-required-permission" : "KEYS_WRITE"
+      }
+    },
+    "/api/v1/key-types/{keyTypeId}/keys/order" : {
+      "put" : {
+        "description" : "409 KEY_ORDER_MISMATCH when the list does not name exactly the current keys, 409 CONCURRENT_MODIFICATION when a key was changed since it was read. Returns all keys in the new order.",
+        "operationId" : "reorderKeys",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "keyTypeId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KeyOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseKeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Set the order of all keys of the key type",
+        "tags" : [ "keys" ],
+        "x-access" : "permission",
+        "x-required-permission" : "KEYS_WRITE"
+      }
+    },
+    "/api/v1/key-types/{keyTypeId}/keys/{id}" : {
+      "delete" : {
+        "description" : "409 KEY_IN_USE when bookings or products use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.",
+        "operationId" : "deleteKey",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "keyTypeId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The version read; alternatively as If-Match header.",
+          "in" : "query",
+          "name" : "version",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Delete a key that is not in use",
+        "tags" : [ "keys" ],
+        "x-access" : "permission",
+        "x-required-permission" : "KEYS_WRITE"
+      },
+      "get" : {
+        "operationId" : "getKey",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "keyTypeId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "One key",
+        "tags" : [ "keys" ],
+        "x-access" : "authenticated"
+      },
+      "put" : {
+        "description" : "Deactivate a key that is in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION; 400 DEFAULT_KEY_INACTIVE.",
+        "operationId" : "updateKey",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "keyTypeId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KeyUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Replace name, colour, default and active flag of a key",
+        "tags" : [ "keys" ],
+        "x-access" : "permission",
+        "x-required-permission" : "KEYS_WRITE"
       }
     },
     "/api/v1/me" : {
