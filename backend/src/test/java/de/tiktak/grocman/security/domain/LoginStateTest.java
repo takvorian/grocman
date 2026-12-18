@@ -43,4 +43,19 @@ class LoginStateTest {
         assertThat(state.getLastLoginAt()).contains(NOW.plusSeconds(1));
         assertThat(state.isLocked(NOW)).isFalse();
     }
+
+    @Test // failures more than the lock duration apart are not added up
+    void oldFailures_areForgotten() {
+        LoginState state = new LoginState(7L);
+        for (int attempt = 1; attempt < LoginState.MAX_FAILED_ATTEMPTS; attempt++) {
+            state.recordFailure(NOW);
+        }
+        assertThat(state.isForgettable(NOW)).isFalse();
+
+        state.recordFailure(NOW.plus(LoginState.LOCK_DURATION));
+
+        assertThat(state.getFailedAttempts()).isEqualTo(1);
+        assertThat(state.isLocked(NOW.plus(LoginState.LOCK_DURATION))).isFalse();
+        assertThat(state.isForgettable(NOW.plus(LoginState.LOCK_DURATION.multipliedBy(2)))).isTrue();
+    }
 }

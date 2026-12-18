@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Records the outcome of a password check in {@link LoginState} (Q-SEC-4). Each call runs in a transaction of its own
  * that commits even when the caller then fails, and locks the row, so that concurrent attempts are counted one after
- * the other and no increment is lost. Used only by {@link CredentialService}.
+ * the other and no increment is lost. Used only by {@link CredentialService}, which runs outside any transaction, so
+ * that no request holds a second connection while waiting for this one.
  */
 @Service
 class LoginAttemptRecorder {

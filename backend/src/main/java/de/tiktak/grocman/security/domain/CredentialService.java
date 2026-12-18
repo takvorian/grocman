@@ -7,8 +7,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Checks user name and password with lock-out (Q-SEC-4, W01.2): the one place for it, used by the web sign-in, the
@@ -18,9 +20,15 @@ import org.springframework.stereotype.Service;
  *   <li>Unknown user, wrong password, inactive user and user without password all end in the same
  *       {@link InvalidCredentialsException}; every path computes one password hash, so the response time does not
  *       tell them apart.</li>
- *   <li>{@value LoginState#MAX_FAILED_ATTEMPTS} consecutive failures lock the user's sign-in for
- *       {@link LoginState#LOCK_DURATION}: {@link LoginLockedException}, also for a correct password during the
- *       lock. A success resets the count.</li>
+ *   <li>{@value LoginState#MAX_FAILED_ATTEMPTS} failures (each within {@link LoginState#LOCK_DURATION} of the
+ *       previous one) lock the sign-in for {@link LoginState#LOCK_DURATION}: {@link LoginLockedException}, also for a
+ *       correct password during the lock. A success resets the count. Unknown user names are counted and locked the
+ *       same way ({@link UnknownUsernameLockout}), so the answers never reveal whether a name exists.</li>
+ *   <li>Accepted risk: whoever knows a user name can keep that user from signing in by repeated wrong attempts;
+ *       sessions already open are not affected.</li>
+ *   <li>Must be called outside a transaction ({@link IllegalStateException} otherwise): attempts are recorded in
+ *       transactions of their own that commit even when the caller fails, and an outer transaction would hold a
+ *       second database connection meanwhile.</li>
  * </ul>
  */
 @Service
@@ -32,15 +40,17 @@ public class CredentialService {
     private final UserAccountRepository users;
     private final LoginStateRepository states;
     private final LoginAttemptRecorder recorder;
+    private final UnknownUsernameLockout unknownNames;
     private final PasswordEncoder encoder;
     private final Clock clock;
     private final String timingHash;
 
     CredentialService(UserAccountRepository users, LoginStateRepository states, LoginAttemptRecorder recorder,
-            PasswordEncoder encoder, Clock clock) {
+            UnknownUsernameLockout unknownNames, PasswordEncoder encoder, Clock clock) {
         this.users = users;
         this.states = states;
         this.recorder = recorder;
+        this.unknownNames = unknownNames;
         this.encoder = encoder;
         this.clock = clock;
         this.timingHash = encoder.encode(TIMING_PASSWORD);
@@ -54,10 +64,11 @@ public class CredentialService {
      * @throws LoginLockedException 429 while the sign-in is locked (also when this attempt locked it)
      */
     public long authenticate(String username, String password) {
-        Optional<UserAccount> user = users.findByNormalizedUsername(Usernames.normalize(username));
+        requireNoTransaction();
+        String normalizedName = Usernames.normalize(username);
+        Optional<UserAccount> user = users.findByNormalizedUsername(normalizedName);
         if (user.isEmpty()) {
-            spendHashingTime(password);
-            throw new InvalidCredentialsException();
+            throw rejectUnknown(normalizedName, password);
         }
         check(user.get(), password, true);
         return user.get().getId();
@@ -70,12 +81,23 @@ public class CredentialService {
      * @throws LoginLockedException while the sign-in is locked
      */
     public void verifyPassword(long userId, String password) {
+        requireNoTransaction();
         check(users.findById(userId).orElseThrow(InvalidCredentialsException::new), password, false);
     }
 
+    /** Same steps and answers as for an existing user with a wrong password. */
+    private RuntimeException rejectUnknown(String normalizedName, String password) {
+        Duration remaining = unknownNames.remainingLock(normalizedName, clock.instant());
+        if (!remaining.isZero()) {
+            return new LoginLockedException(remaining);
+        }
+        spendHashingTime(password);
+        Duration lock = unknownNames.recordFailure(normalizedName, clock.instant());
+        return lock.isZero() ? new InvalidCredentialsException() : new LoginLockedException(lock);
+    }
+
     private void check(UserAccount user, String password, boolean signIn) {
-        LoginState state = states.findByUserAccountId(user.getId())
-                .orElseThrow(() -> new IllegalStateException("User " + user.getId() + " has no login state"));
+        LoginState state = loginState(user.getId());
         Instant now = clock.instant();
         if (state.isLocked(now)) {
             throw new LoginLockedException(state.remainingLock(now));
@@ -87,6 +109,23 @@ public class CredentialService {
         Duration lock = recorder.recordSuccess(user.getId(), signIn, signIn ? upgradedHash(user, password) : null);
         if (!lock.isZero()) {
             throw new LoginLockedException(lock);
+        }
+    }
+
+    /** The login state, created on demand (also when two requests create it at the same time). */
+    private LoginState loginState(long userId) {
+        return states.findByUserAccountId(userId).orElseGet(() -> {
+            try {
+                return states.saveAndFlush(new LoginState(userId));
+            } catch (DataIntegrityViolationException createdConcurrently) {
+                return states.findByUserAccountId(userId).orElseThrow(() -> createdConcurrently);
+            }
+        });
+    }
+
+    private static void requireNoTransaction() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("CredentialService must be called outside a transaction");
         }
     }
 

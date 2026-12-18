@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.domain;
 
+import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
@@ -25,6 +26,7 @@ public class UserAccountService {
     /** Field of the new password in a password change. */
     public static final String NEW_PASSWORD_FIELD = "newPassword";
     /** Fields of {@link NewUserAccount}. */
+    public static final String USERNAME_FIELD = "username";
     public static final String PASSWORD_FIELD = "password";
     public static final String ROLE_IDS_FIELD = "roleIds";
 
@@ -64,11 +66,17 @@ public class UserAccountService {
      * Creates a user with its login state.
      *
      * @return the id of the new user
-     * @throws ValidationException when no or an unknown role is given or the password breaks {@link PasswordPolicy}
+     * @throws ValidationException when the user name breaks the rules of {@link Usernames}, no or an unknown role is
+     *     given or the password breaks {@link PasswordPolicy}
+     * @throws ConflictException 409 {@code NAME_NOT_UNIQUE} when the user name is taken (ignoring case)
      */
     @Transactional
     public long createUser(NewUserAccount data) {
         List<FieldViolation> violations = new ArrayList<>();
+        if (!Usernames.isValid(data.username())) {
+            violations.add(new FieldViolation(USERNAME_FIELD, ErrorCodes.FIELD_USERNAME_INVALID, Usernames.MIN_LENGTH,
+                    Usernames.MAX_LENGTH));
+        }
         Set<Role> userRoles = new HashSet<>(roles.findAllById(data.roleIds()));
         if (data.roleIds().isEmpty() || userRoles.size() != data.roleIds().size()) {
             violations.add(new FieldViolation(ROLE_IDS_FIELD, data.roleIds().isEmpty() ? ErrorCodes.FIELD_REQUIRED
@@ -79,6 +87,9 @@ public class UserAccountService {
         }
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
+        }
+        if (users.findByNormalizedUsername(Usernames.normalize(data.username())).isPresent()) {
+            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
         }
         UserAccount user = new UserAccount(data.username(), data.displayName(), userRoles);
         user.setEmail(data.email());
@@ -99,7 +110,8 @@ public class UserAccountService {
      *     {@link PasswordPolicy} or equals the current one
      * @throws LoginLockedException 429 while the sign-in is locked
      */
-    @Transactional
+    // No transaction around the check: CredentialService records the attempt in a transaction of its own (Q-SEC-4);
+    // the change itself touches one row and is saved in the repository's transaction.
     public void changeOwnPassword(long userId, String currentPassword, String newPassword) {
         try {
             credentials.verifyPassword(userId, currentPassword);
@@ -116,5 +128,6 @@ public class UserAccountService {
             throw new ValidationException(violations);
         }
         user.setPassword(encoder.encode(newPassword), false);
+        users.save(user);
     }
 }

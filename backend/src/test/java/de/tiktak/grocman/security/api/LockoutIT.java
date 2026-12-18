@@ -11,6 +11,7 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.domain.CredentialService;
 import de.tiktak.grocman.security.domain.InvalidCredentialsException;
 import de.tiktak.grocman.security.domain.LoginLockedException;
+import de.tiktak.grocman.security.domain.LoginState;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.MutableClock;
 import de.tiktak.grocman.testsupport.TestSession;
@@ -41,6 +42,8 @@ class LockoutIT {
     private static final String LOGIN = "/api/v1/auth/login";
     private static final String WRONG = "wrong-password";
     private static final int PARALLEL_ATTEMPTS = 8;
+    /** More than the 10 connections of the default pool. */
+    private static final int PARALLEL_PASSWORD_CHANGES = 16;
 
     @Autowired
     private MockMvc mvc;
@@ -116,12 +119,64 @@ class LockoutIT {
         login(user.username(), WRONG).andExpect(status().isTooManyRequests());
     }
 
-    @Test // W01.2: unknown user names never lock (and give the same answer)
-    void unknownUser_isNeverLocked() throws Exception {
+    @Test // W01.2: an unknown user name behaves exactly like an existing one (no user enumeration)
+    void unknownAndKnownNames_areIndistinguishable() throws Exception {
+        CreatedUser user = users.createUser(false);
+        String unknown = "nobody-" + user.username().substring(5);
+
+        assertThat(attemptSequence(unknown)).isEqualTo(attemptSequence(user.username()));
+    }
+
+    /** Six wrong attempts, a pause shorter than the lock, one after the lock and five after a long pause. */
+    private List<String> attemptSequence(String username) throws Exception {
+        List<String> observed = new java.util.ArrayList<>();
         for (int attempt = 1; attempt <= 6; attempt++) {
-            login("nobody-at-all", WRONG).andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.code").value(ErrorCodes.INVALID_CREDENTIALS));
+            observed.add(observe(login(username, WRONG)));
         }
+        clock.advance(Duration.ofSeconds(100));
+        observed.add(observe(login(username, WRONG)));
+        clock.advance(LoginState.LOCK_DURATION);
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            observed.add(observe(login(username, WRONG)));
+        }
+        clock.advance(LoginState.LOCK_DURATION);
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            observed.add(observe(login(username, WRONG)));
+        }
+        clock.advance(LoginState.LOCK_DURATION);
+        return observed;
+    }
+
+    private static String observe(ResultActions result) {
+        var response = result.andReturn().getResponse();
+        try {
+            return response.getStatus() + " " + response.getHeader(HttpHeaders.RETRY_AFTER) + " "
+                    + response.getContentAsString();
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test // Q-SEC-4: parallel wrong password changes (more than the connection pool) are counted, nothing stalls
+    void parallelWrongPasswordChanges_areCountedWithoutStall() throws Exception {
+        CreatedUser user = users.createUser(false);
+        TestSession session = users.login(user.username(), TestUsers.PASSWORD, false);
+        CountDownLatch start = new CountDownLatch(1);
+        Callable<Integer> attempt = () -> {
+            start.await();
+            return changePassword(session, WRONG).andReturn().getResponse().getStatus();
+        };
+
+        List<Integer> statuses;
+        try (ExecutorService executor = Executors.newFixedThreadPool(PARALLEL_PASSWORD_CHANGES)) {
+            List<Future<Integer>> futures = IntStream.range(0, PARALLEL_PASSWORD_CHANGES)
+                    .mapToObj(index -> executor.submit(attempt)).toList();
+            start.countDown();
+            statuses = futures.stream().map(LockoutIT::outcome).toList();
+        }
+
+        assertThat(statuses).filteredOn(status -> status == 400).hasSize(4);
+        assertThat(statuses).filteredOn(status -> status == 429).hasSize(PARALLEL_PASSWORD_CHANGES - 4);
     }
 
     @Test // Q-SEC-4: a wrong current password in the password change counts towards the lock
@@ -168,7 +223,7 @@ class LockoutIT {
         login(user.username(), TestUsers.PASSWORD).andExpect(status().isTooManyRequests());
     }
 
-    private static String outcome(Future<String> future) {
+    private static <T> T outcome(Future<T> future) {
         try {
             return future.get();
         } catch (Exception e) {
