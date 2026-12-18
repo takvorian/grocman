@@ -19,7 +19,6 @@ import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
-import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -32,13 +31,23 @@ import com.tngtech.archunit.library.GeneralCodingRules;
 import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.Factor;
 import de.tiktak.grocman.common.validation.Price;
+import jakarta.validation.Valid;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.AnnotatedArrayType;
+import java.lang.reflect.AnnotatedParameterizedType;
+import java.lang.reflect.AnnotatedType;
+import java.lang.reflect.AnnotatedWildcardType;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -270,46 +279,110 @@ class ArchitectureTest {
 
     // --- Request DTOs (N6b) ---------------------------------------------------------------------------------------
 
-    private static final Set<String> DECIMAL_CONSTRAINTS = Set.of(Amount.class.getName(), Factor.class.getName(),
-            Price.class.getName());
+    private static final Set<Class<?>> DECIMAL_CONSTRAINTS = Set.of(Amount.class, Factor.class, Price.class);
 
     private static final ArchRule REQUEST_COMPONENTS_ARE_SAFE = classes()
             .that().haveSimpleNameEndingWith("Request").and().areAssignableTo(Record.class)
-            .should(new ArchCondition<JavaClass>("have no primitive components and exactly one of @Amount, @Factor, "
-                    + "@Price on every BigDecimal") {
-                @Override
-                public void check(JavaClass request, ConditionEvents events) {
-                    request.getFields().stream()
-                            .filter(field -> !field.getModifiers().contains(JavaModifier.STATIC))
-                            .forEach(field -> {
-                                if (field.getRawType().isPrimitive()) {
-                                    events.add(SimpleConditionEvent.violated(field, field.getFullName()
-                                            + " is primitive: a missing value would silently become 0/false"));
-                                } else if (field.getRawType().isEquivalentTo(BigDecimal.class)
-                                        && decimalConstraints(field) != 1) {
-                                    events.add(SimpleConditionEvent.violated(field, field.getFullName()
-                                            + " needs exactly one of @Amount, @Factor, @Price"));
-                                }
-                            });
-                }
-            })
+            .should(new RequestComponentsCondition())
             .allowEmptyShould(true);
 
-    private static long decimalConstraints(JavaField field) {
-        return field.getAnnotations().stream()
-                .filter(annotation -> DECIMAL_CONSTRAINTS.contains(annotation.getRawType().getName()))
-                .count();
+    /**
+     * Walks a request record and everything reachable from it (nested value types of the same root package, element
+     * and value types of collections, maps, {@code Optional}, arrays) by reflection: ArchUnit does not import type
+     * annotations such as {@code List<@Amount BigDecimal>}.
+     */
+    private static final class RequestComponentsCondition extends ArchCondition<JavaClass> {
+
+        RequestComponentsCondition() {
+            super("have no primitive components, exactly one of @Amount, @Factor, @Price on every BigDecimal (also as "
+                    + "type argument) and @Valid on every nested value type, transitively");
+        }
+
+        @Override
+        public void check(JavaClass request, ConditionEvents events) {
+            String rootPackage = request.getPackageName().startsWith(ROOT) ? ROOT
+                    : request.getPackageName().split("\\.")[0]; // fixtures
+            new Walk(rootPackage, message -> events.add(SimpleConditionEvent.violated(request, message)))
+                    .fields(request.reflect(), request.reflect().getName());
+        }
+
+        private record Walk(String rootPackage, Consumer<String> violation, Set<Class<?>> visited) {
+
+            Walk(String rootPackage, Consumer<String> violation) {
+                this(rootPackage, violation, new HashSet<>());
+            }
+
+            void fields(Class<?> type, String path) {
+                if (!visited.add(type)) {
+                    return; // cycle or already checked
+                }
+                for (Field field : type.getDeclaredFields()) {
+                    if (!Modifier.isStatic(field.getModifiers()) && !field.isSynthetic()) {
+                        type(field.getAnnotatedType(), annotationTypes(field.getDeclaredAnnotations()),
+                                path + "." + field.getName(), false);
+                    }
+                }
+            }
+
+            void type(AnnotatedType type, Set<Class<?>> declared, String path, boolean cascadedBefore) {
+                Set<Class<?>> annotations = new HashSet<>(declared);
+                annotations.addAll(annotationTypes(type.getAnnotations()));
+                boolean cascaded = cascadedBefore || annotations.contains(Valid.class);
+                switch (type) {
+                    case AnnotatedParameterizedType parameterized -> {
+                        for (AnnotatedType argument : parameterized.getAnnotatedActualTypeArguments()) {
+                            type(argument, Set.of(), path + "<>", cascaded);
+                        }
+                    }
+                    case AnnotatedArrayType array ->
+                        type(array.getAnnotatedGenericComponentType(), Set.of(), path + "[]", cascaded);
+                    case AnnotatedWildcardType wildcard -> {
+                        for (AnnotatedType bound : wildcard.getAnnotatedUpperBounds()) {
+                            type(bound, Set.of(), path, cascaded);
+                        }
+                    }
+                    default -> {
+                        if (type.getType() instanceof Class<?> raw) {
+                            leaf(raw, annotations, path, cascaded);
+                        }
+                    }
+                }
+            }
+
+            private void leaf(Class<?> raw, Set<Class<?>> annotations, String path, boolean cascaded) {
+                if (raw.isPrimitive()) {
+                    violation.accept(path + " is primitive: a missing value would silently become 0/false");
+                } else if (raw == BigDecimal.class) {
+                    if (annotations.stream().filter(DECIMAL_CONSTRAINTS::contains).count() != 1) {
+                        violation.accept(path + " needs exactly one of @Amount, @Factor, @Price");
+                    }
+                } else if (raw.getName().startsWith(rootPackage + ".") && !raw.isEnum()) {
+                    if (!cascaded) {
+                        violation.accept(path + " is not validated: add @Valid");
+                    }
+                    fields(raw, path);
+                }
+            }
+
+            private static Set<Class<?>> annotationTypes(Annotation[] annotations) {
+                Set<Class<?>> types = new HashSet<>();
+                for (Annotation annotation : annotations) {
+                    types.add(annotation.annotationType());
+                }
+                return types;
+            }
+        }
     }
 
-    @Test
+    @Test // N6b, L-A
     void requestRecords_haveNoPrimitivesAndConstrainedDecimals() {
         REQUEST_COMPONENTS_ARE_SAFE.check(CLASSES);
     }
 
-    @Test
+    @Test // N6b, L-A: nested records, type arguments, arrays and cycles
     void requestRule_detectsPrimitivesAndUnconstrainedDecimals() {
-        assertThat(violations(REQUEST_COMPONENTS_ARE_SAFE, InvalidRequests.CountRequest.class,
-                InvalidRequests.AmountRequest.class, InvalidRequests.ValidRequest.class)).isEqualTo(4);
+        assertThat(violations(REQUEST_COMPONENTS_ARE_SAFE, InvalidRequests.class.getDeclaredClasses()))
+                .isEqualTo(10);
     }
 
     // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------

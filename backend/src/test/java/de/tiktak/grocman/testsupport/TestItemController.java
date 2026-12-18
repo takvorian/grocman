@@ -13,6 +13,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Negative;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -63,6 +64,10 @@ public class TestItemController {
     public record UncheckedItemRequest(String name, BigDecimal amount, Long parentId) {
     }
 
+    /** Constraint on a type argument (L-A). */
+    public record AmountsRequest(@NotNull List<@Amount BigDecimal> amounts) {
+    }
+
     public record RenameRequest(@NotBlank String name, Long version) {
     }
 
@@ -95,6 +100,11 @@ public class TestItemController {
     @PostMapping("/batch")
     public int createBatch(@Valid @RequestBody List<TestItemRequest> items) {
         return items.size();
+    }
+
+    @PostMapping("/amounts")
+    public int amounts(@Valid @RequestBody AmountsRequest request) {
+        return request.amounts().size();
     }
 
     @GetMapping

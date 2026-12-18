@@ -160,6 +160,19 @@ class ErrorHandlingIT {
                 .andExpect(jsonPath("$.errors[?(@.field == 'items[1].amount')].code").value("DECIMAL_MIN"));
     }
 
+    @Test // L-A: the decimal constraints work on type arguments (List<@Amount BigDecimal>)
+    void constraintOnTypeArgument_isValidatedPerElement() throws Exception {
+        mvc.perform(post(ITEMS + "/amounts").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amounts\":[1.5,0.00001,2]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("amounts[1]"))
+                .andExpect(jsonPath("$.errors[0].code").value("AMOUNT"));
+        mvc.perform(post(ITEMS + "/amounts").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amounts\":[1.5,2]}"))
+                .andExpect(status().isOk());
+    }
+
     @Test // L9: a constraint without its own text gets the generic invalid-value text, never the key
     void constraintWithoutText_usesGenericText() throws Exception {
         mvc.perform(get(ITEMS + "/check").param("count", "1").param("delta", "5").header("X-Check", "x"))
