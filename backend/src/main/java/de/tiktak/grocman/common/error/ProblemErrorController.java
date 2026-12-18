@@ -15,7 +15,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Error page for errors outside Spring MVC (filters, {@code sendError}, container errors): renders them as problem
- * details too, replacing Spring Boot's default error JSON (API-C-5).
+ * details too, replacing Spring Boot's default error JSON (API-C-5). The container's status is kept; a direct call of
+ * {@code /error} without error attributes is 404. Tomcat's own HTML pages for requests it rejects before any servlet
+ * runs (undecodable URL, oversized header) are not routed here and stay as they are.
  */
 @Hidden
 @RestController
@@ -34,20 +36,19 @@ public class ProblemErrorController implements ErrorController {
         HttpStatusCode status = status(request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE));
         Object uri = request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI);
         String instance = uri == null ? request.getRequestURI() : uri.toString();
-        String code = ProblemResponseFactory.codeFor(status);
-        if (ErrorCodes.INTERNAL_ERROR.equals(code)) {
-            status = HttpStatus.INTERNAL_SERVER_ERROR;
-            // Only real failures are logged as errors; a client calling /error directly must not flood the log.
-            if (request.getAttribute(RequestDispatcher.ERROR_EXCEPTION) instanceof Throwable exception) {
-                LOG.error("Unexpected error outside Spring MVC in {}", instance, exception);
-            }
+        // Only real failures are logged as errors; a client calling /error directly must not flood the log.
+        if (status.is5xxServerError()
+                && request.getAttribute(RequestDispatcher.ERROR_EXCEPTION) instanceof Throwable exception) {
+            LOG.error("Unexpected error outside Spring MVC in {}", instance, exception);
         }
-        return problems.problem(status, code, List.of(), instance);
+        return problems.problem(status, ProblemResponseFactory.codeFor(status), List.of(), instance);
     }
 
+    /** Without an error status this is a direct call of the error path: there is nothing here (404). */
     private static HttpStatusCode status(Object statusAttribute) {
-        return statusAttribute instanceof Integer code && code >= 400 && code <= 599
-                ? HttpStatusCode.valueOf(code)
-                : HttpStatus.INTERNAL_SERVER_ERROR;
+        if (statusAttribute instanceof Integer code && code >= 400 && code <= 599) {
+            return HttpStatusCode.valueOf(code);
+        }
+        return statusAttribute == null ? HttpStatus.NOT_FOUND : HttpStatus.INTERNAL_SERVER_ERROR;
     }
 }

@@ -33,6 +33,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * Base entity on every database (Q-QA-4): sequence ids, audit columns (Q-SEC-10), optimistic locking (Q-NF-2) and
  * the column types of the table conventions (DECIMAL(15,4), DATE, DATETIME(6) for Instant).
  * Also proves that the default {@link Clock} and {@link CurrentUserProvider} beans can be replaced.
+ * The Gradle test tasks run in the JVM time zone {@code Europe/Berlin}; IDE runs need {@code -Duser.timezone=Europe/Berlin}.
  */
 @IntegrationTest
 class BaseEntityIT {

@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
@@ -113,7 +114,8 @@ public class GlobalExceptionHandler {
 
     /**
      * Uniqueness and foreign keys are conflicts with existing data (409). Any other value the database rejects (too
-     * long, out of range, not null) should have been caught by validation: 400 without field, logged as a gap.
+     * long, out of range, not null) should have been caught by validation: 400 without field, logged at ERROR as a gap
+     * with exception class, SQLState, constraint name, method and route, but without message or values.
      * The database message may contain the rejected values (personal data, Q-NF-4): it is logged at DEBUG only.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -124,8 +126,10 @@ public class GlobalExceptionHandler {
             return problems.problem(HttpStatus.CONFLICT, ErrorCodes.CONSTRAINT_VIOLATION, List.of(),
                     request.getRequestURI());
         }
-        LOG.warn("Validation gap: the database rejected a value (SQLState {}) in {} {}; add bean validation for it",
-                sqlState(ex), request.getMethod(), request.getRequestURI());
+        // Never the exception message: databases put row values into it ("Failing row contains (…)").
+        LOG.error("Validation gap: the database rejected a value in {} {} ({}, SQLState {}, constraint {}); "
+                + "add bean validation for it", request.getMethod(), routePattern(request),
+                NestedExceptionUtils.getMostSpecificCause(ex).getClass().getName(), sqlState(ex), constraintName(ex));
         return problems.validation(List.of(), request.getRequestURI());
     }
 
@@ -153,6 +157,20 @@ public class GlobalExceptionHandler {
         return cause instanceof ConstraintViolationException violation
                 && (violation.getKind() == ConstraintViolationException.ConstraintKind.UNIQUE
                         || violation.getKind() == ConstraintViolationException.ConstraintKind.FOREIGN_KEY);
+    }
+
+    private static Object routePattern(HttpServletRequest request) {
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        return pattern == null ? request.getRequestURI() : pattern;
+    }
+
+    private static String constraintName(DataIntegrityViolationException ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation) {
+                return violation.getConstraintName();
+            }
+        }
+        return null;
     }
 
     private static String sqlState(DataIntegrityViolationException ex) {

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.common.error;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -15,6 +16,9 @@ import de.tiktak.grocman.testsupport.TestItemController;
 import jakarta.servlet.RequestDispatcher;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -26,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** API-C-5 (problem details, codes, texts by Accept-Language), API-C-6 and Q-NF-2 (409 on conflicts). */
 @IntegrationTest
 @Import(TestItemController.class)
+@ExtendWith(OutputCaptureExtension.class)
 class ErrorHandlingIT {
 
     private static final String ITEMS = "/api/v1/test-items";
@@ -81,6 +86,10 @@ class ErrorHandlingIT {
                 .andExpect(jsonPath("$.detail").value("Das Angeforderte gibt es nicht."));
         mvc.perform(get("/api/v1/unknown-route").header(HttpHeaders.ACCEPT_LANGUAGE, "de;q=0.4, en-GB;q=0.8"))
                 .andExpect(header().string(HttpHeaders.CONTENT_LANGUAGE, "en"));
+        for (String header : new String[] {"de,,en", " , de ;q=0.9 ,", ",de"}) { // N6a: empty elements are legal
+            mvc.perform(get("/api/v1/unknown-route").header(HttpHeaders.ACCEPT_LANGUAGE, header))
+                    .andExpect(header().string(HttpHeaders.CONTENT_LANGUAGE, "de"));
+        }
     }
 
     @Test // H2/H3: errors outside Spring MVC are problem details too, with a code per status
@@ -91,10 +100,11 @@ class ErrorHandlingIT {
                 .andExpect(jsonPath("$.instance").value("/api/v1/original"));
         errorPage(413).andExpect(jsonPath("$.code").value(ErrorCodes.PAYLOAD_TOO_LARGE));
         errorPage(400).andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST));
-        errorPage(503).andExpect(status().isInternalServerError())
+        errorPage(431).andExpect(status().is(431)).andExpect(jsonPath("$.code").value(ErrorCodes.REQUEST_REJECTED));
+        errorPage(503).andExpect(status().isServiceUnavailable()) // N5: container status kept
                 .andExpect(jsonPath("$.code").value(ErrorCodes.INTERNAL_ERROR));
-        mvc.perform(get("/error")).andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.status").value(500))
+        mvc.perform(get("/error")).andExpect(status().isNotFound()) // N5: direct call
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NOT_FOUND))
                 .andExpect(jsonPath("$.instance").value("/error"));
     }
 
@@ -127,6 +137,18 @@ class ErrorHandlingIT {
                     .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED))
                     .andExpect(jsonPath("$.errors").isEmpty());
         }
+    }
+
+    @Test // N4: a validation gap is logged at ERROR with context, never with the rejected values
+    void validationGap_isLoggedWithContextButWithoutValues(CapturedOutput output) throws Exception {
+        String marker = "98765.4321";
+        unchecked("{\"amount\":" + marker + "}").andExpect(status().isBadRequest());
+
+        String line = output.getOut().lines().filter(text -> text.contains("Validation gap")).reduce((a, b) -> b)
+                .orElseThrow();
+        assertThat(line).contains("ERROR", "POST /api/v1/test-items/unchecked", "SQLState 23", "constraint");
+        assertThat(line).containsPattern("\\(\\w+(\\.\\w+)+Exception, ");
+        assertThat(output.getAll()).doesNotContain(marker);
     }
 
     @Test // H7: elements of a list body are reported with their full path

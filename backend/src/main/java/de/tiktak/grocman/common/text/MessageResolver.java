@@ -23,6 +23,7 @@ public interface MessageResolver {
     /**
      * The languages texts exist in (language only, e.g. {@code en}, {@code de}); always contains
      * {@link #FALLBACK_LOCALE}. The response language is negotiated from {@code Accept-Language} against this set.
+     * Called on every request: implementations backed by the database must cache the result.
      */
     Set<Locale> supportedLocales();
 }
