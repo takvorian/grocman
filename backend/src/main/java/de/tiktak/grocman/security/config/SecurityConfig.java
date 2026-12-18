@@ -2,6 +2,7 @@ package de.tiktak.grocman.security.config;
 
 import de.tiktak.grocman.security.api.ApiSecurity;
 import de.tiktak.grocman.security.api.SessionSettings;
+import de.tiktak.grocman.security.api.SessionCookies;
 import de.tiktak.grocman.security.api.WebSessions;
 import de.tiktak.grocman.security.domain.SecurityBootstrap;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -62,10 +63,10 @@ public class SecurityConfig {
     @Order(Ordered.LOWEST_PRECEDENCE)
     DefaultCookieSerializerCustomizer sessionCookie() {
         return serializer -> {
-            serializer.setCookieName(WebSessions.SESSION_COOKIE);
+            serializer.setCookieName(SessionCookies.SESSION_COOKIE);
             serializer.setUseHttpOnlyCookie(true);
-            serializer.setSameSite(WebSessions.SAME_SITE);
-            serializer.setCookiePath(WebSessions.COOKIE_PATH);
+            serializer.setSameSite(SessionCookies.SAME_SITE);
+            serializer.setCookiePath(SessionCookies.PATH);
             serializer.setRememberMeRequestAttribute(WebSessions.REMEMBER_ME_ATTRIBUTE);
         };
     }

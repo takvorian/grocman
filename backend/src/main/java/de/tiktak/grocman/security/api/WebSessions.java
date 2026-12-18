@@ -1,6 +1,7 @@
 package de.tiktak.grocman.security.api;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
 import java.util.Optional;
@@ -17,12 +18,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class WebSessions {
 
-    /** Name of the session cookie (Q-SEC-2). */
-    public static final String SESSION_COOKIE = "GROCMAN_SESSION";
-    /** Same-site policy of the session and CSRF cookies (Q-SEC-2). */
-    public static final String SAME_SITE = "Strict";
-    /** Path of the session and CSRF cookies. */
-    public static final String COOKIE_PATH = "/";
     /**
      * Request attribute that makes the session cookie persistent. Spring Boot configures Spring Session's cookie
      * serializer with this attribute name when Spring Security is present.
@@ -32,17 +27,24 @@ public class WebSessions {
 
     private final FindByIndexNameSessionRepository<?> sessions;
     private final SessionSettings settings;
+    private final CsrfTokens csrfTokens;
 
-    public WebSessions(FindByIndexNameSessionRepository<?> sessions, SessionSettings settings) {
+    public WebSessions(FindByIndexNameSessionRepository<?> sessions, SessionSettings settings, CsrfTokens csrfTokens) {
         this.sessions = sessions;
         this.settings = settings;
+        this.csrfTokens = csrfTokens;
     }
 
     /**
      * Starts a session for the user after a successful sign-in. A previous session is ended, so the session id is
-     * always new (session fixation).
+     * always new (session fixation), and so is the CSRF token.
+     *
+     * @throws IllegalStateException for a token request, which must never create a session (Q-SEC-2)
      */
-    public void start(HttpServletRequest request, long userId, boolean rememberMe) {
+    public void start(HttpServletRequest request, HttpServletResponse response, long userId, boolean rememberMe) {
+        if (ApiSecurity.isBearerTokenRequest(request)) {
+            throw new IllegalStateException("A request with a bearer token must not start a web session");
+        }
         HttpSession previous = request.getSession(false);
         if (previous != null) {
             previous.invalidate();
@@ -52,15 +54,17 @@ public class WebSessions {
         Duration timeout = rememberMe ? settings.rememberMeIdleTimeout() : settings.idleTimeout();
         session.setMaxInactiveInterval(Math.toIntExact(timeout.toSeconds()));
         keepCookiePersistence(request, session);
+        csrfTokens.renew(request, response);
     }
 
-    /** Ends the current session, if any; its cookie is cleared. */
-    public void end(HttpServletRequest request) {
+    /** Ends the current session, if any; its cookie is cleared and the CSRF token renewed. */
+    public void end(HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.invalidate();
         }
         SecurityContextHolder.clearContext();
+        csrfTokens.renew(request, response);
     }
 
     /** After a password change: ends all other sessions of the user and gives the current one a new id. */

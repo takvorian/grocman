@@ -253,6 +253,52 @@ class LoginIT {
                 .andExpect(status().isOk());
     }
 
+    @Test // Q-SEC-2: sign-in with a bearer header never starts a session, with or without CSRF token
+    void loginWithBearerToken_isRejected() throws Exception {
+        CreatedUser user = users.createUser(false);
+
+        for (MockHttpServletRequestBuilder request : List.of(post(LOGIN), post(LOGIN).with(users.anonymous()))) {
+            MockHttpServletResponse response = mvc.perform(withLoginBody(request, user.username(), TestUsers.PASSWORD)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer junk"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHENTICATED))
+                    .andReturn().getResponse();
+            assertThat(response.getCookie(TestSession.SESSION_COOKIE)).isNull();
+        }
+    }
+
+    @Test // Q-SEC-2: sign-out with a bearer header does not touch the session of the cookie
+    void logoutWithBearerToken_isRejected() throws Exception {
+        TestSession session = users.loginWithPermissions();
+
+        mvc.perform(post(LOGOUT).with(session).header(HttpHeaders.AUTHORIZATION, "Bearer junk"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHENTICATED));
+
+        mvc.perform(get(ME).with(session)).andExpect(status().isOk());
+    }
+
+    @Test // H1: sign-in and sign-out renew the CSRF token; the response carries the new cookie
+    void loginAndLogout_renewTheCsrfToken() throws Exception {
+        CreatedUser user = users.createUser(false);
+        TestSession client = users.anonymous();
+
+        MockHttpServletResponse loggedIn = login(client, user.username(), TestUsers.PASSWORD, false)
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String renewed = loggedIn.getCookie(TestSession.CSRF_COOKIE).getValue();
+        String sessionId = loggedIn.getCookie(TestSession.SESSION_COOKIE).getValue();
+        assertThat(renewed).isNotEqualTo(client.csrfToken());
+
+        // The browser now holds the new cookie: a header with the old token no longer matches.
+        mvc.perform(post(LOGOUT).with(new TestSession(null, sessionId, renewed).withoutCsrfHeader())
+                        .header(TestSession.CSRF_HEADER, client.csrfToken()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CSRF_TOKEN_INVALID));
+        MockHttpServletResponse loggedOut = mvc.perform(post(LOGOUT).with(new TestSession(null, sessionId, renewed)))
+                .andExpect(status().isNoContent()).andReturn().getResponse();
+        assertThat(loggedOut.getCookie(TestSession.CSRF_COOKIE).getValue()).isNotEqualTo(renewed);
+    }
+
     private ResultActions login(TestSession client, String username, String password, boolean rememberMe)
             throws Exception {
         return mvc.perform(post(LOGIN).with(client).contentType(MediaType.APPLICATION_JSON)

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.testsupport;
 
+import de.tiktak.grocman.security.api.SessionCookies;
 import jakarta.servlet.http.Cookie;
 import org.jspecify.annotations.Nullable;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -17,9 +18,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 public record TestSession(@Nullable Long userId, @Nullable String sessionId, String csrfToken)
         implements RequestPostProcessor {
 
-    public static final String SESSION_COOKIE = "GROCMAN_SESSION";
-    public static final String CSRF_COOKIE = "XSRF-TOKEN";
-    public static final String CSRF_HEADER = "X-XSRF-TOKEN";
+    public static final String SESSION_COOKIE = SessionCookies.SESSION_COOKIE;
+    public static final String CSRF_COOKIE = SessionCookies.CSRF_COOKIE;
+    public static final String CSRF_HEADER = SessionCookies.CSRF_HEADER;
 
     @Override
     public MockHttpServletRequest postProcessRequest(MockHttpServletRequest request) {

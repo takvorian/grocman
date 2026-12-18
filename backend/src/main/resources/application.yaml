@@ -69,6 +69,12 @@ springdoc:
   swagger-ui:
     enabled: true
     path: /swagger-ui
+    # "Try it out" sends the CSRF token: header X-XSRF-TOKEN with the value of the cookie XSRF-TOKEN
+    # (security.api.SessionCookies).
+    csrf:
+      enabled: true
+      cookie-name: XSRF-TOKEN
+      header-name: X-XSRF-TOKEN
   # Stable, pretty-printed output for the committed contract openapi/openapi.json (API-C-12).
   writer-with-order-by-keys: true
   writer-with-default-pretty-printer: true

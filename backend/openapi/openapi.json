@@ -29,6 +29,8 @@
             "type" : "boolean"
           },
           "username" : {
+            "maxLength" : 200,
+            "minLength" : 0,
             "type" : "string"
           }
         },
@@ -188,7 +190,7 @@
   "paths" : {
     "/api/v1/auth/login" : {
       "post" : {
-        "description" : "Needs the CSRF token like every state-changing request. 401 INVALID_CREDENTIALS for any wrong input, 429 LOGIN_LOCKED with Retry-After after five failures (Q-SEC-4).",
+        "description" : "Needs the CSRF token like every state-changing request; the answer carries a new token (cookie XSRF-TOKEN). 401 INVALID_CREDENTIALS for any wrong input, 429 LOGIN_LOCKED with Retry-After after five failures (Q-SEC-4). Not available with a bearer token.",
         "operationId" : "login",
         "requestBody" : {
           "content" : {
@@ -232,6 +234,7 @@
     },
     "/api/v1/auth/logout" : {
       "post" : {
+        "description" : "The answer carries a new CSRF token (cookie XSRF-TOKEN). Not available with a bearer token.",
         "operationId" : "logout",
         "responses" : {
           "204" : {

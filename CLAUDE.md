@@ -63,7 +63,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`),
-  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`), `common.validation` (`@Amount`, `@Factor`,
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`),
+  `common.validation` (`@Amount`, `@Factor`,
   `@Price`).
   The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
   `System.currentTimeMillis()`, `new Date()`, `new GregorianCalendar()` or `Calendar.getInstance()`.
@@ -73,6 +74,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Liquibase types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`.
   Amounts `DECIMAL(15,4)`, factors `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time,
   `LocalDate` for dates, `BigDecimal` for amounts and prices. Foreign keys and uniqueness are enforced in the database.
+- Names that must be unique (roles, master data): the entity stores the display name trimmed
+  (`UniqueNames.displayName`) and the comparison key `UniqueNames.comparisonKey` (NFKD, accents removed, lower case,
+  `ß` → `ss`, white space collapsed) in a column `normalized_name` with the unique constraint; the service checks the
+  key before saving and throws `ConflictException(ErrorCodes.NAME_NOT_UNIQUE)` (409). Never rely on the database
+  collation. User names use the same key (`normalized_username`) and must reduce to ASCII (`Usernames.isValid`).
+- Records holding a secret (component named `*password*`, `*secret*`, `*token*`) override `toString` without it
+  (`SecretRecordsTest`).
 - Request records (`*Request` and every type reachable from them: nested records, elements of collections, maps,
   `Optional`, arrays) have no primitive components (wrapper type plus `@NotNull` where required), every `BigDecimal`,
   also as type argument (`List<@Amount BigDecimal>`), carries exactly one of `@Amount`, `@Factor`, `@Price`
@@ -124,12 +132,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `@RequiresPermission(Permission.STOCK_READ)` (the normal case), `@AuthenticatedEndpoint` (any signed-in user) or
   `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
   `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the short allow-lists in
-  `ArchitectureTest`. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything outside
-  `/api`, `/actuator/health` and the API documentation is closed. Permissions are the fixed enum
+  `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`): a handler
+  without exactly one annotation is denied (logged at ERROR), and a pending password change blocks everything but
+  the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything
+  outside `/api`, `/actuator/health` and the API documentation is closed. Permissions are the fixed enum
   `security.domain.Permission`; the signed-in user comes from `security.domain.CurrentUser` (`get()`, `require()`),
   and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
-  included). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
-  `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN`. Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
+  included, also for unknown user names); call it outside any transaction (it records attempts in transactions of
+  its own and refuses to run inside one). Never call a `REQUIRES_NEW` method from inside a transaction: the request
+  would hold two connections. Requests with `Authorization: Bearer` are stateless and never reach sign-in/sign-out. Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
+  `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
+  `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
   `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`. Shipped data is named with
   `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain

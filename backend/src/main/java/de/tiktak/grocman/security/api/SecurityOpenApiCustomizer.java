@@ -37,8 +37,6 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
     static final String ACCESS_PERMISSION = "permission";
     static final String SESSION_SCHEME = "sessionCookie";
     static final String CSRF_SCHEME = "csrfHeader";
-    static final String SESSION_COOKIE = "GROCMAN_SESSION";
-    static final String CSRF_HEADER = "X-XSRF-TOKEN";
     private static final Set<PathItem.HttpMethod> SAFE_METHODS = Set.of(PathItem.HttpMethod.GET,
             PathItem.HttpMethod.HEAD, PathItem.HttpMethod.OPTIONS, PathItem.HttpMethod.TRACE);
 
@@ -64,11 +62,12 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
     public void customise(OpenAPI openApi) {
         openApi.getComponents()
                 .addSecuritySchemes(SESSION_SCHEME, new SecurityScheme().type(SecurityScheme.Type.APIKEY)
-                        .in(SecurityScheme.In.COOKIE).name(SESSION_COOKIE)
+                        .in(SecurityScheme.In.COOKIE).name(SessionCookies.SESSION_COOKIE)
                         .description("Web session from POST /api/v1/auth/login (Q-SEC-2)."))
                 .addSecuritySchemes(CSRF_SCHEME, new SecurityScheme().type(SecurityScheme.Type.APIKEY)
-                        .in(SecurityScheme.In.HEADER).name(CSRF_HEADER)
-                        .description("Value of the cookie XSRF-TOKEN; required for state-changing requests."));
+                        .in(SecurityScheme.In.HEADER).name(SessionCookies.CSRF_HEADER)
+                        .description("Value of the cookie " + SessionCookies.CSRF_COOKIE
+                                + "; required for state-changing requests."));
         openApi.getPaths().values().forEach(path -> path.readOperationsMap()
                 .forEach((method, operation) -> operation.setSecurity(requirements(method, operation))));
     }

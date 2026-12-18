@@ -160,7 +160,9 @@ public class TestUsers {
                     + response.getContentAsString());
         }
         long userId = json.readTree(response.getContentAsString()).get("id").asLong();
-        return new TestSession(userId, session.getValue(), client.csrfToken());
+        Cookie renewedCsrf = response.getCookie(TestSession.CSRF_COOKIE); // H1: new token with the sign-in
+        return new TestSession(userId, session.getValue(),
+                renewedCsrf == null ? client.csrfToken() : renewedCsrf.getValue());
     }
 
     /** JSON body of a sign-in request. */

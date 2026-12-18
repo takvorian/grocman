@@ -16,4 +16,12 @@ public record NewUserAccount(String username, String displayName, @Nullable Stri
     public NewUserAccount {
         roleIds = Set.copyOf(roleIds);
     }
+
+    /** Never prints the password (logs, exception messages). */
+    @Override
+    public String toString() {
+        return "NewUserAccount[username=" + username + ", displayName=" + displayName + ", email=" + email
+                + ", language=" + language + ", roleIds=" + roleIds + ", password=***, mustChangePassword="
+                + mustChangePassword + "]";
+    }
 }
