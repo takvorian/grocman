@@ -1,0 +1,4 @@
+# The build context of backend/Dockerfile is backend/. Only the Spring Boot jar is needed;
+# sources, Gradle caches and test output stay out of the context.
+*
+!build/libs/*.jar

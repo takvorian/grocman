@@ -1,0 +1,297 @@
+# GrocMan - production stack (Pflichtenheft 3.4).
+#
+# openmediavault: paste this file unchanged into "Services > Compose > Files" and put the variables from
+# .env.example into the "Environment" field of the same file. Elsewhere: docker compose --env-file <file> up -d.
+# The file is self-contained: no build, no relative bind mounts, no env_file.
+# Required secrets have no default; "docker compose config" names the first one that is missing.
+# Documentation: docs/en/operations.md (English), docs/de/operations.md (German).
+
+name: grocman
+
+services:
+  app:
+    image: ghcr.io/takvorian/grocman:${GROCMAN_VERSION:-latest}
+    container_name: grocman-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # The app always listens on 8080 inside the container; GROCMAN_HTTP_PORT is the port on the host.
+    ports:
+      - "${GROCMAN_HTTP_PORT:-8080}:8080"
+    environment:
+      GROCMAN_DB_URL: jdbc:mariadb://db:3306/grocman
+      GROCMAN_DB_USER: grocman
+      GROCMAN_DB_PASSWORD: ${GROCMAN_DB_PASSWORD:?set GROCMAN_DB_PASSWORD (password of the database user grocman)}
+      GROCMAN_ADMIN_USERNAME: ${GROCMAN_ADMIN_USERNAME:-admin}
+      # Needed only for the very first start (creates the administrator); remove it after the first login.
+      GROCMAN_ADMIN_PASSWORD: ${GROCMAN_ADMIN_PASSWORD:-}
+      GROCMAN_INSTALL_LANGUAGE: ${GROCMAN_INSTALL_LANGUAGE:-en}
+      GROCMAN_FORWARD_HEADERS_STRATEGY: ${GROCMAN_FORWARD_HEADERS_STRATEGY:-none}
+      GROCMAN_SECRET_KEY: ${GROCMAN_SECRET_KEY:?set GROCMAN_SECRET_KEY (key for encrypted settings, keep it with your backups)}
+    # The JVM heap takes 60 % of this limit; the rest is left for metaspace, threads and buffers.
+    mem_limit: ${GROCMAN_APP_MEMORY:-1g}
+    # Longer than Spring's graceful shutdown (30 s).
+    stop_grace_period: 40s
+    # Health check: defined in the image (GET /actuator/health).
+    networks:
+      - grocman
+
+  db:
+    image: mariadb:12.3
+    container_name: grocman-db
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: grocman
+      MARIADB_USER: grocman
+      MARIADB_PASSWORD: ${GROCMAN_DB_PASSWORD:?set GROCMAN_DB_PASSWORD (password of the database user grocman)}
+      MARIADB_ROOT_PASSWORD: ${GROCMAN_DB_ROOT_PASSWORD:?set GROCMAN_DB_ROOT_PASSWORD (password of the database user root)}
+      # Upgrades the system tables after a new MariaDB patch release.
+      MARIADB_AUTO_UPGRADE: "1"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - grocman
+
+  # Daily dump of the database into the volume grocman-backup, files grocman-<YYYY-MM-DD>_<HHMMSS>.sql.gz.
+  # - Checks the clock every minute and dumps when the daily time has passed without a dump since then:
+  #   also right after the first start, after the host was off and after a suspend. One dump per calendar day,
+  #   also on the days of a daylight saving time change.
+  #   The first dump of a new installation is small (taken before the app has created its tables), and a stack
+  #   started shortly before the daily time gets two dumps that day; both are intended.
+  # - A failed dump (scheduled or manual) is retried after 1, 2, 4 ... at most 60 minutes until one succeeds.
+  #   A failed dump leaves no file behind.
+  # - Dumps dated after "now" (clock was ahead) are ignored for scheduling and health, kept, and logged once.
+  # - Keeps the dumps of today and of the last GROCMAN_BACKUP_KEEP_DAYS days (by the date in the file name);
+  #   the newest dump is never deleted. Other file names in the volume are never touched.
+  # - Unhealthy when the last attempt failed or the newest dump is older than 26 hours. A container restart
+  #   forgets a failed attempt; the 26-hour rule still reports a backup that keeps failing.
+  # - Log: "Backup ok: <file>" or "BACKUP FAILED"; manual runs appear there too, marked "Manual:".
+  #   Immediate dump: docker exec grocman-backup backup now
+  # - Needs no Docker socket.
+  backup:
+    image: mariadb:12.3
+    container_name: grocman-backup
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # The MariaDB client tools read the password from MYSQL_PWD.
+      MYSQL_PWD: ${GROCMAN_DB_PASSWORD:?set GROCMAN_DB_PASSWORD (password of the database user grocman)}
+      TZ: ${GROCMAN_BACKUP_TIME_ZONE:-Europe/Berlin}
+      BACKUP_TIME: ${GROCMAN_BACKUP_TIME:-03:00}
+      BACKUP_KEEP_DAYS: ${GROCMAN_BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - backup:/backup
+    # The image declares /var/lib/mysql as a volume; this container runs no server, so keep it off disk.
+    tmpfs:
+      - /var/lib/mysql
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        cat > /usr/local/bin/backup <<'SCRIPT'
+        #!/bin/bash
+        # Usage: backup schedule | now | health
+        set -u -o pipefail
+        umask 077
+        DIR=/backup
+        PATTERN='grocman-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].sql.gz'
+        STARTED=/tmp/backup-started
+        FAILED=/tmp/backup-failed
+        POLL_SECONDS=60
+        MAX_RETRY_SECONDS=3600
+        HEALTHY_AGE_MINUTES=1560
+        FIRST_DUMP_GRACE_MINUTES=60
+
+        LOG_PREFIX=
+        WARNED_FUTURE=
+
+        # Manual runs (docker exec) also write to the container log, i.e. the standard output of PID 1.
+        log() {
+          local line
+          line="$$(date -Iseconds) $$LOG_PREFIX$$*"
+          echo "$$line"
+          if [[ -n "$$LOG_PREFIX" ]]; then
+            echo "$$line" >> /proc/1/fd/1 2>/dev/null || true
+          fi
+        }
+
+        validate() {
+          local ok=0
+          if [[ ! "$$BACKUP_TIME" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$$ ]]; then
+            log "Invalid GROCMAN_BACKUP_TIME '$$BACKUP_TIME': expected HH:MM between 00:00 and 23:59" >&2; ok=1
+          fi
+          if [[ ! "$$BACKUP_KEEP_DAYS" =~ ^[1-9][0-9]{0,3}$$ ]]; then
+            log "Invalid GROCMAN_BACKUP_KEEP_DAYS '$$BACKUP_KEEP_DAYS': expected a whole number from 1 to 9999" >&2; ok=1
+          fi
+          if [[ -z "$$TZ" || "$$TZ" == *..* || ! -f "/usr/share/zoneinfo/$$TZ" ]]; then
+            log "Invalid GROCMAN_BACKUP_TIME_ZONE '$$TZ': expected a time zone such as Europe/Berlin" >&2; ok=1
+          fi
+          return $$ok
+        }
+
+        # File names sort chronologically.
+        newest_dump() { ls -1 "$$DIR"/$$PATTERN 2>/dev/null | tail -n 1; }
+
+        # $$1 = now as YYYY-MM-DD_HHMM. Prints the newest dump that is not dated after now, or nothing.
+        newest_dump_until() {
+          local file stamp newest=
+          for file in "$$DIR"/$$PATTERN; do
+            [[ -e "$$file" ]] || continue
+            stamp=$${file##*/grocman-}
+            [[ "$${stamp:0:15}" > "$$1" ]] || newest=$$file
+          done
+          echo "$$newest"
+        }
+
+        # $$1 = now as YYYY-MM-DD_HHMM. Logs each dump dated after now once.
+        warn_future() {
+          local file stamp
+          for file in "$$DIR"/$$PATTERN; do
+            [[ -e "$$file" ]] || continue
+            stamp=$${file##*/grocman-}
+            if [[ "$${stamp:0:15}" > "$$1" && " $$WARNED_FUTURE " != *" $$file "* ]]; then
+              log "WARNING: $$file is dated in the future and is ignored; check the clock of the host" >&2
+              WARNED_FUTURE="$$WARNED_FUTURE $$file"
+            fi
+          done
+        }
+
+        # $$1 = now as YYYY-MM-DD_HHMM. Prints the most recent scheduled point in time in the same format. Only noon
+        # is used for date arithmetic, so daylight saving time gaps and overlaps cannot break it.
+        last_slot() {
+          local day=$${1%_*} time=$${1#*_} slot=$${BACKUP_TIME/:/}
+          if [[ "$$time" < "$$slot" ]]; then
+            day=$$(date -d "$$day 12:00 1 day ago" +%F) || return 1
+          fi
+          echo "$${day}_$$slot"
+        }
+
+        # $$1 = now as YYYY-MM-DD_HHMM, $$2 = newest dump file or empty. True when no dump exists since the last slot.
+        due() {
+          local slot stamp
+          slot=$$(last_slot "$$1") || return 1
+          [[ -z "$$2" ]] && return 0
+          stamp=$${2##*/grocman-}
+          [[ "$${stamp:0:15}" < "$$slot" ]]
+        }
+
+        rotate() {
+          local cutoff newest file name
+          cutoff=$$(date -d "$$(date +%F) 12:00 $$BACKUP_KEEP_DAYS days ago" +%F) || return 1
+          newest=$$(newest_dump)
+          for file in "$$DIR"/$$PATTERN; do
+            [[ -e "$$file" && "$$file" != "$$newest" ]] || continue
+            name=$${file##*/grocman-}
+            if [[ "$${name:0:10}" < "$$cutoff" ]]; then
+              rm -f "$$file" && log "Deleted old backup $$file"
+            fi
+          done
+        }
+
+        dump() {
+          local file
+          exec 9> /tmp/backup.lock
+          if ! flock -n 9; then
+            log "BACKUP FAILED: another backup is running" >&2
+            return 1
+          fi
+          file="$$DIR/grocman-$$(date +%Y-%m-%d_%H%M%S).sql.gz"
+          if mariadb-dump --host=db --user=grocman --single-transaction --routines --events grocman \
+              | gzip > "$$file.part" && mv "$$file.part" "$$file"; then
+            rm -f "$$FAILED"
+            log "Backup ok: $$file"
+            rotate
+            return 0
+          fi
+          rm -f "$$file.part"
+          touch "$$FAILED"
+          log "BACKUP FAILED" >&2
+          return 1
+        }
+
+        stop() {
+          trap '' TERM INT
+          log "Stopping"
+          kill -TERM 0 2>/dev/null
+          wait
+          rm -f "$$DIR"/*.part
+          exit 0
+        }
+
+        schedule() {
+          local failures=0 retry_at=0 delay now
+          validate || exit 1
+          rm -f "$$DIR"/*.part "$$FAILED"
+          touch "$$STARTED"
+          trap stop TERM INT
+          log "Daily backup at $$BACKUP_TIME ($$TZ), keeping $$BACKUP_KEEP_DAYS days"
+          while true; do
+            now=$$(date +%Y-%m-%d_%H%M)
+            warn_future "$$now"
+            # A failed attempt (also a manual one) is retried until a dump succeeds.
+            if (( $$(date +%s) >= retry_at )) \
+                && { [[ -e "$$FAILED" ]] || due "$$now" "$$(newest_dump_until "$$now")"; }; then
+              dump &
+              if wait $$!; then
+                failures=0 retry_at=0
+              else
+                failures=$$(( failures + 1 ))
+                delay=$$(( POLL_SECONDS << (failures - 1 < 6 ? failures - 1 : 6) ))
+                (( delay > MAX_RETRY_SECONDS )) && delay=$$MAX_RETRY_SECONDS
+                retry_at=$$(( $$(date +%s) + delay ))
+                log "Next attempt in $$(( delay / 60 )) min"
+              fi
+            fi
+            sleep "$$POLL_SECONDS" &
+            wait $$!
+          done
+        }
+
+        health() {
+          local newest
+          if [[ -e "$$FAILED" ]]; then echo "last backup failed"; exit 1; fi
+          newest=$$(newest_dump_until "$$(date +%Y-%m-%d_%H%M)")
+          if [[ -n "$$newest" ]]; then
+            [[ -n "$$(find "$$newest" -mmin -"$$HEALTHY_AGE_MINUTES")" ]] && exit 0
+            echo "newest backup is older than 26 hours"; exit 1
+          fi
+          [[ -n "$$(find "$$STARTED" -mmin -"$$FIRST_DUMP_GRACE_MINUTES" 2>/dev/null)" ]] && exit 0
+          echo "no backup yet"; exit 1
+        }
+
+        case "$${1:-}" in
+          schedule) schedule ;;
+          now) LOG_PREFIX="Manual: "; validate && dump ;;
+          health) health ;;
+          *) echo "Usage: backup schedule | now | health" >&2; exit 2 ;;
+        esac
+        SCRIPT
+        chmod 755 /usr/local/bin/backup
+        exec /usr/local/bin/backup schedule
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/backup", "health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 20s
+    networks:
+      - grocman
+
+volumes:
+  db:
+    name: grocman-db
+  backup:
+    name: grocman-backup
+
+networks:
+  grocman:
+    name: grocman

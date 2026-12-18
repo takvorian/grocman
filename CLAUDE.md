@@ -160,7 +160,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin` |
 | Web | _to be added in M0_ | Node 24 |
 | Android | _to be added in M0_ | JDK 21 |
-| Stack | _to be added in M0_ | `deploy/docker-compose.dev.yml` |
+| Stack | image: in `backend/`: `./gradlew bootJar` then `docker build -t grocman:local .`; test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after `bootJar`), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh` | `deploy/docker-compose.dev.yml`: app http://localhost:18080, Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 
 ## Git
 
