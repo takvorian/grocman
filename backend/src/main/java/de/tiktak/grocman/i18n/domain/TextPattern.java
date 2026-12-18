@@ -36,9 +36,9 @@ public final class TextPattern {
         return indexes;
     }
 
-    /** The placeholders as they are written, e.g. {@code {0}, {1}}; for messages. */
+    /** The placeholders as they are written, in ascending order, e.g. {@code {0}, {1}}; for messages. */
     public static String describe(Set<Integer> placeholders) {
-        return String.join(", ", placeholders.stream().map(index -> "{" + index + "}").toList());
+        return String.join(", ", placeholders.stream().sorted().map(index -> "{" + index + "}").toList());
     }
 
     /** Replaces {@code {n}} by {@code args[n]}; placeholders without argument stay as they are. */
