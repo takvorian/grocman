@@ -59,7 +59,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(GrocmanException.class)
     ResponseEntity<ProblemResponse> handleGrocman(GrocmanException ex, HttpServletRequest request) {
-        return problems.problem(ex.getStatus(), ex.getCode(), ex.getArgs(), request.getRequestURI());
+        return problems.problem(ex.getStatus(), ex.getCode(), ex.getArgs(), null, request.getRequestURI(),
+                ex.getHeaders());
     }
 
     @ExceptionHandler(BindException.class)

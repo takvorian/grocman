@@ -34,6 +34,8 @@ public class ProblemResponseFactory {
     public static String codeFor(HttpStatusCode status) {
         return switch (status.value()) {
             case 400 -> ErrorCodes.MALFORMED_REQUEST;
+            case 401 -> ErrorCodes.UNAUTHENTICATED;
+            case 403 -> ErrorCodes.FORBIDDEN;
             case 404 -> ErrorCodes.NOT_FOUND;
             case 405 -> ErrorCodes.METHOD_NOT_ALLOWED;
             case 406, 415 -> ErrorCodes.MEDIA_TYPE_NOT_SUPPORTED;

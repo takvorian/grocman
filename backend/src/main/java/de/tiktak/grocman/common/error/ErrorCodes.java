@@ -15,7 +15,7 @@ public final class ErrorCodes {
     public static final String VALIDATION_FAILED = "VALIDATION_FAILED";
     /** 400: the request cannot be read (malformed JSON, missing header, unsupported header value). */
     public static final String MALFORMED_REQUEST = "MALFORMED_REQUEST";
-    /** Any other 4xx status without a more specific code (e.g. 403 before the security module, 414, 431). */
+    /** Any other 4xx status without a more specific code (e.g. 414, 431). */
     public static final String REQUEST_REJECTED = "REQUEST_REJECTED";
     /** 413: the request body is too large. */
     public static final String PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE";
@@ -29,6 +29,18 @@ public final class ErrorCodes {
     public static final String CONCURRENT_MODIFICATION = "CONCURRENT_MODIFICATION";
     /** 409: a database constraint (uniqueness, foreign key) rejected the change. */
     public static final String CONSTRAINT_VIOLATION = "CONSTRAINT_VIOLATION";
+    /** 401: the request needs a signed-in user (API-C-5, Q-SEC-1). */
+    public static final String UNAUTHENTICATED = "UNAUTHENTICATED";
+    /** 403: the signed-in user lacks the permission the endpoint requires (Q-SEC-5, Q-SEC-7). */
+    public static final String FORBIDDEN = "FORBIDDEN";
+    /** 403: the CSRF token of a state-changing request is missing or wrong (Q-SEC-2). */
+    public static final String CSRF_TOKEN_INVALID = "CSRF_TOKEN_INVALID";
+    /** 403: the user must change the initial password before doing anything else (W01.3, Q-SEC-8). */
+    public static final String PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
+    /** 401: user name or password wrong, user inactive or without password; deliberately one code (W01.2). */
+    public static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
+    /** 429: sign-in locked after too many failed attempts; {@code Retry-After} says for how long (Q-SEC-4). */
+    public static final String LOGIN_LOCKED = "LOGIN_LOCKED";
     /** 500: unexpected error; details only in the server log. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
@@ -44,6 +56,17 @@ public final class ErrorCodes {
     public static final String FIELD_MAX = "MAX";
     /** Field: the list cannot be sorted by field {0}. */
     public static final String FIELD_NOT_SORTABLE = "NOT_SORTABLE";
+
+    /** Field: the current password is wrong (counts as a failed sign-in, Q-SEC-4). */
+    public static final String FIELD_WRONG_PASSWORD = "WRONG_PASSWORD";
+    /** Field: the new password is shorter than {0} characters. */
+    public static final String FIELD_PASSWORD_TOO_SHORT = "PASSWORD_TOO_SHORT";
+    /** Field: the new password is longer than {0} bytes in UTF-8 (BCrypt ignores the rest). */
+    public static final String FIELD_PASSWORD_TOO_LONG = "PASSWORD_TOO_LONG";
+    /** Field: the new password equals the user name. */
+    public static final String FIELD_PASSWORD_EQUALS_USERNAME = "PASSWORD_EQUALS_USERNAME";
+    /** Field: the new password equals the current one. */
+    public static final String FIELD_PASSWORD_UNCHANGED = "PASSWORD_UNCHANGED";
 
     private ErrorCodes() {
     }

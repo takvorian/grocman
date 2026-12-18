@@ -4,6 +4,7 @@ import java.io.Serial;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -37,5 +38,10 @@ public abstract class GrocmanException extends RuntimeException {
 
     public List<Object> getArgs() {
         return args;
+    }
+
+    /** Additional response headers, e.g. {@code Retry-After}; none unless a subclass overrides this. */
+    public HttpHeaders getHeaders() {
+        return HttpHeaders.EMPTY;
     }
 }

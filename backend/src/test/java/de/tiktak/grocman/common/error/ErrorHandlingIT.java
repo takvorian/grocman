@@ -13,8 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestItemController;
+import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.servlet.RequestDispatcher;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -24,6 +26,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,7 +39,15 @@ class ErrorHandlingIT {
     private static final String ITEMS = "/api/v1/test-items";
 
     @Autowired
+    private WebApplicationContext context;
+
+    /** Every request as a signed-in user with a valid CSRF token: these tests are about the API building blocks. */
     private MockMvc mvc;
+
+    @BeforeEach
+    void actAsSignedInUser() {
+        mvc = TestUsers.mockMvc(context, TestUsers.withPermissions());
+    }
 
     @Autowired
     private JsonMapper json;
@@ -96,8 +107,11 @@ class ErrorHandlingIT {
     void errorPage_rendersProblemDetails() throws Exception {
         errorPage(403).andExpect(status().isForbidden())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value(ErrorCodes.REQUEST_REJECTED))
+                .andExpect(jsonPath("$.code").value(ErrorCodes.FORBIDDEN))
                 .andExpect(jsonPath("$.instance").value("/api/v1/original"));
+        errorPage(401).andExpect(status().isUnauthorized()) // API-C-5
+                .andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHENTICATED));
+        errorPage(414).andExpect(jsonPath("$.code").value(ErrorCodes.REQUEST_REJECTED));
         errorPage(413).andExpect(jsonPath("$.code").value(ErrorCodes.PAYLOAD_TOO_LARGE));
         errorPage(400).andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST));
         errorPage(431).andExpect(status().is(431)).andExpect(jsonPath("$.code").value(ErrorCodes.REQUEST_REJECTED));
