@@ -1,0 +1,176 @@
+# Languages and texts of the user interface (Q-I18N-1, Q-I18N-5, W25). The shipped texts are synchronised into
+# ui_text at every start (i18n.domain.ShippedTextSynchronizer), not by Liquibase.
+databaseChangeLog:
+  - changeSet:
+      id: i18n-001-1
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: language_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: language
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # Canonical BCP-47 code, language and optional region (i18n.domain.LanguageCode): en, de, pt-BR.
+              # Always written in canonical case by the application, so no collation can equate two codes.
+              - column:
+                  name: code
+                  type: VARCHAR(35)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_language_code
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # Exactly one language is the default language; maintained by the application (LanguageService).
+              - column:
+                  name: default_language
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+  - changeSet:
+      id: i18n-001-2
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: ui_text_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: ui_text
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # <scope>.<area>.<element>[.<detail>]; keys never differ only in case (TextKeyConsistencyTest), so the
+              # case-insensitive default collation of MariaDB cannot equate two keys.
+              - column:
+                  name: text_key
+                  type: VARCHAR(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: language_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_ui_text_language
+                    references: language(id)
+              # Up to 4000 characters for long help texts; VARCHAR works alike on H2, MariaDB and PostgreSQL.
+              - column:
+                  name: content
+                  type: VARCHAR(4000)
+                  constraints:
+                    nullable: false
+              # The shipped default as of the last start-up sync; null when none is shipped for this language.
+              - column:
+                  name: default_content
+                  type: VARCHAR(4000)
+              # Content differs from the shipped default (or none is shipped): kept by the start-up sync.
+              - column:
+                  name: modified
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: ui_text
+            columnNames: text_key, language_id
+            constraintName: uk_ui_text_key_language
+        - createIndex:
+            tableName: ui_text
+            indexName: ix_ui_text_language
+            columns:
+              - column:
+                  name: language_id
+  - changeSet:
+      id: i18n-001-3
+      author: grocman
+      comment: English is the fallback language (Q-I18N-5) and always exists; the start-up sync locks its row.
+      changes:
+        - insert:
+            tableName: language
+            columns:
+              - column:
+                  name: id
+                  valueSequenceNext: language_seq
+              - column:
+                  name: version
+                  valueNumeric: 0
+              - column:
+                  name: created_at
+                  valueDate: "2026-12-18T00:00:00"
+              - column:
+                  name: updated_at
+                  valueDate: "2026-12-18T00:00:00"
+              - column:
+                  name: code
+                  value: en
+              - column:
+                  name: name
+                  value: English
+              - column:
+                  name: active
+                  valueBoolean: true
+              - column:
+                  name: default_language
+                  valueBoolean: false

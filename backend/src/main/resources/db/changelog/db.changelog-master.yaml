@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/changelog/security/001-users-and-roles.yaml
   - include:
       file: db/changelog/security/002-web-session.yaml
+  - include:
+      file: db/changelog/i18n/001-languages-and-texts.yaml
