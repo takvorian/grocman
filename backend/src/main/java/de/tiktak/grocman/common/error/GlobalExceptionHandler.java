@@ -109,7 +109,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConcurrencyFailureException.class)
     ResponseEntity<ProblemResponse> handleConcurrencyFailure(ConcurrencyFailureException ex,
             HttpServletRequest request) {
-        return concurrentModification(ex, request);
+        return ConcurrencyFailures.classify(ex).map(failure -> concurrentModification(failure, ex, request))
+                .orElseGet(() -> unexpected(ex, request));
     }
 
     /**
@@ -141,16 +142,26 @@ public class GlobalExceptionHandler {
             return problems.problem(status, ProblemResponseFactory.codeFor(status), List.of(), null,
                     request.getRequestURI(), errorResponse.getHeaders());
         }
-        if (ConcurrencyFailures.isConcurrencyFailure(ex)) {
-            return concurrentModification(ex, request);
-        }
+        return ConcurrencyFailures.classify(ex).map(failure -> concurrentModification(failure, ex, request))
+                .orElseGet(() -> unexpected(ex, request));
+    }
+
+    private ResponseEntity<ProblemResponse> unexpected(Exception ex, HttpServletRequest request) {
         LOG.error("Unexpected error in {} {}", request.getMethod(), request.getRequestURI(), ex);
         return problems.problem(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCodes.INTERNAL_ERROR, List.of(),
                 request.getRequestURI());
     }
 
-    /** Any failure caused by a concurrent change (see {@link ConcurrencyFailures}). */
-    private ResponseEntity<ProblemResponse> concurrentModification(Exception ex, HttpServletRequest request) {
+    /**
+     * A failure caused by a concurrent change (see {@link ConcurrencyFailures}): 409. Lock waits and deadlocks are
+     * logged at WARN in one line without message or values; routine conflicts at DEBUG.
+     */
+    private ResponseEntity<ProblemResponse> concurrentModification(ConcurrencyFailures.Failure failure, Exception ex,
+            HttpServletRequest request) {
+        if (failure.lockWait()) {
+            LOG.warn("Lock failure answered with 409: {} (SQLState {}, vendor code {}) in {} {}", failure.kind(),
+                    failure.sqlState(), failure.vendorCode(), request.getMethod(), routePattern(request));
+        }
         LOG.debug("Concurrent modification", ex);
         return problems.problem(HttpStatus.CONFLICT, ErrorCodes.CONCURRENT_MODIFICATION, List.of(),
                 request.getRequestURI());

@@ -24,7 +24,7 @@ class ConcurrencyFailuresTest {
                 new jakarta.persistence.LockTimeoutException("timeout"),
                 new StaleObjectStateException("Entity", 1L),
                 new IllegalStateException(new jakarta.persistence.OptimisticLockException("wrapped"))))
-                .allMatch(ConcurrencyFailures::isConcurrencyFailure);
+                .allMatch(failure -> ConcurrencyFailures.classify(failure).isPresent());
     }
 
     @Test
@@ -32,14 +32,33 @@ class ConcurrencyFailuresTest {
         assertThat(List.of(sql("could not serialize access", "40001", 0), sql("deadlock detected", "40P01", 0),
                 sql("Deadlock found", "40001", 1213), sql("lock not available", "55P03", 0),
                 sql("Record has changed since last read", "HY000", 1020), sql("Lock wait timeout", "HY000", 1205)))
-                .allMatch(ConcurrencyFailures::isConcurrencyFailure);
+                .allMatch(failure -> ConcurrencyFailures.classify(failure).isPresent());
     }
 
     @Test
     void otherFailures_areNotConcurrencyFailures() {
         assertThat(List.of(new IllegalStateException("bug"), sql("no state", null, 0), sql("other", "HY000", 1064),
-                sql("syntax", "42000", 1064), new DataIntegrityViolationException("duplicate")))
-                .noneMatch(ConcurrencyFailures::isConcurrencyFailure);
+                sql("syntax", "42000", 1064),
+                sql("statement completion unknown", "40003", 0), sql("integrity", "40002", 0),
+                new PessimisticLockingFailureException("commit", new SQLException("unknown", "40003")), new DataIntegrityViolationException("duplicate")))
+                .noneMatch(failure -> ConcurrencyFailures.classify(failure).isPresent());
+    }
+
+    @Test // H-a: lock waits and deadlocks are told apart from routine optimistic conflicts
+    void lockWaits_areMarked() {
+        assertThat(List.of(new PessimisticLockingFailureException("locked"), new CannotAcquireLockException("timeout"),
+                new jakarta.persistence.LockTimeoutException("timeout"), sql("deadlock detected", "40P01", 0),
+                sql("Deadlock found", "40001", 1213), sql("lock not available", "55P03", 0),
+                sql("Lock wait timeout", "HY000", 1205)))
+                .allMatch(failure -> ConcurrencyFailures.classify(failure).orElseThrow().lockWait());
+        assertThat(List.of(new ObjectOptimisticLockingFailureException(Object.class, 1L),
+                new StaleObjectStateException("Entity", 1L), sql("could not serialize access", "40001", 0),
+                sql("Record has changed since last read", "HY000", 1020),
+                new CannotAcquireLockException("serialization", new SQLException("serialize", "40001"))))
+                .noneMatch(failure -> ConcurrencyFailures.classify(failure).orElseThrow().lockWait());
+        assertThat(ConcurrencyFailures.classify(sql("deadlock detected", "40P01", 0)).orElseThrow())
+                .extracting(ConcurrencyFailures.Failure::sqlState, ConcurrencyFailures.Failure::kind)
+                .containsExactly("40P01", "deadlock");
     }
 
     private static Throwable sql(String message, String state, int vendorCode) {
