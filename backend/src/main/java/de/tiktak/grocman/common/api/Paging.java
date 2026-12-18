@@ -20,6 +20,8 @@ public final class Paging {
     static final String PAGE = "page";
     static final String SIZE = "size";
     static final String SORT = "sort";
+    /** Always the last sort criterion, so that equal values keep a stable order across pages. */
+    static final String ID = "id";
 
     private Paging() {
     }
@@ -28,26 +30,33 @@ public final class Paging {
      * Validates the query and returns the {@link Pageable}.
      *
      * @param sortableFields the properties this endpoint may be sorted by (entity property names)
-     * @throws ValidationException 400 {@code VALIDATION_FAILED} for a negative page, a size outside 1 …
-     *     {@value #MAX_SIZE}, or a sort field that is not allowed
+     * @throws ValidationException 400 {@code VALIDATION_FAILED} for a page outside 0 … (offset fits an int), a size
+     *     outside 1 … {@value #MAX_SIZE}, or a sort field that is not allowed
      */
     public static Pageable toPageable(PageQuery query, Set<String> sortableFields) {
         List<FieldViolation> violations = new ArrayList<>();
         int page = query.page() == null ? 0 : query.page();
         int size = query.size() == null ? DEFAULT_SIZE : query.size();
-        if (page < 0) {
-            violations.add(new FieldViolation(PAGE, ErrorCodes.FIELD_MIN, 0));
-        }
         if (size < 1) {
             violations.add(new FieldViolation(SIZE, ErrorCodes.FIELD_MIN, 1));
         } else if (size > MAX_SIZE) {
             violations.add(new FieldViolation(SIZE, ErrorCodes.FIELD_MAX, MAX_SIZE));
+        }
+        if (page < 0) {
+            violations.add(new FieldViolation(PAGE, ErrorCodes.FIELD_MIN, 0));
+        } else if (size >= 1 && page > maxPage(size)) {
+            violations.add(new FieldViolation(PAGE, ErrorCodes.FIELD_MAX, maxPage(size)));
         }
         Sort sort = toSort(query.sort(), sortableFields, violations);
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
         return PageRequest.of(page, size, sort);
+    }
+
+    /** The database offset {@code page * size} (plus one page) must fit into an int. */
+    private static int maxPage(int size) {
+        return Integer.MAX_VALUE / size - 1;
     }
 
     /**
@@ -72,6 +81,9 @@ public final class Paging {
             } else {
                 violations.add(new FieldViolation(SORT, ErrorCodes.FIELD_NOT_SORTABLE, field));
             }
+        }
+        if (orders.stream().noneMatch(order -> order.getProperty().equals(ID))) {
+            orders.add(Sort.Order.asc(ID));
         }
         return Sort.by(orders);
     }
