@@ -1,0 +1,4 @@
+spring:
+  liquibase:
+    # Production changelog plus test-only tables (src/test/resources/db/changelog/test).
+    change-log: classpath:db/changelog/test-changelog-master.yaml
