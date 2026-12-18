@@ -95,7 +95,7 @@ class ArchitectureTest {
     private static final Set<String> MODULE_PACKAGES = Set.of("api", "domain", "persistence", "config");
     /** {@code common} additionally has its shared building blocks, all usable by every module. */
     private static final Set<String> COMMON_PACKAGES = Set.of("api", "domain", "persistence", "config", "error",
-            "text", "validation");
+            "json", "text", "validation");
     private static final JavaClasses CLASSES = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages(ROOT);
