@@ -1,6 +1,8 @@
 package de.tiktak.grocman;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.constructors;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
@@ -11,13 +13,16 @@ import archfixture.SystemTimeUser;
 import archfixture.api.InvalidRequests;
 import archfixture.api.TransactionalController;
 import archfixture.config.LogicConfig;
+import archfixture.config.ConstructorLogicConfig;
 import archfixture.config.PlainConfig;
+import archfixture.config.StatefulConfig;
 import archfixture.persistence.BulkUpdateRepository;
 import archfixture.persistence.EntityManagerBulkUpdates;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
@@ -25,6 +30,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.library.GeneralCodingRules;
@@ -394,12 +400,37 @@ class ArchitectureTest {
             .that().resideInAPackage("..config..").and().haveSimpleNameEndingWith("Config")
             .should().beMetaAnnotatedWith(Configuration.class);
 
+    private static final DescribedPredicate<JavaClass> CONFIG_CLASSES = DescribedPredicate.describe(
+            "are *Config classes", owner -> owner.getSimpleName().endsWith("Config"));
+
     /** Any visibility; only compiler-generated lambda bodies are exempt (they belong to a {@code @Bean} method). */
     private static final ArchRule CONFIG_HAS_ONLY_BEAN_METHODS = methods()
-            .that().areDeclaredInClassesThat(DescribedPredicate.describe("are *Config classes",
-                    (JavaClass owner) -> owner.getSimpleName().endsWith("Config")))
+            .that().areDeclaredInClassesThat(CONFIG_CLASSES)
             .and().doNotHaveModifier(JavaModifier.SYNTHETIC)
             .should().beAnnotatedWith(Bean.class);
+
+    /** L-B: no state; dependencies come in as {@code @Bean} method parameters. */
+    private static final ArchRule CONFIG_HAS_ONLY_CONSTANTS = fields()
+            .that().areDeclaredInClassesThat(CONFIG_CLASSES)
+            .should().beStatic().andShould().beFinal()
+            .because("dependencies come in as @Bean method parameters")
+            .allowEmptyShould(true);
+
+    /** L-B: only the implicit default constructor (no parameters, nothing but the call of super()). */
+    private static final ArchRule CONFIG_HAS_NO_DECLARED_CONSTRUCTOR = constructors()
+            .that().areDeclaredInClassesThat(CONFIG_CLASSES)
+            .should(new ArchCondition<JavaConstructor>("be the implicit default constructor") {
+                @Override
+                public void check(JavaConstructor constructor, ConditionEvents events) {
+                    boolean implicit = constructor.getRawParameterTypes().isEmpty()
+                            && constructor.getAccessesFromSelf().size() == 1
+                            && constructor.getConstructorCallsFromSelf().size() == 1;
+                    if (!implicit) {
+                        events.add(SimpleConditionEvent.violated(constructor, constructor.getFullName()
+                                + " is declared: inject dependencies as @Bean method parameters, keep no state"));
+                    }
+                }
+            });
 
     private static final ArchRule CONFIG_HAS_NO_NESTED_CLASSES = noClasses()
             .should(new ArchCondition<JavaClass>("be nested in a *Config class") {
@@ -419,6 +450,8 @@ class ArchitectureTest {
         CONFIG_IS_SPRING_CONFIGURATION.check(CLASSES);
         CONFIG_HAS_ONLY_BEAN_METHODS.check(CLASSES);
         CONFIG_HAS_NO_NESTED_CLASSES.check(CLASSES);
+        CONFIG_HAS_ONLY_CONSTANTS.check(CLASSES);
+        CONFIG_HAS_NO_DECLARED_CONSTRUCTOR.check(CLASSES);
     }
 
     @Test
@@ -428,6 +461,16 @@ class ArchitectureTest {
         assertThat(violations(CONFIG_HAS_ONLY_BEAN_METHODS, LogicConfig.class)).isEqualTo(2);
         assertThat(violations(CONFIG_HAS_NO_NESTED_CLASSES, LogicConfig.class, LogicConfig.Calculator.class))
                 .isEqualTo(1);
+    }
+
+    @Test // L-B: no state, no constructor logic, no constructor injection
+    void configRules_detectStateAndConstructors() {
+        ArchRule all = CompositeArchRule.of(CONFIG_IN_CONFIG_PACKAGE).and(CONFIG_IS_SPRING_CONFIGURATION)
+                .and(CONFIG_HAS_ONLY_BEAN_METHODS).and(CONFIG_HAS_NO_NESTED_CLASSES).and(CONFIG_HAS_ONLY_CONSTANTS)
+                .and(CONFIG_HAS_NO_DECLARED_CONSTRUCTOR);
+        assertThat(violations(all, StatefulConfig.class)).isEqualTo(2);
+        assertThat(violations(all, ConstructorLogicConfig.class)).isEqualTo(1);
+        assertThat(violations(all, LogicConfig.class, PlainConfig.class)).isEqualTo(3); // implicit constructors pass
     }
 
     private static int violations(ArchRule rule, Class<?>... fixtures) {
