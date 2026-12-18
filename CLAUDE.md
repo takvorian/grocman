@@ -47,6 +47,20 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Default texts are split per backend module so that parallel work does not collide:
   `i18n/<module>_en.properties` and `i18n/<module>_de.properties` (e.g. `i18n/security_en.properties`).
 - Placeholders are `{0}`, `{1}` … and must be the same set in every language.
+- A module adds texts by adding its file pair (UTF-8, read without a module list). At every start
+  `i18n.domain.ShippedTextSynchronizer` copies them into `ui_text`: missing keys are added, unmodified texts follow a
+  changed default, texts modified by the user are kept, keys no longer shipped are deleted (a deleted modified text
+  is logged at WARN with its content). A new language file creates the language. Renaming a key loses its edits.
+- Texts are replaced literally (`{0}` → argument); no `MessageFormat` quoting, a `'` is an ordinary character. A brace
+  outside a placeholder is not allowed (the web client's vue-i18n would fail); texts are never empty.
+- `TextKeyConsistencyTest` (Q-I18N-8) checks every `i18n/*_*.properties` (main and test): same keys in `en` and `de`,
+  same placeholders, key pattern (an UPPER_SNAKE_CASE last segment for codes and enum values; `common.enum.<EnumName>`
+  in PascalCase), valid patterns, no key in two files, no two keys differing only in case.
+- Server code resolves texts only through `common.text.MessageResolver` (the i18n module's `DatabaseMessageResolver`):
+  reads come from an in-memory snapshot, replaced after each committed text or language change (publish
+  `i18n.domain.TextsChanged` inside the transaction). Single instance only: a second instance would not see changes.
+- Integration tests that change texts use the keys of `src/test/resources/i18n/i18ntest_*.properties` and restore the
+  shipped state afterwards (`i18n.api.TextFixtures`).
 - Enum values are never shown raw; the client builds the key `common.enum.<EnumName>.<VALUE>`.
 
 ## Backend conventions
