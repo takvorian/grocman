@@ -12,7 +12,7 @@ Docker host. All settings that are not listed here are maintained in the user in
 |---|---|---|
 | `grocman-app` | Backend (later also web UI and APK download), image `ghcr.io/takvorian/grocman` | port `GROCMAN_HTTP_PORT` (default 8080) |
 | `grocman-db` | MariaDB 12.3 (LTS), volume `grocman-db` | no |
-| `grocman-backup` | Daily database dump into the volume `grocman-backup` | no |
+| `grocman-backup` | Daily database dump into the volume `grocman-backup`, image `ghcr.io/takvorian/grocman-backup` | no |
 
 All containers share the network `grocman`. The database is reachable only inside this network.
 
@@ -24,9 +24,10 @@ All containers share the network `grocman`. The database is reachable only insid
 - About 1 GB of free memory for the app (`GROCMAN_APP_MEMORY`) plus the database.
 - A free port on the host, default 8080. On a NAS this port is often taken already (e.g. by another web
   interface); then choose another one with `GROCMAN_HTTP_PORT`, e.g. `8090`.
-- The image is pulled from `ghcr.io/takvorian/grocman`. Publishing the image is done by the CI workflows, which
-  are planned within milestone M0. If the package is not public, log in once on the server with
-  `docker login ghcr.io` and a token that only has the scope `read:packages`.
+- The images are pulled from `ghcr.io/takvorian/grocman` and `ghcr.io/takvorian/grocman-backup`, both with the
+  tag `GROCMAN_VERSION`. They are not published yet; both will be published together with the first release. If
+  the packages are not public, log in once on the server with `docker login ghcr.io` and a token that only has the
+  scope `read:packages`.
 
 ### openmediavault with the Compose plugin
 
@@ -93,7 +94,7 @@ Variables of `deploy/docker-compose.yml`. "Required" variables have no default; 
 
 | Variable | Required | Default | Meaning |
 |---|---|---|---|
-| `GROCMAN_VERSION` | no | `latest` | Image tag of `ghcr.io/takvorian/grocman`, e.g. a release version |
+| `GROCMAN_VERSION` | no | `latest` | Tag of both images, `ghcr.io/takvorian/grocman` and `ghcr.io/takvorian/grocman-backup`, e.g. a release version |
 | `GROCMAN_HTTP_PORT` | no | `8080` | Host port of the web UI and the API |
 | `GROCMAN_APP_MEMORY` | no | `1g` | Memory limit of the app container; the Java heap takes 60 % of it |
 | `GROCMAN_DB_PASSWORD` | yes | – | Password of the database user `grocman` (app, database, backup) |
@@ -169,6 +170,23 @@ The volume lies on the same disk as the database. Copy its directory regularly t
 (e.g. with an openmediavault rsync job). Keep the values of the variables, especially `GROCMAN_SECRET_KEY`, in a
 safe place apart from the server: without the key, encrypted settings in a restored database cannot be read.
 
+### Backup image
+
+The backup runs in its own image `ghcr.io/takvorian/grocman-backup`: the image `mariadb:12.3` (for its client
+tools) plus the script [`deploy/backup/backup.sh`](../../deploy/backup/backup.sh). On the server it shares its layers
+with `grocman-db`, so it needs almost no extra disk space. It is not published yet; it will be published together
+with the app image with the first release, under the same version. Run on its own with `docker run`, the image
+needs `-e MYSQL_PWD=<password>`, a volume at `/backup` and `--tmpfs /var/lib/mysql`; without the last option
+Docker leaves an anonymous volume behind, because the MariaDB base image declares one there. To build both images locally and run the tests of the backup rules (schedule
+including daylight saving time days, retention, back-off; no database needed), run from the repository root:
+
+```sh
+(cd backend && ./gradlew bootJar)
+docker build -t grocman:local backend
+docker build -t grocman-backup:local deploy/backup
+bash deploy/backup/test.sh
+```
+
 ## Restore
 
 A restore replaces the whole database with the content of a dump. All changes made after the dump are lost.
@@ -201,13 +219,16 @@ The backup container already knows the database password, so no password has to 
 ## Update
 
 1. Create a dump: `docker exec grocman-backup backup now`
-2. openmediavault: select the file under **Services > Compose > Files** and press **Pull**, then **Up**.
-   Other hosts: `docker compose pull` and `docker compose up -d`.
+2. openmediavault: select the file under **Services > Compose > Files** and press **Pull**, then **Up**;
+   **Pull** fetches both images. Other hosts: `docker compose pull` and `docker compose up -d`.
 3. Wait until `grocman-app` is healthy. Database changes are applied automatically at start.
 
 With `GROCMAN_VERSION=latest` every pull brings the newest release. To stay on a version, set `GROCMAN_VERSION` to
 it and change it deliberately. Going back to an older version requires restoring the dump made before the update,
 because the database may already have been changed.
+
+Both images always carry the same tags. If a tag exists for only one of them, **Pull** fails for the whole stack:
+set `GROCMAN_VERSION` to a version that exists for both.
 
 New MariaDB patch releases of the 12.3 line arrive with **Pull** as well; `grocman-db` upgrades its system tables
 by itself.
