@@ -50,24 +50,91 @@ class JsonAndPagingIT {
                 .andExpect(content().string(containsString("\"amount\":1000,")));
     }
 
-    @ParameterizedTest // F6: every value must have its JSON type, no scalar coercion
-    @CsvSource(delimiter = '|', value = {
+    /**
+     * F6/N1 (API-C-1): every value must have its JSON type. One line per (field, JSON value); the field types are
+     * those of TestItemRequest: name String, amount BigDecimal, bestBefore LocalDate, happenedAt Instant,
+     * active Boolean, color enum, quantity Integer, parentId Long.
+     */
+    @ParameterizedTest(name = "{0} = {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '\'', value = {
+        // dates: only "YYYY-MM-DD"
         "bestBefore | 20261224",
+        "bestBefore | [2026,12,24]",
+        "bestBefore | []",
+        "bestBefore | \"\"",
+        "bestBefore | \"  \"",
+        "bestBefore | \"2026-12-24T10:00:00\"",
+        "bestBefore | \"2026-12-24T23:30:00Z\"",
+        "bestBefore | \"2026-02-30\"",
+        "bestBefore | \"24.12.2026\"",
+        "bestBefore | {}",
+        // instants: only ISO-8601 strings
         "happenedAt | 1766053800",
+        "happenedAt | 1766053800.5",
         "happenedAt | \"yesterday\"",
+        "happenedAt | \"\"",
+        "happenedAt | [2026,12,18]",
+        // texts
         "name       | 123",
         "name       | true",
+        "name       | [\"a\"]",
+        "name       | {}",
+        // decimals
         "amount     | \"1.5\"",
+        "amount     | \"\"",
         "amount     | true",
+        "amount     | \"NaN\"",
+        "amount     | \"Infinity\"",
+        "amount     | [1.5]",
+        "amount     | {}",
+        // integers and ids
+        "quantity   | 1.0",
+        "quantity   | 1e0",
+        "quantity   | \"1\"",
+        "quantity   | \"\"",
+        "quantity   | true",
+        "quantity   | [1]",
+        "parentId   | \"12\"",
+        "parentId   | 12.5",
+        "parentId   | {}",
+        // booleans
         "active     | \"true\"",
-        "active     | 1"})
-    void scalarOfWrongJsonType_isRejected(String field, String json) throws Exception {
+        "active     | 1",
+        "active     | \"\"",
+        "active     | [true]",
+        // enums: only the exact name
+        "color      | 0",
+        "color      | \"red\"",
+        "color      | \"BLUE\"",
+        "color      | \"\"",
+        "color      | [\"RED\"]"})
+    void valueOfWrongJsonType_isRejected(String field, String json) throws Exception {
         String body = field.equals("name") ? "{\"name\":" + json + "}"
                 : "{\"name\":\"" + UUID.randomUUID() + "\",\"" + field + "\":" + json + "}";
         mvc.perform(post(ITEMS).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED))
                 .andExpect(jsonPath("$.errors[0].field").value(field))
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_INVALID));
+    }
+
+    @Test // N1: the strict settings still accept every correctly typed value
+    void correctlyTypedValues_areAccepted() throws Exception {
+        mvc.perform(post(ITEMS).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name":"%s","amount":1,"bestBefore":"2026-02-28","happenedAt":"2026-12-18T10:15:30+01:00",
+                         "active":false,"color":"GREEN","quantity":3,"parentId":null}
+                        """.formatted(UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.bestBefore").value("2026-02-28"))
+                .andExpect(jsonPath("$.happenedAt").value("2026-12-18T09:15:30Z"));
+    }
+
+    @Test // N1: a non-numeric number literal is not JSON at all
+    void nonNumericNumberLiteral_isMalformed() throws Exception {
+        mvc.perform(post(ITEMS).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"amount\":NaN}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST));
     }
 
     @Test // L3: client instants are truncated to microseconds, so the response equals the stored value

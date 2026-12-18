@@ -1,5 +1,6 @@
 package de.tiktak.grocman.common.api;
 
+import de.tiktak.grocman.common.domain.TimePrecision;
 import java.io.Serial;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -11,6 +12,8 @@ import tools.jackson.databind.deser.std.StdScalarDeserializer;
 /**
  * API-C-1: an {@link Instant} is only accepted as ISO-8601 string ({@code 2026-12-18T10:15:30Z}); Jackson's own
  * deserializer would also read a number as epoch seconds, which the coercion settings do not prevent.
+ * The result is truncated to the stored precision ({@link TimePrecision#toStored(Instant)}), so no request DTO can
+ * forget it and the response equals the stored value.
  */
 public class StrictInstantDeserializer extends StdScalarDeserializer<Instant> {
 
@@ -28,7 +31,7 @@ public class StrictInstantDeserializer extends StdScalarDeserializer<Instant> {
         }
         String text = parser.getString().strip();
         try {
-            return Instant.parse(text);
+            return TimePrecision.toStored(Instant.parse(text));
         } catch (DateTimeParseException e) {
             return (Instant) context.handleWeirdStringValue(Instant.class, text, "not an ISO-8601 instant");
         }

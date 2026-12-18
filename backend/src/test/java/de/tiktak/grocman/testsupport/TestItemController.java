@@ -4,7 +4,6 @@ import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
-import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
@@ -53,8 +52,11 @@ public class TestItemController {
         this.repository = repository;
     }
 
+    /** Colour of a test item; only to exercise enum deserialization. */
+    public enum Color { RED, GREEN }
+
     public record TestItemRequest(@NotBlank @Size(max = 100) String name, @DecimalMin("0") @Amount BigDecimal amount,
-            LocalDate bestBefore, Instant happenedAt, Boolean active) {
+            LocalDate bestBefore, Instant happenedAt, Boolean active, Color color, Integer quantity, Long parentId) {
     }
 
     /** Deliberately without bean validation: lets values reach the database (F7). */
@@ -75,8 +77,9 @@ public class TestItemController {
 
     @PostMapping
     public ResponseEntity<TestItemResponse> create(@Valid @RequestBody TestItemRequest request) {
+        // happenedAt is already truncated to microseconds by StrictInstantDeserializer (L3, N6b).
         TestItem item = repository.saveAndFlush(new TestItem(request.name(), request.amount(), request.bestBefore(),
-                TimePrecision.toStored(request.happenedAt())));
+                request.happenedAt()));
         return ResponseEntity.created(URI.create("/api/v1/test-items/" + item.getId()))
                 .body(TestItemResponse.of(item));
     }
