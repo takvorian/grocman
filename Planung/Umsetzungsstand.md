@@ -9,7 +9,8 @@ Zuletzt geändert: 18.12.2026
 
 - Laufender Meilenstein: **M0 Fundament**, Branch `m0`.
 - Erledigt: **M0-B1** (Backend-Grundgerüst), zusammengeführt in `m0`.
-- Nächster Schritt: Arbeitspaket **M0-B3** (Anmeldung, Sitzung, Rechte) starten; danach B7, parallel dazu B2, B5, B6.
+- In Arbeit: **M0-B3** (Anmeldung, Sitzung, Rechte) im Review, Branch `m0-b3-authentication`; **M0-I1a** (Dockerfile, Compose, README, Doku-Gerüst) beim Implementierer, Branch `m0-i1a-deploy`.
+- Danach: B7, parallel dazu B2, B5, B6.
 - Offene Entscheidungen des Auftraggebers: keine.
 - Offen beim Auftraggeber: Signaturschlüssel für das APK als
   GitHub-Secret (wird vor dem ersten Push gebraucht, siehe M0-I1).
@@ -81,13 +82,13 @@ Neuladen, Abdeckungsschwellen aktiv, Image wird gebaut.
 Reihenfolge: B1 zuerst (legt die gemeinsamen Grundlagen), dann B3 (Rechteprüfung, die alle weiteren Endpunkte brauchen).
 Danach B7 → B4 nacheinander (beide im Modul `security`) und parallel dazu B2, B5, B6 (eigene Module; `openapi.json`,
 Liquibase-Master und `ArchitectureTest.MODULES` werden beim Zusammenführen abgeglichen). W1 nach B3 und B2, A1 nach B7 und
-B2; W2–W5 nach W1; I1 nach W1 und A1.
+B2; W2–W5 nach W1; I1a sofort (berührt nur `deploy/`, `docs/`, README), I1b nach W1 und A1.
 
 | Paket | Inhalt | Kennungen | Status | Branch | Datum | Besonderheiten |
 |---|---|---|---|---|---|---|
 | M0-B1 | Backend-Grundgerüst: Gradle-Projekt, Basisentität mit Audit, Fehlerformat, Seitenformat, strenge JSON-Typen, Liquibase, Testmatrix H2/MariaDB/PostgreSQL, JaCoCo-Schwellen, ArchUnit, OpenAPI-Vertrag mit Prüftest, Health-Check, `GET /system/info` | Q-QA-1/2/4/6, Q-NF-2/3/4, Q-SEC-10, API-C-1/3/4/5/6/12, API-SYS (`/system/info`, Health) | erledigt | `m0-b1-backend-skeleton` (in `m0`: `5fefabd`) | 18.12.2026 | 3 Review-Runden (7 Fehler, 11 Lücken behoben; Runde 3 von mir nachgeprüft). Eigener Lauf `./gradlew clean check`: 165 Tests H2, je 91 MariaDB 12.3 und PostgreSQL 18, 0 Fehler; Abdeckung 96,1 % Zeilen (390/406), 86,5 % Zweige (199/230). Nicht geprüft: Lauf unter Linux/CI. Bekannt: Tomcat beantwortet nicht dekodierbare Adressen und übergroße Kopfzeilen mit eigener HTML-Seite statt Problem-Details. |
 | M0-B2 | Texte: Sprachen, `ui_text`, Abgleich der Standardtexte beim Start, Auslieferung mit ETag, Textpflege, Platzhalterprüfung, Export/Import, lokalisierte Fehlermeldungen | Q-I18N-1/2/3/5/7/8, API-BASE (i18n), W25 (API), API-C-5 (`detail` nach Sprache) | offen | | | D1, D2 |
-| M0-B3 | Anmeldung I: Benutzer, Rollen, Rechte, Passwort-Hash, Sperre nach Fehlversuchen, Erst-Administrator mit erzwungenem Passwortwechsel, Web-Sitzung in der DB mit CSRF, „Angemeldet bleiben", 401/403 als Problem-Details, Rechte-Annotationen mit ArchUnit-Prüfung, `GET /me`, `PUT /me/password` | Q-SEC-1/2/4/5/6/8, API-C-2/5/11, API-AUTH (login, logout, me, me/password), W01.2/W01.3 (API), Q-I18N-7 (Rollen) | offen | | | D4, D6 |
+| M0-B3 | Anmeldung I: Benutzer, Rollen, Rechte, Passwort-Hash, Sperre nach Fehlversuchen, Erst-Administrator mit erzwungenem Passwortwechsel, Web-Sitzung in der DB mit CSRF, „Angemeldet bleiben", 401/403 als Problem-Details, Rechte-Annotationen mit ArchUnit-Prüfung, `GET /me`, `PUT /me/password` | Q-SEC-1/2/4/5/6/8, API-C-2/5/11, API-AUTH (login, logout, me, me/password), W01.2/W01.3 (API), Q-I18N-7 (Rollen) | im Review | `m0-b3-authentication` | 18.12.2026 | D4, D6; BCrypt, Passwort 8 Zeichen bis 72 Bytes; gesperrte Anmeldung meldet 429 `LOGIN_LOCKED` |
 | M0-B7 | Anmeldung II: Zugriffstoken (`POST /auth/tokens`, Bearer-Anmeldung, „zuletzt benutzt", Ablauf, Widerruf), `/me/tokens`, `PATCH /me` (Sprache, Anzeigename) | Q-SEC-3, API-C-2, API-AUTH (tokens, me/tokens, PATCH me), W23.5 (API) | offen | | | nach B3 |
 | M0-B4 | Benutzerverwaltung: Benutzer, Rollen, Token je Benutzer, letzter Administrator, QR-Kopplung | Q-SEC-3/5/6/7, API-AUTH (users, roles, permissions, pairing), W24 (API), W24.4 | offen | | | D3, D4, D5; nach B7 |
 | M0-B5 | Einstellungen und Dateiablage: `setting` global/je Benutzer, verschlüsselte Geheimnisse, Zeitzone/Währung, `stored_file` | FM-SET, Q-SEC-9, Q-NF-5, E6, API-C-10, API-BASE (settings), W23 (API, Reiter Allgemein und System) | offen | | | SMTP-Test und Barcode-Test folgen in M2 bzw. M1 |
@@ -98,7 +99,8 @@ B2; W2–W5 nach W1; I1 nach W1 und A1.
 | M0-W4 | Sprachen und Texte | W25.1–W25.5 | offen | | | |
 | M0-W5 | Einstellungen: Rahmen mit Reitern, Allgemein, System | W23.1, W23.4, FM-SET (Allgemein, System, je Benutzer) | offen | | | übrige Reiter mit ihren Meilensteinen |
 | M0-A1 | App-Rahmen: Gradle-Projekt, Navigation, Farbschema, Texte vom Server mit eingebautem Rückfall, Anmeldung, Token im Keystore, Entsperren mit Biometrie, App-Einstellungen, Kover-Schwelle, Lint | A00.1/2/3/5/8/9/11, A01.1/2/6, Q-I18N-4, Q-SEC-11, Q-QA-2/6 | offen | | | D5, D7; Biometrie → wartet auf Praxistest |
-| M0-I1 | Betrieb: Dockerfile, Compose für Betrieb und Test (`grocman-app`, `-db`, `-backup`, `-adminer`, `-mailpit`), `.env.example`, GitHub-Workflows (Test, APK, Image nach GHCR), README en/de, Gerüst `docs/en`, `docs/de` | E1, E3, Pflichtenheft 3.3/3.4, Q-DOC-1/2 (Gerüst), Q-NF-4 | offen | | | CI erst nach dem ersten Push prüfbar |
+| M0-I1a | Betrieb I: Dockerfile, Compose für Betrieb und Test (`grocman-app`, `-db`, `-backup`, `-adminer`, `-mailpit`), `.env.example`, README en/de, Gerüst `docs/en`, `docs/de` mit Gleichheitsprüfung | E1, E3, Pflichtenheft 3.3/3.4, Q-DOC-1/2 (Gerüst), Q-NF-4 | in Arbeit | `m0-i1a-deploy` | 18.12.2026 | vorgezogen, weil unabhängig von B3 |
+| M0-I1b | Betrieb II: GitHub-Workflows (Test, Web-Build, signiertes APK, Image nach GHCR), Einbettung von Web und APK in das Image | E1, Pflichtenheft 3.4, Q-QA-5 | offen | | | nach W1 und A1; CI erst nach dem ersten Push prüfbar |
 | M0-R | Meilenstein-Review: Build von Grund auf, Stack starten, Anmeldung Web/App, Sprachwechsel, Schwellen, Image | „Fertig, wenn" M0 | offen | | | |
 
 ## 5. Wartet auf Praxistest
