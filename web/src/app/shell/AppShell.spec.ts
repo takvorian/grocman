@@ -238,6 +238,31 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     expect(screen.getByText('Today is 12/19/2026.')).toBeInTheDocument();
   });
 
+  it('N2: a choice made while a slow switch runs is not lost; the last choice wins', async () => {
+    const { server, language } = await renderApp('/', { user: testUser() });
+    let releaseFirst: () => void = () => undefined;
+    const firstSaved = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    server.on('PATCH', '/api/v1/me', async (request) => {
+      const body = (await request.json()) as { language: string; version: number };
+      if (body.language === 'de') {
+        await firstSaved;
+      }
+      server.user = testUser({ language: body.language, version: body.version + 1 });
+      return jsonResponse(server.user);
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('radio', { name: 'Deutsch' }));
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', '/api/v1/me')).toHaveLength(1));
+    await user.click(screen.getByRole('radio', { name: 'English' }));
+    releaseFirst();
+
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', '/api/v1/me')).toHaveLength(2));
+    await vi.waitFor(() => expect(language.current).toBe('en'));
+    expect(server.user?.language).toBe('en');
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en');
+    expect(await screen.findByRole('heading', { name: 'Start' })).toBeInTheDocument();
+  });
+
   it('W00.3: the language stored at the user is used at the next start', async () => {
     await renderApp('/', { user: testUser({ language: 'de' }), storedLanguage: 'en' });
     expect(screen.getByRole('heading', { name: 'Start' })).toBeInTheDocument();

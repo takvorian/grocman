@@ -16,6 +16,7 @@ const ALL_LANGUAGES = 500;
  */
 export interface UserLanguage {
   language?: string | null;
+  mustChangePassword?: boolean;
 }
 
 interface CachedTexts {
@@ -26,10 +27,24 @@ interface CachedTexts {
 /** Switches to a language whose texts are already loaded (see {@link prepare}). */
 export type LanguageSwitch = () => void;
 
-/** The built-in language at start (before the server answered): the browser's stored choice or its languages. */
+/** The wishes before sign-in, best first (W00.3, N1): the choice stored in this browser, then the browser's languages. */
+function anonymousWishes(): (string | null)[] {
+  return [window.localStorage.getItem(LANGUAGE_STORAGE_KEY), ...window.navigator.languages];
+}
+
+/** The built-in language at start (before the server answered), in the same order as {@link start}. */
 function initialLanguage(): string {
-  return builtInLanguage([window.localStorage.getItem(LANGUAGE_STORAGE_KEY), ...window.navigator.languages],
-    FALLBACK_LANGUAGE);
+  return builtInLanguage(anonymousWishes(), FALLBACK_LANGUAGE);
+}
+
+/** The best active language for a wish: the same code, else its base language (`de-AT` → `de`), case ignored. */
+function bestMatch(wish: string | null | undefined, codes: readonly string[]): string | undefined {
+  if (wish === null || wish === undefined) {
+    return undefined;
+  }
+  const wanted = wish.toLowerCase();
+  const base = wanted.split('-')[0];
+  return codes.find((code) => code.toLowerCase() === wanted) ?? codes.find((code) => code.toLowerCase() === base);
 }
 
 /**
@@ -43,6 +58,7 @@ export const useLanguageStore = defineStore('language', () => {
   const signedIn = ref(false);
   const cache = new Map<string, CachedTexts>();
   appI18n.global.locale.value = current.value;
+  document.documentElement.lang = current.value; // N5: the built-in texts are shown in this language
 
   const defaultLanguage = computed(
     () => languages.value.find((language) => language.defaultLanguage)?.code ?? FALLBACK_LANGUAGE);
@@ -86,13 +102,21 @@ export const useLanguageStore = defineStore('language', () => {
   }
 
   /**
-   * At start, after {@link loadLanguages}: the user's language, else the one chosen in this browser, else the server's
-   * default (W00.3).
+   * At start, after {@link loadLanguages} (W00.3, N1). Before sign-in: the language stored in this browser, else the
+   * best match of the browser's languages, else the installation default. Signed in: the user's language, and the
+   * browser follows it; while a password change is pending the server stores no language, so the browser's choice
+   * wins (it is stored at the user after the change).
    */
   async function start(user: UserLanguage | null): Promise<void> {
-    const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    const code = [user?.language, stored].find(isActive) ?? defaultLanguage.value;
+    const codes = languages.value.map((language) => language.code);
+    const [stored, ...browser] = anonymousWishes();
+    const wishes = user === null ? [stored, ...browser]
+      : user.mustChangePassword === true ? [stored, user.language] : [user.language, stored];
+    const code = wishes.map((wish) => bestMatch(wish, codes)).find(isActive) ?? defaultLanguage.value;
     await show(code, user !== null);
+    if (user !== null) {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, code);
+    }
   }
 
   /** After sign-in: the user's own language if set, otherwise the current one; now with all texts. */

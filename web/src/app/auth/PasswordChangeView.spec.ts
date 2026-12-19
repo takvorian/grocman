@@ -2,6 +2,7 @@ import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
+import { LANGUAGE_STORAGE_KEY } from '@/app/stores/language';
 import { jsonResponse, noContent, problemResponse, testUser } from '@/test/fakeServer';
 
 const PENDING = testUser({ mustChangePassword: true, displayName: 'Administrator' });
@@ -54,6 +55,31 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
       await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
       expect(await server.requestsTo('PATCH', '/api/v1/me')[0]?.json()).toEqual({ language: 'de', version: 1 });
       expect(await screen.findByText(/^Willkommen/)).toBeInTheDocument();
+    });
+
+  it('N1: a language chosen on the password page survives a reload and is stored at the user after the change',
+    async () => {
+      // The reload: the language was chosen before, so only the browser knows it; the server still has English.
+      const { server, router } = await renderApp('/password', { user: PENDING, storedLanguage: 'de' });
+      expect(await screen.findByRole('heading', { name: 'Neues Passwort wählen' })).toBeInTheDocument();
+      server.on('PATCH', '/api/v1/me', async (request) => {
+        const body = (await request.json()) as { language: string };
+        server.user = { ...PENDING, mustChangePassword: false, language: body.language, version: 2 };
+        return jsonResponse(server.user);
+      });
+      server.on('PUT', '/api/v1/me/password', () => {
+        server.user = { ...PENDING, mustChangePassword: false, version: 1 };
+        return noContent();
+      });
+      const user = userEvent.setup();
+      await user.type(screen.getByLabelText('Bisheriges Passwort'), 'development');
+      await user.type(screen.getByLabelText('Neues Passwort'), 'a-new-password-1');
+      await user.type(screen.getByLabelText('Neues Passwort wiederholen'), 'a-new-password-1');
+      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }));
+
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+      expect(await server.requestsTo('PATCH', '/api/v1/me')[0]?.json()).toEqual({ language: 'de', version: 1 });
+      expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('de');
     });
 
   it('H3, F2: if the language cannot be stored after the change, the password is changed and a message says so',

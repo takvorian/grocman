@@ -18,8 +18,9 @@ export interface SignInForm {
 export const useSessionStore = defineStore('session', () => {
   const user = ref<MeResponse | null>(null);
   let restoring: Promise<void> | undefined;
-  /** H3: a language chosen on the password page, stored at the user once the password is changed. */
-  let languageAfterPasswordChange: string | null = null;
+  /** N2: the language switch running now; a later choice waits for it, and only the latest choice is applied. */
+  let languageQueue: Promise<void> = Promise.resolve();
+  let latestLanguageChoice: string | null = null;
 
   const signedIn = computed(() => user.value !== null);
   const mustChangePassword = computed(() => user.value?.mustChangePassword === true);
@@ -88,15 +89,15 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   /**
-   * W01.3: the new password; field errors of the server (D13) come back as ApiError. A language chosen on the password
-   * page is then stored at the user; if that fails, the notice says so (the password is changed all the same).
+   * W01.3: the new password; field errors of the server (D13) come back as ApiError. The language shown on the password
+   * page (chosen there, kept in the browser across a reload, N1) is then stored at the user; if that fails, the notice
+   * says so (the password is changed all the same).
    */
   async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
     await call(api.changePassword({ body: { currentPassword, newPassword } }));
     await refresh();
-    const chosen = languageAfterPasswordChange;
-    languageAfterPasswordChange = null;
-    if (chosen !== null && user.value !== null && user.value.language !== chosen) {
+    const chosen = useLanguageStore().current;
+    if (user.value !== null && user.value.language !== chosen) {
       try {
         user.value = await saveLanguage(chosen, user.value.version);
       } catch {
@@ -110,13 +111,21 @@ export const useSessionStore = defineStore('session', () => {
    * at the user (PATCH /me with the version) before anything changes. If either fails, the language stays as it was
    * in the user interface, the browser and the server, and the error is thrown. With a pending password change the
    * server accepts no PATCH /me (403): the language is shown and stored in the browser now, at the user after the
-   * password change (H3).
+   * password change (H3). N2: a choice made while another switch runs waits for it; only the latest choice is applied.
    */
-  async function chooseLanguage(code: string): Promise<void> {
+  function chooseLanguage(code: string): Promise<void> {
+    latestLanguageChoice = code;
+    const run = languageQueue.then(() => (latestLanguageChoice === code ? switchLanguageTo(code) : undefined));
+    languageQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  async function switchLanguageTo(code: string): Promise<void> {
+    if (code === useLanguageStore().current) {
+      return;
+    }
     const switchLanguage = await useLanguageStore().prepare(code);
-    if (user.value !== null && mustChangePassword.value) {
-      languageAfterPasswordChange = code;
-    } else if (user.value !== null && user.value.language !== code) {
+    if (user.value !== null && !mustChangePassword.value && user.value.language !== code) {
       user.value = await saveLanguage(code, user.value.version);
     }
     switchLanguage();

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { ErrorCode, isApiError } from '@/api';
 import { useLanguageStore } from '@/app/stores/language';
 import { useNoticeStore } from '@/app/stores/notices';
@@ -27,16 +27,21 @@ const options = computed<ChoiceOption[]>(() => language.languages.map((entry) =>
   lang: entry.code,
 })));
 const compact = computed(() => options.value.length <= COMPACT_LIMIT);
+/** N2: the choice being switched to is shown at once, so the user can change it again; the latest choice wins. */
+const pending = ref<string | null>(null);
+const selected = computed(() => pending.value ?? language.current);
 
 async function choose(code: string): Promise<void> {
-  if (code === language.current) {
-    return;
-  }
+  pending.value = code;
   try {
     await session.chooseLanguage(code);
   } catch (error) {
     if (!SILENT.some((silent) => isApiError(error, silent))) {
       notices.show(textKey('web.login.languageFailed'));
+    }
+  } finally {
+    if (pending.value === code) {
+      pending.value = null;
     }
   }
 }
@@ -46,14 +51,14 @@ async function choose(code: string): Promise<void> {
   <div class="language-switcher">
     <UiSegmented
       v-if="compact"
-      :model-value="language.current"
+      :model-value="selected"
       :options="options"
       :label="t('web.login.language')"
       @update:model-value="choose"
     />
     <UiSelect
       v-else
-      :model-value="language.current"
+      :model-value="selected"
       :options="options"
       :label="t('web.login.language')"
       @update:model-value="choose"

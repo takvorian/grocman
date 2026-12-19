@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { setUpApp, type TestApp } from '@/test/app';
 import { jsonResponse, LANGUAGES, testUser } from '@/test/fakeServer';
 import { appI18n } from '@/shared/i18n';
@@ -39,6 +39,38 @@ describe('language store (W00.3, Q-I18N-3)', () => {
     await start(second, testUser({ language: 'en' }));
     expect(second.language.current).toBe('en');
     expect(t('web.nav.stock')).toBe('Stock');
+  });
+
+  it('N1: before sign-in the browser languages come after the stored choice, best match among the active ones',
+    async () => {
+      vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['fr-FR', 'de-AT', 'en']);
+      const app = setUpApp();
+      expect(app.language.current).toBe('de'); // built-in texts and server texts agree from the first paint
+      await start(app, null);
+      expect(app.language.current).toBe('de');
+      expect(t('web.login.submit')).toBe('Anmelden');
+
+      const stored = setUpApp({ storedLanguage: 'en' });
+      await start(stored, null);
+      expect(stored.language.current).toBe('en');
+    });
+
+  it('N1: signed in, the browser follows the user language; with a pending password change the browser choice wins',
+    async () => {
+      const app = setUpApp({ storedLanguage: 'de', user: testUser() });
+      await start(app, testUser({ language: 'en' }));
+      expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en');
+
+      const pending = setUpApp({ storedLanguage: 'de', user: testUser({ mustChangePassword: true }) });
+      await start(pending, testUser({ language: 'en', mustChangePassword: true }));
+      expect(pending.language.current).toBe('de');
+      expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('de');
+    });
+
+  it('N5: the document language is the displayed one from the start, built-in texts included', () => {
+    document.documentElement.lang = 'en';
+    setUpApp({ storedLanguage: 'de' });
+    expect(document.documentElement.lang).toBe('de');
   });
 
   it('an inactive or unknown language is skipped', async () => {
