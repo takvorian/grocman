@@ -26,14 +26,26 @@ public interface KeyTypeRepository extends JpaRepository<KeyType, Long> {
     Page<KeyType> findByUsage(KeyUsage usage, Pageable pageable);
 
     /**
-     * The key type locked for update: every change of a key type or its keys runs under this lock, so changes of the
-     * same key type are serialised and "at most one default key" holds under concurrency (FM-K-3). A request that
+     * The key type locked for update: every change of its keys runs under this lock, so changes of the same key type
+     * are serialised and "at most one default key" holds under concurrency (FM-K-3). A request that
      * cannot get the lock within {@link #LOCK_TIMEOUT_MILLIS} fails with 409 {@code CONCURRENT_MODIFICATION} (H8).
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(@QueryHint(name = SpecHints.HINT_SPEC_LOCK_TIMEOUT, value = "" + LOCK_TIMEOUT_MILLIS))
     @Query("select t from KeyType t where t.id = :id")
     Optional<KeyType> findLockedById(@Param("id") long id);
+
+    /**
+     * All key types locked for update, in id order: creating, changing or deleting a key type runs under this lock,
+     * so changes of key type definitions are serialised (H9). Without it, two requests claiming the same free booking
+     * type could deadlock on MariaDB instead of one getting {@code BOOKING_TYPE_ALREADY_ASSIGNED}: both check the
+     * unique index {@code uk_key_type_booking_type} against entries of released assignments that are not yet purged,
+     * then each waits for the other's gap lock. Key types are few, and their definitions change rarely.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = SpecHints.HINT_SPEC_LOCK_TIMEOUT, value = "" + LOCK_TIMEOUT_MILLIS))
+    @Query("select t from KeyType t order by t.id")
+    List<KeyType> lockAllInIdOrder();
 
     boolean existsByNormalizedName(String normalizedName);
 

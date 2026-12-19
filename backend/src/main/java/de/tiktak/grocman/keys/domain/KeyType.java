@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
-import org.hibernate.annotations.SortComparator;
+import org.hibernate.annotations.SortNatural;
 
 /**
  * A key type (FM-K-1): name, usage, "system" (shipped and not deletable, FM-K-2), "required" (FM-BK-4) and the
@@ -54,8 +54,8 @@ public class KeyType extends BaseEntity {
     @CollectionTable(name = "key_type_booking_type", joinColumns = @JoinColumn(name = "key_type_id"))
     @Enumerated(EnumType.STRING)
     @Column(name = "booking_type", nullable = false, unique = true, length = 20)
-    @SortComparator(BookingTypeStorageOrder.class) // H9: rows are inserted in index order, never deadlocking
-    private SortedSet<BookingType> bookingTypes = new TreeSet<>(new BookingTypeStorageOrder());
+    @SortNatural // H9: assignments are written in enum order, the same in every request
+    private SortedSet<BookingType> bookingTypes = new TreeSet<>();
 
     protected KeyType() {
     }

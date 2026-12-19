@@ -78,6 +78,7 @@ public class KeyTypeService {
      */
     @Transactional
     public KeyTypeView create(KeyTypeDraft draft) {
+        keyTypes.lockAllInIdOrder();
         Set<BookingType> bookingTypes = validate(draft.name(), draft.usage(), draft.required(), draft.bookingTypes());
         if (draft.required()) {
             throw new BusinessRuleException(ErrorCodes.REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY);
@@ -104,7 +105,7 @@ public class KeyTypeService {
      */
     @Transactional
     public KeyTypeView update(long id, long version, KeyTypeChange change) {
-        KeyType type = keyTypes.findLockedById(id).orElseThrow(KeyTypeService::notFound);
+        KeyType type = lockAllAndFind(id);
         OptimisticLocking.verify(version, type);
         Set<BookingType> bookingTypes = validate(change.name(), type.getUsage(), change.required(),
                 change.bookingTypes());
@@ -131,7 +132,7 @@ public class KeyTypeService {
      */
     @Transactional
     public void delete(long id, long version) {
-        KeyType type = keyTypes.findLockedById(id).orElseThrow(KeyTypeService::notFound);
+        KeyType type = lockAllAndFind(id);
         OptimisticLocking.verify(version, type);
         if (type.isSystem()) {
             throw new BusinessRuleException(ErrorCodes.SYSTEM_KEY_TYPE_NOT_DELETABLE);
@@ -201,6 +202,12 @@ public class KeyTypeService {
         }
         return keys.countByKeyTypes(keyTypeIds).stream()
                 .collect(Collectors.toMap(KeyCount::keyTypeId, KeyCount::count));
+    }
+
+    /** H9: changes of key type definitions are serialised; see {@link KeyTypeRepository#lockAllInIdOrder()}. */
+    private KeyType lockAllAndFind(long id) {
+        return keyTypes.lockAllInIdOrder().stream().filter(type -> type.getId() == id).findFirst()
+                .orElseThrow(KeyTypeService::notFound);
     }
 
     private Map<Long, Set<BookingType>> bookingTypesOf(List<Long> keyTypeIds) {

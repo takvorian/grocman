@@ -50,7 +50,8 @@ import tools.jackson.databind.json.JsonMapper;
 class KeyTypesIT {
 
     private static final int PARALLEL_REQUESTS = 4;
-    private static final int CLAIM_ROUNDS = 5;
+    /** Each round releases what it claimed, leaving index entries that MariaDB purges later: the deadlock case. */
+    private static final int CLAIM_ROUNDS = 20;
     private static final int LIST_PAGE_SIZE = 10;
     /** Page, count, booking types, key counts. */
     private static final int MAX_LIST_STATEMENTS = 4;
