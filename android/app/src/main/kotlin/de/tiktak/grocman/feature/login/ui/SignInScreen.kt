@@ -38,7 +38,7 @@ object SignInTags {
 fun SignInScreen(viewModel: SignInViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     ScreenColumn {
-        ScreenTitle(text(TextKeys.ANDROID_LOGIN_APP_NAME))
+        ScreenTitle(text(TextKeys.COMMON_APP_NAME))
         Text(text(TextKeys.ANDROID_LOGIN_INTRO), style = MaterialTheme.typography.bodyLarge)
         state.notice?.let { MessageCard(it.resolve(), MessageKind.INFO) }
         SignInFields(state, viewModel)
