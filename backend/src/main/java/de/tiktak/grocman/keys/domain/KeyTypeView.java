@@ -16,7 +16,12 @@ public record KeyTypeView(long id, long version, String name, KeyUsage usage, bo
     }
 
     static KeyTypeView of(KeyType type, long keyCount) {
+        return of(type, type.getBookingTypes(), keyCount);
+    }
+
+    /** With booking types loaded separately (H11: one query for a whole page instead of one per key type). */
+    static KeyTypeView of(KeyType type, Set<BookingType> bookingTypes, long keyCount) {
         return new KeyTypeView(type.getId(), type.getVersion(), type.getName(), type.getUsage(), type.isSystem(),
-                type.isRequired(), type.getBookingTypes(), keyCount);
+                type.isRequired(), bookingTypes, keyCount);
     }
 }

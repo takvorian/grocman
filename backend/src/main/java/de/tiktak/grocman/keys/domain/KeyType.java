@@ -10,9 +10,11 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
+import org.hibernate.annotations.SortComparator;
 
 /**
  * A key type (FM-K-1): name, usage, "system" (shipped and not deletable, FM-K-2), "required" (FM-BK-4) and the
@@ -52,7 +54,8 @@ public class KeyType extends BaseEntity {
     @CollectionTable(name = "key_type_booking_type", joinColumns = @JoinColumn(name = "key_type_id"))
     @Enumerated(EnumType.STRING)
     @Column(name = "booking_type", nullable = false, unique = true, length = 20)
-    private Set<BookingType> bookingTypes = new HashSet<>();
+    @SortComparator(BookingTypeStorageOrder.class) // H9: rows are inserted in index order, never deadlocking
+    private SortedSet<BookingType> bookingTypes = new TreeSet<>(new BookingTypeStorageOrder());
 
     protected KeyType() {
     }
