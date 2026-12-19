@@ -88,6 +88,8 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkDependencies = false
+        // The built-in texts are generated resources: without this Lint would not see them (MissingTranslation).
+        checkGeneratedSources = true
         error += "MissingTranslation"
         lintConfig = file("lint.xml")
     }
@@ -214,6 +216,8 @@ kover {
                     "dagger.hilt.android.AndroidEntryPoint",
                     "dagger.hilt.android.HiltAndroidApp",
                     "de.tiktak.grocman.core.device.DeviceAdapter",
+                    // Every class Dagger/Hilt generates (factories of @Provides methods, components, injectors).
+                    "dagger.internal.DaggerGenerated",
                 )
                 packages(
                     "de.tiktak.grocman.core.network.generated",
