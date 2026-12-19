@@ -110,6 +110,11 @@ public class UserAccount extends BaseEntity {
         return Optional.ofNullable(passwordHash);
     }
 
+    /** Whether the user can sign in with a password; without one it is a technical user (W24.1). */
+    public boolean hasPassword() {
+        return passwordHash != null;
+    }
+
     public boolean isMustChangePassword() {
         return mustChangePassword;
     }
@@ -156,7 +161,7 @@ public class UserAccount extends BaseEntity {
      * {@link Permission#USER_ADMIN}.
      */
     public boolean isSignInAdministrator() {
-        return active && passwordHash != null && holdsRole(SystemRole.ADMINISTRATOR);
+        return active && hasPassword() && holdsRole(SystemRole.ADMINISTRATOR);
     }
 
     /** Union of the effective permissions of all roles. */

@@ -170,7 +170,7 @@ class RolesIT {
 
         deleteRole(id, 0).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.ROLE_IN_USE))
-                .andExpect(jsonPath("$.detail").value("The role is still assigned to 1 users."));
+                .andExpect(jsonPath("$.detail").value("The role is still assigned to users (1)."));
         mvc.perform(delete(USERS + "/" + holder.id()).with(admin)
                 .header(HttpHeaders.IF_MATCH, Long.toString(userVersion(holder.id())))).andExpect(status().isNoContent());
         deleteRole(id, 1).andExpect(status().isConflict())

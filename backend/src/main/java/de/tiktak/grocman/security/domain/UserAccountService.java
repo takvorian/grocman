@@ -9,6 +9,7 @@ import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.MessageResolver;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.security.persistence.LoginStateRepository;
+import de.tiktak.grocman.security.persistence.PairingCodeRepository;
 import de.tiktak.grocman.security.persistence.RoleRepository;
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import java.util.Set;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Users: loading the signed-in user, own profile and password (API-AUTH, W23.5), creating users (Q-SEC-8, W24.1).
@@ -46,15 +48,20 @@ public class UserAccountService {
     private final CredentialService credentials;
     private final PasswordEncoder encoder;
     private final MessageResolver messages;
+    private final PairingCodeRepository pairingCodes;
+    private final TransactionOperations transactions;
 
     UserAccountService(UserAccountRepository users, RoleRepository roles, LoginStateRepository loginStates,
-            CredentialService credentials, PasswordEncoder encoder, MessageResolver messages) {
+            CredentialService credentials, PasswordEncoder encoder, MessageResolver messages,
+            PairingCodeRepository pairingCodes, TransactionOperations transactions) {
         this.users = users;
         this.roles = roles;
         this.loginStates = loginStates;
         this.credentials = credentials;
         this.encoder = encoder;
         this.messages = messages;
+        this.pairingCodes = pairingCodes;
+        this.transactions = transactions;
     }
 
     /**
@@ -64,8 +71,23 @@ public class UserAccountService {
     @Transactional(readOnly = true)
     public Optional<AuthenticatedUser> findActiveUser(long userId) {
         return users.findWithPermissionsById(userId).filter(UserAccount::isActive)
-                .map(user -> new AuthenticatedUser(user.getId(), user.getUsername(), user.effectivePermissions(),
-                        user.isMustChangePassword()));
+                .map(UserAccountService::authenticated);
+    }
+
+    /**
+     * The user of a web session with fresh permissions; empty when the user no longer exists, is inactive or has no
+     * password (W24.1: a technical user signs in only with tokens). This rejects the session at the next request even
+     * when ending the sessions after removing the password failed.
+     */
+    @Transactional(readOnly = true)
+    public Optional<AuthenticatedUser> findSessionUser(long userId) {
+        return users.findWithPermissionsById(userId).filter(UserAccount::isActive).filter(UserAccount::hasPassword)
+                .map(UserAccountService::authenticated);
+    }
+
+    private static AuthenticatedUser authenticated(UserAccount user) {
+        return new AuthenticatedUser(user.getId(), user.getUsername(), user.effectivePermissions(),
+                user.isMustChangePassword());
     }
 
     /** @throws NotFoundException when the user does not exist */
@@ -187,7 +209,8 @@ public class UserAccountService {
     /**
      * Changes the own password (API-AUTH {@code PUT /me/password}, W01.3) and clears the forced change. A wrong
      * current password counts as failed sign-in (Q-SEC-4). The user's access tokens stay valid (Q-SEC-3): they are
-     * listed and revoked one by one, so that a password change does not sign out every device.
+     * listed and revoked one by one, so that a password change does not sign out every device. Open pairing codes
+     * (A01.1) are deleted in the same transaction as the new password.
      *
      * @throws ValidationException 400: current password wrong ({@code WRONG_PASSWORD}), new password breaks
      *     {@link PasswordPolicy} or equals the current one
@@ -213,6 +236,9 @@ public class UserAccountService {
             throw new ValidationException(violations);
         }
         user.setPassword(encoder.encode(newPassword), false);
-        users.save(user);
+        transactions.executeWithoutResult(status -> {
+            users.save(user);
+            pairingCodes.deleteByUserAccountId(userId);
+        });
     }
 }

@@ -1,9 +1,11 @@
 package de.tiktak.grocman.security.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.PairingService;
+import de.tiktak.grocman.security.domain.UserAccount;
+import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestToken;
@@ -43,6 +47,7 @@ class PairingIT {
     private static final String PAIRING = "/api/v1/auth/pairing";
     private static final String REDEEM = PAIRING + "/redeem";
     private static final String ME = "/api/v1/me";
+    private static final String USERS = "/api/v1/users/";
     private static final int RACES = 5;
 
     @Autowired
@@ -56,6 +61,9 @@ class PairingIT {
 
     @Autowired
     private Clock clock;
+
+    @Autowired
+    private UserAccountRepository accounts;
 
     @Test // A01.1, Q-SEC-3: a code from the web session is redeemed once for a token of the same user
     void redeem_issuesATokenOnce() throws Exception {
@@ -114,30 +122,64 @@ class PairingIT {
         redeem(code, "Phone").andExpect(status().isCreated());
     }
 
-    @Test // A01.1: a code of a user who is inactive by now is rejected like an unknown one
-    void inactiveUser_cannotRedeem() throws Exception {
+    @Test // A01.1: deactivating deletes the user's codes: they do not come back with the reactivation
+    void deactivation_deletesTheCodes() throws Exception {
         CreatedUser user = users.createUser(false);
         String code = code(users.login(user.username(), TestUsers.PASSWORD, false));
-        TestSession admin = users.loginWithPermissions(Permission.USER_ADMIN);
-        long version = json.readTree(mvc.perform(get("/api/v1/users/" + user.id()).with(admin)).andReturn()
-                .getResponse().getContentAsString()).get("version").asLong();
-        mvc.perform(patch("/api/v1/users/" + user.id()).with(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"active\":false,\"version\":" + version + "}")).andExpect(status().isOk());
+
+        patchUser(user.id(), "{\"active\":false,\"version\":" + version(user.id()) + "}");
+        invalid(redeem(code, "Phone"));
+        patchUser(user.id(), "{\"active\":true,\"version\":" + version(user.id()) + "}");
+        invalid(redeem(code, "Phone"));
+    }
+
+    @Test // A01.1, W24.1: an administrator setting the password deletes the user's codes
+    void passwordSetByAnAdministrator_deletesTheCodes() throws Exception {
+        CreatedUser user = users.createUser(false);
+        String code = code(users.login(user.username(), TestUsers.PASSWORD, false));
+
+        mvc.perform(put(USERS + user.id() + "/password").with(userAdministrator())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"temporary-password\",\"version\":" + version(user.id()) + "}"))
+                .andExpect(status().isOk());
+
+        invalid(redeem(code, "Phone"));
+    }
+
+    @Test // A01.1, W24.1: an administrator removing the password deletes the user's codes
+    void passwordRemovedByAnAdministrator_deletesTheCodes() throws Exception {
+        CreatedUser user = users.createUser(false);
+        String code = code(users.login(user.username(), TestUsers.PASSWORD, false));
+
+        mvc.perform(delete(USERS + user.id() + "/password").with(userAdministrator())
+                .header(HttpHeaders.IF_MATCH, Long.toString(version(user.id())))).andExpect(status().isOk());
+
+        invalid(redeem(code, "Phone"));
+    }
+
+    @Test // A01.1, W01.3: the user's own password change deletes the user's codes
+    void ownPasswordChange_deletesTheCodes() throws Exception {
+        CreatedUser user = users.createUser(false);
+        TestSession session = users.login(user.username(), TestUsers.PASSWORD, false);
+        String code = code(session);
+
+        mvc.perform(put(ME + "/password").with(session).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("currentPassword", TestUsers.PASSWORD,
+                                "newPassword", "a-completely-new-password"))))
+                .andExpect(status().is2xxSuccessful());
 
         invalid(redeem(code, "Phone"));
     }
 
     @Test // A01.1, W01.3: a pending password change carries over to the token
     void pendingPasswordChange_limitsTheToken() throws Exception {
-        TestSession admin = users.loginWithPermissions(Permission.USER_ADMIN);
         CreatedUser user = users.createUser(false, Permission.USER_ADMIN);
         String code = code(users.login(user.username(), TestUsers.PASSWORD, false));
-        long version = json.readTree(mvc.perform(get("/api/v1/users/" + user.id()).with(admin)).andReturn()
-                .getResponse().getContentAsString()).get("version").asLong();
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
-                        "/api/v1/users/" + user.id() + "/password").with(admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"password\":\"temporary-password\",\"version\":" + version + "}"))
-                .andExpect(status().isOk());
+        // Through the API a code cannot outlive a password set by an administrator; the flag is set directly here to
+        // show that the token would still be limited.
+        UserAccount account = accounts.findById(user.id()).orElseThrow();
+        account.setPassword(account.getPasswordHash().orElseThrow(), true);
+        accounts.save(account);
 
         String token = json.readTree(redeem(code, "Phone").andExpect(status().isCreated())
                 .andExpect(jsonPath("$.user.mustChangePassword").value(true))
@@ -145,6 +187,39 @@ class PairingIT {
         mvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.PASSWORD_CHANGE_REQUIRED));
+    }
+
+    @Test // A01.1: a failed redeem answers with exactly the headers of a failed token sign-in (no challenge)
+    void failedRedeem_hasTheHeadersOfAFailedTokenSignIn() throws Exception {
+        MockHttpServletResponse redeem = redeem("gmp_" + "B".repeat(43), "Phone").andReturn().getResponse();
+        MockHttpServletResponse signIn = mvc.perform(post("/api/v1/auth/tokens").header(HttpHeaders.ACCEPT_LANGUAGE,
+                        "en").contentType(MediaType.APPLICATION_JSON)
+                        .content(users.tokenSignInBody("nobody-" + java.util.UUID.randomUUID(), "wrong-password",
+                                "Phone")))
+                .andReturn().getResponse();
+
+        assertThat(signIn.getStatus()).isEqualTo(401);
+        assertThat(redeem.getStatus()).isEqualTo(401);
+        assertThat(redeem.getHeaderNames()).containsExactlyInAnyOrderElementsOf(signIn.getHeaderNames());
+        for (String name : signIn.getHeaderNames()) {
+            if (!name.equalsIgnoreCase(HttpHeaders.CONTENT_LENGTH)) {
+                assertThat(redeem.getHeaders(name)).as(name).isEqualTo(signIn.getHeaders(name));
+            }
+        }
+    }
+
+    private TestSession userAdministrator() throws Exception {
+        return users.loginWithPermissions(Permission.USER_ADMIN);
+    }
+
+    private void patchUser(long id, String body) throws Exception {
+        mvc.perform(patch(USERS + id).with(userAdministrator()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+    }
+
+    private long version(long id) throws Exception {
+        return json.readTree(mvc.perform(get(USERS + id).with(userAdministrator())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("version").asLong();
     }
 
     @Test // A01.1, D5, Q-SEC-3: only a web session creates codes: not a token, not before the password change

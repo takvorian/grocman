@@ -624,7 +624,7 @@
     },
     "securitySchemes" : {
       "bearerToken" : {
-        "description" : "Personal access token from POST /api/v1/auth/tokens or POST /api/v1/me/tokens (Q-SEC-3); no session, no CSRF header.",
+        "description" : "Personal access token from POST /api/v1/auth/tokens, POST /api/v1/auth/pairing/redeem, POST /api/v1/me/tokens or POST /api/v1/users/{id}/tokens (Q-SEC-3); no session, no CSRF header.",
         "scheme" : "bearer",
         "type" : "http"
       },
@@ -1534,7 +1534,7 @@
             "type" : "array"
           }
         }, {
-          "description" : "Part of the user name (ignoring case and accents), display name or e-mail address (ignoring case).",
+          "description" : "Part of the user name, display name or e-mail address, taken literally (% and _ are no wildcards). Ignores case; the user name also ignores accents, whether accents are ignored on display name and e-mail depends on the database collation.",
           "in" : "query",
           "name" : "q",
           "required" : false,
@@ -1585,7 +1585,7 @@
         "x-required-permission" : "USER_ADMIN"
       },
       "post" : {
-        "description" : "Active from the start. With a password, the user must change it at the first sign-in; without one, the user is a technical user who cannot sign in with a password and works only with access tokens an administrator creates (POST /users/{id}/tokens). 409 NAME_NOT_UNIQUE when the user name is taken, ignoring case and accents.",
+        "description" : "Active from the start. With a password, the user must change it at the first sign-in; without one, the user is a technical user who cannot sign in with a password and works only with access tokens an administrator creates (POST /users/{id}/tokens). 409 NAME_NOT_UNIQUE when the user name is taken, ignoring case and accents. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).",
         "operationId" : "createUser",
         "requestBody" : {
           "content" : {
@@ -1622,13 +1622,12 @@
         "security" : [ {
           "csrfHeader" : [ ],
           "sessionCookie" : [ ]
-        }, {
-          "bearerToken" : [ ]
         } ],
         "summary" : "Create a user",
         "tags" : [ "users" ],
         "x-access" : "permission",
-        "x-required-permission" : "USER_ADMIN"
+        "x-required-permission" : "USER_ADMIN",
+        "x-session-only" : true
       }
     },
     "/api/v1/users/{id}" : {
@@ -1837,7 +1836,7 @@
         "x-required-permission" : "USER_ADMIN"
       },
       "put" : {
-        "description" : "The old password is not needed. Ends the user's web sessions; access tokens stay valid. The password rules apply (400). Needs the version as field version or header If-Match; 409 CONCURRENT_MODIFICATION when the user changed meanwhile.",
+        "description" : "The old password is not needed. Ends the user's web sessions; access tokens stay valid. The password rules apply (400). Needs a web session: 403 SESSION_REQUIRED with an access token (D15). Needs the version as field version or header If-Match; 409 CONCURRENT_MODIFICATION when the user changed meanwhile.",
         "operationId" : "setUserPassword",
         "parameters" : [ {
           "in" : "path",
@@ -1890,13 +1889,12 @@
         "security" : [ {
           "csrfHeader" : [ ],
           "sessionCookie" : [ ]
-        }, {
-          "bearerToken" : [ ]
         } ],
         "summary" : "Set the password of a user; the user must change it at the next sign-in",
         "tags" : [ "users" ],
         "x-access" : "permission",
-        "x-required-permission" : "USER_ADMIN"
+        "x-required-permission" : "USER_ADMIN",
+        "x-session-only" : true
       }
     },
     "/api/v1/users/{userId}/tokens" : {

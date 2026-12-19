@@ -73,8 +73,9 @@ public class UsersController {
             description = "Sortable by username, displayName, active, lastLoginAt (never signed in counts as the "
                     + "earliest), id.")
     public PageResponse<UserResponse> listUsers(@ParameterObject PageQuery query,
-            @Parameter(description = "Part of the user name (ignoring case and accents), display name or e-mail "
-                    + "address (ignoring case).")
+            @Parameter(description = "Part of the user name, display name or e-mail address, taken literally "
+                    + "(% and _ are no wildcards). Ignores case; the user name also ignores accents, whether accents "
+                    + "are ignored on display name and e-mail depends on the database collation.")
             @RequestParam(required = false) @Size(max = TEXT_FILTER_MAX_LENGTH) @Nullable String q,
             @Parameter(description = "Only active (true) or only inactive (false) users.")
             @RequestParam(required = false) @Nullable Boolean active) {
@@ -90,13 +91,14 @@ public class UsersController {
     }
 
     @PostMapping
-    @RequiresPermission(Permission.USER_ADMIN)
+    @RequiresPermission(value = Permission.USER_ADMIN, sessionOnly = true)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a user",
             description = "Active from the start. With a password, the user must change it at the first sign-in; "
                     + "without one, the user is a technical user who cannot sign in with a password and works only "
                     + "with access tokens an administrator creates (POST /users/{id}/tokens). 409 NAME_NOT_UNIQUE "
-                    + "when the user name is taken, ignoring case and accents.")
+                    + "when the user name is taken, ignoring case and accents. Needs a web session: 403 "
+                    + "SESSION_REQUIRED with an access token (D15).")
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserCreateRequest request) {
         ManagedUser user = administration.create(mapper.toNewUser(request));
         return ResponseEntity.created(location(user.id())).body(mapper.toResponse(user));
@@ -120,10 +122,11 @@ public class UsersController {
     }
 
     @PutMapping("/{id}/password")
-    @RequiresPermission(Permission.USER_ADMIN)
+    @RequiresPermission(value = Permission.USER_ADMIN, sessionOnly = true)
     @Operation(summary = "Set the password of a user; the user must change it at the next sign-in",
             description = "The old password is not needed. Ends the user's web sessions; access tokens stay valid. "
-                    + "The password rules apply (400). " + VERSION_DESCRIPTION)
+                    + "The password rules apply (400). Needs a web session: 403 SESSION_REQUIRED with an access "
+                    + "token (D15). " + VERSION_DESCRIPTION)
     public UserResponse setUserPassword(@PathVariable Long id, @Valid @RequestBody UserPasswordRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             HttpServletRequest httpRequest) {

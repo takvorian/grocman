@@ -180,8 +180,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   leaves the request anonymous, so public endpoints stay public and all others answer 401 with
   `WWW-Authenticate: Bearer error="invalid_token"`. `CurrentUser.accessTokenId()` tells token requests apart;
   `sessionOnly = true` on `@AuthenticatedEndpoint` or `@RequiresPermission` closes an endpoint to tokens (403
-  `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter chain, OpenAPI `x-session-only`); exactly the
-  endpoints that mint credentials (tokens, pairing codes) carry it (allow-list `ArchitectureTest.SESSION_ONLY_ENDPOINTS`).
+  `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter chain, OpenAPI `x-session-only`). D15: every
+  endpoint that creates a credential (token, pairing code, password of another user, user) needs a web session, so
+  that a token cannot leave credentials behind that outlive its revocation (allow-list
+  `ArchitectureTest.SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is active and has a
+  password (`UserAccountService.findSessionUser`); every change that ends a user's sessions also deletes the user's
+  pairing codes in its transaction. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
+  and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
   QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
   minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser
   sees it>`; `POST /auth/pairing/redeem` is public and stateless like `POST /auth/tokens`. Users are deleted only by
@@ -189,7 +194,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   reference users by id without foreign key, like the audit columns. W24.4: no change may leave the installation
   without an active user who has a password and the Administrator role (`UserAccount.isSignInAdministrator`);
   changes of users, their roles, active flag or password go through `UserAdministrationService`, which serialises
-  them on a lock of the Administrator role (`AdministratorGuard`). Tokens from the token sign-in have
+  them on a lock of the Administrator role (`AdministratorGuard`), which refuses to run in a transaction not started
+  as `READ_COMMITTED` (a joined outer transaction would count from a stale snapshot). Tokens from the token sign-in have
   `created_by` `null` (nobody is signed in yet; the row names its user). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
   `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
   `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,

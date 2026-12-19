@@ -62,8 +62,9 @@ public class PairingService {
      * @throws ValidationException 400 when the device name is not a valid name (checked before the code is consumed)
      * @throws PairingCodeInvalidException 401 for any code that cannot be redeemed
      */
-    // READ_COMMITTED: the delete of a concurrent redeem must find the row gone (0 rows). Under MariaDB's default
-    // REPEATABLE READ with snapshot isolation it would fail instead, because the row changed after the snapshot.
+    // Exactly once does not depend on the isolation: the delete takes the row lock, and only one transaction deletes
+    // the row. READ_COMMITTED only makes the loser's answer the same 401 everywhere: under MariaDB's REPEATABLE READ
+    // the loser's delete fails with a snapshot conflict (409) instead of finding the row gone. So no guard here.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public IssuedAccessToken redeem(String code, String deviceName) {
         String name = AccessTokenService.validDeviceName(deviceName);

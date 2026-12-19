@@ -1,6 +1,7 @@
 package de.tiktak.grocman.security.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -12,11 +13,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import de.tiktak.grocman.common.api.Patch;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.domain.Permission;
+import de.tiktak.grocman.security.domain.ProfileChanges;
 import de.tiktak.grocman.security.domain.Role;
 import de.tiktak.grocman.security.domain.RoleService;
 import de.tiktak.grocman.security.domain.SystemRole;
+import de.tiktak.grocman.security.domain.UserAdministrationService;
+import de.tiktak.grocman.security.domain.UserChanges;
 import de.tiktak.grocman.security.persistence.AccessTokenRepository;
 import de.tiktak.grocman.security.persistence.LoginStateRepository;
 import de.tiktak.grocman.security.persistence.PairingCodeRepository;
@@ -38,6 +43,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -77,6 +83,12 @@ class UsersIT {
 
     @Autowired
     private PairingCodeRepository pairingCodes;
+
+    @Autowired
+    private UserAdministrationService administration;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private TestSession admin;
     private long householdRole;
@@ -204,7 +216,7 @@ class UsersIT {
         list("q", marker, "active", "true", "sort", "displayName,desc")
                 .andExpect(jsonPath("$.content[*].id", contains((int) never, (int) first)));
         list("q", marker + "@example").andExpect(jsonPath("$.content[*].id", contains((int) inactive)));
-        list("q", "%", "size", "1").andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        list("q", "%" + marker).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
         list("q", "_" + marker).andExpect(jsonPath("$.totalElements").value(0));
         list("sort", "passwordHash").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NOT_SORTABLE));
@@ -360,6 +372,63 @@ class UsersIT {
         mvc.perform(get("/api/v1/roles/" + createdRole).with(admin)).andExpect(status().isOk());
         assertThat(signInProblem(user.username(), TestUsers.PASSWORD))
                 .isEqualTo(signInProblem(uniqueName(), TestUsers.PASSWORD));
+    }
+
+    @Test // W24.1: a web session of a user without password is rejected even if ending the sessions failed
+    void sessionOfATechnicalUser_isRejectedWithoutEndingTheSessions() throws Exception {
+        CreatedUser user = users.createUser(false, Permission.STOCK_READ);
+        TestSession session = users.login(user.username(), TestUsers.PASSWORD, false);
+        TestToken token = users.signInWithToken(user.username(), TestUsers.PASSWORD);
+
+        administration.removePassword(user.id(), version(user.id())); // the service only: no session is ended
+
+        mvc.perform(get(ME).with(session)).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHENTICATED));
+        mvc.perform(get(ME).with(token)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(user.id()));
+    }
+
+    @Test // W24.4: the guard refuses to join a transaction that is not READ_COMMITTED (it would count from a snapshot)
+    void lastAdministratorGuard_refusesAnOuterTransactionWithOtherIsolation() throws Exception {
+        CreatedUser user = users.createUser(false);
+        long version = version(user.id());
+        UserChanges deactivate = new UserChanges(new ProfileChanges(Patch.absent(), Patch.absent(), Patch.absent()),
+                Patch.absent(), Patch.of(false));
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
+                administration.update(user.id(), version, deactivate)))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("READ_COMMITTED");
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
+                administration.removePassword(user.id(), version))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
+                administration.delete(user.id(), version))).isInstanceOf(IllegalStateException.class);
+        mvc.perform(get(USERS + "/" + user.id()).with(admin)).andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.passwordSet").value(true));
+    }
+
+    @Test // W24.1: the text filter ignores case on every database and takes %, _ and ! literally
+    void list_textFilterIsLiteralAndIgnoresCase() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        long literal = id(create(Map.of("username", uniqueName(), "displayName", tag + " Zoë a%b_c!d",
+                "email", "Zoe." + tag + "@Example.org", "roleIds", List.of(householdRole)))
+                .andExpect(status().isCreated()).andReturn().getResponse());
+        long lookalike = id(create(Map.of("username", uniqueName(), "displayName", tag + " Zoë aXbYcd",
+                "roleIds", List.of(householdRole))).andExpect(status().isCreated()).andReturn().getResponse());
+
+        assertThat(found(tag.toUpperCase(java.util.Locale.ROOT) + " ZOË")).containsExactlyInAnyOrder(literal, lookalike);
+        assertThat(found(tag + " zoë A%B")).containsExactly(literal);
+        assertThat(found(tag + " Zoë a%")).containsExactly(literal);
+        assertThat(found(tag + " Zoë a%b_C")).containsExactly(literal);
+        assertThat(found("B_C!D")).contains(literal).doesNotContain(lookalike);
+        assertThat(found("zoe." + tag + "@example")).containsExactly(literal);
+        assertThat(found(tag + " %")).isEmpty();
+    }
+
+    private List<Long> found(String text) throws Exception {
+        JsonNode page = json.readTree(list("q", text, "size", "100").andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString());
+        List<Long> ids = new java.util.ArrayList<>();
+        page.get("content").forEach(user -> ids.add(user.get("id").asLong()));
+        return ids;
     }
 
     private ResultActions create(Map<String, ?> body) throws Exception {

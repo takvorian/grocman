@@ -122,7 +122,8 @@ public class UserAdministrationService {
     }
 
     /**
-     * Changes a user (W24.1, W24.4).
+     * Changes a user (W24.1, W24.4). Deactivating deletes the user's open pairing codes; the caller ends the web
+     * sessions.
      *
      * @param requestedVersion the version the client read (API-C-6)
      * @throws ValidationException 400: profile rules as for the own profile, no or an unknown role
@@ -142,6 +143,9 @@ public class UserAdministrationService {
         accounts.applyProfile(user, changes.profile());
         newRoles.ifPresent(user::setRoles);
         changes.active().ifPresent(active -> user.setActive(Boolean.TRUE.equals(active)));
+        if (!user.isActive()) {
+            pairing.deleteAllOf(userId);
+        }
         if (administrator && !user.isSignInAdministrator()) {
             administrators.requireAdministratorLeft();
         }
@@ -150,7 +154,8 @@ public class UserAdministrationService {
 
     /**
      * Sets the password of a user (W24.1): {@link PasswordPolicy} applies, the user must change it at the next sign-in.
-     * The caller ends the user's web sessions; access tokens stay valid (as after an own password change, D15).
+     * The user's open pairing codes are deleted; the caller ends the user's web sessions; access tokens stay valid (as
+     * after an own password change, D15).
      *
      * @throws ValidationException 400 when the password breaks {@link PasswordPolicy}
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when the user changed since the client read it
@@ -164,14 +169,16 @@ public class UserAdministrationService {
             throw new ValidationException(violations);
         }
         user.setPassword(encoder.encode(password), true);
+        pairing.deleteAllOf(userId);
         ManagedUser changed = managed(users.saveAndFlush(user));
         LOG.info("Password of user {} set by the user administration", userId);
         return changed;
     }
 
     /**
-     * Removes the password (W24.1): the user becomes a technical user who works only with access tokens. The caller
-     * ends the user's web sessions.
+     * Removes the password (W24.1): the user becomes a technical user who works only with access tokens. The user's
+     * open pairing codes are deleted; the caller ends the user's web sessions (a session of a user without password
+     * is rejected anyway, {@link UserAccountService#findSessionUser}).
      *
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when the user changed since the client read it
      * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code LAST_ADMINISTRATOR}
@@ -182,6 +189,7 @@ public class UserAdministrationService {
         OptimisticLocking.verify(requestedVersion, user);
         boolean administrator = administrators.lockIfAdministrator(user);
         user.setPassword(null, false);
+        pairing.deleteAllOf(userId);
         if (administrator) {
             administrators.requireAdministratorLeft();
         }

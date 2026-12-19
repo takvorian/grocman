@@ -559,6 +559,8 @@ class ArchitectureTest {
     private static final Set<String> SESSION_ONLY_ENDPOINTS = Set.of(
             ROOT + ".security.api.OwnTokensController#createOwnToken",
             ROOT + ".security.api.UserTokensController#createUserToken",
+            ROOT + ".security.api.UsersController#createUser",
+            ROOT + ".security.api.UsersController#setUserPassword",
             ROOT + ".security.api.PairingController#createPairingCode");
 
     private static final ArchRule SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST = methods()

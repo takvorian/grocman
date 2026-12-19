@@ -8,6 +8,7 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -23,7 +24,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 /**
  * Q-SEC-5, Q-SEC-7, API-C-11: every endpoint of the user administration (W24) needs {@code USER_ADMIN}: 401 without
  * sign-in, 403 {@code FORBIDDEN} without the permission (session and token), 403 {@code PASSWORD_CHANGE_REQUIRED}
- * before the forced password change. The checks come before anything else, so the ids need not exist.
+ * before the forced password change; 403 {@code SESSION_REQUIRED} with a token where a credential is created (D15).
+ * The checks come before anything else, so the ids need not exist.
  */
 @IntegrationTest
 class UserAdministrationAccessIT {
@@ -38,6 +40,9 @@ class UserAdministrationAccessIT {
     private static final String NEW_PASSWORD = "{\"password\":\"long-enough-password\",\"version\":0}";
     private static final String NEW_TOKEN = "{\"name\":\"Script\"}";
     private static final String NEW_ROLE = "{\"name\":\"Nobody\",\"permissions\":[]}";
+    /** D15: the endpoints that create a credential (user, password of another user, token) need a web session. */
+    private static final Set<String> SESSION_ONLY = Set.of("POST /api/v1/users", "PUT /api/v1/users" + ANY + "/password",
+            "POST /api/v1/users" + ANY + "/tokens");
 
     @Autowired
     private MockMvc mvc;
@@ -79,8 +84,7 @@ class UserAdministrationAccessIT {
                 .filter(permission -> permission != Permission.USER_ADMIN).toArray(Permission[]::new);
         call(method, path, body, users.loginWithPermissions(allButUserAdmin)).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.FORBIDDEN));
-        String expected = method == HttpMethod.POST && path.endsWith("/tokens") ? ErrorCodes.SESSION_REQUIRED
-                : ErrorCodes.FORBIDDEN;
+        String expected = isSessionOnly(method, path) ? ErrorCodes.SESSION_REQUIRED : ErrorCodes.FORBIDDEN;
         call(method, path, body, users.tokenWithPermissions(allButUserAdmin)).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(expected));
     }
@@ -91,6 +95,28 @@ class UserAdministrationAccessIT {
         TestUsers.CreatedUser user = users.createUser(true, Permission.USER_ADMIN);
         call(method, path, body, users.login(user.username(), TestUsers.PASSWORD, false)).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.PASSWORD_CHANGE_REQUIRED));
+    }
+
+    static Stream<Arguments> sessionOnlyEndpoints() {
+        return endpoints().filter(arguments -> isSessionOnly((HttpMethod) arguments.get()[0],
+                (String) arguments.get()[1]));
+    }
+
+    @ParameterizedTest(name = "{0} {1}") // D15, Q-SEC-3: a token cannot create credentials that outlive its revocation
+    @MethodSource("sessionOnlyEndpoints")
+    void credentialEndpoints_refuseTokensEvenWithUserAdmin(HttpMethod method, String path, String body)
+            throws Exception {
+        call(method, path, body, users.tokenWithPermissions(Permission.USER_ADMIN)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.SESSION_REQUIRED));
+    }
+
+    @org.junit.jupiter.api.Test
+    void sessionOnlyEndpoints_areAllListed() {
+        org.assertj.core.api.Assertions.assertThat(sessionOnlyEndpoints()).hasSize(SESSION_ONLY.size());
+    }
+
+    private static boolean isSessionOnly(HttpMethod method, String path) {
+        return SESSION_ONLY.contains(method.name() + " " + path);
     }
 
     private ResultActions call(HttpMethod method, String path, String body, RequestPostProcessor client)
