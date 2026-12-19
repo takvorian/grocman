@@ -7,7 +7,8 @@ package de.tiktak.grocman.buildlogic.texts
  * The resource compiler gives several characters a meaning: `\` starts an escape, `'` and `"` are quotes, a leading `@`
  * or `?` makes a reference, white space is collapsed, `<` and `&` are XML. The text is therefore wrapped in double
  * quotes (keeps every blank and line break), and inside them `\`, `"`, `'`, `@` and `?` are escaped with a backslash,
- * line breaks and tabs become `\n` and `\t`, other control characters `\uXXXX`, and `<`, `>`, `&` XML entities.
+ * line breaks and tabs become `\n` and `\t`, other control characters `\uXXXX`, `<` and `&` XML entities, and `>` the
+ * escape `\u003e`: the resource merger writes `&gt;` back as `>`, and `]]>` is not allowed in XML content (H7).
  * `%` needs no escape because the element is written with `formatted="false"`.
  */
 object AndroidStringEscaper {
@@ -32,7 +33,7 @@ object AndroidStringEscaper {
         '\n' -> "\\n"
         '\t' -> "\\t"
         '<' -> "&lt;"
-        '>' -> "&gt;"
+        '>' -> unicodeEscape(c)
         '&' -> "&amp;"
         else -> if (c.code < FIRST_PRINTABLE || c.code == DELETE) unicodeEscape(c) else c.toString()
     }

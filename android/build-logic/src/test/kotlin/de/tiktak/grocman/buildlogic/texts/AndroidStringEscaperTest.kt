@@ -20,7 +20,9 @@ class AndroidStringEscaperTest {
 
     @Test
     fun `D20 writes markup characters as XML entities`() {
-        assertEquals("\"&lt;b&gt; &amp;amp;\"", AndroidStringEscaper.escape("<b> &amp;"))
+        assertEquals("\"&lt;b\\u003e &amp;amp;\"", AndroidStringEscaper.escape("<b> &amp;"))
+        // H7: `]]>` must not reach the merged XML, which writes `&gt;` back as `>`.
+        assertEquals("\"]]\\u003e\"", AndroidStringEscaper.escape("]]>"))
     }
 
     @Test

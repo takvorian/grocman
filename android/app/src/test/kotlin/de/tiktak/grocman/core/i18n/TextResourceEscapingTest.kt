@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 
 /**
  * D20 / Q-I18N-4: every built-in text comes out of the compiled Android resources exactly as in the backend's text
- * file: apostrophes, quotes, `@`/`?` at the start, backslashes, markup, `%`, blanks, line breaks, emoji.
+ * file: apostrophes, quotes, `@`/`?` at the start, backslashes, markup, `]]>`, `%`, blanks, line breaks, emoji (H7).
  */
 @RunWith(AndroidJUnit4::class)
 class TextResourceEscapingTest {
@@ -22,7 +22,7 @@ class TextResourceEscapingTest {
     @Test
     fun `D20 the escaping fixtures survive the resource compiler literally`() {
         val fixtures = BackendTexts.fixtures()
-        assertTrue(fixtures.size >= 10)
+        assertTrue(fixtures.size >= 25)
         fixtures.forEach { (key, text) -> assertEquals(key, text, builtIn.text("en", key)) }
     }
 
