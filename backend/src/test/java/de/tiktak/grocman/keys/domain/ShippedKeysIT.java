@@ -12,12 +12,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The shipped key types in the shared test database (installation language English) and the database constraints of
@@ -38,9 +45,25 @@ class ShippedKeysIT {
     @Autowired
     private MessageResolver messages;
 
+    @Autowired
+    private BookingKeyService keyService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private static final int PARALLEL_STARTS = 4;
+    private static final int INSTALLATION_ROUNDS = 3;
+
     @Test // FM-K-2, FM-K-4, Q-I18N-7: every shipped key type with its keys in the installation language (en)
     @Transactional(readOnly = true)
     void shippedData_isCompleteInTheInstallationLanguage() {
+        assertShippedDataComplete();
+        Map<ShippedKeyType, KeyType> shipped = shippedTypes();
+        assertThat(shipped.get(ShippedKeyType.SPOILAGE_REASON).getName()).isEqualTo("Spoilage reason");
+        assertThat(shipped.get(ShippedKeyType.PRODUCT_TAGS).getName()).isEqualTo("Tags");
+    }
+
+    private void assertShippedDataComplete() {
         Map<ShippedKeyType, KeyType> shipped = shippedTypes();
 
         assertThat(shipped).containsOnlyKeys(EnumSet.allOf(ShippedKeyType.class));
@@ -56,13 +79,42 @@ class ShippedKeysIT {
                     .map(shippedKey -> messages.resolve(key.keyTextKey(shippedKey), Locale.ENGLISH)).toList());
             assertThat(shippedKeys).extracting(BookingKey::getColor).containsExactlyElementsOf(key.keys().stream()
                     .map(ShippedKeyType.ShippedKey::color).toList());
+            assertThat(shippedKeys).extracting(shippedKey -> shippedKey.getShippedKey().orElseThrow())
+                    .containsExactlyElementsOf(key.keys().stream().map(ShippedKeyType.ShippedKey::code).toList());
             assertThat(shippedKeys).allSatisfy(shippedKey -> {
                 assertThat(shippedKey.isActive()).isTrue();
                 assertThat(shippedKey.isDefaultKey()).as("the specification marks no default").isFalse();
             });
         });
-        assertThat(shipped.get(ShippedKeyType.SPOILAGE_REASON).getName()).isEqualTo("Spoilage reason");
-        assertThat(shipped.get(ShippedKeyType.PRODUCT_TAGS).getName()).isEqualTo("Tags");
+    }
+
+    /** Deletes the shipped key types with their keys, as if the database were new (only inside this class). */
+    private void removeShippedData() {
+        transactions().executeWithoutResult(status -> {
+            List<KeyType> shipped = List.copyOf(shippedTypes().values());
+            shipped.forEach(type -> keys.deleteAll(keys.findByKeyTypeIdOrderBySortOrderAscIdAsc(type.getId())));
+            keyTypes.deleteAll(shipped);
+        });
+    }
+
+    private void parallelInitialize() throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(PARALLEL_STARTS)) {
+            List<Future<?>> starts = IntStream.range(0, PARALLEL_STARTS).<Future<?>>mapToObj(index ->
+                    executor.submit(() -> {
+                        start.await();
+                        bootstrap.initialize();
+                        return null;
+                    })).toList();
+            start.countDown();
+            for (Future<?> finished : starts) {
+                finished.get();
+            }
+        }
+    }
+
+    private TransactionTemplate transactions() {
+        return new TransactionTemplate(transactionManager);
     }
 
     @Test // Q-I18N-7: a later start creates nothing
@@ -74,6 +126,28 @@ class ShippedKeysIT {
 
         assertThat(keyTypes.count()).isEqualTo(typeCount);
         assertThat(keys.count()).isEqualTo(keyCount);
+    }
+
+    @Test // L1, Q-I18N-7: instances installing at the same time create the shipped data exactly once
+    void concurrentFirstInstallation_createsTheDataOnce() throws Exception {
+        try {
+            for (int round = 0; round < INSTALLATION_ROUNDS; round++) {
+                removeShippedData();
+                parallelInitialize();
+                transactions().executeWithoutResult(status -> assertShippedDataComplete());
+            }
+        } finally {
+            bootstrap.initialize(); // never leave the shared database without its shipped data
+        }
+    }
+
+    @Test // L2, FM-P-6, FM-K-2: every shipped key carries its stable code and can be found by it
+    void shippedKeys_canBeFoundByTheirCode() {
+        assertThat(keyService.findShipped(ShippedKeyType.INVENTORY_REASON, ShippedKeyType.INITIAL_STOCK))
+                .hasValueSatisfying(view -> assertThat(view.name()).isEqualTo("Initial stock"));
+        assertThat(keyService.findShipped(ShippedKeyType.PURCHASE_KIND, ShippedKeyType.INITIAL_STOCK))
+                .hasValueSatisfying(view -> assertThat(view.keyType().name()).isEqualTo("Purchase kind"));
+        assertThat(keyService.findShipped(ShippedKeyType.TRANSFER_REASON, ShippedKeyType.INITIAL_STOCK)).isEmpty();
     }
 
     @Test // FM-BK-4: the database refuses a second key type for a booking type even without the service's check

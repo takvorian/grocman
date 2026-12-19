@@ -8,6 +8,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * A key (FM-K-1): name (unique within its key type, ignoring case and accents), colour, position, default and
@@ -23,6 +24,8 @@ public class BookingKey extends BaseEntity {
     public static final String COLOR_PATTERN = "^#[0-9A-Fa-f]{6}$";
     /** Length of a stored colour. */
     public static final int COLOR_LENGTH = 7;
+    /** Longest code of a shipped key (column {@code booking_key.shipped_key}). */
+    public static final int SHIPPED_KEY_LENGTH = 30;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "key_type_id", nullable = false, updatable = false)
@@ -47,6 +50,10 @@ public class BookingKey extends BaseEntity {
     @Column(nullable = false)
     private boolean active;
 
+    /** Stable code of a shipped key ({@link ShippedKeyType.ShippedKey#code()}), unique within the key type. */
+    @Column(length = SHIPPED_KEY_LENGTH, updatable = false)
+    private String shippedKey;
+
     protected BookingKey() {
     }
 
@@ -68,6 +75,13 @@ public class BookingKey extends BaseEntity {
     /** Sets the colour, a valid {@link #COLOR_PATTERN}, normalised to upper case. */
     public final void recolor(String newColor) {
         this.color = newColor.toUpperCase(Locale.ROOT);
+    }
+
+    /** A shipped key (FM-K-2, FM-K-4) with its stable code, named in the installation language (Q-I18N-7). */
+    public static BookingKey shipped(KeyType keyType, ShippedKeyType.ShippedKey shipped, String name, int sortOrder) {
+        BookingKey key = new BookingKey(keyType, name, shipped.color(), sortOrder);
+        key.shippedKey = shipped.code();
+        return key;
     }
 
     public KeyType getKeyType() {
@@ -108,5 +122,10 @@ public class BookingKey extends BaseEntity {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    /** The code of the shipped key this was created as, if any; it survives renames (FM-P-6). */
+    public Optional<String> getShippedKey() {
+        return Optional.ofNullable(shippedKey);
     }
 }

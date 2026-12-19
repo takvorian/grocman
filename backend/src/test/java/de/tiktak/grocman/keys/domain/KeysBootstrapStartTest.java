@@ -52,7 +52,8 @@ class KeysBootstrapStartTest {
             KeyTypeService service = context.getBean(KeyTypeService.class);
             KeyTypeView spoilage = view(context, ShippedKeyType.SPOILAGE_REASON);
             service.update(spoilage.id(), spoilage.version(),
-                    new KeyTypeChange("Why it spoiled", spoilage.required(), spoilage.bookingTypes()));
+                    new KeyTypeChange("Why it spoiled", spoilage.required(),
+                            List.copyOf(spoilage.bookingTypes())));
             BookingKeyService keys = context.getBean(BookingKeyService.class);
             KeyView expired = keys.list(spoilage.id(), PageRequest.of(0, 50, Sort.by("sortOrder"))).getContent()
                     .getFirst();
@@ -60,6 +61,13 @@ class KeysBootstrapStartTest {
                     new KeyDraft("Too old", expired.color(), false, true));
             KeyTypeView tags = view(context, ShippedKeyType.PRODUCT_TAGS);
             service.delete(tags.id(), tags.version()); // FM-K-4: deletable
+            KeyView inventoryStart = keys.findShipped(ShippedKeyType.INVENTORY_REASON, ShippedKeyType.INITIAL_STOCK)
+                    .orElseThrow(); // L2: deactivated shipped keys are still found
+            keys.update(inventoryStart.keyType().id(), inventoryStart.id(), inventoryStart.version(),
+                    new KeyDraft(inventoryStart.name(), inventoryStart.color(), false, false));
+            KeyView purchaseStart = keys.findShipped(ShippedKeyType.PURCHASE_KIND, ShippedKeyType.INITIAL_STOCK)
+                    .orElseThrow(); // L2: deleted shipped keys are gone for good
+            keys.delete(purchaseStart.keyType().id(), purchaseStart.id(), purchaseStart.version());
         }
 
         try (ConfigurableApplicationContext restarted = start(database, "de")) {
@@ -67,6 +75,13 @@ class KeysBootstrapStartTest {
 
             assertThat(view(restarted, ShippedKeyType.SPOILAGE_REASON).name()).isEqualTo("Why it spoiled");
             assertThat(keyNames(restarted, ShippedKeyType.SPOILAGE_REASON)).first().isEqualTo("Too old");
+            BookingKeyService keys = restarted.getBean(BookingKeyService.class);
+            assertThat(keys.findShipped(ShippedKeyType.SPOILAGE_REASON, "EXPIRED")).hasValueSatisfying(
+                    renamed -> assertThat(renamed.name()).isEqualTo("Too old")); // L2: found after a rename
+            assertThat(keys.findShipped(ShippedKeyType.INVENTORY_REASON, ShippedKeyType.INITIAL_STOCK))
+                    .hasValueSatisfying(inactive -> assertThat(inactive.active()).isFalse());
+            assertThat(keys.findShipped(ShippedKeyType.PURCHASE_KIND, ShippedKeyType.INITIAL_STOCK)).isEmpty();
+            assertThat(keyNames(restarted, ShippedKeyType.PURCHASE_KIND)).doesNotContain("Initial stock");
             assertThat(keyTypes.count()).isEqualTo(ShippedKeyType.values().length - 1);
             assertThat(keyTypes.findAll()).noneMatch(type -> type.getShippedKey().orElse(null)
                     == ShippedKeyType.PRODUCT_TAGS);

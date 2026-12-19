@@ -40,6 +40,9 @@ public enum ShippedKeyType {
     PRODUCT_TAGS(KeyUsage.PRODUCT, false, EnumSet.noneOf(BookingType.class),
             key("BASIC_SUPPLY", "#1565C0"), key("EMERGENCY_SUPPLY", "#C0392B"), key("ORGANIC", "#2E7D32"));
 
+    /** Code of the shipped key "initial stock" of {@link #PURCHASE_KIND} and {@link #INVENTORY_REASON} (FM-P-6). */
+    public static final String INITIAL_STOCK = "INITIAL_STOCK";
+
     /** Prefix of the text key of a shipped key type name. */
     public static final String TYPE_TEXT_PREFIX = "common.keyType.";
     /** Prefix of the text key of a shipped key name. */
