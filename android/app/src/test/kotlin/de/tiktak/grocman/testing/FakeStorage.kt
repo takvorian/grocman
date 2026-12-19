@@ -40,6 +40,20 @@ class InMemoryTextCacheDao : TextCacheDao() {
         texts.value = texts.value.filterNot { it.language == language }
     }
 
+    override suspend fun deleteAllTexts() {
+        texts.value = emptyList()
+    }
+
+    override suspend fun deleteAllBundles() = bundles.clear()
+
+    override suspend fun deleteSignedInTexts() {
+        texts.value = texts.value.filter { it.textKey.startsWith("android.login.") || it.textKey.startsWith("common.app.") }
+    }
+
+    override suspend fun markBundlesAnonymous() {
+        bundles.replaceAll { _, bundle -> bundle.copy(signedIn = false, entityTag = null) }
+    }
+
     override suspend fun insertBundle(bundle: TextBundleEntity) {
         bundles[bundle.language] = bundle
     }

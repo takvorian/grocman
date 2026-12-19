@@ -52,7 +52,7 @@ class TextRepositoryTest {
     @Test
     fun `A00_5 choosing a language changes the texts at once`() = runTest(UnconfinedTestDispatcher()) {
         val (texts, settings) = repository()
-        cache.replace(TextBundleEntity("de", "\"d\"", true), mapOf("android.nav.start" to "Übersicht"))
+        cache.replace(TextBundleEntity("de", server.address.value, "\"d\"", true), mapOf("android.nav.start" to "Übersicht"))
 
         texts.choose("de")
 
@@ -67,7 +67,7 @@ class TextRepositoryTest {
 
         assertEquals(ApiResult.Success(Unit), texts.refresh(server.address, signedIn = true))
 
-        assertEquals(TextBundleEntity("en", "\"v1\"", true), cache.bundle("en"))
+        assertEquals(TextBundleEntity("en", server.address.value, "\"v1\"", true), cache.bundle("en"))
         assertEquals("Home", eventually { texts.texts.first { it[start] == "Home" } }[start])
         val request = server.requests.single()
         assertNull(request.headers["If-None-Match"])
@@ -77,7 +77,7 @@ class TextRepositoryTest {
     @Test
     fun `Q-I18N-3 the next request is conditional and 304 keeps the cache`() = runTest(UnconfinedTestDispatcher()) {
         val (texts, _) = repository()
-        cache.replace(TextBundleEntity("en", "\"v1\"", true), mapOf("android.nav.start" to "Home"))
+        cache.replace(TextBundleEntity("en", server.address.value, "\"v1\"", true), mapOf("android.nav.start" to "Home"))
         server.on("GET", "/api/v1/i18n/en", MockResponse.Builder().code(304).build())
 
         texts.refresh(server.address, signedIn = true)
@@ -103,7 +103,7 @@ class TextRepositoryTest {
     @Test
     fun `Q-I18N-3 anonymous texts never replace the texts loaded signed in`() = runTest(UnconfinedTestDispatcher()) {
         val (texts, _) = repository()
-        cache.replace(TextBundleEntity("en", "\"all\"", true), mapOf("android.nav.start" to "Home"))
+        cache.replace(TextBundleEntity("en", server.address.value, "\"all\"", true), mapOf("android.nav.start" to "Home"))
 
         texts.refresh(server.address, signedIn = false)
 
@@ -113,19 +113,19 @@ class TextRepositoryTest {
     @Test
     fun `Q-I18N-3 signed in, texts loaded anonymously are fetched again without ETag`() = runTest(UnconfinedTestDispatcher()) {
         val (texts, _) = repository()
-        cache.replace(TextBundleEntity("en", "\"login\"", false), mapOf("android.login.title" to "Sign in"))
+        cache.replace(TextBundleEntity("en", server.address.value, "\"login\"", false), mapOf("android.login.title" to "Sign in"))
         server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, ServerJson.texts("android.nav.start" to "Home")))
 
         texts.refresh(server.address, signedIn = true)
 
         assertNull(server.requests.single().headers["If-None-Match"])
-        assertEquals(TextBundleEntity("en", null, true), cache.bundle("en"))
+        assertEquals(TextBundleEntity("en", server.address.value, null, true), cache.bundle("en"))
     }
 
     @Test
     fun `A00_7 a failed refresh reports the error and keeps the cache`() = runTest(UnconfinedTestDispatcher()) {
         val (texts, _) = repository()
-        cache.replace(TextBundleEntity("en", "\"v1\"", true), mapOf("android.nav.start" to "Home"))
+        cache.replace(TextBundleEntity("en", server.address.value, "\"v1\"", true), mapOf("android.nav.start" to "Home"))
         val address = server.address
         server.close()
 
@@ -146,5 +146,32 @@ class TextRepositoryTest {
         val address = server.address
         server.close()
         assertEquals(listOf("de", "en"), texts.selectableLanguages(address).map { it.code })
+    }
+
+    @Test
+    fun `H7 texts cached from another server are dropped, never shown and not sent as ETag`() = runTest(UnconfinedTestDispatcher()) {
+        cache.replace(TextBundleEntity("en", "https://other.example.org", "\"old\"", true), mapOf("android.nav.start" to "Elsewhere"))
+        server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, ServerJson.texts("android.login.intro" to "Hello"), mapOf("ETag" to "\"n\"")))
+        val (texts, _) = repository()
+
+        texts.refresh(server.address, signedIn = false)
+
+        assertNull(server.requests.single().headers["If-None-Match"])
+        assertEquals(mapOf("android.login.intro" to "Hello"), cache.textsOf("en"))
+        assertEquals(TextBundleEntity("en", server.address.value, "\"n\"", false), cache.bundle("en"))
+    }
+
+    @Test
+    fun `H7 after sign-out only the anonymous texts stay`() = runTest(UnconfinedTestDispatcher()) {
+        cache.replace(
+            TextBundleEntity("en", server.address.value, "\"all\"", true),
+            mapOf("android.nav.start" to "Home", "android.login.intro" to "Hello", "common.app.name" to "GrocMan"),
+        )
+        val (texts, _) = repository()
+
+        texts.forgetSignedInTexts()
+
+        assertEquals(mapOf("android.login.intro" to "Hello", "common.app.name" to "GrocMan"), cache.textsOf("en"))
+        assertEquals(TextBundleEntity("en", server.address.value, null, false), cache.bundle("en"))
     }
 }

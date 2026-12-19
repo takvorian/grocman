@@ -2,15 +2,21 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "8a60f3d0887a005fab13e19dd0c3b776",
+    "identityHash": "634fd6a5c24a6644a2cbde21e63af09c",
     "entities": [
       {
         "tableName": "text_bundle",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`language` TEXT NOT NULL, `entityTag` TEXT, `signedIn` INTEGER NOT NULL, PRIMARY KEY(`language`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`language` TEXT NOT NULL, `server` TEXT NOT NULL, `entityTag` TEXT, `signedIn` INTEGER NOT NULL, PRIMARY KEY(`language`))",
         "fields": [
           {
             "fieldPath": "language",
             "columnName": "language",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "server",
+            "columnName": "server",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -67,7 +73,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8a60f3d0887a005fab13e19dd0c3b776')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '634fd6a5c24a6644a2cbde21e63af09c')"
     ]
   }
 }

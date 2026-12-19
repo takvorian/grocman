@@ -10,6 +10,7 @@ import de.tiktak.grocman.core.security.LockDelay
 import de.tiktak.grocman.core.security.Permission
 import de.tiktak.grocman.core.security.UnlockAvailability
 import de.tiktak.grocman.core.storage.OrphanedToken
+import de.tiktak.grocman.core.storage.TextBundleEntity
 import de.tiktak.grocman.testing.FakeDeviceAuthenticator.Answer
 import de.tiktak.grocman.testing.FakeServer
 import de.tiktak.grocman.testing.ServerJson
@@ -248,6 +249,17 @@ class SessionManagerTest {
         assertTrue(f.server.requestsTo("DELETE", "/api/v1/me/tokens/42").isEmpty())
         assertNull(next.store.load())
         assertEquals(setOf(OrphanedToken(f.address.value, 7, 42)), next.store.orphanedTokens())
+    }
+
+    @Test
+    fun `H7 sign-out drops the texts loaded signed in, the sign-in texts stay`() = sessionTest { f ->
+        f.signedIn()
+        f.cache.replace(TextBundleEntity("en", f.address.value, "\"x\"", true), mapOf("android.nav.start" to "Home", "android.login.intro" to "Hi"))
+        f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
+
+        f.session.signOut()
+
+        assertEquals(mapOf("android.login.intro" to "Hi"), f.cache.textsOf("en"))
     }
 
     @Test

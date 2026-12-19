@@ -1,6 +1,7 @@
 package de.tiktak.grocman.core.i18n
 
 import de.tiktak.grocman.core.i18n.generated.TextKeys
+import de.tiktak.grocman.core.security.Permission
 import de.tiktak.grocman.testing.BackendTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +30,20 @@ class TextKeyConsistencyTest {
             val missing = used - BackendTexts.texts(language).keys
             assertEquals("Keys missing in $language", emptySet<String>(), missing)
         }
+    }
+
+    @Test
+    fun `H7 Q-I18N-8 every value of every labelled server enum has a text in English and German`() {
+        val keys = EnumLabels.all.flatMap { label ->
+            @Suppress("UNCHECKED_CAST")
+            val typed = label as EnumLabel<Permission>
+            typed.values.map { typed.key(it).value }
+        }
+        assertTrue(keys.size >= 17)
+        listOf("en", "de").forEach { language ->
+            assertEquals("Enum labels missing in $language", emptySet<String>(), keys.toSet() - BackendTexts.texts(language).keys)
+        }
+        assertEquals(TextKey("common.enum.Permission.STOCK_READ"), enumKey(EnumLabels.PERMISSION, Permission.STOCK_READ))
     }
 
     @Test

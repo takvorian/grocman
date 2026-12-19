@@ -357,6 +357,7 @@ class SessionManager(
         token = null
         unstored = null
         store.clear(orphan)
+        texts.forgetSignedInTexts()
         vault.deleteKeys()
         settings.setUnlockEnabled(false)
         endListeners.forEach { it.onSessionEnded(end) }

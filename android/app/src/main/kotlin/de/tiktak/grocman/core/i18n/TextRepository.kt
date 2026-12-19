@@ -63,6 +63,9 @@ class TextRepository(
         return results.firstOrNull { it is ApiResult.Failure } ?: ApiResult.Success(Unit)
     }
 
+    /** H7: after sign-out only the anonymous texts stay cached. */
+    suspend fun forgetSignedInTexts() = cache.keepAnonymousTexts()
+
     /** The languages to choose from: built-in ones plus the active languages of the server, if it is reachable. */
     suspend fun selectableLanguages(address: ServerAddress?): List<Language> {
         val server = address?.let { serverLanguages(it) } ?: ApiResult.Success(emptyList())
@@ -76,7 +79,11 @@ class TextRepository(
         }.map { page -> page.content.filter(LanguageResponse::active).map { Language(it.code, it.name) } }
 
     private suspend fun refresh(address: ServerAddress, language: String, signedIn: Boolean): ApiResult<Unit> {
-        val cached = cache.bundle(language)
+        val stored = cache.bundle(language)
+        if (stored != null && stored.server != address.value) {
+            cache.clear()
+        }
+        val cached = stored?.takeIf { it.server == address.value }
         if (!signedIn && cached?.signedIn == true) {
             return ApiResult.Success(Unit)
         }
@@ -86,7 +93,7 @@ class TextRepository(
         }
         if (result is ApiResult.Success && result.value.code() == HTTP_OK) {
             val body = result.value.body().orEmpty()
-            cache.replace(TextBundleEntity(language, result.value.headers()[ETAG], signedIn), body)
+            cache.replace(TextBundleEntity(language, address.value, result.value.headers()[ETAG], signedIn), body)
         }
         return result.map { }
     }
