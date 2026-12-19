@@ -19,7 +19,17 @@ public @interface AuthenticatedEndpoint {
 
     /**
      * Also callable while the user must change the password (W01.3). Only for {@code GET /me}, {@code PUT
-     * /me/password} and {@code POST /auth/logout} (allow-list in ArchitectureTest).
+     * /me/password}, {@code POST /auth/logout} and {@code DELETE /me/tokens/{id}} (the app's sign-out; allow-list in
+     * ArchitectureTest).
      */
     boolean allowPendingPasswordChange() default false;
+
+    /**
+     * Only with a web session, never with a personal access token: 403 {@code SESSION_REQUIRED} (Q-SEC-3). For
+     * {@code POST /me/tokens}, so that a leaked token cannot mint tokens that outlive its own revocation; the OpenAPI
+     * description then offers no bearer token for the operation. Checked once, in the filter chain
+     * ({@code EndpointAccess}), not by method security. The session endpoints themselves (sign-in, sign-out) are
+     * closed to tokens by the filter chain with the same answer and need no attribute.
+     */
+    boolean sessionOnly() default false;
 }

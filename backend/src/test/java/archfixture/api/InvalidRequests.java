@@ -1,5 +1,6 @@
 package archfixture.api;
 
+import de.tiktak.grocman.common.api.Patch;
 import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.Factor;
 import de.tiktak.grocman.common.validation.Price;
@@ -10,7 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Request records breaking the DTO conventions (ten violations, see the comments); {@link ValidRequest} and
+ * Request records breaking the DTO conventions (eleven violations, see the comments); {@link ValidRequest} and
  * {@link TreeRequest} (a cycle) are fine.
  */
 public final class InvalidRequests {
@@ -27,7 +28,12 @@ public final class InvalidRequests {
     }
 
     public record ValidRequest(Integer count, @Amount BigDecimal amount, List<@Amount BigDecimal> amounts,
-            Map<String, @Price BigDecimal> prices, Optional<@Factor BigDecimal> factor, @Valid ValidLine line) {
+            Map<String, @Price BigDecimal> prices, Optional<@Factor BigDecimal> factor, @Valid ValidLine line,
+            Patch<@Price BigDecimal> price, Patch<@Valid ValidLine> patchedLine) {
+    }
+
+    /** One violation: the value type of a partial update is checked like a type argument (unconstrained decimal). */
+    public record PatchRequest(Patch<BigDecimal> amount) {
     }
 
     /** Two violations, reached through {@link NestedRequest}: unconstrained decimal, primitive. */

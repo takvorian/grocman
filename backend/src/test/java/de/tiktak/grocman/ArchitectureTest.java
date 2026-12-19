@@ -489,10 +489,10 @@ class ArchitectureTest {
         REQUEST_COMPONENTS_ARE_SAFE.check(CLASSES);
     }
 
-    @Test // N6b, L-A: nested records, type arguments, arrays and cycles
+    @Test // N6b, L-A: nested records, type arguments (also of Patch), arrays and cycles
     void requestRule_detectsPrimitivesAndUnconstrainedDecimals() {
         assertThat(violations(REQUEST_COMPONENTS_ARE_SAFE, InvalidRequests.class.getDeclaredClasses()))
-                .isEqualTo(10);
+                .isEqualTo(11);
     }
 
     // --- Endpoint access (Q-SEC-1, Q-SEC-5, API-C-11) ---------------------------------------------------------------
@@ -502,13 +502,15 @@ class ArchitectureTest {
 
     /** Q-SEC-1: the only endpoints without sign-in, as {@code Class#method}. Keep this list short. */
     private static final Set<String> PUBLIC_ENDPOINTS = Set.of(
-            ROOT + ".security.api.AuthController#login");
+            ROOT + ".security.api.AuthController#login",
+            ROOT + ".security.api.AuthController#issueToken");
 
     /** W01.3: the only endpoints a user may call before the forced password change. */
     private static final Set<String> CALLABLE_DURING_PASSWORD_CHANGE = Set.of(
             ROOT + ".security.api.MeController#me",
             ROOT + ".security.api.MeController#changePassword",
-            ROOT + ".security.api.AuthController#logout");
+            ROOT + ".security.api.AuthController#logout",
+            ROOT + ".security.api.OwnTokensController#revokeOwnToken");
 
     /** The error page ({@link ErrorController}) renders the errors of all requests and is exempt. */
     private static final ArchRule ENDPOINTS_DECLARE_THEIR_ACCESS = methods()

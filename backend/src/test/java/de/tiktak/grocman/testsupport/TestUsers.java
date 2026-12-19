@@ -42,6 +42,13 @@ import tools.jackson.databind.json.JsonMapper;
  * created at start-up, password change pending; never change its password in a test), {@link #anonymous()} (only the
  * CSRF cookie), {@link #createUser} + {@link #login} for special cases.
  *
+ * <h2>Personal access token (full filter chain, like the app)</h2>
+ * <pre>{@code
+ * TestToken token = users.tokenWithPermissions(Permission.STOCK_READ);   // POST /auth/tokens
+ * mvc.perform(get("/api/v1/...").with(token));                         // Authorization: Bearer …, nothing else
+ * }</pre>
+ * {@link #signInWithToken} for a given user (e.g. one created with {@link #createUser}).
+ *
  * <h2>Cheap (no user in the database, no sign-in request)</h2>
  * <pre>{@code
  * mvc.perform(post("/api/v1/...").with(TestUsers.withPermissions(Permission.STOCK_BOOK))...);
@@ -62,6 +69,7 @@ public class TestUsers {
     public static final long SYNTHETIC_USER_ID = 0L;
 
     private static final String LOGIN = "/api/v1/auth/login";
+    private static final String TOKEN_SIGN_IN = "/api/v1/auth/tokens";
     private static final String ME = "/api/v1/me";
 
     private final MockMvc mvc;
@@ -171,6 +179,34 @@ public class TestUsers {
                 renewedCsrf == null ? client.csrfToken() : renewedCsrf.getValue());
     }
 
+    // --- personal access token ---------------------------------------------------------------------------------
+
+    /** Creates a user with exactly these permissions and signs in with a token (the app's sign-in). */
+    public TestToken tokenWithPermissions(Permission... permissions) throws Exception {
+        CreatedUser user = createUser(false, permissions);
+        return signInWithToken(user.username(), PASSWORD);
+    }
+
+    /** Signs in through {@code POST /auth/tokens}; fails unless the answer is 201. */
+    public TestToken signInWithToken(String username, String password) throws Exception {
+        MockHttpServletResponse response = mvc.perform(post(TOKEN_SIGN_IN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(tokenSignInBody(username, password, "Test device")))
+                .andReturn().getResponse();
+        if (response.getStatus() != HttpStatus.CREATED.value()) {
+            throw new IllegalStateException("Token sign-in failed with " + response.getStatus() + ": "
+                    + response.getContentAsString());
+        }
+        var body = json.readTree(response.getContentAsString());
+        return new TestToken(body.get("user").get("id").asLong(), body.get("accessToken").get("id").asLong(),
+                body.get("token").asString());
+    }
+
+    /** JSON body of a token sign-in request. */
+    public String tokenSignInBody(String username, String password, String deviceName) {
+        return json.writeValueAsString(new TokenSignInBody(username, password, deviceName));
+    }
+
     /** JSON body of a sign-in request. */
     public String loginBody(String username, String password, boolean rememberMe) {
         return json.writeValueAsString(new LoginBody(username, password, rememberMe));
@@ -197,5 +233,8 @@ public class TestUsers {
     }
 
     private record LoginBody(String username, String password, Boolean rememberMe) {
+    }
+
+    private record TokenSignInBody(String username, String password, String deviceName) {
     }
 }

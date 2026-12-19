@@ -43,6 +43,8 @@ public final class ErrorCodes {
     public static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
     /** 429: sign-in locked after too many failed attempts; {@code Retry-After} says for how long (Q-SEC-4). */
     public static final String LOGIN_LOCKED = "LOGIN_LOCKED";
+    /** 403: the endpoint needs a web session; a personal access token cannot call it (Q-SEC-3: no tokens from tokens). */
+    public static final String SESSION_REQUIRED = "SESSION_REQUIRED";
     /** 500: unexpected error; details only in the server log. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
@@ -75,6 +77,10 @@ public final class ErrorCodes {
     public static final String FIELD_PASSWORD_EQUALS_USERNAME = "PASSWORD_EQUALS_USERNAME";
     /** Field: the new password equals the current one. */
     public static final String FIELD_PASSWORD_UNCHANGED = "PASSWORD_UNCHANGED";
+    /** Field: the point in time must lie in the future (e.g. the expiry of an access token). */
+    public static final String FIELD_NOT_IN_FUTURE = "NOT_IN_FUTURE";
+    /** Field: the language is not one of the languages texts exist in. */
+    public static final String FIELD_LANGUAGE_NOT_SUPPORTED = "LANGUAGE_NOT_SUPPORTED";
 
     private ErrorCodes() {
     }

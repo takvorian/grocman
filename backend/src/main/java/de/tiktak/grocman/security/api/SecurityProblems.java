@@ -11,11 +11,13 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,17 +30,23 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 401 and 403 of the filter chain as problem details (API-C-5) in the language of {@code Accept-Language}, built by
- * the shared {@link ProblemResponseFactory}: never a {@code WWW-Authenticate} challenge, a redirect or a login page.
+ * the shared {@link ProblemResponseFactory}: never a redirect or a login page.
  * <ul>
- *   <li>no or no longer valid session: 401 {@code UNAUTHENTICATED}</li>
+ *   <li>no or no longer valid session: 401 {@code UNAUTHENTICATED}, without {@code WWW-Authenticate} (a browser
+ *       would show its own sign-in dialog);</li>
+ *   <li>unknown, malformed, expired or revoked access token, or one of an inactive user: 401 {@code UNAUTHENTICATED}
+ *       with {@value #INVALID_TOKEN_CHALLENGE} (RFC 6750), the same answer for every case;</li>
  *   <li>missing or wrong CSRF token: 403 {@code CSRF_TOKEN_INVALID}</li>
  *   <li>the user must change the password first: 403 {@code PASSWORD_CHANGE_REQUIRED} (W01.3)</li>
+ *   <li>an endpoint that needs a web session called with an access token: 403 {@code SESSION_REQUIRED}</li>
  *   <li>otherwise: 403 {@code FORBIDDEN}</li>
  * </ul>
  */
 @Component
 public class SecurityProblems implements AuthenticationEntryPoint, AccessDeniedHandler {
 
+    /** RFC 6750 challenge of a rejected access token. */
+    static final String INVALID_TOKEN_CHALLENGE = "Bearer error=\"invalid_token\"";
     private static final AuthenticationTrustResolver TRUST_RESOLVER = new AuthenticationTrustResolverImpl();
 
     private final ProblemResponseFactory problems;
@@ -84,6 +92,10 @@ public class SecurityProblems implements AuthenticationEntryPoint, AccessDeniedH
         if (!isSignedIn(authentication)) {
             return ErrorCodes.UNAUTHENTICATED;
         }
+        if (denied instanceof AuthorizationDeniedException authorization
+                && authorization.getAuthorizationResult() instanceof EndpointAccess.SessionRequired) {
+            return ErrorCodes.SESSION_REQUIRED;
+        }
         boolean passwordChangePending = authentication.getAuthorities().stream()
                 .anyMatch(authority -> AuthenticatedUser.PASSWORD_CHANGE_PENDING.equals(authority.getAuthority()));
         return passwordChangePending ? ErrorCodes.PASSWORD_CHANGE_REQUIRED : ErrorCodes.FORBIDDEN;
@@ -106,6 +118,9 @@ public class SecurityProblems implements AuthenticationEntryPoint, AccessDeniedH
             ResponseEntity<ProblemResponse> problem = problems.problem(status, code, List.of(),
                     request.getRequestURI());
             response.setStatus(problem.getStatusCode().value());
+            if (status == HttpStatus.UNAUTHORIZED && ApiSecurity.isBearerTokenRequest(request)) {
+                response.addHeader(HttpHeaders.WWW_AUTHENTICATE, INVALID_TOKEN_CHALLENGE);
+            }
             problem.getHeaders().forEach((name, values) -> values.forEach(value -> response.addHeader(name, value)));
             json.writeValue(response.getOutputStream(), problem.getBody());
         } finally {

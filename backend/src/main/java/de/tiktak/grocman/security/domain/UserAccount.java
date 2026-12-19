@@ -78,11 +78,15 @@ public class UserAccount extends BaseEntity {
         return displayName;
     }
 
+    public void setDisplayName(String displayName) {
+        this.displayName = displayName;
+    }
+
     public Optional<String> getEmail() {
         return Optional.ofNullable(email);
     }
 
-    public void setEmail(String email) {
+    public void setEmail(@Nullable String email) {
         this.email = email;
     }
 
@@ -90,7 +94,7 @@ public class UserAccount extends BaseEntity {
         return Optional.ofNullable(language);
     }
 
-    public void setLanguage(String language) {
+    public void setLanguage(@Nullable String language) {
         this.language = language;
     }
 

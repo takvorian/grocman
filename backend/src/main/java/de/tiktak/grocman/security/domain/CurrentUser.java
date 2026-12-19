@@ -31,6 +31,13 @@ public class CurrentUser implements CurrentUserProvider {
         return get().orElseThrow(() -> new AuthenticationCredentialsNotFoundException("No user is signed in"));
     }
 
+    /** The access token the current request was authenticated with; empty for a web session or no sign-in. */
+    public Optional<Long> accessTokenId() {
+        return SecurityContextHolder.getContext().getAuthentication() instanceof AccessTokenAuthentication token
+                ? Optional.of(token.getTokenId())
+                : Optional.empty();
+    }
+
     @Override
     public Optional<Long> currentUserId() {
         return get().map(AuthenticatedUser::id);

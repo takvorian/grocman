@@ -1,0 +1,76 @@
+# Personal access tokens of the app and of scripts (Q-SEC-3, API-AUTH). Only the SHA-256 hash of a token is stored;
+# revoking a token deletes its row.
+databaseChangeLog:
+  - changeSet:
+      id: security-003-1
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: access_token_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: access_token
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: user_account_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_access_token_user_account
+                    references: user_account(id)
+              # Device or script name as entered (trimmed); not unique.
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # SHA-256 of the token, lower-case hexadecimal (ASCII only, so every collation compares it exactly).
+              - column:
+                  name: token_hash
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_access_token_token_hash
+              # Null: the token does not expire.
+              - column:
+                  name: expires_at
+                  type: DATETIME(6)
+              # Recorded at most every five minutes (AccessToken.LAST_USE_INTERVAL).
+              - column:
+                  name: last_used_at
+                  type: DATETIME(6)
+        - createIndex:
+            tableName: access_token
+            indexName: ix_access_token_user_account_id
+            columns:
+              - column:
+                  name: user_account_id
