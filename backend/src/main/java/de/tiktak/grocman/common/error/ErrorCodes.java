@@ -57,6 +57,10 @@ public final class ErrorCodes {
     public static final String KEY_IN_USE = "KEY_IN_USE";
     /** 409: the new order does not list exactly the current keys of the key type (W22.2). */
     public static final String KEY_ORDER_MISMATCH = "KEY_ORDER_MISMATCH";
+    /** 422: a required key type needs an active key, otherwise no booking of its types is possible (FM-BK-4). */
+    public static final String REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY = "REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY";
+    /** 422: the last active key of a required key type cannot be deactivated or deleted (FM-BK-4). */
+    public static final String LAST_ACTIVE_KEY_OF_REQUIRED_TYPE = "LAST_ACTIVE_KEY_OF_REQUIRED_TYPE";
 
     /** Field: a value is required. */
     public static final String FIELD_REQUIRED = "REQUIRED";
@@ -93,6 +97,8 @@ public final class ErrorCodes {
     public static final String FIELD_DEFAULT_KEY_INACTIVE = "DEFAULT_KEY_INACTIVE";
     /** Field: key types for products have no booking types and are never required (FM-K-4). */
     public static final String FIELD_NOT_FOR_PRODUCT_KEYS = "NOT_FOR_PRODUCT_KEYS";
+    /** Field: the list names the same value more than once. */
+    public static final String FIELD_DUPLICATE = "DUPLICATE";
 
     private ErrorCodes() {
     }

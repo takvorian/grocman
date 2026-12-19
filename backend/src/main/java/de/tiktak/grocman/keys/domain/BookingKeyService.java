@@ -1,6 +1,7 @@
 package de.tiktak.grocman.keys.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
@@ -12,6 +13,7 @@ import de.tiktak.grocman.keys.persistence.KeyTypeRepository;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,6 +33,8 @@ public class BookingKeyService {
     /** Fields of {@link KeyDraft}, as named in the requests. */
     public static final String NAME_FIELD = "name";
     public static final String DEFAULT_FIELD = "isDefault";
+    /** Field of the reorder request naming the keys in their new order. */
+    public static final String ORDER_FIELD = "keys";
 
     private final KeyTypeRepository keyTypes;
     private final BookingKeyRepository keys;
@@ -91,13 +95,18 @@ public class BookingKeyService {
      * @throws NotFoundException 404 when the key does not exist or belongs to another key type
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version, {@code NAME_NOT_UNIQUE}
      * @throws ValidationException 400 for an invalid name or {@code DEFAULT_KEY_INACTIVE}
+     * @throws BusinessRuleException 422 {@code LAST_ACTIVE_KEY_OF_REQUIRED_TYPE} when it deactivates the last active
+     *     key of a required key type (FM-BK-4)
      */
     @Transactional
     public KeyView update(long keyTypeId, long keyId, long version, KeyDraft draft) {
-        lockKeyType(keyTypeId);
+        KeyType type = lockKeyType(keyTypeId);
         BookingKey key = find(keyTypeId, keyId);
         OptimisticLocking.verify(version, key);
         validate(draft);
+        if (key.isActive() && !draft.active()) {
+            requireAnotherActiveKey(type, key);
+        }
         if (keys.existsByKeyTypeIdAndNormalizedNameAndIdNot(keyTypeId, UniqueNames.comparisonKey(draft.name()),
                 keyId)) {
             throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
@@ -117,12 +126,17 @@ public class BookingKeyService {
      * @throws NotFoundException 404 when the key does not exist or belongs to another key type
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version, {@code KEY_IN_USE} when it is
      *     used by bookings or products: deactivate it instead
+     * @throws BusinessRuleException 422 {@code LAST_ACTIVE_KEY_OF_REQUIRED_TYPE} for the last active key of a required
+     *     key type (FM-BK-4)
      */
     @Transactional
     public void delete(long keyTypeId, long keyId, long version) {
-        lockKeyType(keyTypeId);
+        KeyType type = lockKeyType(keyTypeId);
         BookingKey key = find(keyTypeId, keyId);
         OptimisticLocking.verify(version, key);
+        if (key.isActive()) {
+            requireAnotherActiveKey(type, key);
+        }
         if (usages.anyInUse(List.of(keyId))) {
             throw new ConflictException(ErrorCodes.KEY_IN_USE);
         }
@@ -137,9 +151,10 @@ public class BookingKeyService {
      * @param order every key of the key type exactly once, with the version the client read
      * @return all keys in the new order
      * @throws NotFoundException 404 when the key type does not exist
+     * @throws ValidationException 400 {@code DUPLICATE} on {@code keys} when the list names a key twice
      * @throws ConflictException 409 {@code KEY_ORDER_MISMATCH} when the list does not name exactly the current keys
-     *     (a key was added or deleted meanwhile, or the list repeats one), {@code CONCURRENT_MODIFICATION} when one of
-     *     the keys was changed since it was read
+     *     (a key was added or deleted meanwhile), {@code CONCURRENT_MODIFICATION} when one of the keys was changed
+     *     since it was read
      */
     @Transactional
     public List<KeyView> reorder(long keyTypeId, List<KeyVersion> order) {
@@ -148,7 +163,10 @@ public class BookingKeyService {
                 .collect(Collectors.toMap(BookingKey::getId, Function.identity()));
         Set<Long> requested = new HashSet<>();
         order.forEach(entry -> requested.add(entry.id()));
-        if (requested.size() != order.size() || !requested.equals(current.keySet())) {
+        if (requested.size() != order.size()) {
+            throw new ValidationException(new FieldViolation(ORDER_FIELD, ErrorCodes.FIELD_DUPLICATE));
+        }
+        if (!requested.equals(current.keySet())) {
             throw new ConflictException(ErrorCodes.KEY_ORDER_MISMATCH);
         }
         for (int position = 0; position < order.size(); position++) {
@@ -160,6 +178,28 @@ public class BookingKeyService {
         Map<Long, Long> uses = usages.count(current.keySet());
         return order.stream().map(entry -> current.get(entry.id()))
                 .map(key -> KeyView.of(key, uses.get(key.getId()))).toList();
+    }
+
+    /**
+     * Finds a shipped key by its stable code, e.g. {@link ShippedKeyType#INITIAL_STOCK} of
+     * {@link ShippedKeyType#INVENTORY_REASON} as suggestion for the initial stock (FM-P-6). The key keeps its code
+     * when it is renamed or deactivated (check {@link KeyView#active()}); once deleted it is gone and never comes
+     * back (Q-I18N-7).
+     *
+     * @param keyType the shipped key type the key was shipped with
+     * @param code the code of {@link ShippedKeyType.ShippedKey#code()}
+     * @return the key, also when inactive; empty when it or its key type was deleted
+     */
+    @Transactional(readOnly = true)
+    public Optional<KeyView> findShipped(ShippedKeyType keyType, String code) {
+        return keys.findByKeyTypeShippedKeyAndShippedKey(keyType, code).map(this::view);
+    }
+
+    /** FM-BK-4: a required key type keeps at least one active key, otherwise none of its bookings is possible. */
+    private void requireAnotherActiveKey(KeyType type, BookingKey key) {
+        if (type.isRequired() && !keys.existsByKeyTypeIdAndActiveTrueAndIdNot(type.getId(), key.getId())) {
+            throw new BusinessRuleException(ErrorCodes.LAST_ACTIVE_KEY_OF_REQUIRED_TYPE);
+        }
     }
 
     private static void validate(KeyDraft draft) {

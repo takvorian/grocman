@@ -88,7 +88,8 @@ public class BookingKeyController {
     @PutMapping("/order")
     @RequiresPermission(Permission.KEYS_WRITE)
     @Operation(operationId = "reorderKeys", summary = "Set the order of all keys of the key type",
-            description = "409 KEY_ORDER_MISMATCH when the list does not name exactly the current keys, "
+            description = "400 DUPLICATE on keys when the list names a key twice, "
+                    + "409 KEY_ORDER_MISMATCH when the list does not name exactly the current keys, "
                     + "409 CONCURRENT_MODIFICATION when a key was changed since it was read. Returns all keys in "
                     + "the new order.")
     public PageResponse<KeyResponse> reorder(@PathVariable long keyTypeId,
@@ -101,7 +102,8 @@ public class BookingKeyController {
     @RequiresPermission(Permission.KEYS_WRITE)
     @Operation(operationId = "updateKey", summary = "Replace name, colour, default and active flag of a key",
             description = "Deactivate a key that is in use instead of deleting it. 409 NAME_NOT_UNIQUE, "
-                    + "CONCURRENT_MODIFICATION; 400 DEFAULT_KEY_INACTIVE.")
+                    + "CONCURRENT_MODIFICATION; 400 DEFAULT_KEY_INACTIVE; 422 LAST_ACTIVE_KEY_OF_REQUIRED_TYPE when "
+                    + "it deactivates the last active key of a required key type.")
     public KeyResponse update(@PathVariable long keyTypeId, @PathVariable long id,
             @Valid @RequestBody KeyUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
@@ -114,7 +116,8 @@ public class BookingKeyController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(operationId = "deleteKey", summary = "Delete a key that is not in use",
             description = "409 KEY_IN_USE when bookings or products use it (deactivate it instead), "
-                    + "409 CONCURRENT_MODIFICATION.")
+                    + "409 CONCURRENT_MODIFICATION; 422 LAST_ACTIVE_KEY_OF_REQUIRED_TYPE for the last active key of a "
+                    + "required key type.")
     public void delete(@PathVariable long keyTypeId, @PathVariable long id,
             @Parameter(description = "The version read; alternatively as If-Match header.")
             @RequestParam(required = false) @Nullable Long version,

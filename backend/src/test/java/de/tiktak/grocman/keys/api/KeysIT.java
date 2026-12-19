@@ -205,6 +205,28 @@ class KeysIT {
         api.getAs(path, READER).andExpect(status().isOk());
     }
 
+    @Test // H3, FM-BK-4: the last active key of a required key type can be neither deactivated nor deleted
+    void lastActiveKeyOfRequiredType_staysActive() throws Exception {
+        JsonNode first = api.createKey(typeId, key(unique("First"), "#010101", false, true));
+        JsonNode second = api.createKey(typeId, key(unique("Second"), "#020202", false, true));
+        JsonNode type = api.getJson(KeyApi.KEY_TYPES + "/" + typeId);
+        api.putJson(KeyApi.KEY_TYPES + "/" + typeId, KeyApi.update(KeyApi.keyType(type.get("name").asString(),
+                "BOOKING", true), type.get("version").asLong()), WRITER).andExpect(status().isOk());
+        String firstPath = keysOf(typeId) + "/" + first.get("id").asLong();
+        String secondPath = keysOf(typeId) + "/" + second.get("id").asLong();
+
+        api.putJson(firstPath, withVersion(key(first.get("name").asString(), "#010101", false, false), 0), WRITER)
+                .andExpect(status().isOk());
+        api.putJson(secondPath, withVersion(key(second.get("name").asString(), "#020202", false, false), 0), WRITER)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.LAST_ACTIVE_KEY_OF_REQUIRED_TYPE));
+        api.deleteAs(secondPath, 0, WRITER)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.LAST_ACTIVE_KEY_OF_REQUIRED_TYPE));
+        api.deleteAs(firstPath, 1, WRITER).andExpect(status().isNoContent());
+        assertThat(api.keys(typeId)).extracting(node -> node.get("active").asBoolean()).containsExactly(true);
+    }
+
     @Test // W22.2: drag to reorder sets the order of all keys at once; the list follows it
     void reorder_setsTheOrderOfAllKeys() throws Exception {
         JsonNode a = api.createKey(typeId, key("A " + unique(""), "#000001", false, true));
@@ -234,10 +256,16 @@ class KeysIT {
                 true));
         String path = keysOf(typeId) + "/order";
 
-        for (Map<String, Object> mismatch : List.of(order(a), order(a, b, foreign), order(a, a), order(a, a, b))) {
+        for (Map<String, Object> mismatch : List.of(order(a), order(a, b, foreign))) {
             api.putJson(path, mismatch, WRITER)
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value(ErrorCodes.KEY_ORDER_MISMATCH));
+        }
+        for (Map<String, Object> duplicate : List.of(order(a, a), order(a, a, b))) { // H4: like bookingTypes
+            api.putJson(path, duplicate, WRITER)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("keys"))
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_DUPLICATE));
         }
         Map<String, Object> stale = order(a, b);
         api.putJson(path, order(b, a), WRITER).andExpect(status().isOk());

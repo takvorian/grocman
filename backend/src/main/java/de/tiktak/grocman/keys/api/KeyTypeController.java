@@ -72,7 +72,8 @@ public class KeyTypeController {
     @Operation(operationId = "createKeyType", summary = "Create a key type",
             description = "409 BOOKING_TYPE_ALREADY_ASSIGNED when a booking type belongs to another key type, "
                     + "409 NAME_NOT_UNIQUE; 400 NOT_FOR_PRODUCT_KEYS for booking types or 'required' on a product "
-                    + "key type.")
+                    + "key type, 400 DUPLICATE for a booking type named twice; 422 "
+                    + "REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY for 'required' (a new key type has no keys yet).")
     public ResponseEntity<KeyTypeResponse> create(@Valid @RequestBody KeyTypeCreateRequest request) {
         KeyTypeView created = keyTypes.create(mapper.toDraft(request));
         return ResponseEntity.created(URI.create(PATH + "/" + created.id())).body(mapper.toResponse(created));
@@ -82,7 +83,8 @@ public class KeyTypeController {
     @RequiresPermission(Permission.KEYS_WRITE)
     @Operation(operationId = "updateKeyType", summary = "Replace name, 'required' and booking types of a key type",
             description = "The usage cannot be changed. 409 BOOKING_TYPE_ALREADY_ASSIGNED, NAME_NOT_UNIQUE, "
-                    + "CONCURRENT_MODIFICATION.")
+                    + "CONCURRENT_MODIFICATION (also when the key type stays locked by another change); 400 DUPLICATE; "
+                    + "422 REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY for 'required' while the key type has no active key.")
     public KeyTypeResponse update(@PathVariable long id, @Valid @RequestBody KeyTypeUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);

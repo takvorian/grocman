@@ -92,7 +92,8 @@ class BookingTypesIT {
 
     @Test // FM-BK-4, FM-K-3: only active keys, in their order, the default marked
     void ownKeyType_offersActiveKeysInOrderWithTheDefault() throws Exception {
-        JsonNode type = api.createKeyType(keyType(unique("Cooking result"), "BOOKING", true, "PRODUCE"));
+        String name = unique("Cooking result");
+        JsonNode type = api.createKeyType(keyType(name, "BOOKING", false, "PRODUCE"));
         long typeId = type.get("id").asLong();
         try {
             JsonNode second = api.createKey(typeId, key("Second", "#00AA00", true, true));
@@ -102,6 +103,8 @@ class BookingTypesIT {
                     java.util.Map.of("id", first.get("id").asLong(), "version", 0),
                     java.util.Map.of("id", second.get("id").asLong(), "version", 0),
                     java.util.Map.of("id", retired.get("id").asLong(), "version", 0))), WRITER);
+            api.putJson(KEY_TYPES + "/" + typeId, KeyApi.update(keyType(name, "BOOKING", true, "PRODUCE"), 0),
+                    WRITER);
 
             JsonNode produce = content(api.getJson(BOOKING_TYPES)).get(BookingType.PRODUCE.ordinal());
 

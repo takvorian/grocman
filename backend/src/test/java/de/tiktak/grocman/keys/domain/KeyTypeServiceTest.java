@@ -11,9 +11,8 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.keys.persistence.BookingKeyRepository;
 import de.tiktak.grocman.keys.persistence.KeyTypeRepository;
 import java.sql.SQLException;
-import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -33,7 +32,7 @@ class KeyTypeServiceTest {
     void bookingTypeRace_isBookingTypeAlreadyAssigned() {
         rejectSaveWith(UniqueConstraints.BOOKING_TYPE);
 
-        assertThatThrownBy(() -> service.create(draft(EnumSet.of(BookingType.PRODUCE))))
+        assertThatThrownBy(() -> service.create(draft(List.of(BookingType.PRODUCE))))
                 .isInstanceOfSatisfying(ConflictException.class, conflict -> assertThat(conflict.getCode())
                         .isEqualTo(ErrorCodes.BOOKING_TYPE_ALREADY_ASSIGNED));
     }
@@ -42,7 +41,7 @@ class KeyTypeServiceTest {
     void nameRace_isNameNotUnique() {
         rejectSaveWith("PUBLIC." + UniqueConstraints.KEY_TYPE_NAME.toUpperCase(Locale.ROOT) + "_INDEX_1");
 
-        assertThatThrownBy(() -> service.create(draft(Set.of())))
+        assertThatThrownBy(() -> service.create(draft(List.of())))
                 .isInstanceOfSatisfying(ConflictException.class, conflict -> assertThat(conflict.getCode())
                         .isEqualTo(ErrorCodes.NAME_NOT_UNIQUE));
     }
@@ -51,7 +50,7 @@ class KeyTypeServiceTest {
     void otherRejection_isPassedOn() {
         rejectSaveWith("fk_something_else");
 
-        assertThatThrownBy(() -> service.create(draft(Set.of()))).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> service.create(draft(List.of()))).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private void rejectSaveWith(String constraint) {
@@ -59,7 +58,7 @@ class KeyTypeServiceTest {
                 new ConstraintViolationException("rejected", new SQLException("rejected", "23505"), constraint)));
     }
 
-    private static KeyTypeDraft draft(Set<BookingType> bookingTypes) {
+    private static KeyTypeDraft draft(List<BookingType> bookingTypes) {
         return new KeyTypeDraft("Race", KeyUsage.BOOKING, false, bookingTypes);
     }
 }

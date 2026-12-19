@@ -150,8 +150,7 @@
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
-            "type" : "array",
-            "uniqueItems" : true
+            "type" : "array"
           },
           "name" : {
             "type" : "string"
@@ -212,8 +211,7 @@
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
-            "type" : "array",
-            "uniqueItems" : true
+            "type" : "array"
           },
           "name" : {
             "type" : "string"
@@ -684,7 +682,7 @@
         "x-access" : "authenticated"
       },
       "post" : {
-        "description" : "409 BOOKING_TYPE_ALREADY_ASSIGNED when a booking type belongs to another key type, 409 NAME_NOT_UNIQUE; 400 NOT_FOR_PRODUCT_KEYS for booking types or 'required' on a product key type.",
+        "description" : "409 BOOKING_TYPE_ALREADY_ASSIGNED when a booking type belongs to another key type, 409 NAME_NOT_UNIQUE; 400 NOT_FOR_PRODUCT_KEYS for booking types or 'required' on a product key type, 400 DUPLICATE for a booking type named twice; 422 REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY for 'required' (a new key type has no keys yet).",
         "operationId" : "createKeyType",
         "requestBody" : {
           "content" : {
@@ -822,7 +820,7 @@
         "x-access" : "authenticated"
       },
       "put" : {
-        "description" : "The usage cannot be changed. 409 BOOKING_TYPE_ALREADY_ASSIGNED, NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
+        "description" : "The usage cannot be changed. 409 BOOKING_TYPE_ALREADY_ASSIGNED, NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when the key type stays locked by another change); 400 DUPLICATE; 422 REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY for 'required' while the key type has no active key.",
         "operationId" : "updateKeyType",
         "parameters" : [ {
           "in" : "path",
@@ -1021,7 +1019,7 @@
     },
     "/api/v1/key-types/{keyTypeId}/keys/order" : {
       "put" : {
-        "description" : "409 KEY_ORDER_MISMATCH when the list does not name exactly the current keys, 409 CONCURRENT_MODIFICATION when a key was changed since it was read. Returns all keys in the new order.",
+        "description" : "400 DUPLICATE on keys when the list names a key twice, 409 KEY_ORDER_MISMATCH when the list does not name exactly the current keys, 409 CONCURRENT_MODIFICATION when a key was changed since it was read. Returns all keys in the new order.",
         "operationId" : "reorderKeys",
         "parameters" : [ {
           "in" : "path",
@@ -1076,7 +1074,7 @@
     },
     "/api/v1/key-types/{keyTypeId}/keys/{id}" : {
       "delete" : {
-        "description" : "409 KEY_IN_USE when bookings or products use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.",
+        "description" : "409 KEY_IN_USE when bookings or products use it (deactivate it instead), 409 CONCURRENT_MODIFICATION; 422 LAST_ACTIVE_KEY_OF_REQUIRED_TYPE for the last active key of a required key type.",
         "operationId" : "deleteKey",
         "parameters" : [ {
           "in" : "path",
@@ -1184,7 +1182,7 @@
         "x-access" : "authenticated"
       },
       "put" : {
-        "description" : "Deactivate a key that is in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION; 400 DEFAULT_KEY_INACTIVE.",
+        "description" : "Deactivate a key that is in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION; 400 DEFAULT_KEY_INACTIVE; 422 LAST_ACTIVE_KEY_OF_REQUIRED_TYPE when it deactivates the last active key of a required key type.",
         "operationId" : "updateKey",
         "parameters" : [ {
           "in" : "path",

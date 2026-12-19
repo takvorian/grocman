@@ -2,6 +2,7 @@ package de.tiktak.grocman.keys.persistence;
 
 import de.tiktak.grocman.keys.domain.BookingKey;
 import de.tiktak.grocman.keys.domain.KeyCount;
+import de.tiktak.grocman.keys.domain.ShippedKeyType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +17,13 @@ public interface BookingKeyRepository extends JpaRepository<BookingKey, Long> {
     Page<BookingKey> findByKeyTypeId(long keyTypeId, Pageable pageable);
 
     List<BookingKey> findByKeyTypeIdOrderBySortOrderAscIdAsc(long keyTypeId);
+
+    /** The key shipped with the given code in the shipped key type (unique by {@code uk_booking_key_shipped_key}). */
+    Optional<BookingKey> findByKeyTypeShippedKeyAndShippedKey(ShippedKeyType keyType, String shippedKey);
+
+    boolean existsByKeyTypeIdAndActiveTrue(long keyTypeId);
+
+    boolean existsByKeyTypeIdAndActiveTrueAndIdNot(long keyTypeId, long id);
 
     Optional<BookingKey> findByIdAndKeyTypeId(long id, long keyTypeId);
 
