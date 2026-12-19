@@ -14,10 +14,10 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * AES-256-GCM keys in the Android Keystore (Q-SEC-11). The [KeyProtection.USER_AUTHENTICATION] key needs the user's
  * authentication for every use and is invalidated by a newly enrolled biometric and by removing the device lock
- * (A00.11); see [UnlockPolicy] for the difference between API levels.
+ * (A00.11). [UnlockPolicy] decides the key specification per API level; [TokenVault] replaces an invalidated key.
  */
 @DeviceAdapter
-class AndroidKeyStoreGateway : KeyStoreGateway {
+class AndroidKeyStoreGateway(private val apiLevel: Int) : KeyStoreGateway {
 
     // Loaded on first use, so that a keystore failure reaches TokenVault instead of failing the injection (H2).
     private val keyStore: KeyStore by lazy { KeyStore.getInstance(PROVIDER).apply { load(null) } }
@@ -26,9 +26,8 @@ class AndroidKeyStoreGateway : KeyStoreGateway {
         val key = existingKey(protection) ?: createKey(protection)
         return try {
             newCipher().apply { init(Cipher.ENCRYPT_MODE, key) }
-        } catch (_: KeyPermanentlyInvalidatedException) {
-            deleteKey(protection)
-            newCipher().apply { init(Cipher.ENCRYPT_MODE, createKey(protection)) }
+        } catch (invalidated: KeyPermanentlyInvalidatedException) {
+            throw KeyInvalidatedException(invalidated)
         }
     }
 
@@ -51,24 +50,18 @@ class AndroidKeyStoreGateway : KeyStoreGateway {
         (keyStore.getEntry(alias(protection), null) as? KeyStore.SecretKeyEntry)?.secretKey
 
     private fun createKey(protection: KeyProtection): SecretKey {
+        val keySpec = UnlockPolicy.keySpec(protection, apiLevel)
         val spec = KeyGenParameterSpec.Builder(alias(protection), KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(KEY_BITS)
-        if (protection == KeyProtection.USER_AUTHENTICATION) {
-            requireUserAuthentication(spec)
+            .setUserAuthenticationRequired(keySpec.userAuthenticationRequired)
+            .setInvalidatedByBiometricEnrollment(keySpec.invalidatedByBiometricEnrollment)
+        // The guard is for Lint only: UnlockPolicy sets the parameters from API 30 alone.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            keySpec.authentication?.let { spec.setUserAuthenticationParameters(it.timeoutSeconds, it.types) }
         }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER).apply { init(spec.build()) }.generateKey()
-    }
-
-    private fun requireUserAuthentication(spec: KeyGenParameterSpec.Builder) {
-        spec.setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            spec.setUserAuthenticationParameters(
-                EVERY_USE,
-                KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
-            )
-        }
     }
 
     private fun newCipher(): Cipher = Cipher.getInstance(TRANSFORMATION)
@@ -81,6 +74,5 @@ class AndroidKeyStoreGateway : KeyStoreGateway {
         const val ALIAS_PREFIX = "grocman.token."
         const val KEY_BITS = 256
         const val TAG_BITS = 128
-        const val EVERY_USE = 0
     }
 }

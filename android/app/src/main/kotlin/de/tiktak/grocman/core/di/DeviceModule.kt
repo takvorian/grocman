@@ -41,7 +41,7 @@ interface DeviceModule {
     companion object {
         @Provides
         @Singleton
-        fun keyStore(): KeyStoreGateway = AndroidKeyStoreGateway()
+        fun keyStore(device: DeviceInfo): KeyStoreGateway = AndroidKeyStoreGateway(device.apiLevel)
 
         @Provides
         @Singleton

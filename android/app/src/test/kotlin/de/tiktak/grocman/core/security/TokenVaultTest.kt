@@ -138,4 +138,24 @@ class TokenVaultTest {
         keys.failure = java.security.ProviderException("broken")
         vault.deleteKeys()
     }
+
+    @Test
+    fun `H3 an invalidated key is replaced when sealing, the old token cannot be opened`() = runTest {
+        val old = (vault.sealWithUnlockKey("gms_old", prompt) as SealResult.Sealed).token
+        keys.invalidate(KeyProtection.USER_AUTHENTICATION)
+
+        val fresh = (vault.sealWithUnlockKey("gms_new", prompt) as SealResult.Sealed).token
+
+        assertEquals("gms_new", (vault.open(fresh, prompt) as OpenResult.Opened).token)
+        assertSame(OpenResult.KeyInvalidated, vault.open(old, prompt))
+    }
+
+    @Test
+    fun `H3 a failed dialog with a reason is refused with that reason, a passing failure counts as cancelled`() = runTest {
+        val sealed = (vault.sealWithUnlockKey("gms_secret", prompt) as SealResult.Sealed).token
+        authenticator.nextOutcome = Answer.LOCKED_OUT
+        assertEquals(OpenResult.Refused(UnlockProblem.LOCKED_OUT), vault.open(sealed, prompt))
+        authenticator.nextOutcome = Answer.HARDWARE_ERROR
+        assertEquals(OpenResult.Refused(UnlockProblem.HARDWARE_ERROR), vault.open(sealed, prompt))
+    }
 }

@@ -28,8 +28,26 @@ sealed interface UnlockOutcome {
     /** The user chose the negative button: sign in with the password instead. */
     data object UsePassword : UnlockOutcome
 
-    /** Too many attempts or another error; the system shows the reason itself. */
-    data object Failed : UnlockOutcome
+    /** The dialog failed; [problem] says why, so that the app can explain it (H3). */
+    data class Failed(val problem: UnlockProblem = UnlockProblem.TRY_AGAIN) : UnlockOutcome
+}
+
+/** Why unlocking failed. */
+enum class UnlockProblem {
+    /** Not recognised or another passing error: try again. */
+    TRY_AGAIN,
+
+    /** Too many attempts: the sensor is blocked for a short time. */
+    LOCKED_OUT_TEMPORARILY,
+
+    /** Too many attempts: the sensor stays blocked until the device is unlocked with its screen lock. */
+    LOCKED_OUT,
+
+    /** No biometric (or device lock) is enrolled any more. */
+    NOT_ENROLLED,
+
+    /** The sensor is unavailable or broken. */
+    HARDWARE_ERROR,
 }
 
 /** The system unlock dialog (BiometricPrompt), behind an interface so that everything above it is testable (D7). */

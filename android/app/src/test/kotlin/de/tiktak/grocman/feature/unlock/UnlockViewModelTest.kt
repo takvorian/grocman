@@ -47,6 +47,30 @@ class UnlockViewModelTest {
     }
 
     @Test
+    fun `H3 A00_11 lock-out, nothing enrolled and a sensor error each have their own message, the app stays locked`() = runTest(main.dispatcher) {
+        SessionFixture(backgroundScope).use { f ->
+            f.signedIn()
+            f.session.acceptUnlockOffer()
+            val next = f.restarted()
+            next.session.start()
+            val vm = UnlockViewModel(next.session)
+
+            mapOf(
+                Answer.LOCKED_OUT_TEMPORARILY to TextKeys.ANDROID_UNLOCK_LOCKED_OUT_TEMPORARILY,
+                Answer.LOCKED_OUT to TextKeys.ANDROID_UNLOCK_LOCKED_OUT,
+                Answer.NOT_ENROLLED to TextKeys.ANDROID_UNLOCK_NOT_ENROLLED,
+                Answer.HARDWARE_ERROR to TextKeys.ANDROID_UNLOCK_HARDWARE_ERROR,
+                Answer.FAIL to TextKeys.ANDROID_UNLOCK_FAILED,
+            ).forEach { (answer, key) ->
+                next.authenticator.nextOutcome = answer
+                vm.unlock()
+                assertEquals("$answer", UnlockUiState(message = UiMessage.of(key)), vm.idle())
+                assertEquals(SessionState.Locked, next.session.state.value)
+            }
+        }
+    }
+
+    @Test
     fun `A00_11 sign in with the password instead`() = runTest(main.dispatcher) {
         SessionFixture(backgroundScope).use { f ->
             f.signedIn()

@@ -3,6 +3,7 @@ package de.tiktak.grocman.feature.unlock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import de.tiktak.grocman.core.i18n.TextKey
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.session.SessionManager
 import de.tiktak.grocman.core.session.UnlockResult
@@ -25,7 +26,17 @@ class UnlockViewModel @Inject constructor(private val session: SessionManager) :
     /** Opens the system dialog; when it is dismissed the app stays locked and says so. */
     fun unlock() = runBusy {
         val result = session.unlock()
-        mutableState.value = UnlockUiState(message = UiMessage.of(TextKeys.ANDROID_UNLOCK_FAILED).takeIf { result == UnlockResult.CANCELLED })
+        mutableState.value = UnlockUiState(message = messageOf(result)?.let { UiMessage.of(it) })
+    }
+
+    /** H3: each reason has its own explanation; a successful unlock or sign-out needs none. */
+    private fun messageOf(result: UnlockResult): TextKey? = when (result) {
+        UnlockResult.UNLOCKED, UnlockResult.SIGNED_OUT -> null
+        UnlockResult.CANCELLED -> TextKeys.ANDROID_UNLOCK_FAILED
+        UnlockResult.LOCKED_OUT_TEMPORARILY -> TextKeys.ANDROID_UNLOCK_LOCKED_OUT_TEMPORARILY
+        UnlockResult.LOCKED_OUT -> TextKeys.ANDROID_UNLOCK_LOCKED_OUT
+        UnlockResult.NOT_ENROLLED -> TextKeys.ANDROID_UNLOCK_NOT_ENROLLED
+        UnlockResult.HARDWARE_ERROR -> TextKeys.ANDROID_UNLOCK_HARDWARE_ERROR
     }
 
     fun signInWithPassword() = runBusy {

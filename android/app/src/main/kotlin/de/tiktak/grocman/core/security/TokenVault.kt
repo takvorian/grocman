@@ -14,6 +14,9 @@ sealed interface OpenResult {
     /** The user wants to sign in with the password instead. */
     data object UsePassword : OpenResult
 
+    /** The dialog failed for a reason the user must be told (lock-out, nothing enrolled, sensor error; H3). */
+    data class Refused(val problem: UnlockProblem) : OpenResult
+
     /** The key is gone (new fingerprint, device lock removed) or the token unreadable: sign in again (A00.11). */
     data object KeyInvalidated : OpenResult
 }
@@ -34,12 +37,12 @@ class TokenVault(private val keys: KeyStoreGateway, private val authenticator: D
 
     /** Encrypts [token] with the device key; [SealResult.NotSealed] when the keystore fails (H2). */
     fun sealWithDeviceKey(token: String): SealResult = guarded(SealResult.NotSealed) {
-        SealResult.Sealed(TokenSealer.seal(token, KeyProtection.DEVICE, keys.encryptionCipher(KeyProtection.DEVICE)))
+        SealResult.Sealed(TokenSealer.seal(token, KeyProtection.DEVICE, encryptionCipher(KeyProtection.DEVICE)))
     }
 
     /** Encrypts [token] with the unlock key; the user confirms with the system dialog. */
     suspend fun sealWithUnlockKey(token: String, texts: UnlockPromptTexts): SealResult {
-        val cipher = guarded(null) { keys.encryptionCipher(KeyProtection.USER_AUTHENTICATION) }
+        val cipher = guarded(null) { encryptionCipher(KeyProtection.USER_AUTHENTICATION) }
             ?: return SealResult.NotSealed
         return when (val outcome = authenticator.authenticate(cipher, texts)) {
             is UnlockOutcome.Unlocked -> guarded(SealResult.NotSealed) {
@@ -59,7 +62,9 @@ class TokenVault(private val keys: KeyStoreGateway, private val authenticator: D
         return when (val outcome = authenticator.authenticate(cipher, texts)) {
             is UnlockOutcome.Unlocked -> opened(sealed, outcome.cipher)
             UnlockOutcome.UsePassword -> OpenResult.UsePassword
-            UnlockOutcome.Cancelled, UnlockOutcome.Failed -> OpenResult.Cancelled
+            UnlockOutcome.Cancelled -> OpenResult.Cancelled
+            is UnlockOutcome.Failed ->
+                if (outcome.problem == UnlockProblem.TRY_AGAIN) OpenResult.Cancelled else OpenResult.Refused(outcome.problem)
         }
     }
 
@@ -73,6 +78,14 @@ class TokenVault(private val keys: KeyStoreGateway, private val authenticator: D
     fun deleteKey(protection: KeyProtection) = guarded(Unit) { keys.deleteKey(protection) }
 
     fun deleteKeys() = KeyProtection.entries.forEach(::deleteKey)
+
+    /** H3: a key invalidated since it was created (new fingerprint, device lock removed) is replaced by a new one. */
+    private fun encryptionCipher(protection: KeyProtection): Cipher = try {
+        keys.encryptionCipher(protection)
+    } catch (_: KeyInvalidatedException) {
+        keys.deleteKey(protection)
+        keys.encryptionCipher(protection)
+    }
 
     /**
      * Q-SEC-11 / H2: every keystore failure (loading the key, initialising the cipher, `doFinal`) counts as an unusable

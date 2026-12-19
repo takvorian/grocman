@@ -20,6 +20,7 @@ import de.tiktak.grocman.core.security.OpenResult
 import de.tiktak.grocman.core.security.SealResult
 import de.tiktak.grocman.core.security.TokenVault
 import de.tiktak.grocman.core.security.UnlockAvailability
+import de.tiktak.grocman.core.security.UnlockProblem
 import de.tiktak.grocman.core.security.UnlockPromptTexts
 import de.tiktak.grocman.core.storage.DeviceSettings
 import de.tiktak.grocman.core.storage.DeviceSettingsRepository
@@ -33,7 +34,28 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** Outcome of an unlock attempt. */
-enum class UnlockResult { UNLOCKED, CANCELLED, SIGNED_OUT }
+enum class UnlockResult {
+    UNLOCKED,
+    CANCELLED,
+    SIGNED_OUT,
+
+    /** H3: the dialog failed for a reason of its own ([UnlockProblem]); the app stays locked. */
+    LOCKED_OUT_TEMPORARILY,
+    LOCKED_OUT,
+    NOT_ENROLLED,
+    HARDWARE_ERROR,
+    ;
+
+    companion object {
+        fun of(problem: UnlockProblem): UnlockResult = when (problem) {
+            UnlockProblem.TRY_AGAIN -> CANCELLED
+            UnlockProblem.LOCKED_OUT_TEMPORARILY -> LOCKED_OUT_TEMPORARILY
+            UnlockProblem.LOCKED_OUT -> LOCKED_OUT
+            UnlockProblem.NOT_ENROLLED -> NOT_ENROLLED
+            UnlockProblem.HARDWARE_ERROR -> HARDWARE_ERROR
+        }
+    }
+}
 
 /**
  * The session of the app (A01.1, A01.2, A00.11, Q-SEC-3, Q-SEC-11): sign-in with a device token, the token encrypted
@@ -122,6 +144,7 @@ class SessionManager(
         val stored = store.load() ?: return signedOut(SignOutNotice.SessionEnded)
         return when (val opened = vault.open(stored.token, promptTexts())) {
             OpenResult.Cancelled -> UnlockResult.CANCELLED
+            is OpenResult.Refused -> UnlockResult.of(opened.problem)
             else -> {
                 resume(stored, opened)
                 if (token != null) UnlockResult.UNLOCKED else UnlockResult.SIGNED_OUT
@@ -302,7 +325,7 @@ class SessionManager(
                 forget(orphanedTokenId = stored.tokenId, notice = SignOutNotice.KeyInvalidated, end = SessionEnd.TOKEN_LOST)
             OpenResult.UsePassword ->
                 forget(orphanedTokenId = stored.tokenId, notice = null, end = SessionEnd.TOKEN_LOST)
-            OpenResult.Cancelled -> mutableState.value = SessionState.Locked
+            OpenResult.Cancelled, is OpenResult.Refused -> mutableState.value = SessionState.Locked
         }
     }
 

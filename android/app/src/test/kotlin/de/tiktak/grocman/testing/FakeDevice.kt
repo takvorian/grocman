@@ -10,6 +10,7 @@ import de.tiktak.grocman.core.security.KeyProtection
 import de.tiktak.grocman.core.security.KeyStoreGateway
 import de.tiktak.grocman.core.security.UnlockAvailability
 import de.tiktak.grocman.core.security.UnlockOutcome
+import de.tiktak.grocman.core.security.UnlockProblem
 import de.tiktak.grocman.core.security.UnlockPromptTexts
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -92,8 +93,8 @@ class FakeKeyStoreGateway : KeyStoreGateway {
             throw java.security.InvalidAlgorithmParameterException("no biometric enrolled")
         }
         if (protection in invalidated) {
-            keys.remove(protection)
-            invalidated -= protection
+            // Like the platform: the old key refuses; TokenVault deletes it and creates a new one (H3).
+            throw KeyInvalidatedException()
         }
         val key = keys.getOrPut(protection) { KeyGenerator.getInstance("AES").apply { init(256) }.generateKey() }
         return cipher().apply { init(Cipher.ENCRYPT_MODE, key) }
@@ -148,7 +149,7 @@ class FakeDeviceAuthenticator(
     var availability: UnlockAvailability = UnlockAvailability.AVAILABLE,
     override val allowsDeviceCredential: Boolean = true,
 ) : DeviceAuthenticator {
-    enum class Answer { UNLOCK, CANCEL, USE_PASSWORD, FAIL }
+    enum class Answer { UNLOCK, CANCEL, USE_PASSWORD, FAIL, LOCKED_OUT_TEMPORARILY, LOCKED_OUT, NOT_ENROLLED, HARDWARE_ERROR }
 
     var nextOutcome: Answer = Answer.UNLOCK
     val prompts = mutableListOf<UnlockPromptTexts>()
@@ -161,7 +162,11 @@ class FakeDeviceAuthenticator(
             Answer.UNLOCK -> UnlockOutcome.Unlocked(cipher)
             Answer.CANCEL -> UnlockOutcome.Cancelled
             Answer.USE_PASSWORD -> UnlockOutcome.UsePassword
-            Answer.FAIL -> UnlockOutcome.Failed
+            Answer.FAIL -> UnlockOutcome.Failed()
+            Answer.LOCKED_OUT_TEMPORARILY -> UnlockOutcome.Failed(UnlockProblem.LOCKED_OUT_TEMPORARILY)
+            Answer.LOCKED_OUT -> UnlockOutcome.Failed(UnlockProblem.LOCKED_OUT)
+            Answer.NOT_ENROLLED -> UnlockOutcome.Failed(UnlockProblem.NOT_ENROLLED)
+            Answer.HARDWARE_ERROR -> UnlockOutcome.Failed(UnlockProblem.HARDWARE_ERROR)
         }
     }
 }
