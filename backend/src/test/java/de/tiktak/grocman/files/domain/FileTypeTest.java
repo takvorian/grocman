@@ -37,14 +37,48 @@ class FileTypeTest {
     static Stream<byte[]> refused() {
         return Stream.of(SampleFiles.HTML, SampleFiles.SVG, SampleFiles.EXECUTABLE, SampleFiles.ZIP,
                 SampleFiles.ADTS_AAC, SampleFiles.MATROSKA_VIDEO, SampleFiles.QUICKTIME, SampleFiles.AVI,
-                SampleFiles.TEXT, new byte[0], new byte[] {(byte) 0xFF}, new byte[] {'R', 'I', 'F', 'F'},
+                SampleFiles.TEXT, SampleFiles.UTF16_HTML, SampleFiles.UTF16BE_TEXT, SampleFiles.ID3_GARBAGE,
+                SampleFiles.ID3_BAD_SIZE, SampleFiles.ID3_WITHOUT_FRAMES, SampleFiles.MP3_SINGLE_FRAME,
+                SampleFiles.MP3_RESERVED_RATE, SampleFiles.MP3_BAD_BITRATE, new byte[0], new byte[] {(byte) 0xFF},
+                new byte[] {'R', 'I', 'F', 'F'},
                 new byte[] {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3}, new byte[] {0, 0, 0, 0x20, 'f', 't', 'y', 'p'});
     }
 
-    @ParameterizedTest // HTML, SVG, executables, other containers and truncated signatures are no allowed type
+    @ParameterizedTest // HTML, SVG, executables, other containers, truncated signatures, UTF-16 text and anything
+    // merely starting with ID3 or a frame sync are no allowed type (API-C-10, review L8)
     @MethodSource("refused")
     void otherContent_isRefused(byte[] content) {
         assertThat(FileType.detect(content)).isEmpty();
+    }
+
+    static Stream<Arguments> mpegFrames() {
+        return Stream.of(
+                Arguments.of(0xFB, 0x90, 417), // MPEG-1 layer III, 128 kbit/s, 44.1 kHz
+                Arguments.of(0xFB, 0x92, 418), // the same with padding
+                Arguments.of(0xFD, 0x90, 522), // MPEG-1 layer II, 160 kbit/s
+                Arguments.of(0xFF, 0x90, 312), // MPEG-1 layer I, 288 kbit/s
+                Arguments.of(0xF3, 0x90, 261), // MPEG-2 layer III, 80 kbit/s, 22.05 kHz
+                Arguments.of(0xF5, 0x94, 480), // MPEG-2 layer II, 80 kbit/s, 24 kHz
+                Arguments.of(0xF7, 0x98, 432), // MPEG-2 layer I, 144 kbit/s, 16 kHz
+                Arguments.of(0xE3, 0x90, 522)); // MPEG-2.5 layer III, 80 kbit/s, 11.025 kHz
+    }
+
+    @ParameterizedTest // review L8: two frames at the computed distance are MP3, a frame one byte off is not
+    @MethodSource("mpegFrames")
+    void mpegFrames_areRecognisedByTheirComputedLength(int second, int third, int length) {
+        assertThat(FileType.detect(frames(second, third, length, length))).contains(FileType.MPEG_AUDIO);
+        assertThat(FileType.detect(frames(second, third, length + 1, length))).isEmpty();
+        assertThat(FileType.detect(frames(second, third, length - 1, length))).isEmpty();
+    }
+
+    private static byte[] frames(int second, int third, int firstLength, int secondLength) {
+        byte[] content = new byte[firstLength + secondLength];
+        for (int offset : new int[] {0, firstLength}) {
+            content[offset] = (byte) 0xFF;
+            content[offset + 1] = (byte) second;
+            content[offset + 2] = (byte) third;
+        }
+        return content;
     }
 
     @Test

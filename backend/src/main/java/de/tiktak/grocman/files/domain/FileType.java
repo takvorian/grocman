@@ -32,9 +32,6 @@ public enum FileType {
     /** WebM puts its doc type into the first EBML header; 64 bytes are plenty. */
     private static final int EBML_HEADER_SEARCH = 64;
     private static final byte[] WEBM_DOC_TYPE = "webm".getBytes(StandardCharsets.US_ASCII);
-    private static final int MPEG_SYNC = 0xFF;
-    private static final int MPEG_SYNC_MASK = 0xE0;
-    private static final int MPEG_LAYER_MASK = 0x06;
 
     private final String mediaType;
     private final boolean inline;
@@ -90,13 +87,9 @@ public enum FileType {
         return false;
     }
 
-    /** ID3 tag, or an MPEG audio frame header (11 sync bits, layer I–III; AAC ADTS has layer 0 and is no MP3). */
+    /** Two consecutive MPEG audio frames, optionally after a well-formed ID3v2 tag ({@link MpegAudioFrames}). */
     private static boolean isMpegAudio(byte[] content) {
-        if (startsWith(content, 0, "ID3")) {
-            return true;
-        }
-        return content.length >= 2 && (content[0] & 0xFF) == MPEG_SYNC
-                && (content[1] & MPEG_SYNC_MASK) == MPEG_SYNC_MASK && (content[1] & MPEG_LAYER_MASK) != 0;
+        return MpegAudioFrames.startsWithFrames(content);
     }
 
     private static boolean startsWith(byte[] content, int offset, String ascii) {
