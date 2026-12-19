@@ -47,6 +47,11 @@ server:
   # so that the request counts as secure and the cookies get the Secure flag) or framework. Default: trust nothing,
   # because a client could otherwise forge these headers.
   forward-headers-strategy: ${GROCMAN_FORWARD_HEADERS_STRATEGY:none}
+  tomcat:
+    # Uploads are limited to 10 MiB (files.domain.FileService.MAX_SIZE_BYTES, multipart limits in FilesConfig). Tomcat
+    # reads and discards up to this much of a refused upload so that the client receives the complete 413 answer;
+    # beyond it Tomcat closes the connection and the client may see the answer cut off.
+    max-swallow-size: 64MB
   servlet:
     session:
       timeout: ${grocman.security.session.idle-timeout}
