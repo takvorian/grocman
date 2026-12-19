@@ -19,7 +19,8 @@ import javax.crypto.spec.GCMParameterSpec
 @DeviceAdapter
 class AndroidKeyStoreGateway : KeyStoreGateway {
 
-    private val keyStore: KeyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
+    // Loaded on first use, so that a keystore failure reaches TokenVault instead of failing the injection (H2).
+    private val keyStore: KeyStore by lazy { KeyStore.getInstance(PROVIDER).apply { load(null) } }
 
     override fun encryptionCipher(protection: KeyProtection): Cipher {
         val key = existingKey(protection) ?: createKey(protection)

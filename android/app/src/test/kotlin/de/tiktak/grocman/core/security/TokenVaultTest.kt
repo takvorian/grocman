@@ -21,7 +21,7 @@ class TokenVaultTest {
 
     @Test
     fun `Q-SEC-11 the device key encrypts and opens without dialog`() = runTest {
-        val sealed = vault.sealWithDeviceKey("gms_secret")
+        val sealed = (vault.sealWithDeviceKey("gms_secret") as SealResult.Sealed).token
 
         assertEquals(KeyProtection.DEVICE, sealed.protection)
         assertFalse(String(sealed.ciphertext, Charsets.UTF_8).contains("gms_secret"))
@@ -69,7 +69,7 @@ class TokenVaultTest {
 
     @Test
     fun `Q-SEC-11 a deleted key or a manipulated ciphertext opens nothing`() = runTest {
-        val sealed = vault.sealWithDeviceKey("gms_secret")
+        val sealed = (vault.sealWithDeviceKey("gms_secret") as SealResult.Sealed).token
         val manipulated = SealedToken(sealed.protection, sealed.iv, sealed.ciphertext.copyOf().also { it[0] = (it[0] + 1).toByte() })
         assertSame(OpenResult.KeyInvalidated, vault.openWithoutDialog(manipulated))
 
@@ -86,8 +86,8 @@ class TokenVaultTest {
 
     @Test
     fun `each sealing uses a fresh IV`() {
-        val first = vault.sealWithDeviceKey("gms_secret")
-        val second = vault.sealWithDeviceKey("gms_secret")
+        val first = (vault.sealWithDeviceKey("gms_secret") as SealResult.Sealed).token
+        val second = (vault.sealWithDeviceKey("gms_secret") as SealResult.Sealed).token
         assertNotEquals(first.iv.toList(), second.iv.toList())
         vault.deleteKey(KeyProtection.DEVICE)
         assertFalse(keys.hasKey(KeyProtection.DEVICE))
@@ -99,5 +99,43 @@ class TokenVaultTest {
         assertFalse(UnlockPolicy.allowsDeviceCredential(29))
         assertTrue(UnlockPolicy.allowsDeviceCredential(30))
         assertTrue(UnlockPolicy.allowsDeviceCredential(37))
+    }
+
+    private val keystoreFailures = listOf(java.security.KeyStoreException("broken"), java.security.ProviderException("broken"))
+
+    @Test
+    fun `H2 Q-SEC-11 a keystore failure while opening means the key is invalidated, never a crash`() = runTest {
+        val device = (vault.sealWithDeviceKey("gms_secret") as SealResult.Sealed).token
+        val unlock = (vault.sealWithUnlockKey("gms_secret", prompt) as SealResult.Sealed).token
+        for (failure in keystoreFailures) {
+            keys.failure = failure
+            assertSame(OpenResult.KeyInvalidated, vault.openWithoutDialog(device))
+            assertSame(OpenResult.KeyInvalidated, vault.open(unlock, prompt))
+            keys.failure = null
+            keys.doFinalFailure = failure
+            assertSame(OpenResult.KeyInvalidated, vault.openWithoutDialog(device))
+            assertSame(OpenResult.KeyInvalidated, vault.open(unlock, prompt))
+            keys.doFinalFailure = null
+        }
+    }
+
+    @Test
+    fun `H2 Q-SEC-11 a keystore failure while sealing means not sealed`() = runTest {
+        for (failure in keystoreFailures) {
+            keys.failure = failure
+            assertSame(SealResult.NotSealed, vault.sealWithDeviceKey("gms_secret"))
+            assertSame(SealResult.NotSealed, vault.sealWithUnlockKey("gms_secret", prompt))
+            keys.failure = null
+            keys.doFinalFailure = failure
+            assertSame(SealResult.NotSealed, vault.sealWithDeviceKey("gms_secret"))
+            assertSame(SealResult.NotSealed, vault.sealWithUnlockKey("gms_secret", prompt))
+            keys.doFinalFailure = null
+        }
+    }
+
+    @Test
+    fun `H2 deleting keys survives a keystore failure`() {
+        keys.failure = java.security.ProviderException("broken")
+        vault.deleteKeys()
     }
 }

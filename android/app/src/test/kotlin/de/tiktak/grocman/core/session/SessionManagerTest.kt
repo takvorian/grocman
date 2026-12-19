@@ -305,6 +305,37 @@ class SessionManagerTest {
     }
 
     @Test
+    fun `H2 Q-SEC-11 a keystore failure at sign-in keeps the session in memory only, without unlocking and with a notice`() = sessionTest { f ->
+        f.keys.failure = java.security.ProviderException("broken")
+
+        f.signedIn()
+
+        val state = f.session.state.value as SessionState.SignedIn
+        assertEquals(SessionNotice.TOKEN_NOT_STORED, state.notice)
+        assertEquals("gms_secret", f.session.bearerToken())
+        assertNull(f.store.load())
+        assertFalse(f.session.setUnlockEnabled(true))
+        assertTrue(f.authenticator.prompts.isEmpty())
+        f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
+        assertEquals(SignOutNotice.SignedOut, f.session.signOut())
+        assertEquals(1, f.server.requestsTo("DELETE", "/api/v1/me/tokens/42").size)
+        assertEquals(SessionState.SignedOut(SignOutNotice.SignedOut), f.session.state.value)
+    }
+
+    @Test
+    fun `H2 Q-SEC-11 a keystore failure at start leads to sign-in, not to a crash or a loop`() = sessionTest { f ->
+        f.signedIn()
+        f.session.acceptUnlockOffer()
+        val next = f.restarted(backgroundScope)
+        next.session.start()
+        next.keys.failure = java.security.KeyStoreException("broken")
+
+        assertEquals(UnlockResult.SIGNED_OUT, next.session.unlock())
+        assertEquals(SessionState.SignedOut(SignOutNotice.KeyInvalidated), next.session.state.value)
+        assertNull(next.store.load())
+    }
+
+    @Test
     fun `A00_11 a dismissed dialog stays locked`() = sessionTest { f ->
         f.signedIn()
         f.session.acceptUnlockOffer()

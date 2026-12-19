@@ -1,6 +1,7 @@
 package de.tiktak.grocman.core.security
 
 import java.security.GeneralSecurityException
+import java.security.ProviderException
 import javax.crypto.Cipher
 
 /** Result of opening the stored token. */
@@ -31,30 +32,27 @@ sealed interface SealResult {
  */
 class TokenVault(private val keys: KeyStoreGateway, private val authenticator: DeviceAuthenticator) {
 
-    fun sealWithDeviceKey(token: String): SealedToken =
-        TokenSealer.seal(token, KeyProtection.DEVICE, keys.encryptionCipher(KeyProtection.DEVICE))
+    /** Encrypts [token] with the device key; [SealResult.NotSealed] when the keystore fails (H2). */
+    fun sealWithDeviceKey(token: String): SealResult = guarded(SealResult.NotSealed) {
+        SealResult.Sealed(TokenSealer.seal(token, KeyProtection.DEVICE, keys.encryptionCipher(KeyProtection.DEVICE)))
+    }
 
     /** Encrypts [token] with the unlock key; the user confirms with the system dialog. */
     suspend fun sealWithUnlockKey(token: String, texts: UnlockPromptTexts): SealResult {
-        val cipher = try {
-            keys.encryptionCipher(KeyProtection.USER_AUTHENTICATION)
-        } catch (_: GeneralSecurityException) {
-            return SealResult.NotSealed
-        }
+        val cipher = guarded(null) { keys.encryptionCipher(KeyProtection.USER_AUTHENTICATION) }
+            ?: return SealResult.NotSealed
         return when (val outcome = authenticator.authenticate(cipher, texts)) {
-            is UnlockOutcome.Unlocked ->
+            is UnlockOutcome.Unlocked -> guarded(SealResult.NotSealed) {
                 SealResult.Sealed(TokenSealer.seal(token, KeyProtection.USER_AUTHENTICATION, outcome.cipher))
+            }
             else -> SealResult.NotSealed
         }
     }
 
     /** Decrypts the stored token; with the unlock key only after the system dialog succeeded. */
     suspend fun open(sealed: SealedToken, texts: UnlockPromptTexts): OpenResult {
-        val cipher = try {
-            keys.decryptionCipher(sealed.protection, sealed.iv)
-        } catch (_: KeyInvalidatedException) {
-            return OpenResult.KeyInvalidated
-        }
+        val cipher = guarded(null) { keys.decryptionCipher(sealed.protection, sealed.iv) }
+            ?: return OpenResult.KeyInvalidated
         if (sealed.protection == KeyProtection.DEVICE) {
             return opened(sealed, cipher)
         }
@@ -68,16 +66,27 @@ class TokenVault(private val keys: KeyStoreGateway, private val authenticator: D
     /** Opens a token protected by the device key, which needs no dialog. */
     fun openWithoutDialog(sealed: SealedToken): OpenResult {
         check(sealed.protection == KeyProtection.DEVICE) { "Only the device key opens without the unlock dialog" }
-        return try {
-            opened(sealed, keys.decryptionCipher(KeyProtection.DEVICE, sealed.iv))
-        } catch (_: KeyInvalidatedException) {
-            OpenResult.KeyInvalidated
-        }
+        return guarded(OpenResult.KeyInvalidated) { opened(sealed, keys.decryptionCipher(KeyProtection.DEVICE, sealed.iv)) }
     }
 
-    fun deleteKey(protection: KeyProtection) = keys.deleteKey(protection)
+    /** Deletes the key of [protection]; a keystore failure leaves it behind, unusable without the stored token. */
+    fun deleteKey(protection: KeyProtection) = guarded(Unit) { keys.deleteKey(protection) }
 
-    fun deleteKeys() = KeyProtection.entries.forEach(keys::deleteKey)
+    fun deleteKeys() = KeyProtection.entries.forEach(::deleteKey)
+
+    /**
+     * Q-SEC-11 / H2: every keystore failure (loading the key, initialising the cipher, `doFinal`) counts as an unusable
+     * key: the caller signs in again or continues without a stored token; the app never crashes or loops on it.
+     */
+    private inline fun <T> guarded(fallback: T, block: () -> T): T = try {
+        block()
+    } catch (_: GeneralSecurityException) {
+        fallback
+    } catch (_: ProviderException) {
+        fallback
+    } catch (_: KeyInvalidatedException) {
+        fallback
+    }
 
     private fun opened(sealed: SealedToken, cipher: Cipher): OpenResult =
         TokenSealer.open(sealed, cipher)?.let { OpenResult.Opened(it) } ?: OpenResult.KeyInvalidated

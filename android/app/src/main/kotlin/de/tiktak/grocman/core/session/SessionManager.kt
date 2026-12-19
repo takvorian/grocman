@@ -60,6 +60,12 @@ class SessionManager(
     @Volatile
     private var token: String? = null
 
+    /** H2: the keystore could not seal the token at sign-in; the session lasts only while the app runs. */
+    @Volatile
+    private var unstored: UnstoredToken? = null
+
+    private val tokenNotStored: Boolean get() = unstored != null
+
     init {
         scope.launch { events.flow.collect(::onSessionEvent) }
         scope.launch { visibility.changes().collect(::onVisibilityChange) }
@@ -132,7 +138,7 @@ class SessionManager(
 
     fun declineUnlockOffer() {
         val user = (state.value as? SessionState.UnlockOffer)?.user ?: return
-        mutableState.value = SessionState.SignedIn(user)
+        mutableState.value = signedIn(user)
     }
 
     /** Whether the device can offer unlocking with a biometric at all (A00.11: otherwise the offer is not shown). */
@@ -141,11 +147,14 @@ class SessionManager(
     /** Switches unlocking on or off (A01.6); switching on asks for the biometric once. */
     suspend fun setUnlockEnabled(enabled: Boolean): Boolean {
         val current = token ?: return false
+        if (tokenNotStored) {
+            return false
+        }
         val sealed = if (enabled) {
             (vault.sealWithUnlockKey(current, promptTexts(TextKeys.ANDROID_UNLOCK_SETUP_TITLE)) as? SealResult.Sealed)?.token
                 ?: return false
         } else {
-            vault.sealWithDeviceKey(current)
+            (vault.sealWithDeviceKey(current) as? SealResult.Sealed)?.token ?: return false
         }
         store.saveToken(sealed)
         settings.setUnlockEnabled(enabled)
@@ -167,15 +176,15 @@ class SessionManager(
 
     /** Signs out: revokes the device's own token on the server, then forgets it in any case. */
     suspend fun signOut(): SignOutNotice {
-        val stored = store.load()
+        val stored = store.load()?.let { UnstoredToken(it.tokenId, it.tokenName) } ?: unstored
         val address = serverAddress()
         // Without the token in memory the server would answer 401 to any request: that proves nothing.
         val revoked = stored != null && address != null && token != null &&
-            isRevoked(account.revokeToken(address, stored.tokenId))
+            isRevoked(account.revokeToken(address, stored.id))
         val notice = if (revoked || stored == null) {
             SignOutNotice.SignedOut
         } else {
-            SignOutNotice.SignedOutOffline(stored.tokenName)
+            SignOutNotice.SignedOutOffline(stored.name)
         }
         forget(orphanedTokenId = null, notice = notice, end = SessionEnd.SIGNED_OUT)
         return notice
@@ -212,7 +221,13 @@ class SessionManager(
         val user = UserProfile.of(response.user)
         settings.setServerAddress(address)
         settings.setUnlockEnabled(false)
-        store.save(StoredSession(vault.sealWithDeviceKey(response.token), response.accessToken.id, deviceName, user))
+        val sealed = vault.sealWithDeviceKey(response.token)
+        unstored = if (sealed is SealResult.Sealed) {
+            store.save(StoredSession(sealed.token, response.accessToken.id, deviceName, user))
+            null
+        } else {
+            UnstoredToken(response.accessToken.id, deviceName)
+        }
         token = response.token
         revokeOrphanedTokens(address)
         if (user.mustChangePassword) {
@@ -233,10 +248,10 @@ class SessionManager(
         }
         store.saveUser(synced)
         address?.let(::refreshTexts)
-        mutableState.value = if (offerUnlock && isUnlockAvailable() && !settings.current().unlockEnabled) {
+        mutableState.value = if (offerUnlock && !tokenNotStored && isUnlockAvailable() && !settings.current().unlockEnabled) {
             SessionState.UnlockOffer(synced)
         } else {
-            SessionState.SignedIn(synced)
+            signedIn(synced)
         }
     }
 
@@ -267,7 +282,10 @@ class SessionManager(
     }
 
     private fun stateFor(user: UserProfile): SessionState =
-        if (user.mustChangePassword) SessionState.PasswordChangeRequired(user) else SessionState.SignedIn(user)
+        if (user.mustChangePassword) SessionState.PasswordChangeRequired(user) else signedIn(user)
+
+    private fun signedIn(user: UserProfile) =
+        SessionState.SignedIn(user, if (tokenNotStored) SessionNotice.TOKEN_NOT_STORED else null)
 
     private suspend fun onSessionEvent(event: SessionEvent) {
         if (token == null) {
@@ -284,6 +302,7 @@ class SessionManager(
 
     private suspend fun forget(orphanedTokenId: Long?, notice: SignOutNotice?, end: SessionEnd) {
         token = null
+        unstored = null
         store.clear(orphanedTokenId)
         vault.deleteKeys()
         settings.setUnlockEnabled(false)
@@ -307,7 +326,7 @@ class SessionManager(
         val updated = account.updateLanguage(address, user, language)
         if (updated is ApiResult.Success) {
             store.saveUser(updated.value)
-            mutableState.value = SessionState.SignedIn(updated.value)
+            mutableState.value = signedIn(updated.value)
         }
         return updated is ApiResult.Success
     }
@@ -345,3 +364,6 @@ class SessionManager(
         val GONE_STATUSES = setOf(401, 404)
     }
 }
+
+/** The id and name of a token that is known only in memory (H2). */
+private data class UnstoredToken(val id: Long, val name: String)

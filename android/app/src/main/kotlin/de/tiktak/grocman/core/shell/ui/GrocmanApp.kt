@@ -1,6 +1,8 @@
 package de.tiktak.grocman.core.shell.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
@@ -9,6 +11,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import de.tiktak.grocman.core.i18n.generated.TextKeys
+import de.tiktak.grocman.core.session.SessionNotice
+import de.tiktak.grocman.core.ui.components.MessageCard
+import de.tiktak.grocman.core.ui.components.MessageKind
+import de.tiktak.grocman.core.ui.text
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.tiktak.grocman.core.session.SessionState
@@ -48,7 +56,21 @@ private fun SessionContent(session: SessionState) {
         SessionState.Locked -> LockedScreen()
         is SessionState.PasswordChangeRequired -> PasswordChangeScreen()
         is SessionState.UnlockOffer -> UnlockOfferScreen()
-        is SessionState.SignedIn -> CompositionLocalProvider(LocalUser provides session.user) { MainShell() }
+        is SessionState.SignedIn -> CompositionLocalProvider(LocalUser provides session.user) { SignedIn(session.notice) }
+    }
+}
+
+@Composable
+private fun SignedIn(notice: SessionNotice?) {
+    if (notice == null) {
+        MainShell()
+        return
+    }
+    Column {
+        Surface {
+            MessageCard(text(TextKeys.ANDROID_UNLOCK_TOKEN_NOT_STORED), MessageKind.WARNING, Modifier.padding(8.dp))
+        }
+        Box(Modifier.weight(1f)) { MainShell() }
     }
 }
 

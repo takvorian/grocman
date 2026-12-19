@@ -58,6 +58,12 @@ class FakeKeyStoreGateway : KeyStoreGateway {
     private val invalidated = mutableSetOf<KeyProtection>()
     var failCreatingUnlockKey = false
 
+    /** H2: thrown by every keystore call (loading or creating the key, initialising the cipher, deleting). */
+    var failure: Throwable? = null
+
+    /** H2: thrown by `doFinal` of the ciphers handed out (sealing and unsealing). */
+    var doFinalFailure: Throwable? = null
+
     fun hasKey(protection: KeyProtection) = protection in keys
 
     fun invalidate(protection: KeyProtection) {
@@ -65,6 +71,7 @@ class FakeKeyStoreGateway : KeyStoreGateway {
     }
 
     override fun encryptionCipher(protection: KeyProtection): Cipher {
+        failure?.let { throw it }
         if (protection == KeyProtection.USER_AUTHENTICATION && failCreatingUnlockKey) {
             throw java.security.InvalidAlgorithmParameterException("no biometric enrolled")
         }
@@ -73,20 +80,46 @@ class FakeKeyStoreGateway : KeyStoreGateway {
             invalidated -= protection
         }
         val key = keys.getOrPut(protection) { KeyGenerator.getInstance("AES").apply { init(256) }.generateKey() }
-        return Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
+        return cipher().apply { init(Cipher.ENCRYPT_MODE, key) }
     }
 
     override fun decryptionCipher(protection: KeyProtection, iv: ByteArray): Cipher {
+        failure?.let { throw it }
         val key = keys[protection] ?: throw KeyInvalidatedException()
         if (protection in invalidated) {
             throw KeyInvalidatedException()
         }
-        return Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv)) }
+        return cipher().apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv)) }
     }
 
     override fun deleteKey(protection: KeyProtection) {
+        failure?.let { throw it }
         keys.remove(protection)
         invalidated -= protection
+    }
+
+    private fun cipher(): Cipher = doFinalFailure?.let(::FailingCipher) ?: Cipher.getInstance(TRANSFORMATION)
+
+    /** A working AES-GCM cipher whose `doFinal` throws [failure], as a broken keystore does. */
+    private class FailingCipher(failure: Throwable) : Cipher(FailingSpi(failure), FailingProvider, TRANSFORMATION)
+
+    private object FailingProvider : java.security.Provider("GrocmanFailingKeystore", 1.0, "Test keystore that fails")
+
+    private class FailingSpi(private val failure: Throwable) : javax.crypto.CipherSpi() {
+        private val iv = ByteArray(12)
+        override fun engineSetMode(mode: String?) = Unit
+        override fun engineSetPadding(padding: String?) = Unit
+        override fun engineGetBlockSize() = 16
+        override fun engineGetOutputSize(inputLen: Int) = inputLen + 16
+        override fun engineGetIV(): ByteArray = iv
+        override fun engineGetParameters(): java.security.AlgorithmParameters? = null
+        override fun engineInit(opmode: Int, key: java.security.Key?, random: java.security.SecureRandom?) = Unit
+        override fun engineInit(opmode: Int, key: java.security.Key?, params: java.security.spec.AlgorithmParameterSpec?, random: java.security.SecureRandom?) = Unit
+        override fun engineInit(opmode: Int, key: java.security.Key?, params: java.security.AlgorithmParameters?, random: java.security.SecureRandom?) = Unit
+        override fun engineUpdate(input: ByteArray?, offset: Int, len: Int): ByteArray = throw failure
+        override fun engineUpdate(input: ByteArray?, offset: Int, len: Int, output: ByteArray?, outputOffset: Int): Int = throw failure
+        override fun engineDoFinal(input: ByteArray?, offset: Int, len: Int): ByteArray = throw failure
+        override fun engineDoFinal(input: ByteArray?, offset: Int, len: Int, output: ByteArray?, outputOffset: Int): Int = throw failure
     }
 
     private companion object {
