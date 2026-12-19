@@ -103,7 +103,7 @@ Variables of `deploy/docker-compose.yml`. "Required" variables have no default; 
 | `GROCMAN_ADMIN_PASSWORD` | first start | – | Initial password of that administrator: at least 8 characters, at most 72 bytes, not equal to the user name; must be changed at the first login |
 | `GROCMAN_INSTALL_LANGUAGE` | no | `en` | First start only: names the data created then (units, roles, keys) and becomes the default language of the installation. A regional tag resolves to the shipped language (`de-DE` → `de`); a language without shipped texts (shipped: `en`, `de`) is created empty and shows English texts until it is translated. Later changes have no effect |
 | `GROCMAN_FORWARD_HEADERS_STRATEGY` | no | `none` | `native` behind a reverse proxy, see below |
-| `GROCMAN_SECRET_KEY` | yes | – | Key for encrypted settings (SMTP password, keys of external services), at least 32 characters (e.g. `openssl rand -base64 32`); the application does not start without it. With another key, stored secrets count as not set (one warning each in the log) and must be entered again |
+| `GROCMAN_SECRET_KEY` | yes | – | Key for encrypted settings (SMTP password, keys of external services), at least 32 characters; generate it randomly (e.g. `openssl rand -base64 32`), never use a passphrase, because the key derivation does not slow down guessing; the application does not start without it. With another key, stored secrets count as not set (one warning each in the log) and must be entered again |
 | `GROCMAN_BACKUP_TIME` | no | `03:00` | Time of the daily dump (`HH:MM`, 00:00 to 23:59) |
 | `GROCMAN_BACKUP_TIME_ZONE` | no | `Europe/Berlin` | Time zone of `GROCMAN_BACKUP_TIME` and of the file names |
 | `GROCMAN_BACKUP_KEEP_DAYS` | no | `14` | Number of days for which dumps are kept besides today's (1 to 9999), see [Backup](#backup) |
@@ -137,6 +137,9 @@ of it (e.g. `https://grocman.example.org`) and set `GROCMAN_FORWARD_HEADERS_STRA
 takes the original address and protocol from the `X-Forwarded-*` headers. Without a proxy keep `none`.
 
 ## Backup
+
+Pictures, PDFs and voice notes are stored in the database, so one dump contains everything. Uploads are limited to
+10 MiB per file but not in number: the database and its dumps grow with the files users upload.
 
 The container `grocman-backup` dumps the database into the volume `grocman-backup`:
 
