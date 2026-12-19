@@ -9,6 +9,7 @@ import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.MessageResolver;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.security.persistence.LoginStateRepository;
+import de.tiktak.grocman.security.persistence.PairingCodeRepository;
 import de.tiktak.grocman.security.persistence.RoleRepository;
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import java.util.Set;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Users: loading the signed-in user, own profile and password (API-AUTH, W23.5), creating users (Q-SEC-8, W24.1).
@@ -46,15 +48,20 @@ public class UserAccountService {
     private final CredentialService credentials;
     private final PasswordEncoder encoder;
     private final MessageResolver messages;
+    private final PairingCodeRepository pairingCodes;
+    private final TransactionOperations transactions;
 
     UserAccountService(UserAccountRepository users, RoleRepository roles, LoginStateRepository loginStates,
-            CredentialService credentials, PasswordEncoder encoder, MessageResolver messages) {
+            CredentialService credentials, PasswordEncoder encoder, MessageResolver messages,
+            PairingCodeRepository pairingCodes, TransactionOperations transactions) {
         this.users = users;
         this.roles = roles;
         this.loginStates = loginStates;
         this.credentials = credentials;
         this.encoder = encoder;
         this.messages = messages;
+        this.pairingCodes = pairingCodes;
+        this.transactions = transactions;
     }
 
     /**
@@ -64,8 +71,38 @@ public class UserAccountService {
     @Transactional(readOnly = true)
     public Optional<AuthenticatedUser> findActiveUser(long userId) {
         return users.findWithPermissionsById(userId).filter(UserAccount::isActive)
-                .map(user -> new AuthenticatedUser(user.getId(), user.getUsername(), user.effectivePermissions(),
-                        user.isMustChangePassword()));
+                .map(UserAccountService::authenticated);
+    }
+
+    /**
+     * The user of a web session with fresh permissions; empty when the user no longer exists, is inactive, has no
+     * password (W24.1: a technical user signs in only with tokens) or the session carries an older generation than the
+     * user ({@link UserAccount#endSessions()}). This rejects the session at the next request even when deleting the
+     * session rows afterwards failed.
+     *
+     * @param sessionGeneration the generation the session was started with ({@link #sessionGeneration(long)})
+     */
+    @Transactional(readOnly = true)
+    public Optional<AuthenticatedUser> findSessionUser(long userId, int sessionGeneration) {
+        return users.findWithPermissionsById(userId).filter(UserAccountService::canUseWebSessions)
+                .filter(user -> user.getSessionGeneration() == sessionGeneration)
+                .map(UserAccountService::authenticated);
+    }
+
+    /** The generation a new web session of the user starts with; 0 for an unknown user (it is rejected anyway). */
+    @Transactional(readOnly = true)
+    public int sessionGeneration(long userId) {
+        return users.findById(userId).map(UserAccount::getSessionGeneration).orElse(0);
+    }
+
+    /** Active and with a password: a web session of this user may be used. */
+    static boolean canUseWebSessions(UserAccount user) {
+        return user.isActive() && user.hasPassword();
+    }
+
+    private static AuthenticatedUser authenticated(UserAccount user) {
+        return new AuthenticatedUser(user.getId(), user.getUsername(), user.effectivePermissions(),
+                user.isMustChangePassword());
     }
 
     /** @throws NotFoundException when the user does not exist */
@@ -87,6 +124,19 @@ public class UserAccountService {
     public UserProfile updateOwnProfile(long userId, long requestedVersion, ProfileChanges changes) {
         UserAccount user = users.findById(userId).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
         OptimisticLocking.verify(requestedVersion, user);
+        List<FieldViolation> violations = profileViolations(changes);
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+        applyProfile(user, changes);
+        return UserProfile.of(users.saveAndFlush(user));
+    }
+
+    /**
+     * The rule violations of profile changes, the same for the own profile and the user administration (W23.5,
+     * W24.1): display name cleared or not a valid name, blank e-mail address, language without texts.
+     */
+    List<FieldViolation> profileViolations(ProfileChanges changes) {
         List<FieldViolation> violations = new ArrayList<>();
         changes.displayName().ifPresent(name -> collect(violations, () -> UniqueNames.requireValidName(
                 DISPLAY_NAME_FIELD, name == null ? "" : name, UserAccount.DISPLAY_NAME_MAX_LENGTH)));
@@ -100,14 +150,15 @@ public class UserAccountService {
                 violations.add(new FieldViolation(LANGUAGE_FIELD, ErrorCodes.FIELD_LANGUAGE_NOT_SUPPORTED));
             }
         });
-        if (!violations.isEmpty()) {
-            throw new ValidationException(violations);
-        }
+        return violations;
+    }
+
+    /** Applies profile changes that {@link #profileViolations} found valid, in their stored form. */
+    void applyProfile(UserAccount user, ProfileChanges changes) {
         changes.displayName().ifPresent(name -> user.setDisplayName(UniqueNames.displayName(name)));
         changes.email().ifPresent(email -> user.setEmail(email == null ? null : email.strip()));
         changes.language().ifPresent(language -> user.setLanguage(
                 language == null ? null : supportedLanguage(language).orElseThrow()));
-        return UserProfile.of(users.saveAndFlush(user));
     }
 
     /** The language tag in its normal form ({@code DE} → {@code de}) when texts exist in that language. */
@@ -134,7 +185,13 @@ public class UserAccountService {
      */
     @Transactional
     public long createUser(NewUserAccount data) {
-        List<FieldViolation> violations = new ArrayList<>();
+        return createUser(data, List.of());
+    }
+
+    /** {@link #createUser(NewUserAccount)}, reporting {@code furtherViolations} together with its own. */
+    @Transactional
+    long createUser(NewUserAccount data, List<FieldViolation> furtherViolations) {
+        List<FieldViolation> violations = new ArrayList<>(furtherViolations);
         if (!Usernames.isValid(data.username())) {
             violations.add(new FieldViolation(USERNAME_FIELD, ErrorCodes.FIELD_USERNAME_INVALID, Usernames.MIN_LENGTH,
                     Usernames.MAX_LENGTH));
@@ -167,7 +224,8 @@ public class UserAccountService {
     /**
      * Changes the own password (API-AUTH {@code PUT /me/password}, W01.3) and clears the forced change. A wrong
      * current password counts as failed sign-in (Q-SEC-4). The user's access tokens stay valid (Q-SEC-3): they are
-     * listed and revoked one by one, so that a password change does not sign out every device.
+     * listed and revoked one by one, so that a password change does not sign out every device. Open pairing codes
+     * (A01.1) are deleted in the same transaction as the new password.
      *
      * @throws ValidationException 400: current password wrong ({@code WRONG_PASSWORD}), new password breaks
      *     {@link PasswordPolicy} or equals the current one
@@ -193,6 +251,9 @@ public class UserAccountService {
             throw new ValidationException(violations);
         }
         user.setPassword(encoder.encode(newPassword), false);
-        users.save(user);
+        transactions.executeWithoutResult(status -> {
+            users.save(user);
+            pairingCodes.deleteByUserAccountId(userId);
+        });
     }
 }

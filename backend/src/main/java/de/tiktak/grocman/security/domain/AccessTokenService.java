@@ -76,7 +76,7 @@ public class AccessTokenService {
      */
     // No transaction: CredentialService records the attempt in transactions of its own; saving the token is one more.
     public IssuedAccessToken signIn(String username, String password, String deviceName) {
-        String name = validName(DEVICE_NAME_FIELD, deviceName);
+        String name = validDeviceName(deviceName);
         long userId = credentials.authenticate(username, password);
         return issue(userId, name, null);
     }
@@ -154,6 +154,20 @@ public class AccessTokenService {
             recordUse(token.get().getId(), now);
         }
         return Optional.of(new AccessTokenAuthentication(user.get(), token.get().getId()));
+    }
+
+    /** A token without expiry for the app (A01.1), named after the device; the name is already valid. */
+    IssuedAccessToken issueDeviceToken(long userId, String validDeviceName) {
+        return issue(userId, validDeviceName, null);
+    }
+
+    /**
+     * The device name of an app sign-in in its stored form.
+     *
+     * @throws ValidationException 400 on field {@value #DEVICE_NAME_FIELD} when it is not a valid name
+     */
+    static String validDeviceName(String deviceName) {
+        return validName(DEVICE_NAME_FIELD, deviceName);
     }
 
     private IssuedAccessToken issue(long userId, String name, @Nullable Instant expiresAt) {

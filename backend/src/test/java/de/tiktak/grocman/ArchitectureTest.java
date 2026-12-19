@@ -13,6 +13,8 @@ import archfixture.SystemTimeUser;
 import archfixture.api.CustomErrorController;
 import archfixture.api.EndpointAccess;
 import archfixture.api.InvalidRequests;
+import archfixture.api.SessionOnlyEndpoints;
+import archfixture.api.UserAdministrationEndpoints;
 import archfixture.api.TransactionalController;
 import archfixture.config.LogicConfig;
 import archfixture.config.ConstructorLogicConfig;
@@ -68,6 +70,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -86,7 +89,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Architecture rules of the modular monolith (Pflichtenheft 2.3/3.2, CLAUDE.md "Backend conventions").
@@ -505,6 +510,7 @@ class ArchitectureTest {
     private static final Set<String> PUBLIC_ENDPOINTS = Set.of(
             ROOT + ".security.api.AuthController#login",
             ROOT + ".security.api.AuthController#issueToken",
+            ROOT + ".security.api.PairingController#redeemPairingCode",
             ROOT + ".i18n.api.TextDeliveryController#texts",
             ROOT + ".i18n.api.LanguageController#languages");
 
@@ -559,6 +565,74 @@ class ArchitectureTest {
     void endpointAccessRule_detectsMissingDoubleAndUnlistedRules() {
         assertThat(violations(ENDPOINTS_DECLARE_THEIR_ACCESS, EndpointAccess.class, CustomErrorController.class))
                 .isEqualTo(6);
+    }
+
+    /**
+     * Q-SEC-3, D15, D22: a token must not leave credentials or rights behind that outlive its revocation. Session-only
+     * ({@code sessionOnly = true}) are exactly
+     * <ul>
+     *   <li>every handler method other than {@code GET} of the user administration: controllers mapped under
+     *       {@link #USER_ADMINISTRATION_PATHS} (users, their passwords and tokens, roles), so that a new write endpoint
+     *       cannot be forgotten;</li>
+     *   <li>the credential endpoints outside it in {@link #SESSION_ONLY_ENDPOINTS}.</li>
+     * </ul>
+     */
+    private static final List<String> USER_ADMINISTRATION_PATHS = List.of("/api/v1/users", "/api/v1/roles");
+
+    /** The endpoints outside the user administration that mint credentials (own tokens, pairing codes). */
+    private static final Set<String> SESSION_ONLY_ENDPOINTS = Set.of(
+            ROOT + ".security.api.OwnTokensController#createOwnToken",
+            ROOT + ".security.api.PairingController#createPairingCode");
+
+    private static final ArchRule SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST = methods()
+            .that().areMetaAnnotatedWith(RequestMapping.class)
+            .should(new ArchCondition<JavaMethod>("carry sessionOnly = true exactly when a write of the user "
+                    + "administration or on the allow-list ArchitectureTest.SESSION_ONLY_ENDPOINTS") {
+                @Override
+                public void check(JavaMethod method, ConditionEvents events) {
+                    String name = method.getOwner().getName() + "#" + method.getName();
+                    boolean sessionOnly = method.isAnnotatedWith(AuthenticatedEndpoint.class)
+                            && method.getAnnotationOfType(AuthenticatedEndpoint.class).sessionOnly()
+                            || method.isAnnotatedWith(RequiresPermission.class)
+                            && method.getAnnotationOfType(RequiresPermission.class).sessionOnly();
+                    boolean required = isUserAdministrationWrite(method) || SESSION_ONLY_ENDPOINTS.contains(name);
+                    if (sessionOnly != required) {
+                        events.add(SimpleConditionEvent.violated(method, name + (sessionOnly
+                                ? " is session-only but neither a write of the user administration nor on the "
+                                        + "allow-list"
+                                : " changes the user administration or mints credentials but is not session-only")));
+                    }
+                }
+            });
+
+    /** A handler method other than {@code GET} of a controller mapped under {@link #USER_ADMINISTRATION_PATHS}. */
+    private static boolean isUserAdministrationWrite(JavaMethod method) {
+        RequestMapping mapping = method.getOwner().isAnnotatedWith(RequestMapping.class)
+                ? method.getOwner().getAnnotationOfType(RequestMapping.class) : null;
+        boolean underUserAdministration = mapping != null
+                && Stream.concat(Arrays.stream(mapping.value()), Arrays.stream(mapping.path()))
+                        .anyMatch(path -> USER_ADMINISTRATION_PATHS.stream().anyMatch(
+                                prefix -> path.equals(prefix) || path.startsWith(prefix + "/")));
+        boolean read = method.isAnnotatedWith(GetMapping.class) || method.isAnnotatedWith(RequestMapping.class)
+                && Arrays.asList(method.getAnnotationOfType(RequestMapping.class).method())
+                        .equals(List.of(RequestMethod.GET));
+        return underUserAdministration && !read;
+    }
+
+    @Test // Q-SEC-3, D15
+    void credentialEndpoints_areSessionOnly() {
+        SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST.check(CLASSES);
+    }
+
+    @Test // Q-SEC-3
+    void sessionOnlyRule_detectsUnlistedSessionOnlyEndpoints() {
+        assertThat(violations(SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST, SessionOnlyEndpoints.class)).isEqualTo(2);
+    }
+
+    @Test // D15, D22: a write of the user administration without sessionOnly, a session-only read
+    void sessionOnlyRule_detectsUserAdministrationWritesOpenToTokens() {
+        assertThat(violations(SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST, UserAdministrationEndpoints.class))
+                .isEqualTo(2);
     }
 
     // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------

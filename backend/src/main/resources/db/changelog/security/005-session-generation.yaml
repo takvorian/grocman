@@ -1,0 +1,17 @@
+# Generation of a user's web sessions (W24.1, A01.1): a session remembers the generation it was signed in with and is
+# valid only while it equals the user's. Setting or removing the password by an administrator and deactivating the user
+# raise it, which ends every session at once, independent of deleting the session rows afterwards.
+databaseChangeLog:
+  - changeSet:
+      id: security-005-1
+      author: grocman
+      changes:
+        - addColumn:
+            tableName: user_account
+            columns:
+              - column:
+                  name: session_generation
+                  type: INT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false

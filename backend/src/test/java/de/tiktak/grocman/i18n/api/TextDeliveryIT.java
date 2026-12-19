@@ -75,7 +75,9 @@ class TextDeliveryIT {
                 .allMatch(key -> key.startsWith("web.login.") || key.startsWith("common.app."))
                 .contains("web.login.testTitle", "common.app.testName");
         JsonNode android = texts("de", "android", request -> request);
-        assertThat(android.propertyNames()).containsExactlyInAnyOrder("android.login.testTitle", "common.app.testName");
+        assertThat(android.propertyNames()).isNotEmpty()
+                .allMatch(key -> key.startsWith("android.login.") || key.startsWith("common.app."))
+                .contains("android.login.testTitle", "common.app.testName");
     }
 
     @Test // Q-I18N-3: strong ETag, 304, revalidation and no shared caching; anonymous and signed-in tags differ

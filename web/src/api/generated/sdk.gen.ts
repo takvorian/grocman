@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetViewData, GetViewErrors, GetViewResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListTextsData, ListTextsErrors, ListTextsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PutViewData, PutViewErrors, PutViewResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, TextsData, TextsErrors, TextsResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
+import type { ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PutViewData, PutViewErrors, PutViewResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TextsData, TextsErrors, TextsResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -46,6 +46,35 @@ export const logout = <ThrowOnError extends boolean = false>(options?: Options<L
         }],
     url: '/api/v1/auth/logout',
     ...options
+});
+
+/**
+ * Create a one-time pairing code for the own account, to sign the app in from a QR code
+ *
+ * Only with a web session (with an access token 403 SESSION_REQUIRED) and not before a forced password change. The code is shown only in this answer, valid for five minutes and redeemable once (POST /auth/pairing/redeem); a new code invalidates the earlier ones. The web shows it as QR code with the content 'grocman:pair?code=<code>&server=<server>', where <code> is the code and <server> the percent-encoded base URL of the server as the browser sees it (e.g. grocman:pair?code=gmp_...&server=https%3A%2F%2Fgrocman.example.org). 401 UNAUTHENTICATED when the session was ended meanwhile (password set or removed, user deactivated).
+ */
+export const createPairingCode = <ThrowOnError extends boolean = false>(options?: Options<CreatePairingCodeData, ThrowOnError>): RequestResult<CreatePairingCodeResponses, CreatePairingCodeErrors, ThrowOnError> => (options?.client ?? client).post<CreatePairingCodeResponses, CreatePairingCodeErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/auth/pairing',
+    ...options
+});
+
+/**
+ * Redeem a pairing code for a personal access token (app)
+ *
+ * Same answer as POST /auth/tokens: the token is shown only in this answer and does not expire; DELETE /me/tokens/{id} revokes it. The device name is checked first (400, the code stays valid). A malformed, unknown, used or expired code and a code of a user who is inactive by now are all 401 PAIRING_CODE_INVALID. A user who must change the password gets a token too (user.mustChangePassword), which opens only the endpoints allowed before the change. No CSRF token needed; no session, no cookie.
+ */
+export const redeemPairingCode = <ThrowOnError extends boolean = false>(options: Options<RedeemPairingCodeData, ThrowOnError>): RequestResult<RedeemPairingCodeResponses, RedeemPairingCodeErrors, ThrowOnError> => (options.client ?? client).post<RedeemPairingCodeResponses, RedeemPairingCodeErrors, ThrowOnError>({
+    url: '/api/v1/auth/pairing/redeem',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -753,6 +782,102 @@ export const putView = <ThrowOnError extends boolean = false>(options: Options<P
 });
 
 /**
+ * The fixed permissions grouped by area and kind, for the permission matrix of the roles
+ *
+ * Areas and kinds in a stable order; an area has only the kinds for which a permission exists. Labels come from the texts common.enum.PermissionArea.*, common.enum.PermissionKind.* and common.enum.Permission.*.
+ */
+export const listPermissions = <ThrowOnError extends boolean = false>(options?: Options<ListPermissionsData, ThrowOnError>): RequestResult<ListPermissionsResponses, ListPermissionsErrors, ThrowOnError> => (options?.client ?? client).get<ListPermissionsResponses, ListPermissionsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/permissions',
+    ...options
+});
+
+/**
+ * List roles with their permissions and number of users
+ *
+ * Sortable by name, id.
+ */
+export const listRoles = <ThrowOnError extends boolean = false>(options?: Options<ListRolesData, ThrowOnError>): RequestResult<ListRolesResponses, ListRolesErrors, ThrowOnError> => (options?.client ?? client).get<ListRolesResponses, ListRolesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/roles',
+    ...options
+});
+
+/**
+ * Create a role
+ *
+ * 409 NAME_NOT_UNIQUE when another role has the same name, ignoring case and accents. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const createRole = <ThrowOnError extends boolean = false>(options: Options<CreateRoleData, ThrowOnError>): RequestResult<CreateRoleResponses, CreateRoleErrors, ThrowOnError> => (options.client ?? client).post<CreateRoleResponses, CreateRoleErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/roles',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a role
+ *
+ * Shipped roles cannot be deleted (422 ROLE_NOT_DELETABLE); a role still held by users neither (409 ROLE_IN_USE). Needs the version as header If-Match; 409 CONCURRENT_MODIFICATION when the role changed meanwhile. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const deleteRole = <ThrowOnError extends boolean = false>(options: Options<DeleteRoleData, ThrowOnError>): RequestResult<DeleteRoleResponses, DeleteRoleErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRoleResponses, DeleteRoleErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/roles/{id}',
+    ...options
+});
+
+/**
+ * Read a role
+ */
+export const getRole = <ThrowOnError extends boolean = false>(options: Options<GetRoleData, ThrowOnError>): RequestResult<GetRoleResponses, GetRoleErrors, ThrowOnError> => (options.client ?? client).get<GetRoleResponses, GetRoleErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/roles/{id}',
+    ...options
+});
+
+/**
+ * Rename a role or replace its permissions
+ *
+ * The administrator role cannot be changed (422 ROLE_NOT_EDITABLE); the other shipped roles can. 409 NAME_NOT_UNIQUE as for a new role. Needs the version as field version or header If-Match; 409 CONCURRENT_MODIFICATION when the role changed meanwhile. Changed permissions take effect with the next request of every user holding the role, with a web session and with an access token. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const updateRole = <ThrowOnError extends boolean = false>(options: Options<UpdateRoleData, ThrowOnError>): RequestResult<UpdateRoleResponses, UpdateRoleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRoleResponses, UpdateRoleErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/roles/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Global settings: those readable by every user (time zone, currency, week start, colour scheme), all of them with SETTINGS_ADMIN; secrets only as 'stored'
  */
 export const getSettings = <ThrowOnError extends boolean = false>(options?: Options<GetSettingsData, ThrowOnError>): RequestResult<GetSettingsResponses, GetSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetSettingsResponses, GetSettingsErrors, ThrowOnError>({
@@ -796,5 +921,169 @@ export const getSystemInfo = <ThrowOnError extends boolean = false>(options?: Op
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
     url: '/api/v1/system/info',
+    ...options
+});
+
+/**
+ * List users
+ *
+ * Sortable by username, displayName, active, lastLoginAt (never signed in counts as the earliest), id.
+ */
+export const listUsers = <ThrowOnError extends boolean = false>(options?: Options<ListUsersData, ThrowOnError>): RequestResult<ListUsersResponses, ListUsersErrors, ThrowOnError> => (options?.client ?? client).get<ListUsersResponses, ListUsersErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/users',
+    ...options
+});
+
+/**
+ * Create a user
+ *
+ * Active from the start. With a password, the user must change it at the first sign-in; without one, the user is a technical user who cannot sign in with a password and works only with access tokens an administrator creates (POST /users/{id}/tokens). 409 NAME_NOT_UNIQUE when the user name is taken, ignoring case and accents. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const createUser = <ThrowOnError extends boolean = false>(options: Options<CreateUserData, ThrowOnError>): RequestResult<CreateUserResponses, CreateUserErrors, ThrowOnError> => (options.client ?? client).post<CreateUserResponses, CreateUserErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/users',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a user with the user's access tokens and sign-in state
+ *
+ * Ends the user's web sessions. Records the user created or changed keep the user's id in their audit fields. Needs the version as header If-Match; 409 CONCURRENT_MODIFICATION when the user changed meanwhile. 422 LAST_ADMINISTRATOR when no active user with a password and the Administrator role would be left (W24.4). Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const deleteUser = <ThrowOnError extends boolean = false>(options: Options<DeleteUserData, ThrowOnError>): RequestResult<DeleteUserResponses, DeleteUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserResponses, DeleteUserErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/users/{id}',
+    ...options
+});
+
+/**
+ * Read a user
+ */
+export const getUser = <ThrowOnError extends boolean = false>(options: Options<GetUserData, ThrowOnError>): RequestResult<GetUserResponses, GetUserErrors, ThrowOnError> => (options.client ?? client).get<GetUserResponses, GetUserErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/users/{id}',
+    ...options
+});
+
+/**
+ * Change display name, e-mail address, language, roles or the active flag of a user
+ *
+ * Partial update: an absent property stays unchanged, null clears it. Deactivating ends the user's web sessions; the user's access tokens stop working until the user is active again. Needs the version as field version or header If-Match; 409 CONCURRENT_MODIFICATION when the user changed meanwhile. 422 LAST_ADMINISTRATOR when no active user with a password and the Administrator role would be left (W24.4). Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const updateUser = <ThrowOnError extends boolean = false>(options: Options<UpdateUserData, ThrowOnError>): RequestResult<UpdateUserResponses, UpdateUserErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUserResponses, UpdateUserErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/users/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Remove the password of a user: a technical user who works only with access tokens
+ *
+ * Ends the user's web sessions; access tokens stay valid. Needs the version as header If-Match; 409 CONCURRENT_MODIFICATION when the user changed meanwhile. 422 LAST_ADMINISTRATOR when no active user with a password and the Administrator role would be left (W24.4). Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const removeUserPassword = <ThrowOnError extends boolean = false>(options: Options<RemoveUserPasswordData, ThrowOnError>): RequestResult<RemoveUserPasswordResponses, RemoveUserPasswordErrors, ThrowOnError> => (options.client ?? client).delete<RemoveUserPasswordResponses, RemoveUserPasswordErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/users/{id}/password',
+    ...options
+});
+
+/**
+ * Set the password of a user; the user must change it at the next sign-in
+ *
+ * The old password is not needed. Ends the user's web sessions; access tokens stay valid. The password rules apply (400). Needs the version as field version or header If-Match; 409 CONCURRENT_MODIFICATION when the user changed meanwhile. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const setUserPassword = <ThrowOnError extends boolean = false>(options: Options<SetUserPasswordData, ThrowOnError>): RequestResult<SetUserPasswordResponses, SetUserPasswordErrors, ThrowOnError> => (options.client ?? client).put<SetUserPasswordResponses, SetUserPasswordErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/users/{id}/password',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The access tokens of a user: name, created, last used, expiry; never the token itself
+ *
+ * Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked; current is always false. 404 for an unknown user.
+ */
+export const listUserTokens = <ThrowOnError extends boolean = false>(options: Options<ListUserTokensData, ThrowOnError>): RequestResult<ListUserTokensResponses, ListUserTokensErrors, ThrowOnError> => (options.client ?? client).get<ListUserTokensResponses, ListUserTokensErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/users/{userId}/tokens',
+    ...options
+});
+
+/**
+ * Create an access token for a user (script, technical user); shown only in this answer
+ *
+ * Also for inactive users and users without password; the token works only while the user is active. expiresAt must lie in the future (400 NOT_IN_FUTURE); without it the token does not expire. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const createUserToken = <ThrowOnError extends boolean = false>(options: Options<CreateUserTokenData, ThrowOnError>): RequestResult<CreateUserTokenResponses, CreateUserTokenErrors, ThrowOnError> => (options.client ?? client).post<CreateUserTokenResponses, CreateUserTokenErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/users/{userId}/tokens',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Revoke an access token of a user
+ *
+ * 404 for an unknown token or a token of another user. Needs no version (D14). Needs a web session: 403 SESSION_REQUIRED with an access token (D15).
+ */
+export const revokeUserToken = <ThrowOnError extends boolean = false>(options: Options<RevokeUserTokenData, ThrowOnError>): RequestResult<RevokeUserTokenResponses, RevokeUserTokenErrors, ThrowOnError> => (options.client ?? client).delete<RevokeUserTokenResponses, RevokeUserTokenErrors, ThrowOnError>({
+    security: [{ name: 'X-XSRF-TOKEN', type: 'apiKey' }, {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/users/{userId}/tokens/{tokenId}',
     ...options
 });

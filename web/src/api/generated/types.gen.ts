@@ -226,6 +226,13 @@ export type PageResponseLanguageResponse = {
     totalElements: number;
 };
 
+export type PageResponseRoleResponse = {
+    content: Array<RoleResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseTextKeyResponse = {
     content: Array<TextKeyResponse>;
     page: number;
@@ -233,9 +240,41 @@ export type PageResponseTextKeyResponse = {
     totalElements: number;
 };
 
+export type PageResponseUserResponse = {
+    content: Array<UserResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PairingCodeResponse = {
+    code: string;
+    expiresAt: string;
+};
+
+export type PairingRedeemRequest = {
+    code: string;
+    deviceName: string;
+};
+
 export type PasswordChangeRequest = {
     currentPassword: string;
     newPassword: string;
+};
+
+export type PermissionAreaResponse = {
+    area: 'STOCK' | 'SHOPPING' | 'INVENTORY' | 'RECIPE' | 'MEALPLAN' | 'MASTERDATA' | 'KEYS' | 'JOURNAL' | 'SETTINGS' | 'USER';
+    permissions: Array<PermissionEntryResponse>;
+};
+
+export type PermissionEntryResponse = {
+    kind: 'READ' | 'BOOK' | 'REVERSE' | 'WRITE' | 'ADMIN';
+    permission: 'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN';
+};
+
+export type PermissionsResponse = {
+    areas: Array<PermissionAreaResponse>;
+    kinds: Array<'READ' | 'BOOK' | 'REVERSE' | 'WRITE' | 'ADMIN'>;
 };
 
 /**
@@ -282,6 +321,28 @@ export type ProfileUpdateRequest = {
 export type Ref = {
     id: number;
     name: string;
+};
+
+export type RoleRequest = {
+    name: string;
+    permissions: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
+};
+
+export type RoleResponse = {
+    deletable: boolean;
+    editable: boolean;
+    id: number;
+    name: string;
+    permissions: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
+    systemKey?: 'ADMINISTRATOR' | 'HOUSEHOLD' | 'READ_ONLY' | 'API_CLIENT';
+    userCount: number;
+    version: number;
+};
+
+export type RoleUpdateRequest = {
+    name?: string;
+    permissions?: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
+    version?: number;
 };
 
 export type SettingChangeRequest = {
@@ -387,6 +448,43 @@ export type TokenSignInResponse = {
     user: MeResponse;
 };
 
+export type UserCreateRequest = {
+    displayName: string;
+    email?: string;
+    language?: string;
+    password?: string;
+    roleIds: Array<number>;
+    username: string;
+};
+
+export type UserPasswordRequest = {
+    password: string;
+    version?: number;
+};
+
+export type UserResponse = {
+    active: boolean;
+    displayName: string;
+    email?: string;
+    id: number;
+    language?: string;
+    lastLoginAt?: string;
+    mustChangePassword: boolean;
+    passwordSet: boolean;
+    roles: Array<Ref>;
+    username: string;
+    version: number;
+};
+
+export type UserUpdateRequest = {
+    active?: boolean;
+    displayName?: string;
+    email?: string | null;
+    language?: string | null;
+    roleIds?: Array<number>;
+    version?: number;
+};
+
 export type ViewStateRequest = {
     /**
      * Any JSON object of at most 4000 characters, without repeated property names; returned as the same JSON value (numbers exact)
@@ -457,6 +555,56 @@ export type LogoutResponses = {
 };
 
 export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type CreatePairingCodeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/pairing';
+};
+
+export type CreatePairingCodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreatePairingCodeError = CreatePairingCodeErrors[keyof CreatePairingCodeErrors];
+
+export type CreatePairingCodeResponses = {
+    /**
+     * OK
+     */
+    200: PairingCodeResponse;
+};
+
+export type CreatePairingCodeResponse = CreatePairingCodeResponses[keyof CreatePairingCodeResponses];
+
+export type RedeemPairingCodeData = {
+    body: PairingRedeemRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/pairing/redeem';
+};
+
+export type RedeemPairingCodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RedeemPairingCodeError = RedeemPairingCodeErrors[keyof RedeemPairingCodeErrors];
+
+export type RedeemPairingCodeResponses = {
+    /**
+     * OK
+     */
+    200: TokenSignInResponse;
+};
+
+export type RedeemPairingCodeResponse = RedeemPairingCodeResponses[keyof RedeemPairingCodeResponses];
 
 export type IssueTokenData = {
     body: TokenSignInRequest;
@@ -1668,6 +1816,181 @@ export type PutViewResponses = {
 
 export type PutViewResponse = PutViewResponses[keyof PutViewResponses];
 
+export type ListPermissionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/permissions';
+};
+
+export type ListPermissionsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListPermissionsError = ListPermissionsErrors[keyof ListPermissionsErrors];
+
+export type ListPermissionsResponses = {
+    /**
+     * OK
+     */
+    200: PermissionsResponse;
+};
+
+export type ListPermissionsResponse = ListPermissionsResponses[keyof ListPermissionsResponses];
+
+export type ListRolesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+    };
+    url: '/api/v1/roles';
+};
+
+export type ListRolesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListRolesError = ListRolesErrors[keyof ListRolesErrors];
+
+export type ListRolesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseRoleResponse;
+};
+
+export type ListRolesResponse = ListRolesResponses[keyof ListRolesResponses];
+
+export type CreateRoleData = {
+    body: RoleRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/roles';
+};
+
+export type CreateRoleErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateRoleError = CreateRoleErrors[keyof CreateRoleErrors];
+
+export type CreateRoleResponses = {
+    /**
+     * Created
+     */
+    201: RoleResponse;
+};
+
+export type CreateRoleResponse = CreateRoleResponses[keyof CreateRoleResponses];
+
+export type DeleteRoleData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/roles/{id}';
+};
+
+export type DeleteRoleErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteRoleError = DeleteRoleErrors[keyof DeleteRoleErrors];
+
+export type DeleteRoleResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteRoleResponse = DeleteRoleResponses[keyof DeleteRoleResponses];
+
+export type GetRoleData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/roles/{id}';
+};
+
+export type GetRoleErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetRoleError = GetRoleErrors[keyof GetRoleErrors];
+
+export type GetRoleResponses = {
+    /**
+     * OK
+     */
+    200: RoleResponse;
+};
+
+export type GetRoleResponse = GetRoleResponses[keyof GetRoleResponses];
+
+export type UpdateRoleData = {
+    body: RoleUpdateRequest;
+    headers?: {
+        'If-Match'?: string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/roles/{id}';
+};
+
+export type UpdateRoleErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateRoleError = UpdateRoleErrors[keyof UpdateRoleErrors];
+
+export type UpdateRoleResponses = {
+    /**
+     * OK
+     */
+    200: RoleResponse;
+};
+
+export type UpdateRoleResponse = UpdateRoleResponses[keyof UpdateRoleResponses];
+
 export type GetSettingsData = {
     body?: never;
     path?: never;
@@ -1742,3 +2065,316 @@ export type GetSystemInfoResponses = {
 };
 
 export type GetSystemInfoResponse = GetSystemInfoResponses[keyof GetSystemInfoResponses];
+
+export type ListUsersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the user name, display name or e-mail address, taken literally (% and _ are no wildcards). Ignores case; the user name also ignores accents, whether accents are ignored on display name and e-mail depends on the database collation.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) users.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/users';
+};
+
+export type ListUsersErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListUsersError = ListUsersErrors[keyof ListUsersErrors];
+
+export type ListUsersResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseUserResponse;
+};
+
+export type ListUsersResponse = ListUsersResponses[keyof ListUsersResponses];
+
+export type CreateUserData = {
+    body: UserCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users';
+};
+
+export type CreateUserErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateUserError = CreateUserErrors[keyof CreateUserErrors];
+
+export type CreateUserResponses = {
+    /**
+     * Created
+     */
+    201: UserResponse;
+};
+
+export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
+
+export type DeleteUserData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type DeleteUserErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
+
+export type DeleteUserResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteUserResponse = DeleteUserResponses[keyof DeleteUserResponses];
+
+export type GetUserData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type GetUserErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetUserError = GetUserErrors[keyof GetUserErrors];
+
+export type GetUserResponses = {
+    /**
+     * OK
+     */
+    200: UserResponse;
+};
+
+export type GetUserResponse = GetUserResponses[keyof GetUserResponses];
+
+export type UpdateUserData = {
+    body: UserUpdateRequest;
+    headers?: {
+        'If-Match'?: string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type UpdateUserErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateUserError = UpdateUserErrors[keyof UpdateUserErrors];
+
+export type UpdateUserResponses = {
+    /**
+     * OK
+     */
+    200: UserResponse;
+};
+
+export type UpdateUserResponse = UpdateUserResponses[keyof UpdateUserResponses];
+
+export type RemoveUserPasswordData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}/password';
+};
+
+export type RemoveUserPasswordErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RemoveUserPasswordError = RemoveUserPasswordErrors[keyof RemoveUserPasswordErrors];
+
+export type RemoveUserPasswordResponses = {
+    /**
+     * OK
+     */
+    200: UserResponse;
+};
+
+export type RemoveUserPasswordResponse = RemoveUserPasswordResponses[keyof RemoveUserPasswordResponses];
+
+export type SetUserPasswordData = {
+    body: UserPasswordRequest;
+    headers?: {
+        'If-Match'?: string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}/password';
+};
+
+export type SetUserPasswordErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type SetUserPasswordError = SetUserPasswordErrors[keyof SetUserPasswordErrors];
+
+export type SetUserPasswordResponses = {
+    /**
+     * OK
+     */
+    200: UserResponse;
+};
+
+export type SetUserPasswordResponse = SetUserPasswordResponses[keyof SetUserPasswordResponses];
+
+export type ListUserTokensData = {
+    body?: never;
+    path: {
+        userId: number;
+    };
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+    };
+    url: '/api/v1/users/{userId}/tokens';
+};
+
+export type ListUserTokensErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListUserTokensError = ListUserTokensErrors[keyof ListUserTokensErrors];
+
+export type ListUserTokensResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseAccessTokenResponse;
+};
+
+export type ListUserTokensResponse = ListUserTokensResponses[keyof ListUserTokensResponses];
+
+export type CreateUserTokenData = {
+    body: AccessTokenRequest;
+    path: {
+        userId: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{userId}/tokens';
+};
+
+export type CreateUserTokenErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateUserTokenError = CreateUserTokenErrors[keyof CreateUserTokenErrors];
+
+export type CreateUserTokenResponses = {
+    /**
+     * Created
+     */
+    201: IssuedTokenResponse;
+};
+
+export type CreateUserTokenResponse = CreateUserTokenResponses[keyof CreateUserTokenResponses];
+
+export type RevokeUserTokenData = {
+    body?: never;
+    path: {
+        userId: number;
+        tokenId: number;
+    };
+    query?: never;
+    url: '/api/v1/users/{userId}/tokens/{tokenId}';
+};
+
+export type RevokeUserTokenErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RevokeUserTokenError = RevokeUserTokenErrors[keyof RevokeUserTokenErrors];
+
+export type RevokeUserTokenResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RevokeUserTokenResponse = RevokeUserTokenResponses[keyof RevokeUserTokenResponses];

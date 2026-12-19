@@ -205,9 +205,26 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   token authenticates as the same `AuthenticatedUser` as a session (permissions read per request); any other token
   leaves the request anonymous, so public endpoints stay public and all others answer 401 with
   `WWW-Authenticate: Bearer error="invalid_token"`. `CurrentUser.accessTokenId()` tells token requests apart;
-  `@AuthenticatedEndpoint(sessionOnly = true)` closes an endpoint to tokens (403 `SESSION_REQUIRED`, checked by
-  `EndpointAccess` in the filter chain), e.g. creating tokens. Deleting a user must revoke its tokens first
-  (`AccessTokenService.revokeAllOf`; the foreign key has no cascade). Tokens from the token sign-in have
+  `sessionOnly = true` on `@AuthenticatedEndpoint` or `@RequiresPermission` closes an endpoint to tokens (403
+  `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter chain, OpenAPI `x-session-only`). D15: every
+  endpoint that creates a credential (token, pairing code, password of another user, user) needs a web session, so
+  that a token cannot leave credentials or rights behind that outlive its revocation; users and roles are
+  administered from a web session only, tokens may read (`ArchitectureTest`: every write under `/api/v1/users` and
+  `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is
+  active, has a password and still has the session generation the session was signed in with
+  (`UserAccountService.findSessionUser`): setting or removing a password by an administrator and deactivating raise
+  it (`UserAccount.endSessions`), lock the user row first and delete the user's pairing codes in the same
+  transaction; `PairingService.create` locks the same row and checks the generation. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
+  and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
+  QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
+  minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser
+  sees it>`; `POST /auth/pairing/redeem` is public and stateless like `POST /auth/tokens`. Users are deleted only by
+  `UserAdministrationService.delete` (tokens, pairing codes, login state in one transaction); other modules
+  reference users by id without foreign key, like the audit columns. W24.4: no change may leave the installation
+  without an active user who has a password and the Administrator role (`UserAccount.isSignInAdministrator`);
+  changes of users, their roles, active flag or password go through `UserAdministrationService`, which serialises
+  them on a lock of the Administrator role (`AdministratorGuard`), which refuses to run in a transaction not started
+  as `READ_COMMITTED` (a joined outer transaction would count from a stale snapshot). Tokens from the token sign-in have
   `created_by` `null` (nobody is signed in yet; the row names its user). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
   `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
   `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
@@ -274,7 +291,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `@IntegrationTest(webEnvironment = RANDOM_PORT)`. Integration tests that change global settings restore them
   (delete their rows and call `SettingsService.loadAtStart()`); test-only definitions are in `testsupport.TestSettings`.
   Never change the password of or lock the bootstrap
-  administrator `admin` of the shared test database.
+  administrator `admin` of the shared test database. Rules about the whole installation (the last administrator,
+  W24.4) are tested with `@OwnDatabaseIntegrationTest` instead: a database of its own on the same database system,
+  whose bootstrap administrator may be changed.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.
 

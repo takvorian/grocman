@@ -23,4 +23,10 @@ public @interface RequiresPermission {
 
     /** Any one of them is enough. */
     Permission[] value();
+
+    /**
+     * Only with a web session, never with a personal access token: 403 {@code SESSION_REQUIRED} (Q-SEC-3), exactly as
+     * {@link AuthenticatedEndpoint#sessionOnly()}. For the writes of the user administration (D15).
+     */
+    boolean sessionOnly() default false;
 }

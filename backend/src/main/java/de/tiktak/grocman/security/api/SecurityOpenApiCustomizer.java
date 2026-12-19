@@ -27,10 +27,12 @@ import org.springframework.web.method.HandlerMethod;
  *       names several;</li>
  *   <li>{@value #PENDING_PASSWORD_CHANGE_EXTENSION}: {@code true} when callable before the forced password change;</li>
  *   <li>{@value #SESSION_ONLY_EXTENSION}: {@code true} when only a web session may call it, never an access token
- *       ({@code sessionOnly} or one of the session endpoints of {@link ApiSecurity#SESSION_ENDPOINTS});</li>
+ *       ({@code sessionOnly} of either annotation, or one of the session endpoints of
+ *       {@link ApiSecurity#SESSION_ENDPOINTS});</li>
  *   <li>{@code security}: session cookie, plus the CSRF header for state-changing methods, or alternatively a personal
  *       access token as bearer token (API-C-2) unless the operation is session-only; public operations need no
- *       session, and the token sign-in needs no CSRF header either.</li>
+ *       session, and the stateless public endpoints ({@link ApiSecurity#STATELESS_PUBLIC_ENDPOINTS}) need no CSRF
+ *       header either.</li>
  * </ul>
  */
 @Component
@@ -62,11 +64,11 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
             if (authenticated.allowPendingPasswordChange()) {
                 operation.addExtension(PENDING_PASSWORD_CHANGE_EXTENSION, Boolean.TRUE);
             }
-            if (authenticated.sessionOnly()) {
-                operation.addExtension(SESSION_ONLY_EXTENSION, Boolean.TRUE);
-            }
         } else if (handlerMethod.hasMethodAnnotation(PublicEndpoint.class)) {
             operation.addExtension(ACCESS_EXTENSION, ACCESS_PUBLIC);
+        }
+        if (EndpointAccess.isSessionOnly(handlerMethod)) {
+            operation.addExtension(SESSION_ONLY_EXTENSION, Boolean.TRUE);
         }
         return operation;
     }
@@ -92,8 +94,9 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
                                 + "; required for state-changing requests."))
                 .addSecuritySchemes(BEARER_SCHEME, new SecurityScheme().type(SecurityScheme.Type.HTTP)
                         .scheme("bearer")
-                        .description("Personal access token from POST /api/v1/auth/tokens or POST /api/v1/me/tokens "
-                                + "(Q-SEC-3); no session, no CSRF header."));
+                        .description("Personal access token from POST /api/v1/auth/tokens, POST "
+                                + "/api/v1/auth/pairing/redeem, POST /api/v1/me/tokens or POST "
+                                + "/api/v1/users/{id}/tokens (Q-SEC-3); no session, no CSRF header."));
         openApi.getPaths().forEach((pathName, path) -> path.readOperationsMap()
                 .forEach((method, operation) -> operation.setSecurity(requirements(pathName, method, operation))));
     }
@@ -105,7 +108,7 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
             operation.addExtension(SESSION_ONLY_EXTENSION, Boolean.TRUE);
         }
         if (hasExtension(operation, ACCESS_EXTENSION, ACCESS_PUBLIC)) {
-            boolean stateless = AuthController.TOKENS_PATH.equals(path);
+            boolean stateless = ApiSecurity.STATELESS_PUBLIC_ENDPOINTS.contains(path);
             return safe || stateless ? List.of() : List.of(new SecurityRequirement().addList(CSRF_SCHEME));
         }
         SecurityRequirement session = new SecurityRequirement().addList(SESSION_SCHEME);

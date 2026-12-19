@@ -63,7 +63,7 @@ public class SessionUserContextRepository implements SecurityContextRepository {
         if (userId.isEmpty()) {
             return null;
         }
-        Optional<AuthenticatedUser> user = accounts.findActiveUser(userId.get());
+        Optional<AuthenticatedUser> user = accounts.findSessionUser(userId.get(), WebSessions.generation(session));
         if (user.isEmpty()) {
             session.invalidate();
             return null;

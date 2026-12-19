@@ -30,6 +30,18 @@ class AccessTokenSecretsTest {
         assertThat(AccessTokenSecrets.isWellFormed("")).isFalse();
     }
 
+    @Test // A01.1: pairing codes have their own prefix and are never mistaken for tokens
+    void pairingCodes_areRecognisableAndDistinctFromTokens() {
+        String code = AccessTokenSecrets.generatePairingCode();
+
+        assertThat(code).matches("gmp_[A-Za-z0-9_-]{43}");
+        assertThat(AccessTokenSecrets.isWellFormedPairingCode(code)).isTrue();
+        assertThat(AccessTokenSecrets.isWellFormed(code)).isFalse();
+        assertThat(AccessTokenSecrets.isWellFormedPairingCode(AccessTokenSecrets.generate())).isFalse();
+        assertThat(AccessTokenSecrets.isWellFormedPairingCode(code + "x")).isFalse();
+        assertThat(AccessTokenSecrets.generatePairingCode()).isNotEqualTo(code);
+    }
+
     @Test // Q-SEC-3: the stored form is SHA-256 in lower-case hexadecimal (FIPS 180-2 test vector)
     void hash_isSha256InHex() {
         assertThat(AccessTokenSecrets.hash("abc"))

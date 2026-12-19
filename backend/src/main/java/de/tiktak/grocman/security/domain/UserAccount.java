@@ -50,6 +50,10 @@ public class UserAccount extends BaseEntity {
     @Column(nullable = false)
     private boolean mustChangePassword;
 
+    /** Web sessions are valid only while they carry this generation (W24.1); raising it ends all of them at once. */
+    @Column(nullable = false)
+    private int sessionGeneration;
+
     @ManyToMany
     @JoinTable(name = "user_account_role", joinColumns = @JoinColumn(name = "user_account_id"),
             inverseJoinColumns = @JoinColumn(name = "role_id"))
@@ -110,6 +114,20 @@ public class UserAccount extends BaseEntity {
         return Optional.ofNullable(passwordHash);
     }
 
+    public int getSessionGeneration() {
+        return sessionGeneration;
+    }
+
+    /** Ends every web session of the user at their next request (they carry an older generation). */
+    public void endSessions() {
+        sessionGeneration++;
+    }
+
+    /** Whether the user can sign in with a password; without one it is a technical user (W24.1). */
+    public boolean hasPassword() {
+        return passwordHash != null;
+    }
+
     public boolean isMustChangePassword() {
         return mustChangePassword;
     }
@@ -143,6 +161,20 @@ public class UserAccount extends BaseEntity {
 
     public Set<Role> getRoles() {
         return Set.copyOf(roles);
+    }
+
+    /** Whether the user holds the shipped role {@code key}. */
+    public boolean holdsRole(SystemRole key) {
+        return roles.stream().anyMatch(role -> role.getSystemKey().filter(key::equals).isPresent());
+    }
+
+    /**
+     * W24.4: an administrator who can rescue the installation: active, able to sign in with a password and holding
+     * the administrator role. A technical user without password does not count, nor does a role that merely grants
+     * {@link Permission#USER_ADMIN}.
+     */
+    public boolean isSignInAdministrator() {
+        return active && hasPassword() && holdsRole(SystemRole.ADMINISTRATOR);
     }
 
     /** Union of the effective permissions of all roles. */

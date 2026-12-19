@@ -9,7 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.domain.AccessToken;
+import de.tiktak.grocman.security.domain.PairingService;
 import de.tiktak.grocman.security.persistence.AccessTokenRepository;
+import de.tiktak.grocman.security.persistence.PairingCodeRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.MutableClock;
 import de.tiktak.grocman.testsupport.TestSession;
@@ -34,7 +36,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Expiry and "last used" of personal access tokens (Q-SEC-3, A01.2) with a test clock, on every database. */
+/**
+ * Expiry and "last used" of personal access tokens (Q-SEC-3, A01.2) and the expiry of pairing codes (A01.1) with a test
+ * clock, on every database.
+ */
 @IntegrationTest
 class AccessTokenTimeIT {
 
@@ -55,6 +60,9 @@ class AccessTokenTimeIT {
 
     @Autowired
     private AccessTokenRepository tokens;
+
+    @Autowired
+    private PairingCodeRepository pairingCodes;
 
     @TestConfiguration
     static class TestClock {
@@ -130,6 +138,33 @@ class AccessTokenTimeIT {
         assertThat(statuses).hasSize(PARALLEL_REQUESTS).containsOnly(200);
         assertThat(stored(token).getLastUsedAt()).contains(clock.instant());
         assertThat(stored(token).getVersion()).isEqualTo(version + 1);
+    }
+
+    @Test // A01.1: a pairing code is valid for five minutes; expired codes are removed when a code is created
+    void pairingCode_expiresAfterFiveMinutes() throws Exception {
+        TestSession early = users.loginWithPermissions();
+        TestSession late = users.loginWithPermissions();
+        String earlyCode = pairingCode(early);
+        String lateCode = pairingCode(late);
+
+        clock.advance(PairingService.VALIDITY.minusNanos(1_000));
+        redeem(earlyCode).andExpect(status().isCreated());
+        clock.advance(Duration.ofNanos(1_000));
+        redeem(lateCode).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.PAIRING_CODE_INVALID));
+
+        pairingCode(users.loginWithPermissions());
+        assertThat(pairingCodes.findAll()).noneMatch(code -> code.getUserAccountId() == late.userId());
+    }
+
+    private String pairingCode(TestSession session) throws Exception {
+        return json.readTree(mvc.perform(post("/api/v1/auth/pairing").with(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("code").asString();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions redeem(String code) throws Exception {
+        return mvc.perform(post("/api/v1/auth/pairing/redeem").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"" + code + "\",\"deviceName\":\"Phone\"}"));
     }
 
     private AccessToken stored(TestToken token) {
