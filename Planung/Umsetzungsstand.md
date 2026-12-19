@@ -11,9 +11,9 @@ Zuletzt geändert: 18.12.2026
 - Erledigt: **M0-B1** (Backend-Grundgerüst), zusammengeführt in `m0`.
 - Erledigt außerdem: **M0-I1a** (Dockerfile, Compose, README, Doku-Gerüst), zusammengeführt in `m0`.
 - Erledigt außerdem: **M0-B3** (Anmeldung, Sitzung, Rechte), zusammengeführt in `m0`.
-- Im Review (je eigener Worktree, je ein frischer Reviewer): **M0-B7** (Zugriffstoken, `m0-b7-tokens`), **M0-B2** (Texte, `m0-b2-i18n`), **M0-B6** (Schlüssel, `m0-b6-keys`). Die Implementierer haben nach der Unterbrechung am 19.12.2026 fortgesetzt und abgeliefert.
+- Nach Review-Runde 1 in der Nachbesserung (alle drei ohne blockierende Befunde): **M0-B7** (Zugriffstoken, `m0-b7-tokens`), **M0-B2** (Texte, `m0-b2-i18n`), **M0-B6** (Schlüssel, `m0-b6-keys`). Danach prüft jeweils derselbe Reviewer nach.
 - Erledigt außerdem: **M0-I1c** (Sicherung als eigenes Image), zusammengeführt in `m0`.
-- In Arbeit: **M0-B5** (Einstellungen, Dateiablage), Branch `m0-b5-settings-files`. M0-B7 nach Review-Runde 1 in der Nachbesserung.
+- In Arbeit: **M0-B5** (Einstellungen, Dateiablage), Branch `m0-b5-settings-files`.
 - Danach: B4 (Benutzerverwaltung, nach B7), W1 (nach B2), A1 (nach B7 und B2).
 - Offene Entscheidungen des Auftraggebers: keine.
 - Offen beim Auftraggeber: Signaturschlüssel für das APK als
