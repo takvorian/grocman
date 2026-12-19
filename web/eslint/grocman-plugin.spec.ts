@@ -52,6 +52,9 @@ describe('ESLint rules of the web app (Q-I18N-8, L1)', () => {
     ['a template literal in a mustache', '<p>{{ `literal ${area}` }}</p>'],
     ['a concatenation in a mustache', `<p>{{ 'Hello ' + area }}</p>`],
     ['a literal as further argument of t', `<p>{{ t('web.home.welcome', ['Alex']) }}</p>`],
+    ['N8: a static value of a text input', '<input value="Search">'],
+    ['N8: a static value of a button', '<input type="submit" value="Save">'],
+    ['N8: a bound literal value of an input', `<input :value="'Search'">`],
   ])('rejects text in templates: %s', async (_case, template) => {
     expect(await ruleIds(component(template), FEATURE_VUE)).toContain('grocman/no-template-text');
   });
@@ -86,6 +89,13 @@ describe('ESLint rules of the web app (Q-I18N-8, L1)', () => {
     ['XMLHttpRequest', 'export const r = new XMLHttpRequest();', 'no-restricted-globals'],
     ['sendBeacon', `export const r = navigator.sendBeacon('/api/v1/me');`, 'no-restricted-properties'],
     ['innerHTML', `document.body.innerHTML = '<b>x</b>';`, 'no-restricted-properties'],
+    ['N8: text as child of h()', `import { h } from 'vue';\nexport const v = h('p', 'Hello');`, 'no-restricted-syntax'],
+    ['N8: text in the children of h()', `import { h } from 'vue';\nexport const v = h('p', {}, ['Hello']);`,
+      'no-restricted-syntax'],
+    ['N8: a template literal in h()', `import { h } from 'vue';\nexport const v = h('p', \`Hi\`);`,
+      'no-restricted-syntax'],
+    ['N8: createTextVNode with a literal',
+      `import { createTextVNode } from 'vue';\nexport const v = createTextVNode('Hello');`, 'no-restricted-syntax'],
     ['vue-i18n directly', `export { useI18n } from 'vue-i18n';`, 'no-restricted-imports'],
     ['the generated client', `export * from '@/api/generated/sdk.gen';`, 'no-restricted-imports'],
   ])('rejects in scripts: %s', async (_case, code, rule) => {
@@ -111,12 +121,19 @@ describe('ESLint rules of the web app (Q-I18N-8, L1)', () => {
     <RouterLink :to="{ name: 'home' }" exact-active-class="active">{{ t('web.nav.home') }}</RouterLink>
     <span v-if="area === 'login'" :aria-current="flag ? 'page' : undefined" :style="\`width: \${area}\`"></span>
     <UiButton variant="quiet" icon="close" tone="error" :label="text" @click="emit('close')" />
+    <input type="radio" value="dark"><input type="checkbox" :value="'light'"><input type="hidden" value="token">
+    <option value="system">{{ t('web.colorScheme.system') }}</option>
   </section>`;
     const script = `import { textKey } from '@/shared/i18n';
 const emit = defineEmits<{ close: [] }>();
 const stored = textKey('web.nav.home');
 const text = t(stored);`;
     expect(await ruleIds(component(template, script), APP_VUE)).toEqual([]);
+  });
+
+  it('N8: the tag of h() and render functions without text are allowed', async () => {
+    expect(await ruleIds(`import { h } from 'vue';\nexport const v = h('p', { class: 'x' }, [h('span')]);`,
+      FEATURE_TS)).toEqual([]);
   });
 
   it('allows Intl in the formatters and fetch in the API wrapper only', async () => {

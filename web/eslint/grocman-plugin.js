@@ -15,12 +15,28 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const TECHNICAL_ATTRIBUTES = new Set([
   'class', 'style', 'key', 'ref', 'name', 'type', 'for', 'role', 'href', 'to', 'src', 'lang', 'dir', 'tabindex',
   'autocomplete', 'autocapitalize', 'spellcheck', 'inputmode', 'enterkeyhint', 'target', 'rel', 'method', 'slot',
-  'active-class', 'exact-active-class', 'xmlns', 'focusable', 'width', 'height', 'value',
+  'active-class', 'exact-active-class', 'xmlns', 'focusable', 'width', 'height',
   'aria-current', 'aria-haspopup', 'aria-hidden', 'aria-live', 'aria-modal', 'aria-controls', 'aria-labelledby',
   'aria-describedby', 'aria-expanded', 'aria-checked', 'aria-pressed', 'aria-selected', 'aria-invalid',
   'aria-required', 'aria-atomic', 'aria-busy', 'aria-orientation',
   'variant', 'tone', 'icon',
 ]);
+/**
+ * N8: `value` is a technical value (an option's or a choice's code), except on the elements that show it as their
+ * text: buttons and inputs, unless the input is a checkbox, radio button or hidden.
+ */
+const VALUE_ATTRIBUTE = 'value';
+const VALUE_SHOWN_BY = new Set(['input', 'button']);
+const INPUT_TYPES_HIDING_VALUE = new Set(['checkbox', 'radio', 'hidden']);
+
+function showsValue(element) {
+  if (!VALUE_SHOWN_BY.has(element.rawName.toLowerCase())) {
+    return false;
+  }
+  const type = element.startTag.attributes.find((attribute) => !attribute.directive && attribute.key.name === 'type');
+  return !INPUT_TYPES_HIDING_VALUE.has(type?.value?.value.toLowerCase() ?? '');
+}
+
 /** Ids and references to ids (`id`, `input-id`, `title-id`) and data attributes are technical as well. */
 const TECHNICAL_ATTRIBUTE = /^(id|.+-id|data-.+)$/;
 
@@ -37,8 +53,11 @@ function hyphenate(name) {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 }
 
-function isTechnicalAttribute(name, extra) {
+function isTechnicalAttribute(name, extra, element) {
   const attribute = hyphenate(name);
+  if (attribute === VALUE_ATTRIBUTE) {
+    return !showsValue(element);
+  }
   return TECHNICAL_ATTRIBUTES.has(attribute) || TECHNICAL_ATTRIBUTE.test(attribute) || extra.has(attribute);
 }
 
@@ -84,7 +103,8 @@ function isTechnicalUse(node, extra) {
     return false;
   }
   const { name, argument } = directive.key;
-  return name.name === 'bind' && argument?.type === 'VIdentifier' && isTechnicalAttribute(argument.rawName, extra);
+  return name.name === 'bind' && argument?.type === 'VIdentifier'
+    && isTechnicalAttribute(argument.rawName, extra, directive.parent.parent);
 }
 
 const noTemplateText = {
@@ -117,7 +137,7 @@ const noTemplateText = {
       'VAttribute[directive=false]'(node) {
         const element = node.parent.parent;
         if (node.value === null || !LETTER.test(node.value.value) || element.namespace === SVG_NAMESPACE
-          || isTechnicalAttribute(node.key.rawName, extra)) {
+          || isTechnicalAttribute(node.key.rawName, extra, element)) {
           return;
         }
         context.report({ node, messageId: 'attribute', data: { name: node.key.rawName } });

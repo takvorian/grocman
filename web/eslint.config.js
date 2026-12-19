@@ -60,6 +60,13 @@ const NO_TEXT_IN_CODE = [
     message: 'Q-I18N-8: no user-facing text in code; use t() with a text key.',
   },
   {
+    // N8: text in render functions: h('p', 'text'), h('p', ['text']), createTextVNode('text'); the tag is not text.
+    selector: `CallExpression[callee.name='h'] > Literal[value=/\\p{L}/u]:not(:first-child), `
+      + `CallExpression[callee.name='h'] > TemplateLiteral, CallExpression[callee.name='h'] > ArrayExpression > Literal, `
+      + `CallExpression[callee.name='createTextVNode'] > :matches(Literal, TemplateLiteral)`,
+    message: 'Q-I18N-8: no literal text in render functions; use t() with a text key.',
+  },
+  {
     selector: 'AssignmentExpression > MemberExpression.left[property.name=/^(textContent|innerText|outerText)$/]',
     message: 'Q-I18N-8: text reaches the page through templates and t(), never by setting element text.',
   },

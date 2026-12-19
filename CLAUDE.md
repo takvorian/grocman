@@ -291,7 +291,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   in a table is `textKey('web.…')`, an enum label `enumKey('Permission', value)` (a new enum is declared in
   `src/shared/i18n/dynamicKeys.ts`); ESLint and the types reject computed keys. In templates any string with a letter
   is text unless it is the key of `t`, a comparison or a technical attribute (list in `eslint/grocman-plugin.js`).
-  ESLint cannot see literal text returned from `.ts` code (constants, function results): reviews reject it. Texts
+  ESLint also rejects text in `value` of inputs and buttons (not of checkboxes, radio buttons, hidden inputs) and
+  in render functions (`h('p', 'Hello')`, `createTextVNode('Hello')`). It does not see text that reaches the page
+  through a variable: a string returned by a function or `computed(() => 'Hello')`, a string in a `.ts` constant or
+  table under any property name but `label`, `title`, `summary`, `detail`, `message`, `placeholder`, `ariaLabel`,
+  `text`, `tooltip`, `header` (the list in `eslint.config.js`): reviews reject it. Texts
   are plain text (D20): never `v-html`, never vue-i18n message syntax. New web texts go into
   `backend/src/main/resources/i18n/web-<area>_{en,de}.properties`; texts of pages before sign-in only under
   `web.login.*` / `common.app.*`; `web.login.system.*` is also built into the bundle (shown when no server text is
