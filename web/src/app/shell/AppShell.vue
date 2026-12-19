@@ -1,54 +1,69 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
-import { visibleNavigation } from '@/app/navigation/access';
+import { useRoute, useRouter } from 'vue-router';
+import { routePermitted, visibleNavigation } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
-import { AppIcon, AppLogo, Button, Drawer } from '@/shared/ui';
+import NoAccessView from '@/app/views/NoAccessView.vue';
+import { useText } from '@/shared/i18n';
+import { AppLogo, UiButton, UiDrawer } from '@/shared/ui';
 import AppHeader from './AppHeader.vue';
 import AppNavigation from './AppNavigation.vue';
 
 /**
  * W00.1: navigation on the left, header, content. Below 1,024 px the navigation moves into a drawer opened from the
- * header (Q-UX-1: usable from 768 px).
+ * header (Q-UX-1). A page the user may not open shows "no access" under its own URL (Q-SEC-7, H9), so that the
+ * address can be reported and reloaded once the permission is granted.
  */
-const { t } = useI18n();
+const DRAWER_ID = 'app-navigation-drawer';
+
+const { t } = useText();
+const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
 const drawerOpen = ref(false);
+const main = ref<HTMLElement | null>(null);
 
-const navigation = computed(() => visibleNavigation((name) => router.hasRoute(name),
-  (permissions) => session.holdsAny(permissions)));
+const holdsAny = (permissions: Parameters<typeof session.holdsAny>[0]) => session.holdsAny(permissions);
+const navigation = computed(() => visibleNavigation((name) => router.hasRoute(name), holdsAny));
+const permitted = computed(() => routePermitted(route, holdsAny));
+
+/** H5: moves the focus to the content without changing the URL. */
+function skipToContent(): void {
+  main.value?.focus();
+}
 </script>
 
 <template>
   <div class="app-shell">
-    <a class="app-shell__skip" href="#main-content">{{ t('web.shell.skipToContent') }}</a>
-    <aside class="app-shell__sidebar">
+    <a class="app-shell__skip" href="#main-content" @click.prevent="skipToContent">{{ t('web.shell.skipToContent') }}</a>
+    <aside class="app-shell__sidebar app-on-dark">
       <div class="app-shell__brand">
         <AppLogo :size="32" />
         <span>{{ t('common.app.name') }}</span>
       </div>
       <AppNavigation :items="navigation" />
     </aside>
-    <Drawer
-v-model:visible="drawerOpen" class="app-shell__drawer" :show-close-icon="false"
-      :header="t('web.shell.navigation')">
-      <template #header>
-        <div class="app-shell__brand">
+    <UiDrawer :id="DRAWER_ID" :open="drawerOpen" :label="t('web.shell.navigation')" @close="drawerOpen = false">
+      <div class="app-on-dark">
+        <div class="app-shell__brand app-shell__brand--drawer">
           <AppLogo :size="32" />
           <span>{{ t('common.app.name') }}</span>
+          <UiButton
+            class="app-shell__close"
+            icon="close"
+            variant="quiet"
+            :aria-label="t('web.shell.closeNavigation')"
+            @click="drawerOpen = false"
+          />
         </div>
-        <Button text class="app-shell__close" :aria-label="t('web.shell.closeNavigation')" @click="drawerOpen = false">
-          <AppIcon name="times" />
-        </Button>
-      </template>
-      <AppNavigation :items="navigation" @navigate="drawerOpen = false" />
-    </Drawer>
+        <AppNavigation :items="navigation" @navigate="drawerOpen = false" />
+      </div>
+    </UiDrawer>
     <div class="app-shell__main">
-      <AppHeader :navigation-open="drawerOpen" @open-navigation="drawerOpen = true" />
-      <main id="main-content" class="app-shell__content" tabindex="-1">
-        <RouterView />
+      <AppHeader :navigation-id="DRAWER_ID" :navigation-open="drawerOpen" @open-navigation="drawerOpen = true" />
+      <main id="main-content" ref="main" class="app-shell__content" tabindex="-1">
+        <NoAccessView v-if="!permitted" />
+        <RouterView v-else />
       </main>
     </div>
   </div>
@@ -93,6 +108,18 @@ v-model:visible="drawerOpen" class="app-shell__drawer" :show-close-icon="false"
   font-weight: 700;
 }
 
+.app-shell__brand--drawer {
+  padding-right: var(--app-space-2);
+}
+
+.app-shell__brand--drawer span {
+  flex: 1 1 auto;
+}
+
+.app-shell__close {
+  color: var(--app-nav-text);
+}
+
 .app-shell__main {
   display: flex;
   flex-direction: column;
@@ -117,25 +144,10 @@ v-model:visible="drawerOpen" class="app-shell__drawer" :show-close-icon="false"
     padding: var(--app-space-4);
   }
 }
-</style>
 
-<style>
-.app-shell__drawer.p-drawer {
-  background: var(--app-nav-background);
-  color: var(--app-nav-text);
-  width: var(--app-nav-width);
-}
-
-.app-shell__drawer .p-drawer-header {
-  justify-content: space-between;
-  padding: 0 var(--app-space-2) 0 0;
-}
-
-.app-shell__drawer .p-drawer-content {
-  padding: 0;
-}
-
-.app-shell__close.p-button {
-  color: var(--app-nav-text);
+@media (max-width: 479px) {
+  .app-shell__content {
+    padding: var(--app-space-3);
+  }
 }
 </style>

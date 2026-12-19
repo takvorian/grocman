@@ -1,11 +1,12 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { defineFeature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp } from '@/test/app';
-import { jsonResponse, testUser, withPermissions } from '@/test/fakeServer';
+import { jsonResponse, problemResponse, testUser, withPermissions } from '@/test/fakeServer';
+import { LANGUAGE_STORAGE_KEY } from '@/app/stores/language';
 import { DARK_SCHEME_CLASS } from '@/shared/composables/useColorScheme';
 import { reportedMissingKeys } from '@/shared/i18n';
 
@@ -30,6 +31,11 @@ function navigation() {
   return within(screen.getAllByRole('navigation', { name: 'Navigation' })[0] as HTMLElement);
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
 describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
   it('W00.1: navigation, path, user menu and language switcher around the start page', async () => {
     const { view } = await renderApp('/', { user: testUser({ displayName: 'Alex Example' }) });
@@ -38,9 +44,9 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     expect(navigation().getByRole('link', { name: 'Start' })).toHaveAttribute('aria-current', 'page');
     expect(within(screen.getByRole('navigation', { name: 'Path' })).getByText('Start')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'User menu of Alex Example' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Language' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Language' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
-    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main-content');
+    expect(document.title).toBe('Start – GrocMan');
     // W00.4, W00.5 come later: their places are reserved and empty.
     expect(view.container.querySelector('[data-reserved="W00.4"]')).toBeEmptyDOMElement();
     expect(view.container.querySelector('[data-reserved="W00.5"]')).toBeEmptyDOMElement();
@@ -61,14 +67,32 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     expect(links).toEqual(['Start', 'Keys']);
   });
 
-  it('Q-SEC-7: a direct URL without permission shows "no access", an unknown URL "not found"', async () => {
-    const { router } = await renderApp('/stock', { user: withPermissions(), features });
-    expect(router.currentRoute.value.name).toBe('noAccess');
-    expect(screen.getByRole('heading', { name: 'No access' })).toBeInTheDocument();
+  it('Q-SEC-7, H9: a direct URL without permission shows "no access" under that URL, an unknown URL "not found"',
+    async () => {
+      const { router } = await renderApp('/stock?view=all', { user: withPermissions(), features });
+      expect(router.currentRoute.value.fullPath).toBe('/stock?view=all');
+      expect(screen.getByRole('heading', { name: 'No access' })).toBeInTheDocument();
+      expect(screen.queryByTestId('test-page')).not.toBeInTheDocument();
+      expect(document.title).toBe('No access – GrocMan');
 
-    await router.push('/does/not/exist');
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
-    expect(within(screen.getByRole('navigation', { name: 'Path' })).getByText('Page not found')).toBeInTheDocument();
+      await router.push('/does/not/exist');
+      expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+      expect(within(screen.getByRole('navigation', { name: 'Path' })).getByText('Page not found')).toBeInTheDocument();
+      expect(document.title).toBe('Page not found – GrocMan');
+    });
+
+  it('H9: the same URL opens once the permission is there (reload after it was granted)', async () => {
+    await renderApp('/stock', { user: withPermissions('STOCK_READ'), features });
+    expect(screen.getByTestId('test-page')).toBeInTheDocument();
+    expect(document.title).toBe('Stock – GrocMan');
+  });
+
+  it('H5: the skip link moves the focus to the content without changing the URL', async () => {
+    const { router } = await renderApp('/', { user: testUser() });
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Skip to content' }));
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+    expect(router.currentRoute.value.fullPath).toBe('/');
+    expect(router.currentRoute.value.hash).toBe('');
   });
 
   it('W00.1: the path shows group and page; a page with permission opens', async () => {
@@ -83,25 +107,79 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     const user = userEvent.setup();
     const opener = screen.getByRole('button', { name: 'Open navigation' });
     expect(opener).toHaveAttribute('aria-expanded', 'false');
+    expect(opener).not.toHaveAttribute('aria-controls');
 
     await user.click(opener);
-    const drawer = await screen.findByRole('dialog');
+    const drawer = await screen.findByRole('dialog', { name: 'Navigation' });
     expect(opener).toHaveAttribute('aria-expanded', 'true');
+    expect(opener).toHaveAttribute('aria-controls', drawer.id);
     await user.click(within(drawer).getByRole('link', { name: 'Stock' }));
 
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('stock'));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.activeElement).toBe(opener);
 
     await user.click(opener);
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close navigation' }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('F3: the drawer takes the focus, keeps it inside, makes the page inert and gives it back on Escape', async () => {
+    const { view } = await renderApp('/', { user: withPermissions('STOCK_READ'), features });
+    const user = userEvent.setup();
+    const opener = screen.getByRole('button', { name: 'Open navigation' });
+    await user.click(opener);
+    const drawer = await screen.findByRole('dialog', { name: 'Navigation' });
+    const close = within(drawer).getByRole('button', { name: 'Close navigation' });
+    const links = within(drawer).getAllByRole('link');
+    const last = links[links.length - 1] as HTMLElement;
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(close));
+    expect(view.container).toHaveAttribute('inert');
+
+    last.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(close);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(last);
+
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.activeElement).toBe(opener);
+    expect(view.container).not.toHaveAttribute('inert');
+  });
+
+  it('F3: the user menu tells whether it is open and points at the menu only while it exists', async () => {
+    await renderApp('/', { user: testUser() });
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: /User menu/ });
+    expect(button).toHaveAttribute('aria-haspopup', 'menu');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).not.toHaveAttribute('aria-controls');
+
+    await user.click(button);
+    await screen.findByRole('menuitem', { name: 'Dark' });
+    await vi.waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'true'));
+    const controlled = button.getAttribute('aria-controls') ?? '';
+    expect(document.getElementById(controlled)).toContainElement(screen.getByRole('menuitem', { name: 'Dark' }));
+
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'));
+    expect(button).not.toHaveAttribute('aria-controls');
+    expect(document.activeElement).toBe(button);
+
+    await user.click(button);
+    await chooseMenuItem(user, 'Dark');
+    await vi.waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'));
+    expect(document.activeElement).toBe(button);
   });
 
   it('Q-UX-6: the colour scheme is switched in the user menu', async () => {
     await renderApp('/', { user: testUser() });
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /User menu/ }));
-    expect(await screen.findByRole('menuitem', { name: 'As the system' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'System' })).toBeInTheDocument();
     expect(screen.getByText('Colour scheme')).toBeInTheDocument();
 
     await chooseMenuItem(user, 'Dark');
@@ -133,24 +211,31 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
   });
 
   it('W00.3: switching the language changes texts and formats at once and stores it at the user', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-18T12:00:00Z') });
     const { server } = await renderApp('/', { user: testUser({ version: 2, language: 'en' }) });
     server.on('PATCH', '/api/v1/me', async (request) => {
       const body = (await request.json()) as { language: string; version: number };
       server.user = testUser({ version: 3, language: body.language });
       return jsonResponse(server.user);
     });
-    const today = new Date();
-    const day = String(today.getDate()).padStart(2, '0');
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    expect(screen.getByText(`Today is ${month}/${day}/${today.getFullYear()}.`)).toBeInTheDocument();
+    expect(screen.getByText('Today is 12/18/2026.')).toBeInTheDocument();
 
-    await userEvent.setup().click(screen.getByRole('button', { name: /Deutsch/ }));
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
 
-    expect(await screen.findByText(`Heute ist der ${day}.${month}.${today.getFullYear()}.`)).toBeInTheDocument();
+    expect(await screen.findByText('Heute ist der 18.12.2026.')).toBeInTheDocument();
     expect(navigation().getByRole('link', { name: 'Start' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Pfad' })).toBeInTheDocument();
-    await vi.waitFor(() => expect(server.requestsTo('PATCH', '/api/v1/me')).toHaveLength(1));
+    expect(document.title).toBe('Start – GrocMan');
+    expect(server.requestsTo('PATCH', '/api/v1/me')).toHaveLength(1);
     expect(await server.requestsTo('PATCH', '/api/v1/me')[0]?.json()).toEqual({ language: 'de', version: 2 });
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('de');
+  });
+
+  it('L4: the start page shows today in the installation time zone, not in the browser one', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-18T23:30:00Z') });
+    await renderApp('/', { user: testUser() });
+    expect(screen.getByText('Today is 12/19/2026.')).toBeInTheDocument();
   });
 
   it('W00.3: the language stored at the user is used at the next start', async () => {
@@ -159,11 +244,39 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     expect(screen.getByText(/^Willkommen/)).toBeInTheDocument();
   });
 
-  it('a failed language switch keeps the current language', async () => {
+  it('a failed text download keeps the current language and says so', async () => {
     const { server, language } = await renderApp('/', { user: testUser() });
     server.on('GET', '/api/v1/i18n/de', () => Promise.reject(new TypeError('offline')));
-    await userEvent.setup().click(screen.getByRole('button', { name: /Deutsch/ }));
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
+    expect(await screen.findByText('The language could not be changed. Please try again.')).toBeInTheDocument();
     expect(language.current).toBe('en');
     expect(screen.getByText(/^Welcome/)).toBeInTheDocument();
+    expect(server.requestsTo('PATCH', '/api/v1/me')).toHaveLength(0);
+  });
+
+  it.each([
+    ['500', () => problemResponse(500, 'INTERNAL_ERROR', 'Internal error.')],
+    ['400', () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid.', {
+      errors: [{ field: 'language', code: 'LANGUAGE_UNKNOWN', message: 'Unknown language.' }],
+    })],
+    ['no connection', () => Promise.reject(new TypeError('offline'))],
+  ])('F2: when saving the language at the user fails (%s), nothing changes and a message says so', async (_case,
+    answer) => {
+    const { server, language, session } = await renderApp('/', { user: testUser({ language: 'en' }),
+      storedLanguage: 'en' });
+    server.on('PATCH', '/api/v1/me', answer);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('radio', { name: 'Deutsch' }));
+
+    const message = await screen.findByText('The language could not be changed. Please try again.');
+    expect(language.current).toBe('en');
+    expect(screen.getByText(/^Welcome/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'English' })).toBeChecked();
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en');
+    expect(session.user?.language).toBe('en');
+
+    await user.click(within(message.closest('.ui-message') as HTMLElement)
+      .getByRole('button', { name: 'Close message' }));
+    expect(screen.queryByText('The language could not be changed. Please try again.')).not.toBeInTheDocument();
   });
 });

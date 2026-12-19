@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n';
-import { AppIcon, Button } from '@/shared/ui';
+import { useText } from '@/shared/i18n';
+import { UiButton } from '@/shared/ui';
 import AppBreadcrumb from './AppBreadcrumb.vue';
 import LanguageSwitcher from './LanguageSwitcher.vue';
 import UserMenu from './UserMenu.vue';
@@ -9,26 +9,26 @@ import UserMenu from './UserMenu.vue';
  * W00.1: menu button (narrow screens), path, the places of the global search (W00.4) and the bell (W00.5), language
  * switcher and user menu. Search and bell come with later milestones; their places stay empty until then.
  */
-defineProps<{ navigationOpen: boolean }>();
+defineProps<{ navigationId: string; navigationOpen: boolean }>();
 const emit = defineEmits<{ openNavigation: [] }>();
-const { t } = useI18n();
+const { t } = useText();
 </script>
 
 <template>
   <header class="app-header">
-    <Button
+    <UiButton
       class="app-header__menu"
-      text
+      icon="menu"
+      variant="quiet"
       :aria-label="t('web.shell.openNavigation')"
-      :aria-expanded="navigationOpen"
+      :aria-expanded="navigationOpen ? 'true' : 'false'"
+      :aria-controls="navigationOpen ? navigationId : undefined"
       @click="emit('openNavigation')"
-    >
-      <AppIcon name="bars" />
-    </Button>
+    />
     <AppBreadcrumb class="app-header__path" />
     <div class="app-header__search" data-reserved="W00.4"></div>
     <div class="app-header__bell" data-reserved="W00.5"></div>
-    <LanguageSwitcher />
+    <LanguageSwitcher class="app-header__language" />
     <UserMenu />
   </header>
 </template>
@@ -49,6 +49,10 @@ const { t } = useI18n();
   min-width: 0;
 }
 
+.app-header__language {
+  flex: none;
+}
+
 .app-header__search:empty,
 .app-header__bell:empty {
   display: none;
@@ -56,12 +60,13 @@ const { t } = useI18n();
 
 .app-header__menu {
   display: none;
-  color: var(--app-text);
+  flex: none;
 }
 
 @media (max-width: 1023px) {
   .app-header {
-    padding: 0 var(--app-space-3);
+    gap: var(--app-space-2);
+    padding: 0 var(--app-space-2);
   }
 
   .app-header__menu {

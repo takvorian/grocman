@@ -1,26 +1,17 @@
-import type { LocationQueryValue, RouteLocationNormalized, RouteLocationRaw } from 'vue-router';
-import type { Permission } from '@/api';
-import { requiredPermissions } from '@/app/navigation/access';
-import { REDIRECT_QUERY, ShellRoute } from './names';
+import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router';
+import { REDIRECT_QUERY, safeRedirect, ShellRoute } from './names';
 
 /** What the guard needs to know about the session. */
 export interface SessionState {
+  /** Throws when the server cannot be reached or answers anything but the user or 401 (F1). */
   restore(): Promise<void>;
   readonly signedIn: boolean;
   readonly mustChangePassword: boolean;
-  holdsAny(permissions: readonly Permission[]): boolean;
 }
 
-/**
- * The page to open after sign-in: only a path inside the application (`/…`, not `//host`), else the start page; a
- * crafted link cannot send the user to another site.
- */
-export function safeRedirect(target: LocationQueryValue | LocationQueryValue[] | undefined): RouteLocationRaw {
-  const value = Array.isArray(target) ? target[0] : target;
-  if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\')) {
-    return value;
-  }
-  return { name: ShellRoute.HOME };
+/** Where the guard reports that the application could not start (F1: "server cannot be reached", with retry). */
+export interface StartupState {
+  fail(target: string): void;
 }
 
 function withRedirect(name: string, to: RouteLocationNormalized): RouteLocationRaw {
@@ -28,16 +19,17 @@ function withRedirect(name: string, to: RouteLocationNormalized): RouteLocationR
 }
 
 /**
- * W01, Q-SEC-7: every navigation. Signed out → sign-in page keeping the target; pending password change → only the
- * password page (W01.3); a page without permission → "no access". The server checks again (403).
+ * W01, Q-SEC-7: every navigation. Server not reachable → the startup failure with retry (never the sign-in page);
+ * signed out → sign-in page keeping the target; pending password change → only the password page (W01.3). Pages
+ * without permission open under their URL and show "no access" (the shell checks, H9); the server checks again (403).
  */
-export async function guardNavigation(to: RouteLocationNormalized, session: SessionState):
-  Promise<true | RouteLocationRaw> {
+export async function guardNavigation(to: RouteLocationNormalized, session: SessionState, startup: StartupState):
+  Promise<boolean | RouteLocationRaw> {
   try {
     await session.restore();
   } catch {
-    // Server not reachable: the sign-in page reports it when the user tries.
-    return to.meta.public === true ? true : withRedirect(ShellRoute.LOGIN, to);
+    startup.fail(to.fullPath);
+    return false;
   }
   if (to.meta.public === true) {
     return session.signedIn ? safeRedirect(to.query[REDIRECT_QUERY]) : true;
@@ -51,6 +43,5 @@ export async function guardNavigation(to: RouteLocationNormalized, session: Sess
   if (to.name === ShellRoute.PASSWORD_CHANGE) {
     return safeRedirect(to.query[REDIRECT_QUERY]);
   }
-  const permitted = requiredPermissions(to).every((permissions) => session.holdsAny(permissions));
-  return permitted ? true : { name: ShellRoute.NO_ACCESS, replace: true };
+  return true;
 }

@@ -25,6 +25,19 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
     expect(router.currentRoute.value.name).toBe('passwordChange');
   });
 
+  it('H3: the language can be switched on the password page too (stored at the user)', async () => {
+    const { server } = await renderApp('/password', { user: PENDING });
+    server.on('PATCH', '/api/v1/me', async (request) => {
+      const body = (await request.json()) as { language: string };
+      server.user = { ...PENDING, language: body.language, version: PENDING.version + 1 };
+      return jsonResponse(server.user);
+    });
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
+    expect(await screen.findByRole('heading', { name: 'Neues Passwort wählen' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Bisheriges Passwort')).toBeInTheDocument();
+    expect(document.title).toBe('Neues Passwort wählen – GrocMan');
+  });
+
   it('W01.3: signing in as administrator with a pending change leads to the password page first', async () => {
     const { router, server } = await renderApp('/login?redirect=/no-such-page');
     server.on('POST', '/api/v1/auth/login', () => {

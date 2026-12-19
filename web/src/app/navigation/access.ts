@@ -1,6 +1,7 @@
 import type { RouteLocationNormalized } from 'vue-router';
 import type { Permission } from '@/api';
-import { isGroup, NAVIGATION, type NavigationEntry, type NavigationGroup, type NavigationItem } from './navigation';
+import type { TextKey } from '@/shared/i18n';
+import { isGroup, NAVIGATION, type NavigationGroup, type NavigationItem, type NavigationPage } from './navigation';
 
 /** Whether the user holds one of the permissions (empty: signed in is enough). */
 export type PermissionCheck = (permissions: readonly Permission[]) => boolean;
@@ -10,7 +11,7 @@ export type RouteCheck = (name: string) => boolean;
 /** W00.2, Q-SEC-7: the navigation the user sees; pages without feature or permission and empty groups are left out. */
 export function visibleNavigation(routeExists: RouteCheck, holdsAny: PermissionCheck,
   items: readonly NavigationItem[] = NAVIGATION): NavigationItem[] {
-  const visible = (entry: NavigationEntry) => routeExists(entry.route) && holdsAny(entry.permissions);
+  const visible = (entry: NavigationPage) => routeExists(entry.route) && holdsAny(entry.permissions);
   return items.flatMap((item): NavigationItem[] => {
     if (!isGroup(item)) {
       return visible(item) ? [item] : [];
@@ -21,7 +22,7 @@ export function visibleNavigation(routeExists: RouteCheck, holdsAny: PermissionC
 }
 
 interface Located {
-  entry: NavigationEntry;
+  entry: NavigationPage;
   group?: NavigationGroup;
 }
 
@@ -53,9 +54,15 @@ export function requiredPermissions(route: RouteLocationNormalized,
   return fromTable === undefined ? fromRoutes : [fromTable, ...fromRoutes];
 }
 
+/** Q-SEC-7: whether the user may open the route (navigation table and route records); else "no access" is shown. */
+export function routePermitted(route: RouteLocationNormalized, holdsAny: PermissionCheck,
+  items: readonly NavigationItem[] = NAVIGATION): boolean {
+  return requiredPermissions(route, items).every((permissions) => holdsAny(permissions));
+}
+
 /** W00.1: the text keys of the path to a page: group and entry of the navigation, else the page's own title. */
 export function breadcrumbKeys(route: RouteLocationNormalized, items: readonly NavigationItem[] = NAVIGATION):
-  string[] {
+  TextKey[] {
   const located = locate(route.name, items);
   if (located !== undefined) {
     return located.group === undefined ? [located.entry.key] : [located.group.key, located.entry.key];

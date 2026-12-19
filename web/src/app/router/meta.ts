@@ -1,4 +1,5 @@
 import type { Permission } from '@/api';
+import type { TextKey } from '@/shared/i18n';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -11,8 +12,8 @@ declare module 'vue-router' {
      * permissions apply as well.
      */
     permissions?: readonly Permission[];
-    /** Breadcrumb text of a page that is not in the navigation table. */
-    titleKey?: string;
+    /** Title (breadcrumb, document title, H5) of a page that is not in the navigation table. */
+    titleKey?: TextKey;
   }
 }
 

@@ -1,22 +1,27 @@
 import type { Permission } from '@/api';
+import { textKey, type TextKey } from '@/shared/i18n';
+import type { IconName } from '@/shared/ui';
 
 /** A page in the navigation (W00.2). */
-export interface NavigationEntry {
+export interface NavigationPage {
   /** Text key of the label. */
-  key: string;
+  key: TextKey;
   /** Name of the route; the entry is shown only when a feature has registered this route. */
   route: string;
-  /** Icon name of the icon set. */
-  icon: string;
   /** Q-SEC-7: shown and opened only with at least one of these permissions; empty = every signed-in user. */
   permissions: readonly Permission[];
 }
 
+/** A page at the top level, with its icon; pages inside a group stand under the group's icon. */
+export interface NavigationEntry extends NavigationPage {
+  icon: IconName;
+}
+
 /** A heading with pages below it; shown when at least one of its pages is shown. */
 export interface NavigationGroup {
-  key: string;
-  icon: string;
-  children: readonly NavigationEntry[];
+  key: TextKey;
+  icon: IconName;
+  children: readonly NavigationPage[];
 }
 
 export type NavigationItem = NavigationEntry | NavigationGroup;
@@ -35,40 +40,42 @@ const MASTER_DATA: readonly Permission[] = ['MASTERDATA_READ'];
  * do not exist yet stay hidden. Keys may be read by every user (D3); settings need one of the two admin permissions.
  */
 export const NAVIGATION: readonly NavigationItem[] = [
-  { key: 'web.nav.home', route: 'home', icon: 'home', permissions: EVERY_USER },
-  { key: 'web.nav.stock', route: 'stock', icon: 'box', permissions: ['STOCK_READ'] },
+  { key: textKey('web.nav.home'), route: 'home', icon: 'home', permissions: EVERY_USER },
+  { key: textKey('web.nav.stock'), route: 'stock', icon: 'stock', permissions: ['STOCK_READ'] },
   {
-    key: 'web.nav.booking',
-    icon: 'arrow-right-arrow-left',
+    key: textKey('web.nav.booking'),
+    icon: 'bookings',
     children: [
-      { key: 'web.nav.bookingConsume', route: 'bookingConsume', icon: 'minus-circle', permissions: BOOK },
-      { key: 'web.nav.bookingSpoil', route: 'bookingSpoil', icon: 'trash', permissions: BOOK },
-      { key: 'web.nav.bookingOpen', route: 'bookingOpen', icon: 'folder-open', permissions: BOOK },
-      { key: 'web.nav.bookingTransfer', route: 'bookingTransfer', icon: 'arrow-right-arrow-left', permissions: BOOK },
-      { key: 'web.nav.bookingSplit', route: 'bookingSplit', icon: 'arrows-split', permissions: BOOK },
-      { key: 'web.nav.bookingMerge', route: 'bookingMerge', icon: 'arrows-merge', permissions: BOOK },
-      { key: 'web.nav.bookingStateChange', route: 'bookingStateChange', icon: 'sync', permissions: BOOK },
-      { key: 'web.nav.bookingPurchase', route: 'bookingPurchase', icon: 'cart-plus', permissions: BOOK },
+      { key: textKey('web.nav.bookingConsume'), route: 'bookingConsume', permissions: BOOK },
+      { key: textKey('web.nav.bookingSpoil'), route: 'bookingSpoil', permissions: BOOK },
+      { key: textKey('web.nav.bookingOpen'), route: 'bookingOpen', permissions: BOOK },
+      { key: textKey('web.nav.bookingTransfer'), route: 'bookingTransfer', permissions: BOOK },
+      { key: textKey('web.nav.bookingSplit'), route: 'bookingSplit', permissions: BOOK },
+      { key: textKey('web.nav.bookingMerge'), route: 'bookingMerge', permissions: BOOK },
+      { key: textKey('web.nav.bookingStateChange'), route: 'bookingStateChange', permissions: BOOK },
+      { key: textKey('web.nav.bookingPurchase'), route: 'bookingPurchase', permissions: BOOK },
     ],
   },
-  { key: 'web.nav.shopping', route: 'shopping', icon: 'shopping-cart', permissions: ['SHOPPING_READ'] },
-  { key: 'web.nav.inventory', route: 'inventory', icon: 'clipboard', permissions: ['INVENTORY_READ'] },
-  { key: 'web.nav.recipes', route: 'recipes', icon: 'book', permissions: ['RECIPE_READ'] },
-  { key: 'web.nav.mealPlan', route: 'mealPlan', icon: 'calendar', permissions: ['MEALPLAN_READ'] },
-  { key: 'web.nav.journal', route: 'journal', icon: 'history', permissions: ['JOURNAL_READ'] },
+  { key: textKey('web.nav.shopping'), route: 'shopping', icon: 'shopping', permissions: ['SHOPPING_READ'] },
+  { key: textKey('web.nav.inventory'), route: 'inventory', icon: 'inventory', permissions: ['INVENTORY_READ'] },
+  { key: textKey('web.nav.recipes'), route: 'recipes', icon: 'recipes', permissions: ['RECIPE_READ'] },
+  { key: textKey('web.nav.mealPlan'), route: 'mealPlan', icon: 'mealPlan', permissions: ['MEALPLAN_READ'] },
+  { key: textKey('web.nav.journal'), route: 'journal', icon: 'journal', permissions: ['JOURNAL_READ'] },
   {
-    key: 'web.nav.masterData',
-    icon: 'database',
+    key: textKey('web.nav.masterData'),
+    icon: 'masterData',
     children: [
-      { key: 'web.nav.products', route: 'products', icon: 'tag', permissions: MASTER_DATA },
-      { key: 'web.nav.units', route: 'units', icon: 'calculator', permissions: MASTER_DATA },
-      { key: 'web.nav.locations', route: 'locations', icon: 'warehouse', permissions: MASTER_DATA },
-      { key: 'web.nav.actionsStates', route: 'actionsStates', icon: 'bolt', permissions: MASTER_DATA },
-      { key: 'web.nav.stores', route: 'stores', icon: 'shop', permissions: MASTER_DATA },
-      { key: 'web.nav.productGroups', route: 'productGroups', icon: 'tags', permissions: MASTER_DATA },
-      { key: 'web.nav.keys', route: 'keys', icon: 'key', permissions: EVERY_USER },
-      { key: 'web.nav.labels', route: 'labels', icon: 'qrcode', permissions: MASTER_DATA },
+      { key: textKey('web.nav.products'), route: 'products', permissions: MASTER_DATA },
+      { key: textKey('web.nav.units'), route: 'units', permissions: MASTER_DATA },
+      { key: textKey('web.nav.locations'), route: 'locations', permissions: MASTER_DATA },
+      { key: textKey('web.nav.actionsStates'), route: 'actionsStates', permissions: MASTER_DATA },
+      { key: textKey('web.nav.stores'), route: 'stores', permissions: MASTER_DATA },
+      { key: textKey('web.nav.productGroups'), route: 'productGroups', permissions: MASTER_DATA },
+      { key: textKey('web.nav.keys'), route: 'keys', permissions: EVERY_USER },
+      { key: textKey('web.nav.labels'), route: 'labels', permissions: MASTER_DATA },
     ],
   },
-  { key: 'web.nav.settings', route: 'settings', icon: 'cog', permissions: ['SETTINGS_ADMIN', 'USER_ADMIN'] },
+  {
+    key: textKey('web.nav.settings'), route: 'settings', icon: 'settings', permissions: ['SETTINGS_ADMIN', 'USER_ADMIN'],
+  },
 ];

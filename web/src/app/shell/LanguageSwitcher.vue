@@ -1,64 +1,61 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { ErrorCode, isApiError } from '@/api';
 import { useLanguageStore } from '@/app/stores/language';
+import { useNoticeStore } from '@/app/stores/notices';
 import { useSessionStore } from '@/app/stores/session';
-import { Select, SelectButton } from '@/shared/ui';
+import { textKey, useText } from '@/shared/i18n';
+import { UiSegmented, UiSelect, type ChoiceOption } from '@/shared/ui';
 
-/** W00.3, W01.1: switches all texts and formats at once; signed in, the choice is stored at the user. */
+/**
+ * W00.3, W01.1: switches all texts and formats at once; signed in, the choice is stored at the user. F2: if loading
+ * the texts or saving the choice fails, nothing changes and a message says so.
+ */
 const COMPACT_LIMIT = 3;
+/** Failures that need no message here: a cancelled request, or an ended session (the sign-in page follows). */
+const SILENT = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED];
 
-const { t } = useI18n();
+const { t } = useText();
 const language = useLanguageStore();
 const session = useSessionStore();
+const notices = useNoticeStore();
 
-const options = computed(() => language.languages.map((entry) => ({
-  code: entry.code,
-  name: entry.name,
+const options = computed<ChoiceOption[]>(() => language.languages.map((entry) => ({
+  value: entry.code,
+  label: entry.name,
   short: entry.code.toUpperCase(),
+  lang: entry.code,
 })));
 const compact = computed(() => options.value.length <= COMPACT_LIMIT);
 
-async function choose(code: unknown): Promise<void> {
-  if (typeof code !== 'string' || code === language.current) {
+async function choose(code: string): Promise<void> {
+  if (code === language.current) {
     return;
   }
   try {
     await session.chooseLanguage(code);
-  } catch {
-    // The language stays as it was; a later request reports a lost connection or session.
+  } catch (error) {
+    if (!SILENT.some((silent) => isApiError(error, silent))) {
+      notices.show(textKey('web.login.languageFailed'));
+    }
   }
 }
 </script>
 
 <template>
   <div class="language-switcher">
-    <SelectButton
+    <UiSegmented
       v-if="compact"
       :model-value="language.current"
       :options="options"
-      option-value="code"
-      option-label="short"
-      :allow-empty="false"
-      :aria-label="t('web.login.language')"
-      size="small"
+      :label="t('web.login.language')"
       @update:model-value="choose"
-    >
-      <template #option="{ option }">
-        <span :lang="option.code" :title="option.name">
-          <span aria-hidden="true">{{ option.short }}</span>
-          <span class="visually-hidden">{{ option.name }}</span>
-        </span>
-      </template>
-    </SelectButton>
-    <Select
+    />
+    <UiSelect
       v-else
       :model-value="language.current"
       :options="options"
-      option-value="code"
-      option-label="name"
-      :aria-label="t('web.login.language')"
-      size="small"
+      :label="t('web.login.language')"
       @update:model-value="choose"
     />
   </div>

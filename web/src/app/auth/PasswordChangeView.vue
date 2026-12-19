@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { ErrorCode, isApiError, type ApiError, type FieldError } from '@/api';
-import { safeRedirect } from '@/app/router/guard';
-import { REDIRECT_QUERY, ShellRoute } from '@/app/router/names';
+import { ErrorCode, isApiError, type ApiError } from '@/api';
+import { REDIRECT_QUERY, safeRedirect, ShellRoute } from '@/app/router/names';
+import LanguageSwitcher from '@/app/shell/LanguageSwitcher.vue';
 import { useSessionStore } from '@/app/stores/session';
-import { AppLogo, Button, FieldErrors, InputText, Message } from '@/shared/ui';
+import BarePage from '@/app/views/BarePage.vue';
+import { useText } from '@/shared/i18n';
+import { AppLogo, UiButton, UiMessage, UiTextField, type FieldMessage } from '@/shared/ui';
 
 /**
  * W01.3, Q-SEC-8: the forced password change at first sign-in. The router keeps the user here until the password is
@@ -17,7 +18,7 @@ const CURRENT_FIELD = 'currentPassword';
 const NEW_FIELD = 'newPassword';
 const REPEAT_MISMATCH = 'REPEAT_MISMATCH';
 
-const { t } = useI18n();
+const { t } = useText();
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
@@ -27,10 +28,13 @@ const newPassword = ref('');
 const repeatedPassword = ref('');
 const busy = ref(false);
 const failure = ref<ApiError | null>(null);
-const repeatErrors = ref<FieldError[]>([]);
+const repeatMismatch = ref(false);
 
 const currentErrors = computed(() => failure.value?.errorsOf(CURRENT_FIELD) ?? []);
 const newErrors = computed(() => failure.value?.errorsOf(NEW_FIELD) ?? []);
+const repeatErrors = computed<FieldMessage[]>(() => (repeatMismatch.value
+  ? [{ code: REPEAT_MISMATCH, message: t('web.password.mismatch') }]
+  : []));
 /** A problem that is not about one field (e.g. lost connection); field errors stand at their fields. */
 const generalMessage = computed(() => {
   const error = failure.value;
@@ -40,15 +44,10 @@ const generalMessage = computed(() => {
   return error.detail === '' ? t('web.password.unavailable') : error.detail;
 });
 
-function repeatMatches(): boolean {
-  const matches = newPassword.value === repeatedPassword.value;
-  repeatErrors.value = matches ? [] : [{ field: 'repeat', code: REPEAT_MISMATCH, message: t('web.password.mismatch') }];
-  return matches;
-}
-
 async function submit(): Promise<void> {
   failure.value = null;
-  if (!repeatMatches()) {
+  repeatMismatch.value = newPassword.value !== repeatedPassword.value;
+  if (repeatMismatch.value) {
     return;
   }
   busy.value = true;
@@ -75,68 +74,45 @@ async function signOut(): Promise<void> {
 </script>
 
 <template>
-  <main class="password">
-    <section class="password__card" aria-labelledby="password-title">
-      <header class="password__brand">
-        <AppLogo :size="48" />
-        <h1 id="password-title">{{ t('web.password.title') }}</h1>
-      </header>
-      <p class="password__intro">{{ t('web.password.intro') }}</p>
-      <form class="password__form" novalidate @submit.prevent="submit">
-        <div class="password__field">
-          <label for="password-current">{{ t('web.password.current') }}</label>
-          <InputText
-id="password-current" v-model="currentPassword" type="password" autocomplete="current-password"
-            required fluid :invalid="currentErrors.length > 0" aria-describedby="password-current-errors" />
-          <FieldErrors id="password-current-errors" :errors="currentErrors" />
-        </div>
-        <div class="password__field">
-          <label for="password-new">{{ t('web.password.new') }}</label>
-          <InputText
-id="password-new" v-model="newPassword" type="password" autocomplete="new-password" required fluid
-            :invalid="newErrors.length > 0" aria-describedby="password-new-errors" />
-          <FieldErrors id="password-new-errors" :errors="newErrors" />
-        </div>
-        <div class="password__field">
-          <label for="password-repeat">{{ t('web.password.repeat') }}</label>
-          <InputText
-id="password-repeat" v-model="repeatedPassword" type="password" autocomplete="new-password"
-            required fluid :invalid="repeatErrors.length > 0" aria-describedby="password-repeat-errors" />
-          <FieldErrors id="password-repeat-errors" :errors="repeatErrors" />
-        </div>
-        <Message v-if="generalMessage" severity="error">{{ generalMessage }}</Message>
-        <Button type="submit" :label="t('web.password.submit')" :loading="busy" fluid />
-        <Button type="button" :label="t('web.password.signOut')" severity="secondary" text fluid @click="signOut" />
-      </form>
-    </section>
-  </main>
+  <BarePage title-id="password-title">
+    <header class="password__brand">
+      <AppLogo :size="48" />
+      <h1 id="password-title">{{ t('web.password.title') }}</h1>
+    </header>
+    <div class="password__language">
+      <LanguageSwitcher />
+    </div>
+    <p class="password__intro">{{ t('web.password.intro') }}</p>
+    <form class="password__form" novalidate @submit.prevent="submit">
+      <UiTextField
+        id="password-current" v-model="currentPassword" :label="t('web.password.current')" :errors="currentErrors"
+        type="password" autocomplete="current-password" required
+      />
+      <UiTextField
+        id="password-new" v-model="newPassword" :label="t('web.password.new')" :errors="newErrors"
+        type="password" autocomplete="new-password" required
+      />
+      <UiTextField
+        id="password-repeat" v-model="repeatedPassword" :label="t('web.password.repeat')" :errors="repeatErrors"
+        type="password" autocomplete="new-password" required
+      />
+      <UiMessage v-if="generalMessage" tone="error">{{ generalMessage }}</UiMessage>
+      <UiButton type="submit" :label="t('web.password.submit')" :busy="busy" full-width />
+      <UiButton :label="t('web.password.signOut')" variant="quiet" full-width @click="signOut" />
+    </form>
+  </BarePage>
 </template>
 
 <style scoped>
-.password {
-  display: grid;
-  place-items: center;
-  min-height: 100vh;
-  padding: var(--app-space-4);
-  background: var(--app-nav-background);
-}
-
-.password__card {
-  width: min(100%, 26rem);
-  padding: var(--app-space-5);
-  background: var(--app-surface);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
-}
-
 .password__brand {
   display: flex;
   align-items: center;
   gap: var(--app-space-3);
 }
 
-.password__brand h1 {
-  margin: 0;
+.password__language {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .password__intro {
@@ -147,16 +123,5 @@ id="password-repeat" v-model="repeatedPassword" type="password" autocomplete="ne
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
-}
-
-.password__field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-1);
-}
-
-.password__field label {
-  font-size: 0.875rem;
-  color: var(--app-text-muted);
 }
 </style>

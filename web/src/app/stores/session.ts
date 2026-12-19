@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import { api, call, ErrorCode, isApiError, type MeResponse, type Permission } from '@/api';
+import { api, ApiError, call, ErrorCode, isApiError, type MeResponse, type Permission } from '@/api';
 import { useLanguageStore } from './language';
 
 export interface SignInForm {
@@ -29,16 +29,30 @@ export const useSessionStore = defineStore('session', () => {
     return permissions.length === 0 || permissions.some((permission) => held.includes(permission));
   }
 
-  /** At start, once: the session of an earlier visit (cookie) if it is still valid, then the language. */
+  /**
+   * At start, once: the session of an earlier visit (cookie) and the languages at the same time, then the texts. Only
+   * 401 means "not signed in"; any other failure (5xx, a proxy's page, no connection, texts not loadable) rejects,
+   * and the next navigation tries again (F1). The texts are loaded even then, so the failure is shown in them.
+   */
   function restore(): Promise<void> {
-    restoring ??= (async () => {
-      user.value = await currentUserOrNull();
-      await useLanguageStore().start(user.value);
-    })().catch((error: unknown) => {
-      restoring = undefined; // the server was not reachable: try again with the next navigation
+    restoring ??= load().catch((error: unknown) => {
+      restoring = undefined;
       throw error;
     });
     return restoring;
+  }
+
+  async function load(): Promise<void> {
+    const language = useLanguageStore();
+    const [me, languages] = await Promise.allSettled([currentUserOrNull(), language.loadLanguages()]);
+    if (languages.status === 'rejected') {
+      throw languages.reason;
+    }
+    await language.start(me.status === 'fulfilled' ? me.value : null);
+    if (me.status === 'rejected') {
+      throw me.reason;
+    }
+    user.value = me.value;
   }
 
   async function signIn(form: SignInForm): Promise<void> {
@@ -75,12 +89,17 @@ export const useSessionStore = defineStore('session', () => {
     await refresh();
   }
 
-  /** W00.3: shows the language at once and, when signed in, stores it at the user (PATCH /me with the version). */
+  /**
+   * W00.3, F2: switches the language, all or nothing: its texts are loaded and, when signed in, the language is stored
+   * at the user (PATCH /me with the version) before anything changes. If either fails, the language stays as it was
+   * in the user interface, the browser and the server, and the error is thrown.
+   */
   async function chooseLanguage(code: string): Promise<void> {
-    await useLanguageStore().choose(code);
+    const switchLanguage = await useLanguageStore().prepare(code);
     if (user.value !== null && user.value.language !== code) {
       user.value = await saveLanguage(code, user.value.version);
     }
+    switchLanguage();
   }
 
   async function saveLanguage(code: string, version: number): Promise<MeResponse> {
@@ -102,11 +121,14 @@ export const useSessionStore = defineStore('session', () => {
   };
 });
 
+const UNAUTHORIZED_STATUS = 401;
+
+/** The signed-in user, or `null` for a 401 (with or without problem body); anything else is thrown. */
 async function currentUserOrNull(): Promise<MeResponse | null> {
   try {
     return await call(api.me());
   } catch (error) {
-    if (isApiError(error, ErrorCode.UNAUTHENTICATED)) {
+    if (error instanceof ApiError && error.status === UNAUTHORIZED_STATUS) {
       return null;
     }
     throw error;

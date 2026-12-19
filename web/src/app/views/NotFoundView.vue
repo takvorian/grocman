@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n';
+import { useText } from '@/shared/i18n';
 import { ShellRoute } from '@/app/router/names';
 
-const { t } = useI18n();
+const { t } = useText();
 </script>
 
 <template>

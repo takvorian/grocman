@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import { renderApp } from '@/test/app';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderApp, settle } from '@/test/app';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
 import { LANGUAGE_STORAGE_KEY } from '@/app/stores/language';
 import { reportedMissingKeys } from '@/shared/i18n';
@@ -13,6 +13,10 @@ async function signIn(username: string, password: string): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('sign-in (W01)', () => {
   it('W01.1: user name, password, stay signed in, language switcher and the APK link; only sign-in texts', async () => {
     const { router, server } = await renderApp('/');
@@ -22,9 +26,11 @@ describe('sign-in (W01)', () => {
     expect(screen.getByLabelText('User name')).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
     expect(screen.getByLabelText('Stay signed in')).not.toBeChecked();
-    expect(screen.getByRole('group', { name: 'Language' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Download the Android app' }))
-      .toHaveAttribute('href', '/download/grocman.apk');
+    expect(screen.getByRole('radiogroup', { name: 'Language' })).toBeInTheDocument();
+    const apk = screen.getByRole('link', { name: 'Download the Android app' });
+    expect(apk).toHaveAttribute('href', '/download/grocman.apk');
+    expect(apk).not.toHaveAttribute('download'); // H8: the server decides how the file is delivered
+    expect(document.title).toBe('Sign in – GrocMan');
     expect(server.requestsTo('GET', '/api/v1/i18n/en')).toHaveLength(1);
     expect(reportedMissingKeys()).toEqual(new Set());
   });
@@ -72,6 +78,26 @@ describe('sign-in (W01)', () => {
       .toHaveTextContent('Zu viele Fehlversuche. Sie können sich in 5 Minuten wieder anmelden.');
   });
 
+  it('L5, W01.2: the remaining waiting time counts down and the lock message goes when the time is up', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-12-19T10:00:00Z') });
+    const { server } = await renderApp('/login');
+    server.on('POST', '/api/v1/auth/login', () => problemResponse(429, 'LOGIN_LOCKED', 'Locked.',
+      { headers: { 'Retry-After': '65' } }));
+    await signIn('alex', 'wrong');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('You can sign in again in 2 minutes.');
+
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(screen.getByRole('alert')).toHaveTextContent('You can sign in again in 59 seconds.');
+    await vi.advanceTimersByTimeAsync(49_000);
+    expect(screen.getByRole('alert')).toHaveTextContent('You can sign in again in 10 seconds.');
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('a server that cannot be reached is reported', async () => {
     const { server } = await renderApp('/login');
     server.on('POST', '/api/v1/auth/login', () => Promise.reject(new TypeError('offline')));
@@ -92,13 +118,28 @@ describe('sign-in (W01)', () => {
 
   it('W01.1, W00.3: the language switcher works before sign-in and the choice is remembered', async () => {
     const { language } = await renderApp('/login');
-    await userEvent.setup().click(screen.getByRole('button', { name: /Deutsch/ }));
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
 
     expect(await screen.findByRole('button', { name: 'Anmelden' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Deutsch' })).toBeChecked();
+    expect(document.title).toBe('Anmelden – GrocMan');
     expect(screen.getByLabelText('Benutzername')).toBeInTheDocument();
     expect(language.current).toBe('de');
     expect(document.documentElement.lang).toBe('de');
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('de');
+  });
+
+  it('F2: a language whose texts cannot be loaded is not switched to, and a message says so', async () => {
+    const { language, server } = await renderApp('/login');
+    server.on('GET', '/api/v1/i18n/de', () => problemResponse(500, 'INTERNAL', 'Error.'));
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
+    await settle();
+
+    expect(await screen.findByText('The language could not be changed. Please try again.')).toBeInTheDocument();
+    expect(language.current).toBe('en');
+    expect(screen.getByRole('radio', { name: 'English' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Deutsch' })).not.toBeChecked();
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBeNull();
   });
 
   it('a signed-in user who opens the sign-in page goes to the start page', async () => {

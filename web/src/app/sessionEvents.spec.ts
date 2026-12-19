@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp, settle } from '@/test/app';
-import { testUser, withPermissions } from '@/test/fakeServer';
+import { problemResponse, testUser, withPermissions } from '@/test/fakeServer';
 import { api, call } from '@/api';
 
 describe('session answers of any request (W01)', () => {
@@ -33,5 +33,38 @@ describe('session answers of any request (W01)', () => {
 
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('passwordChange'));
     expect(router.currentRoute.value.query).toEqual({ redirect: '/' });
+  });
+
+  it('H7: many parallel 401 answers lead to one expiry and one navigation', async () => {
+    const { router, server } = await renderApp('/', { user: testUser() });
+    server.user = null;
+    const push = vi.spyOn(router, 'push');
+    const textsBefore = server.requestsTo('GET', '/api/v1/i18n/en').length;
+
+    await Promise.allSettled([call(api.me()), call(api.me()), call(api.me()), call(api.me())]);
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+    await settle();
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(server.requestsTo('GET', '/api/v1/i18n/en').length - textsBefore).toBe(1); // sign-in texts once
+  });
+
+  it('H7: many parallel PASSWORD_CHANGE_REQUIRED answers lead to one GET /me and one navigation', async () => {
+    const { router, server } = await renderApp('/', { user: withPermissions() });
+    server.user = testUser({ mustChangePassword: true });
+    server.on('GET', '/api/v1/system/info', () => problemResponse(403, 'PASSWORD_CHANGE_REQUIRED', 'Change it.'));
+    const push = vi.spyOn(router, 'push');
+    const readsBefore = server.requestsTo('GET', '/api/v1/me').length;
+
+    await Promise.allSettled([1, 2, 3, 4].map(() => call(api.getSystemInfo())));
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('passwordChange'));
+    await settle();
+    expect(server.requestsTo('GET', '/api/v1/me').length - readsBefore).toBe(1);
+    expect(push).toHaveBeenCalledTimes(1);
+
+    await Promise.allSettled([call(api.getSystemInfo())]);
+    await settle();
+    expect(server.requestsTo('GET', '/api/v1/me').length - readsBefore).toBe(1); // already on the password page
   });
 });

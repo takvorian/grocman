@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n';
 import { isGroup, type NavigationItem } from '@/app/navigation/navigation';
-import { AppIcon } from '@/shared/ui';
+import { useText } from '@/shared/i18n';
+import { UiIcon } from '@/shared/ui';
 
 /** W00.2: the navigation entries the user may see (computed by the shell). */
 defineProps<{ items: readonly NavigationItem[] }>();
 const emit = defineEmits<{ navigate: [] }>();
-const { t } = useI18n();
+const { t } = useText();
 </script>
 
 <template>
@@ -20,12 +20,12 @@ const { t } = useI18n();
           :to="{ name: item.route }"
           @click="emit('navigate')"
         >
-          <AppIcon :name="item.icon" />
+          <UiIcon :name="item.icon" />
           <span>{{ t(item.key) }}</span>
         </RouterLink>
         <template v-else>
           <span class="app-nav__group">
-            <AppIcon :name="item.icon" />
+            <UiIcon :name="item.icon" />
             <span>{{ t(item.key) }}</span>
           </span>
           <ul class="app-nav__list app-nav__list--nested">
@@ -78,7 +78,7 @@ const { t } = useI18n();
 }
 
 .app-nav__link--nested {
-  padding-left: calc(var(--app-space-4) + 1rem + var(--app-space-3));
+  padding-left: calc(var(--app-space-4) + 1.125rem + var(--app-space-3));
   font-size: 0.875rem;
 }
 
@@ -87,7 +87,6 @@ const { t } = useI18n();
 }
 
 .app-nav__link:focus-visible {
-  outline-color: var(--app-nav-marker);
   outline-offset: -2px;
 }
 

@@ -1,12 +1,13 @@
 import { createRouter, createWebHistory, type Router, type RouterHistory } from 'vue-router';
 import type { Feature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
-import { guardNavigation, type SessionState } from './guard';
+import { guardNavigation, type SessionState, type StartupState } from './guard';
 import { buildRoutes } from './routes';
 import './meta';
 
 export interface RouterOptions {
   session: SessionState;
+  startup: StartupState;
   features?: readonly Feature[];
   history?: RouterHistory;
 }
@@ -17,6 +18,6 @@ export function createAppRouter(options: RouterOptions): Router {
     history: options.history ?? createWebHistory(),
     routes: buildRoutes(options.features ?? FEATURES),
   });
-  router.beforeEach((to) => guardNavigation(to, options.session));
+  router.beforeEach((to) => guardNavigation(to, options.session, options.startup));
   return router;
 }
