@@ -29,7 +29,7 @@ Jede Skizze zeigt mehrere Bildschirme nebeneinander.
 - **A01.1** Erststart: Server-Adresse, Benutzername, Passwort, Sprache – oder QR-Code aus dem Web-Profil scannen (enthält Adresse und ein einmaliges Anmeldetoken). Die App erhält ein Geräte-Token (Q-SEC-3) und speichert es verschlüsselt; das Passwort wird nicht gespeichert. Anschließend folgt das Angebot, die Biometrie einzurichten (A00.11); bei späteren Starts erscheint statt der Anmeldung nur die Entsperrung.
 - **A01.2** Wird das Token widerrufen oder läuft es ab, führt die App zur Anmeldung zurück; der Postausgang bleibt erhalten.
 - **A01.3** Start: Kacheln Kochen (mit nächster Mahlzeit), Einkauf (offene Positionen), Verbrauch, Verderb, Öffnen, Umlagern, Inventur, Neu. Darunter offene Hinweise mit Schnellaktion (z. B. Eier in die Kühlung umlagern).
-- **A01.4** Scan-Schnellaktionen: Nach dem Scan zeigt die App das Lebensmittel mit Packungsgröße und Bestand und die Aktionen Verbrauch, Öffnen, Verderb, Umlagern, auf den Zettel, Einbuchen. Unbekannter Barcode führt zu „Lebensmittel anlegen“ (A02) mit dem Barcode.
+- **A01.4** Scan-Schnellaktionen: Nach dem Scan zeigt die App das Lebensmittel mit Packungsgröße und Bestand und die Aktionen Verbrauch, Öffnen, Verderb, Umlagern, auf den Zettel, Einbuchen. Unbekannter Barcode führt zu „Lebensmittel anlegen“ (A02) mit dem Barcode. „Preisverlauf“ zeigt die Preise des Lebensmittels (A08.10).
 - **A01.5** Meldungen: Hinweise nach FM-N-3 als Systemmeldungen (Kanal „Vorrat“), abschaltbar je Ereignis; Tippen öffnet den betroffenen Bestandssatz.
 - **A01.6** Einstellungen der App: Server, Abmelden, Sprache, Farbschema, Biometrie ein/aus und Sperrzeit, Meldungen, Signalton der Timer, Postausgang ansehen.
 
@@ -112,6 +112,9 @@ Jede Skizze zeigt mehrere Bildschirme nebeneinander.
 - **A08.5** „Einkauf beenden“: Abgehaktes verbuchen (wie W13, als Liste mit je einer Karte pro Position: Menge, Lagerort, MHD, Preis; Scan setzt die Packungsgröße) oder „später am PC verbuchen“.
 - **A08.6** Offline-Betrieb und Abgleich nach FM-SH-11; der Bildschirm bleibt im Einkaufszettel an. Mehrere Geräte sehen Änderungen der anderen nach dem nächsten Abgleich (bei Verbindung alle 15 Sekunden).
 - **A08.7** Mehrere offene Zettel (FM-SH-1): Auswahl in der Kopfzeile, der Standardzettel ist vorgewählt und gekennzeichnet; „Auf den Zettel“ aus anderen Dialogen nimmt den Standardzettel.
+- **A08.8** Kassenbon fotografieren (aus „Einkauf beenden“ und aus dem Menü des Zettels): Kamera mit Rahmenhilfe; lange Bons in mehreren Aufnahmen von oben nach unten; jede Aufnahme lässt sich prüfen, wiederholen und zuschneiden. Die Texterkennung läuft im Gerät ohne Cloud-Dienst (FM-RC-2). Ohne Verbindung bleibt die Aufnahme im Gerät und wird beim nächsten Kontakt übertragen (A00.7).
+- **A08.9** Vergleich mit dem Einkaufszettel als Liste in den Gruppen nach FM-RC-8, je Zeile eine Karte: Artikeltext, Lebensmittel (Vorschlag sicher oder unsicher, Suche, Scan der Ware nach A00.10), Menge, Betrag, Preis je Einheit mit Veränderung zum letzten Preis und die Entscheidung buchen · nur Preis · ignorieren. Der Kopf zeigt Einkaufsstätte, Datum, Summe und die Hinweise nach FM-RC-4; Tippen auf eine Karte zeigt den zugehörigen Ausschnitt des Fotos. „Übernehmen“ führt ins Verbuchen (A08.5) mit Mengen und Preisen des Bons bzw. übernimmt nur die Preise (FM-RC-9); „später am PC“ lässt den Entwurf für W28 stehen.
+- **A08.10** Preisverlauf (nur lesend): Aus einer Position des Zettels und aus den Scan-Schnellaktionen (A01.4) zeigt die App den letzten Preis je Einkaufsstätte und den Verlauf als Diagramm mit Zeitraumwahl (FM-PR-6), darunter die Einträge als Liste.
 
 ---
 
@@ -132,3 +135,4 @@ Jede Skizze zeigt mehrere Bildschirme nebeneinander.
 | 2.2.5 Verbrauch, Verderb | A06 |
 | 2.2.6 Inventur je Produkt/Lagerort, Tara | A07 |
 | 2.2.7 Einkaufszettel, Setzen von Produkten, je Stätte gruppiert, große Logo-Buttons, Verschieben auch von Teilmengen | A08 |
+| 2.2.7 Kassenbon fotografieren, Vergleich mit dem Einkaufszettel, Preise übernehmen, Preis-Chart je Lebensmittel | A08.8–A08.10, FM-RC, FM-PR |

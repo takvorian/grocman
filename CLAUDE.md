@@ -12,7 +12,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 |---|---|---|
 | `Planung/Pflichtenheft.md` | decisions, architecture, cross-cutting requirements, milestones | `Q-…`, `E1`–`E14`, `M0`–`M9` |
 | `Planung/Pflichtenheft-1-Fachmodell.md` | data model and business rules (most important) | `FM-…` |
-| `Planung/Pflichtenheft-2-Web.md` | web dialogs, sketches `Planung/skizzen/W*.png` | `W00`–`W27` |
+| `Planung/Pflichtenheft-2-Web.md` | web dialogs, sketches `Planung/skizzen/W*.png` | `W00`–`W28` |
 | `Planung/Pflichtenheft-3-Android.md` | app dialogs, sketches `Planung/skizzen/A*.png` | `A00`–`A08` |
 | `Planung/Pflichtenheft-4-REST-API.md` | API conventions and scope | `API-…` |
 | `Planung/Umsetzungsstand.md` | progress per milestone and work package | |

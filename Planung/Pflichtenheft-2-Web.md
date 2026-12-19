@@ -53,7 +53,7 @@ Die Web-Oberfläche enthält **jede** Funktion des Systems. Die Skizzen zeigen A
 
 ![W04](skizzen/W04.png)
 
-- **W04.1** Reiter: Stammdaten · Einheiten & Umrechnungen · Barcodes · Zustandswechsel · Bestand · Journal. Die Zahl in Klammern zeigt die Anzahl der Einträge.
+- **W04.1** Reiter: Stammdaten · Einheiten & Umrechnungen · Barcodes · Zustandswechsel · Bestand · Preise · Journal. Die Zahl in Klammern zeigt die Anzahl der Einträge.
 - **W04.2** Stammdaten mit allen Feldern aus FM-P, gegliedert in Allgemein (mit Kennzeichen, FM-K-4), Mengen & Einkauf (mit Behälterart, FM-CT), Lagerung, Haltbarkeit (mit „Zu kühlen ab“, FM-CH), Bild & Kennzahlen (Bestand, davon je Zustand, Durchschnittspreis, letzter Einkauf, Verbrauch der letzten 30 Tage) und Nährwerte: Bezugsmenge und die acht Werte nach FM-NU, kJ errechnet, Umrechnung auf die Bestandseinheit als Anzeige, Warnungen nach FM-NU-4, „aus Barcode-Suche übernehmen“.
 - **W04.3** Einheiten & Umrechnungen: Umrechnungen dieses Lebensmittels (Geltung Lebensmittel und Barcode) bearbeiten; die geerbten globalen werden schreibgeschützt angezeigt. Ein Prüffeld rechnet eine Beispielmenge um und zeigt den Rechenweg.
 - **W04.4** Barcodes: Liste mit Inhalt, Einheit, Einkaufsstätte, letztem Preis; Hinzufügen per Eingabe, Handscanner oder Kamera, mit Barcode-Suche.
@@ -61,6 +61,7 @@ Die Web-Oberfläche enthält **jede** Funktion des Systems. Die Skizzen zeigen A
 - **W04.6** Bestand und Journal: gefilterte Ansichten von W03 und W21.
 - **W04.7** „Kopieren“ legt ein neues Lebensmittel mit denselben Stammdaten an (ohne Barcodes und Bestand). „Löschen“ nach FM-P-8, sonst Angebot „deaktivieren“.
 - **W04.8** QR-Code (FM-QR-1): Anzeige des Codes mit dem Kurztext fürs Etikett (bearbeitbar, mit Vorschau der Kürzung), „Etikett drucken“ öffnet W27 mit diesem Lebensmittel.
+- **W04.9** Preise: Liniendiagramm des Preisverlaufs (FM-PR-6) mit Zeitraumwahl (6 Monate, 1 Jahr, alles, frei), je Einkaufsstätte eine Linie in deren Farbe, Aktionspreise markiert, Anzeige je Bestandseinheit oder je Einkaufseinheit. Daneben die Kennzahlen letzter, niedrigster, höchster und mittlerer Preis und die Veränderung im Zeitraum. Darunter die Einträge als Tabelle mit Datum, Stätte, Packung, Quelle und Absprung zur Buchung bzw. zum Kassenbon; „Preis erfassen“ und „als Ausreißer ausschließen“ (FM-PR-3, FM-PR-4). Die Linien sind auch ohne Farbe unterscheidbar (Markierungsformen); die Tabelle ist die Textfassung des Diagramms.
 
 ## W05 Lebensmittel – Neuanlage mit Barcode-Suche
 
@@ -114,9 +115,10 @@ Die Web-Oberfläche enthält **jede** Funktion des Systems. Die Skizzen zeigen A
 
 ![W10](skizzen/W10.png)
 
-- **W10.1** Einkaufsstätten mit Logo-Upload (FM-L-2), Farbe, Beschreibung, Reihenfolge, aktiv.
+- **W10.1** Einkaufsstätten mit Logo-Upload (FM-L-2), Farbe, Beschreibung, Erkennungstext für Kassenbons (FM-L-4), Reihenfolge, aktiv.
 - **W10.2** Produktgruppen anlegen, umbenennen, deaktivieren.
 - **W10.3** Reihenfolge der Produktgruppen per Ziehen: Auswahl „Standardreihenfolge“ oder eine Einkaufsstätte (eigene Reihenfolge); „auf Standard zurücksetzen“ löscht die eigene Reihenfolge (FM-L-3). Gespeichert wird beim Loslassen.
+- **W10.4** Kassenbon-Aliasse je Einkaufsstätte: Liste „Artikeltext → Lebensmittel (Packung)“ mit Suche; ändern und löschen (FM-RC-6).
 
 ## W11 Inventur
 
@@ -135,9 +137,10 @@ Die Web-Oberfläche enthält **jede** Funktion des Systems. Die Skizzen zeigen A
 - **W12.2** Hinzufügen: Lebensmittel suchen (Name, Barcode) oder freien Text eingeben, Menge und Einheit; Zusammenfassen nach FM-SH-2.
 - **W12.3** Liste gruppiert nach Produktgruppen in der Reihenfolge der Stätte (FM-SH-4). Je Position: Abhaken, Menge −/＋ und direkte Eingabe, Hinweis, aktueller Bestand, Quelle, Verschieben (ganz oder Teilmenge, FM-SH-3), Bearbeiten, Entfernen.
 - **W12.4** „Vor dem Einkauf prüfen“ nach FM-SH-7 mit „fehlt“ / „ist da“.
-- **W12.5** „Aus Wochenplan“ (Planauswahl, FM-SH-6), „Unter Mindestbestand“ (FM-SH-8), „Archiv“ (FM-SH-10), „Einkauf verbuchen“ (W13).
+- **W12.5** „Aus Wochenplan“ (Planauswahl, FM-SH-6), „Unter Mindestbestand“ (FM-SH-8), „Archiv“ (FM-SH-10), „Kassenbon“ (W28), „Einkauf verbuchen“ (W13).
 - **W12.6** Änderungen aus der App erscheinen ohne Neuladen (Abfrage alle 15 Sekunden, solange die Seite sichtbar ist).
 - **W12.7** Druckansicht je Einkaufsstätte.
+- **W12.8 (Kann)** Je Position der letzte Preis an dieser Einkaufsstätte und am Fuß die voraussichtliche Summe des Zettels (FM-PR-5); Positionen ohne Preis sind gezählt, nicht geschätzt.
 
 ## W13 Einkauf verbuchen
 
@@ -148,6 +151,7 @@ Die Web-Oberfläche enthält **jede** Funktion des Systems. Die Skizzen zeigen A
 - **W13.3** Barcode scannen ordnet die Zeile zu und setzt die Packungsgröße des Barcodes.
 - **W13.4** Kopf: Einkaufsdatum, Schlüssel. Fuß: „offene Positionen übertragen“, „Zettel archivieren“, Summe der Preise.
 - **W13.5** „Buchen“ erzeugt die Einkaufsbuchungen in einer Transaktion; das Ergebnis nennt Anzahl und bietet „Rückgängig“.
+- **W13.6** Mit Kassenbon (W28): Die Zeilen tragen Menge und Preis vom Bon, als Abweichung vom Vorschlag markiert; Bonzeilen, die nicht auf dem Zettel standen, erscheinen als weitere Zeilen, Zeilen mit der Entscheidung „nur Preis“ in einem eigenen Abschnitt ohne Lagerort. Einkaufsdatum und Einkaufsstätte kommen vom Bon; der Fuß stellt die Summe der Preise der Bonsumme gegenüber. „Buchen“ übernimmt Bon und Buchung gemeinsam (FM-RC-9).
 
 ## W14 Rezeptbibliothek
 
@@ -242,7 +246,7 @@ Die Web-Oberfläche enthält **jede** Funktion des Systems. Die Skizzen zeigen A
 
 ![W23](skizzen/W23.png)
 
-- **W23.1** Reiter nach FM-SET: Allgemein · Bestand & Haltbarkeit · Kochen · Benachrichtigungen · Barcode-Suche · Etiketten (W27.5) · Benutzer & Rollen (W24) · Sprachen & Texte (W25) · Import (W26) · System.
+- **W23.1** Reiter nach FM-SET: Allgemein · Bestand & Haltbarkeit · Einkauf · Kochen · Benachrichtigungen · Barcode-Suche · Etiketten (W27.5) · Benutzer & Rollen (W24) · Sprachen & Texte (W25) · Import (W26) · System.
 - **W23.2** Benachrichtigungen (Skizze): SMTP mit „Testmail senden“, Kanäle und Vorlauf je Ereignis, Sammelmail, Empfänger, Vorschau.
 - **W23.3** Barcode-Suche: Anbieter aktivieren, Reihenfolge per Ziehen, Zugangsdaten, „Test mit Barcode“. „Dienst hinzufügen“ legt einen frei konfigurierbaren Anbieter an (FM-BC-6): Bezeichnung, Adresse mit `{barcode}`, Kopfzeilen, JSON-Pfad je Feld; der Test zeigt Rohantwort und Zuordnung nebeneinander.
 - **W23.4** Geheimnisse werden nie angezeigt, nur „gespeichert“ mit „Ändern“ (Q-SEC-9).
@@ -287,3 +291,15 @@ Die Web-Oberfläche enthält **jede** Funktion des Systems. Die Skizzen zeigen A
 - **W27.4** „PDF erzeugen“ öffnet das PDF in einem neuen Reiter; der Hinweis „mit 100 % / tatsächlicher Größe drucken“ steht daneben. „Testdruck“ erzeugt einen Bogen nur mit Rahmen (FM-QR-5).
 - **W27.5** Etikettenformate pflegen (auch unter Einstellungen › Etiketten): Blattgröße, Ränder, Spalten, Zeilen, Etikettengröße, Abstände, Codegröße, Textzeilen, Schriftgröße, Anordnung, Rahmen; Kopieren eines Formats als Ausgangspunkt; Prüfung, dass alles aufs Blatt passt und der Code die Mindestgröße hat (FM-QR-6).
 - **W27.6** Die Druckliste bleibt je Benutzer erhalten, bis sie geleert wird; nach dem Erzeugen fragt der Dialog, ob sie geleert werden soll.
+
+## W28 Kassenbon
+
+Ohne Skizze; der Aufbau folgt W13 und W16.
+
+- **W28.1** Einstieg über „Kassenbon“ in W12 und W13 und über die Liste der Bons unter Einkauf › Kassenbons (Entwürfe und übernommene Bons mit Stätte, Datum, Summe, Status; FM-RC-12). Erfassen: Dateien wählen oder hineinziehen (JPEG, PNG, PDF; bei langen Bons mehrere Teile in Reihenfolge), am Tablet direkt mit der Kamera. Bilder werden im Browser erkannt (FM-RC-2); währenddessen läuft eine Fortschrittsanzeige, die Seite bleibt bedienbar.
+- **W28.2** Kopf: Einkaufsstätte (erkannt oder gewählt), Datum und Uhrzeit, Bonsumme, Einkaufszettel (Vorgabe nach FM-RC-1) – alles änderbar. Hinweise „Summe weicht ab“ und „schon erfasst“ nach FM-RC-4.
+- **W28.3** Zweigeteilte Ansicht: links das Bonbild (vergrößerbar; die rechts gewählte Zeile ist im Bild hervorgehoben), rechts die Zeilen in den Gruppen nach FM-RC-8. Je Artikelzeile: Artikeltext, Lebensmittel (Vorschlag mit Kennzeichnung sicher oder unsicher, Suche, Eingabe von Barcode oder QR-Code, „anlegen“), Anzahl, Menge mit Einheit, Betrag, Preis je Einheit mit Veränderung zum letzten Preis (↑/↓ in Prozent) und die Entscheidung buchen · nur Preis · ignorieren (FM-RC-9).
+- **W28.4** Zeilen lassen sich korrigieren (Text, Anzahl, Betrag), teilen, zusammenführen, hinzufügen und zu Pfand, Rabatt oder Sonstiges umstufen; die Prüfungen nach FM-RC-4 rechnen mit. Eine Zeile ohne Umrechnung nennt den Grund und führt zur Umrechnungspflege (FM-RC-7).
+- **W28.5** Abschluss: „Weiter zum Verbuchen“ öffnet W13 mit den Daten des Bons (W13.6). Gibt es nichts zu buchen (alle Zeilen „nur Preis“ oder „ignorieren“), heißt die Schaltfläche „Preise übernehmen“ und schließt direkt ab. „Später fortsetzen“ lässt den Entwurf stehen; „Verwerfen“ löscht ihn samt Datei.
+- **W28.6** Nach dem Übernehmen: Zusammenfassung (gebucht, nur Preis, offen geblieben, neu gelernte Aliasse) mit „Rückgängig“ (FM-RC-10) und Absprung zum Preisverlauf (W04.9) der Lebensmittel mit der größten Preisänderung.
+- **W28.7** Ein übernommener Bon ist schreibgeschützt und zeigt Bild (bis zum Ablauf der Aufbewahrung, FM-RC-11), Zeilen, Zuordnungen, Einkaufszettel und Buchungsvorgang.

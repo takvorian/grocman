@@ -1,6 +1,6 @@
 # GrocMan (GMS) – Pflichtenheft und Feinplanung
 
-Stand: 18.12.2026 · Grundlage: [Lastenheft](Lastenheft.md) · Status: Entwurf zur Abnahme; alle offenen Punkte entschieden (Abschnitt 8)
+Stand: 19.12.2026 · Grundlage: [Lastenheft](Lastenheft.md) · Status: Entwurf zur Abnahme; alle offenen Punkte entschieden (Abschnitt 8) · Nachtrag vom 19.12.2026: Kassenbon und Preisverlauf (Abschnitt 8.5)
 
 Dieses Pflichtenheft beschreibt, **wie** GrocMan die Anforderungen des Lastenhefts umsetzt. Es besteht aus fünf Teilen:
 
@@ -8,7 +8,7 @@ Dieses Pflichtenheft beschreibt, **wie** GrocMan die Anforderungen des Lastenhef
 |---|---|---|
 | 0 | dieses Dokument | Ziel, Technologieentscheidungen, Architektur, Querschnittsthemen, Meilensteine, Entscheidungen zu den offenen Punkten |
 | 1 | [Pflichtenheft-1-Fachmodell](Pflichtenheft-1-Fachmodell.md) | Datenmodell und Fachregeln (Einheiten, Bestand, Buchungen, Einkauf, Rezepte, Kochen) |
-| 2 | [Pflichtenheft-2-Web](Pflichtenheft-2-Web.md) | Alle Web-Dialoge mit Skizzen W01–W27 |
+| 2 | [Pflichtenheft-2-Web](Pflichtenheft-2-Web.md) | Alle Web-Dialoge W01–W28, mit Skizzen W01–W27 |
 | 3 | [Pflichtenheft-3-Android](Pflichtenheft-3-Android.md) | Alle App-Dialoge mit Skizzen A01–A08 |
 | 4 | [Pflichtenheft-4-REST-API](Pflichtenheft-4-REST-API.md) | Konventionen und Endpunkte der REST-API |
 
@@ -43,6 +43,7 @@ Symbol: eine Zwiebel mit geöffnetem Maul im Stil eines Arcade-Spielers. Entwurf
 8. Trennen, Mischen und Zustandsänderung von Beständen als eigene Buchungen.
 9. QR-Etiketten im Sammeldruck auf beliebige Etikettenbögen, mit Kurztext unter jedem Code.
 10. Gekochte Gerichte als Bestand („2 Portionen Mung Dal im Kühlschrank“) und farbige Kennzeichen an Lebensmitteln.
+11. Kassenbon fotografieren statt Preise abtippen: Vergleich mit dem Einkaufszettel, Übernahme der Preise und Preisverlauf je Lebensmittel.
 
 **Nicht Teil des Systems** (Lastenheft 3): Batterieverwaltung, Hausarbeit, Ausstattung, Aufgaben. Ebenfalls nicht geplant: direkte Ansteuerung von Etikettendruckern (gedruckt wird über PDF), ein Ernährungstagebuch (Nährwerte werden gespeichert, der Verzehr wird nicht ausgewertet), einzeln geführte Vorratsbehälter (siehe 8.1), mehrere Haushalte (Mandanten) in einer Installation.
 
@@ -84,6 +85,8 @@ Gründe: geringster Umfang bei gleicher Leistung, offizielle Bausteine statt fre
 
 Die Web-Oberfläche wird als statische Dateien gebaut und vom Backend-Container mit ausgeliefert (ein Image, eine Adresse, keine CORS-Konfiguration). Sie bleibt trotzdem ein reiner REST-Client.
 
+Für die Texterkennung von Kassenbons im Browser (FM-RC-2, E15) kommt eine frei lizenzierte Erkennung auf WebAssembly-Basis hinzu (z. B. tesseract.js); ihre Sprachdaten werden mit der Anwendung ausgeliefert und erst beim Öffnen des Dialogs geladen, nichts kommt von fremden Servern. Das Preis-Diagramm (W04.9) nutzt die Diagramm-Komponente der Komponentenbibliothek.
+
 ### 2.2 Android-App
 
 Was die Anforderungen verlangen: Barcode- und QR-Scan mit der Kamera in jedem Lebensmittelfeld, Anmeldung mit Biometrie, mehrere Timer mit Meldung und Signalton auch bei gesperrtem Gerät, Sprung aus der Meldung zum Rezeptschritt, Sprachaufnahme, Bedienung mit großen Piktogramm-Schaltflächen, Einkaufszettel im Markt auch ohne Netz.
@@ -100,7 +103,7 @@ Was die Anforderungen verlangen: Barcode- und QR-Scan mit der Kamera in jedem Le
 
 **Entscheidung: nativ mit Kotlin und Jetpack Compose.** Die geforderten Gerätefunktionen sind genau die, bei denen Hüllen und PWAs schwächeln, und die Cookbook-App liefert erprobte Bausteine (Kochansicht, Notizen, API-Anbindung). Flutter und Kotlin Multiplatform lohnen nur, wenn später eine iOS-App gewünscht ist.
 
-Bausteine: Compose + Navigation, Hilt, Retrofit + kotlinx.serialization, Room (Zwischenspeicher und Postausgang), WorkManager (Abgleich, Meldungen abholen), CameraX + ML Kit Barcode (gebündeltes Modell, kein Cloud-Dienst; liest EAN/UPC und QR), AlarmManager + Foreground Service (Timer), DataStore, Android Keystore für das Geräte-Token, BiometricPrompt für die Entsperrung (A00.11). Mindestversion Android 8.0 (API 26), Ziel: jeweils aktuelle API.
+Bausteine: Compose + Navigation, Hilt, Retrofit + kotlinx.serialization, Room (Zwischenspeicher und Postausgang), WorkManager (Abgleich, Meldungen abholen), CameraX + ML Kit Barcode (gebündeltes Modell, kein Cloud-Dienst; liest EAN/UPC und QR), ML Kit Texterkennung für Kassenbons (gebündeltes Modell für lateinische Schrift, kein Cloud-Dienst; A08.8), AlarmManager + Foreground Service (Timer), DataStore, Android Keystore für das Geräte-Token, BiometricPrompt für die Entsperrung (A00.11). Mindestversion Android 8.0 (API 26), Ziel: jeweils aktuelle API.
 
 ### 2.3 Backend
 
@@ -137,6 +140,8 @@ Vom Lastenheft vorgegeben: Spring Boot in aktueller Version, Java 25 LTS, MariaD
 | E12 | Sprachnotizen werden als **Text** gespeichert; die Aufnahme ist nur eine befristete Sicherung | beantwortet O6, Begründung in 8.2 (FM-CK-11) |
 | E13 | Barcode-Dienste über eine Anbieter-Schnittstelle und frei konfigurierbare JSON-Dienste; keine nachladbaren Programm-Plugins | beantwortet O9, Begründung in 8.3 (FM-BC) |
 | E14 | QR-Code-Inhalt `grocman:p:<Nummer>` ohne Serveradresse; Etiketten als PDF aus dem Backend | Etiketten bleiben nach einem Serverumzug gültig (FM-QR) |
+| E15 | Kassenbons werden **im Gerät** erkannt (App: gebündeltes Modell, Web: im Browser) und **nur im Server** gedeutet; digitale Bons (PDF mit Text) liest der Server direkt; kein Cloud-Dienst, keine Texterkennung im Server-Image | beste Erkennung dort, wo fotografiert wird; der Server bleibt reines Java und auf jeder Plattform testbar; eine Deutung für alle Wege, geprüft mit aufgezeichneten Beispielen (8.5, FM-RC-2) |
+| E16 | Preise sind eigene Einträge (`product_price`), nicht nur Felder der Buchung | Verlauf auch für nicht geführte Lebensmittel und für Bons ohne Buchung; Buchungen bleiben unverändert (E9, FM-PR) |
 
 ---
 
@@ -158,11 +163,11 @@ Modularer Monolith, Pakete nach Fachmodul unter `de.tiktak.grocman`. Jedes Modul
 
 | Modul | Inhalt |
 |---|---|
-| `masterdata` | Lebensmittel mit Nährwerten und Kennzeichen, Barcodes, Mengeneinheiten, Umrechnungen, Lagerorte, Behälterarten, Einkaufsstätten, Produktgruppen, Zustände, Aktionen, Zustandswechsel |
+| `masterdata` | Lebensmittel mit Nährwerten und Kennzeichen, Barcodes, Preisverlauf, Mengeneinheiten, Umrechnungen, Lagerorte, Behälterarten, Einkaufsstätten, Produktgruppen, Zustände, Aktionen, Zustandswechsel |
 | `labels` | QR-Codes, Etikettenformate, Sammeldruck als PDF |
 | `stock` | Bestandssätze, Buchungen (Journal), Buchungslogik, Bestandsübersicht, Resteverwertung |
 | `inventory` | Inventuren |
-| `shopping` | Einkaufszettel, Prüfliste, Verbuchen |
+| `shopping` | Einkaufszettel, Prüfliste, Verbuchen, Kassenbons mit Deutung, Zuordnung und Vergleich |
 | `recipe` | Rezepte, Kategorien, Zutaten-Zuordnung (Aliasse), Rezeptimport |
 | `mealplan` | Wochenplan |
 | `cooking` | Kochvorgänge, Schrittabschluss, Notizen |
@@ -279,6 +284,8 @@ Alle Dienste haben feste Containernamen (`container_name`). Konfiguration über 
 | 2.1.1 Nährstoffe außer dem Brennwert | FM-NU · W04.2, W05.2, W06 |
 | 2.1.2 Inventur | FM-INV · W11 · A07 |
 | 2.1.3 Einkauf | FM-SH · W12, W13 · A08 |
+| 2.1.3 Kassenbon: Scan und Texterkennung, Vergleich mit dem Einkaufszettel, Übernahme der Preise | FM-RC, E15 · W28, W13.6, W10.4 · A08.8, A08.9 |
+| 2.1.3 Preishistorie und Preis-Chart je Lebensmittel | FM-PR, E16 · W04.9 · A08.10 |
 | 2.1.4.1 Rezeptbibliothek | FM-R · W14–W16 |
 | 2.1.4.2 Kochen | FM-MP, FM-CK · W17, W18 · A03, A04 |
 | 2.1.5 Verbrauch, Verderb, Öffnen | FM-BK · W19 · A05, A06 |
@@ -288,7 +295,7 @@ Alle Dienste haben feste Containernamen (`container_name`). Konfiguration über 
 | 2.1.9 Schlüssel | FM-K · W22 |
 | 2.1.10 Einstellungen | FM-SET · W23–W25 |
 | 2.2.1 Android generell: QR-Scan in allen Lebensmittelfeldern, Biometrie | A00.10, A00.11, A01.1 |
-| 2.2.2–2.2.7 Android | A01–A08 (Abgleich im Einzelnen in Teil 3) |
+| 2.2.2–2.2.7 Android | A01–A08 (Abgleich im Einzelnen in Teil 3); 2.2.7 Kassenbon und Preis-Chart: A08.8–A08.10 |
 | 3 Nicht benötigt | Abschnitt 1 |
 | 4.1 Entwicklungsrichtlinien | Abschnitt 4 (Q-…), 3.4 |
 | 4.2 Anweisungen für Claude | dieses Pflichtenheft, Skizzen, [Umsetzungsprompt](Umsetzungsprompt.md) |
@@ -304,10 +311,10 @@ Jeder Meilenstein liefert lauffähige, getestete Software (Backend, Web und – 
 |---|---|---|---|
 | M0 | Fundament | Repository, Build, CI, Compose (Betrieb + Test), Sicherheit (Benutzer, Rollen, Token), Texte in der DB mit Sprachwechsel, Einstellungen, Schlüssel, Dateiablage, Web-Rahmen (W01, Navigation, W22–W25), App-Rahmen (A01 Anmeldung, Entsperren mit Biometrie, Navigation, Sprachwechsel) | Anmeldung in Web und App funktioniert, App entsperrt mit Biometrie, Sprachwechsel ohne Neuladen, Abdeckungsschwellen aktiv, Image wird gebaut |
 | M1 | Stammdaten | Einheiten und Umrechnungen, Lagerorte, Behälterarten, Einkaufsstätten, Produktgruppen, Zustände/Aktionen, Lebensmittel mit Barcodes, Nährwerten und Kennzeichen, Barcode-Suche mit konfigurierbaren Anbietern, Massenpflege, QR-Codes und Etikettendruck (W04–W10, W27) | ein Lebensmittel lässt sich per Barcode mit Nährwerten anlegen, Umrechnung Barcode → Lebensmittel → global ist getestet, ein Etikettenbogen wird als PDF maßhaltig erzeugt |
-| M2 | Bestand | Bestandssätze, alle Buchungstypen mit Storno, Übersicht, Journal, Dialoge (W02, W03, W19–W21), Hinweise und E-Mail | alle Regeln FM-BK getestet; „zu kühlen“ erzeugt Hinweis und Mail (Mailpit) |
-| M3 | Grocy-Import | Import von Stammdaten, Bestand, Journal, Einkaufszetteln (W26) | Import der echten Grocy-Instanz läuft zweimal hintereinander ohne Dubletten |
+| M2 | Bestand | Bestandssätze, alle Buchungstypen mit Storno, Übersicht, Journal, Dialoge (W02, W03, W19–W21), Hinweise und E-Mail, Preisverlauf aus den Einkaufsbuchungen mit Diagramm (FM-PR, W04.9) | alle Regeln FM-BK getestet; „zu kühlen“ erzeugt Hinweis und Mail (Mailpit); ein Einkauf mit Preis erscheint im Preisverlauf, sein Storno entfernt ihn |
+| M3 | Grocy-Import | Import von Stammdaten, Bestand, Journal mit Preisen, Einkaufszetteln (W26) | Import der echten Grocy-Instanz läuft zweimal hintereinander ohne Dubletten; die importierten Einkäufe bilden den Preisverlauf |
 | M4 | Inventur | W11, A07 mit Tara und Behälterarten; Scan-Baustein der App für Barcode und QR-Code in Lebensmittelfeldern (A00.10) | Inventur am PC begonnen, in der App fortgesetzt, Differenzen gebucht; ein gedrucktes QR-Etikett wählt in der App das Lebensmittel |
-| M5 | Einkauf | Einkaufszettel, Prüfliste, Stätten, Verbuchen, Archiv (W12, W13), App mit Offline-Betrieb (A08) | Zettel offline abgehakt, nach Rückkehr abgeglichen, verbucht |
+| M5 | Einkauf | Einkaufszettel, Prüfliste, Stätten, Verbuchen, Archiv (W12, W13), App mit Offline-Betrieb (A08); danach Kassenbon: Erfassen, Deutung, Zuordnung mit Aliassen, Vergleich, Übernahme der Preise (FM-RC, W28, A08.8–A08.10) | Zettel offline abgehakt, nach Rückkehr abgeglichen, verbucht; ein in der App fotografierter Bon wird mit dem Zettel verglichen und übernommen, der Preisverlauf zeigt die neuen Preise; die Deutung besteht die aufgezeichneten Beispielbons; Praxistest mit echten Bons ist ausgewertet (8.5) |
 | M6 | Rezepte | Bibliothek, Editor, Import, offene Zuordnungen (W14–W16), Import aus Cookbook | alle Cookbook-Rezepte übernommen, offene Zutaten als Liste abarbeitbar |
 | M7 | Wochenplan und Kochen | W17, W18, A03, A04; Bedarf → Einkaufszettel; Timer, Notizen per Sprache, Gericht einlagern und als Rest verbrauchen | ein Planrezept wird in der App Schritt für Schritt gekocht, Bestand stimmt danach, zwei Portionen liegen als Gericht im Kühlschrank; Praxistest der Spracherkennung in der Küche ist ausgewertet (8.2) |
 | M8 | App-Rest | Lebensmittel anlegen (A02), Öffnen/Umlagern (A05), Verbrauch/Verderb (A06), Scan-Schnellaktionen, Meldungen | alle Punkte aus Lastenheft 2.2 in der App vorhanden |
@@ -328,6 +335,7 @@ Jeder Meilenstein liefert lauffähige, getestete Software (Backend, Web und – 
 | Timer in der App werden vom Energiesparmodus beendet | exakter Alarm über AlarmManager, Foreground Service, Hinweis zur Akku-Optimierung beim ersten Timer |
 | Spracherkennung liefert in der Küche falschen Text; gleichzeitiges Aufnehmen und Erkennen geht nicht auf jedem Gerät | Text wird vor dem Speichern gezeigt, Aufnahme als befristete Sicherung (FM-CK-11); Gerätefähigkeit wird in M7 geprüft, ohne sie gilt „nur Diktat“ |
 | Etiketten passen nicht auf den Bogen (Drucker verschiebt oder skaliert) | PDF in Millimetern, Testdruck je Format, Ränder am Format korrigierbar (FM-QR-5) |
+| Kassenbons werden falsch gelesen (zerknittert, blass, schräg fotografiert) oder haben ein unbekanntes Format; Artikeltexte sind stark abgekürzt | der Bon ist immer nur ein Vorschlag: Summenprüfung und Zeilenprüfung zeigen Lesefehler, jede Zeile ist korrigierbar, nichts wird ohne Bestätigung gebucht (FM-RC-4, FM-RC-10); Zuordnungen werden als Alias gelernt, sodass derselbe Artikel beim nächsten Mal sitzt; digitale Bons (PDF) werden ohne Erkennung exakt gelesen |
 | Umfang: das System ist groß | Meilensteine liefern einzeln nutzbare Stände; M0–M3 ersetzen bereits Grocy im Kern |
 
 ---
@@ -396,3 +404,27 @@ Diese Punkte sind neu entstanden. N1 ist bestätigt; N2 bis N5 sind Annahmen, di
 | N3 | QR-Codes auch für Bestandssätze und Lagerorte | als **Kann** vorgesehen (FM-QR-8) |
 | N4 | Etikettenformate | vier gängige A4-Bögen und Normalpapier mitgeliefert, weitere frei anlegbar (FM-QR-5) |
 | N5 | Biometrie | entsperrt die App, ersetzt nicht die erste Anmeldung; während Kochen und Einkauf keine erneute Sperre (A00.11) |
+| N6 | Texterkennung der Kassenbons | im Gerät, ohne Cloud-Dienst (E15); ein Dienst im Internet oder ein Sprachmodell liest keine Bons – der bisherige Ablauf mit Claude Code bleibt über die API möglich (API-SCRIPT-5) |
+| N7 | Verhältnis Bon ↔ Verbuchen | der Bon ersetzt das Verbuchen nicht, er füllt Mengen und Preise vor; gebucht und übernommen wird erst nach Bestätigung (FM-RC-9, FM-RC-10). Ist der Einkauf schon gebucht, liefert der Bon nur noch die Preise |
+| N8 | Was als Preis zählt | Preis je Bestandseinheit, Pfand ausgenommen, Rabatte der Zeile eingerechnet und als Aktionspreis gekennzeichnet; Rabatte auf den ganzen Einkauf werden nicht verteilt (FM-PR-1, FM-RC-3) |
+| N9 | Preis-Chart | im Web am Lebensmittel mit Pflege (W04.9), in der App nur lesend aus Zettel und Scan (A08.10) |
+| N10 | Bonbilder | 90 Tage nach dem Übernehmen aufbewahrt, dann gelöscht; einstellbar (FM-RC-11). Zahlungs- und Kassendaten des Bons werden nicht als Text gespeichert |
+| N11 | Beispielbons | entwickelt wird gegen nachgebaute Bons ohne echte Daten (öffentliches Repository); echte Bons der eigenen Märkte dienen dem Praxistest nach M5 und bleiben außerhalb des Repositories |
+
+### 8.5 Nachtrag vom 19.12.2026: Kassenbon und Preisverlauf
+
+Das Lastenheft verlangt seit dem 19.12.2026 in 2.1.3 und 2.2.7: Scan bzw. Foto und Texterkennung eines Kassenbons, Vergleich mit dem Einkaufszettel, Übernahme der aktuellen Preise, gespeicherte Preishistorie und ein Preis-Chart je Lebensmittel.
+
+**Wie zuverlässig liest man einen Kassenbon?** Die Zeichen eines sauber fotografierten oder digitalen Bons werden gut erkannt. Die Schwierigkeit liegt danach: Jede Kette druckt anders, Mengen stehen mal vor, mal nach dem Artikel, Rabatte und Pfand sind eigene Zeilen, und die Artikeltexte sind abgekürzt („GUT&G.H-MILCH“). Ein Thermobon, der zerknittert oder blass ist, liefert einzelne falsche Ziffern – bei Preisen genau das, was nicht passieren darf.
+
+**Festlegungen (E15, E16):**
+
+1. **Erkennen im Gerät, deuten im Server.** Die App erkennt den Text mit dem gebündelten Modell, das Web im Browser; ein digitaler Bon (PDF mit Text) wird ohne Erkennung exakt gelesen. Der Server setzt die Textstücke zu Zeilen zusammen und deutet sie – eine Implementierung, getestet mit aufgezeichneten Bons (FM-RC-2, FM-RC-3). Kein Cloud-Dienst; das Server-Image bleibt frei von Erkennungssoftware.
+2. **Der Bon ist ein Vorschlag.** Summen- und Zeilenprüfung zeigen Lesefehler (FM-RC-4); jede Zeile ist korrigierbar; ohne Bestätigung wird nichts gebucht und kein Preis übernommen (FM-RC-10).
+3. **Zuordnung wird gelernt.** Welcher Artikeltext welcher Stätte welches Lebensmittel ist, bestätigt der Benutzer einmal; danach sitzt die Zeile über den Alias (FM-RC-5, FM-RC-6). Der erste Bon einer Stätte macht Arbeit, die folgenden kaum noch.
+4. **Ein Weg zum Buchen.** Der Bon füllt das vorhandene „Einkauf verbuchen“ mit Mengen und Preisen (W13.6, A08.5); es gibt keine zweite Buchungslogik (FM-RC-9).
+5. **Preise als eigene Einträge.** Jeder Einkauf mit Preis, jeder übernommene Bon und jeder von Hand erfasste Preis ist ein Eintrag im Preisverlauf (FM-PR); die importierten Grocy-Einkäufe füllen ihn von Anfang an (FM-IMP-3).
+
+**Meilensteine:** Der Preisverlauf entsteht mit den Einkaufsbuchungen in M2 und wird in M3 aus Grocy gefüllt. Der Kassenbon folgt in M5 nach dem Einkaufszettel. Die Annahmen dazu stehen als N6 bis N11 in 8.4.
+
+**Was nur der Praxistest zeigt:** wie gut die Erkennung mit den Bons der eigenen Märkte und der eigenen Kamera ist und ob die Deutung deren Formate trifft. Dafür werden nach M5 echte Bons erfasst und ausgewertet; bis dahin gilt der Punkt als „wartet auf Praxistest“.

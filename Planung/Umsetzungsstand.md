@@ -3,7 +3,7 @@
 Gedächtnis der Umsetzung über Sitzungen hinweg. Nach jedem Arbeitspaket aktuell.
 Status: **offen** · **in Arbeit** · **im Review** · **erledigt** · **wartet auf Praxistest** (nur am Gerät bzw. Drucker des Auftraggebers prüfbar).
 
-Zuletzt geändert: 18.12.2026
+Zuletzt geändert: 19.12.2026
 
 ## 1. Wo es weitergeht
 
@@ -34,6 +34,19 @@ Zuletzt geändert: 18.12.2026
 - Android SDK liegt lokal unter `.tools/android-sdk` (nicht im Repository); SDK-Lizenzen im Namen des Auftraggebers angenommen.
   Kein Emulator.
 - Annahmen N2–N5 des Pflichtenhefts gelten.
+
+### 2.1a Änderung des Lastenhefts (19.12.2026)
+
+- Der Auftraggeber hat Lastenheft 2.1.3 und 2.2.7 ergänzt: Kassenbon (Scan bzw. Foto, Texterkennung, Vergleich mit dem
+  Einkaufszettel, Übernahme der Preise), Preishistorie und Preis-Chart je Lebensmittel.
+- Eingearbeitet am 19.12.2026: Pflichtenheft 8.5 mit E15, E16 und den Annahmen N6–N11; FM-PR (Preisverlauf), FM-RC
+  (Kassenbon), FM-L-4, FM-SET „Einkauf"; W04.9, W10.4, W12.8 (Kann), W13.6, W28; A08.8–A08.10; API-MD (Preise),
+  API-SHOP (Kassenbons), API-SCRIPT-5.
+- Meilensteine: Preisverlauf mit den Einkaufsbuchungen in **M2**, Füllung aus Grocy in **M3**, Kassenbon in **M5**.
+  M0 und M1 sind nicht betroffen.
+- Noch offen in der Planung: Skizzen für W28, W04.9 und A08.8–A08.10 (vor dem Start von M5 bzw. M2) und das
+  Planungs-PDF, das den Nachtrag noch nicht enthält.
+- N6–N11 gelten, solange der Auftraggeber nicht widerspricht.
 
 ### 2.2 Entwicklungsrechner
 
@@ -123,6 +136,7 @@ B2; W2–W5 nach W1; I1a sofort (berührt nur `deploy/`, `docs/`, README), I1b n
 | Spracherkennung in der Küche | FM-CK-11, Pflichtenheft 8.2 | M7 | | offen |
 | Etikettendruck auf echtem Bogen | FM-QR-4/5 | M1 | | offen |
 | Timer-Alarm bei gesperrtem Gerät | A03.7 | M7 | | offen |
+| Kassenbon: Erkennung und Deutung mit echten Bons der eigenen Märkte (Foto mit dem eigenen Gerät, Scan/PDF im Web) | FM-RC-2 bis FM-RC-4, A08.8, W28, Pflichtenheft 8.5 | M5 | | offen |
 
 ## 6. Was nicht geprüft werden konnte
 
