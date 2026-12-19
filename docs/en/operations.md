@@ -103,7 +103,7 @@ Variables of `deploy/docker-compose.yml`. "Required" variables have no default; 
 | `GROCMAN_ADMIN_PASSWORD` | first start | – | Initial password of that administrator: at least 8 characters, at most 72 bytes, not equal to the user name; must be changed at the first login |
 | `GROCMAN_INSTALL_LANGUAGE` | no | `en` | Language of the data created at the first start (units, roles, keys): `en` or `de` |
 | `GROCMAN_FORWARD_HEADERS_STRATEGY` | no | `none` | `native` behind a reverse proxy, see below |
-| `GROCMAN_SECRET_KEY` | yes | – | Key for encrypted settings (SMTP password, keys of external services); used from milestone M0 (settings) |
+| `GROCMAN_SECRET_KEY` | yes | – | Key for encrypted settings (SMTP password, keys of external services), at least 32 characters (e.g. `openssl rand -base64 32`); the application does not start without it. With another key, stored secrets count as not set (one warning each in the log) and must be entered again |
 | `GROCMAN_BACKUP_TIME` | no | `03:00` | Time of the daily dump (`HH:MM`, 00:00 to 23:59) |
 | `GROCMAN_BACKUP_TIME_ZONE` | no | `Europe/Berlin` | Time zone of `GROCMAN_BACKUP_TIME` and of the file names |
 | `GROCMAN_BACKUP_KEEP_DAYS` | no | `14` | Number of days for which dumps are kept besides today's (1 to 9999), see [Backup](#backup) |

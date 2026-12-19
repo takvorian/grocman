@@ -140,8 +140,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
   `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`).
 - Security: every controller method carries exactly one of the annotations in `security.domain`:
-  `@RequiresPermission(Permission.STOCK_READ)` (the normal case), `@AuthenticatedEndpoint` (any signed-in user) or
-  `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
+  `@RequiresPermission(Permission.STOCK_READ)` (the normal case; `@RequiresPermission({A, B})` means any of them,
+  never empty or repeated; OpenAPI `x-required-permission` for one, `x-required-any-permission` for several),
+  `@AuthenticatedEndpoint` (any signed-in user) or `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
   `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the short allow-lists in
   `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`) for the
   application's own controllers: a method without exactly one annotation is denied, with one ERROR line per method
@@ -165,6 +166,28 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
   a 500): save an entity with the version it was checked against instead of
   reloading it.
+- Settings (FM-SET): a module declares each setting as a `@Bean` of `settings.domain.SettingDefinition` in its
+  `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
+  `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
+  camelCase, group `view` is reserved; value types from `SettingCodecs` (text, integer, decimal, boolean, choice, enum,
+  enum set, time of day, time zone, currency). Values are canonical strings in table `setting`; a value equal to the
+  default needs no row. Read them through `settings.domain.SettingsService` (`timeZone()`, `currency()`,
+  `weekStart()`, `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot
+  replaced after each committed change, so reading costs no query (single instance). Never use a constant time zone
+  or currency: `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through
+  `PUT /api/v1/settings` and `PUT /api/v1/me/settings` (version per entry, `null` = no row yet).
+- Secrets (Q-SEC-9): `SettingDefinition.secret` values are encrypted with AES-256-GCM under a key derived (HKDF-SHA-256)
+  from `GROCMAN_SECRET_KEY` (at least 32 characters; the application does not start without it, except profile `dev`
+  with its public development key). The API returns only `stored`; writing `null` deletes, an absent `value` keeps it.
+  Never log, return or put a secret into an exception or `toString`. A secret that no longer decrypts counts as not
+  set.
+- Files (E6, API-C-10): binary content lives in table `stored_file` and is uploaded with `POST /api/v1/files`
+  (multipart part `file`, at most `FileService.MAX_SIZE_BYTES` = 10 MiB, else 413; JPEG, PNG, WebP, GIF, PDF, audio
+  MP4/Ogg/WebM/MP3/WAV recognised from the content, never SVG or HTML). Other records keep the file id (foreign key to
+  `stored_file`); read metadata with `files.domain.FileService.metadata(id)` / `exists(id)`, never load the content
+  for metadata, store imported content with `store(name, bytes)`, and call `delete(id)` when the referencing record
+  drops the file. Clients show `GET /api/v1/files/{id}`. Binary columns: Liquibase `LONGBLOB` with
+  `@JdbcTypeCode(SqlTypes.LONG32VARBINARY)` (`bytea` on PostgreSQL, never `@Lob`, which becomes `oid`).
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
@@ -175,7 +198,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   real filter chain and method security; for a whole class `TestUsers.mockMvc(context, TestUsers.withPermissions(…))`).
   Tests of sign-in, sessions or audit users autowire `TestUsers` and sign in for real
   (`users.loginWithPermissions(…)`, `loginAsAdministrator()`, `createUser(…)` + `login(…)`, `anonymous()`); the
-  returned `TestSession` is applied with `.with(session)`. Never change the password of or lock the bootstrap
+  returned `TestSession` is applied with `.with(session)`. Tests of container limits use
+  `@IntegrationTest(webEnvironment = RANDOM_PORT)`. Integration tests that change global settings restore them
+  (delete their rows and call `SettingsService.loadAtStart()`); test-only definitions are in `testsupport.TestSettings`. Never change the password of or lock the bootstrap
   administrator `admin` of the shared test database.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.

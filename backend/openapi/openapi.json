@@ -20,6 +20,29 @@
         "required" : [ "code", "field", "message" ],
         "type" : "object"
       },
+      "FileResponse" : {
+        "properties" : {
+          "checksum" : {
+            "type" : "string"
+          },
+          "contentType" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "size" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "checksum", "contentType", "id", "name", "size" ],
+        "type" : "object"
+      },
       "LoginRequest" : {
         "properties" : {
           "password" : {
@@ -140,6 +163,77 @@
         "required" : [ "id", "name" ],
         "type" : "object"
       },
+      "SettingChangeRequest" : {
+        "properties" : {
+          "key" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "value" : {
+            "description" : "JSON type depends on the setting's type; null resets to the default; absent keeps a secret unchanged",
+            "type" : [ "string", "integer", "number", "boolean", "array", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "key" ],
+        "type" : "object"
+      },
+      "SettingResponse" : {
+        "properties" : {
+          "allowedValues" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "defaultValue" : {
+            "description" : "Same JSON type as value",
+            "type" : [ "string", "integer", "number", "boolean", "array", "null" ]
+          },
+          "enumName" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "secret" : {
+            "type" : "boolean"
+          },
+          "stored" : {
+            "type" : "boolean"
+          },
+          "type" : {
+            "enum" : [ "TEXT", "INTEGER", "DECIMAL", "BOOLEAN", "CHOICE", "ENUM", "ENUM_SET", "TIME_OF_DAY", "TIME_ZONE", "CURRENCY", "SECRET" ],
+            "type" : "string"
+          },
+          "value" : {
+            "description" : "JSON type depends on type: string, integer, number, boolean or array of strings",
+            "type" : [ "string", "integer", "number", "boolean", "array", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "key", "secret", "stored", "type" ],
+        "type" : "object"
+      },
+      "SettingsUpdateRequest" : {
+        "properties" : {
+          "settings" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SettingChangeRequest"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "settings" ],
+        "type" : "object"
+      },
       "SystemInfoResponse" : {
         "properties" : {
           "databaseProduct" : {
@@ -160,6 +254,37 @@
           }
         },
         "required" : [ "databaseProduct", "databaseVersion", "defaultTimeZone", "serverTime", "version" ],
+        "type" : "object"
+      },
+      "ViewStateRequest" : {
+        "properties" : {
+          "content" : {
+            "description" : "Any JSON object, returned as it is",
+            "type" : "object"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content" ],
+        "type" : "object"
+      },
+      "ViewStateResponse" : {
+        "properties" : {
+          "content" : {
+            "description" : "The JSON object as stored",
+            "type" : "object"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "viewKey" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "content", "version", "viewKey" ],
         "type" : "object"
       }
     },
@@ -261,6 +386,142 @@
         "x-allowed-during-password-change" : true
       }
     },
+    "/api/v1/files" : {
+      "post" : {
+        "operationId" : "upload",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileResponse"
+                }
+              }
+            },
+            "description" : "Stored; Location points to the content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Upload one file (multipart part 'file'), at most 10 MiB; JPEG, PNG, WebP, GIF, PDF or audio (MP4, Ogg, WebM, MP3, WAV), recognised from the content",
+        "tags" : [ "files" ],
+        "x-access" : "permission",
+        "x-required-any-permission" : [ "MASTERDATA_WRITE", "RECIPE_WRITE", "MEALPLAN_WRITE", "SETTINGS_ADMIN" ]
+      }
+    },
+    "/api/v1/files/{id}" : {
+      "get" : {
+        "operationId" : "download",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Content of a file with ETag (If-None-Match → 304), long private caching and byte ranges",
+        "tags" : [ "files" ],
+        "x-access" : "authenticated"
+      }
+    },
+    "/api/v1/files/{id}/metadata" : {
+      "get" : {
+        "operationId" : "metadata",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Name, type, size and checksum of a file, without its content",
+        "tags" : [ "files" ],
+        "x-access" : "authenticated"
+      }
+    },
     "/api/v1/me" : {
       "get" : {
         "operationId" : "me",
@@ -332,6 +593,306 @@
         "tags" : [ "auth" ],
         "x-access" : "authenticated",
         "x-allowed-during-password-change" : true
+      }
+    },
+    "/api/v1/me/settings" : {
+      "get" : {
+        "operationId" : "getMySettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SettingResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "The signed-in user's own settings, e.g. user.colorScheme (unset = general.colorScheme)",
+        "tags" : [ "settings" ],
+        "x-access" : "authenticated"
+      },
+      "put" : {
+        "operationId" : "changeMySettings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SettingsUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SettingResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Change several of the user's own settings, all or nothing, with the version read with each",
+        "tags" : [ "settings" ],
+        "x-access" : "authenticated"
+      }
+    },
+    "/api/v1/me/views/{viewKey}" : {
+      "delete" : {
+        "operationId" : "deleteView",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "viewKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Forget the state of a view; needs the version as If-Match",
+        "tags" : [ "settings" ],
+        "x-access" : "authenticated"
+      },
+      "get" : {
+        "operationId" : "getView",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "viewKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ViewStateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Remembered filters and columns of a view; 404 when nothing is stored",
+        "tags" : [ "settings" ],
+        "x-access" : "authenticated"
+      },
+      "put" : {
+        "operationId" : "putView",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "viewKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ViewStateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ViewStateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Store the state of a view (a JSON object of at most 4000 characters, at most 100 views); version null creates it",
+        "tags" : [ "settings" ],
+        "x-access" : "authenticated"
+      }
+    },
+    "/api/v1/settings" : {
+      "get" : {
+        "operationId" : "getSettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SettingResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Global settings: those readable by every user (time zone, currency, week start, colour scheme), all of them with SETTINGS_ADMIN; secrets only as 'stored'",
+        "tags" : [ "settings" ],
+        "x-access" : "authenticated"
+      },
+      "put" : {
+        "operationId" : "changeSettings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SettingsUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SettingResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "Change several global settings, all or nothing; each needs its permission (normally SETTINGS_ADMIN, otherwise 403) and the version read with it (otherwise 409)",
+        "tags" : [ "settings" ],
+        "x-access" : "authenticated"
       }
     },
     "/api/v1/system/info" : {
