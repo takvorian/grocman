@@ -50,17 +50,24 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - A module adds texts by adding its file pair (UTF-8, read without a module list). At every start
   `i18n.domain.ShippedTextSynchronizer` copies them into `ui_text`: missing keys are added, unmodified texts follow a
   changed default, texts modified by the user are kept, keys no longer shipped are deleted (a deleted modified text
-  is logged at WARN with its content). A new language file creates the language. Renaming a key loses its edits.
-- Texts are replaced literally (`{0}` → argument); no `MessageFormat` quoting, a `'` is an ordinary character. A brace
-  outside a placeholder is not allowed (the web client's vue-i18n would fail); texts are never empty.
+  is logged at WARN with key and language, never its content). A new language file creates the language. Renaming a
+  key loses its edits. Reading, parsing and placeholders of text files exist once, in `common.text` (`ShippedTexts`,
+  `PropertiesFormat`, `TextPattern`, `LanguageCode`).
+- Texts are plain text for every consumer. The only syntax is the placeholder `{n}`, replaced literally (`{0}` →
+  argument); no `MessageFormat` quoting, a `'` is an ordinary character, and so are `@`, `|`, `$`, `<`. A brace outside
+  a placeholder is not allowed; texts are never blank. Clients render texts literally: no HTML interpretation, no
+  vue-i18n linked messages (`@`), plurals (`|`) or other message syntax, no Android resource escapes; the web and app
+  packages implement and test this.
 - `TextKeyConsistencyTest` (Q-I18N-8) checks every `i18n/*_*.properties` (main and test): same keys in `en` and `de`,
   same placeholders, key pattern (an UPPER_SNAKE_CASE last segment for codes and enum values; `common.enum.<EnumName>`
   in PascalCase), valid patterns, no key in two files, no two keys differing only in case.
 - Server code resolves texts only through `common.text.MessageResolver` (the i18n module's `DatabaseMessageResolver`):
-  reads come from an in-memory snapshot, replaced after each committed text or language change (publish
-  `i18n.domain.TextsChanged` inside the transaction). Single instance only: a second instance would not see changes.
-- Integration tests that change texts use the keys of `src/test/resources/i18n/i18ntest_*.properties` and restore the
-  shipped state afterwards (`i18n.api.TextFixtures`).
+  reads come from an in-memory snapshot. A change to texts or languages publishes `i18n.domain.TextsChanged` inside
+  its transaction; after the commit the snapshot is marked outdated and the next read outside a transaction reloads
+  it (no second connection; a failed load is retried by the next read). Single instance only: a second instance would
+  not see changes.
+- Tests that change texts change only keys of the test text files (`src/test/resources/i18n/i18ntest_*.properties`,
+  `i18n/test_*.properties`) and restore them afterwards with `i18n.api.TextFixtures`, which restores exactly those keys.
 - Enum values are never shown raw; the client builds the key `common.enum.<EnumName>.<VALUE>`.
 
 ## Backend conventions
@@ -77,7 +84,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`),
-  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`),
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`, `LanguageCode`,
+  `ShippedTexts`, `PropertiesFormat`, `TextPattern`),
   `common.validation` (`@Amount`, `@Factor`,
   `@Price`).
   The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
@@ -147,8 +155,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `NOT_BLANK`); their text is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text
   (`ConstraintTextsTest`); otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are
   shown in `detail`: never pass raw user input. Errors outside Spring MVC (`/error`) are problem details too.
-  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()`, else
-  English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
+  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()` (by q-value;
+  exact, else the base language `de-AT` → `de`, else a regional variant `pt` → `pt-BR`), else
+  `MessageResolver.defaultLocale()`: the default language of the installation if it is active, else English. A key
+  without text in that language still falls back to English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
   requests it rejects before any servlet (undecodable URL, oversized header) are not problem details.
 - Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
