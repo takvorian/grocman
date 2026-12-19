@@ -257,12 +257,59 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 ## Android conventions
 
-- Single activity, Compose, Hilt, Retrofit + kotlinx.serialization, Room, WorkManager, DataStore.
-- Layout: `de.tiktak.grocman.core.*` (network, storage, security, i18n, ui) and `de.tiktak.grocman.feature.<name>`.
-- Default texts in `values/` and `values-de/` are generated from the backend property files (`android.*`, `common.*`);
-  server texts override them at runtime (Q-I18N-4). No literal text in composables.
-- ViewModels, repositories and business logic are covered ≥ 90 % (Kover); Compose screens are tested with Compose UI
-  tests for the main flows.
+- Single activity (`MainActivity`, a `FragmentActivity` for `BiometricPrompt`), Compose, Material 3, Hilt, Navigation
+  Compose with type-safe routes, Retrofit + kotlinx.serialization, Room, DataStore; WorkManager is added by the first
+  package that schedules work. `minSdk` 26; sources in `src/main/kotlin`, tests in `src/test/kotlin`. No Google Play
+  services, analytics, crash reporting or cloud calls; the only server is the user's own.
+- Layout: `de.tiktak.grocman.core.*` — `network` (API layer), `storage` (DataStore, Room), `security` (keystore,
+  unlock, lock logic), `session`, `i18n`, `navigation`, `shell`, `device`, `di`, `ui` (theme, components) — and
+  `de.tiktak.grocman.feature.<name>` with the view model in the package and the composables in `<package>.ui`. Logic
+  never lives in composables.
+- A feature plugs in through `core.navigation.AppFeature` (`entry`, `startRoute`, `register(graph, navController)`) and
+  registers itself with Hilt (`@Provides @IntoSet fun feature(): AppFeature` in a `@Module` of its `ui` package). The
+  navigation table is `TopLevelDestination` (Start · Cooking · Stock · Shopping · More, A00.2) plus `MoreEntry`, each
+  with text key, icon and required permission; an entry is shown only when a feature fills it and the user holds the
+  permission (A00.8). Routes are `@Serializable` objects or classes. Deep links use the scheme `DeepLinks.SCHEME`
+  (`grocman:`) and are declared with the screen (`composable<Route>(deepLinks = listOf(navDeepLink { uriPattern =
+  "grocman:p:{number}" }))`); the first feature with a link adds the intent filter to the manifest. A screen that must
+  not re-lock while shown calls `KeepUnlockedWhileShown()` (A00.11). The test feature `testing.TestCookingFeature`
+  shows all of this.
+- API: DTOs and Retrofit interfaces are generated at build time from `backend/openapi/openapi.json` (openapi-generator,
+  `kotlin`/`jvm-retrofit2`, package `core.network.generated`, not committed). Features never call them directly:
+  they use a service in `core` or their own repository that runs every call through `ApiCaller`
+  (`call`, `callWithoutContent`, `callForResponse`), which returns `ApiResult` with one error type `ApiError`
+  (`Problem(status, code, detail, fieldErrors, retryAfterSeconds)`, `NoConnection`, `InvalidResponse`), reports 401
+  and 403 `PASSWORD_CHANGE_REQUIRED` to the session and never retries. `ApiClients.forServer(address)` builds the
+  interfaces; bearer token and `Accept-Language` are added by the client. JSON is `ApiJson.json`. Never log requests,
+  answers, tokens or passwords. A header the contract does not show (such as `If-None-Match`) gets a small hand-written
+  Retrofit interface in `core.network` (`TextsApi`) and is reported as a contract gap.
+- Session: `core.session.SessionManager` owns sign-in, token, unlock, re-lock and sign-out; screens follow its
+  `SessionState`. Data that must survive a lost token registers a `SessionEndListener` (`@IntoSet`, A01.2). The token
+  is stored only encrypted (`TokenVault`, keystore AES-GCM); the password never.
+- Device functions sit behind interfaces in `core.device` and `core.security` (`MonotonicClock`, `AppVisibility`,
+  `DeviceInfo`, `KeyStoreGateway`, `DeviceAuthenticator`), bound in `core.di.DeviceModule`; their thin Android
+  implementations are annotated `@DeviceAdapter`. Tests replace the module with `testing.FakeDeviceModule` (D7).
+- Texts: no literal user-facing text in Kotlin. Keys are referenced only as `TextKeys.<CONSTANT>` (generated from the
+  backend property files: a key that exists in no file does not compile) and resolved with `text(key, args…)` in
+  composables or `Texts[key]` elsewhere; view models hand out `UiMessage` (key + arguments, resolved when drawn).
+  New app texts go into `backend/src/main/resources/i18n/android-app_{en,de}.properties` (`android.<area>.<element>`);
+  texts shown before sign-in must be `android.login.*` or `common.app.*`. The default texts `values/` and
+  `values-de/` are generated at build time (`grocman.texts` plugin in `android/build-logic`, escaped so that every
+  text comes out literally) and not committed. Lookup: server text of the chosen language → built-in of that
+  language → server English → built-in English → key. Placeholders `{n}` are replaced by `Placeholders.fill`, never
+  by `String.format` or resource formatting. The language is chosen in the app (`SessionManager.chooseLanguage`),
+  never taken from a configuration change. Numbers, amounts and dates are formatted only with `core.i18n.Formats`
+  (`formats()` in composables). `TextKeyConsistencyTest`, `TextResourceEscapingTest` and `NoLiteralTextTest` guard this.
+- UI: components of `core.ui.components` (`ScreenColumn`, `PrimaryButton`, `LabeledTextField`, `ChoiceGroup`, …);
+  touch targets ≥ 48 dp (`TouchTarget`), every icon button with a content description, portrait and landscape.
+- Tests (JVM, `./gradlew check`): view models, repositories and logic with plain JUnit and the fakes of
+  `src/test/kotlin/…/testing` (`SessionFixture` wires the whole session layer against `FakeServer`, a MockWebServer
+  that answers like the backend); wait for asynchronous results with `eventually { … }`, never with a virtual
+  timeout. Compose UI tests run on Robolectric with Hilt (`@HiltAndroidTest`, `@Config(application =
+  HiltTestApplication::class)`, `AppDriver` drives the real app). Kover enforces ≥ 90 % lines (Q-QA-2) on everything
+  except composables and the `ui` packages, generated code, Hilt modules, the entry points and `@DeviceAdapter`
+  classes; never add other exclusions. Compiler warnings and Lint warnings fail the build; `MissingTranslation` is an
+  error.
 
 ## Build and test
 
@@ -273,7 +320,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 |---|---|---|
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
 | Web | _to be added in M0_ | Node 24 |
-| Android | _to be added in M0_ | JDK 21 |
+| Android | in `android/`: `./gradlew check` (compile with warnings as errors, Lint, unit + Robolectric/Compose UI tests, Kover ≥ 90 %, build-logic tests), `./gradlew assembleDebug` (APK in `app/build/outputs/apk/debug/`), `./gradlew :app:testDebugUnitTest --tests '*SessionManagerTest'` (one class), `./gradlew :app:contractSmokeTest -PgrocmanServer=http://localhost:<port>` (API layer against a backend started with profile `dev`; changes the password of `admin`) | JDK 21; Android SDK with platform 37.2 and build-tools 37.0.0 (`ANDROID_HOME` or `local.properties`, not in git); release signing only from the environment (`GROCMAN_KEYSTORE_FILE`, `GROCMAN_KEYSTORE_PASSWORD`, `GROCMAN_KEY_ALIAS`, `GROCMAN_KEY_PASSWORD`; `GROCMAN_VERSION_CODE`, `GROCMAN_VERSION_NAME`) |
 | Stack | images: in `backend/`: `./gradlew bootJar` then `docker build -t grocman:local .`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after `bootJar`), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh` | `deploy/docker-compose.dev.yml`: app http://localhost:18080, Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 
 ## Git
