@@ -168,9 +168,10 @@ class MySettingsIT {
 
         putView(user, "exact", "{\"content\":{\"a\":1,\"a\":2},\"version\":0}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST)); // API-C-1: unreadable JSON
         putView(user, "exact", "{\"content\":{\"o\":{\"x\":1,\"x\":1}},\"version\":0}")
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST));
     }
 
     @Test // FM-SET: own settings never reach global ones; errors as for global settings

@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.cfg.CoercionAction;
@@ -20,7 +21,8 @@ import tools.jackson.databind.type.LogicalType;
  * API-C-1: JSON values must have their JSON type. No coercion between scalars (a number is not a text, date, boolean
  * or enum; a text is not a number or boolean), empty strings and empty arrays never become {@code null}, no single
  * values unwrapped from or wrapped into arrays, enums only by their exact name, dates only as {@code YYYY-MM-DD} and
- * instants only as ISO-8601 strings. Integers for decimal numbers stay allowed ({@code 1} for {@code 1.0}).
+ * instants only as ISO-8601 strings. Integers for decimal numbers stay allowed ({@code 1} for {@code 1.0}). A property
+ * name twice in one object is unreadable JSON (400 {@code MALFORMED_REQUEST}), not "the last one wins".
  */
 @Configuration(proxyBeanMethods = false)
 public class JacksonConfig {
@@ -28,6 +30,7 @@ public class JacksonConfig {
     @Bean
     JsonMapperBuilderCustomizer strictJsonTypes() {
         return builder -> builder
+                .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .addModule(new SimpleModule("strictDates")
                         .addDeserializer(Instant.class, new StrictInstantDeserializer())
                         .addDeserializer(LocalDate.class, new StrictLocalDateDeserializer()))

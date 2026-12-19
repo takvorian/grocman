@@ -146,7 +146,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Lists return `{ content, page, size, totalElements }`. References are `{ id, name }`.
   JSON values must have their JSON type: no string ↔ number ↔ boolean coercion, empty strings and arrays never become
   `null`, no array unwrapping, enums only by exact name, dates only as `YYYY-MM-DD`, instants only as ISO-8601
-  strings; anything else is 400 `INVALID` on the field. A response never contains a `null` property: an optional
+  strings; anything else is 400 `INVALID` on the field. A property name twice in one
+  JSON object of a request body is 400 `MALFORMED_REQUEST`. A response never contains a `null` property: an optional
   property is absent. `null` appears only in PATCH requests, to clear a value (the API `JsonMapper` omits `null`
   properties and `null` map values). In the OpenAPI description every record component is `required` unless annotated with JSpecify's
   `@Nullable` (`RequiredRecordComponentsConverter`); mark optional fields accordingly.
