@@ -249,11 +249,42 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 ## Web conventions
 
 - Vue 3 with `<script setup lang="ts">`, Pinia, Vue Router, vue-i18n, OpenVue (MIT fork of PrimeVue 4; never PrimeVue 5, which is proprietary). The web app is a pure REST client.
-- Layout: `web/src/app` (shell, router, global stores), `web/src/features/<module>` (views, components, stores),
-  `web/src/shared` (reusable components, composables, i18n), `web/src/api` (generated client and its wrapper).
-- No literal text in templates or scripts: always `t('web.…')`. ESLint and a key-consistency test check this.
-- Numbers, dates and amounts are formatted with the shared formatters of `web/src/shared`, never by hand.
-- Tests with Vitest and Testing Library next to the source (`*.spec.ts`).
+  Versions are pinned exactly (`.npmrc` `save-exact`), the lockfile is committed; `check:dependencies` rejects
+  `@primeui/*`, PrimeVue ≥ 5, a non-MIT package of the PrimeVue/OpenVue family and any licence that is not
+  GPL-3.0-compatible (D10). No CDN at runtime: fonts and icons are bundled.
+- Layout: `web/src/app` (shell, router, navigation table, global stores `session` and `language`, sign-in and
+  password pages), `web/src/features/<module>` (views, components, stores), `web/src/shared` (`ui`, `i18n`, `format`,
+  `composables`), `web/src/api` (generated client and its wrapper), `web/src/test` (test support only).
+- A feature is a folder `src/features/<name>/` with a `feature.ts` that default-exports
+  `defineFeature({ name, routes })`; it is found automatically (no registration list). Routes are child routes of the
+  shell (path without leading `/`, lazy `component: () => import(…)`). A page in the navigation gets its entry, icon,
+  breadcrumb and permission from the one table `src/app/navigation/navigation.ts` (W00.2): the entry appears when a
+  feature registers its route name and the user holds one of its `permissions`; the router guard checks the same and
+  shows "no access". Sub-pages add `meta: { permissions, titleKey }`. Never hide only in the template what the route
+  would still open.
+- Server calls only through `@/api`: `await call(api.someOperation({ path, query, body }))` returns the data or throws
+  `ApiError` (`status`, `code`, `detail`, `fieldErrors`/`errorsOf(field)`, `retryAfterSeconds`). The wrapper sends
+  cookies, `Accept-Language`, the CSRF header (one automatic retry after `CSRF_TOKEN_INVALID`), sends 401 to the
+  sign-in page (keeping the target) and 403 `PASSWORD_CHANGE_REQUIRED` to the password page. Send `version` in the
+  body (or `ifMatch(version)` for `DELETE`). Show `detail` and field messages as text at the field (W00.7). Never
+  import `@/api/generated` or call `fetch` directly; after a contract change run `npm run generate:api` and commit.
+- UI kit (D10): features import components only from `@/shared/ui`, never `openvue` or `@openvue/*` (ESLint); a
+  missing component is added to `src/shared/ui/index.ts`. Design tokens: `src/shared/ui/theme.ts` (UI kit) and
+  `tokens.css` (application, light and dark). Colour scheme only through `useColorScheme()`.
+- No literal text in templates or scripts: always `t('web.…')` with a literal key; arguments as list
+  `t('web.x.y', [value])` for `{0}`. Texts are plain text (D20): never `v-html`, never vue-i18n message syntax.
+  Enum labels: `t(enumKey('Permission', value))`; a new enum is declared in `src/shared/i18n/dynamicKeys.ts`.
+  New web texts go into `backend/src/main/resources/i18n/web-<area>_{en,de}.properties` (this package:
+  `web-app_*`); texts of pages before sign-in only under `web.login.*` / `common.app.*`. ESLint and the
+  key-consistency test (`keyConsistency.spec.ts`: every used key in English and German, no unused text in the
+  `web-*` files) check this; run the backend's `TextKeyConsistencyTest` too.
+- Numbers, amounts, dates, date-times and durations only with `useFormat()` / `@/shared/format` (ESLint forbids
+  `Intl` and `toLocale…` elsewhere).
+- Tests with Vitest and Testing Library next to the source (`*.spec.ts`), with the identifier in the test name.
+  Pages are tested through the whole app: `renderApp(path, { user, features, storedLanguage })` from
+  `@/test/app` renders it against `FakeServer` (real wrapper, router, stores, shipped texts; `server.on(method, path,
+  handler)` for answers, `server.requestsTo(…)` to inspect); store tests use `setUpApp()`. A test-only feature is
+  passed in `features`. Find elements by role and label text as a user would.
 
 ## Android conventions
 
@@ -272,7 +303,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 | Part | Command | Notes |
 |---|---|---|
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
-| Web | _to be added in M0_ | Node 24 |
+| Web | in `web/`: `npm ci`, `npm run check` (generated client up to date, dependency licences, lint, type check, tests with coverage, build to `web/dist`), `npm run dev` (proxies `/api` to `GROCMAN_BACKEND_URL`, default `http://localhost:8080`), `npm test`, `npm run generate:api` | Node 24; tests run in `Europe/Berlin` |
 | Android | _to be added in M0_ | JDK 21 |
 | Stack | images: in `backend/`: `./gradlew bootJar` then `docker build -t grocman:local .`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after `bootJar`), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh` | `deploy/docker-compose.dev.yml`: app http://localhost:18080, Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 

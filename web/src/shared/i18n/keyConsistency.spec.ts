@@ -18,7 +18,8 @@ const EXCLUDED = [/\.spec\.ts$/, /^test\//, /^api\/generated\//];
 /** Shown before sign-in (W01): the server delivers only these keys to anonymous callers (Q-SEC-1). */
 const PUBLIC_FILES = ['app/auth/LoginView.vue', 'app/shell/LanguageSwitcher.vue', 'shared/ui/AppLogo.vue'];
 const ANONYMOUS_KEY = /^(web\.login\.|common\.app\.)/;
-const WEB_APP_FILE = 'web-app_en.properties';
+/** Text files of the web app (`web-<area>_en.properties`): every text in them must be used. */
+const WEB_TEXT_FILE = /^web-[a-z0-9-]+_en\.properties$/;
 
 function sourceFiles(): string[] {
   return readdirSync(SOURCE, { recursive: true }).map(String)
@@ -54,8 +55,11 @@ describe('text keys of the web app (Q-I18N-8)', () => {
     expect(notDelivered).toEqual([]);
   });
 
-  it('every text of web-app_*.properties is used (no stale texts)', () => {
-    const shipped = parseProperties(readFileSync(join(TEXT_DIRECTORY, WEB_APP_FILE), 'utf8'));
-    expect([...shipped.keys()].filter((key) => !usedKeys.has(key))).toEqual([]);
+  it('every text of the web text files (web-*_en.properties) is used (no stale texts)', () => {
+    const files = readdirSync(TEXT_DIRECTORY).filter((file) => WEB_TEXT_FILE.test(file));
+    expect(files).toContain('web-app_en.properties');
+    const unused = files.flatMap((file) => [...parseProperties(readFileSync(join(TEXT_DIRECTORY, file), 'utf8')).keys()]
+      .filter((key) => !usedKeys.has(key)).map((key) => `${key} (${file})`));
+    expect(unused).toEqual([]);
   });
 });
