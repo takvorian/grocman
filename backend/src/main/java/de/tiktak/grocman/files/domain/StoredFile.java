@@ -3,6 +3,7 @@ package de.tiktak.grocman.files.domain;
 import de.tiktak.grocman.common.domain.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import org.hibernate.Length;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -37,8 +38,9 @@ public class StoredFile extends BaseEntity {
     @Column(nullable = false, updatable = false, length = CHECKSUM_LENGTH)
     private String checksum;
 
+    /** {@code Length.LONG32}: without it Hibernate sizes the MariaDB type by the default length (TINYBLOB). */
     @JdbcTypeCode(SqlTypes.LONG32VARBINARY)
-    @Column(nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false, length = Length.LONG32)
     private byte[] content;
 
     protected StoredFile() {
