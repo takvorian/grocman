@@ -150,6 +150,31 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     expect(view.container).not.toHaveAttribute('inert');
   });
 
+  it('N3: widening to the desktop layout closes the drawer, lifts inert and puts the focus on the content',
+    async () => {
+      const listeners: ((event: MediaQueryListEvent) => void)[] = [];
+      vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => listeners.push(listener),
+        removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList);
+      const { view } = await renderApp('/', { user: withPermissions('STOCK_READ'), features });
+      const user = userEvent.setup();
+      const opener = screen.getByRole('button', { name: 'Open navigation' });
+      await user.click(opener);
+      await screen.findByRole('dialog', { name: 'Navigation' });
+      await vi.waitFor(() => expect(view.container).toHaveAttribute('inert'));
+
+      // The desktop layout hides the menu button.
+      Object.defineProperty(opener, 'checkVisibility', { value: () => false });
+      listeners.forEach((listener) => listener({ matches: true, media: '(min-width: 1024px)' } as MediaQueryListEvent));
+
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(view.container).not.toHaveAttribute('inert');
+      expect(document.activeElement).toBe(screen.getByRole('main'));
+    });
+
   it('F3: the user menu tells whether it is open and points at the menu only while it exists', async () => {
     await renderApp('/', { user: testUser() });
     const user = userEvent.setup();

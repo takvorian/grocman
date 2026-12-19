@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 /**
  * A panel sliding in from the left over the page (D10, Q-UX-1: the navigation below 1,024 px), a modal dialog:
  * focus moves into it and stays there, the page behind is inert, Escape and the mask close it, and on closing the
- * focus returns to the element that opened it.
+ * focus returns to the element that opened it. N3: it closes itself when `closeWhen` (a media query, e.g. the desktop
+ * layout) starts to match, and the focus goes to the element `fallbackFocusId` when the opener cannot take it.
  */
-const props = defineProps<{ id: string; open: boolean; label: string }>();
+const props = defineProps<{ id: string; open: boolean; label: string; closeWhen: string; fallbackFocusId: string }>();
 const emit = defineEmits<{ close: [] }>();
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), '
   + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -33,6 +34,18 @@ function setBackgroundInert(inert: boolean): void {
   madeInert.forEach((element) => element.setAttribute(INERT, ''));
 }
 
+/** Back to the opener; if it is gone or hidden (the desktop layout hides the menu button), to the fallback. */
+function returnFocus(): void {
+  const target = opener;
+  opener = null;
+  if (target !== null && target.isConnected && target.checkVisibility?.() !== false) {
+    target.focus();
+  }
+  if (target === null || document.activeElement !== target) {
+    document.getElementById(props.fallbackFocusId)?.focus();
+  }
+}
+
 watch(() => props.open, async (open) => {
   if (open) {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -42,11 +55,24 @@ watch(() => props.open, async (open) => {
     return;
   }
   setBackgroundInert(false);
-  opener?.focus();
-  opener = null;
+  returnFocus();
 });
 
-onBeforeUnmount(() => setBackgroundInert(false));
+let closeQuery: MediaQueryList | null = null;
+function closeWhenMatching(event: MediaQueryListEvent): void {
+  if (event.matches && props.open) {
+    emit('close');
+  }
+}
+onMounted(() => {
+  closeQuery = window.matchMedia(props.closeWhen);
+  closeQuery.addEventListener('change', closeWhenMatching);
+});
+
+onBeforeUnmount(() => {
+  closeQuery?.removeEventListener('change', closeWhenMatching);
+  setBackgroundInert(false);
+});
 
 /** Tab and Shift+Tab wrap around inside the drawer. */
 function keepFocusInside(event: KeyboardEvent): void {

@@ -15,6 +15,9 @@ import AppNavigation from './AppNavigation.vue';
  * address can be reported and reloaded once the permission is granted.
  */
 const DRAWER_ID = 'app-navigation-drawer';
+/** The desktop layout (Q-UX-1): the navigation is always visible, so an open drawer closes (N3). */
+const DESKTOP_LAYOUT = '(min-width: 1024px)';
+const MAIN_ID = 'main-content';
 
 const { t } = useText();
 const route = useRoute();
@@ -43,7 +46,14 @@ function skipToContent(): void {
       </div>
       <AppNavigation :items="navigation" />
     </aside>
-    <UiDrawer :id="DRAWER_ID" :open="drawerOpen" :label="t('web.shell.navigation')" @close="drawerOpen = false">
+    <UiDrawer
+      :id="DRAWER_ID"
+      :open="drawerOpen"
+      :label="t('web.shell.navigation')"
+      :close-when="DESKTOP_LAYOUT"
+      :fallback-focus-id="MAIN_ID"
+      @close="drawerOpen = false"
+    >
       <div class="app-on-dark">
         <div class="app-shell__brand app-shell__brand--drawer">
           <AppLogo :size="32" />
@@ -61,7 +71,7 @@ function skipToContent(): void {
     </UiDrawer>
     <div class="app-shell__main">
       <AppHeader :navigation-id="DRAWER_ID" :navigation-open="drawerOpen" @open-navigation="drawerOpen = true" />
-      <main id="main-content" ref="main" class="app-shell__content" tabindex="-1">
+      <main :id="MAIN_ID" ref="main" class="app-shell__content" tabindex="-1">
         <NoAccessView v-if="!permitted" />
         <RouterView v-else />
       </main>
