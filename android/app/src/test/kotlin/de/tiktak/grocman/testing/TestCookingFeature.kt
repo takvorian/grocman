@@ -1,6 +1,13 @@
 package de.tiktak.grocman.testing
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.navigation.navDeepLink
@@ -22,12 +29,18 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class TestCookingRoute(val number: Long = 0)
 
+/** A nested screen with unsaved input, to show that locking keeps it (H1). */
+@Serializable
+data object TestCookingNoteRoute
+
 /**
  * A test-only feature that shows how a later package plugs into the shell (A00.2, A00.8): it fills the Cooking entry
  * of the table, declares a deep link of the project's scheme and keeps the app unlocked while shown (A00.11).
  */
 object TestCookingFeature : AppFeature {
     const val SCREEN_TAG = "test.cooking"
+    const val OPEN_NOTE_TAG = "test.cooking.openNote"
+    const val NOTE_TAG = "test.cooking.note"
 
     override val entry: NavigationEntry = TopLevelDestination.COOKING
     override val startRoute: Any = TestCookingRoute()
@@ -38,7 +51,16 @@ object TestCookingFeature : AppFeature {
         ) { entry ->
             KeepUnlockedWhileShown()
             val number = entry.toRoute<TestCookingRoute>().number
-            Text(text(TopLevelDestination.COOKING.label) + " " + number, Modifier.testTag(SCREEN_TAG))
+            Column {
+                Text(text(TopLevelDestination.COOKING.label) + " " + number, Modifier.testTag(SCREEN_TAG))
+                Button(onClick = { graph.navController.navigate(TestCookingNoteRoute) }, Modifier.testTag(OPEN_NOTE_TAG)) {
+                    Text(number.toString())
+                }
+            }
+        }
+        graph.screen<TestCookingNoteRoute> {
+            var note by rememberSaveable { mutableStateOf("") }
+            TextField(note, { note = it }, Modifier.testTag(NOTE_TAG))
         }
     }
 }

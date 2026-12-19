@@ -36,6 +36,8 @@ import org.junit.Before
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertTextEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -158,6 +160,42 @@ class SignedInFlowTest {
         authenticator.nextOutcome = Answer.UNLOCK
         app.click(app.en(TextKeys.ANDROID_UNLOCK_BUTTON))
         app.await(app.en(TextKeys.ANDROID_START_WELCOME, "Alex Example"))
+    }
+
+    @Test
+    fun `H1 A00_11 locking keeps the open destination and its unsaved input, hidden while locked`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"), acceptUnlock = true)
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        app.clickTag(TestCookingFeature.OPEN_NOTE_TAG)
+        app.awaitTag(TestCookingFeature.NOTE_TAG).performTextInput("Half the salt")
+        authenticator.nextOutcome = Answer.CANCEL
+
+        visibility.background()
+        clock.advanceMinutes(5)
+        visibility.foreground()
+
+        app.await(app.en(TextKeys.ANDROID_UNLOCK_FAILED))
+        // Neither drawn nor reachable by accessibility services while locked.
+        compose.onNodeWithTag(TestCookingFeature.NOTE_TAG).assertDoesNotExist()
+        assertFalse(app.isShown("Half the salt"))
+        authenticator.nextOutcome = Answer.UNLOCK
+        app.click(app.en(TextKeys.ANDROID_UNLOCK_BUTTON))
+        app.awaitTag(TestCookingFeature.NOTE_TAG).assertTextEquals("Half the salt")
+    }
+
+    @Test
+    fun `H1 A00_1 the back stack and unsaved input survive recreating the activity`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"))
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        app.clickTag(TestCookingFeature.OPEN_NOTE_TAG)
+        app.awaitTag(TestCookingFeature.NOTE_TAG).performTextInput("Half the salt")
+
+        app.scenario!!.recreate()
+
+        app.awaitTag(TestCookingFeature.NOTE_TAG).assertTextEquals("Half the salt")
+        // The back stack too: back leads to the cooking screen the note was opened from.
+        compose.runOnIdle { app.scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
+        app.awaitTag(TestCookingFeature.SCREEN_TAG)
     }
 
     @Test

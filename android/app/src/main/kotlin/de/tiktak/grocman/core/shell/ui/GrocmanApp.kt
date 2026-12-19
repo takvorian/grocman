@@ -11,6 +11,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import de.tiktak.grocman.core.session.UserProfile
 import androidx.compose.ui.unit.dp
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.session.SessionNotice
@@ -37,28 +40,46 @@ fun GrocmanApp(viewModel: AppViewModel = hiltViewModel()) {
     val texts by viewModel.texts.collectAsStateWithLifecycle()
     val colorScheme by viewModel.colorScheme.collectAsStateWithLifecycle()
     val session by viewModel.sessionState.collectAsStateWithLifecycle()
+    val shellUser by viewModel.shellUser.collectAsStateWithLifecycle()
     GrocmanTheme(colorScheme) {
         CompositionLocalProvider(
             LocalTexts provides texts,
             LocalFeatures provides viewModel.features,
             LocalKeepUnlocked provides viewModel::keepUnlocked,
         ) {
-            SessionContent(session)
+            SessionContent(session, shellUser)
         }
     }
 }
 
+/**
+ * The screen of the session. The signed-in shell stays in the composition while the app is locked again (H1): its back
+ * stack and unsaved input survive, but it is neither drawn nor in the semantics tree (accessibility), and the opaque
+ * lock screen on top takes every touch.
+ */
 @Composable
-private fun SessionContent(session: SessionState) {
-    when (session) {
-        SessionState.Starting -> Starting()
-        is SessionState.SignedOut -> SignInScreen()
-        SessionState.Locked -> LockedScreen()
-        is SessionState.PasswordChangeRequired -> PasswordChangeScreen()
-        is SessionState.UnlockOffer -> UnlockOfferScreen()
-        is SessionState.SignedIn -> CompositionLocalProvider(LocalUser provides session.user) { SignedIn(session.notice) }
+private fun SessionContent(session: SessionState, shellUser: UserProfile?) {
+    val locked = session == SessionState.Locked
+    val shell = (session as? SessionState.SignedIn)?.user ?: shellUser.takeIf { locked }
+    Box(Modifier.fillMaxSize()) {
+        if (shell != null) {
+            Box(if (locked) Modifier.fillMaxSize().hidden() else Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalUser provides shell) { SignedIn((session as? SessionState.SignedIn)?.notice) }
+            }
+        }
+        when (session) {
+            SessionState.Starting -> Starting()
+            is SessionState.SignedOut -> SignInScreen()
+            SessionState.Locked -> Surface(Modifier.fillMaxSize()) { LockedScreen() }
+            is SessionState.PasswordChangeRequired -> PasswordChangeScreen()
+            is SessionState.UnlockOffer -> UnlockOfferScreen()
+            is SessionState.SignedIn -> Unit
+        }
     }
 }
+
+/** Not drawn and not visible to accessibility services; the state below stays. */
+private fun Modifier.hidden(): Modifier = graphicsLayer { alpha = 0f }.clearAndSetSemantics { }
 
 @Composable
 private fun SignedIn(notice: SessionNotice?) {

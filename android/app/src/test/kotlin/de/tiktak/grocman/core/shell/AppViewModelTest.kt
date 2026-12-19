@@ -2,6 +2,7 @@ package de.tiktak.grocman.core.shell
 
 import de.tiktak.grocman.testing.eventually
 import de.tiktak.grocman.testing.awaitCondition
+import de.tiktak.grocman.testing.settle
 import de.tiktak.grocman.core.session.SessionState
 import de.tiktak.grocman.core.storage.ColorSchemeChoice
 import de.tiktak.grocman.testing.FakeServer
@@ -63,6 +64,26 @@ class AppViewModelTest {
 
             awaitCondition { f.server.requestsTo("GET", "/api/v1/i18n/en").isNotEmpty() }
             assertEquals(null, f.server.requestsTo("GET", "/api/v1/i18n/en").first().headers["Authorization"])
+        }
+    }
+
+    @Test
+    fun `H1 A00_11 the shell user is kept while locked again and dropped when signed out`() = runTest(main.dispatcher) {
+        SessionFixture(backgroundScope).use { f ->
+            val vm = AppViewModel(f.session, f.texts, f.settings, emptySet())
+            f.signedIn()
+            f.session.acceptUnlockOffer()
+            awaitCondition { vm.shellUser.value?.displayName == "Alex Example" }
+
+            f.visibility.background()
+            settle()
+            f.clock.advanceMinutes(5)
+            f.visibility.foreground()
+            awaitCondition { vm.sessionState.value == SessionState.Locked }
+            assertEquals("Alex Example", vm.shellUser.value?.displayName)
+
+            f.session.signInWithPasswordInstead()
+            awaitCondition { vm.shellUser.value == null }
         }
     }
 }
