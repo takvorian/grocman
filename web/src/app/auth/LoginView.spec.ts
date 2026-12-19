@@ -98,6 +98,19 @@ describe('sign-in (W01)', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('N7, L5: leaving the sign-in page while locked stops the countdown', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-12-19T10:00:00Z') });
+    const { server, view } = await renderApp('/login');
+    server.on('POST', '/api/v1/auth/login', () => problemResponse(429, 'LOGIN_LOCKED', 'Locked.',
+      { headers: { 'Retry-After': '300' } }));
+    await signIn('alex', 'wrong');
+    await screen.findByRole('alert');
+    expect(vi.getTimerCount()).toBe(1);
+
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('a server that cannot be reached is reported', async () => {
     const { server } = await renderApp('/login');
     server.on('POST', '/api/v1/auth/login', () => Promise.reject(new TypeError('offline')));
