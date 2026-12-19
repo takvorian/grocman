@@ -21,11 +21,11 @@ gradlePlugin {
     plugins {
         register("grocmanTexts") {
             id = "grocman.texts"
-            implementationClass = "de.tiktak.grocman.build.texts.TextResourcesPlugin"
+            implementationClass = "de.tiktak.grocman.buildlogic.texts.TextResourcesPlugin"
         }
         register("grocmanApiClient") {
             id = "grocman.api-client"
-            implementationClass = "de.tiktak.grocman.build.api.ApiClientPlugin"
+            implementationClass = "de.tiktak.grocman.buildlogic.api.ApiClientPlugin"
         }
     }
 }
