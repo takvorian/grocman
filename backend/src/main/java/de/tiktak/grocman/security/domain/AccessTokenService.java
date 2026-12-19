@@ -32,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>A token authenticates as long as it exists, has not expired and its user is active; the user and the
  *       permissions are read fresh for every request, as for a web session.</li>
  *   <li>A password change keeps the tokens of the user valid: they are listed and revoked one by one.</li>
+ *   <li>The foreign key from {@code access_token} to {@code user_account} has no cascade: deleting a user must revoke
+ *       the user's tokens first ({@link #revokeAllOf(long)}), in the same transaction.</li>
  * </ul>
  */
 @Service
@@ -89,7 +91,7 @@ public class AccessTokenService {
     @Transactional
     public IssuedAccessToken createOwn(long userId, String name, @Nullable Instant expiresAt) {
         String validName = validName(NAME_FIELD, name);
-        Instant expiry = TimePrecision.toStored(expiresAt);
+        Instant expiry = TimePrecision.toStored(EXPIRES_AT_FIELD, expiresAt);
         if (expiry != null && !expiry.isAfter(clock.instant())) {
             throw new ValidationException(new FieldViolation(EXPIRES_AT_FIELD, ErrorCodes.FIELD_NOT_IN_FUTURE));
         }
@@ -112,6 +114,17 @@ public class AccessTokenService {
         if (tokens.deleteByIdAndUserAccountId(tokenId, userId) == 0) {
             throw new NotFoundException(ErrorCodes.NOT_FOUND);
         }
+    }
+
+    /**
+     * Revokes every token of the user, for the user administration (deleting a user, signing a user out everywhere).
+     * Joins the caller's transaction.
+     *
+     * @return the number of revoked tokens
+     */
+    @Transactional
+    public int revokeAllOf(long userId) {
+        return tokens.deleteByUserAccountId(userId);
     }
 
     /**

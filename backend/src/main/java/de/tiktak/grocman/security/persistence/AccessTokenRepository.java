@@ -24,4 +24,13 @@ public interface AccessTokenRepository extends JpaRepository<AccessToken, Long> 
     @Modifying
     @Query("delete from AccessToken t where t.id = :id and t.userAccountId = :userAccountId")
     int deleteByIdAndUserAccountId(@Param("id") long id, @Param("userAccountId") long userAccountId);
+
+    /**
+     * Revokes every token of the user; a delete statement for the same reason as {@link #deleteByIdAndUserAccountId}.
+     *
+     * @return the number of revoked tokens
+     */
+    @Modifying
+    @Query("delete from AccessToken t where t.userAccountId = :userAccountId")
+    int deleteByUserAccountId(@Param("userAccountId") long userAccountId);
 }

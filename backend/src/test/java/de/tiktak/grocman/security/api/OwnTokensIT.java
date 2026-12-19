@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.domain.AccessToken;
+import de.tiktak.grocman.security.domain.AccessTokenService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestToken;
@@ -49,6 +50,9 @@ class OwnTokensIT {
 
     @Autowired
     private Clock clock;
+
+    @Autowired
+    private AccessTokenService tokenService;
 
     @Test // W23.5, W24.2: the list shows the own tokens with name, dates and "current", never the token or its hash
     void list_showsTheOwnTokens() throws Exception {
@@ -127,6 +131,38 @@ class OwnTokensIT {
         create(session, "{\"name\":\"Script\",\"expiresAt\":\"tomorrow\"}").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("expiresAt"));
         mvc.perform(get(TOKENS).with(session)).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test // W24.2, API-C-1: an expiry beyond what every database stores is a field error, the same on all of them
+    void create_withExpiryBeyondTheStorableRange_isAFieldError() throws Exception {
+        TestSession session = users.loginWithPermissions();
+
+        for (String expiry : new String[] {"+999999999-12-31T23:59:59Z", "+10000-01-01T00:00:00Z"}) {
+            create(session, "{\"name\":\"Far\",\"expiresAt\":\"" + expiry + "\"}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value("expiresAt"))
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_INVALID));
+        }
+        create(session, "{\"name\":\"Last\",\"expiresAt\":\"9999-12-31T23:59:59.999999Z\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accessToken.expiresAt").value("9999-12-31T23:59:59.999999Z"));
+        mvc.perform(get(TOKENS).with(session)).andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test // Q-SEC-3: the user administration can revoke all tokens of a user (before deleting it); others stay valid
+    void revokeAllOf_revokesOnlyTheTokensOfThatUser() throws Exception {
+        CreatedUser user = users.createUser(false);
+        TestToken phone = users.signInWithToken(user.username(), TestUsers.PASSWORD);
+        TestToken tablet = users.signInWithToken(user.username(), TestUsers.PASSWORD);
+        TestToken other = users.tokenWithPermissions();
+
+        assertThat(tokenService.revokeAllOf(user.id())).isEqualTo(2);
+
+        mvc.perform(get(ME).with(phone)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ME).with(tablet)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ME).with(other)).andExpect(status().isOk());
+        assertThat(tokenService.revokeAllOf(user.id())).isZero();
     }
 
     @Test // A01.2: revoking the token of the request signs the app out; the next request is 401
