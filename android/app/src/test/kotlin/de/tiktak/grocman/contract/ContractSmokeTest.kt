@@ -130,6 +130,7 @@ class ContractSmokeTest {
             assertEquals("UNAUTHENTICATED", rejected.code)
         }
 
+        testScheduler.runCurrent()
         collector.cancel()
         step("session events: 403 PASSWORD_CHANGE_REQUIRED and the final 401") {
             assertEquals(listOf(SessionEvent.PASSWORD_CHANGE_REQUIRED, SessionEvent.TOKEN_REJECTED), received)
