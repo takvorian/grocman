@@ -22,7 +22,10 @@ import de.tiktak.grocman.core.navigation.FeatureGraph
 import de.tiktak.grocman.core.navigation.DeepLinks
 import de.tiktak.grocman.core.navigation.NavigationEntry
 import de.tiktak.grocman.core.navigation.TopLevelDestination
+import de.tiktak.grocman.R
 import de.tiktak.grocman.core.shell.ui.KeepUnlockedWhileShown
+import de.tiktak.grocman.core.shell.ui.TopBar
+import de.tiktak.grocman.core.shell.ui.TopBarAction
 import de.tiktak.grocman.core.ui.text
 import kotlinx.serialization.Serializable
 
@@ -42,6 +45,11 @@ object TestCookingFeature : AppFeature {
     const val OPEN_NOTE_TAG = "test.cooking.openNote"
     const val NOTE_TAG = "test.cooking.note"
 
+    /** The label of the action the test feature puts into the shell's top bar (H8: a scanner icon, A00.4). */
+    const val ACTION_LABEL = "Scan"
+
+    var actionClicks = 0
+
     override val entry: NavigationEntry = TopLevelDestination.COOKING
     override val startRoute: Any = TestCookingRoute()
 
@@ -50,6 +58,7 @@ object TestCookingFeature : AppFeature {
             deepLinks = listOf(navDeepLink { uriPattern = DeepLinks.SCHEME + ":p:{number}" }),
         ) { entry ->
             KeepUnlockedWhileShown()
+            TopBar(text(TopLevelDestination.COOKING.label), actions = listOf(TopBarAction(ACTION_LABEL, R.drawable.ic_skillet) { actionClicks++ }))
             val number = entry.toRoute<TestCookingRoute>().number
             Column {
                 Text(text(TopLevelDestination.COOKING.label) + " " + number, Modifier.testTag(SCREEN_TAG))

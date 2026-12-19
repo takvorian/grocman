@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.network.ApiError
+import de.tiktak.grocman.core.network.ApiErrorMessages
 import de.tiktak.grocman.core.network.ApiResult
 import de.tiktak.grocman.core.session.SessionManager
 import de.tiktak.grocman.core.ui.UiMessage
@@ -81,19 +82,13 @@ class PasswordChangeViewModel @Inject constructor(private val session: SessionMa
         )
     }
 
-    private fun withErrors(state: PasswordChangeUiState, error: ApiError): PasswordChangeUiState = when (error) {
-        ApiError.NoConnection -> state.copy(error = UiMessage.of(TextKeys.ANDROID_COMMON_NO_CONNECTION))
-        is ApiError.InvalidResponse -> state.copy(error = UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, error.status.toString()))
-        is ApiError.Problem -> {
-            val byField = error.fieldErrors.associate { it.field to UiMessage.server(it.message) }
-            val other = error.detail?.let(UiMessage::server)
-                ?: UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, error.status.toString())
-            state.copy(
-                currentError = byField[CURRENT_FIELD],
-                newError = byField[NEW_FIELD],
-                error = other.takeIf { CURRENT_FIELD !in byField && NEW_FIELD !in byField },
-            )
-        }
+    private fun withErrors(state: PasswordChangeUiState, error: ApiError): PasswordChangeUiState {
+        val byField = ApiErrorMessages.fields(error)
+        return state.copy(
+            currentError = byField[CURRENT_FIELD],
+            newError = byField[NEW_FIELD],
+            error = ApiErrorMessages.general(error).takeIf { CURRENT_FIELD !in byField && NEW_FIELD !in byField },
+        )
     }
 
     private companion object {

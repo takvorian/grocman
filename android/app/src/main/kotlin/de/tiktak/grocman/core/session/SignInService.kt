@@ -11,7 +11,10 @@ import de.tiktak.grocman.core.network.generated.models.TokenSignInResponse
 
 /** Outcome of the app's sign-in (A01.1). */
 sealed interface SignInResult {
-    class Success(val response: TokenSignInResponse) : SignInResult
+    class Success(val response: TokenSignInResponse) : SignInResult {
+        /** Never shows the token (H8): the generated response prints every property. */
+        override fun toString(): String = "Success(tokenId=${response.accessToken.id})"
+    }
 
     /** Wrong user name or password, or an inactive user: the answer never says which (W01.2). */
     data object InvalidCredentials : SignInResult

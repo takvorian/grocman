@@ -14,6 +14,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -46,9 +49,12 @@ fun MainShell(navController: NavHostController = rememberNavController()) {
     val destinations = Navigation.visible(TopLevelDestination.entries, features, user.permissions)
     val start = Navigation.featureFor(TopLevelDestination.START, features) ?: return
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val topBar = remember { TopBarState() }
     val content: @Composable (Modifier) -> Unit = { modifier ->
-        NavHost(navController, startDestination = start.startRoute, modifier = modifier) {
-            features.forEach { it.register(FeatureGraph(this, navController, it.entry)) }
+        CompositionLocalProvider(LocalTopBar provides topBar) {
+            NavHost(navController, startDestination = start.startRoute, modifier = modifier) {
+                features.forEach { it.register(FeatureGraph(this, navController, it.entry)) }
+            }
         }
     }
     if (landscape) {
@@ -56,10 +62,14 @@ fun MainShell(navController: NavHostController = rememberNavController()) {
             NavigationRail(Modifier.testTag(NAVIGATION_TAG)) {
                 destinations.forEach { destination -> RailItem(destination, features, navController) }
             }
-            content(Modifier.fillMaxSize())
+            Column(Modifier.fillMaxSize()) {
+                ShellTopBar(topBar)
+                content(Modifier.fillMaxSize())
+            }
         }
     } else {
         Scaffold(
+            topBar = { ShellTopBar(topBar) },
             bottomBar = {
                 NavigationBar(Modifier.testTag(NAVIGATION_TAG)) {
                     destinations.forEach { destination -> BarItem(destination, features, navController) }

@@ -38,6 +38,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
+import de.tiktak.grocman.core.shell.ui.TOP_BAR_TAG
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,6 +107,21 @@ class SignedInFlowTest {
 
         compose.onNode(hasText(app.en(TextKeys.ANDROID_NAV_MORE)) and hasClickAction()).assertIsSelected()
         compose.onNode(hasText(app.en(TextKeys.ANDROID_NAV_START)) and hasClickAction()).assertIsNotSelected()
+    }
+
+    @Test
+    fun `H8 the shell's top bar shows the screen's title, its back arrow and the actions a feature contributes`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"))
+        openSettings()
+        compose.onNode(hasTestTag(TOP_BAR_TAG)).assertExists()
+        compose.onNode(hasContentDescription(app.en(TextKeys.ANDROID_COMMON_BACK)) and hasClickAction()).performClick()
+        app.await(app.en(TextKeys.ANDROID_MORE_SETTINGS))
+        compose.onNode(hasTestTag(TOP_BAR_TAG)).assertDoesNotExist()
+
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        val before = TestCookingFeature.actionClicks
+        compose.onNode(hasContentDescription(TestCookingFeature.ACTION_LABEL) and hasClickAction()).performClick()
+        compose.runOnIdle { assertEquals(before + 1, TestCookingFeature.actionClicks) }
     }
 
     private fun openSettings() {

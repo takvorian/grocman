@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -20,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,9 +26,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
-import de.tiktak.grocman.R
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.navigation.AppFeature
+import de.tiktak.grocman.core.shell.ui.TopBar
 import de.tiktak.grocman.core.navigation.FeatureGraph
 import de.tiktak.grocman.core.navigation.MoreEntry
 import de.tiktak.grocman.core.navigation.NavigationEntry
@@ -43,7 +40,6 @@ import de.tiktak.grocman.core.ui.components.MessageCard
 import de.tiktak.grocman.core.ui.components.MessageKind
 import de.tiktak.grocman.core.ui.components.PrimaryButton
 import de.tiktak.grocman.core.ui.components.ScreenColumn
-import de.tiktak.grocman.core.ui.components.ScreenTitle
 import de.tiktak.grocman.core.ui.components.TouchTarget
 import de.tiktak.grocman.core.ui.formats
 import de.tiktak.grocman.core.ui.resolve
@@ -74,13 +70,8 @@ object SettingsFeature : AppFeature {
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    TopBar(text(TextKeys.ANDROID_SETTINGS_TITLE), onBack = onBack)
     ScreenColumn(insets = false) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = text(TextKeys.ANDROID_COMMON_BACK))
-            }
-            ScreenTitle(text(TextKeys.ANDROID_SETTINGS_TITLE))
-        }
         state.message?.let { MessageCard(it.resolve(), MessageKind.ERROR) }
         AccountSection(state, viewModel::signOut)
         HorizontalDivider()
