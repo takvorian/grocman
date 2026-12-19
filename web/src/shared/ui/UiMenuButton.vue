@@ -1,0 +1,97 @@
+<script setup lang="ts">
+import { computed, defineAsyncComponent, ref } from 'vue';
+import Button from 'openvue/button';
+import type MenuComponent from 'openvue/menu';
+import type { MenuItem } from 'openvue/menuitem';
+import type { IconName } from './icons';
+import type { MenuAction, MenuEntry } from './menu';
+import UiIcon from './UiIcon.vue';
+
+/**
+ * A button that opens a menu (D10): arrow keys move in the menu, Escape and choosing an entry close it and return the
+ * focus to the button. `label` is the button's accessible name; the default slot is its visible content.
+ */
+const props = defineProps<{ id: string; label: string; entries: readonly MenuEntry[] }>();
+/** Loaded with the first menu button, not with the application (bundle size). */
+const Menu = defineAsyncComponent(() => import('openvue/menu'));
+const menu = ref<InstanceType<typeof MenuComponent> | null>(null);
+const button = ref<{ $el: HTMLElement } | null>(null);
+const open = ref(false);
+
+function toItem(action: MenuAction): MenuItem {
+  return { key: action.id, label: action.label, icon: action.icon, checked: action.checked === true,
+    command: () => action.select() };
+}
+
+const items = computed<MenuItem[]>(() => props.entries.map((entry): MenuItem => {
+  if (entry.kind === 'separator') {
+    return { key: entry.id, separator: true };
+  }
+  if (entry.kind === 'group') {
+    return { key: entry.id, label: entry.label, items: entry.actions.map(toItem) };
+  }
+  return toItem(entry);
+}));
+
+function toggle(event: Event): void {
+  menu.value?.toggle(event);
+}
+
+/** Back to the button, unless the user has moved on (clicked somewhere else). */
+function closed(): void {
+  open.value = false;
+  const focused = document.activeElement;
+  const lost = focused === null || focused === document.body || document.getElementById(props.id)?.contains(focused);
+  if (lost === true) {
+    button.value?.$el.focus();
+  }
+}
+
+function iconOf(item: MenuItem): IconName | undefined {
+  return item.icon as IconName | undefined;
+}
+</script>
+
+<template>
+  <span class="ui-menu-button">
+    <Button
+      ref="button"
+      class="ui-menu-button__button"
+      text
+      :aria-label="label"
+      aria-haspopup="menu"
+      :aria-expanded="open ? 'true' : 'false'"
+      :aria-controls="open ? id : undefined"
+      @click="toggle"
+    >
+      <slot />
+    </Button>
+    <Menu :id="id" ref="menu" :model="items" popup @show="open = true" @hide="closed">
+      <template #item="{ item, props: itemProps }">
+        <a v-bind="itemProps.action" class="ui-menu-button__item" :aria-current="item.checked ? 'true' : undefined">
+          <UiIcon v-if="iconOf(item)" :name="iconOf(item) ?? 'check'" />
+          <span class="ui-menu-button__label">{{ item.label }}</span>
+          <UiIcon v-if="item.checked" name="check" />
+        </a>
+      </template>
+    </Menu>
+  </span>
+</template>
+
+<style>
+.ui-menu-button__button.p-button {
+  display: inline-flex;
+  gap: var(--app-space-2);
+  color: var(--app-text);
+}
+
+.ui-menu-button__item {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.ui-menu-button__label {
+  flex: 1 1 auto;
+}
+</style>

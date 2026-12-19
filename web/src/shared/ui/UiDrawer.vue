@@ -1,0 +1,121 @@
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+
+/**
+ * A panel sliding in from the left over the page (D10, Q-UX-1: the navigation below 1,024 px), a modal dialog:
+ * focus moves into it and stays there, the page behind is inert, Escape and the mask close it, and on closing the
+ * focus returns to the element that opened it.
+ */
+const props = defineProps<{ id: string; open: boolean; label: string }>();
+const emit = defineEmits<{ close: [] }>();
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), '
+  + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const INERT = 'inert';
+
+const root = ref<HTMLElement | null>(null);
+const panel = ref<HTMLElement | null>(null);
+let opener: HTMLElement | null = null;
+let madeInert: Element[] = [];
+
+function focusables(): HTMLElement[] {
+  return [...(panel.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+}
+
+/** Everything else on the page cannot be reached while the drawer is open. */
+function setBackgroundInert(inert: boolean): void {
+  if (!inert) {
+    madeInert.forEach((element) => element.removeAttribute(INERT));
+    madeInert = [];
+    return;
+  }
+  madeInert = [...document.body.children].filter((element) => element !== root.value
+    && !element.hasAttribute(INERT));
+  madeInert.forEach((element) => element.setAttribute(INERT, ''));
+}
+
+watch(() => props.open, async (open) => {
+  if (open) {
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    await nextTick();
+    setBackgroundInert(true);
+    (focusables()[0] ?? panel.value)?.focus();
+    return;
+  }
+  setBackgroundInert(false);
+  opener?.focus();
+  opener = null;
+});
+
+onBeforeUnmount(() => setBackgroundInert(false));
+
+/** Tab and Shift+Tab wrap around inside the drawer. */
+function keepFocusInside(event: KeyboardEvent): void {
+  const elements = focusables();
+  const first = elements[0];
+  const last = elements[elements.length - 1];
+  if (first === undefined || last === undefined) {
+    event.preventDefault();
+    return;
+  }
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    emit('close');
+  } else if (event.key === 'Tab') {
+    keepFocusInside(event);
+  }
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="open" ref="root" class="ui-drawer">
+      <div class="ui-drawer__mask" @click="emit('close')"></div>
+      <div
+        :id="id"
+        ref="panel"
+        class="ui-drawer__panel"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="label"
+        tabindex="-1"
+        @keydown="onKeydown"
+      >
+        <slot />
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style>
+.ui-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.ui-drawer__mask {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 45%);
+}
+
+.ui-drawer__panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(var(--app-nav-width), 85vw);
+  overflow-y: auto;
+  background: var(--app-nav-background);
+  color: var(--app-nav-text);
+  outline: none;
+}
+</style>

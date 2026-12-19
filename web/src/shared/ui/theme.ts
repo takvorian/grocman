@@ -8,6 +8,11 @@ import Aura from '@openvue/themes/aura';
  */
 export const GrocmanPreset = definePreset(Aura, {
   semantic: {
+    // H4: a clearly visible focus ring on every control, inputs included (Aura has none on inputs).
+    focusRing: { width: '2px', style: 'solid', color: '{primary.color}', offset: '2px', shadow: 'none' },
+    formField: {
+      focusRing: { width: '2px', style: 'solid', color: '{primary.color}', offset: '1px', shadow: 'none' },
+    },
     primary: {
       50: '#f8f3fa',
       100: '#efe2f3',

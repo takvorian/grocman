@@ -19,6 +19,9 @@
   --app-background: #f4f4f7;
   --app-surface: #ffffff;
   --app-border: #e2e2e8;
+  --app-border-strong: #a1a1ae;
+  --app-selected: #7a3e8e;
+  --app-selected-text: #ffffff;
   --app-text: #1d1d24;
   --app-text-muted: #55556a;
   --app-link: #6a3380;
@@ -36,6 +39,9 @@
   --app-background: #141218;
   --app-surface: #1c1a22;
   --app-border: #35313d;
+  --app-border-strong: #7d7889;
+  --app-selected: #d5b2e2;
+  --app-selected-text: #1c1a22;
   --app-text: #ece9f1;
   --app-text-muted: #b3adbd;
   --app-link: #d5b2e2;
@@ -74,6 +80,11 @@ a {
   outline-offset: 2px;
 }
 
+/* The navigation is dark in both schemes: its focus ring is the light marker colour. */
+.app-on-dark :focus-visible {
+  outline-color: var(--app-nav-marker);
+}
+
 h1 {
   font-size: 1.375rem;
   font-weight: 650;
@@ -100,7 +111,3 @@ h1 {
   font-size: 0.875rem;
 }
 
-.app-icon {
-  font-size: 1rem;
-  line-height: 1;
-}

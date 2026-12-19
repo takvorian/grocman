@@ -1,6 +1,5 @@
 import type { App } from 'vue';
 import OpenVue from 'openvue/config';
-import '@openvue/openicons/openicons.css';
 import './tokens.css';
 import { DARK_SCHEME_CLASS } from '@/shared/composables/useColorScheme';
 import { GrocmanPreset } from './theme';
