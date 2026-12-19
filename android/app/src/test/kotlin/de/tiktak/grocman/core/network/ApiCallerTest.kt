@@ -84,10 +84,10 @@ class ApiCallerTest {
     }
 
     @Test
-    fun `A01_1 an answer outside the contract is an invalid response`() = runTest {
+    fun `A01_1 H5 an answer outside the contract is an invalid response that keeps its status`() = runTest {
         server.on("GET", "/api/v1/me", FakeServer.json(200, """{"hello":"world"}"""))
 
-        assertEquals(ApiError.InvalidResponse(0), caller.call { apis.auth.me() }.errorOrNull())
+        assertEquals(ApiError.InvalidResponse(200), caller.call { apis.auth.me() }.errorOrNull())
     }
 
     @Test
@@ -95,8 +95,8 @@ class ApiCallerTest {
         server.on("GET", "/api/v1/me", FakeServer.json(200, ServerJson.me().replace("\"permissions\":[\"STOCK_READ\"]", "\"permissions\":\"STOCK_READ\"")))
         server.on("GET", "/api/v1/me", FakeServer.json(200, ServerJson.me().replace("\"displayName\":\"Alex Example\"", "\"displayName\":null")))
 
-        assertEquals(ApiError.InvalidResponse(0), caller.call { apis.auth.me() }.errorOrNull())
-        assertEquals(ApiError.InvalidResponse(0), caller.call { apis.auth.me() }.errorOrNull())
+        assertEquals(ApiError.InvalidResponse(200), caller.call { apis.auth.me() }.errorOrNull())
+        assertEquals(ApiError.InvalidResponse(200), caller.call { apis.auth.me() }.errorOrNull())
     }
 
     @Test

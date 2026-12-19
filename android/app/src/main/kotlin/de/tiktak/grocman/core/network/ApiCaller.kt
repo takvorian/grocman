@@ -42,6 +42,8 @@ class ApiCaller @Inject constructor(private val sessionEvents: SessionEvents) {
             request()
         } catch (_: IOException) {
             return ApiResult.Failure(ApiError.NoConnection)
+        } catch (violation: ContractViolation) {
+            return ApiResult.Failure(ApiError.InvalidResponse(violation.status))
         } catch (_: SerializationException) {
             return ApiResult.Failure(ApiError.InvalidResponse(UNKNOWN_STATUS))
         } catch (_: IllegalArgumentException) {

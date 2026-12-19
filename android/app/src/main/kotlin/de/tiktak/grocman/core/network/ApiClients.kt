@@ -20,6 +20,7 @@ class ApiClients(tokens: BearerTokenSource, language: LanguageSource) {
 
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(HeaderInterceptor(tokens, language))
+        .addInterceptor(AnswerStatus.interceptor)
         // H5: never follow a redirect between https and http; OkHttp drops the Authorization header on a redirect to
         // another host or port, so the bearer token never leaves the server the user entered.
         .followSslRedirects(false)
@@ -36,7 +37,7 @@ class ApiClients(tokens: BearerTokenSource, language: LanguageSource) {
         val retrofit = Retrofit.Builder()
             .baseUrl(address.baseUrl)
             .client(httpClient)
-            .addConverterFactory(ApiJson.json.asConverterFactory(JSON.toMediaType()))
+            .addConverterFactory(AnswerStatus.converterFactory(ApiJson.json.asConverterFactory(JSON.toMediaType())))
             .build()
         return ServerApis(
             auth = retrofit.create(AuthApi::class.java),
