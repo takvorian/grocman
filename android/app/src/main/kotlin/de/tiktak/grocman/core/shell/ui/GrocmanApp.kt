@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import de.tiktak.grocman.core.session.UserProfile
@@ -78,8 +80,11 @@ private fun SessionContent(session: SessionState, shellUser: UserProfile?) {
     }
 }
 
-/** Not drawn and not visible to accessibility services; the state below stays. */
-private fun Modifier.hidden(): Modifier = graphicsLayer { alpha = 0f }.clearAndSetSemantics { }
+/** Not drawn, not visible to accessibility services and closed to keyboard focus; the state below stays. */
+private fun Modifier.hidden(): Modifier = graphicsLayer { alpha = 0f }
+    .clearAndSetSemantics { }
+    .focusProperties { onEnter = { cancelFocusChange() } }
+    .focusGroup()
 
 @Composable
 private fun SignedIn(notice: SessionNotice?) {
