@@ -275,7 +275,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   link, and a permission removed at the next `/me` refresh closes the open screen. Routes are `@Serializable` objects
   or classes. Deep links use the scheme `DeepLinks.SCHEME`
   (`grocman:`) and are declared with the screen (`graph.screen<Route>(deepLinks = listOf(navDeepLink { uriPattern =
-  "grocman:p:{number}" }))`); the first feature with a link adds the intent filter to the manifest. A screen that must
+  "grocman:p:{number}" }))`); the first feature with a link adds the intent filter to `MainActivity` in the manifest
+  (the activity is `singleTop`; links that arrive while it runs go through `onNewIntent` → `LocalNewIntents` →
+  `navController.handleDeepLink`, guarded like every other way in). A screen that must
   not re-lock while shown calls `KeepUnlockedWhileShown()` (A00.11). The test feature `testing.TestCookingFeature`
   shows all of this.
 - API: DTOs and Retrofit interfaces are generated at build time from `backend/openapi/openapi.json` (openapi-generator,
@@ -304,12 +306,37 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   by `String.format` or resource formatting. The language is chosen in the app (`SessionManager.chooseLanguage`),
   never taken from a configuration change. Numbers, amounts and dates are formatted only with `core.i18n.Formats`
   (`formats()` in composables). `TextKeyConsistencyTest`, `TextResourceEscapingTest` and `NoLiteralTextTest` guard this.
+- Top bar: the shell owns it; a screen declares title, back arrow and its actions with
+  `TopBar(text(key), onBack = …, actions = listOf(TopBarAction(label, icon) { … }))` (the scanner icon of A00.4 and the
+  notification bell come in this way). A screen without the call has no bar.
+- Errors: view models turn an `ApiError` into what the user reads only with `core.network.ApiErrorMessages`
+  (`general(error)`, `fields(error)` for form fields); never map codes or statuses by hand in a feature.
+- Server enums are never shown raw: label them with `enumKey(EnumLabels.X, value)` (`common.enum.<EnumName>.<VALUE>`);
+  a new enum is added to `EnumLabels.all`, and `TextKeyConsistencyTest` then fails for any value without a text.
+- Time and money: dates, times and prices use the installation's time zone and currency from the server's settings,
+  never the device's zone or locale currency (Q-NF-5); `Formats` only formats.
+- PATCH: generated request models leave out `null` properties (absent = unchanged). A property that must be cleared
+  (JSON `null`) needs a hand-written request DTO with an explicit `JsonNull` for it; never send the generated model
+  for a clear.
+- Network: plain HTTP is allowed for home networks (the sign-in screen warns), and https trusts the system and the
+  user-installed certificate authorities (`res/xml/network_security_config.xml`, D23). Redirects between https and
+  http are not followed; OkHttp drops the bearer token on a redirect to another host. Main code writes no log output
+  at all (`NoSecretLoggingTest`), and own types carrying a token or password hide it in `toString`.
+- Locking (A00.11): with unlocking on, the plain token leaves memory in the background, at once with "immediately",
+  otherwise when the lock delay has passed (timer on the app scope, the check on return as safety net); the shell
+  stays composed but hidden (not drawn, out of the semantics tree, closed to focus) behind the lock screen, so the
+  back stack and unsaved input survive. Every unlock and key decision lives in `UnlockPolicy` and `TokenVault`, not in
+  the `@DeviceAdapter` classes.
+- Room: schemas are exported to `app/schemas` and committed. Once a database version has been merged to `main`, a
+  change needs a new version, a `Migration` and a migration test (`MigrationTestHelper`) per version; destructive
+  migration is never used. Version 1 is not yet on `main` and was changed in place.
 - UI: components of `core.ui.components` (`ScreenColumn`, `PrimaryButton`, `LabeledTextField`, `ChoiceGroup`, …);
   touch targets ≥ 48 dp (`TouchTarget`), every icon button with a content description, portrait and landscape.
 - Tests (JVM, `./gradlew check`): view models, repositories and logic with plain JUnit and the fakes of
   `src/test/kotlin/…/testing` (`SessionFixture` wires the whole session layer against `FakeServer`, a MockWebServer
   that answers like the backend); wait for asynchronous results with `eventually { … }`, never with a virtual
-  timeout. Compose UI tests run on Robolectric with Hilt (`@HiltAndroidTest`, `@Config(application =
+  timeout. JVM tests use `testing.InMemoryDataStore` (the file-based DataStore cannot replace its file on a Windows
+  JVM); the Robolectric UI tests use the real one. `FakeClock.sleep` wakes when the test moves the clock. Compose UI tests run on Robolectric with Hilt (`@HiltAndroidTest`, `@Config(application =
   HiltTestApplication::class)`, `AppDriver` drives the real app). Kover enforces ≥ 90 % lines (Q-QA-2) on everything
   except composables and the `ui` packages, generated code, Hilt modules, the entry points and `@DeviceAdapter`
   classes; never add other exclusions. Compiler warnings and Lint warnings fail the build; `MissingTranslation` is an
