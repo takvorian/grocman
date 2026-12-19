@@ -7,8 +7,8 @@ import de.tiktak.grocman.core.security.LockDelay
 enum class ColorSchemeChoice { SYSTEM, LIGHT, DARK }
 
 /**
- * The settings that belong to this device (A01.6) and survive a sign-out: server address, language, colour scheme
- * and the unlock settings (A00.11).
+ * The settings that belong to this device (A01.6). Server address, language, colour scheme and the lock delay survive a
+ * sign-out; unlocking (A00.11) is switched off by it, because its key goes with the token.
  *
  * @param language the chosen language as BCP-47 code; `null` until the user chooses one
  */

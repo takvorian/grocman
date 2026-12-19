@@ -67,8 +67,10 @@ class FakeDeviceInfo(
 ) : DeviceInfo
 
 /**
- * Software AES keys instead of the Android Keystore. A key of [KeyProtection.USER_AUTHENTICATION] is "locked" like the
- * real one: its cipher only works after [FakeDeviceAuthenticator] unlocked it. [invalidate] simulates a new fingerprint.
+ * Software AES keys instead of the Android Keystore. Unlike the platform, the cipher of a
+ * [KeyProtection.USER_AUTHENTICATION] key works without the dialog: tests prove that the dialog is asked for through
+ * [FakeDeviceAuthenticator.prompts]. [invalidate] simulates a new fingerprint (the key then refuses, like the
+ * platform's), [failure] and [doFinalFailure] a broken keystore (H2).
  */
 class FakeKeyStoreGateway : KeyStoreGateway {
     private val keys = mutableMapOf<KeyProtection, SecretKey>()

@@ -14,6 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,8 @@ fun MainShell(navController: NavHostController = rememberNavController()) {
     val start = Navigation.featureFor(TopLevelDestination.START, features) ?: return
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val topBar = remember { TopBarState() }
+    val newIntents = LocalNewIntents.current
+    LaunchedEffect(navController, newIntents) { newIntents.collect { navController.handleDeepLink(it) } }
     val content: @Composable (Modifier) -> Unit = { modifier ->
         CompositionLocalProvider(LocalTopBar provides topBar) {
             NavHost(navController, startDestination = start.startRoute, modifier = modifier) {

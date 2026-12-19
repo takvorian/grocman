@@ -1,5 +1,9 @@
 package de.tiktak.grocman.ui
 
+import android.net.Uri
+
+import android.content.Intent
+
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -122,6 +126,15 @@ class SignedInFlowTest {
         val before = TestCookingFeature.actionClicks
         compose.onNode(hasContentDescription(TestCookingFeature.ACTION_LABEL) and hasClickAction()).performClick()
         compose.runOnIdle { assertEquals(before + 1, TestCookingFeature.actionClicks) }
+    }
+
+    @Test
+    fun `H9 a link delivered to the running activity opens its screen`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"))
+
+        app.scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("grocman:p:42"))) }
+
+        app.awaitTag(TestCookingFeature.SCREEN_TAG).assertTextEquals(app.en(TextKeys.ANDROID_NAV_COOKING) + " 42")
     }
 
     private fun openSettings() {
