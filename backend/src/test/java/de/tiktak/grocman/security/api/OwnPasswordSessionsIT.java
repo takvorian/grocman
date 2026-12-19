@@ -1,0 +1,97 @@
+package de.tiktak.grocman.security.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import de.tiktak.grocman.security.persistence.PairingCodeRepository;
+import de.tiktak.grocman.security.persistence.UserAccountRepository;
+import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestSession;
+import de.tiktak.grocman.testsupport.TestToken;
+import de.tiktak.grocman.testsupport.TestUsers;
+import de.tiktak.grocman.testsupport.TestUsers.CreatedUser;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * Q-SEC, D15, D22: the own password change raises the session generation. Every other web session of the user ends
+ * at once, the changing session stays signed in, pairing codes cannot survive, access tokens keep working.
+ */
+@IntegrationTest
+class OwnPasswordSessionsIT {
+
+    private static final String ME = "/api/v1/me";
+    private static final String PASSWORD = "/api/v1/me/password";
+    private static final String PAIRING = "/api/v1/auth/pairing";
+    private static final String NEW_PASSWORD = "a-new-long-password";
+    private static final int RACES = 10;
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private TestUsers users;
+    @Autowired
+    private UserAccountRepository userRepository;
+    @Autowired
+    private PairingCodeRepository pairingCodes;
+
+    @Test // D22: other sessions 401 at once, the changing one continues with the new generation; tokens stay (D15)
+    void ownPasswordChange_endsOtherSessionsOnly() throws Exception {
+        CreatedUser user = users.createUser(false);
+        TestSession changing = users.login(user.username(), TestUsers.PASSWORD, false);
+        TestSession other = users.login(user.username(), TestUsers.PASSWORD, false);
+        TestToken token = users.signInWithToken(user.username(), TestUsers.PASSWORD);
+        int before = userRepository.findById(user.id()).orElseThrow().getSessionGeneration();
+
+        MockHttpServletResponse response = change(changing).andExpect(status().isNoContent()).andReturn()
+                .getResponse();
+
+        TestSession renewed = changing.withSessionId(response.getCookie(TestSession.SESSION_COOKIE).getValue());
+        assertThat(userRepository.findById(user.id()).orElseThrow().getSessionGeneration()).isEqualTo(before + 1);
+        mvc.perform(get(ME).with(renewed)).andExpect(status().isOk());
+        mvc.perform(get(ME).with(other)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ME).with(token)).andExpect(status().isOk());
+    }
+
+    @Test // D22, A01.1: a pairing code created by another session while the password changes never survives
+    void pairingRacingTheOwnPasswordChange_leavesNoCode() throws Exception {
+        for (int race = 0; race < RACES; race++) {
+            CreatedUser user = users.createUser(false);
+            TestSession changing = users.login(user.username(), TestUsers.PASSWORD, false);
+            TestSession other = users.login(user.username(), TestUsers.PASSWORD, false);
+            CountDownLatch start = new CountDownLatch(1);
+            try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+                Future<Integer> pairing = executor.submit(() -> {
+                    start.await();
+                    return mvc.perform(post(PAIRING).with(other)).andReturn().getResponse().getStatus();
+                });
+                Future<Integer> passwordChange = executor.submit(() -> {
+                    start.await();
+                    return change(changing).andReturn().getResponse().getStatus();
+                });
+                start.countDown();
+                assertThat(passwordChange.get()).as("password change").isEqualTo(204);
+                assertThat(pairing.get()).as("pairing code").isIn(200, 401);
+            }
+            assertThat(pairingCodes.findAll()).noneMatch(code -> code.getUserAccountId() == user.id());
+            mvc.perform(get(ME).with(other)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    private ResultActions change(TestSession session) throws Exception {
+        return mvc.perform(put(PASSWORD).with(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"" + TestUsers.PASSWORD + "\",\"newPassword\":\"" + NEW_PASSWORD
+                        + "\"}"));
+    }
+}

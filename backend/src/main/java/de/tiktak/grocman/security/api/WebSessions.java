@@ -74,14 +74,20 @@ public class WebSessions {
         csrfTokens.renew(request, response);
     }
 
-    /** After a password change: ends all other sessions of the user and gives the current one a new id. */
-    public void renewAfterPasswordChange(HttpServletRequest request, long userId) {
+    /**
+     * After a password change: ends all other sessions of the user (clean-up; they are already rejected through their
+     * generation) and gives the current one a new id and the new generation, so that it stays signed in.
+     *
+     * @param generation the user's session generation after the change
+     */
+    public void renewAfterPasswordChange(HttpServletRequest request, long userId, int generation) {
         HttpSession current = request.getSession(false);
         String currentId = current == null ? null : current.getId();
         sessions.findByPrincipalName(principalName(userId)).keySet().stream()
                 .filter(id -> !id.equals(currentId))
                 .forEach(sessions::deleteById);
         if (current != null) {
+            current.setAttribute(GENERATION_ATTRIBUTE, generation);
             request.changeSessionId();
             keepCookiePersistence(request, current);
         }
