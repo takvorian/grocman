@@ -409,6 +409,59 @@ class SessionManagerTest {
     }
 
     @Test
+    fun `H4 A00_11 with the delay immediately the token leaves memory when the app goes to the background`() = sessionTest { f ->
+        f.signedIn()
+        f.session.acceptUnlockOffer()
+        f.settings.setLockDelay(LockDelay.IMMEDIATELY)
+        settle()
+
+        f.visibility.background()
+
+        assertEquals(SessionState.Locked, f.awaitState { it == SessionState.Locked })
+        assertNull(f.session.bearerToken())
+    }
+
+    @Test
+    fun `H4 A00_11 the token leaves memory once the delay has passed in the background, before the return`() = sessionTest { f ->
+        f.signedIn()
+        f.session.acceptUnlockOffer()
+        f.visibility.background()
+        settle()
+        f.clock.advanceMinutes(4)
+        settle()
+        assertEquals("gms_secret", f.session.bearerToken())
+
+        f.clock.advanceMinutes(1)
+
+        assertEquals(SessionState.Locked, f.awaitState { it == SessionState.Locked })
+        assertNull(f.session.bearerToken())
+    }
+
+    @Test
+    fun `H4 A00_11 a return within the delay stops the timer, and a screen keeping the app unlocked prevents it`() = sessionTest { f ->
+        f.signedIn()
+        f.session.acceptUnlockOffer()
+        f.visibility.background()
+        settle()
+        f.clock.advanceMinutes(4)
+        f.visibility.foreground()
+        settle()
+        f.clock.advanceMinutes(10)
+        settle()
+        assertEquals("gms_secret", f.session.bearerToken())
+
+        val claim = f.session.keepUnlocked()
+        f.settings.setLockDelay(LockDelay.IMMEDIATELY)
+        settle()
+        f.visibility.background()
+        settle()
+        f.clock.advanceMinutes(30)
+        settle()
+        assertEquals("gms_secret", f.session.bearerToken())
+        claim.release()
+    }
+
+    @Test
     fun `A00_11 the app locks again after the background time`() = sessionTest { f ->
         f.signedIn()
         f.session.acceptUnlockOffer()

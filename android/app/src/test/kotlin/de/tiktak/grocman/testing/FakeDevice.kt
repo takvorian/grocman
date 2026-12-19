@@ -18,10 +18,26 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** A clock the test moves forward (A00.11 lock times). */
-class FakeClock(var now: Long = 1_000_000L) : MonotonicClock {
+class FakeClock(start: Long = 1_000_000L) : MonotonicClock {
+    private val time = MutableStateFlow(start)
+
+    var now: Long
+        get() = time.value
+        set(value) {
+            time.value = value
+        }
+
     override fun elapsedMillis(): Long = now
+
+    /** Wakes when the test has moved the clock far enough. */
+    override suspend fun sleep(millis: Long) {
+        val until = now + millis
+        time.first { it >= until }
+    }
 
     fun advanceMinutes(minutes: Long) {
         now += minutes * 60_000L

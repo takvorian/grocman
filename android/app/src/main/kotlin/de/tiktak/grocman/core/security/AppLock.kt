@@ -27,10 +27,19 @@ class AppLock(private val clock: MonotonicClock) {
      * a screen keeping the app unlocked wins.
      */
     fun shouldLockOnReturn(unlockEnabled: Boolean, delay: LockDelay): Boolean {
-        val since = backgroundSince ?: return false
+        val due = isLockDue(unlockEnabled, delay)
         backgroundSince = null
+        return due
+    }
+
+    /** While in the background: whether the delay has passed, so that the token must leave memory now (H4). */
+    fun isLockDue(unlockEnabled: Boolean, delay: LockDelay): Boolean {
+        val since = backgroundSince ?: return false
         return unlockEnabled && !isKeptUnlocked && clock.elapsedMillis() - since >= delay.millis
     }
+
+    /** Waits until [delay] after going to the background; the caller checks [isLockDue] afterwards (H4). */
+    suspend fun awaitDelay(delay: LockDelay) = clock.sleep(delay.millis)
 
     /** Keeps the app unlocked until [KeepUnlocked.release] (A00.11: cooking, shopping list). */
     fun keepUnlocked(): KeepUnlocked {

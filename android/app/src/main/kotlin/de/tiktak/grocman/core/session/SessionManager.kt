@@ -21,10 +21,12 @@ import de.tiktak.grocman.core.security.SealResult
 import de.tiktak.grocman.core.security.TokenVault
 import de.tiktak.grocman.core.security.UnlockAvailability
 import de.tiktak.grocman.core.security.UnlockPromptTexts
+import de.tiktak.grocman.core.storage.DeviceSettings
 import de.tiktak.grocman.core.storage.DeviceSettingsRepository
 import de.tiktak.grocman.core.storage.SessionStore
 import de.tiktak.grocman.core.storage.StoredSession
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,6 +62,11 @@ class SessionManager(
     @Volatile
     private var token: String? = null
 
+    @Volatile
+    private var lockSettings = DeviceSettings()
+
+    private var lockTimer: Job? = null
+
     /** H2: the keystore could not seal the token at sign-in; the session lasts only while the app runs. */
     @Volatile
     private var unstored: UnstoredToken? = null
@@ -68,6 +75,8 @@ class SessionManager(
 
     init {
         scope.launch { events.flow.collect(::onSessionEvent) }
+        // H4: the lock settings are kept in memory, so that the return decides the lock without reading the store.
+        scope.launch { settings.settings.collect { lockSettings = it } }
         scope.launch { visibility.changes().collect(::onVisibilityChange) }
     }
 
@@ -190,14 +199,30 @@ class SessionManager(
         return notice
     }
 
-    /** After the background time the app locks again: the token is dropped from memory (A00.11). */
-    private suspend fun onVisibilityChange(visibility: Visibility) {
+    /**
+     * A00.11 / H4: the plain token leaves memory in the background: at once with the delay "immediately", otherwise
+     * when the delay has passed (timer on the app scope). The check on return is the safety net for a timer that did
+     * not run (deep sleep, process frozen).
+     */
+    private fun onVisibilityChange(visibility: Visibility) {
+        lockTimer?.cancel()
+        val current = lockSettings
         if (visibility == Visibility.BACKGROUND) {
             appLock.onBackground()
+            lockIf(appLock.isLockDue(current.unlockEnabled, current.lockDelay))
+            if (current.unlockEnabled && token != null) {
+                lockTimer = scope.launch {
+                    appLock.awaitDelay(current.lockDelay)
+                    lockIf(appLock.isLockDue(current.unlockEnabled, current.lockDelay))
+                }
+            }
             return
         }
-        val current = settings.current()
-        if (appLock.shouldLockOnReturn(current.unlockEnabled, current.lockDelay) && token != null) {
+        lockIf(appLock.shouldLockOnReturn(current.unlockEnabled, current.lockDelay))
+    }
+
+    private fun lockIf(due: Boolean) {
+        if (due && token != null) {
             token = null
             mutableState.value = SessionState.Locked
         }
