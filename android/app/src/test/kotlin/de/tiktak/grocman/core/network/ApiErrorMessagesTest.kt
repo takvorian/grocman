@@ -15,6 +15,11 @@ class ApiErrorMessagesTest {
         assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "200"), ApiErrorMessages.general(ApiError.InvalidResponse(200)))
         assertEquals(UiMessage.server("Nope"), ApiErrorMessages.general(ApiError.Problem(409, "X", "Nope")))
         assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "502"), ApiErrorMessages.general(ApiError.Problem(502, null, null)))
+        // Screens before sign-in name their own, anonymously delivered text.
+        assertEquals(
+            UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_UNEXPECTED, "500"),
+            ApiErrorMessages.general(ApiError.Problem(500, null, null), unexpected = TextKeys.ANDROID_LOGIN_ERROR_UNEXPECTED),
+        )
     }
 
     @Test

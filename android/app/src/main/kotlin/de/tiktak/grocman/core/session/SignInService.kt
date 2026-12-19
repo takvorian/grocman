@@ -28,8 +28,8 @@ sealed interface SignInResult {
     /** Something answers, but not a GrocMan server (404, HTML, …). */
     data object NotGrocman : SignInResult
 
-    /** Any other error, with the HTTP status when there was an answer. */
-    data class Failed(val status: Int?) : SignInResult
+    /** Any other answer; shown through `ApiErrorMessages` (H8). */
+    data class Failed(val error: ApiError.Problem) : SignInResult
 }
 
 /** `POST /auth/tokens` with the device name (Q-SEC-3), mapped to [SignInResult]. */
@@ -52,7 +52,7 @@ class SignInService(private val apis: ApiClients, private val caller: ApiCaller)
             // H5: a reverse proxy answers 502-504 without a problem detail while the server is down or restarting.
             error.code == null && error.status in PROXY_UNAVAILABLE -> SignInResult.Unreachable
             error.code == null && (error.status in SUCCESS || error.status == ApiCaller.HTTP_NOT_FOUND) -> SignInResult.NotGrocman
-            else -> SignInResult.Failed(error.status)
+            else -> SignInResult.Failed(error)
         }
     }
 

@@ -115,6 +115,11 @@ class SignInViewModelTest {
         assertEquals(UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_NOT_GROCMAN, address), eventually { vm.state.first { it.error != null } }.error)
         vm.onPasswordChange("again")
         vm.submit()
+        // H8: other errors go through ApiErrorMessages: the server's detail, else the status in a sign-in text.
+        assertEquals(UiMessage.server("detail of INTERNAL_ERROR"), eventually { vm.state.first { it.error != null } }.error)
+        f.server.on("POST", "/api/v1/auth/tokens", FakeServer.json(500, "<html/>"))
+        vm.onPasswordChange("again2")
+        vm.submit()
         assertEquals(UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_UNEXPECTED, "500"), eventually { vm.state.first { it.error != null } }.error)
         f.server.close()
         vm.onPasswordChange("again")

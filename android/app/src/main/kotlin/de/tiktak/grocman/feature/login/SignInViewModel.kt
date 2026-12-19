@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import de.tiktak.grocman.core.i18n.Language
 import de.tiktak.grocman.core.i18n.TextRepository
 import de.tiktak.grocman.core.i18n.generated.TextKeys
+import de.tiktak.grocman.core.network.ApiErrorMessages
 import de.tiktak.grocman.core.network.ServerAddress
 import de.tiktak.grocman.core.session.SessionManager
 import de.tiktak.grocman.core.session.SessionState
@@ -140,7 +141,7 @@ class SignInViewModel @Inject constructor(
         )
         SignInResult.Unreachable -> UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_UNREACHABLE, address.display)
         SignInResult.NotGrocman -> UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_NOT_GROCMAN, address.display)
-        is SignInResult.Failed -> UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_UNEXPECTED, result.status?.toString().orEmpty())
+        is SignInResult.Failed -> ApiErrorMessages.general(result.error, unexpected = TextKeys.ANDROID_LOGIN_ERROR_UNEXPECTED)
     }
 
     private fun noticeMessage(notice: SignOutNotice): UiMessage = when (notice) {
