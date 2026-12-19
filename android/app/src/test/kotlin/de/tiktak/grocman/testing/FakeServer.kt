@@ -66,6 +66,7 @@ class FakeServer : AutoCloseable {
 /** JSON as the real server sends it. */
 object ServerJson {
     fun me(
+        id: Long = 7,
         displayName: String = "Alex Example",
         username: String = "alex",
         permissions: List<String> = listOf("STOCK_READ"),
@@ -75,7 +76,7 @@ object ServerJson {
     ): String {
         val languageJson = language?.let { ""","language":"$it"""" }.orEmpty()
         val permissionsJson = permissions.joinToString(",") { "\"$it\"" }
-        return """{"id":7,"version":$version,"username":"$username","displayName":"$displayName","roles":[{"id":1,"name":"Household"}],""" +
+        return """{"id":$id,"version":$version,"username":"$username","displayName":"$displayName","roles":[{"id":1,"name":"Household"}],""" +
             """"permissions":[$permissionsJson],"mustChangePassword":$mustChangePassword$languageJson}"""
     }
 

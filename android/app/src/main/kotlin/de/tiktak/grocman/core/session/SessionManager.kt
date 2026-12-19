@@ -24,6 +24,7 @@ import de.tiktak.grocman.core.security.UnlockProblem
 import de.tiktak.grocman.core.security.UnlockPromptTexts
 import de.tiktak.grocman.core.storage.DeviceSettings
 import de.tiktak.grocman.core.storage.DeviceSettingsRepository
+import de.tiktak.grocman.core.storage.OrphanedToken
 import de.tiktak.grocman.core.storage.SessionStore
 import de.tiktak.grocman.core.storage.StoredSession
 import kotlinx.coroutines.CoroutineScope
@@ -155,7 +156,7 @@ class SessionManager(
     /** From the lock screen: forget the locked token and sign in with the password again. */
     suspend fun signInWithPasswordInstead() {
         val stored = store.load()
-        forget(orphanedTokenId = stored?.tokenId, notice = null, end = SessionEnd.TOKEN_LOST)
+        forget(orphan = stored?.let { orphanOf(it.tokenId, it.user) }, notice = null, end = SessionEnd.TOKEN_LOST)
     }
 
     /** Accepts the offer after the first sign-in: protect the token with the unlock key (A00.11). */
@@ -208,17 +209,21 @@ class SessionManager(
 
     /** Signs out: revokes the device's own token on the server, then forgets it in any case. */
     suspend fun signOut(): SignOutNotice {
-        val stored = store.load()?.let { UnstoredToken(it.tokenId, it.tokenName) } ?: unstored
+        val session = store.load()
+        val known = session?.let { UnstoredToken(it.tokenId, it.tokenName) } ?: unstored
+        val user = session?.user ?: currentUser()
         val address = serverAddress()
-        // Without the token in memory the server would answer 401 to any request: that proves nothing.
-        val revoked = stored != null && address != null && token != null &&
-            isRevoked(account.revokeToken(address, stored.id))
-        val notice = if (revoked || stored == null) {
-            SignOutNotice.SignedOut
-        } else {
-            SignOutNotice.SignedOutOffline(stored.name)
+        // Without the token in memory (locked) the server would answer 401 to any request: that proves nothing.
+        val revoked = known != null && address != null && token != null &&
+            isRevoked(account.revokeToken(address, known.id))
+        val notice = when {
+            known == null || revoked -> SignOutNotice.SignedOut
+            token == null -> SignOutNotice.SignedOutLocked(known.name)
+            else -> SignOutNotice.SignedOutOffline(known.name)
         }
-        forget(orphanedTokenId = null, notice = notice, end = SessionEnd.SIGNED_OUT)
+        // H6: a token that could not be revoked is revoked when this user signs in on this server again.
+        val orphan = known?.takeUnless { revoked }?.let { orphanOf(it.id, user) }
+        forget(orphan = orphan, notice = notice, end = SessionEnd.SIGNED_OUT)
         return notice
     }
 
@@ -277,7 +282,7 @@ class SessionManager(
             UnstoredToken(response.accessToken.id, deviceName)
         }
         token = response.token
-        revokeOrphanedTokens(address)
+        revokeOrphanedTokens(address, user)
         if (user.mustChangePassword) {
             mutableState.value = SessionState.PasswordChangeRequired(user)
         } else {
@@ -318,13 +323,13 @@ class SessionManager(
                     refreshUser()
                 }
                 if (token != null && (state.value == SessionState.Starting || state.value == SessionState.Locked)) {
-                    forget(orphanedTokenId = stored.tokenId, notice = SignOutNotice.SessionEnded, end = SessionEnd.TOKEN_LOST)
+                    forget(orphan = orphanOf(stored.tokenId, stored.user), notice = SignOutNotice.SessionEnded, end = SessionEnd.TOKEN_LOST)
                 }
             }
             OpenResult.KeyInvalidated ->
-                forget(orphanedTokenId = stored.tokenId, notice = SignOutNotice.KeyInvalidated, end = SessionEnd.TOKEN_LOST)
+                forget(orphan = orphanOf(stored.tokenId, stored.user), notice = SignOutNotice.KeyInvalidated, end = SessionEnd.TOKEN_LOST)
             OpenResult.UsePassword ->
-                forget(orphanedTokenId = stored.tokenId, notice = null, end = SessionEnd.TOKEN_LOST)
+                forget(orphan = orphanOf(stored.tokenId, stored.user), notice = null, end = SessionEnd.TOKEN_LOST)
             OpenResult.Cancelled, is OpenResult.Refused -> mutableState.value = SessionState.Locked
         }
     }
@@ -341,17 +346,17 @@ class SessionManager(
         }
         when (event) {
             SessionEvent.TOKEN_REJECTED ->
-                forget(orphanedTokenId = null, notice = SignOutNotice.SessionEnded, end = SessionEnd.TOKEN_LOST)
+                forget(orphan = null, notice = SignOutNotice.SessionEnded, end = SessionEnd.TOKEN_LOST)
             SessionEvent.PASSWORD_CHANGE_REQUIRED -> currentUser()?.let {
                 mutableState.value = SessionState.PasswordChangeRequired(it.copy(mustChangePassword = true))
             }
         }
     }
 
-    private suspend fun forget(orphanedTokenId: Long?, notice: SignOutNotice?, end: SessionEnd) {
+    private suspend fun forget(orphan: OrphanedToken?, notice: SignOutNotice?, end: SessionEnd) {
         token = null
         unstored = null
-        store.clear(orphanedTokenId)
+        store.clear(orphan)
         vault.deleteKeys()
         settings.setUnlockEnabled(false)
         endListeners.forEach { it.onSessionEnded(end) }
@@ -359,15 +364,23 @@ class SessionManager(
     }
 
     private suspend fun signedOut(notice: SignOutNotice): UnlockResult {
-        forget(orphanedTokenId = null, notice = notice, end = SessionEnd.TOKEN_LOST)
+        forget(orphan = null, notice = notice, end = SessionEnd.TOKEN_LOST)
         return UnlockResult.SIGNED_OUT
     }
 
-    /** Tokens whose key was lost cannot sign out themselves; the new session revokes them (best effort). */
-    private suspend fun revokeOrphanedTokens(address: ServerAddress) {
-        val orphans = store.orphanedTokenIds()
-        val done = orphans.filter { isRevoked(account.revokeToken(address, it)) }.toSet()
-        store.forgetOrphanedTokenIds(done)
+    /**
+     * Tokens that could not be revoked are revoked by the next session of the same user on the same server (H6, best
+     * effort); entries of other users or servers stay untouched.
+     */
+    private suspend fun revokeOrphanedTokens(address: ServerAddress, user: UserProfile) {
+        val mine = store.orphanedTokens().filter { it.server == address.value && it.userId == user.id }
+        val done = mine.filter { isRevoked(account.revokeToken(address, it.tokenId)) }.toSet()
+        store.forgetOrphanedTokens(done)
+    }
+
+    private suspend fun orphanOf(tokenId: Long, user: UserProfile?): OrphanedToken? {
+        val address = serverAddress() ?: return null
+        return user?.let { OrphanedToken(address.value, it.id, tokenId) }
     }
 
     private suspend fun saveLanguage(address: ServerAddress, user: UserProfile, language: String): Boolean {

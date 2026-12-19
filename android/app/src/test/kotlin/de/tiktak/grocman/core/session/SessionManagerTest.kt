@@ -9,6 +9,7 @@ import de.tiktak.grocman.core.security.KeyProtection
 import de.tiktak.grocman.core.security.LockDelay
 import de.tiktak.grocman.core.security.Permission
 import de.tiktak.grocman.core.security.UnlockAvailability
+import de.tiktak.grocman.core.storage.OrphanedToken
 import de.tiktak.grocman.testing.FakeDeviceAuthenticator.Answer
 import de.tiktak.grocman.testing.FakeServer
 import de.tiktak.grocman.testing.ServerJson
@@ -203,6 +204,53 @@ class SessionManagerTest {
     }
 
     @Test
+    fun `H6 a failed revocation at sign-out is remembered and done at the next sign-in of that user`() = sessionTest { f ->
+        f.signedIn()
+        f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.problem(503, "UNAVAILABLE"))
+        f.session.signOut()
+        assertEquals(setOf(OrphanedToken(f.address.value, 7, 42)), f.store.orphanedTokens())
+
+        f.prepareSignIn(tokenId = 43)
+        f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
+        f.session.signIn(f.address, "alex", "secret")
+
+        assertEquals(2, f.server.requestsTo("DELETE", "/api/v1/me/tokens/42").size)
+        assertTrue(f.store.orphanedTokens().isEmpty())
+    }
+
+    @Test
+    fun `H6 another user or another server never revokes a remembered token, a 404 there proves nothing`() = sessionTest { f ->
+        f.signedIn()
+        f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.problem(503, "UNAVAILABLE"))
+        f.session.signOut()
+        val elsewhere = OrphanedToken("https://grocman.example.org", 7, 41)
+        f.store.clear(elsewhere)
+
+        f.prepareSignIn(me = ServerJson.me(id = 8, username = "sam"), tokenId = 44)
+        f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.notFound(), always = true)
+        f.session.signIn(f.address, "sam", "secret")
+
+        assertEquals(1, f.server.requestsTo("DELETE", "/api/v1/me/tokens/42").size)
+        assertTrue(f.server.requestsTo("DELETE", "/api/v1/me/tokens/41").isEmpty())
+        assertEquals(setOf(OrphanedToken(f.address.value, 7, 42), elsewhere), f.store.orphanedTokens())
+    }
+
+    @Test
+    fun `H6 sign-out while locked forgets the token locally, remembers it and does not blame the server`() = sessionTest { f ->
+        f.signedIn()
+        f.session.acceptUnlockOffer()
+        val next = f.restarted(backgroundScope)
+        next.session.start()
+        assertEquals(SessionState.Locked, next.session.state.value)
+
+        assertEquals(SignOutNotice.SignedOutLocked("Example Phone 1"), next.session.signOut())
+
+        assertTrue(f.server.requestsTo("DELETE", "/api/v1/me/tokens/42").isEmpty())
+        assertNull(next.store.load())
+        assertEquals(setOf(OrphanedToken(f.address.value, 7, 42)), next.store.orphanedTokens())
+    }
+
+    @Test
     fun `A01_1 a token the server no longer knows counts as revoked`() = sessionTest { f ->
         f.signedIn()
         f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.problem(404, "NOT_FOUND"))
@@ -365,14 +413,14 @@ class SessionManagerTest {
         assertEquals(UnlockResult.SIGNED_OUT, next.session.unlock())
 
         assertEquals(SessionState.SignedOut(SignOutNotice.KeyInvalidated), next.session.state.value)
-        assertEquals(setOf(42L), next.store.orphanedTokenIds())
+        assertEquals(setOf(OrphanedToken(f.address.value, 7, 42)), next.store.orphanedTokens())
         assertEquals(listOf(SessionEnd.TOKEN_LOST), next.endedSessions)
 
         next.prepareSignIn(tokenId = 43)
         next.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
         next.session.signIn(next.address, "alex", "secret")
         assertEquals(1, next.server.requestsTo("DELETE", "/api/v1/me/tokens/42").size)
-        assertTrue(next.store.orphanedTokenIds().isEmpty())
+        assertTrue(next.store.orphanedTokens().isEmpty())
     }
 
     @Test
@@ -385,7 +433,7 @@ class SessionManagerTest {
         next.session.signInWithPasswordInstead()
 
         assertEquals(SessionState.SignedOut(null), next.session.state.value)
-        assertEquals(setOf(42L), next.store.orphanedTokenIds())
+        assertEquals(setOf(OrphanedToken(f.address.value, 7, 42)), next.store.orphanedTokens())
         assertFalse(next.settings.current().unlockEnabled)
     }
 

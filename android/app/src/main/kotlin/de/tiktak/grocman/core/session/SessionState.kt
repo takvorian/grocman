@@ -35,6 +35,9 @@ sealed interface SignOutNotice {
     /** Signed out on the device, but the server was unreachable: the token [tokenName] must be revoked on the web. */
     data class SignedOutOffline(val tokenName: String) : SignOutNotice
 
+    /** Signed out while locked: the token [tokenName] is revoked at the next sign-in of this user here (H6). */
+    data class SignedOutLocked(val tokenName: String) : SignOutNotice
+
     /** The server rejected the token: revoked or expired (A01.2). */
     data object SessionEnded : SignOutNotice
 

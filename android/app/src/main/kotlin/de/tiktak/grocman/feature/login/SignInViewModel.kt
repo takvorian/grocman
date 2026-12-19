@@ -146,6 +146,7 @@ class SignInViewModel @Inject constructor(
     private fun noticeMessage(notice: SignOutNotice): UiMessage = when (notice) {
         SignOutNotice.SignedOut -> UiMessage.of(TextKeys.ANDROID_LOGIN_SIGNED_OUT)
         is SignOutNotice.SignedOutOffline -> UiMessage.of(TextKeys.ANDROID_LOGIN_SIGNED_OUT_OFFLINE, notice.tokenName)
+        is SignOutNotice.SignedOutLocked -> UiMessage.of(TextKeys.ANDROID_LOGIN_SIGNED_OUT_LOCKED, notice.tokenName)
         SignOutNotice.SessionEnded -> UiMessage.of(TextKeys.ANDROID_LOGIN_SESSION_ENDED)
         SignOutNotice.KeyInvalidated -> UiMessage.of(TextKeys.ANDROID_LOGIN_KEY_INVALIDATED)
     }

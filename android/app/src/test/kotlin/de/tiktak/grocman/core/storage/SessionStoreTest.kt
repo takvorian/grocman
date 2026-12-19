@@ -55,21 +55,32 @@ class SessionStoreTest {
     }
 
     @Test
-    fun `A00_11 clearing keeps the ids of lost tokens for a later revocation`() = runTest(UnconfinedTestDispatcher()) {
+    fun `A00_11 H6 clearing keeps lost tokens bound to server and user for a later revocation`() = runTest(UnconfinedTestDispatcher()) {
         val store = SessionStore(InMemoryDataStore())
+        val first = OrphanedToken("https://grocman.example.org", 7, 42)
+        val second = OrphanedToken("http://192.0.2.10:8080/grocman", 8, 43)
         store.save(StoredSession(token, 42, "Phone", user))
 
-        store.clear(orphanedTokenId = 42)
+        store.clear(first)
         store.save(StoredSession(token, 43, "Phone", user))
-        store.clear(orphanedTokenId = 43)
+        store.clear(second)
         store.clear()
 
         assertNull(store.load())
-        assertEquals(setOf(42L, 43L), store.orphanedTokenIds())
-        store.forgetOrphanedTokenIds(setOf(42))
-        assertEquals(setOf(43L), store.orphanedTokenIds())
-        store.forgetOrphanedTokenIds(setOf(43))
-        assertTrue(store.orphanedTokenIds().isEmpty())
+        assertEquals(setOf(first, second), store.orphanedTokens())
+        store.forgetOrphanedTokens(setOf(first))
+        assertEquals(setOf(second), store.orphanedTokens())
+        store.forgetOrphanedTokens(setOf(second))
+        assertTrue(store.orphanedTokens().isEmpty())
+    }
+
+    @Test
+    fun `H6 an orphan entry that cannot be read is ignored`() {
+        assertNull(OrphanedToken.decode("42"))
+        assertNull(OrphanedToken.decode("x 7 https://grocman.example.org"))
+        assertNull(OrphanedToken.decode("42 x https://grocman.example.org"))
+        assertNull(OrphanedToken.decode("42 7 "))
+        assertEquals(OrphanedToken("https://grocman.example.org", 7, 42), OrphanedToken.decode("42 7 https://grocman.example.org"))
     }
 
     @Test

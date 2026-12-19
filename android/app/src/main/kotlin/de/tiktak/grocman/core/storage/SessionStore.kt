@@ -17,8 +17,9 @@ import kotlinx.serialization.SerializationException
 
 /**
  * What the device keeps of a session (A01.1): the encrypted token, its id and name on the server and the last known
- * user. The token itself is never stored in plain text, the password never at all. Token ids whose token is lost
- * (A00.11: key invalidated) are kept until they can be revoked with the next sign-in.
+ * user. The token itself is never stored in plain text, the password never at all. Tokens that could not be revoked
+ * (A00.11: key invalidated; sign-out without connection) are kept, bound to server and user, until that user signs in
+ * on that server again (H6).
  */
 class SessionStore(private val store: DataStore<Preferences>) {
 
@@ -46,21 +47,21 @@ class SessionStore(private val store: DataStore<Preferences>) {
     suspend fun saveUser(user: UserProfile) =
         store.edit { it[USER] = ApiJson.json.encodeToString(UserProfile.serializer(), user) }
 
-    /** Forgets the session; [orphanedTokenId] is remembered for revocation when the token itself is lost. */
-    suspend fun clear(orphanedTokenId: Long? = null) = store.edit { preferences ->
-        val orphans = preferences[ORPHANED_TOKEN_IDS].orEmpty() + listOfNotNull(orphanedTokenId?.toString())
+    /** Forgets the session; [orphan] is remembered for a later revocation when the token could not be revoked. */
+    suspend fun clear(orphan: OrphanedToken? = null) = store.edit { preferences ->
+        val orphans = preferences[ORPHANED_TOKENS].orEmpty() + listOfNotNull(orphan?.encoded())
         preferences.clear()
         if (orphans.isNotEmpty()) {
-            preferences[ORPHANED_TOKEN_IDS] = orphans
+            preferences[ORPHANED_TOKENS] = orphans
         }
     }
 
-    suspend fun orphanedTokenIds(): Set<Long> =
-        store.data.first()[ORPHANED_TOKEN_IDS].orEmpty().mapNotNull(String::toLongOrNull).toSet()
+    suspend fun orphanedTokens(): Set<OrphanedToken> =
+        store.data.first()[ORPHANED_TOKENS].orEmpty().mapNotNull(OrphanedToken::decode).toSet()
 
-    suspend fun forgetOrphanedTokenIds(ids: Set<Long>) = store.edit { preferences ->
-        val remaining = preferences[ORPHANED_TOKEN_IDS].orEmpty() - ids.map(Long::toString).toSet()
-        if (remaining.isEmpty()) preferences.remove(ORPHANED_TOKEN_IDS) else preferences[ORPHANED_TOKEN_IDS] = remaining
+    suspend fun forgetOrphanedTokens(done: Set<OrphanedToken>) = store.edit { preferences ->
+        val remaining = preferences[ORPHANED_TOKENS].orEmpty() - done.map(OrphanedToken::encoded).toSet()
+        if (remaining.isEmpty()) preferences.remove(ORPHANED_TOKENS) else preferences[ORPHANED_TOKENS] = remaining
     }
 
     private fun writeToken(preferences: MutablePreferences, token: SealedToken) {
@@ -91,7 +92,7 @@ class SessionStore(private val store: DataStore<Preferences>) {
         val TOKEN_ID = longPreferencesKey("tokenId")
         val TOKEN_NAME = stringPreferencesKey("tokenName")
         val USER = stringPreferencesKey("user")
-        val ORPHANED_TOKEN_IDS = stringSetPreferencesKey("orphanedTokenIds")
+        val ORPHANED_TOKENS = stringSetPreferencesKey("orphanedTokens")
         val BASE64: Base64.Encoder = Base64.getEncoder()
         val BASE64_DECODER: Base64.Decoder = Base64.getDecoder()
     }
@@ -99,3 +100,24 @@ class SessionStore(private val store: DataStore<Preferences>) {
 
 /** A stored session: encrypted token, its id and name on the server, the last known user. */
 class StoredSession(val token: SealedToken, val tokenId: Long, val tokenName: String, val user: UserProfile?)
+
+/**
+ * A token that still exists on the server but no longer on the device (H6): revoked only when user [userId] signs in
+ * on [server] again, because only that session may delete it (a 404 for another user or server proves nothing).
+ */
+data class OrphanedToken(val server: String, val userId: Long, val tokenId: Long) {
+    fun encoded(): String = "$tokenId$SEPARATOR$userId$SEPARATOR$server"
+
+    companion object {
+        private const val SEPARATOR = ' '
+        private const val PARTS = 3
+
+        fun decode(encoded: String): OrphanedToken? {
+            val parts = encoded.split(SEPARATOR, limit = PARTS)
+            val tokenId = parts.getOrNull(0)?.toLongOrNull() ?: return null
+            val userId = parts.getOrNull(1)?.toLongOrNull() ?: return null
+            val server = parts.getOrNull(2)?.takeIf { it.isNotEmpty() } ?: return null
+            return OrphanedToken(server, userId, tokenId)
+        }
+    }
+}
