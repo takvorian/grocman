@@ -1,0 +1,207 @@
+package de.tiktak.grocman.core.network
+
+import app.cash.turbine.test
+import de.tiktak.grocman.core.network.generated.models.TokenSignInRequest
+import de.tiktak.grocman.testing.FakeServer
+import de.tiktak.grocman.testing.ServerJson
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.SocketEffect
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * API-C-5 / A01.2: the API layer against a fake server: headers, problem details mapped to one error type, session
+ * events, no connection.
+ */
+class ApiCallerTest {
+
+    private val server = FakeServer()
+    private var token: String? = "gms_secret"
+    private val events = SessionEvents()
+    private val caller = ApiCaller(events)
+    private val apis = ApiClients({ token }, { "de" }).forServer(server.address)
+
+    @After
+    fun stop() = server.close()
+
+    @Test
+    fun `Q-SEC-3 sends the bearer token and the chosen language`() = runTest {
+        server.on("GET", "/api/v1/me", FakeServer.json(200, ServerJson.me()))
+
+        val result = caller.call { apis.auth.me() }
+
+        assertEquals("Alex Example", result.valueOrNull()!!.displayName)
+        val request = server.requests.single()
+        assertEquals("Bearer gms_secret", request.headers["Authorization"])
+        assertEquals("de", request.headers["Accept-Language"])
+    }
+
+    @Test
+    fun `Q-SEC-3 without a session no Authorization header is sent`() = runTest {
+        token = null
+        server.on("GET", "/api/v1/me", FakeServer.problem(401, "UNAUTHENTICATED"))
+
+        caller.call(authenticated = false) { apis.auth.me() }
+
+        assertNull(server.requests.single().headers["Authorization"])
+    }
+
+    @Test
+    fun `API-C-5 a problem detail becomes one typed error with field errors`() = runTest {
+        server.on(
+            "POST",
+            "/api/v1/auth/tokens",
+            FakeServer.problem(400, "VALIDATION_FAILED", "Invalid", errors = """[{"field":"username","code":"NOT_BLANK","message":"Required"}]"""),
+        )
+
+        val error = caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("", "x", "Phone")) }.errorOrNull()
+
+        assertEquals(
+            ApiError.Problem(400, "VALIDATION_FAILED", "Invalid", listOf(FieldProblem("username", "NOT_BLANK", "Required"))),
+            error,
+        )
+    }
+
+    @Test
+    fun `A01_1 lock-out carries the waiting time from Retry-After`() = runTest {
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(429, "LOGIN_LOCKED", headers = mapOf("Retry-After" to " 120 ")))
+
+        val error = caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("a", "b", "c")) }.errorOrNull()
+
+        assertEquals(120L, (error as ApiError.Problem).retryAfterSeconds)
+        assertEquals("LOGIN_LOCKED", error.code)
+    }
+
+    @Test
+    fun `API-C-5 an error body that is no problem detail keeps the status`() = runTest {
+        server.on("GET", "/api/v1/me", MockResponse.Builder().code(502).body("<html>Bad gateway</html>").build())
+
+        assertEquals(ApiError.Problem(502, null, null), caller.call { apis.auth.me() }.errorOrNull())
+    }
+
+    @Test
+    fun `A01_1 an answer outside the contract is an invalid response`() = runTest {
+        server.on("GET", "/api/v1/me", FakeServer.json(200, """{"hello":"world"}"""))
+
+        assertEquals(ApiError.InvalidResponse(0), caller.call { apis.auth.me() }.errorOrNull())
+    }
+
+    @Test
+    fun `API-C strict JSON a value of the wrong JSON type is rejected`() = runTest {
+        server.on("GET", "/api/v1/me", FakeServer.json(200, ServerJson.me().replace("\"permissions\":[\"STOCK_READ\"]", "\"permissions\":\"STOCK_READ\"")))
+        server.on("GET", "/api/v1/me", FakeServer.json(200, ServerJson.me().replace("\"displayName\":\"Alex Example\"", "\"displayName\":null")))
+
+        assertEquals(ApiError.InvalidResponse(0), caller.call { apis.auth.me() }.errorOrNull())
+        assertEquals(ApiError.InvalidResponse(0), caller.call { apis.auth.me() }.errorOrNull())
+    }
+
+    @Test
+    fun `API-C an unknown permission of a newer server does not break the answer`() = runTest {
+        server.on("GET", "/api/v1/me", FakeServer.json(200, ServerJson.me(permissions = listOf("STOCK_READ", "FUTURE_PERMISSION"))))
+
+        assertEquals(2, caller.call { apis.auth.me() }.valueOrNull()!!.permissions.size)
+    }
+
+    @Test
+    fun `API-C-5 an empty success body where content was expected is an invalid response`() = runTest {
+        server.on("GET", "/api/v1/me", MockResponse.Builder().code(204).build())
+
+        assertEquals(ApiError.InvalidResponse(204), caller.call { apis.auth.me() }.errorOrNull())
+    }
+
+    @Test
+    fun `A00_7 no answer is no connection`() = runTest {
+        val unreachable = ApiClients({ token }, { "de" }).forServer(server.address)
+        server.close()
+
+        assertEquals(ApiError.NoConnection, caller.call { unreachable.auth.me() }.errorOrNull())
+    }
+
+    @Test
+    fun `A00_7 a connection closed by the server is no connection`() = runTest {
+        server.on("GET", "/api/v1/me", MockResponse.Builder().onResponseStart(SocketEffect.ShutdownConnection).build())
+        assertEquals(ApiError.NoConnection, caller.call { apis.auth.me() }.errorOrNull())
+    }
+
+    @Test
+    fun `A01_2 a 401 on an authenticated call ends the session`() = runTest {
+        server.on("GET", "/api/v1/me", FakeServer.problem(401, "UNAUTHENTICATED"))
+
+        events.flow.test {
+            caller.call { apis.auth.me() }
+            assertEquals(SessionEvent.TOKEN_REJECTED, awaitItem())
+        }
+    }
+
+    @Test
+    fun `A01_1 a 401 of the sign-in itself does not end a session`() = runTest {
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(401, "INVALID_CREDENTIALS"))
+
+        events.flow.test {
+            caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("a", "b", "c")) }
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `W01_3 a pending password change is reported to the session`() = runTest {
+        server.on("GET", "/api/v1/me/tokens", FakeServer.problem(403, "PASSWORD_CHANGE_REQUIRED"))
+
+        events.flow.test {
+            caller.call { apis.auth.listOwnTokens() }
+            assertEquals(SessionEvent.PASSWORD_CHANGE_REQUIRED, awaitItem())
+        }
+    }
+
+    @Test
+    fun `other 403 answers are no session event`() = runTest {
+        server.on("GET", "/api/v1/me/tokens", FakeServer.problem(403, "FORBIDDEN"))
+
+        events.flow.test {
+            caller.call { apis.auth.listOwnTokens() }
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `callWithoutContent maps 204 to Unit`() = runTest {
+        server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
+
+        assertEquals(Unit, caller.callWithoutContent { apis.auth.revokeOwnToken(42) }.valueOrNull())
+    }
+
+    @Test
+    fun `Q-I18N-3 conditional texts request accepts 304`() = runTest {
+        server.on("GET", "/api/v1/i18n/de", MockResponse.Builder().code(304).build())
+
+        val result = caller.callForResponse(accepted = { it == 200 || it == 304 }) { apis.texts.texts("de", "android", "\"abc\"") }
+
+        assertEquals(304, result.valueOrNull()!!.code())
+        val request = server.requests.single()
+        assertEquals("\"abc\"", request.headers["If-None-Match"])
+        assertEquals("android", request.url.queryParameter("scope"))
+    }
+
+    @Test
+    fun `ApiResult map keeps failures`() {
+        val failure: ApiResult<Int> = ApiResult.Failure(ApiError.NoConnection)
+        assertEquals(failure, failure.map { it + 1 })
+        assertEquals(ApiResult.Success(2), ApiResult.Success(1).map { it + 1 })
+        assertNull(failure.valueOrNull())
+        assertNull(ApiResult.Success(1).errorOrNull())
+    }
+
+    @Test
+    fun `instants are ISO-8601 strings and invalid ones fail`() {
+        val instant = java.time.Instant.parse("2026-12-18T10:15:30.123456Z")
+        val serializer = InstantSerializer
+        val text = ApiJson.json.encodeToString(serializer, instant)
+        assertEquals("\"2026-12-18T10:15:30.123456Z\"", text)
+        assertEquals(instant, ApiJson.json.decodeFromString(serializer, text))
+        assertTrue(runCatching { ApiJson.json.decodeFromString(serializer, "\"yesterday\"") }.exceptionOrNull() is kotlinx.serialization.SerializationException)
+    }
+}

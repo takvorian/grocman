@@ -1,0 +1,263 @@
+package de.tiktak.grocman.ui
+
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import de.tiktak.grocman.core.i18n.generated.TextKeys
+import de.tiktak.grocman.core.security.AppLock
+import de.tiktak.grocman.core.security.LockDelay
+import de.tiktak.grocman.core.storage.ColorSchemeChoice
+import de.tiktak.grocman.core.storage.DeviceSettingsRepository
+import de.tiktak.grocman.feature.settings.ui.SettingsTags
+import de.tiktak.grocman.testing.AppDriver
+import de.tiktak.grocman.testing.FakeAppVisibility
+import de.tiktak.grocman.testing.FakeClock
+import de.tiktak.grocman.testing.FakeDeviceAuthenticator
+import de.tiktak.grocman.testing.FakeDeviceAuthenticator.Answer
+import de.tiktak.grocman.testing.FakeServer
+import de.tiktak.grocman.testing.ServerJson
+import de.tiktak.grocman.testing.TestCookingFeature
+import javax.inject.Inject
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** A00.2, A00.5, A00.8, A00.9, A00.11, A01.6: the signed-in app on Robolectric with fakes for the device (D7). */
+@HiltAndroidTest
+@RunWith(AndroidJUnit4::class)
+@Config(application = HiltTestApplication::class)
+class SignedInFlowTest {
+
+    @get:Rule(order = 0)
+    val hilt = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
+    val compose = createEmptyComposeRule()
+
+    @Inject
+    lateinit var authenticator: FakeDeviceAuthenticator
+
+    @Inject
+    lateinit var visibility: FakeAppVisibility
+
+    @Inject
+    lateinit var clock: FakeClock
+
+    @Inject
+    lateinit var appLock: AppLock
+
+    @Inject
+    lateinit var settings: DeviceSettingsRepository
+
+    private val server = FakeServer()
+    private lateinit var app: AppDriver
+
+    @Before
+    fun setUp() {
+        hilt.inject()
+        app = AppDriver(compose, server)
+    }
+
+    @After
+    fun tearDown() = app.close()
+
+    private fun signIn(permissions: List<String> = listOf("STOCK_READ"), acceptUnlock: Boolean = false) {
+        val me = ServerJson.me(permissions = permissions, language = "en")
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.json(200, ServerJson.tokenSignIn(me = me)))
+        server.on("GET", "/api/v1/me", FakeServer.json(200, me), always = true)
+        server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, "{}"), always = true)
+        server.on("GET", "/api/v1/i18n/de", FakeServer.json(200, "{}"), always = true)
+        server.on("GET", "/api/v1/i18n/languages", FakeServer.json(200, ServerJson.languages("en" to "English", "de" to "Deutsch")), always = true)
+        app.launch()
+        app.signIn()
+        app.await(app.en(TextKeys.ANDROID_UNLOCK_OFFER_TITLE))
+        app.click(app.en(if (acceptUnlock) TextKeys.ANDROID_UNLOCK_OFFER_ACCEPT else TextKeys.ANDROID_UNLOCK_OFFER_DECLINE))
+        app.await(app.en(TextKeys.ANDROID_START_WELCOME, "Alex Example"))
+    }
+
+    private fun openSettings() {
+        app.click(app.en(TextKeys.ANDROID_NAV_MORE))
+        app.click(app.en(TextKeys.ANDROID_MORE_SETTINGS))
+        app.await(app.en(TextKeys.ANDROID_SETTINGS_TITLE))
+    }
+
+    @Test
+    fun `A00_8 navigation shows only entries with feature and permission`() {
+        signIn(permissions = listOf("STOCK_READ"))
+
+        assertTrue(app.isShown(app.en(TextKeys.ANDROID_NAV_START)))
+        assertTrue(app.isShown(app.en(TextKeys.ANDROID_NAV_MORE)))
+        // Cooking exists (test feature) but needs RECIPE_READ; Stock and Shopping have no feature yet.
+        assertFalse(app.isShown(app.en(TextKeys.ANDROID_NAV_COOKING)))
+        assertFalse(app.isShown(app.en(TextKeys.ANDROID_NAV_STOCK)))
+        assertFalse(app.isShown(app.en(TextKeys.ANDROID_NAV_SHOPPING)))
+        app.click(app.en(TextKeys.ANDROID_NAV_MORE))
+        app.await(app.en(TextKeys.ANDROID_MORE_SETTINGS))
+        assertFalse(app.isShown(app.en(TextKeys.ANDROID_MORE_INVENTORY)))
+    }
+
+    @Test
+    fun `A00_2 A00_11 a registered feature with permission appears and keeps the app unlocked while shown`() {
+        signIn(permissions = listOf("RECIPE_READ"), acceptUnlock = true)
+
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        app.awaitTag(TestCookingFeature.SCREEN_TAG)
+        compose.waitUntil(5_000) { appLock.isKeptUnlocked }
+
+        visibility.background()
+        clock.advanceMinutes(30)
+        visibility.foreground()
+        compose.waitForIdle()
+        app.awaitTag(TestCookingFeature.SCREEN_TAG)
+
+        app.click(app.en(TextKeys.ANDROID_NAV_START))
+        app.await(app.en(TextKeys.ANDROID_START_WELCOME, "Alex Example"))
+        compose.waitUntil(5_000) { !appLock.isKeptUnlocked }
+    }
+
+    @Test
+    fun `A00_11 after the background time the app must be unlocked again`() {
+        signIn(acceptUnlock = true)
+        authenticator.nextOutcome = Answer.CANCEL
+
+        visibility.background()
+        clock.advanceMinutes(5)
+        visibility.foreground()
+
+        app.await(app.en(TextKeys.ANDROID_UNLOCK_TITLE))
+        app.await(app.en(TextKeys.ANDROID_UNLOCK_FAILED))
+        authenticator.nextOutcome = Answer.UNLOCK
+        app.click(app.en(TextKeys.ANDROID_UNLOCK_BUTTON))
+        app.await(app.en(TextKeys.ANDROID_START_WELCOME, "Alex Example"))
+    }
+
+    @Test
+    fun `A00_11 a short absence needs no unlock`() {
+        signIn(acceptUnlock = true)
+
+        visibility.background()
+        clock.advanceMinutes(4)
+        visibility.foreground()
+        compose.waitForIdle()
+
+        assertTrue(app.isShown(app.en(TextKeys.ANDROID_START_WELCOME, "Alex Example")))
+    }
+
+    @Test
+    fun `A00_11 from the lock screen back to the password sign-in`() {
+        signIn(acceptUnlock = true)
+        authenticator.nextOutcome = Answer.CANCEL
+        visibility.background()
+        clock.advanceMinutes(5)
+        visibility.foreground()
+
+        app.click(app.en(TextKeys.ANDROID_UNLOCK_SIGN_IN_INSTEAD))
+
+        app.await(app.en(TextKeys.ANDROID_LOGIN_INTRO))
+    }
+
+    @Test
+    fun `A00_5 switching the language changes every visible text at once`() {
+        server.on("PATCH", "/api/v1/me", FakeServer.json(200, ServerJson.me(language = "de", version = 4)), always = true)
+        signIn()
+        openSettings()
+
+        app.click(app.en(TextKeys.ANDROID_LOGIN_LANGUAGE))
+        app.click("Deutsch")
+
+        app.await(app.de(TextKeys.ANDROID_SETTINGS_TITLE))
+        app.await(app.de(TextKeys.ANDROID_NAV_MORE))
+        app.await(app.de(TextKeys.ANDROID_SETTINGS_SIGN_OUT))
+        assertFalse(app.isShown(app.en(TextKeys.ANDROID_SETTINGS_TITLE)))
+        assertEquals("de", runBlocking { settings.current().language })
+        assertTrue(server.requestsTo("PATCH", "/api/v1/me").any { it.body!!.utf8().contains("\"language\":\"de\"") })
+    }
+
+    @Test
+    fun `A01_6 sign-out revokes the token and returns to the sign-in`() {
+        signIn()
+        server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
+        openSettings()
+
+        app.await(server.address.value)
+        app.await(app.en(TextKeys.ANDROID_SETTINGS_USER_VALUE, "Alex Example", "alex"))
+        app.clickTag(SettingsTags.SIGN_OUT)
+        app.await(app.en(TextKeys.ANDROID_SETTINGS_SIGN_OUT_CONFIRM_TEXT))
+        confirmSignOut()
+
+        app.await(app.en(TextKeys.ANDROID_LOGIN_SIGNED_OUT))
+        assertEquals(1, server.requestsTo("DELETE", "/api/v1/me/tokens/42").size)
+    }
+
+    @Test
+    fun `A01_6 sign-out without connection says the token must be revoked on the web`() {
+        signIn()
+        server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.problem(503, "UNAVAILABLE"))
+        openSettings()
+
+        app.clickTag(SettingsTags.SIGN_OUT)
+        confirmSignOut()
+
+        app.await(app.en(TextKeys.ANDROID_LOGIN_SIGNED_OUT_OFFLINE, "Example Phone 1"))
+    }
+
+    @Test
+    fun `A00_9 the colour scheme can be fixed in the settings`() {
+        signIn()
+        openSettings()
+
+        app.click(app.en(TextKeys.ANDROID_SETTINGS_COLOR_SCHEME_DARK))
+
+        compose.waitUntil(5_000) { selected(app.en(TextKeys.ANDROID_SETTINGS_COLOR_SCHEME_DARK)) }
+        assertEquals(ColorSchemeChoice.DARK, runBlocking { settings.current().colorScheme })
+    }
+
+    @Test
+    fun `A01_6 A00_11 unlocking and the lock time in the settings`() {
+        signIn()
+        openSettings()
+
+        app.clickTag(SettingsTags.UNLOCK_SWITCH)
+        app.await(app.en(TextKeys.ANDROID_SETTINGS_LOCK_AFTER))
+        compose.onNodeWithTag(SettingsTags.UNLOCK_SWITCH).assertIsOn()
+        assertTrue(selected(app.en(TextKeys.ANDROID_SETTINGS_LOCK_AFTER_MINUTES, "5")))
+        app.click(app.en(TextKeys.ANDROID_SETTINGS_LOCK_AFTER_MINUTES, "15"))
+        compose.waitUntil(5_000) { selected(app.en(TextKeys.ANDROID_SETTINGS_LOCK_AFTER_MINUTES, "15")) }
+        assertEquals(LockDelay.FIFTEEN_MINUTES, runBlocking { settings.current().lockDelay })
+    }
+
+    @Test
+    fun `A01_2 a rejected token returns to the sign-in and says why`() {
+        signIn()
+        server.on("PATCH", "/api/v1/me", FakeServer.problem(401, "UNAUTHENTICATED"))
+        openSettings()
+
+        app.click(app.en(TextKeys.ANDROID_LOGIN_LANGUAGE))
+        app.click("Deutsch")
+
+        app.await(app.de(TextKeys.ANDROID_LOGIN_SESSION_ENDED))
+    }
+
+    private fun selected(label: String): Boolean =
+        compose.onAllNodes(hasText(label) and isSelected()).fetchSemanticsNodes().isNotEmpty()
+
+    private fun confirmSignOut() {
+        compose.onNode(hasText(app.en(TextKeys.ANDROID_SETTINGS_SIGN_OUT)) and hasAnyAncestor(isDialog())).performClick()
+    }
+}
