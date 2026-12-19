@@ -19,7 +19,8 @@ import tools.jackson.databind.JavaType;
  *   <li>Every record component is {@code required} unless it is annotated with JSpecify's {@link Nullable}.</li>
  *   <li>A {@link Patch} component (partial update, API-C-3) is shown as its value type and is never required: absent
  *       means unchanged. It is nullable ({@code null} clears the value) unless the value type or the component is
- *       {@link NotNull}.</li>
+ *       {@link NotNull}. The constraints on the value type ({@code Patch<@Size(max = 254) String>}) appear like those of a
+ *       plain component.</li>
  * </ul>
  */
 @Component
@@ -27,6 +28,8 @@ public class RequiredRecordComponentsConverter implements ModelConverter {
 
     private static final String REF_PREFIX = "#/components/schemas/";
     private static final String NULL_TYPE = "null";
+
+    private final ConstraintSchemas constraints = new ConstraintSchemas();
 
     @Override
     public Schema<?> resolve(AnnotatedType type, ModelConverterContext context, Iterator<ModelConverter> chain) {
@@ -59,7 +62,7 @@ public class RequiredRecordComponentsConverter implements ModelConverter {
                 .jsonViewAnnotation(patch.getJsonViewAnnotation());
     }
 
-    private static void markRequired(Class<?> record, Schema<?> model) {
+    private void markRequired(Class<?> record, Schema<?> model) {
         for (RecordComponent component : record.getRecordComponents()) {
             Schema<?> property = model.getProperties().get(component.getName());
             if (property == null) {
@@ -67,6 +70,7 @@ public class RequiredRecordComponentsConverter implements ModelConverter {
             }
             if (component.getType() == Patch.class) {
                 notRequired(model, component.getName());
+                applyValueConstraints(component, property, model);
                 if (!isNotNullPatch(component)) {
                     model.getProperties().put(component.getName(), nullable(property));
                 }
@@ -77,6 +81,18 @@ public class RequiredRecordComponentsConverter implements ModelConverter {
             if (!nullable && (model.getRequired() == null || !model.getRequired().contains(component.getName()))) {
                 model.addRequiredItem(component.getName());
             }
+        }
+    }
+
+    /**
+     * swagger-core sees only the annotations of the component, not those on the value type of the patch
+     * ({@code Patch<@Size(max = 254) String>}): hand them over as for a plain component. A reference is left alone,
+     * as for a plain component.
+     */
+    private void applyValueConstraints(RecordComponent component, Schema<?> property, Schema<?> model) {
+        if (property.get$ref() == null
+                && component.getAnnotatedType() instanceof AnnotatedParameterizedType parameterized) {
+            constraints.apply(property, parameterized.getAnnotatedActualTypeArguments()[0].getAnnotations(), model);
         }
     }
 

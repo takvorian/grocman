@@ -3,7 +3,11 @@ package de.tiktak.grocman.testsupport;
 import de.tiktak.grocman.common.api.Patch;
 import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -24,7 +28,10 @@ public class PatchProbeController {
     }
 
     public record PatchProbeRequest(Patch<@NotNull @Size(max = 10) String> required, Patch<String> optional,
-            @NotNull Patch<Integer> requiredOnComponent, Patch<@Valid ProbeLine> line, Long plain) {
+            @NotNull Patch<Integer> requiredOnComponent, Patch<@Valid ProbeLine> line, Long plain,
+            Patch<@Email @Pattern(regexp = "[a-z@.]+") @Size(min = 3, max = 254) String> constrainedText,
+            @Email @Pattern(regexp = "[a-z@.]+") @Size(min = 3, max = 254) String plainText,
+            Patch<@Min(1) @Max(9) Integer> constrainedNumber, @Min(1) @Max(9) Integer plainNumber) {
     }
 
     @PatchMapping

@@ -62,7 +62,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   module adds its name to `MODULES`).
   `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
-  subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`),
+  subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`, `Patch`),
   `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`),
   `common.validation` (`@Amount`, `@Factor`,
   `@Price`).
@@ -100,13 +100,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   column limit (length, not null) is validated in the request too; a value the database rejects is logged at ERROR
   as a validation gap and answered with 400 without field.
 - Instants in JSON request bodies are truncated to microseconds (the stored precision) by the JSON deserializer;
-  instants from other sources (query parameters, imports) go through `TimePrecision.toStored(…)` before saving.
+  instants from other sources (query parameters, imports) go through `TimePrecision.toStored(field, …)` before saving.
+  Instants and dates are limited to what every database stores unchanged: 1900-01-01 to 9999-12-31 (instants
+  `1900-01-01T00:00:00Z` to `9999-12-31T23:59:59.999999Z`, `TimePrecision.MIN_…`/`MAX_…`); the JSON deserializers
+  answer anything else with 400 `INVALID` on the field, `TimePrecision.toStored(field, …)` and
+  `TimePrecision.requireStorable(field, date)` likewise; `toStored(instant)` (application's own instants) throws.
   Responses are built from the persisted state, so the client gets back exactly what is stored.
 - No bulk updates: they bypass the audit columns and optimistic locking of `BaseEntity`. ArchUnit rejects
   `@Query("update …")` and any call of `executeUpdate`, `createCriteriaUpdate`, `createCriteriaDelete` or
   `createMutationQuery`. Load,
   change and save the entities instead. Bulk deletes of technical records go through a Spring Data
-  `@Modifying @Query("delete …")`.
+  `@Modifying @Query("delete …")`; access tokens count as technical records.
 - JPQL/Criteria only, enforced by ArchUnit: no `JdbcTemplate`, `NamedParameterJdbcTemplate`, `JdbcClient` or JDBC
   statements, no native or stored-procedure queries and no `Session#doWork`, no `@Query(nativeQuery = true)`,
   `@NativeQuery`, `@NamedNativeQuery` or Hibernate SQL annotations (`@Formula`, `@Subselect`, `@SQLRestriction`, …).
@@ -138,14 +142,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   requests it rejects before any servlet (undecodable URL, oversized header) are not problem details.
 - Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
-  `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`).
+  `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`). Exception:
+  records whose version changes without user action, such as an access token whenever its last use is recorded, are
+  deleted without version (`DELETE /me/tokens/{id}`), or the delete would fail at random.
 - PATCH (partial update): every changeable property of the `*Request` is a `common.api.Patch<T>`. Absent property =
   unchanged (`Patch.absent()`), JSON `null` = clear (`Patch.ofNull()`), a value = set (`Patch.of(…)`); `version` stays
   a plain `@Nullable Long`. Constraints go on the value type and apply only when the property is sent:
   `Patch<@NotNull @Size(max = 100) String> displayName` (`@NotNull` makes `null` a 400 `NOT_NULL`, i.e. the value
   cannot be cleared), `Patch<@Email String> email` (clearable). The value is read with the strict JSON rules of its
   type; ArchUnit checks it like a type argument (`Patch<@Amount BigDecimal>`, `Patch<@Valid Line>`). In OpenAPI a
-  `Patch` property is its value type, never required, and nullable unless `@NotNull`. Apply it in the domain service
+  `Patch` property is its value type with the same constraints as a plain component (`maxLength`, `pattern`, `format`
+  of `@Email`, `minimum`, …; `@Amount`/`@Factor`/`@Price` show up in neither), never required, and nullable unless
+  `@NotNull`. Apply it in the domain service
   with `patch.ifPresent(entity::setX)`; rules that need the database (names, languages) are checked there and
   reported as field errors. Example: `PATCH /me` (`MeController`, `UserAccountService.updateOwnProfile`).
 - Security: every controller method carries exactly one of the annotations in `security.domain`:
@@ -166,12 +174,15 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Personal access tokens (Q-SEC-3): the app and scripts send
   `Authorization: Bearer gms_…`; `AccessTokenService` stores only the SHA-256 hash and never logs a token. Bearer
   requests and the token sign-in `POST /auth/tokens` go through the stateless filter chain (`ApiSecurity`): no
-  session (a session cookie that comes along is invisible), no CSRF token, no cookie, never sign-in/sign-out. A valid
+  session (a session cookie that comes along is invisible), no CSRF token, no cookie; sign-in and sign-out of the web
+  session answer 403 `SESSION_REQUIRED` with a valid token (401 with an invalid one). A valid
   token authenticates as the same `AuthenticatedUser` as a session (permissions read per request); any other token
   leaves the request anonymous, so public endpoints stay public and all others answer 401 with
   `WWW-Authenticate: Bearer error="invalid_token"`. `CurrentUser.accessTokenId()` tells token requests apart;
-  `@AuthenticatedEndpoint(sessionOnly = true)` closes an endpoint to tokens (403 `SESSION_REQUIRED`), e.g. creating
-  tokens. Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
+  `@AuthenticatedEndpoint(sessionOnly = true)` closes an endpoint to tokens (403 `SESSION_REQUIRED`, checked by
+  `EndpointAccess` in the filter chain), e.g. creating tokens. Deleting a user must revoke its tokens first
+  (`AccessTokenService.revokeAllOf`; the foreign key has no cascade). Tokens from the token sign-in have
+  `created_by` `null` (nobody is signed in yet; the row names its user). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
   `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
   `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
   `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`, `SESSION_REQUIRED`. Shipped data is named with

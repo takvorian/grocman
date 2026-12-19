@@ -36,8 +36,10 @@ class PatchOpenApiIT {
         JsonNode request = schemas.get("PatchProbeRequest");
         JsonNode properties = request.get("properties");
 
-        assertThat(request.get("required").toString()).isEqualTo("[\"plain\"]");
+        assertThat(request.get("required").valueStream().map(JsonNode::asString))
+                .containsExactlyInAnyOrder("plain", "plainText", "plainNumber");
         assertThat(properties.get("required").get("type").toString()).isEqualTo("\"string\"");
+        assertThat(properties.get("required").get("maxLength").asInt()).isEqualTo(10);
         assertThat(properties.get("optional").get("type").toString()).isEqualTo("[\"string\",\"null\"]");
         assertThat(properties.get("requiredOnComponent").get("type").toString()).isEqualTo("\"integer\"");
         assertThat(properties.get("line").get("anyOf").get(0).get("$ref").asString())
@@ -45,6 +47,30 @@ class PatchOpenApiIT {
         assertThat(properties.get("line").get("anyOf").get(1).get("type").asString()).isEqualTo("null");
         assertThat(schemas.toString()).doesNotContain("\"present\"");
         assertThat(schemas.has("ProbeLine")).isTrue();
+    }
+
+    @Test // API-C-3, API-C-12: the constraints on the value type appear exactly as on a plain component
+    void patchValueConstraints_areDescribedLikePlainOnes() throws Exception {
+        JsonNode properties = json.readTree(mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
+                .andReturn().getResponse().getContentAsString())
+                .get("components").get("schemas").get("PatchProbeRequest").get("properties");
+
+        assertThat(withoutType(properties.get("constrainedText"))).isEqualTo(withoutType(properties.get("plainText")));
+        assertThat(withoutType(properties.get("constrainedNumber")))
+                .isEqualTo(withoutType(properties.get("plainNumber")));
+        assertThat(properties.get("constrainedText").get("maxLength").asInt()).isEqualTo(254);
+        assertThat(properties.get("constrainedText").get("minLength").asInt()).isEqualTo(3);
+        assertThat(properties.get("constrainedText").get("pattern").asString()).isEqualTo("[a-z@.]+");
+        assertThat(properties.get("constrainedText").get("format").asString()).isEqualTo("email");
+        assertThat(properties.get("constrainedNumber").get("minimum").asInt()).isEqualTo(1);
+        assertThat(properties.get("constrainedNumber").get("maximum").asInt()).isEqualTo(9);
+    }
+
+    /** The schema without its type, which differs only by the additional {@code null} of a patch. */
+    private static String withoutType(JsonNode property) {
+        tools.jackson.databind.node.ObjectNode copy = (tools.jackson.databind.node.ObjectNode) property.deepCopy();
+        copy.remove("type");
+        return copy.toString();
     }
 
     @Test // API-C-3: absent, null and value reach the controller as such; constraints apply to the value
