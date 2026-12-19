@@ -1,0 +1,223 @@
+package de.tiktak.grocman.security.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.security.domain.Permission;
+import de.tiktak.grocman.security.domain.PairingService;
+import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestSession;
+import de.tiktak.grocman.testsupport.TestToken;
+import de.tiktak.grocman.testsupport.TestUsers;
+import de.tiktak.grocman.testsupport.TestUsers.CreatedUser;
+import jakarta.servlet.http.Cookie;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The app's sign-in from a QR code (API-AUTH {@code /auth/pairing}, A01.1, D5, Q-SEC-3) on every database. */
+@IntegrationTest
+class PairingIT {
+
+    private static final String PAIRING = "/api/v1/auth/pairing";
+    private static final String REDEEM = PAIRING + "/redeem";
+    private static final String ME = "/api/v1/me";
+    private static final int RACES = 5;
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private TestUsers users;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private Clock clock;
+
+    @Test // A01.1, Q-SEC-3: a code from the web session is redeemed once for a token of the same user
+    void redeem_issuesATokenOnce() throws Exception {
+        CreatedUser user = users.createUser(false, Permission.STOCK_READ);
+        TestSession session = users.login(user.username(), TestUsers.PASSWORD, false);
+        Instant before = clock.instant();
+
+        JsonNode pairing = json.readTree(mvc.perform(post(PAIRING).with(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.matchesPattern("gmp_[A-Za-z0-9_-]{43}")))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(Instant.parse(pairing.get("expiresAt").asString()))
+                .isBetween(before.plus(PairingService.VALIDITY).minusSeconds(1),
+                        clock.instant().plus(PairingService.VALIDITY));
+
+        MockHttpServletResponse response = redeem(pairing.get("code").asString(), " Pixel 9 ")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.token").value(org.hamcrest.Matchers.startsWith("gms_")))
+                .andExpect(jsonPath("$.accessToken.name").value("Pixel 9"))
+                .andExpect(jsonPath("$.accessToken.expiresAt").doesNotExist())
+                .andExpect(jsonPath("$.user.id").value(user.id()))
+                .andExpect(jsonPath("$.user.permissions[0]").value("STOCK_READ"))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+                .andReturn().getResponse();
+        JsonNode body = json.readTree(response.getContentAsString());
+        assertThat(response.getHeader(HttpHeaders.LOCATION))
+                .isEqualTo("/api/v1/me/tokens/" + body.get("accessToken").get("id").asLong());
+        mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, "Bearer " + body.get("token").asString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(user.id()));
+
+        invalid(redeem(pairing.get("code").asString(), "Second phone"));
+    }
+
+    @Test // A01.1: a new code invalidates the earlier one
+    void newCode_replacesTheEarlierOne() throws Exception {
+        TestSession session = users.loginWithPermissions();
+        String first = code(session);
+        String second = code(session);
+
+        invalid(redeem(first, "Phone"));
+        redeem(second, "Phone").andExpect(status().isCreated());
+    }
+
+    @Test // A01.1: every failure is the same 401; the device name is checked before the code is consumed
+    void invalidInput_isRejectedWithoutConsumingTheCode() throws Exception {
+        TestSession session = users.loginWithPermissions();
+        String code = code(session);
+
+        redeem(code, " ").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("deviceName"));
+        redeem(code, "x".repeat(101)).andExpect(status().isBadRequest());
+        String problem = invalid(redeem("gmp_" + "A".repeat(43), "Phone"));
+        assertThat(invalid(redeem("not a code", "Phone"))).isEqualTo(problem);
+        assertThat(invalid(redeem("gms_" + code.substring(4), "Phone"))).isEqualTo(problem);
+        mvc.perform(post(REDEEM).contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"}"))
+                .andExpect(status().isBadRequest());
+        redeem(code, "Phone").andExpect(status().isCreated());
+    }
+
+    @Test // A01.1: a code of a user who is inactive by now is rejected like an unknown one
+    void inactiveUser_cannotRedeem() throws Exception {
+        CreatedUser user = users.createUser(false);
+        String code = code(users.login(user.username(), TestUsers.PASSWORD, false));
+        TestSession admin = users.loginWithPermissions(Permission.USER_ADMIN);
+        long version = json.readTree(mvc.perform(get("/api/v1/users/" + user.id()).with(admin)).andReturn()
+                .getResponse().getContentAsString()).get("version").asLong();
+        mvc.perform(patch("/api/v1/users/" + user.id()).with(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active\":false,\"version\":" + version + "}")).andExpect(status().isOk());
+
+        invalid(redeem(code, "Phone"));
+    }
+
+    @Test // A01.1, W01.3: a pending password change carries over to the token
+    void pendingPasswordChange_limitsTheToken() throws Exception {
+        TestSession admin = users.loginWithPermissions(Permission.USER_ADMIN);
+        CreatedUser user = users.createUser(false, Permission.USER_ADMIN);
+        String code = code(users.login(user.username(), TestUsers.PASSWORD, false));
+        long version = json.readTree(mvc.perform(get("/api/v1/users/" + user.id()).with(admin)).andReturn()
+                .getResponse().getContentAsString()).get("version").asLong();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/api/v1/users/" + user.id() + "/password").with(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"temporary-password\",\"version\":" + version + "}"))
+                .andExpect(status().isOk());
+
+        String token = json.readTree(redeem(code, "Phone").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.user.mustChangePassword").value(true))
+                .andReturn().getResponse().getContentAsString()).get("token").asString();
+        mvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.PASSWORD_CHANGE_REQUIRED));
+    }
+
+    @Test // A01.1, D5, Q-SEC-3: only a web session creates codes: not a token, not before the password change
+    void create_needsAReadyWebSession() throws Exception {
+        TestToken token = users.tokenWithPermissions();
+        mvc.perform(post(PAIRING).with(token)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.SESSION_REQUIRED));
+        mvc.perform(post(PAIRING).with(users.anonymous())).andExpect(status().isUnauthorized());
+        CreatedUser pending = users.createUser(true);
+        TestSession session = users.login(pending.username(), TestUsers.PASSWORD, false);
+        mvc.perform(post(PAIRING).with(session)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.PASSWORD_CHANGE_REQUIRED));
+        mvc.perform(post(PAIRING).with(users.loginWithPermissions().withoutCsrfHeader()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CSRF_TOKEN_INVALID));
+    }
+
+    @Test // Q-SEC-2: redeeming is stateless: a session cookie that comes along is ignored, no CSRF token needed
+    void redeem_ignoresASessionCookie() throws Exception {
+        TestSession session = users.loginWithPermissions();
+        String code = code(session);
+
+        mvc.perform(post(REDEEM).cookie(new Cookie(TestSession.SESSION_COOKIE, session.sessionId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("code", code, "deviceName", "Phone"))))
+                .andExpect(status().isCreated())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        mvc.perform(get(ME).with(session)).andExpect(status().isOk());
+    }
+
+    @Test // A01.1: a code works exactly once, also when redeemed twice at the same moment
+    void parallelRedeems_issueExactlyOneToken() throws Exception {
+        TestSession session = users.loginWithPermissions();
+        for (int race = 0; race < RACES; race++) {
+            String code = code(session);
+            CountDownLatch start = new CountDownLatch(1);
+            List<Integer> statuses = new ArrayList<>();
+            try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+                List<Future<Integer>> futures = new ArrayList<>();
+                for (int i = 0; i < 2; i++) {
+                    futures.add(executor.submit(() -> {
+                        start.await();
+                        return redeem(code, "Phone").andReturn().getResponse().getStatus();
+                    }));
+                }
+                start.countDown();
+                for (Future<Integer> future : futures) {
+                    statuses.add(future.get());
+                }
+            }
+            assertThat(statuses).as(statuses.toString()).containsExactlyInAnyOrder(201, 401);
+        }
+        mvc.perform(get("/api/v1/me/tokens").with(session)).andExpect(jsonPath("$.totalElements").value(RACES));
+    }
+
+    private String code(TestSession session) throws Exception {
+        return json.readTree(mvc.perform(post(PAIRING).with(session)).andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString()).get("code").asString();
+    }
+
+    private ResultActions redeem(String code, String deviceName) throws Exception {
+        return mvc.perform(post(REDEEM).header(HttpHeaders.ACCEPT_LANGUAGE, "en")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("code", code, "deviceName", deviceName))));
+    }
+
+    /** Asserts the one answer of every failed redeem and returns it (without the instance). */
+    private String invalid(ResultActions result) throws Exception {
+        MockHttpServletResponse response = result.andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.PAIRING_CODE_INVALID))
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
+                .andReturn().getResponse();
+        JsonNode body = json.readTree(response.getContentAsString());
+        return body.get("code").asString() + " " + body.get("detail").asString();
+    }
+}
