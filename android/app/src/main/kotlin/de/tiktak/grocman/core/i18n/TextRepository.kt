@@ -66,7 +66,8 @@ class TextRepository(
     /** The languages to choose from: built-in ones plus the active languages of the server, if it is reachable. */
     suspend fun selectableLanguages(address: ServerAddress?): List<Language> {
         val server = address?.let { serverLanguages(it) } ?: ApiResult.Success(emptyList())
-        return Languages.merge(builtIn.languages, (server as? ApiResult.Success)?.value.orEmpty())
+        val sortLanguage = effectiveLanguage(settings.current().language)
+        return Languages.merge(builtIn.languages, (server as? ApiResult.Success)?.value.orEmpty(), sortLanguage)
     }
 
     private suspend fun serverLanguages(address: ServerAddress): ApiResult<List<Language>> =
