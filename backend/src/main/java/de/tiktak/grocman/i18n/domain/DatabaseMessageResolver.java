@@ -16,6 +16,7 @@ import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
@@ -27,8 +28,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * read outside any transaction loads a new snapshot in a read-only transaction of its own, so the refresh never needs
  * a second connection while a request still holds one. One thread loads at a time; another reader outside a
  * transaction waits for it and then checks again: it loads once more only if the change was committed after that load
- * had started, so a request right after a committed change always sees it (read your own write). Reads inside a
- * transaction keep the previous snapshot. A load that fails is logged and retried by the next read, so a failure
+ * had started, so a request right after a committed change always sees it (read your own write). A read inside a
+ * transaction while the snapshot is outdated reads the texts through that transaction once and keeps them for it, so
+ * a check inside a transaction (such as the language of a profile change) sees a change committed a moment ago too;
+ * it does not replace the shared snapshot. A load that fails is logged and retried by the next read, so a failure
  * never leaves outdated texts for good.
  *
  * <p>The start-up sync ({@link ShippedTextSynchronizer}) runs when this bean is initialised: after Liquibase (the
@@ -92,8 +95,11 @@ public class DatabaseMessageResolver implements MessageResolver, InitializingBea
     /** The current snapshot; reloaded first when a change was committed since it was loaded (see class comment). */
     public TextSnapshot snapshot() {
         Loaded loaded = current;
-        if (loaded.changes() == committedChanges.get() || TransactionSynchronizationManager.isActualTransactionActive()) {
+        if (loaded.changes() == committedChanges.get()) {
             return loaded.snapshot();
+        }
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return transactionSnapshot(loaded.snapshot());
         }
         loading.lock();
         try {
@@ -104,6 +110,32 @@ public class DatabaseMessageResolver implements MessageResolver, InitializingBea
         } finally {
             loading.unlock();
         }
+    }
+
+    /**
+     * Outdated inside a transaction: the texts are read once through the caller's transaction (its connection, no
+     * second one) and kept for the rest of it. They are not published as the current snapshot: they show what that
+     * transaction sees, which may predate a later commit. A failed read keeps the previous snapshot.
+     */
+    private TextSnapshot transactionSnapshot(TextSnapshot previous) {
+        if (TransactionSynchronizationManager.getResource(this) instanceof TextSnapshot bound) {
+            return bound;
+        }
+        TextSnapshot loaded;
+        try {
+            loaded = loader.load();
+        } catch (RuntimeException e) {
+            LOG.warn("Reading the texts inside a transaction failed; the previous texts stay in use", e);
+            return previous;
+        }
+        TransactionSynchronizationManager.bindResource(this, loaded);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                TransactionSynchronizationManager.unbindResourceIfPossible(DatabaseMessageResolver.this);
+            }
+        });
+        return loaded;
     }
 
     private void loadOrKeep() {

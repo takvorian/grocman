@@ -18,6 +18,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.Answer;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Q-I18N-1, W25.5: the snapshot follows committed changes, also when loading it fails once. */
 class DatabaseMessageResolverTest {
@@ -41,6 +43,57 @@ class DatabaseMessageResolverTest {
         assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("Old");
         assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("New");
         assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("New");
+    }
+
+    @Test // W25.5, W23.5: an outdated snapshot inside a transaction is read once through it, kept for it, not shared
+    void outdatedInsideATransaction_readsOnceForThatTransaction() {
+        when(loader.load()).thenReturn(snapshot("Old"), snapshot("Inside"), snapshot("Shared"));
+        resolver.afterPropertiesSet();
+        resolver.onTextsChanged(new TextsChanged());
+
+        inTransaction(() -> {
+            assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("Inside");
+            assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("Inside");
+        });
+
+        assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("Shared");
+        verify(loader, times(3)).load();
+    }
+
+    @Test // W25.5: a failed read inside a transaction keeps the previous texts; the next read tries again
+    void failedReadInsideATransaction_keepsThePreviousTexts() {
+        when(loader.load()).thenReturn(snapshot("Old"))
+                .thenThrow(new DataAccessResourceFailureException("database unavailable"))
+                .thenReturn(snapshot("New"));
+        resolver.afterPropertiesSet();
+        resolver.onTextsChanged(new TextsChanged());
+
+        inTransaction(() -> assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("Old"));
+
+        assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("New");
+    }
+
+    @Test // W25.5: a current snapshot is used inside a transaction without reading anything
+    void currentInsideATransaction_readsNothing() {
+        when(loader.load()).thenReturn(snapshot("Old"));
+        resolver.afterPropertiesSet();
+
+        inTransaction(() -> assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("Old"));
+
+        verify(loader, times(1)).load();
+    }
+
+    /** Runs the action as if inside a transaction and completes it afterwards, like the transaction manager. */
+    private static void inTransaction(Runnable action) {
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            action.run();
+        } finally {
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
+            TransactionSynchronizationManager.clear();
+        }
     }
 
     @Test // W25.5 (review N1): a reader waits for a load in progress; a load that started before a commit is not enough
