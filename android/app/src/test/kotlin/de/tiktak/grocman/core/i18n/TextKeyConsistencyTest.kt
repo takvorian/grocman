@@ -34,11 +34,7 @@ class TextKeyConsistencyTest {
 
     @Test
     fun `H7 Q-I18N-8 every value of every labelled server enum has a text in English and German`() {
-        val keys = EnumLabels.all.flatMap { label ->
-            @Suppress("UNCHECKED_CAST")
-            val typed = label as EnumLabel<Permission>
-            typed.values.map { typed.key(it).value }
-        }
+        val keys = EnumLabels.all.flatMap { label -> label.keys().map { it.value } }
         assertTrue(keys.size >= 17)
         listOf("en", "de").forEach { language ->
             assertEquals("Enum labels missing in $language", emptySet<String>(), keys.toSet() - BackendTexts.texts(language).keys)

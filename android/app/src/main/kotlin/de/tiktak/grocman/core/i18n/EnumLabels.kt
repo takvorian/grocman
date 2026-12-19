@@ -11,6 +11,9 @@ import de.tiktak.grocman.core.security.Permission
 class EnumLabel<E : Enum<E>>(val enumName: String, val values: List<E>) {
     fun key(value: E): TextKey = TextKey("$PREFIX$enumName.${value.name}")
 
+    /** The keys of all [values], for the consistency check. */
+    fun keys(): List<TextKey> = values.map(::key)
+
     private companion object {
         const val PREFIX = "common.enum."
     }
