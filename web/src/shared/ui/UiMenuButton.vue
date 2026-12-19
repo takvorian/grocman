@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePassedAttributes } from './passedAttributes';
 import { computed, defineAsyncComponent, ref } from 'vue';
 import Button from 'openvue/button';
 import type MenuComponent from 'openvue/menu';
@@ -50,10 +51,12 @@ function closed(): void {
 function iconOf(item: MenuItem): IconName | undefined {
   return item.icon as IconName | undefined;
 }
+defineOptions({ inheritAttrs: false });
+const passed = usePassedAttributes();
 </script>
 
 <template>
-  <span class="ui-menu-button">
+  <span class="ui-menu-button" v-bind="passed">
     <Button
       ref="button"
       class="ui-menu-button__button"

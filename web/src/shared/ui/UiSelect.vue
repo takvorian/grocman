@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePassedAttributes } from './passedAttributes';
 import { defineAsyncComponent } from 'vue';
 import type { ChoiceOption } from './choice';
 
@@ -12,10 +13,12 @@ function choose(value: unknown): void {
     emit('update:modelValue', value);
   }
 }
+defineOptions({ inheritAttrs: false });
+const passed = usePassedAttributes();
 </script>
 
 <template>
-  <Select
+  <Select v-bind="passed"
     class="ui-select"
     :model-value="modelValue"
     :options="[...options]"

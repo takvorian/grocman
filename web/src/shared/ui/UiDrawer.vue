@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePassedAttributes } from './passedAttributes';
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 /**
@@ -100,6 +101,8 @@ function onKeydown(event: KeyboardEvent): void {
     keepFocusInside(event);
   }
 }
+defineOptions({ inheritAttrs: false });
+const passed = usePassedAttributes();
 </script>
 
 <template>
@@ -109,6 +112,7 @@ function onKeydown(event: KeyboardEvent): void {
       <div
         :id="id"
         ref="panel"
+        v-bind="passed"
         class="ui-drawer__panel"
         role="dialog"
         aria-modal="true"

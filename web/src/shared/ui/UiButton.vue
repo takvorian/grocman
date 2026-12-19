@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePassedAttributes } from './passedAttributes';
 import Button from 'openvue/button';
 import type { IconName } from './icons';
 import UiIcon from './UiIcon.vue';
@@ -19,10 +20,12 @@ const props = withDefaults(defineProps<{
   fullWidth?: boolean;
 }>(), { label: undefined, icon: undefined, variant: 'primary', type: 'button', busy: false, fullWidth: false });
 const emit = defineEmits<{ click: [event: MouseEvent] }>();
+defineOptions({ inheritAttrs: false });
+const passed = usePassedAttributes();
 </script>
 
 <template>
-  <Button
+  <Button v-bind="passed"
     class="ui-button"
     :type="props.type"
     :label="props.label"

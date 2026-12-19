@@ -113,7 +113,7 @@ async function submit(): Promise<void> {
         :errors="failure?.errorsOf(USERNAME_FIELD) ?? []"
         autocomplete="username"
         autocapitalize="none"
-        spellcheck="false"
+        :spellcheck="false"
         required
       />
       <UiTextField

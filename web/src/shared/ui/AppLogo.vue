@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { usePassedAttributes } from './passedAttributes';
 /** The GrocMan logo (Planung/skizzen/logo.svg); decorative, the name is always written next to it. */
 defineProps<{ size?: number }>();
+defineOptions({ inheritAttrs: false });
+const passed = usePassedAttributes();
 </script>
 
 <template>
-  <svg
+  <svg v-bind="passed"
     class="app-logo"
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 120 120"

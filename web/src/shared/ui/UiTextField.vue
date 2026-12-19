@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { usePassedAttributes } from './passedAttributes';
 import { computed } from 'vue';
 import InputText from 'openvue/inputtext';
 import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
 
 /**
  * A labelled single-line input with the messages of its field below it (W00.7: server field errors at the field).
- * Further attributes (`autocomplete`, `autocapitalize`, `spellcheck`, …) go to the input element.
+ * `class`, `aria-*` and `data-*` go to the input element (N9).
  */
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(defineProps<{
@@ -13,20 +14,27 @@ const props = withDefaults(defineProps<{
   label: string;
   type?: 'text' | 'password';
   errors?: readonly FieldMessage[];
-}>(), { type: 'text', errors: () => [] });
+  autocomplete?: string;
+  autocapitalize?: 'off' | 'none' | 'on' | 'sentences' | 'words' | 'characters';
+  spellcheck?: boolean;
+}>(), { type: 'text', errors: () => [], autocomplete: undefined, autocapitalize: undefined, spellcheck: undefined });
 const value = defineModel<string>({ required: true });
 const errorsId = computed(() => `${props.id}-errors`);
 const invalid = computed(() => props.errors.length > 0);
+const passed = usePassedAttributes();
 </script>
 
 <template>
   <div class="ui-text-field">
     <label :for="props.id">{{ props.label }}</label>
     <InputText
-      v-bind="$attrs"
+      v-bind="passed"
       :id="props.id"
       v-model="value"
       :type="props.type"
+      :autocomplete="props.autocomplete"
+      :autocapitalize="props.autocapitalize"
+      :spellcheck="props.spellcheck"
       fluid
       :invalid="invalid"
       :aria-invalid="invalid ? 'true' : undefined"

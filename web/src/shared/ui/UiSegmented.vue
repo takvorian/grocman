@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePassedAttributes } from './passedAttributes';
 import { nextTick, ref, useId } from 'vue';
 import type { ChoiceOption } from './choice';
 
@@ -18,10 +19,12 @@ async function choose(value: string): Promise<void> {
     input.checked = input.value === props.modelValue;
   }
 }
+defineOptions({ inheritAttrs: false });
+const passed = usePassedAttributes();
 </script>
 
 <template>
-  <div ref="group" class="ui-segmented" role="radiogroup" :aria-label="label">
+  <div ref="group" v-bind="passed" class="ui-segmented" role="radiogroup" :aria-label="label">
     <label v-for="option in options" :key="option.value" class="ui-segmented__option">
       <input
         class="ui-segmented__input"

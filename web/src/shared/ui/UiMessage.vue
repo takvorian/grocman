@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePassedAttributes } from './passedAttributes';
 import Message from 'openvue/message';
 import UiButton from './UiButton.vue';
 
@@ -12,10 +13,12 @@ export type MessageTone = 'error' | 'info';
 const props = withDefaults(defineProps<{ tone?: MessageTone; dismissLabel?: string }>(),
   { tone: 'error', dismissLabel: undefined });
 const emit = defineEmits<{ dismiss: [] }>();
+defineOptions({ inheritAttrs: false });
+const passed = usePassedAttributes();
 </script>
 
 <template>
-  <Message class="ui-message" :severity="props.tone === 'error' ? 'error' : 'info'">
+  <Message v-bind="passed" class="ui-message" :severity="props.tone === 'error' ? 'error' : 'info'">
     <span class="ui-message__content">
       <span class="ui-message__text"><slot /></span>
       <UiButton
