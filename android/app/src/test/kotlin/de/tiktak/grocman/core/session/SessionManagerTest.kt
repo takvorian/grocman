@@ -97,6 +97,13 @@ class SessionManagerTest {
         assertEquals(SignInResult.NotGrocman, f.session.signIn(f.address, "alex", "wrong"))
         assertEquals(SignInResult.Failed(500), f.session.signIn(f.address, "alex", "wrong"))
         assertEquals(SignInResult.NotGrocman, f.session.signIn(f.address, "alex", "wrong"))
+        // H5: a reverse proxy without the server behind it is "not reachable", not "no GrocMan server".
+        listOf(502, 503, 504).forEach { status ->
+            f.server.on("POST", "/api/v1/auth/tokens", FakeServer.json(status, "<html>Bad gateway</html>"))
+            assertEquals("$status", SignInResult.Unreachable, f.session.signIn(f.address, "alex", "wrong"))
+        }
+        f.server.on("POST", "/api/v1/auth/tokens", FakeServer.json(500, "<html/>"))
+        assertEquals(SignInResult.Failed(500), f.session.signIn(f.address, "alex", "wrong"))
         val address = f.address
         f.server.close()
         assertEquals(SignInResult.Unreachable, f.session.signIn(address, "alex", "wrong"))
