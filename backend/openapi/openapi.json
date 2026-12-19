@@ -73,6 +73,101 @@
         "required" : [ "accessToken", "token" ],
         "type" : "object"
       },
+      "LanguageCreateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "name" ],
+        "type" : "object"
+      },
+      "LanguageDetailsResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "defaultLanguage" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "code", "defaultLanguage", "name", "version" ],
+        "type" : "object"
+      },
+      "LanguageProgressResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "percent" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "translated" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "percent", "total", "translated" ],
+        "type" : "object"
+      },
+      "LanguageResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "defaultLanguage" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "defaultLanguage", "name" ],
+        "type" : "object"
+      },
+      "LanguageUpdateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "defaultLanguage" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "defaultLanguage", "name" ],
+        "type" : "object"
+      },
       "LoginRequest" : {
         "properties" : {
           "password" : {
@@ -137,6 +232,102 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/AccessTokenResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseLanguageDetailsResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LanguageDetailsResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseLanguageProgressResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LanguageProgressResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseLanguageResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LanguageResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseTextKeyResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TextKeyResponse"
             },
             "type" : "array"
           },
@@ -264,6 +455,154 @@
           }
         },
         "required" : [ "databaseProduct", "databaseVersion", "defaultTimeZone", "serverTime", "version" ],
+        "type" : "object"
+      },
+      "TextChangeRequest" : {
+        "properties" : {
+          "key" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "language" : {
+            "maxLength" : 35,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "text" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "key", "language", "text" ],
+        "type" : "object"
+      },
+      "TextImportResponse" : {
+        "properties" : {
+          "changed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "skipped" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unchanged" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unknownKeys" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "changed", "skipped", "unchanged", "unknownKeys" ],
+        "type" : "object"
+      },
+      "TextKeyResponse" : {
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "texts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TextResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "key", "texts" ],
+        "type" : "object"
+      },
+      "TextResetRequest" : {
+        "properties" : {
+          "key" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "language" : {
+            "maxLength" : 35,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "key", "language", "version" ],
+        "type" : "object"
+      },
+      "TextResponse" : {
+        "properties" : {
+          "defaultText" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "language" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "DEFAULT", "MODIFIED", "MISSING" ],
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "key", "language", "status" ],
+        "type" : "object"
+      },
+      "TextsPatchRequest" : {
+        "properties" : {
+          "texts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TextChangeRequest"
+            },
+            "maxItems" : 1000,
+            "minItems" : 1,
+            "type" : "array"
+          }
+        },
+        "required" : [ "texts" ],
+        "type" : "object"
+      },
+      "TextsResetRequest" : {
+        "properties" : {
+          "texts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TextResetRequest"
+            },
+            "maxItems" : 1000,
+            "minItems" : 1,
+            "type" : "array"
+          }
+        },
+        "required" : [ "texts" ],
+        "type" : "object"
+      },
+      "TextsResponse" : {
+        "properties" : {
+          "texts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TextResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "texts" ],
         "type" : "object"
       },
       "TokenSignInRequest" : {
@@ -443,6 +782,783 @@
         "security" : [ ],
         "summary" : "Sign in with user name and password and get a personal access token (app)",
         "tags" : [ "auth" ],
+        "x-access" : "public"
+      }
+    },
+    "/api/v1/i18n/languages" : {
+      "get" : {
+        "description" : "Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance. Sortable by code and name.",
+        "operationId" : "languages",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable.",
+          "example" : "name,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "example" : "name,asc",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "example" : "name,asc",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseLanguageResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ ],
+        "summary" : "The active languages",
+        "tags" : [ "i18n" ],
+        "x-access" : "public"
+      },
+      "post" : {
+        "description" : "Not default. 400 LANGUAGE_CODE_INVALID for anything but a language with optional region; 409 LANGUAGE_EXISTS.",
+        "operationId" : "createLanguage",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LanguageCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LanguageDetailsResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Add a language (W25.3)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/languages/maintenance" : {
+      "get" : {
+        "description" : "Sortable by code and name.",
+        "operationId" : "maintainedLanguages",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable.",
+          "example" : "name,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "example" : "name,asc",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "example" : "name,asc",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseLanguageDetailsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "All languages, active or not, with versions (W25.3)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/languages/progress" : {
+      "get" : {
+        "operationId" : "languageProgress",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseLanguageProgressResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Translation progress of every language, English first (W25.3)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/languages/{code}" : {
+      "delete" : {
+        "description" : "Needs the version as If-Match header. 422 LANGUAGE_FALLBACK_REQUIRED (English), LANGUAGE_DEFAULT_REQUIRED (default language), LANGUAGE_SHIPPED (shipped language: deactivate it).",
+        "operationId" : "deleteLanguage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Delete a language with its texts (W25.3)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      },
+      "get" : {
+        "description" : "The Location of a created language. The code may be written in any case; 404 LANGUAGE_NOT_FOUND.",
+        "operationId" : "language",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LanguageDetailsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "One language, active or not, with version (W25.3)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      },
+      "put" : {
+        "description" : "422 LANGUAGE_FALLBACK_REQUIRED when English is deactivated; 422 LANGUAGE_DEFAULT_REQUIRED when the default language is deactivated or loses the flag, or an inactive one becomes default.",
+        "operationId" : "updateLanguage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LanguageUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LanguageDetailsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Change name, active flag and default flag of a language (W25.3)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/texts" : {
+      "get" : {
+        "description" : "Paged by key; sortable only by key. The search ignores case but not accents and looks at the key and the texts of the shown languages; it behaves the same on every database.",
+        "operationId" : "listTexts",
+        "parameters" : [ {
+          "description" : "Part of the key or of a text, ignoring case.",
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Key scope.",
+          "in" : "query",
+          "name" : "scope",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "web", "android", "server", "common" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "Second key segment, e.g. login.",
+          "in" : "query",
+          "name" : "area",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Shown languages (repeatable); default all.",
+          "in" : "query",
+          "name" : "language",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : [ "array", "null" ]
+          }
+        }, {
+          "description" : "Only keys missing in a shown language.",
+          "in" : "query",
+          "name" : "missing",
+          "required" : false,
+          "schema" : {
+            "type" : [ "boolean", "null" ]
+          }
+        }, {
+          "description" : "Only keys modified in a shown language.",
+          "in" : "query",
+          "name" : "modified",
+          "required" : false,
+          "schema" : {
+            "type" : [ "boolean", "null" ]
+          }
+        }, {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable.",
+          "example" : "name,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "example" : "name,asc",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "example" : "name,asc",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseTextKeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Text keys with their texts per language (W25.1)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      },
+      "patch" : {
+        "description" : "A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, REQUIRED (version), PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).",
+        "operationId" : "saveTexts",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TextsPatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TextsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Save several texts, all or nothing (W25.1, Q-I18N-5)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/texts/export" : {
+      "get" : {
+        "description" : "Every key with its text in the language, missing ones empty, sorted by key, UTF-8. properties: key=text lines; json: one flat object.",
+        "operationId" : "exportTexts",
+        "parameters" : [ {
+          "description" : "Language code.",
+          "in" : "query",
+          "name" : "language",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "properties", "json" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              },
+              "text/plain" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Export the texts of a language (W25.4)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/texts/import" : {
+      "post" : {
+        "description" : "The body is the file, UTF-8, at most 2 MiB (413 PAYLOAD_TOO_LARGE). The content type names the format: text/plain for properties, application/json for one flat object; any other type, or a declared charset other than UTF-8, is 415 MEDIA_TYPE_NOT_SUPPORTED. Empty texts are skipped, unknown keys ignored and counted; every other text is checked like in PATCH, field errors name the key. IMPORT_UNREADABLE on content for invalid UTF-8, properties or JSON.",
+        "operationId" : "importTexts",
+        "parameters" : [ {
+          "description" : "Language code.",
+          "in" : "query",
+          "name" : "language",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object"
+              }
+            },
+            "text/plain" : {
+              "schema" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TextImportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Import texts into a language, all or nothing (W25.4)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/texts/reset" : {
+      "post" : {
+        "description" : "A text without shipped default is removed (status MISSING).",
+        "operationId" : "resetTexts",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TextsResetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TextsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Reset texts to the shipped default (W25.2)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/{locale}" : {
+      "get" : {
+        "description" : "A flat object key → text with the keys of the scope and of common., each missing text filled with the English one. Without sign-in only <scope>.login.* and common.app.*. A regional code is served by its base language if the region is not active (de-AT → de, see Content-Language). Strong ETag; If-None-Match answers 304. Unknown or inactive language: 404 LANGUAGE_NOT_FOUND. Texts are plain text: the only syntax is the placeholder {n}, to be replaced literally. Clients must render every text literally: no HTML interpretation, no vue-i18n linked messages (@), plurals (|) or other message syntax, no Android resource escapes; characters such as @ | $ < ' are ordinary characters.",
+        "operationId" : "texts",
+        "parameters" : [ {
+          "description" : "Language code such as de or pt-BR.",
+          "in" : "path",
+          "name" : "locale",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Client scope.",
+          "in" : "query",
+          "name" : "scope",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "web", "android" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "string"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ ],
+        "summary" : "All texts of a client scope in one language",
+        "tags" : [ "i18n" ],
         "x-access" : "public"
       }
     },

@@ -9,3 +9,5 @@ databaseChangeLog:
       file: db/changelog/security/002-web-session.yaml
   - include:
       file: db/changelog/security/003-access-token.yaml
+  - include:
+      file: db/changelog/i18n/001-languages-and-texts.yaml

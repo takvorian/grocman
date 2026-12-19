@@ -103,7 +103,7 @@ Variablen von `deploy/docker-compose.yml`. Pflichtvariablen haben keinen Standar
 | `GROCMAN_DB_ROOT_PASSWORD` | ja | – | Passwort des Datenbankbenutzers `root`; nur für die Administration |
 | `GROCMAN_ADMIN_USERNAME` | nein | `admin` | Benutzername des Administrators, der beim ersten Start angelegt wird |
 | `GROCMAN_ADMIN_PASSWORD` | erster Start | – | Erstes Passwort dieses Administrators: mindestens 8 Zeichen, höchstens 72 Bytes, nicht gleich dem Benutzernamen; muss bei der ersten Anmeldung geändert werden |
-| `GROCMAN_INSTALL_LANGUAGE` | nein | `en` | Sprache der beim ersten Start angelegten Daten (Einheiten, Rollen, Schlüssel): `en` oder `de` |
+| `GROCMAN_INSTALL_LANGUAGE` | nein | `en` | Nur beim ersten Start: benennt die dabei angelegten Daten (Einheiten, Rollen, Schlüssel) und wird die Standardsprache der Installation. Ein Tag mit Region wird zur mitgelieferten Sprache (`de-DE` → `de`); eine Sprache ohne mitgelieferte Texte (mitgeliefert: `en`, `de`) wird leer angelegt und zeigt englische Texte, bis sie übersetzt ist. Spätere Änderungen wirken nicht |
 | `GROCMAN_FORWARD_HEADERS_STRATEGY` | nein | `none` | `native` hinter einem Reverse Proxy, siehe unten |
 | `GROCMAN_SECRET_KEY` | ja | – | Schlüssel für verschlüsselte Einstellungen (SMTP-Passwort, Schlüssel externer Dienste); genutzt ab Meilenstein M0 (Einstellungen) |
 | `GROCMAN_BACKUP_TIME` | nein | `03:00` | Uhrzeit der täglichen Sicherung (`HH:MM`, 00:00 bis 23:59) |
