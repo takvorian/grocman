@@ -47,6 +47,27 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Default texts are split per backend module so that parallel work does not collide:
   `i18n/<module>_en.properties` and `i18n/<module>_de.properties` (e.g. `i18n/security_en.properties`).
 - Placeholders are `{0}`, `{1}` … and must be the same set in every language.
+- A module adds texts by adding its file pair (UTF-8, read without a module list). At every start
+  `i18n.domain.ShippedTextSynchronizer` copies them into `ui_text`: missing keys are added, unmodified texts follow a
+  changed default, texts modified by the user are kept, keys no longer shipped are deleted (a deleted modified text
+  is logged at WARN with key and language, never its content). A new language file creates the language. Renaming a
+  key loses its edits. Reading, parsing and placeholders of text files exist once, in `common.text` (`ShippedTexts`,
+  `PropertiesFormat`, `TextPattern`, `LanguageCode`).
+- Texts are plain text for every consumer. The only syntax is the placeholder `{n}`, replaced literally (`{0}` →
+  argument); no `MessageFormat` quoting, a `'` is an ordinary character, and so are `@`, `|`, `$`, `<`. A brace outside
+  a placeholder is not allowed; texts are never blank. Clients render texts literally: no HTML interpretation, no
+  vue-i18n linked messages (`@`), plurals (`|`) or other message syntax, no Android resource escapes; the web and app
+  packages implement and test this.
+- `TextKeyConsistencyTest` (Q-I18N-8) checks every `i18n/*_*.properties` (main and test): same keys in `en` and `de`,
+  same placeholders, key pattern (an UPPER_SNAKE_CASE last segment for codes and enum values; `common.enum.<EnumName>`
+  in PascalCase), valid patterns, no key in two files, no two keys differing only in case.
+- Server code resolves texts only through `common.text.MessageResolver` (the i18n module's `DatabaseMessageResolver`):
+  reads come from an in-memory snapshot. A change to texts or languages publishes `i18n.domain.TextsChanged` inside
+  its transaction; after the commit the snapshot is marked outdated and the next read outside a transaction reloads
+  it (no second connection; a failed load is retried by the next read). Single instance only: a second instance would
+  not see changes.
+- Tests that change texts change only keys of the test text files (`src/test/resources/i18n/i18ntest_*.properties`,
+  `i18n/test_*.properties`) and restore them afterwards with `i18n.api.TextFixtures`, which restores exactly those keys.
 - Enum values are never shown raw; the client builds the key `common.enum.<EnumName>.<VALUE>`.
 
 ## Backend conventions
@@ -63,7 +84,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`, `Patch`),
-  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`),
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`, `LanguageCode`,
+  `ShippedTexts`, `PropertiesFormat`, `TextPattern`),
   `common.validation` (`@Amount`, `@Factor`,
   `@Price`).
   The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
@@ -137,8 +159,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `NOT_BLANK`); their text is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text
   (`ConstraintTextsTest`); otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are
   shown in `detail`: never pass raw user input. Errors outside Spring MVC (`/error`) are problem details too.
-  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()`, else
-  English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
+  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()` (by q-value;
+  exact, else the base language `de-AT` → `de`, else a regional variant `pt` → `pt-BR`), else
+  `MessageResolver.defaultLocale()`: the default language of the installation if it is active, else English. A key
+  without text in that language still falls back to English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
   requests it rejects before any servlet (undecodable URL, oversized header) are not problem details.
 - Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
@@ -207,6 +231,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
   a 500): save an entity with the version it was checked against instead of
   reloading it.
+- Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
+  as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
+  `shipped_key` exists; shipped rows that cannot be deleted prove it), so renamed or deleted shipped data never comes
+  back. Two instances starting at once are separated by unique constraints; the loser retries once
+  (`keys.domain.KeysBootstrap`). Shipped names are texts `common.<…>` in `i18n/<module>_*.properties`.
+- Keys (`keys`): booking types are the enum `keys.domain.BookingType`; a booking dialog reads
+  `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
+  bookings) declares a bean implementing `keys.domain.KeyUsageCounter`: the keys module then refuses to delete used
+  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well.
+  A shipped key is found again, whatever it is called now, through the enum `keys.domain.ShippedKey` (the bootstrap's
+  source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
+  FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.

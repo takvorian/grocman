@@ -58,6 +58,33 @@ public final class ErrorCodes {
     /** 500: unexpected error; details only in the server log. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
+    /** 404: the language does not exist (maintenance) or is not active (delivery of texts, Q-I18N-3). */
+    public static final String LANGUAGE_NOT_FOUND = "LANGUAGE_NOT_FOUND";
+    /** 409: a language with this code exists already (W25.3). */
+    public static final String LANGUAGE_EXISTS = "LANGUAGE_EXISTS";
+    /** 422: English is the fallback language (Q-I18N-5): it can be neither deleted nor deactivated. */
+    public static final String LANGUAGE_FALLBACK_REQUIRED = "LANGUAGE_FALLBACK_REQUIRED";
+    /** 422: the default language stays active and cannot be deleted or unset; make another language default first. */
+    public static final String LANGUAGE_DEFAULT_REQUIRED = "LANGUAGE_DEFAULT_REQUIRED";
+    /** 422: a shipped language cannot be deleted (the next start would bring it back); deactivate it instead. */
+    public static final String LANGUAGE_SHIPPED = "LANGUAGE_SHIPPED";
+
+    // --- keys (FM-K, FM-BK-4, W22) ---
+    /** 409: one of the booking types already belongs to another key type (FM-BK-4, W22.3). */
+    public static final String BOOKING_TYPE_ALREADY_ASSIGNED = "BOOKING_TYPE_ALREADY_ASSIGNED";
+    /** 422: shipped system key types can be renamed but not deleted (FM-K-2, W22.3). */
+    public static final String SYSTEM_KEY_TYPE_NOT_DELETABLE = "SYSTEM_KEY_TYPE_NOT_DELETABLE";
+    /** 409: the key type cannot be deleted while one of its keys is used (FM-K-3). */
+    public static final String KEY_TYPE_IN_USE = "KEY_TYPE_IN_USE";
+    /** 409: the key is used by bookings or products: deactivate it instead (FM-K-3). */
+    public static final String KEY_IN_USE = "KEY_IN_USE";
+    /** 409: the new order does not list exactly the current keys of the key type (W22.2). */
+    public static final String KEY_ORDER_MISMATCH = "KEY_ORDER_MISMATCH";
+    /** 422: a required key type needs an active key, otherwise no booking of its types is possible (FM-BK-4). */
+    public static final String REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY = "REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY";
+    /** 422: the last active key of a required key type cannot be deactivated or deleted (FM-BK-4). */
+    public static final String LAST_ACTIVE_KEY_OF_REQUIRED_TYPE = "LAST_ACTIVE_KEY_OF_REQUIRED_TYPE";
+
     /** Field: a value is required. */
     public static final String FIELD_REQUIRED = "REQUIRED";
     /** Field: the value has the wrong type or format. */
@@ -91,6 +118,33 @@ public final class ErrorCodes {
     public static final String FIELD_NOT_IN_FUTURE = "NOT_IN_FUTURE";
     /** Field: the language is not one of the languages texts exist in. */
     public static final String FIELD_LANGUAGE_NOT_SUPPORTED = "LANGUAGE_NOT_SUPPORTED";
+
+    /** Field: not a language code with optional region such as {@code de} or {@code pt-BR} (W25.3). */
+    public static final String FIELD_LANGUAGE_CODE_INVALID = "LANGUAGE_CODE_INVALID";
+    /** Field: no language has this code. */
+    public static final String FIELD_LANGUAGE_UNKNOWN = "LANGUAGE_UNKNOWN";
+    /** Field: no text has this key. */
+    public static final String FIELD_TEXT_KEY_UNKNOWN = "TEXT_KEY_UNKNOWN";
+    /** Field: the same key and language occur twice in one request or file. */
+    public static final String FIELD_TEXT_DUPLICATE = "TEXT_DUPLICATE";
+    /** Field: the text must have exactly the placeholders {0} of the English text (Q-I18N-5). */
+    public static final String FIELD_PLACEHOLDER_MISMATCH = "PLACEHOLDER_MISMATCH";
+    /** Field: the English text has no placeholders, so this one must not have any either (Q-I18N-5). */
+    public static final String FIELD_PLACEHOLDERS_NOT_ALLOWED = "PLACEHOLDERS_NOT_ALLOWED";
+    /** Field: a curly brace that is not part of a placeholder {@code {0}} ({@code i18n.domain.TextPattern}). */
+    public static final String FIELD_TEXT_PATTERN_INVALID = "TEXT_PATTERN_INVALID";
+    /** Field: the text is longer than {0} characters. */
+    public static final String FIELD_TEXT_TOO_LONG = "TEXT_TOO_LONG";
+    /** Field: the imported file is not UTF-8 or not valid properties or JSON of the expected shape (W25.4). */
+    public static final String FIELD_IMPORT_UNREADABLE = "IMPORT_UNREADABLE";
+
+    // --- keys (FM-K, W22) ---
+    /** Field: an inactive key cannot be the default of its key type (FM-K-3). */
+    public static final String FIELD_DEFAULT_KEY_INACTIVE = "DEFAULT_KEY_INACTIVE";
+    /** Field: key types for products have no booking types and are never required (FM-K-4). */
+    public static final String FIELD_NOT_FOR_PRODUCT_KEYS = "NOT_FOR_PRODUCT_KEYS";
+    /** Field: the list names the same value more than once. */
+    public static final String FIELD_DUPLICATE = "DUPLICATE";
 
     private ErrorCodes() {
     }

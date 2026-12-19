@@ -96,7 +96,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 class ArchitectureTest {
 
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
-    static final List<String> MODULES = List.of("security", "settings");
+    static final List<String> MODULES = List.of("security", "settings", "i18n", "keys");
 
     private static final String ROOT = "de.tiktak.grocman";
     private static final String COMMON = "common";
@@ -505,7 +505,9 @@ class ArchitectureTest {
     private static final Set<String> PUBLIC_ENDPOINTS = Set.of(
             ROOT + ".security.api.AuthController#login",
             ROOT + ".security.api.AuthController#issueToken",
-            ROOT + ".security.api.PairingController#redeemPairingCode");
+            ROOT + ".security.api.PairingController#redeemPairingCode",
+            ROOT + ".i18n.api.TextDeliveryController#texts",
+            ROOT + ".i18n.api.LanguageController#languages");
 
     /** W01.3: the only endpoints a user may call before the forced password change. */
     private static final Set<String> CALLABLE_DURING_PASSWORD_CHANGE = Set.of(

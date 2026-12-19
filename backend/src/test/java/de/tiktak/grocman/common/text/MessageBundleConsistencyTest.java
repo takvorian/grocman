@@ -4,10 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -18,7 +15,6 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
  */
 class MessageBundleConsistencyTest {
 
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\d+}");
     private final PathMatchingResourcePatternResolver resources = new PathMatchingResourcePatternResolver();
 
     @Test
@@ -28,8 +24,8 @@ class MessageBundleConsistencyTest {
         for (Resource english : englishFiles) {
             Resource german = english.createRelative(english.getFilename().replace("_en.", "_de."));
             assertThat(german.exists()).as("German twin of %s", english.getFilename()).isTrue();
-            assertSameKeysAndPlaceholders(english.getFilename(), PropertiesMessageResolver.read(english),
-                    PropertiesMessageResolver.read(german));
+            assertSameKeysAndPlaceholders(english.getFilename(), ShippedTexts.read(english),
+                    ShippedTexts.read(german));
         }
     }
 
@@ -45,16 +41,7 @@ class MessageBundleConsistencyTest {
             Map<String, String> german) {
         assertThat(new TreeSet<>(german.keySet())).as("keys of %s and its German twin", file)
                 .isEqualTo(new TreeSet<>(english.keySet()));
-        english.forEach((key, text) -> assertThat(placeholders(german.get(key)))
-                .as("placeholders of %s in %s", key, file).isEqualTo(placeholders(text)));
-    }
-
-    private static Set<String> placeholders(String text) {
-        Set<String> result = new TreeSet<>();
-        Matcher matcher = PLACEHOLDER.matcher(text);
-        while (matcher.find()) {
-            result.add(matcher.group());
-        }
-        return result;
+        english.forEach((key, text) -> assertThat(TextPattern.placeholders(german.get(key)))
+                .as("placeholders of %s in %s", key, file).isEqualTo(TextPattern.placeholders(text)));
     }
 }

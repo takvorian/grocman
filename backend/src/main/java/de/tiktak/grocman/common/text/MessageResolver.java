@@ -11,19 +11,28 @@ import java.util.Set;
  */
 public interface MessageResolver {
 
-    /** Language used when the requested language or a key is not available. */
+    /** Language used when a key has no text in the requested language (per key, Q-I18N-5). */
     Locale FALLBACK_LOCALE = Locale.ENGLISH;
 
     /**
-     * Returns the text for {@code key} in the language of {@code locale}, falling back to English and, if the key is
-     * unknown, to the key itself. Placeholders {@code {0}}, {@code {1}} … are replaced by {@code args}.
+     * Returns the text for {@code key} in the language of {@code locale} (exact language and region, then the base
+     * language), falling back to English and, if the key is unknown, to the key itself. Placeholders {@code {0}},
+     * {@code {1}} … are replaced literally by {@code args} ({@link TextPattern}).
      */
     String resolve(String key, Locale locale, Object... args);
 
     /**
-     * The languages texts exist in (language only, e.g. {@code en}, {@code de}); always contains
-     * {@link #FALLBACK_LOCALE}. The response language is negotiated from {@code Accept-Language} against this set.
-     * Called on every request: implementations backed by the database must cache the result.
+     * The languages texts exist in, as language with optional region ({@code en}, {@code de}, {@code pt-BR},
+     * {@link LanguageCode}); always contains {@link #FALLBACK_LOCALE}. The response language is negotiated from
+     * {@code Accept-Language} against this set. Called on every request: implementations backed by the database must
+     * cache the result.
      */
     Set<Locale> supportedLocales();
+
+    /**
+     * The response language when {@code Accept-Language} is missing or matches none of {@link #supportedLocales()}
+     * (API-C-5): the default language of the installation if it is active, else English. Always one of
+     * {@link #supportedLocales()}. Called on every request, like {@link #supportedLocales()}.
+     */
+    Locale defaultLocale();
 }

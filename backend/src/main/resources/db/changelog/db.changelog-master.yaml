@@ -10,4 +10,8 @@ databaseChangeLog:
   - include:
       file: db/changelog/security/003-access-token.yaml
   - include:
+      file: db/changelog/i18n/001-languages-and-texts.yaml
+  - include:
+      file: db/changelog/keys/001-keys.yaml
+  - include:
       file: db/changelog/security/004-pairing-code.yaml
