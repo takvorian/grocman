@@ -45,6 +45,16 @@ public final class ErrorCodes {
     public static final String LOGIN_LOCKED = "LOGIN_LOCKED";
     /** 403: the endpoint needs a web session; a personal access token cannot call it (Q-SEC-3: no tokens from tokens). */
     public static final String SESSION_REQUIRED = "SESSION_REQUIRED";
+    /** 401: the pairing code is unknown, used, expired or its user inactive; deliberately one code (A01.1). */
+    public static final String PAIRING_CODE_INVALID = "PAIRING_CODE_INVALID";
+    /** 422: the change would leave no active administrator who can sign in with a password (W24.4). */
+    public static final String LAST_ADMINISTRATOR = "LAST_ADMINISTRATOR";
+    /** 422: the administrator role always has every permission and cannot be changed (Q-SEC-6). */
+    public static final String ROLE_NOT_EDITABLE = "ROLE_NOT_EDITABLE";
+    /** 422: shipped roles cannot be deleted (Q-SEC-6). */
+    public static final String ROLE_NOT_DELETABLE = "ROLE_NOT_DELETABLE";
+    /** 409: the role is still held by {0} users (W24.3). */
+    public static final String ROLE_IN_USE = "ROLE_IN_USE";
     /** 500: unexpected error; details only in the server log. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 

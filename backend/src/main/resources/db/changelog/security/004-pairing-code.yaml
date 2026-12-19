@@ -1,0 +1,73 @@
+# One-time pairing codes of the app's QR sign-in (A01.1, D5). Only the SHA-256 hash of a code is stored; redeeming
+# deletes its row, and so do a new code of the same user and expiry (removed whenever a code is created).
+databaseChangeLog:
+  - changeSet:
+      id: security-004-1
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: pairing_code_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: pairing_code
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: user_account_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_pairing_code_user_account
+                    references: user_account(id)
+              # SHA-256 of the code, lower-case hexadecimal (ASCII only, so every collation compares it exactly).
+              - column:
+                  name: code_hash
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_pairing_code_code_hash
+              - column:
+                  name: expires_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: pairing_code
+            indexName: ix_pairing_code_user_account_id
+            columns:
+              - column:
+                  name: user_account_id
+        - createIndex:
+            tableName: pairing_code
+            indexName: ix_pairing_code_expires_at
+            columns:
+              - column:
+                  name: expires_at

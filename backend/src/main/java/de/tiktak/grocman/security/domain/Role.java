@@ -68,11 +68,39 @@ public class Role extends BaseEntity {
      * @throws IllegalStateException for the administrator role, which always has every permission (Q-SEC-6)
      */
     public void setPermissions(Set<Permission> granted) {
-        if (systemKey != null && !systemKey.isEditable()) {
-            throw new IllegalStateException("The role " + systemKey + " cannot be changed");
-        }
+        requireEditable();
         permissions.clear();
         permissions.addAll(granted);
+    }
+
+    /**
+     * Renames the role; the caller has checked the name ({@link UniqueNames#requireValidName}) and its uniqueness.
+     *
+     * @throws IllegalStateException for the administrator role (Q-SEC-6)
+     */
+    public void rename(String newName) {
+        requireEditable();
+        this.name = UniqueNames.displayName(newName);
+        this.normalizedName = UniqueNames.comparisonKey(newName);
+    }
+
+    /** Whether name and permissions may be changed: every role but the administrator role (Q-SEC-6). */
+    public boolean isEditable() {
+        return systemKey == null || systemKey.isEditable();
+    }
+
+    /**
+     * Whether the role may be deleted: only roles created by users. Shipped roles are found by their key and would be
+     * created again at the next start (SecurityBootstrap).
+     */
+    public boolean isDeletable() {
+        return systemKey == null;
+    }
+
+    private void requireEditable() {
+        if (!isEditable()) {
+            throw new IllegalStateException("The role " + systemKey + " cannot be changed");
+        }
     }
 
     public Optional<SystemRole> getSystemKey() {

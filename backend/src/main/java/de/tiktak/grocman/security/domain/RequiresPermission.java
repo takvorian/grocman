@@ -19,4 +19,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 public @interface RequiresPermission {
 
     Permission value();
+
+    /**
+     * Only with a web session, never with a personal access token: 403 {@code SESSION_REQUIRED} (Q-SEC-3), exactly as
+     * {@link AuthenticatedEndpoint#sessionOnly()}. For endpoints that mint credentials ({@code POST /users/{id}/tokens}).
+     */
+    boolean sessionOnly() default false;
 }

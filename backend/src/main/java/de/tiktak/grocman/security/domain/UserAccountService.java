@@ -87,6 +87,19 @@ public class UserAccountService {
     public UserProfile updateOwnProfile(long userId, long requestedVersion, ProfileChanges changes) {
         UserAccount user = users.findById(userId).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
         OptimisticLocking.verify(requestedVersion, user);
+        List<FieldViolation> violations = profileViolations(changes);
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+        applyProfile(user, changes);
+        return UserProfile.of(users.saveAndFlush(user));
+    }
+
+    /**
+     * The rule violations of profile changes, the same for the own profile and the user administration (W23.5,
+     * W24.1): display name cleared or not a valid name, blank e-mail address, language without texts.
+     */
+    List<FieldViolation> profileViolations(ProfileChanges changes) {
         List<FieldViolation> violations = new ArrayList<>();
         changes.displayName().ifPresent(name -> collect(violations, () -> UniqueNames.requireValidName(
                 DISPLAY_NAME_FIELD, name == null ? "" : name, UserAccount.DISPLAY_NAME_MAX_LENGTH)));
@@ -100,14 +113,15 @@ public class UserAccountService {
                 violations.add(new FieldViolation(LANGUAGE_FIELD, ErrorCodes.FIELD_LANGUAGE_NOT_SUPPORTED));
             }
         });
-        if (!violations.isEmpty()) {
-            throw new ValidationException(violations);
-        }
+        return violations;
+    }
+
+    /** Applies profile changes that {@link #profileViolations} found valid, in their stored form. */
+    void applyProfile(UserAccount user, ProfileChanges changes) {
         changes.displayName().ifPresent(name -> user.setDisplayName(UniqueNames.displayName(name)));
         changes.email().ifPresent(email -> user.setEmail(email == null ? null : email.strip()));
         changes.language().ifPresent(language -> user.setLanguage(
                 language == null ? null : supportedLanguage(language).orElseThrow()));
-        return UserProfile.of(users.saveAndFlush(user));
     }
 
     /** The language tag in its normal form ({@code DE} → {@code de}) when texts exist in that language. */
@@ -134,7 +148,13 @@ public class UserAccountService {
      */
     @Transactional
     public long createUser(NewUserAccount data) {
-        List<FieldViolation> violations = new ArrayList<>();
+        return createUser(data, List.of());
+    }
+
+    /** {@link #createUser(NewUserAccount)}, reporting {@code furtherViolations} together with its own. */
+    @Transactional
+    long createUser(NewUserAccount data, List<FieldViolation> furtherViolations) {
+        List<FieldViolation> violations = new ArrayList<>(furtherViolations);
         if (!Usernames.isValid(data.username())) {
             violations.add(new FieldViolation(USERNAME_FIELD, ErrorCodes.FIELD_USERNAME_INVALID, Usernames.MIN_LENGTH,
                     Usernames.MAX_LENGTH));

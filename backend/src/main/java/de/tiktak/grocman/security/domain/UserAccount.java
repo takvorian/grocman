@@ -145,6 +145,20 @@ public class UserAccount extends BaseEntity {
         return Set.copyOf(roles);
     }
 
+    /** Whether the user holds the shipped role {@code key}. */
+    public boolean holdsRole(SystemRole key) {
+        return roles.stream().anyMatch(role -> role.getSystemKey().filter(key::equals).isPresent());
+    }
+
+    /**
+     * W24.4: an administrator who can rescue the installation: active, able to sign in with a password and holding
+     * the administrator role. A technical user without password does not count, nor does a role that merely grants
+     * {@link Permission#USER_ADMIN}.
+     */
+    public boolean isSignInAdministrator() {
+        return active && passwordHash != null && holdsRole(SystemRole.ADMINISTRATOR);
+    }
+
     /** Union of the effective permissions of all roles. */
     public Set<Permission> effectivePermissions() {
         Set<Permission> permissions = EnumSet.noneOf(Permission.class);
