@@ -17,6 +17,7 @@ import de.tiktak.grocman.settings.domain.ViewStateService;
 import de.tiktak.grocman.settings.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;
+import de.tiktak.grocman.testsupport.TestToken;
 import de.tiktak.grocman.testsupport.TestSettings;
 import de.tiktak.grocman.testsupport.TestUsers;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
  * The user's own settings and remembered view state (W23.5, FM-SET "je Benutzer", Q-UX-2, API-C-6): every user reads
@@ -106,6 +108,10 @@ class MySettingsIT {
         putMine(user, "{\"key\":\"test.userNumber\",\"value\":13,\"version\":0}").andExpect(status().isConflict());
         putMine(user, "{\"key\":\"test.userNumber\",\"value\":13,\"version\":null}").andExpect(status().isConflict());
         assertThat(settings.userValue(TestSettings.USER_NUMBER, user.userId())).contains(12L);
+        // Q-SEC-10: the audit columns name the user
+        assertThat(repository.findByOwnerIdAndSettingKey(user.userId(), "test.userNumber")).get()
+                .satisfies(row -> assertThat(row.getCreatedBy()).isEqualTo(user.userId()))
+                .satisfies(row -> assertThat(row.getUpdatedBy()).isEqualTo(user.userId()));
     }
 
     @Test // Q-NF-2, API-C-6 (review F5): a view forgotten and stored again continues its version; an old If-Match loses
@@ -316,12 +322,27 @@ class MySettingsIT {
         assertThat(repository.findByOwnerIdAndSettingKey(user.userId(), "view.journal")).isPresent();
     }
 
-    private ResultActions putMine(TestSession user, String entry) throws Exception {
+    @Test // API-BASE settings, Q-SEC-3 (review): the app's bearer token reaches own settings and view state
+    void ownSettingsAndViews_workWithABearerToken() throws Exception {
+        TestToken app = users.tokenWithPermissions();
+        putMine(app, "{\"key\":\"user.colorScheme\",\"value\":\"DARK\",\"version\":null}")
+                .andExpect(status().isOk());
+        mvc.perform(get(MY_SETTINGS).with(app)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].value").value(contains("DARK")));
+
+        putView(app, "stock.list", "{\"content\":" + STOCK_VIEW + ",\"version\":null}").andExpect(status().isOk());
+        mvc.perform(get(VIEWS + "stock.list").with(app)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.filter.q").value("Milch"));
+        mvc.perform(delete(VIEWS + "stock.list").with(app).header(HttpHeaders.IF_MATCH, "\"0\""))
+                .andExpect(status().isNoContent());
+    }
+
+    private ResultActions putMine(RequestPostProcessor user, String entry) throws Exception {
         return mvc.perform(put(MY_SETTINGS).with(user).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"settings\":[" + entry + "]}"));
     }
 
-    private ResultActions putView(TestSession user, String viewKey, String body) throws Exception {
+    private ResultActions putView(RequestPostProcessor user, String viewKey, String body) throws Exception {
         return mvc.perform(put(VIEWS + viewKey).with(user).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 }

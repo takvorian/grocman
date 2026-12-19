@@ -16,7 +16,9 @@ import de.tiktak.grocman.settings.domain.Setting;
 import de.tiktak.grocman.settings.domain.SettingsService;
 import de.tiktak.grocman.settings.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestSettings;
+import de.tiktak.grocman.testsupport.TestToken;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.math.BigDecimal;
 import java.time.LocalTime;
@@ -328,6 +330,29 @@ class SettingsIT {
         putSettings(ADMIN, entry("test.integer", "40", null)).andExpect(status().isConflict());
         assertThat(settings.value(TestSettings.INTEGER)).isEqualTo(30L);
         assertThat(afterReset).isEqualTo(versionReadByA + 1);
+    }
+
+    @Test // Q-SEC-10: the audit columns of setting name the acting user, also after a reset
+    void change_recordsTheUser() throws Exception {
+        TestSession first = users.loginWithPermissions(Permission.SETTINGS_ADMIN);
+        TestSession second = users.loginWithPermissions(Permission.SETTINGS_ADMIN);
+        putSettings(first, entry("test.flag", "true", null)).andExpect(status().isOk());
+        putSettings(second, entry("test.flag", "null", 0L)).andExpect(status().isOk());
+
+        Setting row = repository.findByOwnerIdAndSettingKey(0L, "test.flag").orElseThrow();
+        assertThat(row.getCreatedBy()).isEqualTo(first.userId());
+        assertThat(row.getUpdatedBy()).isEqualTo(second.userId());
+    }
+
+    @Test // API-BASE settings, Q-SEC-3 (review): scripts with a bearer token of an administrator may configure
+    void globalSettings_canBeChangedWithABearerToken() throws Exception {
+        TestToken script = users.tokenWithPermissions(Permission.SETTINGS_ADMIN);
+        putSettings(script, entry("test.flag", "true", null)).andExpect(status().isOk());
+        mvc.perform(get(SETTINGS).with(script)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.key == 'test.flag')].value").value(contains(true)));
+
+        TestToken plain = users.tokenWithPermissions();
+        putSettings(plain, entry("test.flag", "false", 0L)).andExpect(status().isForbidden());
     }
 
     @Test // Q-NF-2: two writers of the same setting with the same version: one wins, the other gets 409
