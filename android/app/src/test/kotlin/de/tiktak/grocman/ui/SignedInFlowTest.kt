@@ -33,6 +33,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,6 +92,16 @@ class SignedInFlowTest {
         app.await(app.en(TextKeys.ANDROID_UNLOCK_OFFER_TITLE))
         app.click(app.en(if (acceptUnlock) TextKeys.ANDROID_UNLOCK_OFFER_ACCEPT else TextKeys.ANDROID_UNLOCK_OFFER_DECLINE))
         app.await(app.en(TextKeys.ANDROID_START_WELCOME, "Alex Example"))
+    }
+
+    @Test
+    fun `H8 A00_2 More stays selected while Settings is open`() {
+        signIn()
+
+        openSettings()
+
+        compose.onNode(hasText(app.en(TextKeys.ANDROID_NAV_MORE)) and hasClickAction()).assertIsSelected()
+        compose.onNode(hasText(app.en(TextKeys.ANDROID_NAV_START)) and hasClickAction()).assertIsNotSelected()
     }
 
     private fun openSettings() {

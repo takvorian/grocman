@@ -76,8 +76,9 @@ class SignInViewModelTest {
         vm.submit()
 
         f.awaitState { it is SessionState.UnlockOffer }
+        // The session reaches the offer before submit() resumes and clears the form: wait for that, then check.
+        awaitCondition { !vm.state.value.busy }
         assertEquals("", vm.state.value.password)
-        assertFalse(vm.state.value.busy)
         assertTrue(f.server.requestsTo("POST", "/api/v1/auth/tokens").single().body!!.utf8().contains("\"username\":\"alex\""))
     }
 

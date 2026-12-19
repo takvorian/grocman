@@ -27,6 +27,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import de.tiktak.grocman.core.navigation.AppFeature
 import de.tiktak.grocman.core.navigation.FeatureGraph
+import de.tiktak.grocman.core.navigation.MoreEntry
 import de.tiktak.grocman.core.navigation.Navigation
 import de.tiktak.grocman.core.navigation.TopLevelDestination
 import de.tiktak.grocman.core.ui.text
@@ -76,7 +77,7 @@ private fun RowScope.BarItem(
 ) {
     val feature = Navigation.featureFor(destination, features) ?: return
     NavigationBarItem(
-        selected = isSelected(navController, feature),
+        selected = isSelected(navController, feature, features),
         onClick = { navigateTo(navController, feature) },
         icon = { Icon(painterResource(destination.icon), contentDescription = null) },
         label = { Text(text(destination.label)) },
@@ -87,7 +88,7 @@ private fun RowScope.BarItem(
 private fun RailItem(destination: TopLevelDestination, features: Set<AppFeature>, navController: NavHostController) {
     val feature = Navigation.featureFor(destination, features) ?: return
     NavigationRailItem(
-        selected = isSelected(navController, feature),
+        selected = isSelected(navController, feature, features),
         onClick = { navigateTo(navController, feature) },
         icon = { Icon(painterResource(destination.icon), contentDescription = null) },
         label = { Text(text(destination.label)) },
@@ -95,9 +96,11 @@ private fun RailItem(destination: TopLevelDestination, features: Set<AppFeature>
 }
 
 @Composable
-private fun isSelected(navController: NavHostController, feature: AppFeature): Boolean {
+private fun isSelected(navController: NavHostController, feature: AppFeature, features: Set<AppFeature>): Boolean {
     val entry by navController.currentBackStackEntryAsState()
-    return entry?.destination?.hierarchy?.any { it.hasRoute(feature.startRoute::class) } == true
+    // H8: "More" stays selected while one of its entries (Settings, …) is open.
+    val owned = if (feature.entry == TopLevelDestination.MORE) features.filter { it.entry is MoreEntry } + feature else listOf(feature)
+    return entry?.destination?.hierarchy?.any { destination -> owned.any { destination.hasRoute(it.startRoute::class) } } == true
 }
 
 /** One back stack per tab, as Material navigation expects: switching keeps the state of the other tabs. */
