@@ -2,6 +2,7 @@ package de.tiktak.grocman.keys.api;
 
 import de.tiktak.grocman.keys.domain.BookingType;
 import de.tiktak.grocman.keys.domain.KeyUsage;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
@@ -15,5 +16,5 @@ import java.util.List;
  *     empty for {@code PRODUCT}
  */
 public record KeyTypeCreateRequest(@NotNull String name, @NotNull KeyUsage usage, @NotNull Boolean required,
-        @NotNull List<@NotNull BookingType> bookingTypes) {
+        @ArraySchema(uniqueItems = true) @NotNull List<@NotNull BookingType> bookingTypes) {
 }

@@ -100,7 +100,8 @@
             "items" : {
               "$ref" : "#/components/schemas/KeyOrderEntry"
             },
-            "type" : "array"
+            "type" : "array",
+            "uniqueItems" : true
           }
         },
         "required" : [ "keys" ],
@@ -150,7 +151,8 @@
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
-            "type" : "array"
+            "type" : "array",
+            "uniqueItems" : true
           },
           "name" : {
             "type" : "string"
@@ -211,7 +213,8 @@
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
-            "type" : "array"
+            "type" : "array",
+            "uniqueItems" : true
           },
           "name" : {
             "type" : "string"

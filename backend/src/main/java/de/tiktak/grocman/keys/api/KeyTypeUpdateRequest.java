@@ -1,6 +1,7 @@
 package de.tiktak.grocman.keys.api;
 
 import de.tiktak.grocman.keys.domain.BookingType;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -12,5 +13,5 @@ import org.jspecify.annotations.Nullable;
  * @param version the version read; alternatively as {@code If-Match} header (API-C-6)
  */
 public record KeyTypeUpdateRequest(@NotNull String name, @NotNull Boolean required,
-        @NotNull List<@NotNull BookingType> bookingTypes, @Nullable Long version) {
+        @ArraySchema(uniqueItems = true) @NotNull List<@NotNull BookingType> bookingTypes, @Nullable Long version) {
 }

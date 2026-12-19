@@ -1,5 +1,6 @@
 package de.tiktak.grocman.keys.api;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
@@ -10,5 +11,6 @@ import java.util.List;
  * @param keys every key of the key type exactly once (a repeated key is 400 {@code DUPLICATE}), in the new order,
  *     each with the version read (API-C-6)
  */
-public record KeyOrderRequest(@NotNull List<@NotNull @Valid KeyOrderEntry> keys) {
+public record KeyOrderRequest(
+        @ArraySchema(uniqueItems = true) @NotNull List<@NotNull @Valid KeyOrderEntry> keys) {
 }
