@@ -13,6 +13,7 @@ import archfixture.SystemTimeUser;
 import archfixture.api.CustomErrorController;
 import archfixture.api.EndpointAccess;
 import archfixture.api.InvalidRequests;
+import archfixture.api.SessionOnlyEndpoints;
 import archfixture.api.TransactionalController;
 import archfixture.config.LogicConfig;
 import archfixture.config.ConstructorLogicConfig;
@@ -503,7 +504,8 @@ class ArchitectureTest {
     /** Q-SEC-1: the only endpoints without sign-in, as {@code Class#method}. Keep this list short. */
     private static final Set<String> PUBLIC_ENDPOINTS = Set.of(
             ROOT + ".security.api.AuthController#login",
-            ROOT + ".security.api.AuthController#issueToken");
+            ROOT + ".security.api.AuthController#issueToken",
+            ROOT + ".security.api.PairingController#redeemPairingCode");
 
     /** W01.3: the only endpoints a user may call before the forced password change. */
     private static final Set<String> CALLABLE_DURING_PASSWORD_CHANGE = Set.of(
@@ -548,6 +550,44 @@ class ArchitectureTest {
     void endpointAccessRule_detectsMissingDoubleAndUnlistedRules() {
         assertThat(violations(ENDPOINTS_DECLARE_THEIR_ACCESS, EndpointAccess.class, CustomErrorController.class))
                 .isEqualTo(4);
+    }
+
+    /**
+     * Q-SEC-3, D15: the endpoints that mint credentials (tokens, pairing codes) need a web session, so that a leaked
+     * token cannot create credentials that outlive its own revocation. Exactly these carry {@code sessionOnly}.
+     */
+    private static final Set<String> SESSION_ONLY_ENDPOINTS = Set.of(
+            ROOT + ".security.api.OwnTokensController#createOwnToken",
+            ROOT + ".security.api.UserTokensController#createUserToken",
+            ROOT + ".security.api.PairingController#createPairingCode");
+
+    private static final ArchRule SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST = methods()
+            .that().areMetaAnnotatedWith(RequestMapping.class)
+            .should(new ArchCondition<JavaMethod>("carry sessionOnly = true exactly when on the allow-list "
+                    + "ArchitectureTest.SESSION_ONLY_ENDPOINTS") {
+                @Override
+                public void check(JavaMethod method, ConditionEvents events) {
+                    String name = method.getOwner().getName() + "#" + method.getName();
+                    boolean sessionOnly = method.isAnnotatedWith(AuthenticatedEndpoint.class)
+                            && method.getAnnotationOfType(AuthenticatedEndpoint.class).sessionOnly()
+                            || method.isAnnotatedWith(RequiresPermission.class)
+                            && method.getAnnotationOfType(RequiresPermission.class).sessionOnly();
+                    if (sessionOnly != SESSION_ONLY_ENDPOINTS.contains(name)) {
+                        events.add(SimpleConditionEvent.violated(method, name + (sessionOnly
+                                ? " is session-only but not on the allow-list"
+                                : " mints credentials but is not session-only")));
+                    }
+                }
+            });
+
+    @Test // Q-SEC-3, D15
+    void credentialEndpoints_areSessionOnly() {
+        SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST.check(CLASSES);
+    }
+
+    @Test // Q-SEC-3
+    void sessionOnlyRule_detectsUnlistedSessionOnlyEndpoints() {
+        assertThat(violations(SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST, SessionOnlyEndpoints.class)).isEqualTo(2);
     }
 
     // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------

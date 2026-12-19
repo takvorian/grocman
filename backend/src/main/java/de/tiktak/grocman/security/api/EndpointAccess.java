@@ -35,7 +35,8 @@ import org.springframework.web.method.HandlerMethod;
  *   <li>{@link PublicEndpoint} is open;</li>
  *   <li>everything else needs a signed-in user, and while the password change is pending only the methods marked
  *       {@code @AuthenticatedEndpoint(allowPendingPasswordChange = true)} are allowed;</li>
- *   <li>{@code @AuthenticatedEndpoint(sessionOnly = true)} denies requests authenticated with an access token with
+ *   <li>{@code sessionOnly = true} (of {@code @AuthenticatedEndpoint} or {@code @RequiresPermission}) denies
+ *       requests authenticated with an access token with
  *       {@link SessionRequired}, answered as 403 {@code SESSION_REQUIRED} (Q-SEC-3); the stateless chain does the same
  *       for the session endpoints ({@link #sessionRequired()}). Method security does not repeat this check.</li>
  * </ul>
@@ -70,13 +71,18 @@ public class EndpointAccess implements AuthorizationManager<RequestAuthorization
     }
 
     private AuthorizationResult decide(HandlerMethod method, Authentication authentication) {
-        AuthenticatedEndpoint authenticated = method.getMethodAnnotation(AuthenticatedEndpoint.class);
         boolean allowed = allows(method, authentication);
-        if (allowed && authenticated != null && authenticated.sessionOnly()
-                && authentication instanceof AccessTokenAuthentication) {
+        if (allowed && isSessionOnly(method) && authentication instanceof AccessTokenAuthentication) {
             return new SessionRequired();
         }
         return new AuthorizationDecision(allowed);
+    }
+
+    /** {@code sessionOnly} of {@link AuthenticatedEndpoint} or {@link RequiresPermission}. */
+    static boolean isSessionOnly(HandlerMethod method) {
+        AuthenticatedEndpoint authenticated = method.getMethodAnnotation(AuthenticatedEndpoint.class);
+        RequiresPermission permission = method.getMethodAnnotation(RequiresPermission.class);
+        return authenticated != null && authenticated.sessionOnly() || permission != null && permission.sessionOnly();
     }
 
     private boolean allows(HandlerMethod method, Authentication authentication) {

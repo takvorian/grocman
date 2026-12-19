@@ -80,6 +80,19 @@ public class WebSessions {
         }
     }
 
+    /**
+     * Ends every session of the user (user administration: password set or removed, user deactivated or deleted). The
+     * current session is ended too when it belongs to that user. Call it outside any transaction: Spring Session
+     * writes in transactions of its own.
+     */
+    public void endAllOf(HttpServletRequest request, long userId) {
+        HttpSession current = request.getSession(false);
+        if (current != null && WebSessions.userId(current).filter(id -> id == userId).isPresent()) {
+            current.invalidate();
+        }
+        sessions.findByPrincipalName(principalName(userId)).keySet().forEach(sessions::deleteById);
+    }
+
     /** The user a session belongs to; empty for a session without sign-in. */
     static Optional<Long> userId(HttpSession session) {
         return session.getAttribute(USER_ATTRIBUTE) instanceof String name ? Optional.of(Long.valueOf(name))
