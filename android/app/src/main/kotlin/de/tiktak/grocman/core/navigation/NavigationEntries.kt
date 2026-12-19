@@ -27,7 +27,7 @@ enum class TopLevelDestination(
     override val requiredPermission: Permission?,
 ) : NavigationEntry {
     START(TextKeys.ANDROID_NAV_START, R.drawable.ic_home, null),
-    COOKING(TextKeys.ANDROID_NAV_COOKING, R.drawable.ic_skillet, Permission.RECIPE_READ),
+    COOKING(TextKeys.ANDROID_NAV_COOKING, R.drawable.ic_skillet, Permission.MEALPLAN_WRITE),
     STOCK(TextKeys.ANDROID_NAV_STOCK, R.drawable.ic_kitchen, Permission.STOCK_READ),
     SHOPPING(TextKeys.ANDROID_NAV_SHOPPING, R.drawable.ic_shopping_cart, Permission.SHOPPING_READ),
     MORE(TextKeys.ANDROID_NAV_MORE, R.drawable.ic_more_horiz, null),

@@ -46,9 +46,9 @@ class NavigationTest {
     }
 
     @Test
-    fun `Q-SEC-7 permissions of the table`() {
+    fun `Q-SEC-7 Q-SEC-5 permissions of the table, cooking needs MEALPLAN_WRITE`() {
         assertEquals(
-            listOf(null, Permission.RECIPE_READ, Permission.STOCK_READ, Permission.SHOPPING_READ, null),
+            listOf(null, Permission.MEALPLAN_WRITE, Permission.STOCK_READ, Permission.SHOPPING_READ, null),
             TopLevelDestination.entries.map { it.requiredPermission },
         )
         assertEquals(

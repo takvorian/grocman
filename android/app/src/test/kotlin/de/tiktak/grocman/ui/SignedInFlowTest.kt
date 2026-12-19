@@ -99,11 +99,11 @@ class SignedInFlowTest {
 
     @Test
     fun `A00_8 navigation shows only entries with feature and permission`() {
-        signIn(permissions = listOf("STOCK_READ"))
+        signIn(permissions = listOf("STOCK_READ", "RECIPE_READ"))
 
         assertTrue(app.isShown(app.en(TextKeys.ANDROID_NAV_START)))
         assertTrue(app.isShown(app.en(TextKeys.ANDROID_NAV_MORE)))
-        // Cooking exists (test feature) but needs RECIPE_READ; Stock and Shopping have no feature yet.
+        // Cooking exists (test feature) but needs MEALPLAN_WRITE (Q-SEC-5: cooking is part of it), RECIPE_READ is not enough.
         assertFalse(app.isShown(app.en(TextKeys.ANDROID_NAV_COOKING)))
         assertFalse(app.isShown(app.en(TextKeys.ANDROID_NAV_STOCK)))
         assertFalse(app.isShown(app.en(TextKeys.ANDROID_NAV_SHOPPING)))
@@ -114,7 +114,7 @@ class SignedInFlowTest {
 
     @Test
     fun `A00_2 A00_11 a registered feature with permission appears and keeps the app unlocked while shown`() {
-        signIn(permissions = listOf("RECIPE_READ"), acceptUnlock = true)
+        signIn(permissions = listOf("MEALPLAN_WRITE"), acceptUnlock = true)
 
         app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
         app.awaitTag(TestCookingFeature.SCREEN_TAG)
