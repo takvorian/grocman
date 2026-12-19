@@ -61,9 +61,10 @@ public class UserTokensController {
     @RequiresPermission(value = Permission.USER_ADMIN, sessionOnly = true)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create an access token for a user (script, technical user); shown only in this answer",
-            description = "Only with a web session: with an access token 403 SESSION_REQUIRED. Also for inactive "
-                    + "users and users without password; the token works only while the user is active. expiresAt "
-                    + "must lie in the future (400 NOT_IN_FUTURE); without it the token does not expire.")
+            description = "Also for inactive users and users without password; the token works only while the "
+                    + "user is active. expiresAt must lie in the future (400 NOT_IN_FUTURE); without it the token "
+                    + "does not expire."
+                    + UsersController.SESSION_ONLY_DESCRIPTION)
     public ResponseEntity<IssuedTokenResponse> createUserToken(@PathVariable Long userId,
             @Valid @RequestBody AccessTokenRequest request) {
         IssuedAccessToken issued = administration.createToken(userId, request.name(), request.expiresAt());
@@ -72,10 +73,11 @@ public class UserTokensController {
     }
 
     @DeleteMapping("/{tokenId}")
-    @RequiresPermission(Permission.USER_ADMIN)
+    @RequiresPermission(value = Permission.USER_ADMIN, sessionOnly = true)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Revoke an access token of a user",
-            description = "404 for an unknown token or a token of another user. Needs no version (D14).")
+            description = "404 for an unknown token or a token of another user. Needs no version (D14)."
+                    + UsersController.SESSION_ONLY_DESCRIPTION)
     public void revokeUserToken(@PathVariable Long userId, @PathVariable Long tokenId) {
         administration.revokeToken(userId, tokenId);
     }

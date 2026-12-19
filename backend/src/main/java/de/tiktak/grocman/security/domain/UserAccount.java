@@ -50,6 +50,10 @@ public class UserAccount extends BaseEntity {
     @Column(nullable = false)
     private boolean mustChangePassword;
 
+    /** Web sessions are valid only while they carry this generation (W24.1); raising it ends all of them at once. */
+    @Column(nullable = false)
+    private int sessionGeneration;
+
     @ManyToMany
     @JoinTable(name = "user_account_role", joinColumns = @JoinColumn(name = "user_account_id"),
             inverseJoinColumns = @JoinColumn(name = "role_id"))
@@ -108,6 +112,15 @@ public class UserAccount extends BaseEntity {
 
     public Optional<String> getPasswordHash() {
         return Optional.ofNullable(passwordHash);
+    }
+
+    public int getSessionGeneration() {
+        return sessionGeneration;
+    }
+
+    /** Ends every web session of the user at their next request (they carry an older generation). */
+    public void endSessions() {
+        sessionGeneration++;
     }
 
     /** Whether the user can sign in with a password; without one it is a technical user (W24.1). */

@@ -4,9 +4,7 @@ import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.persistence.RoleRepository;
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
-import java.sql.Connection;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * W24.4: the last administrator who can sign in ({@link UserAccount#isSignInAdministrator()}) can neither be deleted,
@@ -51,12 +49,7 @@ class AdministratorGuard {
 
     /** @throws IllegalStateException when the current transaction was not started with {@code READ_COMMITTED} */
     static void requireReadCommitted() {
-        Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
-        if (!TransactionSynchronizationManager.isActualTransactionActive() || isolation == null
-                || isolation != Connection.TRANSACTION_READ_COMMITTED) {
-            throw new IllegalStateException("The last-administrator check (W24.4) needs a transaction of its own with "
-                    + "isolation READ_COMMITTED; it was called inside a transaction with another isolation");
-        }
+        ReadCommitted.require("The last-administrator check (W24.4)");
     }
 
     /** @throws BusinessRuleException 422 {@code LAST_ADMINISTRATOR} when no administrator who can sign in is left */

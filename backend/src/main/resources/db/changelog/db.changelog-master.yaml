@@ -19,3 +19,5 @@ databaseChangeLog:
       file: db/changelog/files/001-stored-file.yaml
   - include:
       file: db/changelog/security/004-pairing-code.yaml
+  - include:
+      file: db/changelog/security/005-session-generation.yaml

@@ -75,14 +75,29 @@ public class UserAccountService {
     }
 
     /**
-     * The user of a web session with fresh permissions; empty when the user no longer exists, is inactive or has no
-     * password (W24.1: a technical user signs in only with tokens). This rejects the session at the next request even
-     * when ending the sessions after removing the password failed.
+     * The user of a web session with fresh permissions; empty when the user no longer exists, is inactive, has no
+     * password (W24.1: a technical user signs in only with tokens) or the session carries an older generation than the
+     * user ({@link UserAccount#endSessions()}). This rejects the session at the next request even when deleting the
+     * session rows afterwards failed.
+     *
+     * @param sessionGeneration the generation the session was started with ({@link #sessionGeneration(long)})
      */
     @Transactional(readOnly = true)
-    public Optional<AuthenticatedUser> findSessionUser(long userId) {
-        return users.findWithPermissionsById(userId).filter(UserAccount::isActive).filter(UserAccount::hasPassword)
+    public Optional<AuthenticatedUser> findSessionUser(long userId, int sessionGeneration) {
+        return users.findWithPermissionsById(userId).filter(UserAccountService::canUseWebSessions)
+                .filter(user -> user.getSessionGeneration() == sessionGeneration)
                 .map(UserAccountService::authenticated);
+    }
+
+    /** The generation a new web session of the user starts with; 0 for an unknown user (it is rejected anyway). */
+    @Transactional(readOnly = true)
+    public int sessionGeneration(long userId) {
+        return users.findById(userId).map(UserAccount::getSessionGeneration).orElse(0);
+    }
+
+    /** Active and with a password: a web session of this user may be used. */
+    static boolean canUseWebSessions(UserAccount user) {
+        return user.isActive() && user.hasPassword();
     }
 
     private static AuthenticatedUser authenticated(UserAccount user) {

@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
 import java.util.Optional;
+import de.tiktak.grocman.security.domain.UserAccountService;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.security.web.authentication.SpringSessionRememberMeServices;
@@ -24,15 +25,20 @@ public class WebSessions {
      */
     public static final String REMEMBER_ME_ATTRIBUTE = SpringSessionRememberMeServices.REMEMBER_ME_LOGIN_ATTR;
     private static final String USER_ATTRIBUTE = FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME;
+    /** The user's session generation at sign-in ({@code UserAccount#endSessions}); absent counts as 0. */
+    private static final String GENERATION_ATTRIBUTE = "grocman.sessionGeneration";
 
     private final FindByIndexNameSessionRepository<?> sessions;
     private final SessionSettings settings;
     private final CsrfTokens csrfTokens;
+    private final UserAccountService accounts;
 
-    public WebSessions(FindByIndexNameSessionRepository<?> sessions, SessionSettings settings, CsrfTokens csrfTokens) {
+    public WebSessions(FindByIndexNameSessionRepository<?> sessions, SessionSettings settings, CsrfTokens csrfTokens,
+            UserAccountService accounts) {
         this.sessions = sessions;
         this.settings = settings;
         this.csrfTokens = csrfTokens;
+        this.accounts = accounts;
     }
 
     /**
@@ -51,6 +57,7 @@ public class WebSessions {
         }
         HttpSession session = request.getSession(true);
         session.setAttribute(USER_ATTRIBUTE, principalName(userId));
+        session.setAttribute(GENERATION_ATTRIBUTE, accounts.sessionGeneration(userId));
         Duration timeout = rememberMe ? settings.rememberMeIdleTimeout() : settings.idleTimeout();
         session.setMaxInactiveInterval(Math.toIntExact(timeout.toSeconds()));
         keepCookiePersistence(request, session);
@@ -82,7 +89,8 @@ public class WebSessions {
 
     /**
      * Ends every session of the user (user administration: password set or removed, user deactivated or deleted). The
-     * current session is ended too when it belongs to that user. Call it outside any transaction: Spring Session
+     * current session is ended too when it belongs to that user. Clean-up only: such sessions are already rejected
+     * through their generation or the user's state ({@code UserAccountService#findSessionUser}). Call it outside any transaction: Spring Session
      * writes in transactions of its own.
      */
     public void endAllOf(HttpServletRequest request, long userId) {
@@ -97,6 +105,11 @@ public class WebSessions {
     static Optional<Long> userId(HttpSession session) {
         return session.getAttribute(USER_ATTRIBUTE) instanceof String name ? Optional.of(Long.valueOf(name))
                 : Optional.empty();
+    }
+
+    /** The generation the session was started with ({@link #start}). */
+    static int generation(HttpSession session) {
+        return session.getAttribute(GENERATION_ATTRIBUTE) instanceof Integer generation ? generation : 0;
     }
 
     /** A "stay signed in" session keeps its persistent cookie when the cookie is rewritten for a new session id. */

@@ -132,7 +132,7 @@ public class UserAdministrationService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ManagedUser update(long userId, long requestedVersion, UserChanges changes) {
-        UserAccount user = find(userId);
+        UserAccount user = findForUpdate(userId);
         OptimisticLocking.verify(requestedVersion, user);
         List<FieldViolation> violations = new ArrayList<>(accounts.profileViolations(changes.profile()));
         Optional<Set<Role>> newRoles = resolveRoles(changes.roleIds(), violations);
@@ -142,9 +142,10 @@ public class UserAdministrationService {
         boolean administrator = administrators.lockIfAdministrator(user);
         accounts.applyProfile(user, changes.profile());
         newRoles.ifPresent(user::setRoles);
+        boolean wasActive = user.isActive();
         changes.active().ifPresent(active -> user.setActive(Boolean.TRUE.equals(active)));
-        if (!user.isActive()) {
-            pairing.deleteAllOf(userId);
+        if (wasActive && !user.isActive()) {
+            endSessionsAndPairing(user);
         }
         if (administrator && !user.isSignInAdministrator()) {
             administrators.requireAdministratorLeft();
@@ -162,14 +163,14 @@ public class UserAdministrationService {
      */
     @Transactional
     public ManagedUser setPassword(long userId, long requestedVersion, String password) {
-        UserAccount user = find(userId);
+        UserAccount user = findForUpdate(userId);
         OptimisticLocking.verify(requestedVersion, user);
         List<FieldViolation> violations = PasswordPolicy.check(PASSWORD_FIELD, password, user.getUsername());
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
         user.setPassword(encoder.encode(password), true);
-        pairing.deleteAllOf(userId);
+        endSessionsAndPairing(user);
         ManagedUser changed = managed(users.saveAndFlush(user));
         LOG.info("Password of user {} set by the user administration", userId);
         return changed;
@@ -185,11 +186,11 @@ public class UserAdministrationService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ManagedUser removePassword(long userId, long requestedVersion) {
-        UserAccount user = find(userId);
+        UserAccount user = findForUpdate(userId);
         OptimisticLocking.verify(requestedVersion, user);
         boolean administrator = administrators.lockIfAdministrator(user);
         user.setPassword(null, false);
-        pairing.deleteAllOf(userId);
+        endSessionsAndPairing(user);
         if (administrator) {
             administrators.requireAdministratorLeft();
         }
@@ -207,7 +208,7 @@ public class UserAdministrationService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(long userId, long requestedVersion) {
-        UserAccount user = find(userId);
+        UserAccount user = findForUpdate(userId);
         OptimisticLocking.verify(requestedVersion, user);
         boolean administrator = administrators.lockIfAdministrator(user);
         accessTokens.revokeAllOf(userId);
@@ -266,6 +267,17 @@ public class UserAdministrationService {
             return Optional.empty();
         }
         return Optional.of(new HashSet<>(found.values()));
+    }
+
+    /** Locks the user row first (lock order: user row, then the administrator role; see {@link PairingService}). */
+    private UserAccount findForUpdate(long userId) {
+        return users.findForUpdateById(userId).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
+    }
+
+    /** Ends the user's web sessions at their next request and deletes the open pairing codes (A01.1). */
+    private void endSessionsAndPairing(UserAccount user) {
+        user.endSessions();
+        pairing.deleteAllOf(user.getId());
     }
 
     private UserAccount find(long userId) {

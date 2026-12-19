@@ -29,9 +29,10 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  *   <li>{@link #statelessChain}: requests with {@code Authorization: Bearer …} (app, scripts, Q-SEC-3) and the app's
- *       token sign-in {@code /api/v1/auth/tokens} and pairing {@code /api/v1/auth/pairing/redeem}. Stateless: never reads, creates or changes a session, even when a
- *       session cookie comes along ({@link SessionlessRequestFilter}), sets no cookie and needs no CSRF token (there is
- *       no ambient credential to abuse); the session endpoints (sign-in, sign-out) are closed to it
+ *       token sign-in {@code /api/v1/auth/tokens} and pairing {@code /api/v1/auth/pairing/redeem}. Stateless: never
+ *       reads, creates or changes a session, even when a session cookie comes along
+ *       ({@link SessionlessRequestFilter}), sets no cookie and needs no CSRF token (there is no ambient credential to
+ *       abuse); the session endpoints (sign-in, sign-out) are closed to it
  *       ({@link #SESSION_ENDPOINTS}).
  *       {@link AccessTokenFilter} authenticates valid tokens; a request with any other token stays anonymous, so
  *       public endpoints stay public and every other endpoint answers 401 with

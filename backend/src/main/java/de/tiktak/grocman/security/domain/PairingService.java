@@ -3,6 +3,7 @@ package de.tiktak.grocman.security.domain;
 import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.security.persistence.PairingCodeRepository;
+import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,21 +32,34 @@ public class PairingService {
     public static final Duration VALIDITY = Duration.ofMinutes(5);
 
     private final PairingCodeRepository codes;
+    private final UserAccountRepository users;
     private final AccessTokenService accessTokens;
     private final UserAccountService accounts;
     private final Clock clock;
 
-    PairingService(PairingCodeRepository codes, AccessTokenService accessTokens, UserAccountService accounts,
-            Clock clock) {
+    PairingService(PairingCodeRepository codes, UserAccountRepository users, AccessTokenService accessTokens,
+            UserAccountService accounts, Clock clock) {
         this.codes = codes;
+        this.users = users;
         this.accessTokens = accessTokens;
         this.accounts = accounts;
         this.clock = clock;
     }
 
-    /** A new pairing code for the user; the caller makes sure that this happens in a web session, never with a token. */
+    /**
+     * A new pairing code for the user; the caller makes sure that this happens in a web session, never with a token.
+     * The user row is locked first, like every change that ends the user's sessions and deletes the codes: a code is
+     * created either before such a change (which then deletes it) or after it, when the generation of the session no
+     * longer matches.
+     *
+     * @param sessionGeneration the generation of the web session the request came with
+     * @throws SessionEndedException 401 when the session was ended while the request ran
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public IssuedPairingCode create(long userId) {
+    public IssuedPairingCode create(long userId, int sessionGeneration) {
+        users.findForUpdateById(userId).filter(UserAccountService::canUseWebSessions)
+                .filter(user -> user.getSessionGeneration() == sessionGeneration)
+                .orElseThrow(SessionEndedException::new);
         Instant now = clock.instant();
         codes.deleteExpired(now);
         codes.deleteByUserAccountId(userId);
@@ -63,10 +77,14 @@ public class PairingService {
      * @throws PairingCodeInvalidException 401 for any code that cannot be redeemed
      */
     // Exactly once does not depend on the isolation: the delete takes the row lock, and only one transaction deletes
-    // the row. READ_COMMITTED only makes the loser's answer the same 401 everywhere: under MariaDB's REPEATABLE READ
-    // the loser's delete fails with a snapshot conflict (409) instead of finding the row gone. So no guard here.
+    // the row. The isolation decides the loser's answer: under READ_COMMITTED its delete finds the row gone (0 rows)
+    // and it answers 401, as the specification wants. Under MariaDB's REPEATABLE READ it would fail with a snapshot
+    // conflict, which is no ConcurrencyFailureException and would end as 409; hence the check that the method runs in
+    // a READ_COMMITTED transaction of its own. Deadlocks and lock timeouts (ConcurrencyFailureException) count as
+    // "not consumed" in consume and answer 401 too.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public IssuedAccessToken redeem(String code, String deviceName) {
+        ReadCommitted.require("Redeeming a pairing code (A01.1)");
         String name = AccessTokenService.validDeviceName(deviceName);
         Instant now = clock.instant();
         Optional<PairingCode> found = AccessTokenSecrets.isWellFormedPairingCode(code)

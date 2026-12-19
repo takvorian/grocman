@@ -208,10 +208,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `sessionOnly = true` on `@AuthenticatedEndpoint` or `@RequiresPermission` closes an endpoint to tokens (403
   `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter chain, OpenAPI `x-session-only`). D15: every
   endpoint that creates a credential (token, pairing code, password of another user, user) needs a web session, so
-  that a token cannot leave credentials behind that outlive its revocation (allow-list
-  `ArchitectureTest.SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is active and has a
-  password (`UserAccountService.findSessionUser`); every change that ends a user's sessions also deletes the user's
-  pairing codes in its transaction. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
+  that a token cannot leave credentials or rights behind that outlive its revocation; users and roles are
+  administered from a web session only, tokens may read (`ArchitectureTest`: every write under `/api/v1/users` and
+  `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is
+  active, has a password and still has the session generation the session was signed in with
+  (`UserAccountService.findSessionUser`): setting or removing a password by an administrator and deactivating raise
+  it (`UserAccount.endSessions`), lock the user row first and delete the user's pairing codes in the same
+  transaction; `PairingService.create` locks the same row and checks the generation. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
   and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
   QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
   minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser

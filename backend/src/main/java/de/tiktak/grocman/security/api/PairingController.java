@@ -9,6 +9,8 @@ import de.tiktak.grocman.security.domain.PublicEndpoint;
 import de.tiktak.grocman.security.domain.UserAccountService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -55,9 +57,12 @@ public class PairingController {
                     + "redeemable once (POST /auth/pairing/redeem); a new code invalidates the earlier ones. The web "
                     + "shows it as QR code with the content '" + QR_CONTENT_FORMAT + "', where <code> is the code "
                     + "and <server> the percent-encoded base URL of the server as the browser sees it (e.g. "
-                    + "grocman:pair?code=gmp_...&server=https%3A%2F%2Fgrocman.example.org).")
-    public PairingCodeResponse createPairingCode() {
-        IssuedPairingCode issued = pairing.create(currentUser.require().id());
+                    + "grocman:pair?code=gmp_...&server=https%3A%2F%2Fgrocman.example.org). 401 UNAUTHENTICATED "
+                    + "when the session was ended meanwhile (password set or removed, user deactivated).")
+    public PairingCodeResponse createPairingCode(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        IssuedPairingCode issued = pairing.create(currentUser.require().id(),
+                session == null ? 0 : WebSessions.generation(session));
         return new PairingCodeResponse(issued.code(), issued.expiresAt());
     }
 

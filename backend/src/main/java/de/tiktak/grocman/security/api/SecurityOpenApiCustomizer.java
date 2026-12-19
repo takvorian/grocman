@@ -95,8 +95,8 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
                 .addSecuritySchemes(BEARER_SCHEME, new SecurityScheme().type(SecurityScheme.Type.HTTP)
                         .scheme("bearer")
                         .description("Personal access token from POST /api/v1/auth/tokens, POST "
-                                + "/api/v1/auth/pairing/redeem, POST /api/v1/me/tokens or POST /api/v1/users/{id}/tokens "
-                                + "(Q-SEC-3); no session, no CSRF header."));
+                                + "/api/v1/auth/pairing/redeem, POST /api/v1/me/tokens or POST "
+                                + "/api/v1/users/{id}/tokens (Q-SEC-3); no session, no CSRF header."));
         openApi.getPaths().forEach((pathName, path) -> path.readOperationsMap()
                 .forEach((method, operation) -> operation.setSecurity(requirements(pathName, method, operation))));
     }

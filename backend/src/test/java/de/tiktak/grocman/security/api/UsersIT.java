@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -15,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.common.api.Patch;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.files.domain.SampleFiles;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.ProfileChanges;
 import de.tiktak.grocman.security.domain.Role;
@@ -26,6 +28,7 @@ import de.tiktak.grocman.security.persistence.AccessTokenRepository;
 import de.tiktak.grocman.security.persistence.LoginStateRepository;
 import de.tiktak.grocman.security.persistence.PairingCodeRepository;
 import de.tiktak.grocman.security.persistence.RoleRepository;
+import de.tiktak.grocman.settings.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestToken;
@@ -40,6 +43,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -89,6 +93,9 @@ class UsersIT {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private SettingRepository settingRows;
 
     private TestSession admin;
     private long householdRole;
@@ -374,6 +381,27 @@ class UsersIT {
                 .isEqualTo(signInProblem(uniqueName(), TestUsers.PASSWORD));
     }
 
+    @Test // W24.1, FM-SET: the user's settings and view states go with the user; files keep the id in their audit
+    void delete_withSettingsViewStatesAndFiles() throws Exception {
+        CreatedUser user = users.createUser(false, Permission.MASTERDATA_WRITE);
+        TestSession session = users.login(user.username(), TestUsers.PASSWORD, false);
+        mvc.perform(put("/api/v1/me/settings").with(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"settings\":[{\"key\":\"user.colorScheme\",\"value\":\"DARK\",\"version\":null}]}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/me/views/stock.list").with(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"content\":{\"sort\":\"name\"},\"version\":null}")).andExpect(status().isOk());
+        long file = id(mvc.perform(multipart("/api/v1/files").file(new MockMultipartFile("file", "logo.png",
+                        "image/png", SampleFiles.PNG)).with(session))
+                .andExpect(status().isCreated()).andReturn().getResponse());
+        assertThat(settingRows.findAll()).anyMatch(row -> Long.valueOf(user.id()).equals(row.getUserId()));
+
+        mvc.perform(delete(USERS + "/" + user.id()).with(admin)
+                .header(HttpHeaders.IF_MATCH, Long.toString(version(user.id())))).andExpect(status().isNoContent());
+
+        assertThat(settingRows.findAll()).noneMatch(row -> Long.valueOf(user.id()).equals(row.getUserId()));
+        mvc.perform(get("/api/v1/files/" + file + "/metadata").with(admin)).andExpect(status().isOk());
+    }
+
     @Test // W24.1: a web session of a user without password is rejected even if ending the sessions failed
     void sessionOfATechnicalUser_isRejectedWithoutEndingTheSessions() throws Exception {
         CreatedUser user = users.createUser(false, Permission.STOCK_READ);
@@ -385,6 +413,25 @@ class UsersIT {
         mvc.perform(get(ME).with(session)).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHENTICATED));
         mvc.perform(get(ME).with(token)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(user.id()));
+    }
+
+    @Test // W24.1: setting the password or deactivating ends sessions through their generation, without deleting them
+    void sessionGeneration_endsSessionsWithoutDeletingThem() throws Exception {
+        CreatedUser user = users.createUser(false);
+        TestSession before = users.login(user.username(), TestUsers.PASSWORD, false);
+
+        administration.setPassword(user.id(), version(user.id()), NEW_PASSWORD); // the service only
+        mvc.perform(get(ME).with(before)).andExpect(status().isUnauthorized());
+        TestSession after = users.login(user.username(), NEW_PASSWORD, false);
+        mvc.perform(get(ME).with(after)).andExpect(status().isOk());
+
+        UserChanges deactivate = new UserChanges(new ProfileChanges(Patch.absent(), Patch.absent(), Patch.absent()),
+                Patch.absent(), Patch.of(false));
+        UserChanges reactivate = new UserChanges(new ProfileChanges(Patch.absent(), Patch.absent(), Patch.absent()),
+                Patch.absent(), Patch.of(true));
+        administration.update(user.id(), version(user.id()), deactivate);
+        administration.update(user.id(), version(user.id()), reactivate);
+        mvc.perform(get(ME).with(after)).andExpect(status().isUnauthorized());
     }
 
     @Test // W24.4: the guard refuses to join a transaction that is not READ_COMMITTED (it would count from a snapshot)
@@ -414,7 +461,8 @@ class UsersIT {
         long lookalike = id(create(Map.of("username", uniqueName(), "displayName", tag + " Zoë aXbYcd",
                 "roleIds", List.of(householdRole))).andExpect(status().isCreated()).andReturn().getResponse());
 
-        assertThat(found(tag.toUpperCase(java.util.Locale.ROOT) + " ZOË")).containsExactlyInAnyOrder(literal, lookalike);
+        assertThat(found(tag.toUpperCase(java.util.Locale.ROOT) + " ZOË"))
+                .containsExactlyInAnyOrder(literal, lookalike);
         assertThat(found(tag + " zoë A%B")).containsExactly(literal);
         assertThat(found(tag + " Zoë a%")).containsExactly(literal);
         assertThat(found(tag + " Zoë a%b_C")).containsExactly(literal);

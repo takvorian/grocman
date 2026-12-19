@@ -1,6 +1,7 @@
 package de.tiktak.grocman.security.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -14,6 +15,7 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.PairingService;
 import de.tiktak.grocman.security.domain.UserAccount;
+import de.tiktak.grocman.security.persistence.PairingCodeRepository;
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;
@@ -37,6 +39,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -49,6 +52,7 @@ class PairingIT {
     private static final String ME = "/api/v1/me";
     private static final String USERS = "/api/v1/users/";
     private static final int RACES = 5;
+    private static final int PASSWORD_RACES = 10;
 
     @Autowired
     private MockMvc mvc;
@@ -64,6 +68,15 @@ class PairingIT {
 
     @Autowired
     private UserAccountRepository accounts;
+
+    @Autowired
+    private PairingCodeRepository pairingCodes;
+
+    @Autowired
+    private PairingService pairingService;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Test // A01.1, Q-SEC-3: a code from the web session is redeemed once for a token of the same user
     void redeem_issuesATokenOnce() throws Exception {
@@ -206,6 +219,48 @@ class PairingIT {
                 assertThat(redeem.getHeaders(name)).as(name).isEqualTo(signIn.getHeaders(name));
             }
         }
+    }
+
+    @Test // A01.1: a code created at the moment an administrator sets the password never survives the change
+    void pairingRacingAPasswordChange_leavesNoCode() throws Exception {
+        TestSession admin = userAdministrator();
+        for (int race = 0; race < PASSWORD_RACES; race++) {
+            CreatedUser user = users.createUser(false);
+            TestSession session = users.login(user.username(), TestUsers.PASSWORD, false);
+            long version = version(user.id());
+            CountDownLatch start = new CountDownLatch(1);
+            try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+                Future<MockHttpServletResponse> pairingCode = executor.submit(() -> {
+                    start.await();
+                    return mvc.perform(post(PAIRING).with(session)).andReturn().getResponse();
+                });
+                Future<Integer> passwordChange = executor.submit(() -> {
+                    start.await();
+                    return mvc.perform(put(USERS + user.id() + "/password").with(admin)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"password\":\"temporary-password\",\"version\":" + version + "}"))
+                            .andReturn().getResponse().getStatus();
+                });
+                start.countDown();
+                MockHttpServletResponse pairingResponse = pairingCode.get();
+                assertThat(passwordChange.get()).as("password change").isEqualTo(200);
+                assertThat(pairingResponse.getStatus()).as("pairing code").isIn(200, 401);
+                if (pairingResponse.getStatus() == 200) {
+                    invalid(redeem(json.readTree(pairingResponse.getContentAsString()).get("code").asString(),
+                            "Phone"));
+                }
+            }
+            assertThat(pairingCodes.findAll()).noneMatch(code -> code.getUserAccountId() == user.id());
+        }
+    }
+
+    @Test // A01.1: redeeming refuses to join a transaction that is not READ_COMMITTED (the loser would answer 409)
+    void redeem_refusesAnOuterTransactionWithOtherIsolation() throws Exception {
+        String code = code(users.loginWithPermissions());
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> pairingService.redeem(code, "Phone")))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("READ_COMMITTED");
+        redeem(code, "Phone").andExpect(status().isCreated());
     }
 
     private TestSession userAdministrator() throws Exception {
