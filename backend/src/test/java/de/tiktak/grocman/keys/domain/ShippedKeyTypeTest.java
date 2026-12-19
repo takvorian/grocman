@@ -99,6 +99,18 @@ class ShippedKeyTypeTest {
                 .allSatisfy(key -> assertThat(key.color()).matches(BookingKey.COLOR_PATTERN).isUpperCase());
     }
 
+    @Test // FM-K-2, FM-P-6: every shipped key is named <key type>_<code>, its code is unique within its key type
+    void shippedKeys_areNamedAfterTheirKeyTypeAndCode() {
+        assertThat(ShippedKey.values()).allSatisfy(key -> {
+            assertThat(key.name()).isEqualTo(key.keyType().name() + "_" + key.code());
+            assertThat(key.code().length()).isLessThanOrEqualTo(BookingKey.SHIPPED_KEY_LENGTH);
+        });
+        assertThat(Arrays.stream(ShippedKeyType.values()).flatMap(type -> type.keys().stream()))
+                .containsExactly(ShippedKey.values());
+        assertThat(ShippedKey.PURCHASE_KIND_INITIAL_STOCK.code()).isEqualTo(ShippedKey.INVENTORY_REASON_INITIAL_STOCK
+                .code());
+    }
+
     @ParameterizedTest // Q-I18N: labels of every booking type and usage in English and German
     @ValueSource(strings = {"en", "de"})
     void enumLabels_exist(String language) {
@@ -111,6 +123,6 @@ class ShippedKeyTypeTest {
 
     private List<String> names(ShippedKeyType type, Locale locale) {
         return Stream.concat(Stream.of(messages.resolve(type.textKey(), locale)),
-                type.keys().stream().map(key -> messages.resolve(type.keyTextKey(key), locale))).toList();
+                type.keys().stream().map(key -> messages.resolve(key.textKey(), locale))).toList();
     }
 }

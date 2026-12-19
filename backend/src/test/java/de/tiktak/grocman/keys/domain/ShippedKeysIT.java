@@ -76,11 +76,11 @@ class ShippedKeysIT {
             assertThat(type.getCreatedBy()).as("created by the system").isNull();
             List<BookingKey> shippedKeys = keys.findByKeyTypeIdOrderBySortOrderAscIdAsc(type.getId());
             assertThat(shippedKeys).extracting(BookingKey::getName).containsExactlyElementsOf(key.keys().stream()
-                    .map(shippedKey -> messages.resolve(key.keyTextKey(shippedKey), Locale.ENGLISH)).toList());
+                    .map(shippedKey -> messages.resolve(shippedKey.textKey(), Locale.ENGLISH)).toList());
             assertThat(shippedKeys).extracting(BookingKey::getColor).containsExactlyElementsOf(key.keys().stream()
-                    .map(ShippedKeyType.ShippedKey::color).toList());
+                    .map(ShippedKey::color).toList());
             assertThat(shippedKeys).extracting(shippedKey -> shippedKey.getShippedKey().orElseThrow())
-                    .containsExactlyElementsOf(key.keys().stream().map(ShippedKeyType.ShippedKey::code).toList());
+                    .containsExactlyElementsOf(key.keys().stream().map(ShippedKey::code).toList());
             assertThat(shippedKeys).allSatisfy(shippedKey -> {
                 assertThat(shippedKey.isActive()).isTrue();
                 assertThat(shippedKey.isDefaultKey()).as("the specification marks no default").isFalse();
@@ -143,11 +143,12 @@ class ShippedKeysIT {
 
     @Test // L2, FM-P-6, FM-K-2: every shipped key carries its stable code and can be found by it
     void shippedKeys_canBeFoundByTheirCode() {
-        assertThat(keyService.findShipped(ShippedKeyType.INVENTORY_REASON, ShippedKeyType.INITIAL_STOCK))
+        assertThat(keyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK))
                 .hasValueSatisfying(view -> assertThat(view.name()).isEqualTo("Initial stock"));
-        assertThat(keyService.findShipped(ShippedKeyType.PURCHASE_KIND, ShippedKeyType.INITIAL_STOCK))
+        assertThat(keyService.findShipped(ShippedKey.PURCHASE_KIND_INITIAL_STOCK))
                 .hasValueSatisfying(view -> assertThat(view.keyType().name()).isEqualTo("Purchase kind"));
-        assertThat(keyService.findShipped(ShippedKeyType.TRANSFER_REASON, ShippedKeyType.INITIAL_STOCK)).isEmpty();
+        assertThat(ShippedKey.values()).allSatisfy(shipped -> assertThat(keyService.findShipped(shipped))
+                .as(shipped.name()).hasValueSatisfying(view -> assertThat(view.color()).isEqualTo(shipped.color())));
     }
 
     @Test // FM-BK-4: the database refuses a second key type for a booking type even without the service's check

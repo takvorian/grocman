@@ -50,7 +50,7 @@ public class BookingKey extends BaseEntity {
     @Column(nullable = false)
     private boolean active;
 
-    /** Stable code of a shipped key ({@link ShippedKeyType.ShippedKey#code()}), unique within the key type. */
+    /** Stable code of a shipped key ({@link ShippedKey#code()}), unique within the key type. */
     @Column(length = SHIPPED_KEY_LENGTH, updatable = false)
     private String shippedKey;
 
@@ -78,7 +78,7 @@ public class BookingKey extends BaseEntity {
     }
 
     /** A shipped key (FM-K-2, FM-K-4) with its stable code, named in the installation language (Q-I18N-7). */
-    public static BookingKey shipped(KeyType keyType, ShippedKeyType.ShippedKey shipped, String name, int sortOrder) {
+    public static BookingKey shipped(KeyType keyType, ShippedKey shipped, String name, int sortOrder) {
         BookingKey key = new BookingKey(keyType, name, shipped.color(), sortOrder);
         key.shippedKey = shipped.code();
         return key;

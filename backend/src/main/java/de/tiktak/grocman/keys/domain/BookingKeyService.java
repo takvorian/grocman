@@ -181,18 +181,15 @@ public class BookingKeyService {
     }
 
     /**
-     * Finds a shipped key by its stable code, e.g. {@link ShippedKeyType#INITIAL_STOCK} of
-     * {@link ShippedKeyType#INVENTORY_REASON} as suggestion for the initial stock (FM-P-6). The key keeps its code
-     * when it is renamed or deactivated (check {@link KeyView#active()}); once deleted it is gone and never comes
-     * back (Q-I18N-7).
+     * Finds a shipped key again, whatever it is called now, e.g. {@link ShippedKey#INVENTORY_REASON_INITIAL_STOCK} as
+     * suggestion for the initial stock (FM-P-6). The key keeps its code when it is renamed or deactivated (check
+     * {@link KeyView#active()}); once deleted it is gone and never comes back (Q-I18N-7).
      *
-     * @param keyType the shipped key type the key was shipped with
-     * @param code the code of {@link ShippedKeyType.ShippedKey#code()}
      * @return the key, also when inactive; empty when it or its key type was deleted
      */
     @Transactional(readOnly = true)
-    public Optional<KeyView> findShipped(ShippedKeyType keyType, String code) {
-        return keys.findByKeyTypeShippedKeyAndShippedKey(keyType, code).map(this::view);
+    public Optional<KeyView> findShipped(ShippedKey shipped) {
+        return keys.findByKeyTypeShippedKeyAndShippedKey(shipped.keyType(), shipped.code()).map(this::view);
     }
 
     /** FM-BK-4: a required key type keeps at least one active key, otherwise none of its bookings is possible. */

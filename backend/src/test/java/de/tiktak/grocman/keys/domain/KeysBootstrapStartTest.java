@@ -61,11 +61,11 @@ class KeysBootstrapStartTest {
                     new KeyDraft("Too old", expired.color(), false, true));
             KeyTypeView tags = view(context, ShippedKeyType.PRODUCT_TAGS);
             service.delete(tags.id(), tags.version()); // FM-K-4: deletable
-            KeyView inventoryStart = keys.findShipped(ShippedKeyType.INVENTORY_REASON, ShippedKeyType.INITIAL_STOCK)
+            KeyView inventoryStart = keys.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)
                     .orElseThrow(); // L2: deactivated shipped keys are still found
             keys.update(inventoryStart.keyType().id(), inventoryStart.id(), inventoryStart.version(),
                     new KeyDraft(inventoryStart.name(), inventoryStart.color(), false, false));
-            KeyView purchaseStart = keys.findShipped(ShippedKeyType.PURCHASE_KIND, ShippedKeyType.INITIAL_STOCK)
+            KeyView purchaseStart = keys.findShipped(ShippedKey.PURCHASE_KIND_INITIAL_STOCK)
                     .orElseThrow(); // L2: deleted shipped keys are gone for good
             keys.delete(purchaseStart.keyType().id(), purchaseStart.id(), purchaseStart.version());
         }
@@ -76,11 +76,11 @@ class KeysBootstrapStartTest {
             assertThat(view(restarted, ShippedKeyType.SPOILAGE_REASON).name()).isEqualTo("Why it spoiled");
             assertThat(keyNames(restarted, ShippedKeyType.SPOILAGE_REASON)).first().isEqualTo("Too old");
             BookingKeyService keys = restarted.getBean(BookingKeyService.class);
-            assertThat(keys.findShipped(ShippedKeyType.SPOILAGE_REASON, "EXPIRED")).hasValueSatisfying(
+            assertThat(keys.findShipped(ShippedKey.SPOILAGE_REASON_EXPIRED)).hasValueSatisfying(
                     renamed -> assertThat(renamed.name()).isEqualTo("Too old")); // L2: found after a rename
-            assertThat(keys.findShipped(ShippedKeyType.INVENTORY_REASON, ShippedKeyType.INITIAL_STOCK))
+            assertThat(keys.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK))
                     .hasValueSatisfying(inactive -> assertThat(inactive.active()).isFalse());
-            assertThat(keys.findShipped(ShippedKeyType.PURCHASE_KIND, ShippedKeyType.INITIAL_STOCK)).isEmpty();
+            assertThat(keys.findShipped(ShippedKey.PURCHASE_KIND_INITIAL_STOCK)).isEmpty();
             assertThat(keyNames(restarted, ShippedKeyType.PURCHASE_KIND)).doesNotContain("Initial stock");
             assertThat(keyTypes.count()).isEqualTo(ShippedKeyType.values().length - 1);
             assertThat(keyTypes.findAll()).noneMatch(type -> type.getShippedKey().orElse(null)

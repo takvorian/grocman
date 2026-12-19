@@ -179,7 +179,7 @@ databaseChangeLog:
                   type: BOOLEAN
                   constraints:
                     nullable: false
-              # Stable code of a shipped key (ShippedKeyType.ShippedKey.code), null for keys created by users. Lets
+              # Stable code of a shipped key (ShippedKey.code), null for keys created by users. Lets
               # later modules find e.g. "initial stock" after renames and in any installation language (FM-P-6).
               - column:
                   name: shipped_key

@@ -57,8 +57,8 @@ public class KeysBootstrap {
         for (ShippedKeyType shipped : ShippedKeyType.values()) {
             KeyType type = keyTypes.save(KeyType.shipped(shipped, installationLanguage.text(shipped.textKey())));
             int sortOrder = 0;
-            for (ShippedKeyType.ShippedKey key : shipped.keys()) {
-                keys.save(BookingKey.shipped(type, key, installationLanguage.text(shipped.keyTextKey(key)),
+            for (ShippedKey key : shipped.keys()) {
+                keys.save(BookingKey.shipped(type, key, installationLanguage.text(key.textKey()),
                         ++sortOrder));
             }
         }

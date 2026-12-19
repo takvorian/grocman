@@ -174,9 +174,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
   bookings) declares a bean implementing `keys.domain.KeyUsageCounter`: the keys module then refuses to delete used
   keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well.
-  A shipped key is found by its stable code, whatever it is called now: `BookingKeyService.findShipped(ShippedKeyType,
-  code)` (e.g. `ShippedKeyType.INITIAL_STOCK` of `INVENTORY_REASON` for the initial stock, FM-P-6); it may be
-  inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
+  A shipped key is found again, whatever it is called now, through the enum `keys.domain.ShippedKey` (the bootstrap's
+  source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
+  FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
