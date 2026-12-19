@@ -146,6 +146,38 @@ public final class ErrorCodes {
     /** Field: the list names the same value more than once. */
     public static final String FIELD_DUPLICATE = "DUPLICATE";
 
+    // --- settings (FM-SET) ---------------------------------------------------------------------------------------
+    /** 422: the user has already stored the maximum number {0} of remembered views. */
+    public static final String VIEW_STATE_LIMIT_REACHED = "VIEW_STATE_LIMIT_REACHED";
+    /** Field: no setting with this key exists (for this scope). */
+    public static final String FIELD_SETTING_UNKNOWN = "SETTING_UNKNOWN";
+    /** Field: the setting occurs more than once in the request. */
+    public static final String FIELD_SETTING_DUPLICATE = "SETTING_DUPLICATE";
+    /** Field: the text contains NUL or an incomplete character (same text as {@code @StorableText}). */
+    public static final String FIELD_TEXT_NOT_STORABLE = "STORABLE_TEXT";
+    /** Field: the number has more than {0} digits after the decimal point. */
+    public static final String FIELD_TOO_MANY_DECIMALS = "TOO_MANY_DECIMALS";
+    /** Field: the value is not one of the allowed values. */
+    public static final String FIELD_VALUE_NOT_ALLOWED = "VALUE_NOT_ALLOWED";
+    /** Field: not a time of day {@code HH:MM}. */
+    public static final String FIELD_TIME_OF_DAY_INVALID = "TIME_OF_DAY_INVALID";
+    /** Field: not a known region time zone such as {@code Europe/Berlin}. */
+    public static final String FIELD_TIME_ZONE_INVALID = "TIME_ZONE_INVALID";
+    /** Field: not an ISO 4217 currency code such as {@code EUR}. */
+    public static final String FIELD_CURRENCY_INVALID = "CURRENCY_INVALID";
+    /** Field: the view key breaks the pattern {0}. */
+    public static final String FIELD_VIEW_KEY_INVALID = "VIEW_KEY_INVALID";
+    /** Field: the remembered view state is not a JSON object. */
+    public static final String FIELD_VIEW_STATE_NOT_OBJECT = "VIEW_STATE_NOT_OBJECT";
+    /** Field: the remembered view state is longer than {0} characters. */
+    public static final String FIELD_VIEW_STATE_TOO_LARGE = "VIEW_STATE_TOO_LARGE";
+
+    // --- files (E6, API-C-10) --------------------------------------------------------------------------------------
+    /** Field: the uploaded file is empty. */
+    public static final String FIELD_FILE_EMPTY = "FILE_EMPTY";
+    /** Field: the content of the file is not one of the allowed types {0}. */
+    public static final String FIELD_FILE_TYPE_NOT_ALLOWED = "FILE_TYPE_NOT_ALLOWED";
+
     private ErrorCodes() {
     }
 

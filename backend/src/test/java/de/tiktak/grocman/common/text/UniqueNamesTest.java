@@ -121,4 +121,26 @@ class UniqueNamesTest {
         UniqueNames.requireValidName(FIELD, " G\u00E4ste\u00A0Zimmer \uD83D\uDE00 ", MAX);
         UniqueNames.requireValidName(FIELD, "x".repeat(MAX), MAX);
     }
+
+    @Test // review F6: free names have the same character rules, but only their own length counts
+    void requireValidFreeName_checksCharactersAndLengthOnly() {
+        String cyrillic = "\u0416".repeat(MAX);
+        assertThatThrownBy(() -> UniqueNames.requireValidName(FIELD, cyrillic, MAX))
+                .isInstanceOf(ValidationException.class);
+        UniqueNames.requireValidFreeName(FIELD, cyrillic, MAX);
+        UniqueNames.requireValidFreeName(FIELD, "\uFDFA".repeat(MAX), MAX);
+
+        assertThatThrownBy(() -> UniqueNames.requireValidFreeName(FIELD, cyrillic + "x", MAX))
+                .isInstanceOfSatisfying(ValidationException.class, invalid -> assertThat(invalid.getViolations())
+                        .containsExactly(new FieldViolation(FIELD, ErrorCodes.FIELD_NAME_TOO_LONG)));
+        assertThatThrownBy(() -> UniqueNames.requireValidFreeName(FIELD, " \u3000", MAX))
+                .isInstanceOfSatisfying(ValidationException.class, invalid -> assertThat(invalid.getViolations())
+                        .containsExactly(new FieldViolation(FIELD, ErrorCodes.FIELD_REQUIRED)));
+        for (String name : List.of("a\u200Bb", "a\uE000b", "a\uD800b", "a\u2028b", "a\u0007b")) {
+            assertThatThrownBy(() -> UniqueNames.requireValidFreeName(FIELD, name, MAX))
+                    .as(name).isInstanceOfSatisfying(ValidationException.class, invalid ->
+                            assertThat(invalid.getViolations()).containsExactly(
+                                    new FieldViolation(FIELD, ErrorCodes.FIELD_NAME_INVALID_CHARACTER)));
+        }
+    }
 }
