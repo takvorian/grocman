@@ -11,7 +11,10 @@ import java.util.Map;
  * counter every count is 0. The keys module itself needs no change when a counter is added.
  *
  * <p>Implementations must be cheap for a few hundred ids (one grouped query) and must count within the caller's
- * transaction. A key deleted concurrently with a new use is still refused by the foreign key of the using table.
+ * transaction. Deleting a key type counts while all key type rows are locked ({@code KeyTypeService.delete}), and
+ * deleting a key while its key type is locked: use indexed existence or count queries only, take no locks of your own
+ * (no pessimistic locks, no writes) and call no other service, so that the lock is held briefly and cannot be part of
+ * a deadlock. A key deleted concurrently with a new use is still refused by the foreign key of the using table.
  */
 public interface KeyUsageCounter {
 
