@@ -1,23 +1,29 @@
 package de.tiktak.grocman.security.domain;
 
+import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.common.text.MessageResolver;
+import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.security.persistence.LoginStateRepository;
 import de.tiktak.grocman.security.persistence.RoleRepository;
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Users: loading the signed-in user, own profile and password (API-AUTH), creating users (Q-SEC-8, W24.1). */
+/**
+ * Users: loading the signed-in user, own profile and password (API-AUTH, W23.5), creating users (Q-SEC-8, W24.1).
+ */
 @Service
 public class UserAccountService {
 
@@ -29,20 +35,26 @@ public class UserAccountService {
     public static final String USERNAME_FIELD = "username";
     public static final String PASSWORD_FIELD = "password";
     public static final String ROLE_IDS_FIELD = "roleIds";
+    /** Fields of {@link ProfileChanges}. */
+    public static final String DISPLAY_NAME_FIELD = "displayName";
+    public static final String EMAIL_FIELD = "email";
+    public static final String LANGUAGE_FIELD = "language";
 
     private final UserAccountRepository users;
     private final RoleRepository roles;
     private final LoginStateRepository loginStates;
     private final CredentialService credentials;
     private final PasswordEncoder encoder;
+    private final MessageResolver messages;
 
     UserAccountService(UserAccountRepository users, RoleRepository roles, LoginStateRepository loginStates,
-            CredentialService credentials, PasswordEncoder encoder) {
+            CredentialService credentials, PasswordEncoder encoder, MessageResolver messages) {
         this.users = users;
         this.roles = roles;
         this.loginStates = loginStates;
         this.credentials = credentials;
         this.encoder = encoder;
+        this.messages = messages;
     }
 
     /**
@@ -60,6 +72,56 @@ public class UserAccountService {
     @Transactional(readOnly = true)
     public UserProfile profile(long userId) {
         return UserProfile.of(users.findById(userId).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND)));
+    }
+
+    /**
+     * Changes the own profile (API-AUTH {@code PATCH /me}, W23.5): what is absent stays unchanged.
+     *
+     * @param requestedVersion the version the client read (API-C-6)
+     * @return the changed profile with its new version
+     * @throws ValidationException 400: display name cleared or not a valid name ({@link UniqueNames}), blank e-mail
+     *     address ({@code null} clears it), language not among {@link MessageResolver#supportedLocales()}
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when the user changed since the client read it
+     */
+    @Transactional
+    public UserProfile updateOwnProfile(long userId, long requestedVersion, ProfileChanges changes) {
+        UserAccount user = users.findById(userId).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
+        OptimisticLocking.verify(requestedVersion, user);
+        List<FieldViolation> violations = new ArrayList<>();
+        changes.displayName().ifPresent(name -> collect(violations, () -> UniqueNames.requireValidName(
+                DISPLAY_NAME_FIELD, name == null ? "" : name, UserAccount.DISPLAY_NAME_MAX_LENGTH)));
+        changes.email().ifPresent(email -> {
+            if (email != null && email.isBlank()) {
+                violations.add(new FieldViolation(EMAIL_FIELD, ErrorCodes.FIELD_INVALID));
+            }
+        });
+        changes.language().ifPresent(language -> {
+            if (language != null && supportedLanguage(language).isEmpty()) {
+                violations.add(new FieldViolation(LANGUAGE_FIELD, ErrorCodes.FIELD_LANGUAGE_NOT_SUPPORTED));
+            }
+        });
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+        changes.displayName().ifPresent(name -> user.setDisplayName(UniqueNames.displayName(name)));
+        changes.email().ifPresent(email -> user.setEmail(email == null ? null : email.strip()));
+        changes.language().ifPresent(language -> user.setLanguage(
+                language == null ? null : supportedLanguage(language).orElseThrow()));
+        return UserProfile.of(users.saveAndFlush(user));
+    }
+
+    /** The language tag in its normal form ({@code DE} → {@code de}) when texts exist in that language. */
+    private Optional<String> supportedLanguage(String tag) {
+        String normalized = Locale.forLanguageTag(tag).toLanguageTag();
+        return messages.supportedLocales().stream().map(Locale::toLanguageTag).filter(normalized::equals).findFirst();
+    }
+
+    private static void collect(List<FieldViolation> violations, Runnable validation) {
+        try {
+            validation.run();
+        } catch (ValidationException invalid) {
+            violations.addAll(invalid.getViolations());
+        }
     }
 
     /**
@@ -104,7 +166,8 @@ public class UserAccountService {
 
     /**
      * Changes the own password (API-AUTH {@code PUT /me/password}, W01.3) and clears the forced change. A wrong
-     * current password counts as failed sign-in (Q-SEC-4).
+     * current password counts as failed sign-in (Q-SEC-4). The user's access tokens stay valid (Q-SEC-3): they are
+     * listed and revoked one by one, so that a password change does not sign out every device.
      *
      * @throws ValidationException 400: current password wrong ({@code WRONG_PASSWORD}), new password breaks
      *     {@link PasswordPolicy} or equals the current one

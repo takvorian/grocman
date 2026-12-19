@@ -47,6 +47,27 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Default texts are split per backend module so that parallel work does not collide:
   `i18n/<module>_en.properties` and `i18n/<module>_de.properties` (e.g. `i18n/security_en.properties`).
 - Placeholders are `{0}`, `{1}` … and must be the same set in every language.
+- A module adds texts by adding its file pair (UTF-8, read without a module list). At every start
+  `i18n.domain.ShippedTextSynchronizer` copies them into `ui_text`: missing keys are added, unmodified texts follow a
+  changed default, texts modified by the user are kept, keys no longer shipped are deleted (a deleted modified text
+  is logged at WARN with key and language, never its content). A new language file creates the language. Renaming a
+  key loses its edits. Reading, parsing and placeholders of text files exist once, in `common.text` (`ShippedTexts`,
+  `PropertiesFormat`, `TextPattern`, `LanguageCode`).
+- Texts are plain text for every consumer. The only syntax is the placeholder `{n}`, replaced literally (`{0}` →
+  argument); no `MessageFormat` quoting, a `'` is an ordinary character, and so are `@`, `|`, `$`, `<`. A brace outside
+  a placeholder is not allowed; texts are never blank. Clients render texts literally: no HTML interpretation, no
+  vue-i18n linked messages (`@`), plurals (`|`) or other message syntax, no Android resource escapes; the web and app
+  packages implement and test this.
+- `TextKeyConsistencyTest` (Q-I18N-8) checks every `i18n/*_*.properties` (main and test): same keys in `en` and `de`,
+  same placeholders, key pattern (an UPPER_SNAKE_CASE last segment for codes and enum values; `common.enum.<EnumName>`
+  in PascalCase), valid patterns, no key in two files, no two keys differing only in case.
+- Server code resolves texts only through `common.text.MessageResolver` (the i18n module's `DatabaseMessageResolver`):
+  reads come from an in-memory snapshot. A change to texts or languages publishes `i18n.domain.TextsChanged` inside
+  its transaction; after the commit the snapshot is marked outdated and the next read outside a transaction reloads
+  it (no second connection; a failed load is retried by the next read). Single instance only: a second instance would
+  not see changes.
+- Tests that change texts change only keys of the test text files (`src/test/resources/i18n/i18ntest_*.properties`,
+  `i18n/test_*.properties`) and restore them afterwards with `i18n.api.TextFixtures`, which restores exactly those keys.
 - Enum values are never shown raw; the client builds the key `common.enum.<EnumName>.<VALUE>`.
 
 ## Backend conventions
@@ -62,8 +83,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   module adds its name to `MODULES`).
   `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
-  subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`),
-  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`),
+  subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`, `Patch`),
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`, `LanguageCode`,
+  `ShippedTexts`, `PropertiesFormat`, `TextPattern`),
   `common.validation` (`@Amount`, `@Factor`,
   `@Price`).
   The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
@@ -100,13 +122,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   column limit (length, not null) is validated in the request too; a value the database rejects is logged at ERROR
   as a validation gap and answered with 400 without field.
 - Instants in JSON request bodies are truncated to microseconds (the stored precision) by the JSON deserializer;
-  instants from other sources (query parameters, imports) go through `TimePrecision.toStored(…)` before saving.
+  instants from other sources (query parameters, imports) go through `TimePrecision.toStored(field, …)` before saving.
+  Instants and dates are limited to what every database stores unchanged: 1900-01-01 to 9999-12-31 (instants
+  `1900-01-01T00:00:00Z` to `9999-12-31T23:59:59.999999Z`, `TimePrecision.MIN_…`/`MAX_…`); the JSON deserializers
+  answer anything else with 400 `INVALID` on the field, `TimePrecision.toStored(field, …)` and
+  `TimePrecision.requireStorable(field, date)` likewise; `toStored(instant)` (application's own instants) throws.
   Responses are built from the persisted state, so the client gets back exactly what is stored.
 - No bulk updates: they bypass the audit columns and optimistic locking of `BaseEntity`. ArchUnit rejects
   `@Query("update …")` and any call of `executeUpdate`, `createCriteriaUpdate`, `createCriteriaDelete` or
   `createMutationQuery`. Load,
   change and save the entities instead. Bulk deletes of technical records go through a Spring Data
-  `@Modifying @Query("delete …")`.
+  `@Modifying @Query("delete …")`; access tokens count as technical records.
 - JPQL/Criteria only, enforced by ArchUnit: no `JdbcTemplate`, `NamedParameterJdbcTemplate`, `JdbcClient` or JDBC
   statements, no native or stored-procedure queries and no `Session#doWork`, no `@Query(nativeQuery = true)`,
   `@NativeQuery`, `@NamedNativeQuery` or Hibernate SQL annotations (`@Formula`, `@Subselect`, `@SQLRestriction`, …).
@@ -133,12 +159,27 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `NOT_BLANK`); their text is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text
   (`ConstraintTextsTest`); otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are
   shown in `detail`: never pass raw user input. Errors outside Spring MVC (`/error`) are problem details too.
-  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()`, else
-  English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
+  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()` (by q-value;
+  exact, else the base language `de-AT` → `de`, else a regional variant `pt` → `pt-BR`), else
+  `MessageResolver.defaultLocale()`: the default language of the installation if it is active, else English. A key
+  without text in that language still falls back to English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
   requests it rejects before any servlet (undecodable URL, oversized header) are not problem details.
 - Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
-  `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`).
+  `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`). Exception:
+  records whose version changes without user action, such as an access token whenever its last use is recorded, are
+  deleted without version (`DELETE /me/tokens/{id}`), or the delete would fail at random.
+- PATCH (partial update): every changeable property of the `*Request` is a `common.api.Patch<T>`. Absent property =
+  unchanged (`Patch.absent()`), JSON `null` = clear (`Patch.ofNull()`), a value = set (`Patch.of(…)`); `version` stays
+  a plain `@Nullable Long`. Constraints go on the value type and apply only when the property is sent:
+  `Patch<@NotNull @Size(max = 100) String> displayName` (`@NotNull` makes `null` a 400 `NOT_NULL`, i.e. the value
+  cannot be cleared), `Patch<@Email String> email` (clearable). The value is read with the strict JSON rules of its
+  type; ArchUnit checks it like a type argument (`Patch<@Amount BigDecimal>`, `Patch<@Valid Line>`). In OpenAPI a
+  `Patch` property is its value type with the same constraints as a plain component (`maxLength`, `pattern`, `format`
+  of `@Email`, `minimum`, …; `@Amount`/`@Factor`/`@Price` show up in neither), never required, and nullable unless
+  `@NotNull`. Apply it in the domain service
+  with `patch.ifPresent(entity::setX)`; rules that need the database (names, languages) are checked there and
+  reported as field errors. Example: `PATCH /me` (`MeController`, `UserAccountService.updateOwnProfile`).
 - Security: every controller method carries exactly one of the annotations in `security.domain`:
   `@RequiresPermission(Permission.STOCK_READ)` (the normal case; `@RequiresPermission({A, B})` means any of them,
   never empty or repeated; OpenAPI `x-required-permission` for one, `x-required-any-permission` for several),
@@ -155,10 +196,21 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
   included, also for unknown user names); call it outside any transaction (it records attempts in transactions of
   its own and refuses to run inside one). Never call a `REQUIRES_NEW` method from inside a transaction: the request
-  would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Requests with `Authorization: Bearer` are stateless and never reach sign-in/sign-out. Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
+  would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Personal access tokens (Q-SEC-3): the app and scripts send
+  `Authorization: Bearer gms_…`; `AccessTokenService` stores only the SHA-256 hash and never logs a token. Bearer
+  requests and the token sign-in `POST /auth/tokens` go through the stateless filter chain (`ApiSecurity`): no
+  session (a session cookie that comes along is invisible), no CSRF token, no cookie; sign-in and sign-out of the web
+  session answer 403 `SESSION_REQUIRED` with a valid token (401 with an invalid one). A valid
+  token authenticates as the same `AuthenticatedUser` as a session (permissions read per request); any other token
+  leaves the request anonymous, so public endpoints stay public and all others answer 401 with
+  `WWW-Authenticate: Bearer error="invalid_token"`. `CurrentUser.accessTokenId()` tells token requests apart;
+  `@AuthenticatedEndpoint(sessionOnly = true)` closes an endpoint to tokens (403 `SESSION_REQUIRED`, checked by
+  `EndpointAccess` in the filter chain), e.g. creating tokens. Deleting a user must revoke its tokens first
+  (`AccessTokenService.revokeAllOf`; the foreign key has no cascade). Tokens from the token sign-in have
+  `created_by` `null` (nobody is signed in yet; the row names its user). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
   `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
   `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
-  `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`. Shipped data is named with
+  `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`, `SESSION_REQUIRED`. Shipped data is named with
   `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
   service method, never in `api`. Optimistic locking conflicts return 409. `GlobalExceptionHandler` answers every
@@ -188,6 +240,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   for metadata, store imported content with `store(name, bytes)`, and call `delete(id)` when the referencing record
   drops the file. Clients show `GET /api/v1/files/{id}`. Binary columns: Liquibase `LONGBLOB` with
   `@JdbcTypeCode(SqlTypes.LONG32VARBINARY)` (`bytea` on PostgreSQL, never `@Lob`, which becomes `oid`).
+- Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
+  as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
+  `shipped_key` exists; shipped rows that cannot be deleted prove it), so renamed or deleted shipped data never comes
+  back. Two instances starting at once are separated by unique constraints; the loser retries once
+  (`keys.domain.KeysBootstrap`). Shipped names are texts `common.<…>` in `i18n/<module>_*.properties`.
+- Keys (`keys`): booking types are the enum `keys.domain.BookingType`; a booking dialog reads
+  `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
+  bookings) declares a bean implementing `keys.domain.KeyUsageCounter`: the keys module then refuses to delete used
+  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well.
+  A shipped key is found again, whatever it is called now, through the enum `keys.domain.ShippedKey` (the bootstrap's
+  source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
+  FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
 - `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
@@ -198,9 +262,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   real filter chain and method security; for a whole class `TestUsers.mockMvc(context, TestUsers.withPermissions(…))`).
   Tests of sign-in, sessions or audit users autowire `TestUsers` and sign in for real
   (`users.loginWithPermissions(…)`, `loginAsAdministrator()`, `createUser(…)` + `login(…)`, `anonymous()`); the
-  returned `TestSession` is applied with `.with(session)`. Tests of container limits use
+  returned `TestSession` is applied with `.with(session)`. Token requests sign in like the app:
+  `users.tokenWithPermissions(…)` or `users.signInWithToken(username, password)` return a `TestToken`, applied with
+  `.with(token)` (only the `Authorization` header). Tests of container limits use
   `@IntegrationTest(webEnvironment = RANDOM_PORT)`. Integration tests that change global settings restore them
-  (delete their rows and call `SettingsService.loadAtStart()`); test-only definitions are in `testsupport.TestSettings`. Never change the password of or lock the bootstrap
+  (delete their rows and call `SettingsService.loadAtStart()`); test-only definitions are in `testsupport.TestSettings`.
+  Never change the password of or lock the bootstrap
   administrator `admin` of the shared test database.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.

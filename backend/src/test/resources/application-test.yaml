@@ -1,4 +1,10 @@
 spring:
+  datasource:
+    hikari:
+      # Every cached test context has a connection pool of its own. Idle pools give their connections back, so that
+      # the sum over all contexts stays below the connection limit of the database (PostgreSQL: 100).
+      minimum-idle: 0
+      idle-timeout: 10000
   liquibase:
     # Production changelog plus test-only tables (src/test/resources/db/changelog/test).
     change-log: classpath:db/changelog/test-changelog-master.yaml

@@ -23,6 +23,15 @@ class InstallationLanguageTest {
         assertThat(new InstallationLanguage(resolver, "en").text("common.role.HOUSEHOLD")).isEqualTo("Household");
     }
 
+    @Test // Q-I18N-7 (review F2): resolved like the start-up sync: exact language, else its base language
+    void regionalTag_isResolvedToAnExistingLanguage() {
+        assertThat(new InstallationLanguage(resolver, "de-DE").locale()).isEqualTo(Locale.GERMAN);
+        assertThat(new InstallationLanguage(resolver, "de").locale()).isEqualTo(Locale.GERMAN);
+        assertThat(new InstallationLanguage(resolver, "en").locale()).isEqualTo(Locale.ENGLISH);
+        assertThat(new InstallationLanguage(resolver, "fr-CA").locale()).isEqualTo(Locale.CANADA_FRENCH);
+        assertThat(new InstallationLanguage(resolver, "de-DE").text("common.role.HOUSEHOLD")).isEqualTo("Haushalt");
+    }
+
     @Test // like every text: a language without texts falls back to English
     void languageWithoutTexts_fallsBackToEnglish() {
         assertThat(new InstallationLanguage(resolver, "fr").text(KEY)).startsWith("Rule");

@@ -25,8 +25,8 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableConfigurationProperties(SessionSettings.class)
 public class SecurityConfig {
 
-    /** Token requests first: their chain only matches requests with {@code Authorization: Bearer}. */
-    private static final int BEARER_TOKEN_CHAIN_ORDER = 1;
+    /** Token requests first: their chain only matches bearer requests and the token sign-in. */
+    private static final int STATELESS_CHAIN_ORDER = 1;
     private static final int SESSION_CHAIN_ORDER = 2;
 
     /** Placeholders such as {@code {value}} in {@code @PreAuthorize} of meta-annotations (RequiresPermission). */
@@ -42,10 +42,10 @@ public class SecurityConfig {
     }
 
     @Bean
-    @Order(BEARER_TOKEN_CHAIN_ORDER)
-    SecurityFilterChain bearerTokenFilterChain(HttpSecurity http,
+    @Order(STATELESS_CHAIN_ORDER)
+    SecurityFilterChain statelessFilterChain(HttpSecurity http,
             ApiSecurity apiSecurity) throws Exception {
-        return apiSecurity.bearerTokenChain(http);
+        return apiSecurity.statelessChain(http);
     }
 
     @Bean

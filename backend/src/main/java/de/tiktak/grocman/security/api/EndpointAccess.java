@@ -1,9 +1,11 @@
 package de.tiktak.grocman.security.api;
 
+import de.tiktak.grocman.security.domain.AccessTokenAuthentication;
 import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import de.tiktak.grocman.security.domain.AuthenticatedUser;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import de.tiktak.grocman.security.domain.RequiresPermission;
+import java.io.Serial;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Optional;
@@ -32,7 +34,10 @@ import org.springframework.web.method.HandlerMethod;
  *       annotation: they follow the rule for requests without handler;</li>
  *   <li>{@link PublicEndpoint} is open;</li>
  *   <li>everything else needs a signed-in user, and while the password change is pending only the methods marked
- *       {@code @AuthenticatedEndpoint(allowPendingPasswordChange = true)} are allowed.</li>
+ *       {@code @AuthenticatedEndpoint(allowPendingPasswordChange = true)} are allowed;</li>
+ *   <li>{@code @AuthenticatedEndpoint(sessionOnly = true)} denies requests authenticated with an access token with
+ *       {@link SessionRequired}, answered as 403 {@code SESSION_REQUIRED} (Q-SEC-3); the stateless chain does the same
+ *       for the session endpoints ({@link #sessionRequired()}). Method security does not repeat this check.</li>
  * </ul>
  * A request that no controller method matches needs a signed-in user without pending password change; Spring MVC then
  * answers 404 or 405.
@@ -60,11 +65,21 @@ public class EndpointAccess implements AuthorizationManager<RequestAuthorization
     public AuthorizationResult authorize(Supplier<? extends Authentication> authentication,
             RequestAuthorizationContext context) {
         Optional<HandlerMethod> handler = handlerMethods.find(context.getRequest());
-        return new AuthorizationDecision(handler.map(method -> allows(method, authentication.get()))
-                .orElseGet(() -> isReady(authentication.get())));
+        return handler.map(method -> decide(method, authentication.get()))
+                .orElseGet(() -> new AuthorizationDecision(isReady(authentication.get())));
     }
 
-    boolean allows(HandlerMethod method, Authentication authentication) {
+    private AuthorizationResult decide(HandlerMethod method, Authentication authentication) {
+        AuthenticatedEndpoint authenticated = method.getMethodAnnotation(AuthenticatedEndpoint.class);
+        boolean allowed = allows(method, authentication);
+        if (allowed && authenticated != null && authenticated.sessionOnly()
+                && authentication instanceof AccessTokenAuthentication) {
+            return new SessionRequired();
+        }
+        return new AuthorizationDecision(allowed);
+    }
+
+    private boolean allows(HandlerMethod method, Authentication authentication) {
         if (!method.getBeanType().getName().startsWith(APPLICATION_PACKAGE)) {
             return isReady(authentication);
         }
@@ -84,6 +99,16 @@ public class EndpointAccess implements AuthorizationManager<RequestAuthorization
         return allowsPendingChange ? isSignedIn(authentication) : isReady(authentication);
     }
 
+    /**
+     * For endpoints that only a web session may call, in the stateless chain (sign-in, sign-out): 403
+     * {@code SESSION_REQUIRED} with a valid access token, 401 without one.
+     */
+    static AuthorizationManager<RequestAuthorizationContext> sessionRequired() {
+        return (authentication, context) -> authentication.get() instanceof AccessTokenAuthentication
+                ? new SessionRequired()
+                : new AuthorizationDecision(false);
+    }
+
     /** Signed in and not obliged to change the password first (W01.3). */
     static boolean isReady(Authentication authentication) {
         return isSignedIn(authentication) && authentication.getAuthorities().stream()
@@ -92,5 +117,16 @@ public class EndpointAccess implements AuthorizationManager<RequestAuthorization
 
     private static boolean isSignedIn(Authentication authentication) {
         return TRUST_RESOLVER.isAuthenticated(authentication);
+    }
+
+    /** Denied because the endpoint needs a web session and the request came with an access token. */
+    static final class SessionRequired extends AuthorizationDecision {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        SessionRequired() {
+            super(false);
+        }
     }
 }
