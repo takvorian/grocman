@@ -32,6 +32,7 @@ deploy/.env
 
 # Signing key: never commit (public repository)
 *.jks
+*.keystore
 *.jks.bak
 keystore.properties
 
