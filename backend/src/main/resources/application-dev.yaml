@@ -9,3 +9,6 @@ grocman:
     # Development only (Q-SEC-8): initial password of the bootstrap administrator "admin" so that bootRun works without
     # environment variables. It must be changed at the first sign-in. Never used outside the profile "dev".
     password: ${GROCMAN_ADMIN_PASSWORD:development}
+  settings:
+    # Development only (Q-SEC-9): the public development key (SecretCipher.DEVELOPMENT_KEY), refused outside "dev".
+    secret-key: ${GROCMAN_SECRET_KEY:dev-profile-only-secret-key-NOT-FOR-PRODUCTION-0000}

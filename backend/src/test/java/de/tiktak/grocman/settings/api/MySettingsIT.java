@@ -1,0 +1,233 @@
+package de.tiktak.grocman.settings.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.security.domain.Permission;
+import de.tiktak.grocman.settings.domain.ColorScheme;
+import de.tiktak.grocman.settings.domain.SettingsService;
+import de.tiktak.grocman.settings.domain.ViewStateService;
+import de.tiktak.grocman.settings.persistence.SettingRepository;
+import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestSession;
+import de.tiktak.grocman.testsupport.TestSettings;
+import de.tiktak.grocman.testsupport.TestUsers;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * The user's own settings and remembered view state (W23.5, FM-SET "je Benutzer", Q-UX-2, API-C-6): every user reads
+ * and changes only their own.
+ */
+@IntegrationTest
+@Import(TestSettings.class)
+@ExtendWith(OutputCaptureExtension.class)
+class MySettingsIT {
+
+    private static final String MY_SETTINGS = "/api/v1/me/settings";
+    private static final String VIEWS = "/api/v1/me/views/";
+    private static final String STOCK_VIEW = "{\"columns\":[\"name\",\"amount\"],\"filter\":{\"q\":\"Milch\"}}";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private TestUsers users;
+
+    @Autowired
+    private SettingsService settings;
+
+    @Autowired
+    private SettingRepository repository;
+
+    @Test // W23.5: the user's settings with their defaults; global ones are not among them
+    void mySettings_listTheUserSettings() throws Exception {
+        TestSession user = users.loginWithPermissions();
+
+        mvc.perform(get(MY_SETTINGS).with(user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].key").value(contains("test.userNumber", "user.colorScheme")))
+                .andExpect(jsonPath("$[1].type").value("ENUM"))
+                .andExpect(jsonPath("$[1].enumName").value("ColorScheme"))
+                .andExpect(jsonPath("$[1].allowedValues[*]").value(contains("LIGHT", "DARK", "SYSTEM")))
+                .andExpect(jsonPath("$[1].value").isEmpty())
+                .andExpect(jsonPath("$[1].defaultValue").isEmpty())
+                .andExpect(jsonPath("$[0].defaultValue").value(5));
+    }
+
+    @Test // W23.5, Q-UX-6: own colour scheme, isolated between users; unset follows the global default
+    void colourScheme_isPerUser() throws Exception {
+        TestSession anna = users.loginWithPermissions();
+        TestSession ben = users.loginWithPermissions();
+
+        putMine(anna, "{\"key\":\"user.colorScheme\",\"value\":\"DARK\",\"version\":null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].value").value(contains("DARK")))
+                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].version").value(contains(0)));
+
+        mvc.perform(get(MY_SETTINGS).with(ben))
+                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].value").value(contains((Object) null)));
+        assertThat(settings.colorScheme(anna.userId())).isEqualTo(ColorScheme.DARK);
+        assertThat(settings.colorScheme(ben.userId())).isEqualTo(ColorScheme.SYSTEM);
+        assertThat(settings.userValue(TestSettings.USER_NUMBER, ben.userId())).contains(5L);
+
+        putMine(ben, "{\"key\":\"test.userNumber\",\"value\":7,\"version\":null}").andExpect(status().isOk());
+        assertThat(settings.userValue(TestSettings.USER_NUMBER, ben.userId())).contains(7L);
+        assertThat(settings.userValue(TestSettings.USER_NUMBER, anna.userId())).contains(5L);
+
+        putMine(anna, "{\"key\":\"user.colorScheme\",\"value\":null,\"version\":0}")
+                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].stored").value(contains(false)));
+        assertThat(settings.colorScheme(anna.userId())).isEqualTo(ColorScheme.SYSTEM);
+    }
+
+    @Test // FM-SET: own settings never reach global ones; errors as for global settings
+    void globalKeysAndBadValues_areFieldErrors() throws Exception {
+        TestSession user = users.loginWithPermissions(Permission.SETTINGS_ADMIN);
+
+        putMine(user, "{\"key\":\"general.timeZone\",\"value\":\"UTC\",\"version\":null}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("settings[0].key"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_SETTING_UNKNOWN));
+        putMine(user, "{\"key\":\"user.colorScheme\",\"value\":\"dark\",\"version\":null}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_VALUE_NOT_ALLOWED));
+        putMine(user, "{\"key\":\"user.colorScheme\",\"value\":\"DARK\",\"version\":4}")
+                .andExpect(status().isConflict());
+    }
+
+    @Test // Q-SEC-1
+    void anonymous_isUnauthenticated() throws Exception {
+        mvc.perform(get(MY_SETTINGS)).andExpect(status().isUnauthorized());
+        mvc.perform(get(VIEWS + "stock")).andExpect(status().isUnauthorized());
+    }
+
+    @Test // FM-SET, Q-UX-2, API-C-6: store, read back as it is, update with version, delete with If-Match
+    void viewState_lifecycle() throws Exception {
+        TestSession user = users.loginWithPermissions();
+
+        putView(user, "stock.list", "{\"content\":" + STOCK_VIEW + ",\"version\":null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewKey").value("stock.list"))
+                .andExpect(jsonPath("$.content.filter.q").value("Milch"))
+                .andExpect(jsonPath("$.version").value(0));
+        mvc.perform(get(VIEWS + "stock.list").with(user))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"viewKey\":\"stock.list\",\"content\":" + STOCK_VIEW + ",\"version\":0}",
+                        org.springframework.test.json.JsonCompareMode.STRICT));
+
+        putView(user, "stock.list", "{\"content\":{\"columns\":[]},\"version\":null}")
+                .andExpect(status().isConflict());
+        putView(user, "stock.list", "{\"content\":{\"columns\":[]},\"version\":0}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+        mvc.perform(put(VIEWS + "stock.list").with(user).header(HttpHeaders.IF_MATCH, "\"1\"")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":{\"sort\":\"name\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
+
+        mvc.perform(delete(VIEWS + "stock.list").with(user))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("version"));
+        mvc.perform(delete(VIEWS + "stock.list").with(user).header(HttpHeaders.IF_MATCH, "1"))
+                .andExpect(status().isConflict());
+        mvc.perform(delete(VIEWS + "stock.list").with(user).header(HttpHeaders.IF_MATCH, "\"2\""))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(VIEWS + "stock.list").with(user))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NOT_FOUND));
+        mvc.perform(delete(VIEWS + "stock.list").with(user).header(HttpHeaders.IF_MATCH, "2"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test // isolation: another user neither sees nor changes my view state
+    void viewState_isPerUser() throws Exception {
+        TestSession anna = users.loginWithPermissions();
+        TestSession ben = users.loginWithPermissions();
+        putView(anna, "shopping", "{\"content\":{\"a\":1},\"version\":null}").andExpect(status().isOk());
+
+        mvc.perform(get(VIEWS + "shopping").with(ben)).andExpect(status().isNotFound());
+        putView(ben, "shopping", "{\"content\":{\"b\":2},\"version\":null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(0));
+        mvc.perform(get(VIEWS + "shopping").with(anna)).andExpect(jsonPath("$.content.a").value(1));
+        mvc.perform(get(MY_SETTINGS).with(anna)).andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test // bounded: key pattern, JSON object only, size
+    void viewState_limits() throws Exception {
+        TestSession user = users.loginWithPermissions();
+
+        for (String badKey : new String[] {"Stock", "1stock", "stock list", "x".repeat(65), "stock~list"}) {
+            putView(user, badKey, "{\"content\":{},\"version\":null}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("viewKey"))
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_VIEW_KEY_INVALID));
+        }
+        // an encoded slash never reaches the controller: the firewall refuses it
+        putView(user, "stock%2Flist", "{\"content\":{},\"version\":null}").andExpect(status().isBadRequest());
+        putView(user, "x".repeat(64), "{\"content\":{},\"version\":null}").andExpect(status().isOk());
+        for (String notAnObject : new String[] {"[1,2]", "\"text\"", "null", "3"}) {
+            putView(user, "stock", "{\"content\":" + notAnObject + ",\"version\":null}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("content"))
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_VIEW_STATE_NOT_OBJECT));
+        }
+        putView(user, "stock", "{\"version\":null}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("content"));
+        String justFits = "{\"q\":\"" + "y".repeat(ViewStateService.MAX_CONTENT_LENGTH - 8) + "\"}";
+        putView(user, "large", "{\"content\":" + justFits + ",\"version\":null}").andExpect(status().isOk());
+        String tooLarge = "{\"q\":\"" + "y".repeat(ViewStateService.MAX_CONTENT_LENGTH - 7) + "\"}";
+        putView(user, "larger", "{\"content\":" + tooLarge + ",\"version\":null}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_VIEW_STATE_TOO_LARGE));
+    }
+
+    @Test // bounded: at most 100 views per user (422); existing ones can still be changed
+    void viewState_countIsLimited() throws Exception {
+        TestSession user = users.loginWithPermissions();
+        for (int index = 0; index < ViewStateService.MAX_VIEWS; index++) {
+            putView(user, "view" + index, "{\"content\":{},\"version\":null}").andExpect(status().isOk());
+        }
+
+        putView(user, "oneTooMany", "{\"content\":{},\"version\":null}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.VIEW_STATE_LIMIT_REACHED));
+        putView(user, "view0", "{\"content\":{\"x\":1},\"version\":0}").andExpect(status().isOk());
+    }
+
+    @Test // FM-SET: view rows are no settings: never listed, never reported as unknown at start
+    void viewRows_areNotSettings(CapturedOutput output) throws Exception {
+        TestSession user = users.loginWithPermissions();
+        putView(user, "journal", "{\"content\":{},\"version\":null}").andExpect(status().isOk());
+
+        settings.loadAtStart();
+
+        assertThat(output.getOut()).doesNotContain("Ignoring stored setting view.");
+        assertThat(repository.findByOwnerIdAndSettingKey(user.userId(), "view.journal")).isPresent();
+    }
+
+    private ResultActions putMine(TestSession user, String entry) throws Exception {
+        return mvc.perform(put(MY_SETTINGS).with(user).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"settings\":[" + entry + "]}"));
+    }
+
+    private ResultActions putView(TestSession user, String viewKey, String body) throws Exception {
+        return mvc.perform(put(VIEWS + viewKey).with(user).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+}
