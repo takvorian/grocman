@@ -91,8 +91,80 @@ class MySettingsIT {
         assertThat(settings.userValue(TestSettings.USER_NUMBER, anna.userId())).contains(5L);
 
         putMine(anna, "{\"key\":\"user.colorScheme\",\"value\":null,\"version\":0}")
-                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].stored").value(contains(false)));
+                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].stored").value(contains(false)))
+                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].version").value(contains(1)));
         assertThat(settings.colorScheme(anna.userId())).isEqualTo(ColorScheme.SYSTEM);
+    }
+
+    @Test // Q-NF-2, API-C-6 (review F5): per-user setting: read v0, reset, set again; the old v0 must not win
+    void staleVersionAfterResetOfAUserSetting_isAConflict() throws Exception {
+        TestSession user = users.loginWithPermissions();
+        putMine(user, "{\"key\":\"test.userNumber\",\"value\":11,\"version\":null}").andExpect(status().isOk());
+        putMine(user, "{\"key\":\"test.userNumber\",\"value\":null,\"version\":0}").andExpect(status().isOk());
+        putMine(user, "{\"key\":\"test.userNumber\",\"value\":12,\"version\":1}").andExpect(status().isOk());
+
+        putMine(user, "{\"key\":\"test.userNumber\",\"value\":13,\"version\":0}").andExpect(status().isConflict());
+        putMine(user, "{\"key\":\"test.userNumber\",\"value\":13,\"version\":null}").andExpect(status().isConflict());
+        assertThat(settings.userValue(TestSettings.USER_NUMBER, user.userId())).contains(12L);
+    }
+
+    @Test // Q-NF-2, API-C-6 (review F5): a view forgotten and stored again continues its version; an old If-Match loses
+    void staleIfMatchAfterDeleteAndRecreateOfAView_isAConflict() throws Exception {
+        TestSession user = users.loginWithPermissions();
+        putView(user, "recreated", "{\"content\":{\"a\":1},\"version\":null}").andExpect(jsonPath("$.version").value(0));
+        mvc.perform(delete(VIEWS + "recreated").with(user).header(HttpHeaders.IF_MATCH, "\"0\""))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(VIEWS + "recreated").with(user)).andExpect(status().isNotFound());
+        putView(user, "recreated", "{\"content\":{\"b\":2},\"version\":0}").andExpect(status().isConflict());
+        putView(user, "recreated", "{\"content\":{\"b\":2},\"version\":null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
+
+        mvc.perform(put(VIEWS + "recreated").with(user).header(HttpHeaders.IF_MATCH, "\"0\"")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":{\"c\":3}}"))
+                .andExpect(status().isConflict());
+        mvc.perform(delete(VIEWS + "recreated").with(user).header(HttpHeaders.IF_MATCH, "\"0\""))
+                .andExpect(status().isConflict());
+        mvc.perform(get(VIEWS + "recreated").with(user)).andExpect(jsonPath("$.content.b").value(2));
+    }
+
+    @Test // review F3: content must be storable text, refused before anything is written; the row stays readable
+    void unpairedSurrogateOrNulInContent_isRefused() throws Exception {
+        TestSession user = users.loginWithPermissions();
+        // an unpaired surrogate in a property name is already refused by the JSON parser (400 MALFORMED_REQUEST)
+        putView(user, "surrogate", "{\"content\":{\"\\udc00\":1},\"version\":null}").andExpect(status().isBadRequest());
+        for (String bad : new String[] {"{\"t\":\"\\ud800x\"}", "{\"t\":\"a\\u0000b\"}", "{\"\\u0000\":1}",
+            "{\"list\":[{\"deep\":\"\\ud83d\"}]}"}) {
+            putView(user, "surrogate", "{\"content\":" + bad + ",\"version\":null}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("content"))
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_NOT_STORABLE));
+            mvc.perform(get(VIEWS + "surrogate").with(user)).andExpect(status().isNotFound());
+        }
+        putView(user, "surrogate", "{\"content\":{\"t\":\"\\ud83c\\udf45 Tomate\"},\"version\":null}")
+                .andExpect(status().isOk());
+        mvc.perform(get(VIEWS + "surrogate").with(user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.t").value("\uD83C\uDF45 Tomate"));
+    }
+
+    @Test // review hint: the same JSON value comes back: exact numbers, repeated names refused
+    void content_keepsExactNumbersAndRefusesRepeatedNames() throws Exception {
+        TestSession user = users.loginWithPermissions();
+        String body = putView(user, "exact", "{\"content\":{\"big\":1e400,\"fine\":0.10000000000000000000001,"
+                        + "\"int\":123456789012345678901234567890},\"version\":null}")
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).contains("\"fine\":0.10000000000000000000001")
+                .contains("\"int\":123456789012345678901234567890").doesNotContain("Infinity");
+        assertThat(new java.math.BigDecimal(body.replaceAll(".*\"big\":([^,}]+).*", "$1")))
+                .isEqualByComparingTo("1e400");
+
+        putView(user, "exact", "{\"content\":{\"a\":1,\"a\":2},\"version\":0}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED));
+        putView(user, "exact", "{\"content\":{\"o\":{\"x\":1,\"x\":1}},\"version\":0}")
+                .andExpect(status().isBadRequest());
     }
 
     @Test // FM-SET: own settings never reach global ones; errors as for global settings
@@ -196,6 +268,28 @@ class MySettingsIT {
         putView(user, "larger", "{\"content\":" + tooLarge + ",\"version\":null}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_VIEW_STATE_TOO_LARGE));
+    }
+
+    @Test // bounded: at most 200 view keys ever used per user (forgotten views keep their row, review F5)
+    void viewKeys_areLimitedIncludingForgottenOnes() throws Exception {
+        TestSession user = users.loginWithPermissions();
+        for (int index = 0; index < ViewStateService.MAX_VIEWS; index++) {
+            putView(user, "old" + index, "{\"content\":{},\"version\":null}").andExpect(status().isOk());
+            mvc.perform(delete(VIEWS + "old" + index).with(user).header(HttpHeaders.IF_MATCH, "\"0\""))
+                    .andExpect(status().isNoContent());
+        }
+        for (int index = 0; index < ViewStateService.MAX_VIEW_KEYS - ViewStateService.MAX_VIEWS; index++) {
+            putView(user, "new" + index, "{\"content\":{},\"version\":null}").andExpect(status().isOk());
+        }
+        mvc.perform(delete(VIEWS + "new0").with(user).header(HttpHeaders.IF_MATCH, "\"0\""))
+                .andExpect(status().isNoContent());
+
+        putView(user, "another", "{\"content\":{},\"version\":null}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.VIEW_STATE_LIMIT_REACHED));
+        putView(user, "old7", "{\"content\":{},\"version\":null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
     }
 
     @Test // bounded: at most 100 views per user (422); existing ones can still be changed

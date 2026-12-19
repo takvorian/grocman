@@ -100,7 +100,7 @@ class SettingsIT {
                 .andExpect(jsonPath("$[1].defaultValue").value("EUR"))
                 .andExpect(jsonPath("$[3].type").value("ENUM"))
                 .andExpect(jsonPath("$[3].enumName").value("DayOfWeek"))
-                .andExpect(jsonPath("$[3].defaultValue").value("MONDAY"))
+                .andExpect(jsonPath("$[3].defaultValue").value("SATURDAY")) // O11, FM-MP-1
                 .andExpect(jsonPath("$[3].allowedValues.length()").value(7))
                 .andExpect(jsonPath("$[0].enumName").value("ColorScheme"))
                 .andExpect(jsonPath("$[0].defaultValue").value("SYSTEM"))
@@ -108,7 +108,7 @@ class SettingsIT {
 
         assertThat(settings.timeZone()).isEqualTo(ZoneId.of("Europe/Berlin"));
         assertThat(settings.currency()).isEqualTo(Currency.getInstance("EUR"));
-        assertThat(settings.weekStart()).isEqualTo(java.time.DayOfWeek.MONDAY);
+        assertThat(settings.weekStart()).isEqualTo(java.time.DayOfWeek.SATURDAY);
     }
 
     @Test // W23.1, W23.4: SETTINGS_ADMIN sees every global setting, a secret only as "stored"
@@ -156,9 +156,12 @@ class SettingsIT {
         putSettings(ADMIN, entry("general.timeZone", "null", 0L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.key == 'general.timeZone')].stored").value(contains(false)))
-                .andExpect(jsonPath("$[?(@.key == 'general.timeZone')].version").value(contains((Object) null)));
+                .andExpect(jsonPath("$[?(@.key == 'general.timeZone')].value").value(contains((Object) null)))
+                .andExpect(jsonPath("$[?(@.key == 'general.timeZone')].version").value(contains(1)));
         assertThat(settings.timeZone()).isEqualTo(ZoneId.of("Europe/Berlin"));
-        assertThat(repository.findByOwnerIdAndSettingKey(0L, "general.timeZone")).isEmpty();
+        // Q-NF-2: the reset keeps the row without value, so that the version keeps counting
+        assertThat(repository.findByOwnerIdAndSettingKey(0L, "general.timeZone")).get()
+                .extracting(Setting::getSettingValue).isNull();
         mvc.perform(get("/api/v1/system/info").with(PLAIN_USER))
                 .andExpect(jsonPath("$.defaultTimeZone").value("Europe/Berlin"));
     }
@@ -308,6 +311,23 @@ class SettingsIT {
         putSettings(ADMIN, entry("test.integer", "null", 0L)).andExpect(status().isConflict());
 
         assertThat(settings.value(TestSettings.INTEGER)).isEqualTo(6L);
+    }
+
+    @Test // Q-NF-2, API-C-6 (review F5): A read v0; reset; B sets it again; A's v0 must not win
+    void staleVersionAfterResetAndNewValue_isAConflict() throws Exception {
+        putSettings(ADMIN, entry("test.integer", "20", null)).andExpect(status().isOk());
+        long versionReadByA = currentVersion("test.integer");
+
+        putSettings(ADMIN, entry("test.integer", "null", versionReadByA)).andExpect(status().isOk());
+        Long afterReset = currentVersion("test.integer");
+        putSettings(ADMIN, entry("test.integer", "30", afterReset)).andExpect(status().isOk());
+
+        putSettings(ADMIN, entry("test.integer", "40", versionReadByA))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+        putSettings(ADMIN, entry("test.integer", "40", null)).andExpect(status().isConflict());
+        assertThat(settings.value(TestSettings.INTEGER)).isEqualTo(30L);
+        assertThat(afterReset).isEqualTo(versionReadByA + 1);
     }
 
     @Test // Q-NF-2: two writers of the same setting with the same version: one wins, the other gets 409

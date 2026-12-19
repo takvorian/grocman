@@ -17,7 +17,8 @@ import org.jspecify.annotations.Nullable;
  * @param enumName for ENUM and ENUM_SET: labels are {@code common.enum.<enumName>.<VALUE>}
  * @param secret the value is a secret: written only, never returned (Q-SEC-9)
  * @param stored a valid value is stored (for secrets: one that can be decrypted)
- * @param version version of the stored value; {@code null} when none is stored. Send it back when changing.
+ * @param version version of the setting's row; {@code null} only when the setting was never changed. A reset keeps
+ *     the row and its version, so it may be set while {@code stored} is false. Send it back when changing.
  */
 public record SettingResponse(
         String key,
@@ -30,5 +31,6 @@ public record SettingResponse(
         @Nullable String enumName,
         boolean secret,
         boolean stored,
-        @Nullable Long version) {
+        @Schema(description = "Version of the setting's row, null only when it was never changed; kept across resets; "
+                + "send it back unchanged") @Nullable Long version) {
 }

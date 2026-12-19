@@ -1,5 +1,6 @@
-# Settings (FM-SET): one row per changed setting value, global or per user, plus the remembered view state
-# (keys view.<viewKey>). "key" and "value" are reserved words (MariaDB, H2), hence setting_key and setting_value.
+# Settings (FM-SET): one row per setting that was ever changed, global or per user, plus the remembered view state
+# (keys view.<viewKey>). A reset keeps the row with setting_value null, so that its version keeps counting and a
+# stale client can never match a reused version (Q-NF-2); rows disappear only with their user. "key" and "value" are reserved words (MariaDB, H2), hence setting_key and setting_value.
 # owner_id is 0 for global rows and the user id otherwise: unique constraints treat NULLs as distinct on H2, MariaDB
 # and PostgreSQL, so a constraint on (setting_key, user_id) would allow two global rows of the same key.
 databaseChangeLog:
@@ -46,12 +47,10 @@ databaseChangeLog:
                   type: VARCHAR(100)
                   constraints:
                     nullable: false
-              # Canonical string of the value; secrets encrypted (v1:...); view state as compact JSON.
+              # Canonical string of the value; secrets encrypted (v1:...); view state as compact JSON; null = default.
               - column:
                   name: setting_value
                   type: VARCHAR(4000)
-                  constraints:
-                    nullable: false
               # GLOBAL or USER (SettingScope).
               - column:
                   name: scope

@@ -73,7 +73,11 @@ public final class SettingCodecs {
         return new TimeOfDayCodec();
     }
 
-    /** Region time zone such as {@code Europe/Berlin} (the IANA names the JDK knows). */
+    /**
+     * Region time zone {@code Area/Location} such as {@code Europe/Berlin} (the IANA names the JDK knows, without the
+     * groups {@code Etc/} and {@code SystemV/} and without bare legacy ids such as {@code CET} or {@code EST5EDT}),
+     * or {@code UTC}.
+     */
     public static SettingCodec<ZoneId> timeZone() {
         return new TimeZoneCodec();
     }
@@ -407,6 +411,15 @@ public final class SettingCodecs {
 
     private static final class TimeZoneCodec extends SettingCodec<ZoneId> {
 
+        private static final String UTC = "UTC";
+        private static final Pattern REGION = Pattern.compile("[A-Z][A-Za-z]+(/[A-Za-z0-9_+\\-]+)+");
+        private static final Set<String> EXCLUDED_AREAS = Set.of("Etc", "SystemV");
+        /** Computed once: {@code ZoneId.getAvailableZoneIds()} copies its set on every call. */
+        private static final Set<String> ZONES = ZoneId.getAvailableZoneIds().stream()
+                .filter(id -> id.equals(UTC) || REGION.matcher(id).matches()
+                        && !EXCLUDED_AREAS.contains(id.substring(0, id.indexOf('/'))))
+                .collect(Collectors.toUnmodifiableSet());
+
         TimeZoneCodec() {
             super(SettingType.TIME_ZONE);
         }
@@ -421,11 +434,11 @@ public final class SettingCodecs {
             return canonicalize(value.getId());
         }
 
-        /** Only region ids the JDK knows: no offsets such as {@code +02:00}, no {@code Z}. */
+        /** Only region ids and {@code UTC}: no offsets such as {@code +02:00}, no {@code Z}, no legacy ids. */
         @Override
         String canonicalize(Object apiValue) {
             String text = requireText(apiValue);
-            if (!ZoneId.getAvailableZoneIds().contains(text)) {
+            if (!ZONES.contains(text)) {
                 throw new InvalidSettingValueException(ErrorCodes.FIELD_TIME_ZONE_INVALID);
             }
             return text;
@@ -434,7 +447,9 @@ public final class SettingCodecs {
 
     private static final class CurrencyCodec extends SettingCodec<Currency> {
 
+        /** Real currencies: funds, precious metals and test codes ({@code XXX}, {@code XAU}, …) have no digits. */
         private static final Set<String> CODES = Currency.getAvailableCurrencies().stream()
+                .filter(currency -> currency.getDefaultFractionDigits() >= 0)
                 .map(Currency::getCurrencyCode).collect(Collectors.toUnmodifiableSet());
 
         CurrencyCodec() {

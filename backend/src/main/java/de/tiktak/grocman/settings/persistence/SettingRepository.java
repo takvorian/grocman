@@ -11,9 +11,9 @@ import org.springframework.data.jpa.repository.Query;
 /** Rows of {@code setting} (FM-SET). */
 public interface SettingRepository extends JpaRepository<Setting, Long> {
 
-    /** Every row except the remembered views, as projection for the in-memory snapshot. */
+    /** Every row with a value except the remembered views, as projection for the in-memory snapshot. */
     @Query("select new de.tiktak.grocman.settings.domain.StoredSetting(s.settingKey, s.settingValue, s.scope, s.userId)"
-            + " from Setting s where s.settingKey not like :excludedPrefix")
+            + " from Setting s where s.settingKey not like :excludedPrefix and s.settingValue is not null")
     List<StoredSetting> findAllStored(String excludedPrefix);
 
     List<Setting> findByOwnerIdAndSettingKeyIn(long ownerId, Collection<String> keys);
@@ -21,4 +21,6 @@ public interface SettingRepository extends JpaRepository<Setting, Long> {
     Optional<Setting> findByOwnerIdAndSettingKey(long ownerId, String key);
 
     long countByOwnerIdAndSettingKeyStartingWith(long ownerId, String prefix);
+
+    long countByOwnerIdAndSettingKeyStartingWithAndSettingValueIsNotNull(long ownerId, String prefix);
 }

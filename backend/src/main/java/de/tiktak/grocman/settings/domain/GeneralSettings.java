@@ -21,7 +21,7 @@ public final class GeneralSettings {
 
     /** First day of the week in calendars and the meal plan. */
     public static final SettingDefinition<DayOfWeek> WEEK_START = SettingDefinition
-            .global("general.weekStart", SettingCodecs.enumValue(DayOfWeek.class), DayOfWeek.MONDAY).readableByAll();
+            .global("general.weekStart", SettingCodecs.enumValue(DayOfWeek.class), DayOfWeek.SATURDAY).readableByAll();
 
     /** Q-UX-6, FM-SET "Farbschema-Vorgabe": colour scheme of users who have not chosen one. */
     public static final SettingDefinition<ColorScheme> COLOR_SCHEME = SettingDefinition

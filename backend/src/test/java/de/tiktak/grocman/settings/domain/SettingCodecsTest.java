@@ -118,7 +118,7 @@ class SettingCodecsTest {
 
         assertThat(weekday.type()).isEqualTo(SettingType.ENUM);
         assertThat(weekday.enumName()).isEqualTo("DayOfWeek");
-        assertThat(weekday.allowedValues()).hasSize(7).startsWith("MONDAY");
+        assertThat(weekday.allowedValues()).hasSize(7).startsWith("MONDAY").contains("SATURDAY");
         assertThat(weekday.canonicalize("SUNDAY")).isEqualTo("SUNDAY");
         assertThat(weekday.parse("SUNDAY")).isEqualTo(DayOfWeek.SUNDAY);
         assertThat(weekday.format(DayOfWeek.FRIDAY)).isEqualTo("FRIDAY");
@@ -166,7 +166,10 @@ class SettingCodecsTest {
         assertThat(zone.canonicalize("America/New_York")).isEqualTo("America/New_York");
         assertThat(zone.parse("Europe/Berlin")).isEqualTo(ZoneId.of("Europe/Berlin"));
         assertThat(zone.format(ZoneId.of("Asia/Tokyo"))).isEqualTo("Asia/Tokyo");
-        for (String invalid : List.of("europe/berlin", "Europe/Atlantis", "+02:00", "Z", "", "Europe/Berlin ")) {
+        assertThat(zone.canonicalize("UTC")).isEqualTo("UTC");
+        assertThat(zone.canonicalize("America/Argentina/Buenos_Aires")).isEqualTo("America/Argentina/Buenos_Aires");
+        for (String invalid : List.of("europe/berlin", "Europe/Atlantis", "+02:00", "Z", "", "Europe/Berlin ",
+                "Etc/GMT+1", "Etc/UTC", "SystemV/EST5", "EST5EDT", "CET", "GMT0", "Zulu", "Universal", "GMT", "UCT")) {
             assertInvalid(zone, invalid, ErrorCodes.FIELD_TIME_ZONE_INVALID);
         }
         assertInvalid(zone, BigInteger.TWO, ErrorCodes.FIELD_INVALID);
@@ -180,7 +183,8 @@ class SettingCodecsTest {
         assertThat(currency.canonicalize("CHF")).isEqualTo("CHF");
         assertThat(currency.parse("EUR")).isEqualTo(Currency.getInstance("EUR"));
         assertThat(currency.format(Currency.getInstance("USD"))).isEqualTo("USD");
-        for (String invalid : List.of("eur", "EURO", "XYZ", "€", "")) {
+        assertThat(currency.canonicalize("JPY")).isEqualTo("JPY");
+        for (String invalid : List.of("eur", "EURO", "XYZ", "€", "", "XXX", "XAU", "XTS", "XDR")) {
             assertInvalid(currency, invalid, ErrorCodes.FIELD_CURRENCY_INVALID);
         }
         assertInvalid(currency, WRONG_TYPES_SAMPLE, ErrorCodes.FIELD_INVALID);

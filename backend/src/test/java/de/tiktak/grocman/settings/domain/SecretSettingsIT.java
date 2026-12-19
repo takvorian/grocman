@@ -106,7 +106,7 @@ class SecretSettingsIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(API_KEY_ENTRY + ".stored").value(contains(false)));
         assertThat(settings.secret(TestSettings.SECRET)).isEmpty();
-        assertThat(repository.findByOwnerIdAndSettingKey(0L, KEY)).isEmpty();
+        assertThat(repository.findByOwnerIdAndSettingKey(0L, KEY)).get().extracting(Setting::getSettingValue).isNull();
         repository.findByOwnerIdAndSettingKey(0L, "test.flag").ifPresent(repository::delete);
     }
 

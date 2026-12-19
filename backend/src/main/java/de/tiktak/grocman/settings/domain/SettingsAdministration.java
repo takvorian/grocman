@@ -30,8 +30,11 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>A change of several settings runs in one transaction, all or nothing (Q-NF-3); invalid entries are field
  *       errors {@code settings[i].key} / {@code settings[i].value}.</li>
  *   <li>Optimistic locking per entry (API-C-6, Q-NF-2): each setting is its own row, which may not exist yet, so the
- *       client sends back the {@code version} it read, {@code null} for "no value stored". Two clients changing
- *       different settings do not disturb each other; changing the same one, the second gets 409.</li>
+ *       client sends back the {@code version} it read, {@code null} when the setting has no row yet (it was never
+ *       changed). Two clients changing different settings do not disturb each other; changing the same one, the
+ *       second gets 409.</li>
+ *   <li>A reset ({@code null}) keeps the row without value, so the version keeps counting: versions are never reused,
+ *       and a client that read a version before a reset and a new change cannot overwrite the new value.</li>
  *   <li>Secrets (Q-SEC-9, W23.4) are never returned; an absent value leaves them unchanged, {@code null} deletes
  *       them. Every other setting is reset to its default by {@code null}.</li>
  * </ul>
@@ -176,7 +179,7 @@ public class SettingsAdministration {
         String key = newValue.definition().key();
         if (newValue.canonical() == null) {
             if (row != null) {
-                repository.delete(row);
+                row.changeValue(null);
             }
             return;
         }
@@ -209,8 +212,9 @@ public class SettingsAdministration {
 
     private SettingState state(SettingDefinition<?> definition, @Nullable Setting row) {
         SettingCodec<?> codec = definition.codec();
-        boolean stored = row != null && settings.isUsable(definition, row.getSettingValue());
-        Object value = stored && !definition.isSecret() ? codec.toApi(row.getSettingValue()) : null;
+        String storedValue = row == null ? null : row.getSettingValue();
+        boolean stored = storedValue != null && settings.isUsable(definition, storedValue);
+        Object value = stored && !definition.isSecret() ? codec.toApi(storedValue) : null;
         String defaultCanonical = definition.defaultCanonical();
         return new SettingState(definition.key(), definition.type(), value,
                 defaultCanonical == null ? null : codec.toApi(defaultCanonical), codec.allowedValues(),

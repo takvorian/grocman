@@ -21,9 +21,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * {@code weekStart()}, {@code value(definition)} and friends. Reads come from an in-memory snapshot of the table
  * {@code setting}, not from the database: reading a setting costs no query.
  *
- * <p>The snapshot is loaded at start and replaced after every committed change made through this module
- * ({@link SettingsAdministration}); a rolled-back change leaves it as it is. It is per JVM: GrocMan runs as a single
- * instance, a second instance would not see the changes of the first until its restart.
+ * <p>The snapshot is loaded at start (or at the first read, should a bean read a setting earlier) and replaced after
+ * every committed change made through this module ({@link SettingsAdministration}); a rolled-back change leaves it as
+ * it is. If the reload after a commit fails, the change stays committed and the failure is logged; the snapshot is
+ * marked stale and every read retries the reload until it succeeds (meanwhile reads see the previous values).
+ *
+ * <p>The snapshot is per JVM: GrocMan runs as a single instance, a second instance would not see the changes of the
+ * first until its restart.
  *
  * <p>Stored values that no longer fit their definition, rows of keys no module defines (any more) and secrets that do
  * not decrypt (key changed, value altered) count as not set; each is logged once at WARN, without its value.
@@ -41,6 +45,10 @@ public class SettingsService {
     /** Problems already logged, so that each (key, user, stored value) is reported once per run. */
     private final Set<String> reportedProblems = ConcurrentHashMap.newKeySet();
     private volatile SettingsSnapshot snapshot = SettingsSnapshot.EMPTY;
+    /** Whether the snapshot misses committed changes: not loaded yet, or the last reload failed. */
+    private volatile boolean stale = true;
+    /** Whether a snapshot was ever loaded: before that a failing load cannot fall back to previous values. */
+    private volatile boolean loaded;
 
     public SettingsService(SettingRepository repository, SettingRegistry registry, SecretCipher cipher) {
         this.repository = repository;
@@ -58,7 +66,7 @@ public class SettingsService {
         return value(GeneralSettings.CURRENCY);
     }
 
-    /** First day of the week, default Monday. */
+    /** First day of the week, default Saturday (O11, FM-MP-1). */
     public DayOfWeek weekStart() {
         return value(GeneralSettings.WEEK_START);
     }
@@ -76,13 +84,13 @@ public class SettingsService {
             throw new IllegalArgumentException("Read secrets with secret(): " + definition.key());
         }
         T defaultValue = definition.defaultValue();
-        return snapshot.globalValue(definition.key()).map(definition.codec()::parse).orElse(defaultValue);
+        return current().globalValue(definition.key()).map(definition.codec()::parse).orElse(defaultValue);
     }
 
     /** The value of a per-user setting: the user's own, else the default; empty when neither exists. */
     public <T> Optional<T> userValue(SettingDefinition<T> definition, long userId) {
         requireScope(definition, SettingScope.USER);
-        return snapshot.userValue(userId, definition.key()).map(definition.codec()::parse)
+        return current().userValue(userId, definition.key()).map(definition.codec()::parse)
                 .or(() -> Optional.ofNullable(definition.defaultValue()));
     }
 
@@ -91,7 +99,7 @@ public class SettingsService {
         if (!definition.isSecret()) {
             throw new IllegalArgumentException("Not a secret: " + definition.key());
         }
-        return snapshot.globalValue(definition.key()).flatMap(stored -> cipher.decrypt(stored, definition.key()));
+        return current().globalValue(definition.key()).flatMap(stored -> cipher.decrypt(stored, definition.key()));
     }
 
     /** Loads the snapshot; called at start, after Liquibase. */
@@ -112,9 +120,34 @@ public class SettingsService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                reload();
+                reloadOrMarkStale();
             }
         });
+    }
+
+    /** After a commit: the change is committed whatever happens here, so a failure must not reach the caller. */
+    private void reloadOrMarkStale() {
+        stale = true;
+        try {
+            reload();
+        } catch (RuntimeException failure) {
+            LOG.error("Reloading the settings after a change failed; retrying at the next read", failure);
+        }
+    }
+
+    /** The snapshot, reloaded first when it is stale; a failing retry keeps the previous one once one was loaded. */
+    private SettingsSnapshot current() {
+        if (stale) {
+            try {
+                reload();
+            } catch (RuntimeException failure) {
+                if (!loaded) {
+                    throw failure;
+                }
+                LOG.warn("Reloading the settings failed again; using the previous values", failure);
+            }
+        }
+        return snapshot;
     }
 
     synchronized void reload() {
@@ -130,6 +163,8 @@ public class SettingsService {
             });
         }
         snapshot = new SettingsSnapshot(global, users);
+        loaded = true;
+        stale = false;
     }
 
     /** The stored value if a definition of this scope exists and the value still fits it (decrypts, for secrets). */

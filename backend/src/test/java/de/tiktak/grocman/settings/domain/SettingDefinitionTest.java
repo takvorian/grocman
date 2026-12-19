@@ -103,7 +103,8 @@ class SettingDefinitionTest {
     void generalSettings_haveTheSpecifiedDefaults() {
         assertThat(GeneralSettings.TIME_ZONE.defaultCanonical()).isEqualTo("Europe/Berlin");
         assertThat(GeneralSettings.CURRENCY.defaultCanonical()).isEqualTo("EUR");
-        assertThat(GeneralSettings.WEEK_START.defaultCanonical()).isEqualTo("MONDAY");
+        // O11, FM-MP-1: the week starts on Saturday by default
+        assertThat(GeneralSettings.WEEK_START.defaultCanonical()).isEqualTo("SATURDAY");
         assertThat(GeneralSettings.COLOR_SCHEME.defaultCanonical()).isEqualTo("SYSTEM");
         assertThat(List.of(GeneralSettings.TIME_ZONE, GeneralSettings.CURRENCY, GeneralSettings.WEEK_START,
                 GeneralSettings.COLOR_SCHEME)).allMatch(SettingDefinition::isReadableByAll);
