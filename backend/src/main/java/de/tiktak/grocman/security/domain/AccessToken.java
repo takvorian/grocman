@@ -1,6 +1,7 @@
 package de.tiktak.grocman.security.domain;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
+import de.tiktak.grocman.common.domain.TimePrecision;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import java.time.Duration;
@@ -70,7 +71,8 @@ public class AccessToken extends BaseEntity {
         return lastUsedAt == null || !now.isBefore(lastUsedAt.plus(LAST_USE_INTERVAL));
     }
 
+    /** Records a use at {@code now}, truncated to the stored precision. */
     void recordUse(Instant now) {
-        lastUsedAt = now;
+        lastUsedAt = TimePrecision.toStored(now);
     }
 }

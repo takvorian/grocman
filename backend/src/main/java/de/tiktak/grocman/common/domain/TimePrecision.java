@@ -21,8 +21,9 @@ import org.jspecify.annotations.Nullable;
  * first day to the last microsecond of the last day, UTC). The upper bound is what {@code DATETIME(6)} and
  * {@code DATE} hold on MariaDB (year 9999; later instants fail at commit, H2 and PostgreSQL accept them). The lower
  * bound is the earliest that survives the round trip on every supported database: MariaDB moves instants of the year
- * 0001 by a year, and H2 moves dates before the end of local mean time of the JVM time zone (Europe/Berlin:
- * 1893-04-01) by a day. Earlier household data does not exist.
+ * 0001 by a year, and H2 moves dates of the local-mean-time era of the JVM time zone back by a day (seen in
+ * Europe/Berlin up to and including 1893-04-01, the day that zone switched to CET; 1900-01-01 survives). Earlier
+ * household data does not exist.
  */
 public final class TimePrecision {
 
