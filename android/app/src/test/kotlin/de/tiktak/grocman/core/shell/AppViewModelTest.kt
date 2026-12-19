@@ -52,4 +52,17 @@ class AppViewModelTest {
             claim.release()
         }
     }
+
+    @Test
+    fun `Q-I18N-4 signed out with a known server the anonymous texts are refreshed`() = runTest(main.dispatcher) {
+        SessionFixture(backgroundScope).use { f ->
+            f.settings.setServerAddress(f.address)
+            f.server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, "{}"))
+
+            AppViewModel(f.session, f.texts, f.settings, emptySet())
+
+            awaitCondition { f.server.requestsTo("GET", "/api/v1/i18n/en").isNotEmpty() }
+            assertEquals(null, f.server.requestsTo("GET", "/api/v1/i18n/en").first().headers["Authorization"])
+        }
+    }
 }

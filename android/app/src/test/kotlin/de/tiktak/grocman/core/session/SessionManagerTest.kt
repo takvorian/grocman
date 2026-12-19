@@ -13,7 +13,9 @@ import de.tiktak.grocman.testing.FakeDeviceAuthenticator.Answer
 import de.tiktak.grocman.testing.FakeServer
 import de.tiktak.grocman.testing.ServerJson
 import de.tiktak.grocman.testing.SessionFixture
+import de.tiktak.grocman.testing.awaitCondition
 import de.tiktak.grocman.testing.settle
+import de.tiktak.grocman.core.i18n.generated.TextKeys
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -258,6 +260,21 @@ class SessionManagerTest {
         assertEquals(UnlockResult.UNLOCKED, next.session.unlock())
         assertTrue(next.session.state.value is SessionState.SignedIn)
         assertEquals("gms_secret", next.session.bearerToken())
+    }
+
+    @Test
+    fun `F1 Q-I18N-3 A00_5 after unlocking the server texts are reloaded signed in`() = sessionTest { f ->
+        f.signedIn()
+        f.session.acceptUnlockOffer()
+        val next = f.restarted(backgroundScope)
+        f.server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, ServerJson.texts("android.nav.start" to "Changed"), mapOf("ETag" to "\"v2\"")), always = true)
+        next.session.start()
+        assertEquals(SessionState.Locked, next.session.state.value)
+
+        next.session.unlock()
+
+        awaitCondition { next.texts.texts.value[TextKeys.ANDROID_NAV_START] == "Changed" }
+        assertTrue(f.server.requestsTo("GET", "/api/v1/i18n/en").last().headers["Authorization"] == "Bearer gms_secret")
     }
 
     @Test

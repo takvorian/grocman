@@ -41,7 +41,10 @@ class AppViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             session.start()
-            settings.current().serverAddress?.let { texts.refresh(it, signedIn = session.bearerToken() != null) }
+            // Signed-in texts are refreshed by the session when it opens the token (also after unlocking).
+            if (session.bearerToken() == null) {
+                settings.current().serverAddress?.let { texts.refresh(it, signedIn = false) }
+            }
         }
     }
 

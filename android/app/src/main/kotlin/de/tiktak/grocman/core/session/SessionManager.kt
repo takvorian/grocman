@@ -244,6 +244,8 @@ class SessionManager(
         when (opened) {
             is OpenResult.Opened -> {
                 token = opened.token
+                // Q-I18N-3: texts loaded while locked could only be the anonymous ones; reload signed in (ETag).
+                serverAddress()?.let(::refreshTexts)
                 val user = stored.user
                 if (user != null) {
                     // Shown at once, also offline; permissions and pending password change are refreshed meanwhile.
