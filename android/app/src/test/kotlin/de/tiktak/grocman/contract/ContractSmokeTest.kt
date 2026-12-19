@@ -108,6 +108,8 @@ class ContractSmokeTest {
             val anonymous = caller.call(authenticated = false) { apis.forServer(address).texts.texts("en", "android", null) }.valueOrNull()!!
             assertTrue(anonymous.isNotEmpty())
             assertTrue(anonymous.keys.joinToString(), anonymous.keys.all { it.startsWith("android.login.") || it.startsWith("common.app.") })
+            // The shipped app name (common.app.name) is the title of the sign-in screen and the launcher label.
+            assertTrue("common.app.name" in anonymous.keys)
             token = saved
         }
 
