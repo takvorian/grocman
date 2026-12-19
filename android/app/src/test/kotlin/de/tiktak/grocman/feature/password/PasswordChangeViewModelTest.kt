@@ -94,7 +94,7 @@ class PasswordChangeViewModelTest {
         assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "500"), eventually { vm.state.first { it.error != null } }.error)
         vm.onRepeatChange("same")
         vm.submit()
-        assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "0"), eventually { vm.state.first { it.error != null } }.error)
+        assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "200"), eventually { vm.state.first { it.error != null } }.error)
         val address = f.address
         f.server.close()
         vm.onRepeatChange("same")
