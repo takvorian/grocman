@@ -43,13 +43,14 @@ Beispiel (W07): Penne, Bestandseinheit g. Barcode 4311…: 1 Packung = 500 g. Ba
 | Tabelle | Felder (Auszug) |
 |---|---|
 | `location` | `name`, `description`, `type` (NORMAL, COOLING, FREEZER), `sort_order`, `active` |
-| `store` | `name`, `description`, `logo_file_id`, `color` (Hintergrund, wenn kein Logo), `sort_order`, `active` |
+| `store` | `name`, `description`, `logo_file_id`, `color` (Hintergrund, wenn kein Logo), `receipt_text` (Erkennungstext auf dem Kassenbon, FM-L-4), `sort_order`, `active` |
 | `product_group` | `name`, `description`, `sort_order` (Standardreihenfolge), `active` |
 | `store_product_group_order` | `store_id`, `product_group_id`, `sort_order` (eigene Reihenfolge je Einkaufsstätte) |
 
 - **FM-L-1** Lagerort-Typ `COOLING` (Kühlung): Bestände dort zählen zur Resteverwertung (FM-S-6) und gelten als gekühlt (FM-CH-3). Typ `FREEZER` (Gefrier): beim Ein- und Auslagern wird das MHD neu vorgeschlagen (FM-BK-12).
 - **FM-L-2** Einkaufsstätten haben ein kleines Logo (PNG, JPEG, SVG; wird auf höchstens 256 px Kantenlänge verkleinert). Ohne Logo zeigt die Oberfläche den Namen auf der gewählten Farbe.
 - **FM-L-3** Produktgruppen haben eine Standardreihenfolge. Je Einkaufsstätte kann eine eigene Reihenfolge gespeichert werden; fehlt sie, gilt die Standardreihenfolge. Lebensmittel ohne Produktgruppe erscheinen am Ende unter „Ohne Gruppe“.
+- **FM-L-4** Eine Einkaufsstätte kann einen Erkennungstext für Kassenbons tragen (z. B. „REWE Markt“). Steht er im Kopf eines erfassten Bons, wird der Bon dieser Stätte zugeordnet (FM-RC-3); ohne Erkennungstext gilt der Name.
 
 ---
 
@@ -116,6 +117,20 @@ Tabelle `label_format`: `name`, `page_width`, `page_height`, `margin_top`, `marg
 - **FM-BC-5** Mitgelieferte Anbieter: Open Food Facts (ohne Schlüssel), Open Beauty Facts und Open Products Facts (gleiche Schnittstelle, für Drogerie- und sonstige Artikel) und opengtindb.org (Benutzerkennung in den Einstellungen). Weitere frei nutzbare Dienste werden bei der Umsetzung geprüft und, wenn ihre Nutzungsbedingungen es erlauben, als Anbieter ergänzt. Die aktuelle Schnittstellenbeschreibung jedes Dienstes ist bei der Umsetzung zu prüfen.
 - **FM-BC-6** Frei konfigurierbarer Anbieter (die „Plugin-Schnittstelle“ ohne Programmierung): In den Einstellungen lassen sich beliebig viele Dienste mit JSON-Antwort anlegen – Adresse mit Platzhalter `{barcode}`, optionale Kopfzeilen (z. B. API-Schlüssel, verschlüsselt gespeichert) und je Ergebnisfeld ein JSON-Pfad (Name, Marke, Inhalt, Kategorie, Bild, Nährwerte). „Test mit Barcode“ zeigt Rohantwort und Zuordnung. Nachladbare Programm-Plugins (JAR-Dateien zur Laufzeit) sind nicht vorgesehen: Sie brächten Lade-, Versions- und Sicherheitsfragen, die für eine Haushaltsanwendung in keinem Verhältnis zum Nutzen stehen.
 
+### Preise und Preisverlauf (FM-PR)
+
+Tabelle `product_price`: `product_id`, `price_date`, `store_id`, `price_per_unit` (je Bestandseinheit), `unit_id` (Bestandseinheit zum Zeitpunkt), `pack_price` + `pack_amount` + `pack_unit_id` (gezahlter Preis und Inhalt der Packung, soweit bekannt), `product_barcode_id`, `discounted` (Aktionspreis), `source` (PURCHASE, RECEIPT, MANUAL, IMPORT), `stock_booking_id`, `receipt_line_id`, `excluded` (Ausreißer), `note`.
+
+- **FM-PR-1** Ein Preiseintrag ist eine Beobachtung: Lebensmittel, Datum, Einkaufsstätte (soweit bekannt) und Preis je Bestandseinheit in der Währung der Installation (Q-NF-5). Pfand gehört nicht zum Preis. Ein Rabatt, der einer Bonzeile zugeordnet ist (FM-RC-3), ist eingerechnet und setzt `discounted`.
+- **FM-PR-2** Jede Zeile einer Einkaufsbuchung (FM-BK-7) mit Preis erzeugt in derselben Transaktion einen Preiseintrag mit Quelle `PURCHASE` (Einkaufsdatum, Einkaufsstätte, Barcode). Wird der Vorgang storniert (FM-BK-3), entfällt der Eintrag. Andere Buchungstypen erzeugen keine Preiseinträge. Der Grocy-Import legt für importierte Einkäufe mit Preis Einträge mit Quelle `IMPORT` an (FM-IMP-3).
+- **FM-PR-3** Preise aus einem Kassenbon, die ohne Einkaufsbuchung übernommen werden (FM-RC-9), entstehen mit Quelle `RECEIPT`. Preise lassen sich am Lebensmittel auch von Hand erfassen (`MANUAL`, z. B. aus einem Prospekt); nur diese Einträge sind änderbar und löschbar.
+- **FM-PR-4** Jeder Eintrag lässt sich als Ausreißer ausschließen (`excluded`, z. B. ein Tippfehler in einer alten Buchung). Ausgeschlossene Einträge bleiben sichtbar, zählen aber nicht für Verlauf, Kennzahlen und „letzter Preis“.
+- **FM-PR-5** „Letzter Preis“ eines Lebensmittels ist der jüngste nicht ausgeschlossene Eintrag (bei gleichem Datum der zuletzt erfasste), wahlweise je Einkaufsstätte. Er gilt für den Warenwert nach FM-S-7 und als Preisvorschlag beim Einbuchen (FM-BK-7, FM-SH-9). `product_barcode.last_price` bleibt der letzte Preis der Packung dieses Barcodes.
+- **FM-PR-6** Preisverlauf: Für ein Lebensmittel und einen Zeitraum liefert das System die Einträge – je Einkaufsstätte unterscheidbar, Aktionspreise gekennzeichnet – und die Kennzahlen letzter, niedrigster, höchster und mittlerer Preis sowie die Veränderung gegenüber dem ersten Eintrag des Zeitraums. Angezeigt wird je Bestandseinheit oder umgerechnet auf die Einkaufseinheit (FM-U). Ein Eintrag in einer früheren Bestandseinheit wird umgerechnet, wenn eine Umrechnung besteht, sonst getrennt ausgewiesen.
+- **FM-PR-7 (Kann)** Ein übergeordnetes Lebensmittel (FM-P-2) zeigt wahlweise die Einträge seiner untergeordneten mit, je Lebensmittel unterscheidbar, soweit die Bestandseinheiten umrechenbar sind.
+- **FM-PR-8** Die Historie wird nicht gekürzt. Mit einem Lebensmittel (FM-P-8) werden seine Preiseinträge gelöscht. Gerichte (`kind = DISH`) haben keine Preise.
+- **FM-PR-9** Rechte: Den Preisverlauf liest, wer das Lebensmittel lesen darf (`MASTERDATA_READ`); Preise von Hand erfassen und Einträge ausschließen verlangt `MASTERDATA_WRITE`.
+
 ---
 
 ## 4. Zustände, Aktionen, Zustandswechsel (FM-ST)
@@ -149,7 +164,7 @@ Beispiel: Eier, Aktion „Kochen“, frisch → gekocht, REPLACE 14 Tage, Ziel K
 - **FM-S-4** Vorschlagsreihenfolge für Entnahmen („zuerst verbrauchen“): geöffnete Sätze, dann frühestes Fälligkeitsdatum (ohne Datum zuletzt), dann ältestes Einkaufsdatum, dann kleinste Nummer. Der Benutzer kann jeden anderen Satz wählen.
 - **FM-S-5** Bestandsübersicht filtert nach Suche (Name, Barcode), Lagerort, Lagerort-Typ, Produktgruppe, Zustand, Einkaufsstätte und Status; gruppiert wahlweise je Lebensmittel (mit aufklappbaren Sätzen) oder zeigt Sätze einzeln. Summen: Anzahl Lebensmittel, Sätze, Warenwert.
 - **FM-S-6** Resteverwertung: alle offenen Bestandssätze an Lagerorten vom Typ `COOLING`, sortiert nach Fälligkeit, mit Kennzeichen geöffnet/Zustand/abgelaufen. Sätze mit überschrittenem **Verbrauchsdatum** werden mit dem Hinweis „entsorgen“ geliefert und nie als verwertbar. Diese Liste ersetzt die bisherige Restemeldung an den Wochenplan-Prompt und steht per REST bereit (API-STOCK).
-- **FM-S-7** Warenwert = Menge × Preis je Einheit; ohne Preis gilt der letzte bekannte Preis des Lebensmittels, sonst 0.
+- **FM-S-7** Warenwert = Menge × Preis je Einheit; ohne Preis gilt der letzte bekannte Preis des Lebensmittels (FM-PR-5), sonst 0.
 
 ### Zu kühlen ab (FM-CH)
 
@@ -192,7 +207,7 @@ Buchungstypen: `PURCHASE` (Einkauf), `CONSUME` (Verbrauch), `SPOIL` (Verderb), `
 
 ### Regeln je Buchungstyp
 
-- **FM-BK-7 Einkauf** (`PURCHASE`): Eingabe Lebensmittel, Menge + Einheit (optional Barcode für die Umrechnung), Lagerort (Vorschlag Standard-Lagerort), Fälligkeit (Vorschlag heute + `default_due_days`), Kühlen ab (FM-CH-1), Preis (für die eingegebene Menge; gespeichert je Bestandseinheit), Einkaufsstätte, Einkaufsdatum. Es entsteht immer ein neuer Bestandssatz. Ist der Lagerort ein Gefrier-Lagerort, gilt FM-BK-12. Der Preis wird am Barcode als letzter Preis gemerkt.
+- **FM-BK-7 Einkauf** (`PURCHASE`): Eingabe Lebensmittel, Menge + Einheit (optional Barcode für die Umrechnung), Lagerort (Vorschlag Standard-Lagerort), Fälligkeit (Vorschlag heute + `default_due_days`), Kühlen ab (FM-CH-1), Preis (für die eingegebene Menge; gespeichert je Bestandseinheit), Einkaufsstätte, Einkaufsdatum. Es entsteht immer ein neuer Bestandssatz. Ist der Lagerort ein Gefrier-Lagerort, gilt FM-BK-12. Der Preis wird am Barcode als letzter Preis gemerkt und in den Preisverlauf geschrieben (FM-PR-2); fehlt die Eingabe, wird der letzte Preis des Lebensmittels an dieser Einkaufsstätte vorgeschlagen (FM-PR-5).
 - **FM-BK-8 Verbrauch** (`CONSUME`): Eingabe Lebensmittel bzw. Bestandssatz, Menge + Einheit, optional Rezeptbezug. Ohne Satzwahl wird nach FM-S-4 entnommen; reicht ein Satz nicht, folgt der nächste (mehrere Zeilen). Reicht der Gesamtbestand nicht, Fehler `INSUFFICIENT_STOCK` mit verfügbarer Menge; der Dialog bietet „verfügbare Menge buchen“.
 - **FM-BK-9 Verderb** (`SPOIL`): wie Verbrauch, aber immer für einen gewählten Bestandssatz; Schlüssel (Verderbgrund) ist in der Auslieferung Pflicht. Auswertung getrennt vom Verbrauch (Menge und Wert).
 - **FM-BK-10 Öffnen** (`OPEN`): Für Menge x eines ungeöffneten Satzes; Teilmenge trennt. Der geöffnete Teil erhält `opened = true`, `opened_on = heute`, Fälligkeit = das frühere von alter Fälligkeit und heute + `due_days_after_open` (wenn gepflegt). Ist `move_on_open` gesetzt und ein Verbrauchsort gepflegt, wird der geöffnete Teil im selben Vorgang dorthin umgelagert (abwählbar).
@@ -247,7 +262,7 @@ Buchungstypen: `PURCHASE` (Einkauf), `CONSUME` (Verbrauch), `SPOIL` (Verderb), `
 | Tabelle | Felder (Auszug) |
 |---|---|
 | `shopping_list` | `name`, `status` (OPEN, ARCHIVED), `is_default`, `meal_plan_id`, `shopping_date`, `archived_at` |
-| `shopping_list_item` | `shopping_list_id`, `product_id` (leer = freier Text), `free_text`, `amount`, `unit_id`, `store_id`, `product_group_id` (bei freiem Text wählbar), `status` (TO_CHECK, OPEN, DONE, DISMISSED, BOOKED, SKIPPED), `source` (MANUAL, MEAL_PLAN, MIN_STOCK), `hint` (wofür), `check_reason`, `amount_overridden`, `done_at`, `stock_transaction_id` |
+| `shopping_list_item` | `shopping_list_id`, `product_id` (leer = freier Text), `free_text`, `amount`, `unit_id`, `store_id`, `product_group_id` (bei freiem Text wählbar), `status` (TO_CHECK, OPEN, DONE, DISMISSED, BOOKED, SKIPPED), `source` (MANUAL, MEAL_PLAN, MIN_STOCK, RECEIPT), `hint` (wofür), `check_reason`, `amount_overridden`, `done_at`, `stock_transaction_id` |
 
 - **FM-SH-1** Es kann mehrere offene Einkaufszettel geben (z. B. Wocheneinkauf und Drogerie); genau einer ist Standard. Neue Positionen, „Aus Wochenplan“, „Unter Mindestbestand“ und Aufrufe per REST ohne Zettelangabe landen auf dem Standardzettel; in den Oberflächen ist das Ziel wählbar. Wird der Standardzettel archiviert, wird der älteste offene Zettel Standard; gibt es keinen, entsteht ein leerer.
 - **FM-SH-2** Eine Position ist ein Lebensmittel oder freier Text mit Menge und Einheit (Vorgabe: Einkaufseinheit, sonst Bestandseinheit). Gleiche Lebensmittel mit gleicher Einkaufsstätte werden beim Hinzufügen zusammengefasst (Mengen addiert, Hinweise verkettet).
@@ -260,6 +275,29 @@ Buchungstypen: `PURCHASE` (Einkauf), `CONSUME` (Verbrauch), `SPOIL` (Verderb), `
 - **FM-SH-9** Verbuchen nach dem Einkauf: Für jede abgehakte Position mit Lebensmittel wird eine Einkaufsbuchung vorgeschlagen (Lagerort = Standard-Lagerort, Menge = Zettelmenge, Fälligkeit und Kühlen ab nach FM-BK-7). Je Zeile änderbar: Ist-Menge, Einheit, Lagerort, Fälligkeit, Kühlen ab, Preis; Zeilen lassen sich teilen (zwei Lagerorte). Ein gescannter Barcode ordnet die Zeile zu und setzt die Packungsgröße. Gebuchte Positionen erhalten `BOOKED` und den Verweis auf den Vorgang; abgehakte Positionen ohne Lebensmittel bleiben unverbucht (`SKIPPED`), mit Absprung „Lebensmittel anlegen“.
 - **FM-SH-10** Nach dem Verbuchen wird der Zettel archiviert (abwählbar); offene Positionen wandern auf Wunsch auf einen neuen Zettel. Archivierte Zettel sind unveränderlich und im Archiv einsehbar (Datum, Positionen, Summe).
 - **FM-SH-11** Die App hält offene Einkaufszettel lokal vor und arbeitet ohne Netz weiter (Abhaken, Menge, Verschieben, Hinzufügen). Änderungen werden als einzelne Operationen in einen Postausgang gelegt und beim nächsten Kontakt in Reihenfolge übertragen. Konfliktregel je Position: die spätere Änderung gewinnt; eine im Server inzwischen gelöschte oder gebuchte Position verwirft die lokale Änderung mit Hinweis.
+
+### Kassenbon (FM-RC)
+
+| Tabelle | Felder (Auszug) |
+|---|---|
+| `receipt` | `shopping_list_id`, `store_id`, `purchased_at` (Datum und Uhrzeit laut Bon), `total_amount`, `status` (DRAFT, CONFIRMED, DISCARDED), `stock_transaction_id`, `confirmed_at` |
+| `receipt_file` | `receipt_id`, `position`, `file_id` (Foto oder PDF; mehrere Teile bei langen Bons) |
+| `receipt_line` | `receipt_id`, `position`, `kind` (ARTICLE, DEPOSIT, DISCOUNT, OTHER), `raw_text`, `article_text`, `quantity` (Anzahl oder Gewicht laut Bon), `quantity_unit_id` (leer = Stück bzw. Packungen), `unit_price`, `discount_amount`, `line_amount` (gezahlter Betrag nach Rabatt, ohne Pfand), `product_id`, `product_barcode_id`, `shopping_list_item_id`, `match` (ALIAS, SUGGESTED, MANUAL, NONE), `decision` (BOOK, PRICE_ONLY, IGNORE; leer = offen), `booked_amount` + `booked_unit_id` |
+| `receipt_alias` | `store_id`, `article_key` (normalisierter Artikeltext), `product_id`, `product_barcode_id` (Packung, soweit bekannt) |
+
+- **FM-RC-1** Ein Kassenbon wird erfasst als Foto (App), als Datei (Web: JPEG, PNG oder PDF, bei langen Bons mehrere Teile in Reihenfolge) oder als bereits strukturierte Zeilen über die API (API-SCRIPT-5). Er gehört zu einer Einkaufsstätte und zu genau einem Einkaufszettel – wählbar unter den offenen und den in den letzten 14 Tagen archivierten; Vorgabe ist der Zettel mit den meisten Treffern, sonst der Standardzettel. Status: `DRAFT` (erfasst, in Bearbeitung), `CONFIRMED` (übernommen), `DISCARDED`. Ein Entwurf lässt sich auf einem anderen Gerät fortsetzen (in der App fotografiert, am PC übernommen).
+- **FM-RC-2** Texterkennung (E15): Bilder werden im Gerät erkannt – in der App mit dem gebündelten Modell, im Web im Browser –, ohne Cloud-Dienst. Ein PDF mit Textebene (digitaler Bon) liest der Server direkt aus; ein PDF ohne Text wird mit Hinweis abgelehnt. Der Server erhält die Datei und die erkannten Textstücke mit ihrer Lage auf dem Bild. Das Zusammensetzen zu Zeilen und die Deutung (FM-RC-3) geschehen nur im Server, für alle Wege gleich.
+- **FM-RC-3** Deutung: Kopf (Einkaufsstätte über den Erkennungstext nach FM-L-4, Datum, Uhrzeit), Artikelzeilen (Artikeltext, Anzahl oder Gewicht, Einzelpreis, Betrag), Mengen- und Gewichtszeilen, die zu einem Artikel gehören („3 x 0,89“, „0,486 kg x 2,99 EUR/kg“), Pfand und Leergut, Rabatte und die Summe. Die Erkennungswörter (Summe, Pfand, Rabatt …) sind je Sprache einstellbar (FM-SET). Ein Rabatt gehört zur Artikelzeile davor; Rabatte auf den ganzen Einkauf (Coupon, Treuepunkte) werden ausgewiesen, aber nicht auf Artikel verteilt. Was sich nicht deuten lässt, bleibt als Zeile „Sonstiges“ sichtbar und lässt sich von Hand zur Artikelzeile machen; nichts wird stillschweigend verworfen. Alles nach der Summe (Zahlung, Karte, Kassendaten) wird nicht als Text gespeichert.
+- **FM-RC-4** Prüfungen: Anzahl × Einzelpreis muss den Betrag der Zeile ergeben, die Summe der Zeilen die Bonsumme. Abweichungen werden an der Zeile bzw. am Bon markiert (Hinweis auf einen Lesefehler), sperren aber nichts. Ein zweiter Bon mit gleicher Stätte, gleichem Zeitpunkt und gleicher Summe führt zur Rückfrage „schon erfasst“.
+- **FM-RC-5** Zuordnung Artikeltext → Lebensmittel als Vorschlag in dieser Reihenfolge: Alias der Einkaufsstätte, Alias einer anderen Stätte, Positionen des Zettels dieser Stätte nach Namensähnlichkeit, Lebensmittelnamen nach Ähnlichkeit. Ein Treffer über einen Alias gilt als sicher; ein Treffer über Ähnlichkeit ist als unsicher markiert und muss bestätigt werden. Zuordnen lässt sich auch über die Suche oder den Scan des Barcodes bzw. QR-Etiketts der Ware.
+- **FM-RC-6** Aliasse (`receipt_alias`): Bestätigt oder ändert der Benutzer eine Zuordnung, merkt sich das System „Artikeltext dieser Stätte → Lebensmittel“, bei Zuordnung über einen Barcode auch die Packung. Der Artikeltext wird dafür normalisiert (Groß- und Kleinschreibung, Leerzeichen, Satzzeichen). Je Stätte und Artikeltext gibt es einen Alias; er ist pflegbar (W10.4).
+- **FM-RC-7** Menge und Preis: Bei Gewichtsware gilt das Gewicht des Bons. Sonst ist die Menge Anzahl × Packungsinhalt – aus dem Barcode des Alias (FM-P-4), ersatzweise aus der Einkaufseinheit des Lebensmittels; sie ist änderbar. Preis je Bestandseinheit = Betrag der Zeile (nach Rabatt, ohne Pfand) ÷ Menge in Bestandseinheit. Fehlt die Umrechnung, wird kein Preis übernommen; die Zeile nennt den Grund und führt zur Umrechnungspflege.
+- **FM-RC-8** Vergleich mit dem Einkaufszettel in vier Gruppen: (a) auf Zettel und Bon – mit notierter und gekaufter Menge, Abweichungen markiert; (b) auf dem Bon, nicht auf dem Zettel; (c) auf dem Zettel, nicht auf dem Bon; (d) Bonzeilen ohne Lebensmittel. Pfand, Rabatte und Sonstiges stehen getrennt darunter.
+- **FM-RC-9** Übernehmen in einer Transaktion; je Artikelzeile mit Lebensmittel eine Entscheidung: „buchen“ – Einkaufsbuchung nach FM-SH-9 mit Menge und Preis vom Bon (nur geführte Lebensmittel; Vorgabe, wenn die Position noch nicht gebucht ist), „nur Preis“ – Preiseintrag ohne Buchung (FM-PR-3; Vorgabe für nicht geführte Lebensmittel und für schon gebuchte Positionen) oder „ignorieren“. Positionen der Gruppe (a) werden dabei erledigt wie in FM-SH-9, Zeilen der Gruppe (b) kommen als Position mit Quelle `RECEIPT` auf den Zettel, Positionen der Gruppe (c) bleiben offen (FM-SH-10). Einkaufsdatum und Einkaufsstätte kommen vom Bon. Zeilen der Gruppe (d) bleiben ohne Wirkung; „Lebensmittel anlegen“ führt zur Neuanlage und zurück zur Zeile.
+- **FM-RC-10** Ohne Bestätigung wird nichts gebucht und kein Preis übernommen. Wird der Einkaufsvorgang storniert (FM-BK-3), geht der Bon zurück auf `DRAFT` und alle seine Preiseinträge entfallen.
+- **FM-RC-11** Die Dateien liegen in der Dateiablage (E6). Nach dem Übernehmen werden sie für die eingestellte Frist aufbewahrt (Vorgabe 90 Tage; wählbar „sofort löschen“ und „dauerhaft“) und danach gelöscht, beim Verwerfen sofort. Zeilen und Preise bleiben erhalten.
+- **FM-RC-12** Archiv: Übernommene Bons sind mit Stätte, Datum, Summe, Zeilen, Zuordnungen und dem Verweis auf Einkaufszettel und Buchungsvorgang einsehbar; das Archiv der Einkaufszettel (FM-SH-10) zeigt den zugehörigen Bon.
+- **FM-RC-13** Rechte: Bons lesen mit `SHOPPING_READ`; erfassen, zuordnen und Preise übernehmen mit `SHOPPING_WRITE`; Zeilen buchen zusätzlich mit `STOCK_BOOK`.
 
 ---
 
@@ -356,6 +394,7 @@ Grundlage ist das Modell der Cookbook-App (Rezept, Zutaten, Schritte, Kategorien
 |---|---|
 | Allgemein | Standardsprache, Zeitzone, Währung, Wochenbeginn, Farbschema-Vorgabe |
 | Bestand & Haltbarkeit | Vorlauf „läuft ab“ für MHD und Verbrauchsdatum, Vorwarnzeit „zu kühlen“, Vorgaben für neue Lebensmittel (Einheit, Lagerort), Aufrunden auf Einkaufseinheit beim Bedarf |
+| Einkauf | Erkennungswörter für Kassenbons je Sprache (FM-RC-3), Aufbewahrung der Bondateien (FM-RC-11), Zeitraum-Vorgabe des Preisverlaufs (FM-PR-6) |
 | Benachrichtigungen | SMTP, Absender, Uhrzeit Sammelmail, Kanäle je Ereignis, Empfänger |
 | Barcode-Suche | Anbieter aktiv/Reihenfolge, Zugangsdaten je Anbieter, frei konfigurierbare Anbieter (FM-BC-6), Zeitlimit |
 | Etiketten | Etikettenformate (FM-QR-5), Vorgabeformat |
@@ -384,7 +423,7 @@ Grundlage ist das Modell der Cookbook-App (Rezept, Zutaten, Schritte, Kategorien
 | `products` | `product` | alle Felder mit Entsprechung (Einheiten, Lagerorte, Mindestbestand, Haltbarkeiten, Fälligkeitsart, Verbrauchsort, Umlagern beim Öffnen, Tara, Übergeordnetes, Einkaufsstätte, Bild); Kalorien werden zum Brennwert mit Bezugsmenge „1 Bestandseinheit“ (FM-NU-2); die Grocy-Nummer bleibt für alte Etiketten auflösbar (FM-QR-7); Felder für Grocys Etikettendrucker entfallen und werden im Protokoll genannt |
 | `product_barcodes` | `product_barcode` + barcode-spezifische Umrechnung | Menge und Einheit des Barcodes werden zur Umrechnung |
 | `stock` | `stock_entry` | Menge, Fälligkeit, Lagerort, geöffnet, Preis, Einkaufsdatum, Einkaufsstätte; kein Journalvorgang je Satz, sondern ein Importvorgang |
-| `stock_log` | `stock_transaction` / `stock_booking` | Typen werden umgeschlüsselt (purchase, consume, spoiled → SPOIL, transfer, inventory-correction, product-opened, stock-edit → INVENTORY); Quelle `IMPORT`; importierte Vorgänge sind nicht stornierbar |
+| `stock_log` | `stock_transaction` / `stock_booking` | Typen werden umgeschlüsselt (purchase, consume, spoiled → SPOIL, transfer, inventory-correction, product-opened, stock-edit → INVENTORY); Quelle `IMPORT`; importierte Vorgänge sind nicht stornierbar; Einkäufe mit Preis erzeugen Preiseinträge mit Quelle `IMPORT` (FM-PR-2) |
 | `shopping_lists`, `shopping_list` | `shopping_list`, `shopping_list_item` | |
 | `recipes`, `recipes_pos`, `meal_plan` | optional | nur wenn in Grocy gepflegt; die Rezepte des Haushalts kommen aus Cookbook |
 | chores, batteries, tasks, equipment, userfields | – | nicht Teil von GrocMan |

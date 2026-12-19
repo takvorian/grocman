@@ -26,7 +26,8 @@ public @interface AuthenticatedEndpoint {
 
     /**
      * Only with a web session, never with a personal access token: 403 {@code SESSION_REQUIRED} (Q-SEC-3). For
-     * {@code POST /me/tokens}, so that a leaked token cannot mint tokens that outlive its own revocation; the OpenAPI
+     * {@code POST /me/tokens} and {@code POST /auth/pairing} (allow-list in ArchitectureTest), so that a leaked token
+     * cannot mint credentials that outlive its own revocation; the OpenAPI
      * description then offers no bearer token for the operation. Checked once, in the filter chain
      * ({@code EndpointAccess}), not by method security. The session endpoints themselves (sign-in, sign-out) are
      * closed to tokens by the filter chain with the same answer and need no attribute.

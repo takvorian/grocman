@@ -12,7 +12,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 |---|---|---|
 | `Planung/Pflichtenheft.md` | decisions, architecture, cross-cutting requirements, milestones | `Q-…`, `E1`–`E14`, `M0`–`M9` |
 | `Planung/Pflichtenheft-1-Fachmodell.md` | data model and business rules (most important) | `FM-…` |
-| `Planung/Pflichtenheft-2-Web.md` | web dialogs, sketches `Planung/skizzen/W*.png` | `W00`–`W27` |
+| `Planung/Pflichtenheft-2-Web.md` | web dialogs, sketches `Planung/skizzen/W*.png` | `W00`–`W28` |
 | `Planung/Pflichtenheft-3-Android.md` | app dialogs, sketches `Planung/skizzen/A*.png` | `A00`–`A08` |
 | `Planung/Pflichtenheft-4-REST-API.md` | API conventions and scope | `API-…` |
 | `Planung/Umsetzungsstand.md` | progress per milestone and work package | |
@@ -100,7 +100,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   empty after trimming, `NAME_INVALID_CHARACTER` for control, format (zero-width, bidirectional), private-use and
   unassigned characters, unpaired surrogates and line/paragraph separators, `NAME_TOO_LONG` beyond `maxLength`
   UTF-16 characters or a key longer than `UniqueNames.KEY_MAX_LENGTH`. Other free texts must at least reject NUL and
-  unpaired surrogates: `@StorableText` (`common.validation`) on the request component.
+  unpaired surrogates: `@StorableText` (`common.validation`) on the request component. Names that are never
+  compared (file names) use `UniqueNames.requireValidFreeName`: the same character rules, only `maxLength` counts.
 - Names that must be unique (roles, master data): the entity stores the display name trimmed
   (`UniqueNames.displayName`; white space is every Unicode space separator plus tab, LF, VT, FF, CR) and the
   comparison key `UniqueNames.comparisonKey` (NFKD, lower case, `ß` → `ss`, `ς` → `σ`, accents U+0300–U+036F removed
@@ -181,8 +182,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   with `patch.ifPresent(entity::setX)`; rules that need the database (names, languages) are checked there and
   reported as field errors. Example: `PATCH /me` (`MeController`, `UserAccountService.updateOwnProfile`).
 - Security: every controller method carries exactly one of the annotations in `security.domain`:
-  `@RequiresPermission(Permission.STOCK_READ)` (the normal case), `@AuthenticatedEndpoint` (any signed-in user) or
-  `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
+  `@RequiresPermission(Permission.STOCK_READ)` (the normal case; `@RequiresPermission({A, B})` means any of them,
+  never empty or repeated; OpenAPI `x-required-permission` for one, `x-required-any-permission` for several),
+  `@AuthenticatedEndpoint` (any signed-in user) or `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
   `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the short allow-lists in
   `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`) for the
   application's own controllers: a method without exactly one annotation is denied, with one ERROR line per method
@@ -203,9 +205,26 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   token authenticates as the same `AuthenticatedUser` as a session (permissions read per request); any other token
   leaves the request anonymous, so public endpoints stay public and all others answer 401 with
   `WWW-Authenticate: Bearer error="invalid_token"`. `CurrentUser.accessTokenId()` tells token requests apart;
-  `@AuthenticatedEndpoint(sessionOnly = true)` closes an endpoint to tokens (403 `SESSION_REQUIRED`, checked by
-  `EndpointAccess` in the filter chain), e.g. creating tokens. Deleting a user must revoke its tokens first
-  (`AccessTokenService.revokeAllOf`; the foreign key has no cascade). Tokens from the token sign-in have
+  `sessionOnly = true` on `@AuthenticatedEndpoint` or `@RequiresPermission` closes an endpoint to tokens (403
+  `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter chain, OpenAPI `x-session-only`). D15: every
+  endpoint that creates a credential (token, pairing code, password of another user, user) needs a web session, so
+  that a token cannot leave credentials or rights behind that outlive its revocation; users and roles are
+  administered from a web session only, tokens may read (`ArchitectureTest`: every write under `/api/v1/users` and
+  `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is
+  active, has a password and still has the session generation the session was signed in with
+  (`UserAccountService.findSessionUser`): setting or removing a password by an administrator and deactivating raise
+  it (`UserAccount.endSessions`), lock the user row first and delete the user's pairing codes in the same
+  transaction; `PairingService.create` locks the same row and checks the generation. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
+  and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
+  QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
+  minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser
+  sees it>`; `POST /auth/pairing/redeem` is public and stateless like `POST /auth/tokens`. Users are deleted only by
+  `UserAdministrationService.delete` (tokens, pairing codes, login state in one transaction); other modules
+  reference users by id without foreign key, like the audit columns. W24.4: no change may leave the installation
+  without an active user who has a password and the Administrator role (`UserAccount.isSignInAdministrator`);
+  changes of users, their roles, active flag or password go through `UserAdministrationService`, which serialises
+  them on a lock of the Administrator role (`AdministratorGuard`), which refuses to run in a transaction not started
+  as `READ_COMMITTED` (a joined outer transaction would count from a stale snapshot). Tokens from the token sign-in have
   `created_by` `null` (nobody is signed in yet; the row names its user). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
   `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
   `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
@@ -217,6 +236,32 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
   a 500): save an entity with the version it was checked against instead of
   reloading it.
+- Settings (FM-SET): a module declares each setting as a `@Bean` of `settings.domain.SettingDefinition` in its
+  `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
+  `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
+  camelCase, group `view` is reserved; value types from `SettingCodecs` (text, integer, decimal, boolean, choice, enum,
+  enum set, time of day, time zone, currency). Values are canonical strings in table `setting`; a value never changed
+  needs no row. A reset keeps the row with value `null`, so its version keeps counting; rows disappear only with
+  their user. Read them through `settings.domain.SettingsService` (`timeZone()`, `currency()`,
+  `weekStart()`, `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot
+  replaced after each committed change, so reading costs no query (single instance). Never use a constant time zone
+  or currency: `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through
+  `PUT /api/v1/settings` and `PUT /api/v1/me/settings` (version per entry, `null` = never changed).
+- Secrets (Q-SEC-9): `SettingDefinition.secret` values are encrypted with AES-256-GCM under a key derived (HKDF-SHA-256)
+  from `GROCMAN_SECRET_KEY` (at least 32 characters; the application does not start without it, except profile `dev`
+  with its public development key). The API returns only `stored`; writing `null` deletes, an absent `value` keeps it.
+  Never log, return or put a secret into an exception or `toString`. A secret that no longer decrypts counts as not
+  set.
+- Files (E6, API-C-10): binary content lives in table `stored_file` and is uploaded with `POST /api/v1/files`
+  (multipart part `file`, at most `FileService.MAX_SIZE_BYTES` = 10 MiB, else 413; JPEG, PNG, WebP, GIF, PDF, audio
+  MP4/Ogg/WebM/MP3/WAV recognised from the content, never SVG or HTML). Other records keep the file id (foreign key to
+  `stored_file`); read metadata with `files.domain.FileService.metadata(id)` / `exists(id)`, never load the content
+  for metadata, store imported content with `store(name, bytes)`, and call `delete(id)` when the referencing record
+  drops the file. Clients show `GET /api/v1/files/{id}`. Binary columns: Liquibase `LONGBLOB` with
+  `@JdbcTypeCode(SqlTypes.LONG32VARBINARY)` (`bytea` on PostgreSQL, never `@Lob`, which becomes `oid`); on MariaDB
+  the application switches the driver to server-side prepared statements (`files.persistence.MariaDbBinaryUploads`),
+  otherwise escaped content can exceed `max_allowed_packet`. `delete(id)` flushes first, so clearing the reference and
+  deleting the file in one transaction works.
 - Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
   as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
   `shipped_key` exists; shipped rows that cannot be deleted prove it), so renamed or deleted shipped data never comes
@@ -229,7 +274,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   A shipped key is found again, whatever it is called now, through the enum `keys.domain.ShippedKey` (the bootstrap's
   source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
   FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
-- `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
+- `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
+  `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
 - Tests: unit tests `*Test`; integration tests `*IT` are annotated `@IntegrationTest` (`testsupport`) and run
@@ -241,19 +287,80 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`users.loginWithPermissions(…)`, `loginAsAdministrator()`, `createUser(…)` + `login(…)`, `anonymous()`); the
   returned `TestSession` is applied with `.with(session)`. Token requests sign in like the app:
   `users.tokenWithPermissions(…)` or `users.signInWithToken(username, password)` return a `TestToken`, applied with
-  `.with(token)` (only the `Authorization` header). Never change the password of or lock the bootstrap
-  administrator `admin` of the shared test database.
+  `.with(token)` (only the `Authorization` header). Tests of container limits use
+  `@IntegrationTest(webEnvironment = RANDOM_PORT)`. Integration tests that change global settings restore them
+  (delete their rows and call `SettingsService.loadAtStart()`); test-only definitions are in `testsupport.TestSettings`.
+  Never change the password of or lock the bootstrap
+  administrator `admin` of the shared test database. Rules about the whole installation (the last administrator,
+  W24.4) are tested with `@OwnDatabaseIntegrationTest` instead: a database of its own on the same database system,
+  whose bootstrap administrator may be changed.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.
 
 ## Web conventions
 
 - Vue 3 with `<script setup lang="ts">`, Pinia, Vue Router, vue-i18n, OpenVue (MIT fork of PrimeVue 4; never PrimeVue 5, which is proprietary). The web app is a pure REST client.
-- Layout: `web/src/app` (shell, router, global stores), `web/src/features/<module>` (views, components, stores),
-  `web/src/shared` (reusable components, composables, i18n), `web/src/api` (generated client and its wrapper).
-- No literal text in templates or scripts: always `t('web.…')`. ESLint and a key-consistency test check this.
-- Numbers, dates and amounts are formatted with the shared formatters of `web/src/shared`, never by hand.
-- Tests with Vitest and Testing Library next to the source (`*.spec.ts`).
+  Versions are pinned exactly (`.npmrc` `save-exact`), the lockfile is committed; `check:dependencies` rejects
+  `@primeui/*`, PrimeVue ≥ 5, a non-MIT package of the PrimeVue/OpenVue family and any licence that is not
+  GPL-3.0-compatible (D10). No CDN at runtime: icons are bundled as single SVG files, no icon font.
+- Layout: `web/src/app` (shell, router, navigation table, global stores `session`, `language`, `startup`, `notices`,
+  sign-in and password pages, error display), `web/src/features/<module>` (views, components, stores),
+  `web/src/shared` (`ui`, `i18n`, `format`, `composables`), `web/src/api` (generated client and its wrapper),
+  `web/src/test` (test support only). Types shared by several features live in `src/shared`; API types come from
+  `@/api`, never redeclared.
+- A feature is a folder `src/features/<name>/` with a `feature.ts` that default-exports
+  `defineFeature({ name, routes })`; it is found automatically (no registration list). Routes are child routes of the
+  shell (path without leading `/`, lazy `component: () => import(…)`). A page in the navigation gets its entry, icon,
+  breadcrumb, document title and permission from the one table `src/app/navigation/navigation.ts` (W00.2): the entry
+  appears when a feature registers its route name and the user holds one of its `permissions`; a page without
+  permission shows "no access" under its own URL. Sub-pages add `meta: { permissions, titleKey }`. Never hide only in
+  the template what the route would still open.
+- Server calls only through `@/api`: `await call(api.someOperation({ path, query, body }))` returns the data or throws
+  `ApiError` (`status`, `code`, `detail`, `fieldErrors`/`errorsOf(field)`, `retryAfterSeconds`; client codes
+  `NETWORK`, `ABORTED`, `UNEXPECTED_RESPONSE` for a 2xx without the expected JSON). The wrapper sends cookies,
+  `Accept-Language`, the CSRF header (one automatic retry after `CSRF_TOKEN_INVALID`), sends 401 to the sign-in page
+  (keeping the target) and 403 `PASSWORD_CHANGE_REQUIRED` to the password page, once however many requests fail.
+  Send `version` in the body (or `ifMatch(version)` for `DELETE`). Show `detail` and field messages as text at the
+  field (W00.7). Never import `@/api/generated` or call `fetch` directly. Responses: an optional property is absent,
+  never `null`; `null` appears only in PATCH requests to clear a value (the server still sends `null` for some
+  properties until a backend package fixes it; `stores/language.ts` tolerates it for now).
+- Loading and errors: a view shows its own loading state and handles the `ApiError`s it expects (field errors at the
+  field, a message for its own action). Everything else is thrown on: the global handler (`app/errors`) shows one
+  translated message in the notice area (`useNoticeStore().show(textKey('…'))` for messages of your own), ignores
+  `ABORTED` and the session answers, and never leaves a blank page. If the server cannot be reached at start, the
+  startup failure with retry is shown instead of any page.
+- UI kit (D10): everything outside `src/shared/ui` (`src/app` included) uses only its own components and types
+  (`UiButton`, `UiTextField`, `UiMenuButton`, `UiIcon` with the names in `icons.ts`, …), never `openvue`,
+  `@openvue/*`, their types, props, slots or CSS classes (`p-…`, `oi-…`); ESLint and `boundary.spec.ts` check it. A
+  component is wrapped when the application first needs it, with its own small typed props, events and slots (complex
+  ones, such as the data table, once in their shared building block); keep wrappers thin. Design tokens:
+  `src/shared/ui/theme.ts` (UI kit) and `tokens.css` (application, light and dark). Colour scheme only through
+  `useColorScheme()`.
+- No literal text in templates or scripts: `const { t } = useText()` from `@/shared/i18n` (never vue-i18n or `$t`),
+  `t('web.…')` with a literal key; arguments as list `t('web.x.y', [value])` for `{0}`. Keys are literals: a key kept
+  in a table is `textKey('web.…')`, an enum label `enumKey('Permission', value)` (a new enum is declared in
+  `src/shared/i18n/dynamicKeys.ts`); ESLint and the types reject computed keys. In templates any string with a letter
+  is text unless it is the key of `t`, a comparison or a technical attribute (list in `eslint/grocman-plugin.js`).
+  ESLint also rejects text in `value` of inputs and buttons (not of checkboxes, radio buttons, hidden inputs) and
+  in render functions (`h('p', 'Hello')`, `createTextVNode('Hello')`). It does not see text that reaches the page
+  through a variable: a string returned by a function or `computed(() => 'Hello')`, a string in a `.ts` constant or
+  table under any property name but `label`, `title`, `summary`, `detail`, `message`, `placeholder`, `ariaLabel`,
+  `text`, `tooltip`, `header` (the list in `eslint.config.js`): reviews reject it. Texts
+  are plain text (D20): never `v-html`, never vue-i18n message syntax. New web texts go into
+  `backend/src/main/resources/i18n/web-<area>_{en,de}.properties`; texts of pages before sign-in only under
+  `web.login.*` / `common.app.*`; `web.login.system.*` is also built into the bundle (shown when no server text is
+  available). `keyConsistency.spec.ts` checks every used key in English and German, the keys of the public pages and
+  everything they import, and that no `web-*` text is unused; run the backend's `TextKeyConsistencyTest` too.
+- Numbers, amounts, dates, date-times and durations only with `useFormat()` / `@/shared/format` (ESLint forbids
+  `Intl`, `toLocale…` and their use through `globalThis`/`window` elsewhere). Instants are shown in the
+  installation's time zone (`installationTimeZone`, Q-NF-5; default `Europe/Berlin` until the settings set it),
+  "today" is `format.today()` in that zone, and `YYYY-MM-DD` dates never shift; never use the browser's time zone.
+- Tests with Vitest and Testing Library next to the source (`*.spec.ts`), with the identifier in the test name.
+  Pages are tested through the whole app: `renderApp(path, { user, features, storedLanguage, before })` from
+  `@/test/app` renders it against `FakeServer` (real wrapper, router, stores, shipped texts; `server.on(method, path,
+  handler)` for answers, also in `before` for the start, `server.requestsTo(…)` to inspect); store tests use
+  `setUpApp()`. A test-only feature is passed in `features`. Find elements by role and label text as a user would.
+  Lint rules are tested with snippets in `eslint/grocman-plugin.spec.ts`.
 
 ## Android conventions
 
@@ -350,7 +457,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 | Part | Command | Notes |
 |---|---|---|
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
-| Web | _to be added in M0_ | Node 24 |
+| Web | in `web/`: `npm ci`, `npm run check` (generated client up to date, dependency licences, lint, type check, tests with coverage, build to `web/dist`, bundle check), `npm run dev` (proxies `/api` to `GROCMAN_BACKEND_URL`, default `http://localhost:8080`), `npm test`, `npm run generate:api` | Node 24; tests run in `Europe/Berlin` |
 | Android | in `android/`: `./gradlew check` (compile with warnings as errors, Lint, unit + Robolectric/Compose UI tests, Kover ≥ 90 %, build-logic tests), `./gradlew assembleDebug` (APK in `app/build/outputs/apk/debug/`), `./gradlew :app:testDebugUnitTest --tests '*SessionManagerTest'` (one class), `./gradlew :app:contractSmokeTest -PgrocmanServer=http://localhost:<port>` (API layer against a backend started with profile `dev`; changes the password of `admin`) | JDK 21; Android SDK with platform 37.2 and build-tools 37.0.0 (`ANDROID_HOME` or `local.properties`, not in git); release signing only from the environment (`GROCMAN_KEYSTORE_FILE`, `GROCMAN_KEYSTORE_PASSWORD`, `GROCMAN_KEY_ALIAS`, `GROCMAN_KEY_PASSWORD`; `GROCMAN_VERSION_CODE`, `GROCMAN_VERSION_NAME`) |
 | Stack | images: in `backend/`: `./gradlew bootJar` then `docker build -t grocman:local .`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after `bootJar`), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh` | `deploy/docker-compose.dev.yml`: app http://localhost:18080, Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 

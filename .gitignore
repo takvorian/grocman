@@ -14,7 +14,6 @@
 node_modules/
 dist/
 coverage/
-web/src/api/generated/
 playwright-report/
 test-results/
 

@@ -30,6 +30,8 @@ public enum Permission {
     SETTINGS_ADMIN,
     USER_ADMIN;
 
+    /** Separates area and kind in a name: {@code <AREA>_<KIND>} ({@link PermissionArea}, {@link PermissionKind}). */
+    static final char SEPARATOR = '_';
     private static final String READ_SUFFIX = "_READ";
 
     /** Every {@code *_READ} permission. */

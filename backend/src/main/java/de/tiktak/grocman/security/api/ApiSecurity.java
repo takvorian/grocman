@@ -29,9 +29,10 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  *   <li>{@link #statelessChain}: requests with {@code Authorization: Bearer …} (app, scripts, Q-SEC-3) and the app's
- *       token sign-in {@code /api/v1/auth/tokens}. Stateless: never reads, creates or changes a session, even when a
- *       session cookie comes along ({@link SessionlessRequestFilter}), sets no cookie and needs no CSRF token (there is
- *       no ambient credential to abuse); the session endpoints (sign-in, sign-out) are closed to it
+ *       token sign-in {@code /api/v1/auth/tokens} and pairing {@code /api/v1/auth/pairing/redeem}. Stateless: never
+ *       reads, creates or changes a session, even when a session cookie comes along
+ *       ({@link SessionlessRequestFilter}), sets no cookie and needs no CSRF token (there is no ambient credential to
+ *       abuse); the session endpoints (sign-in, sign-out) are closed to it
  *       ({@link #SESSION_ENDPOINTS}).
  *       {@link AccessTokenFilter} authenticates valid tokens; a request with any other token stays anonymous, so
  *       public endpoints stay public and every other endpoint answers 401 with
@@ -58,6 +59,12 @@ public class ApiSecurity {
      * valid token, 401 without), the one place of this rule.
      */
     static final List<String> SESSION_ENDPOINTS = List.of(AuthController.LOGIN_PATH, AuthController.LOGOUT_PATH);
+    /**
+     * Public endpoints of the app that the stateless chain serves without bearer token: the token sign-in and the
+     * redeeming of a pairing code. No session, no cookie, no CSRF token.
+     */
+    static final List<String> STATELESS_PUBLIC_ENDPOINTS = List.of(AuthController.TOKENS_PATH,
+            PairingController.REDEEM_PATH);
 
     private final EndpointAccess endpointAccess;
     private final SecurityProblems problems;
@@ -96,8 +103,10 @@ public class ApiSecurity {
     }
 
     public SecurityFilterChain statelessChain(HttpSecurity http) throws Exception {
-        RequestMatcher tokenSignIn = PathPatternRequestMatcher.withDefaults().matcher(AuthController.TOKENS_PATH);
-        RequestMatcher statelessRequests = request -> isBearerTokenRequest(request) || tokenSignIn.matches(request);
+        List<RequestMatcher> publicStateless = STATELESS_PUBLIC_ENDPOINTS.stream()
+                .<RequestMatcher>map(PathPatternRequestMatcher.withDefaults()::matcher).toList();
+        RequestMatcher statelessRequests = request -> isBearerTokenRequest(request)
+                || publicStateless.stream().anyMatch(matcher -> matcher.matches(request));
         RequestAttributeSecurityContextRepository contexts = new RequestAttributeSecurityContextRepository();
         common(http.securityMatcher(statelessRequests), true)
                 .securityContext(context -> context.securityContextRepository(contexts))

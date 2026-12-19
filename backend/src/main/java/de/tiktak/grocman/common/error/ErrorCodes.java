@@ -45,6 +45,16 @@ public final class ErrorCodes {
     public static final String LOGIN_LOCKED = "LOGIN_LOCKED";
     /** 403: the endpoint needs a web session; a personal access token cannot call it (Q-SEC-3: no tokens from tokens). */
     public static final String SESSION_REQUIRED = "SESSION_REQUIRED";
+    /** 401: the pairing code is unknown, used, expired or its user inactive; deliberately one code (A01.1). */
+    public static final String PAIRING_CODE_INVALID = "PAIRING_CODE_INVALID";
+    /** 422: the change would leave no active administrator who can sign in with a password (W24.4). */
+    public static final String LAST_ADMINISTRATOR = "LAST_ADMINISTRATOR";
+    /** 422: the administrator role always has every permission and cannot be changed (Q-SEC-6). */
+    public static final String ROLE_NOT_EDITABLE = "ROLE_NOT_EDITABLE";
+    /** 422: shipped roles cannot be deleted (Q-SEC-6). */
+    public static final String ROLE_NOT_DELETABLE = "ROLE_NOT_DELETABLE";
+    /** 409: the role is still held by {0} users (W24.3). */
+    public static final String ROLE_IN_USE = "ROLE_IN_USE";
     /** 500: unexpected error; details only in the server log. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
@@ -135,6 +145,38 @@ public final class ErrorCodes {
     public static final String FIELD_NOT_FOR_PRODUCT_KEYS = "NOT_FOR_PRODUCT_KEYS";
     /** Field: the list names the same value more than once. */
     public static final String FIELD_DUPLICATE = "DUPLICATE";
+
+    // --- settings (FM-SET) ---------------------------------------------------------------------------------------
+    /** 422: the user has already stored the maximum number {0} of remembered views. */
+    public static final String VIEW_STATE_LIMIT_REACHED = "VIEW_STATE_LIMIT_REACHED";
+    /** Field: no setting with this key exists (for this scope). */
+    public static final String FIELD_SETTING_UNKNOWN = "SETTING_UNKNOWN";
+    /** Field: the setting occurs more than once in the request. */
+    public static final String FIELD_SETTING_DUPLICATE = "SETTING_DUPLICATE";
+    /** Field: the text contains NUL or an incomplete character (same text as {@code @StorableText}). */
+    public static final String FIELD_TEXT_NOT_STORABLE = "STORABLE_TEXT";
+    /** Field: the number has more than {0} digits after the decimal point. */
+    public static final String FIELD_TOO_MANY_DECIMALS = "TOO_MANY_DECIMALS";
+    /** Field: the value is not one of the allowed values. */
+    public static final String FIELD_VALUE_NOT_ALLOWED = "VALUE_NOT_ALLOWED";
+    /** Field: not a time of day {@code HH:MM}. */
+    public static final String FIELD_TIME_OF_DAY_INVALID = "TIME_OF_DAY_INVALID";
+    /** Field: not a known region time zone such as {@code Europe/Berlin}. */
+    public static final String FIELD_TIME_ZONE_INVALID = "TIME_ZONE_INVALID";
+    /** Field: not an ISO 4217 currency code such as {@code EUR}. */
+    public static final String FIELD_CURRENCY_INVALID = "CURRENCY_INVALID";
+    /** Field: the view key breaks the pattern {0}. */
+    public static final String FIELD_VIEW_KEY_INVALID = "VIEW_KEY_INVALID";
+    /** Field: the remembered view state is not a JSON object. */
+    public static final String FIELD_VIEW_STATE_NOT_OBJECT = "VIEW_STATE_NOT_OBJECT";
+    /** Field: the remembered view state is longer than {0} characters. */
+    public static final String FIELD_VIEW_STATE_TOO_LARGE = "VIEW_STATE_TOO_LARGE";
+
+    // --- files (E6, API-C-10) --------------------------------------------------------------------------------------
+    /** Field: the uploaded file is empty. */
+    public static final String FIELD_FILE_EMPTY = "FILE_EMPTY";
+    /** Field: the content of the file is not one of the allowed types {0}. */
+    public static final String FIELD_FILE_TYPE_NOT_ALLOWED = "FILE_TYPE_NOT_ALLOWED";
 
     private ErrorCodes() {
     }

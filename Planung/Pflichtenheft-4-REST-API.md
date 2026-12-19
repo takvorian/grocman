@@ -58,6 +58,7 @@ Die REST-API ist die einzige Schnittstelle zum Backend: Web-Oberfläche, Android
 | `PATCH /products` | Massenpflege: Liste von `{ id, version, felder… }` in einer Transaktion (FM-P-7) |
 | `GET /products/export`, `POST /products/import` (CSV, mit `dryRun`) | W06.5 |
 | `/products/{id}/barcodes`, `GET /barcodes/{code}` | Barcodes; der zweite liefert Lebensmittel, Packungsgröße, Bestand |
+| `GET /products/{id}/prices?from=&to=&storeId=&unit=`, `POST /products/{id}/prices`, `PATCH`/`DELETE /products/{id}/prices/{priceId}` | Preisverlauf mit Kennzahlen (FM-PR-6); Preis von Hand erfassen, ändern, löschen, als Ausreißer ausschließen (FM-PR-3, FM-PR-4) |
 | `GET /barcode-lookup/{code}` | Suche bei externen Diensten (FM-BC), liefert Vorschlag (mit Nährwerten) und Quelle |
 | `GET /scan?code=` | löst einen gescannten Code auf: Barcode, `grocman:p:…`, `grcy:p:…` (FM-QR-2, FM-QR-7) → Lebensmittel, ggf. Packungsgröße, Bestandssatz oder Lagerort |
 | `GET /products/{id}/qr-code?format=svg\|png` | QR-Code eines Lebensmittels (FM-QR-1) |
@@ -101,6 +102,11 @@ Jede buchende Antwort enthält den Vorgang mit seinen Zeilen und den neuen Stand
 | `POST /shopping-lists/{id}/fill-from-meal-plan`, `…/fill-below-minimum` | FM-SH-6 bis 8 (mit `preview`) |
 | `GET /shopping-lists/{id}/booking-proposal`, `POST /shopping-lists/{id}/book` | Verbuchen (FM-SH-9, FM-SH-10) |
 | `GET /shopping-lists/{id}/changes?since=`, `POST /shopping-lists/{id}/operations` | Abgleich der App: Änderungen seit Zeitpunkt abholen, Postausgang als Liste von Operationen einspielen (FM-SH-11) |
+| `POST /receipts`, `GET /receipts` (Filter `status`, `storeId`, Zeitraum), `GET`/`PATCH`/`DELETE /receipts/{id}` | Kassenbon erfassen – als Dateien mit den im Gerät erkannten Textstücken (multipart) oder als fertige Zeilen (JSON, API-SCRIPT-5) –, Kopf ändern, Entwurf verwerfen (FM-RC-1 bis FM-RC-4) |
+| `POST /receipts/{id}/lines`, `PATCH`/`DELETE …/lines/{lineId}`, `POST …/lines/{lineId}/split` | Zeilen korrigieren, zuordnen (lernt den Alias, FM-RC-6), Entscheidung setzen |
+| `GET /receipts/{id}/comparison` | Vergleich mit dem Einkaufszettel in den Gruppen nach FM-RC-8 |
+| `GET /receipts/{id}/booking-proposal`, `POST /receipts/{id}/confirm` | Übernehmen: Einkaufsbuchung und Preise in einer Transaktion (FM-RC-9); dieselben Regeln wie `…/book` des Zettels, mit Mengen und Preisen des Bons |
+| `/receipt-aliases` (Filter `storeId`, `productId`) | Kassenbon-Aliasse pflegen (FM-RC-6) |
 
 ### Rezepte, Wochenplan, Kochen (API-REC)
 
@@ -137,7 +143,8 @@ Jede buchende Antwort enthält den Vorgang mit seinen Zeilen und den neuen Stand
 
 Die bisherigen Abläufe mit Claude Code (Rezepte aus PDF, Wochenplan senden, Einkauf vom Kassenbon, Bestand lesen) bleiben erhalten und laufen künftig gegen GrocMan.
 
-- **API-SCRIPT-1** `scripts/grocman.ps1` ersetzt `cookbook.ps1` und `grocy.ps1` mit den Schaltern `-Recipe <json>`, `-MealPlan <json>`, `-Stock`, `-Expiring -Days n`, `-Leftovers`, `-Products`, `-Purchase <json>`, `-Inventory <json>`, `-ShoppingList`, `-FillShoppingList <weekStart>`. Adresse und Token kommen aus `git config grocman.url` / `grocman.token`.
+- **API-SCRIPT-1** `scripts/grocman.ps1` ersetzt `cookbook.ps1` und `grocy.ps1` mit den Schaltern `-Recipe <json>`, `-MealPlan <json>`, `-Stock`, `-Expiring -Days n`, `-Leftovers`, `-Products`, `-Purchase <json>`, `-Inventory <json>`, `-ShoppingList`, `-FillShoppingList <weekStart>`, `-Receipt <json>`. Adresse und Token kommen aus `git config grocman.url` / `grocman.token`.
 - **API-SCRIPT-2** Für Skripte akzeptieren `POST /stock/purchases` und `POST /stock/corrections` Lebensmittel, Einheit, Lagerort und Einkaufsstätte auch als Namen bzw. Kürzel. Nicht eindeutig auflösbare Namen führen zu 422 mit Kandidatenliste, nie zu einer Buchung auf Verdacht.
 - **API-SCRIPT-3** Die JSON-Schemas `schema/recipe.schema.json` und `schema/meal-plan.schema.json` sind abwärtskompatibel zu denen des Cookbook-Repositories (FM-R-11, FM-MP-3); ein Test spielt die Beispiel-Dateien beider Fassungen ein.
 - **API-SCRIPT-4** `CLAUDE.md` im Repository beschreibt diese Abläufe neu (Q-DOC-3), einschließlich der Regeln aus dem Cookbook-Repository für den Rezeptimport (Mise en place, Mengenmarken, Umluft), die unverändert gelten.
+- **API-SCRIPT-5** Der Ablauf „Einkauf vom Kassenbon“ kann den Bon strukturiert übergeben: `POST /receipts` nimmt statt Dateien die fertigen Zeilen nach `schema/receipt.schema.json` (Einkaufsstätte, Datum, Summe, Zeilen mit Artikeltext, Anzahl, Betrag, optional Lebensmittel als Name oder Barcode). Zuordnung, Vergleich und Übernehmen laufen wie bei einem fotografierten Bon (FM-RC-5 bis FM-RC-10); nicht eindeutig auflösbare Namen bleiben unzugeordnet, statt geraten zu werden (wie API-SCRIPT-2).

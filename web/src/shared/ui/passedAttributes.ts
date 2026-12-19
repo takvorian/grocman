@@ -1,0 +1,14 @@
+import { computed, useAttrs, type ComputedRef } from 'vue';
+
+/** The attributes a wrapper passes on besides its own props (N9): styling, ids, accessibility and test hooks. */
+const PASSED_ATTRIBUTE = /^(class|id|aria-.+|data-.+)$/;
+
+/**
+ * The passed-on attributes of a wrapper of the UI kit (D10, N9). Every wrapper sets `inheritAttrs: false` and binds
+ * these to its main element, so nothing it does not declare reaches the library component.
+ */
+export function usePassedAttributes(): ComputedRef<Record<string, unknown>> {
+  const attributes = useAttrs();
+  return computed(() => Object.fromEntries(Object.entries(attributes)
+    .filter(([name]) => PASSED_ATTRIBUTE.test(name))));
+}

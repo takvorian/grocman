@@ -64,6 +64,7 @@ Die Anwendung soll aus mehreren Teilen bestehen:
 - Gruppiert nach Produktgruppen
 - Manuelle Sortierung der Produktgruppen ermöglichen und speichern
 - Zuweisung der Lebensmittel zu einer Einkaufsstätte
+- Scan und OCR eines Kassenbons und Vergleich mit Einkaufszettel, sowie Übernahme der aktuellen Preise. Die Historie der Preise soll gespeichert werden, so dass bei jedem Lebensmittel ein Preis-Chart zu sehen ist.
 - ...
 
 ### 2.1.4 Rezepte
@@ -186,7 +187,9 @@ Die Anwendung soll aus mehreren Teilen bestehen:
 - Anzeige pro Einkaufsstätte und dort gruppiert nach Produktgruppen wie eingestellt
 - Auswahl Einkaufsstätte über große Buttons die Logo zeigen
 - Verschieben von Produkten von Einkaufsstätte A zu B, auch Teilmengen
+- Fotografie und OCR eines Kassenbons und Vergleich mit Einkaufszettel, sowie Übernahme der aktuellen Preise. Die Historie der Preise soll gespeichert werden, so dass bei jedem Lebensmittel ein Preis-Chart zu sehen ist.
 - ...
+
 # 3. Nicht benötigt
 
 Im Folgenden möchte ich aufzählen, was zunächst nicht benötigt wird:

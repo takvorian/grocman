@@ -10,7 +10,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Q-I18N, Q-I18N-7: every permission and every shipped role has its label in English and German. */
+/**
+ * Q-I18N, Q-I18N-7, W24.3: every permission, permission area and kind and every shipped role has its label in English
+ * and German.
+ */
 class SecurityTextsTest {
 
     @ParameterizedTest
@@ -21,9 +24,11 @@ class SecurityTextsTest {
             texts.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
         }
 
-        Stream<String> keys = Stream.concat(
+        Stream<String> keys = Stream.of(
                 Arrays.stream(Permission.values()).map(permission -> "common.enum.Permission." + permission.name()),
-                Arrays.stream(SystemRole.values()).map(SystemRole::textKey));
+                Arrays.stream(PermissionArea.values()).map(area -> "common.enum.PermissionArea." + area.name()),
+                Arrays.stream(PermissionKind.values()).map(kind -> "common.enum.PermissionKind." + kind.name()),
+                Arrays.stream(SystemRole.values()).map(SystemRole::textKey)).flatMap(stream -> stream);
         assertThat(keys).allSatisfy(key -> assertThat(texts.getProperty(key)).as(key).isNotBlank());
     }
 }

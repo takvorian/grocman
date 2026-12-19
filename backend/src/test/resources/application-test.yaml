@@ -12,3 +12,6 @@ grocman:
   admin:
     # Initial password of the bootstrap administrator "admin" in the shared test database (TestUsers).
     password: test-admin-password
+  settings:
+    # Q-SEC-9: key of the test database's encrypted settings (test only, not a secret).
+    secret-key: test-only-secret-key-of-the-integration-tests
