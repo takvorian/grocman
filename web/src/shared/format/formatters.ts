@@ -14,6 +14,8 @@ const SECONDS_PER_DAY = 86400;
 const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** Local dates are formatted in UTC so that no time zone can move them to another day. */
 const UTC = 'UTC';
+/** Any locale with Latin digits: dateIn reads only the numeric parts. */
+const ISO_DATE_LOCALE = 'en-US';
 
 const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat | Intl.RelativeTimeFormat>();
 
@@ -39,19 +41,30 @@ export function formatAmount(locale: string, value: Decimal, unit: string): stri
   return `${formatNumber(locale, value)}\u00a0${unit}`;
 }
 
-/** A calendar date (`YYYY-MM-DD` from the API, or a Date): `18.12.2026` in German. */
-export function formatDate(locale: string, date: string | Date): string {
+/**
+ * A calendar date (`YYYY-MM-DD`, a LocalDate of the API): `18.12.2026` in German. It has no time zone and is shown
+ * as it is, in every time zone of browser and installation.
+ */
+export function formatDate(locale: string, date: string): string {
   return cached(`date|${locale}`, () => new Intl.DateTimeFormat(locale, {
     year: 'numeric', month: '2-digit', day: '2-digit', timeZone: UTC,
-  })).format(typeof date === 'string' ? parseLocalDate(date) : utcDateOf(date));
+  })).format(parseLocalDate(date));
 }
 
-/** A point in time (ISO-8601 instant from the API) in the given time zone, by default the browser's. */
-export function formatDateTime(locale: string, instant: string | Date, timeZone?: string): string {
-  return cached(`dateTime|${locale}|${timeZone ?? ''}`, () => new Intl.DateTimeFormat(locale, {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-    ...(timeZone === undefined ? {} : { timeZone }),
+/** A point in time (ISO-8601 instant from the API) as date and time in a time zone (the installation's, Q-NF-5). */
+export function formatDateTime(locale: string, instant: string | Date, timeZone: string): string {
+  return cached(`dateTime|${locale}|${timeZone}`, () => new Intl.DateTimeFormat(locale, {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone,
   })).format(typeof instant === 'string' ? new Date(instant) : instant);
+}
+
+/** The calendar date (`YYYY-MM-DD`) of an instant in a time zone: "today" is `dateIn(zone, new Date())`. */
+export function dateIn(timeZone: string, instant: Date): string {
+  const parts = cached(`isoDate|${timeZone}`, () => new Intl.DateTimeFormat(ISO_DATE_LOCALE, {
+    year: 'numeric', month: '2-digit', day: '2-digit', timeZone,
+  })).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
 /**
@@ -78,9 +91,4 @@ function parseLocalDate(value: string): Date {
     throw new RangeError(`Not a date (YYYY-MM-DD): ${value}`);
   }
   return new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
-}
-
-/** The calendar day a Date shows in the browser, as UTC midnight (formatted in UTC). */
-function utcDateOf(date: Date): Date {
-  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
 }

@@ -1,7 +1,26 @@
-import { describe, expect, it } from 'vitest';
-import { formatAmount, formatDate, formatDateTime, formatNumber, formatRelativeDuration } from './formatters';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatAmount, formatDate, formatNumber, formatRelativeDuration } from './formatters';
+import type * as FormattersModule from './formatters';
 
 const NBSP = '\u00a0';
+
+type Formatters = typeof FormattersModule;
+
+/**
+ * Runs a check with the process (browser) time zone set to another one, on a fresh copy of the formatters, so that no
+ * formatter cached in another time zone hides a dependency on the browser's zone.
+ */
+async function inBrowserTimeZone(timeZone: string, check: (formatters: Formatters) => void): Promise<void> {
+  vi.stubEnv('TZ', timeZone);
+  try {
+    vi.resetModules();
+    check(await import('./formatters'));
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('formatters (Q-I18N-6)', () => {
   it('runs in the time zone of the tests (Europe/Berlin)', () => {
@@ -24,14 +43,35 @@ describe('formatters (Q-I18N-6)', () => {
     expect(formatDate('de', '2026-12-18')).toBe('18.12.2026');
     expect(formatDate('en', '2026-12-18')).toBe('12/18/2026');
     expect(formatDate('de', '2026-03-29')).toBe('29.03.2026');
-    expect(formatDate('de', new Date(2026, 11, 18, 23, 30))).toBe('18.12.2026');
     expect(() => formatDate('de', '18.12.2026')).toThrow(RangeError);
   });
 
-  it('date-times show instants in the browser time zone or the given one', () => {
-    expect(formatDateTime('de', '2026-12-18T09:05:00Z')).toBe('18.12.2026, 10:05');
-    expect(formatDateTime('de', new Date('2026-07-01T09:05:00Z'), 'UTC')).toBe('01.07.2026, 09:05');
-    expect(formatDateTime('en', '2026-12-18T09:05:00Z', 'UTC')).toBe('12/18/2026, 09:05 AM');
+  it('L4: a date (YYYY-MM-DD) is the same day in a browser west of UTC (America/Los_Angeles) and east of it',
+    async () => {
+      for (const zone of ['America/Los_Angeles', 'Pacific/Kiritimati', 'Europe/Berlin']) {
+        await inBrowserTimeZone(zone, (fresh) => {
+          expect(fresh.formatDate('de', '2026-12-18')).toBe('18.12.2026');
+          expect(fresh.formatDate('en', '2026-01-01')).toBe('01/01/2026');
+        });
+      }
+    });
+
+  it('L4: date-times show instants in the given (installation) time zone, not the browser one', async () => {
+    await inBrowserTimeZone('America/Los_Angeles', ({ formatDateTime }) => {
+      expect(formatDateTime('de', '2026-12-18T09:05:00Z', 'Europe/Berlin')).toBe('18.12.2026, 10:05');
+      expect(formatDateTime('de', '2026-12-18T23:30:00Z', 'Europe/Berlin')).toBe('19.12.2026, 00:30');
+      expect(formatDateTime('de', new Date('2026-07-01T09:05:00Z'), 'UTC')).toBe('01.07.2026, 09:05');
+      expect(formatDateTime('en', '2026-12-18T09:05:00Z', 'UTC')).toBe('12/18/2026, 09:05 AM');
+    });
+  });
+
+  it('L4: "today" is the date in the installation time zone around midnight, whatever the browser says', async () => {
+    const justAfterMidnightInBerlin = new Date('2026-12-18T23:30:00Z');
+    await inBrowserTimeZone('America/Los_Angeles', ({ dateIn }) => {
+      expect(dateIn('Europe/Berlin', justAfterMidnightInBerlin)).toBe('2026-12-19');
+      expect(dateIn('America/Los_Angeles', justAfterMidnightInBerlin)).toBe('2026-12-18');
+      expect(dateIn('Europe/Berlin', new Date('2026-12-18T22:59:59Z'))).toBe('2026-12-18');
+    });
   });
 
   it('relative durations round up to whole units (W01.2 lock-out waiting time)', () => {
