@@ -204,4 +204,36 @@ class ApiCallerTest {
         assertEquals(instant, ApiJson.json.decodeFromString(serializer, text))
         assertTrue(runCatching { ApiJson.json.decodeFromString(serializer, "\"yesterday\"") }.exceptionOrNull() is kotlinx.serialization.SerializationException)
     }
+
+    @Test
+    fun `H5 API-C-5 a problem without instance or title still yields its code, incomplete field errors are skipped`() = runTest {
+        val body = """{"code":"LOGIN_LOCKED","detail":7,"errors":[{"field":"username","code":"NOT_BLANK"},{"code":"X"},"junk"]}"""
+        server.on("GET", "/api/v1/me", FakeServer.json(429, body))
+
+        assertEquals(
+            ApiError.Problem(429, "LOGIN_LOCKED", null, listOf(FieldProblem("username", "NOT_BLANK", ""))),
+            caller.call { apis.auth.me() }.errorOrNull(),
+        )
+    }
+
+    @Test
+    fun `H5 a JSON body that is no object keeps only the status`() = runTest {
+        server.on("GET", "/api/v1/me", FakeServer.json(500, "[1,2]"))
+
+        assertEquals(ApiError.Problem(500, null, null), caller.call { apis.auth.me() }.errorOrNull())
+    }
+
+    @Test
+    fun `H5 Q-SEC-3 a redirect to another host never carries the bearer token`() = runTest {
+        FakeServer().use { other ->
+            other.on("GET", "/elsewhere", FakeServer.json(200, ServerJson.me()))
+            val target = other.address.baseUrl.replace("localhost", "127.0.0.1") + "elsewhere"
+            server.on("GET", "/api/v1/me", MockResponse.Builder().code(302).addHeader("Location", target).build())
+
+            caller.call { apis.auth.me() }
+
+            assertEquals("Bearer gms_secret", server.requests.single().headers["Authorization"])
+            assertNull(other.requests.single().headers["Authorization"])
+        }
+    }
 }

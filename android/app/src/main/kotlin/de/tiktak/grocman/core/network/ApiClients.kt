@@ -20,6 +20,9 @@ class ApiClients(tokens: BearerTokenSource, language: LanguageSource) {
 
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(HeaderInterceptor(tokens, language))
+        // H5: never follow a redirect between https and http; OkHttp drops the Authorization header on a redirect to
+        // another host or port, so the bearer token never leaves the server the user entered.
+        .followSslRedirects(false)
         .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)

@@ -1,30 +1,51 @@
 package de.tiktak.grocman.core.network
 
-import de.tiktak.grocman.core.network.generated.models.Problem
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import retrofit2.Response
 
-/** Turns an error answer into [ApiError.Problem]; a body that is no problem detail keeps only the status. */
+/**
+ * Turns an error answer into [ApiError.Problem]. The body is read leniently by hand (H5): only `code`, `detail` and
+ * `errors[{field, code, message}]` matter and every property is optional, so a problem detail without `instance` or
+ * `title` (a proxy, an older or newer server) still yields its code. A body that is no problem detail keeps only the
+ * status.
+ */
 object ProblemReader {
 
     private const val RETRY_AFTER = "Retry-After"
+    private const val CODE = "code"
+    private const val DETAIL = "detail"
+    private const val ERRORS = "errors"
+    private const val FIELD = "field"
+    private const val MESSAGE = "message"
 
     fun read(response: Response<*>): ApiError.Problem {
         val problem = response.errorBody()?.use { body -> parse(body.string()) }
         return ApiError.Problem(
             status = response.code(),
-            code = problem?.code,
-            detail = problem?.detail,
-            fieldErrors = problem?.errors.orEmpty().map { FieldProblem(it.field, it.code, it.message) },
+            code = problem?.string(CODE),
+            detail = problem?.string(DETAIL),
+            fieldErrors = problem?.let(::fieldErrors).orEmpty(),
             retryAfterSeconds = response.headers()[RETRY_AFTER]?.trim()?.toLongOrNull(),
         )
     }
 
-    private fun parse(body: String): Problem? = try {
-        ApiJson.json.decodeFromString(Problem.serializer(), body)
+    private fun fieldErrors(problem: JsonObject): List<FieldProblem> =
+        (problem[ERRORS] as? JsonArray).orEmpty().mapNotNull { element ->
+            val error = element as? JsonObject ?: return@mapNotNull null
+            val field = error.string(FIELD) ?: return@mapNotNull null
+            val code = error.string(CODE) ?: return@mapNotNull null
+            FieldProblem(field, code, error.string(MESSAGE).orEmpty())
+        }
+
+    private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun parse(body: String): JsonObject? = try {
+        Json.parseToJsonElement(body) as? JsonObject
     } catch (_: SerializationException) {
-        null
-    } catch (_: IllegalArgumentException) {
         null
     }
 }
