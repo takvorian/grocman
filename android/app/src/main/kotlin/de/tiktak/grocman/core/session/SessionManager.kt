@@ -1,0 +1,343 @@
+package de.tiktak.grocman.core.session
+
+import de.tiktak.grocman.core.device.AppVisibility
+import de.tiktak.grocman.core.device.DeviceInfo
+import de.tiktak.grocman.core.device.DeviceNames
+import de.tiktak.grocman.core.device.Visibility
+import de.tiktak.grocman.core.i18n.TextKey
+import de.tiktak.grocman.core.i18n.TextRepository
+import de.tiktak.grocman.core.i18n.generated.TextKeys
+import de.tiktak.grocman.core.network.ApiError
+import de.tiktak.grocman.core.network.ApiResult
+import de.tiktak.grocman.core.network.BearerTokenSource
+import de.tiktak.grocman.core.network.ServerAddress
+import de.tiktak.grocman.core.network.SessionEvent
+import de.tiktak.grocman.core.network.SessionEvents
+import de.tiktak.grocman.core.security.AppLock
+import de.tiktak.grocman.core.security.DeviceAuthenticator
+import de.tiktak.grocman.core.security.KeyProtection
+import de.tiktak.grocman.core.security.OpenResult
+import de.tiktak.grocman.core.security.SealResult
+import de.tiktak.grocman.core.security.TokenVault
+import de.tiktak.grocman.core.security.UnlockAvailability
+import de.tiktak.grocman.core.security.UnlockPromptTexts
+import de.tiktak.grocman.core.storage.DeviceSettingsRepository
+import de.tiktak.grocman.core.storage.SessionStore
+import de.tiktak.grocman.core.storage.StoredSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** Outcome of an unlock attempt. */
+enum class UnlockResult { UNLOCKED, CANCELLED, SIGNED_OUT }
+
+/**
+ * The session of the app (A01.1, A01.2, A00.11, Q-SEC-3, Q-SEC-11): sign-in with a device token, the token encrypted
+ * on the device, unlocking, re-locking after the background time, forced password change, sign-out. The decrypted
+ * token exists only in memory and only while the app is unlocked.
+ */
+class SessionManager(
+    private val settings: DeviceSettingsRepository,
+    private val store: SessionStore,
+    private val vault: TokenVault,
+    private val authenticator: DeviceAuthenticator,
+    private val signInService: SignInService,
+    private val account: AccountService,
+    private val texts: TextRepository,
+    private val appLock: AppLock,
+    private val device: DeviceInfo,
+    private val endListeners: Set<SessionEndListener>,
+    events: SessionEvents,
+    visibility: AppVisibility,
+    private val scope: CoroutineScope,
+) : BearerTokenSource {
+
+    private val mutableState = MutableStateFlow<SessionState>(SessionState.Starting)
+    val state: StateFlow<SessionState> = mutableState.asStateFlow()
+
+    @Volatile
+    private var token: String? = null
+
+    init {
+        scope.launch { events.flow.collect(::onSessionEvent) }
+        scope.launch { visibility.changes().collect(::onVisibilityChange) }
+    }
+
+    override fun bearerToken(): String? = token
+
+    /** Reads the stored session at app start: signed out, locked, or (unlocking off) signed in. Runs once. */
+    suspend fun start() {
+        if (state.value != SessionState.Starting) {
+            return
+        }
+        val stored = store.load()
+        when {
+            stored == null -> mutableState.value = SessionState.SignedOut()
+            stored.token.protection == KeyProtection.USER_AUTHENTICATION -> mutableState.value = SessionState.Locked
+            else -> resume(stored, vault.openWithoutDialog(stored.token))
+        }
+    }
+
+    suspend fun signIn(address: ServerAddress, username: String, password: String): SignInResult {
+        val deviceName = DeviceNames.of(device)
+        val result = signInService.signIn(address, username, password, deviceName)
+        if (result is SignInResult.Success) {
+            establish(address, result, deviceName)
+        }
+        return result
+    }
+
+    /** `PUT /me/password` while the change is pending; afterwards the session continues (W01.3). */
+    suspend fun changePassword(current: String, new: String): ApiResult<Unit> {
+        val address = serverAddress() ?: return ApiResult.Failure(ApiError.NoConnection)
+        val result = account.changePassword(address, current, new)
+        if (result is ApiResult.Success) {
+            when (val me = account.me(address)) {
+                is ApiResult.Success -> enterFullAccess(me.value, offerUnlock = true)
+                is ApiResult.Failure -> return me
+            }
+        }
+        return result
+    }
+
+    /** Opens the token with the system dialog (A00.11). */
+    suspend fun unlock(): UnlockResult {
+        val stored = store.load() ?: return signedOut(SignOutNotice.SessionEnded)
+        return when (val opened = vault.open(stored.token, promptTexts())) {
+            OpenResult.Cancelled -> UnlockResult.CANCELLED
+            else -> {
+                resume(stored, opened)
+                if (token != null) UnlockResult.UNLOCKED else UnlockResult.SIGNED_OUT
+            }
+        }
+    }
+
+    /** From the lock screen: forget the locked token and sign in with the password again. */
+    suspend fun signInWithPasswordInstead() {
+        val stored = store.load()
+        forget(orphanedTokenId = stored?.tokenId, notice = null, end = SessionEnd.TOKEN_LOST)
+    }
+
+    /** Accepts the offer after the first sign-in: protect the token with the unlock key (A00.11). */
+    suspend fun acceptUnlockOffer(): Boolean {
+        val user = (state.value as? SessionState.UnlockOffer)?.user ?: return false
+        val enabled = setUnlockEnabled(true)
+        if (enabled) {
+            mutableState.value = SessionState.SignedIn(user)
+        }
+        return enabled
+    }
+
+    fun declineUnlockOffer() {
+        val user = (state.value as? SessionState.UnlockOffer)?.user ?: return
+        mutableState.value = SessionState.SignedIn(user)
+    }
+
+    /** Whether the device can offer unlocking with a biometric at all (A00.11: otherwise the offer is not shown). */
+    fun isUnlockAvailable(): Boolean = authenticator.availability() == UnlockAvailability.AVAILABLE
+
+    /** Switches unlocking on or off (A01.6); switching on asks for the biometric once. */
+    suspend fun setUnlockEnabled(enabled: Boolean): Boolean {
+        val current = token ?: return false
+        val sealed = if (enabled) {
+            (vault.sealWithUnlockKey(current, promptTexts(TextKeys.ANDROID_UNLOCK_SETUP_TITLE)) as? SealResult.Sealed)?.token
+                ?: return false
+        } else {
+            vault.sealWithDeviceKey(current)
+        }
+        store.saveToken(sealed)
+        settings.setUnlockEnabled(enabled)
+        vault.deleteKey(if (enabled) KeyProtection.DEVICE else KeyProtection.USER_AUTHENTICATION)
+        return true
+    }
+
+    /**
+     * Chooses the language (A00.5): at once on the device, and at the user when signed in (`PATCH /me`). Returns
+     * whether the language could be saved at the user; `true` when there is no user to save it at.
+     */
+    suspend fun chooseLanguage(language: String): Boolean {
+        texts.choose(language)
+        val user = (state.value as? SessionState.SignedIn)?.user ?: return true
+        val address = serverAddress() ?: return false
+        refreshTexts(address)
+        return saveLanguage(address, user, language)
+    }
+
+    /** Signs out: revokes the device's own token on the server, then forgets it in any case. */
+    suspend fun signOut(): SignOutNotice {
+        val stored = store.load()
+        val address = serverAddress()
+        val revoked = stored != null && address != null && isRevoked(account.revokeToken(address, stored.tokenId))
+        val notice = if (revoked || stored == null) {
+            SignOutNotice.SignedOut
+        } else {
+            SignOutNotice.SignedOutOffline(stored.tokenName)
+        }
+        forget(orphanedTokenId = null, notice = notice, end = SessionEnd.SIGNED_OUT)
+        return notice
+    }
+
+    /** After the background time the app locks again: the token is dropped from memory (A00.11). */
+    private suspend fun onVisibilityChange(visibility: Visibility) {
+        if (visibility == Visibility.BACKGROUND) {
+            appLock.onBackground()
+            return
+        }
+        val current = settings.current()
+        if (appLock.shouldLockOnReturn(current.unlockEnabled, current.lockDelay) && token != null) {
+            token = null
+            mutableState.value = SessionState.Locked
+        }
+    }
+
+    /** Hook for screens that must not re-lock while shown (cooking, shopping list; A00.11). */
+    fun keepUnlocked(): AppLock.KeepUnlocked = appLock.keepUnlocked()
+
+    /** Reads the user again (permissions, pending password change); without connection the stored user stays. */
+    suspend fun refreshUser() {
+        val address = serverAddress() ?: return
+        val me = account.me(address)
+        if (me is ApiResult.Success && token != null) {
+            store.saveUser(me.value)
+            mutableState.value = stateFor(me.value)
+        }
+    }
+
+    private suspend fun establish(address: ServerAddress, result: SignInResult.Success, deviceName: String) {
+        val response = result.response
+        val user = UserProfile.of(response.user)
+        settings.setServerAddress(address)
+        settings.setUnlockEnabled(false)
+        store.save(StoredSession(vault.sealWithDeviceKey(response.token), response.accessToken.id, deviceName, user))
+        token = response.token
+        revokeOrphanedTokens(address)
+        if (user.mustChangePassword) {
+            mutableState.value = SessionState.PasswordChangeRequired(user)
+        } else {
+            enterFullAccess(user, offerUnlock = true)
+        }
+    }
+
+    private suspend fun enterFullAccess(user: UserProfile, offerUnlock: Boolean) {
+        store.saveUser(user)
+        val address = serverAddress()
+        val chosen = texts.language.value
+        val synced = if (address != null && user.language != chosen) {
+            (account.updateLanguage(address, user, chosen) as? ApiResult.Success)?.value ?: user
+        } else {
+            user
+        }
+        store.saveUser(synced)
+        address?.let(::refreshTexts)
+        mutableState.value = if (offerUnlock && isUnlockAvailable() && !settings.current().unlockEnabled) {
+            SessionState.UnlockOffer(synced)
+        } else {
+            SessionState.SignedIn(synced)
+        }
+    }
+
+    private suspend fun resume(stored: StoredSession, opened: OpenResult) {
+        when (opened) {
+            is OpenResult.Opened -> {
+                token = opened.token
+                val user = stored.user
+                if (user != null) {
+                    // Shown at once, also offline; permissions and pending password change are refreshed meanwhile.
+                    mutableState.value = stateFor(user)
+                    scope.launch { refreshUser() }
+                } else {
+                    refreshUser()
+                }
+                if (token != null && (state.value == SessionState.Starting || state.value == SessionState.Locked)) {
+                    forget(orphanedTokenId = stored.tokenId, notice = SignOutNotice.SessionEnded, end = SessionEnd.TOKEN_LOST)
+                }
+            }
+            OpenResult.KeyInvalidated ->
+                forget(orphanedTokenId = stored.tokenId, notice = SignOutNotice.KeyInvalidated, end = SessionEnd.TOKEN_LOST)
+            OpenResult.UsePassword ->
+                forget(orphanedTokenId = stored.tokenId, notice = null, end = SessionEnd.TOKEN_LOST)
+            OpenResult.Cancelled -> mutableState.value = SessionState.Locked
+        }
+    }
+
+    private fun stateFor(user: UserProfile): SessionState =
+        if (user.mustChangePassword) SessionState.PasswordChangeRequired(user) else SessionState.SignedIn(user)
+
+    private suspend fun onSessionEvent(event: SessionEvent) {
+        if (token == null) {
+            return
+        }
+        when (event) {
+            SessionEvent.TOKEN_REJECTED ->
+                forget(orphanedTokenId = null, notice = SignOutNotice.SessionEnded, end = SessionEnd.TOKEN_LOST)
+            SessionEvent.PASSWORD_CHANGE_REQUIRED -> currentUser()?.let {
+                mutableState.value = SessionState.PasswordChangeRequired(it.copy(mustChangePassword = true))
+            }
+        }
+    }
+
+    private suspend fun forget(orphanedTokenId: Long?, notice: SignOutNotice?, end: SessionEnd) {
+        token = null
+        store.clear(orphanedTokenId)
+        vault.deleteKeys()
+        settings.setUnlockEnabled(false)
+        endListeners.forEach { it.onSessionEnded(end) }
+        mutableState.value = SessionState.SignedOut(notice)
+    }
+
+    private suspend fun signedOut(notice: SignOutNotice): UnlockResult {
+        forget(orphanedTokenId = null, notice = notice, end = SessionEnd.TOKEN_LOST)
+        return UnlockResult.SIGNED_OUT
+    }
+
+    /** Tokens whose key was lost cannot sign out themselves; the new session revokes them (best effort). */
+    private suspend fun revokeOrphanedTokens(address: ServerAddress) {
+        val orphans = store.orphanedTokenIds()
+        val done = orphans.filter { isRevoked(account.revokeToken(address, it)) }.toSet()
+        store.forgetOrphanedTokenIds(done)
+    }
+
+    private suspend fun saveLanguage(address: ServerAddress, user: UserProfile, language: String): Boolean {
+        val updated = account.updateLanguage(address, user, language)
+        if (updated is ApiResult.Success) {
+            store.saveUser(updated.value)
+            mutableState.value = SessionState.SignedIn(updated.value)
+        }
+        return updated is ApiResult.Success
+    }
+
+    private fun refreshTexts(address: ServerAddress) {
+        scope.launch { texts.refresh(address, signedIn = token != null) }
+    }
+
+    private fun currentUser(): UserProfile? = when (val current = state.value) {
+        is SessionState.SignedIn -> current.user
+        is SessionState.UnlockOffer -> current.user
+        is SessionState.PasswordChangeRequired -> current.user
+        else -> null
+    }
+
+    private suspend fun serverAddress(): ServerAddress? = settings.current().serverAddress
+
+    private fun promptTexts(title: TextKey = TextKeys.ANDROID_UNLOCK_PROMPT_TITLE): UnlockPromptTexts {
+        val current = texts.texts.value
+        val subtitle = if (authenticator.allowsDeviceCredential) {
+            TextKeys.ANDROID_UNLOCK_PROMPT_SUBTITLE
+        } else {
+            TextKeys.ANDROID_UNLOCK_PROMPT_SUBTITLE_BIOMETRIC_ONLY
+        }
+        return UnlockPromptTexts(current[title], current[subtitle], current[TextKeys.ANDROID_UNLOCK_PROMPT_USE_PASSWORD])
+    }
+
+    /** Revoked, or already unknown to the server (404) or rejected (401): the token is gone either way. */
+    private fun isRevoked(result: ApiResult<Unit>): Boolean = when (result) {
+        is ApiResult.Success -> true
+        is ApiResult.Failure -> (result.error as? ApiError.Problem)?.status in GONE_STATUSES
+    }
+
+    private companion object {
+        val GONE_STATUSES = setOf(401, 404)
+    }
+}
