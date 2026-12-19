@@ -1,0 +1,21 @@
+/**
+ * D10: the UI kit of the application. Everything outside this folder uses only these components and types; none of
+ * them exposes a prop, slot, type or CSS class of OpenVue, so a change of the library stays in this folder. A
+ * component is wrapped here when the application first needs it (complex ones, such as the data table, once in their
+ * shared building block); keep the wrappers thin.
+ */
+export { default as AppLogo } from './AppLogo.vue';
+export { default as FieldErrors, type FieldMessage } from './FieldErrors.vue';
+export { default as UiButton, type ButtonVariant } from './UiButton.vue';
+export { default as UiCheckbox } from './UiCheckbox.vue';
+export { default as UiDrawer } from './UiDrawer.vue';
+export { default as UiIcon } from './UiIcon.vue';
+export { default as UiMenuButton } from './UiMenuButton.vue';
+export { default as UiMessage, type MessageTone } from './UiMessage.vue';
+export { default as UiSegmented } from './UiSegmented.vue';
+export { default as UiSelect } from './UiSelect.vue';
+export { default as UiTextField } from './UiTextField.vue';
+export type { ChoiceOption } from './choice';
+export type { IconName } from './icons';
+export type { MenuAction, MenuEntry, MenuGroup, MenuSeparator } from './menu';
+export { installUiKit } from './install';

@@ -257,7 +257,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   A shipped key is found again, whatever it is called now, through the enum `keys.domain.ShippedKey` (the bootstrap's
   source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
   FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
-- `backend/openapi/openapi.json` is the committed API contract. A test fails when it does not match the code;
+- `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
+  `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
   `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
 - Tests: unit tests `*Test`; integration tests `*IT` are annotated `@IntegrationTest` (`testsupport`) and run
@@ -280,11 +281,67 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 ## Web conventions
 
 - Vue 3 with `<script setup lang="ts">`, Pinia, Vue Router, vue-i18n, OpenVue (MIT fork of PrimeVue 4; never PrimeVue 5, which is proprietary). The web app is a pure REST client.
-- Layout: `web/src/app` (shell, router, global stores), `web/src/features/<module>` (views, components, stores),
-  `web/src/shared` (reusable components, composables, i18n), `web/src/api` (generated client and its wrapper).
-- No literal text in templates or scripts: always `t('web.…')`. ESLint and a key-consistency test check this.
-- Numbers, dates and amounts are formatted with the shared formatters of `web/src/shared`, never by hand.
-- Tests with Vitest and Testing Library next to the source (`*.spec.ts`).
+  Versions are pinned exactly (`.npmrc` `save-exact`), the lockfile is committed; `check:dependencies` rejects
+  `@primeui/*`, PrimeVue ≥ 5, a non-MIT package of the PrimeVue/OpenVue family and any licence that is not
+  GPL-3.0-compatible (D10). No CDN at runtime: icons are bundled as single SVG files, no icon font.
+- Layout: `web/src/app` (shell, router, navigation table, global stores `session`, `language`, `startup`, `notices`,
+  sign-in and password pages, error display), `web/src/features/<module>` (views, components, stores),
+  `web/src/shared` (`ui`, `i18n`, `format`, `composables`), `web/src/api` (generated client and its wrapper),
+  `web/src/test` (test support only). Types shared by several features live in `src/shared`; API types come from
+  `@/api`, never redeclared.
+- A feature is a folder `src/features/<name>/` with a `feature.ts` that default-exports
+  `defineFeature({ name, routes })`; it is found automatically (no registration list). Routes are child routes of the
+  shell (path without leading `/`, lazy `component: () => import(…)`). A page in the navigation gets its entry, icon,
+  breadcrumb, document title and permission from the one table `src/app/navigation/navigation.ts` (W00.2): the entry
+  appears when a feature registers its route name and the user holds one of its `permissions`; a page without
+  permission shows "no access" under its own URL. Sub-pages add `meta: { permissions, titleKey }`. Never hide only in
+  the template what the route would still open.
+- Server calls only through `@/api`: `await call(api.someOperation({ path, query, body }))` returns the data or throws
+  `ApiError` (`status`, `code`, `detail`, `fieldErrors`/`errorsOf(field)`, `retryAfterSeconds`; client codes
+  `NETWORK`, `ABORTED`, `UNEXPECTED_RESPONSE` for a 2xx without the expected JSON). The wrapper sends cookies,
+  `Accept-Language`, the CSRF header (one automatic retry after `CSRF_TOKEN_INVALID`), sends 401 to the sign-in page
+  (keeping the target) and 403 `PASSWORD_CHANGE_REQUIRED` to the password page, once however many requests fail.
+  Send `version` in the body (or `ifMatch(version)` for `DELETE`). Show `detail` and field messages as text at the
+  field (W00.7). Never import `@/api/generated` or call `fetch` directly. Responses: an optional property is absent,
+  never `null`; `null` appears only in PATCH requests to clear a value (the server still sends `null` for some
+  properties until a backend package fixes it; `stores/language.ts` tolerates it for now).
+- Loading and errors: a view shows its own loading state and handles the `ApiError`s it expects (field errors at the
+  field, a message for its own action). Everything else is thrown on: the global handler (`app/errors`) shows one
+  translated message in the notice area (`useNoticeStore().show(textKey('…'))` for messages of your own), ignores
+  `ABORTED` and the session answers, and never leaves a blank page. If the server cannot be reached at start, the
+  startup failure with retry is shown instead of any page.
+- UI kit (D10): everything outside `src/shared/ui` (`src/app` included) uses only its own components and types
+  (`UiButton`, `UiTextField`, `UiMenuButton`, `UiIcon` with the names in `icons.ts`, …), never `openvue`,
+  `@openvue/*`, their types, props, slots or CSS classes (`p-…`, `oi-…`); ESLint and `boundary.spec.ts` check it. A
+  component is wrapped when the application first needs it, with its own small typed props, events and slots (complex
+  ones, such as the data table, once in their shared building block); keep wrappers thin. Design tokens:
+  `src/shared/ui/theme.ts` (UI kit) and `tokens.css` (application, light and dark). Colour scheme only through
+  `useColorScheme()`.
+- No literal text in templates or scripts: `const { t } = useText()` from `@/shared/i18n` (never vue-i18n or `$t`),
+  `t('web.…')` with a literal key; arguments as list `t('web.x.y', [value])` for `{0}`. Keys are literals: a key kept
+  in a table is `textKey('web.…')`, an enum label `enumKey('Permission', value)` (a new enum is declared in
+  `src/shared/i18n/dynamicKeys.ts`); ESLint and the types reject computed keys. In templates any string with a letter
+  is text unless it is the key of `t`, a comparison or a technical attribute (list in `eslint/grocman-plugin.js`).
+  ESLint also rejects text in `value` of inputs and buttons (not of checkboxes, radio buttons, hidden inputs) and
+  in render functions (`h('p', 'Hello')`, `createTextVNode('Hello')`). It does not see text that reaches the page
+  through a variable: a string returned by a function or `computed(() => 'Hello')`, a string in a `.ts` constant or
+  table under any property name but `label`, `title`, `summary`, `detail`, `message`, `placeholder`, `ariaLabel`,
+  `text`, `tooltip`, `header` (the list in `eslint.config.js`): reviews reject it. Texts
+  are plain text (D20): never `v-html`, never vue-i18n message syntax. New web texts go into
+  `backend/src/main/resources/i18n/web-<area>_{en,de}.properties`; texts of pages before sign-in only under
+  `web.login.*` / `common.app.*`; `web.login.system.*` is also built into the bundle (shown when no server text is
+  available). `keyConsistency.spec.ts` checks every used key in English and German, the keys of the public pages and
+  everything they import, and that no `web-*` text is unused; run the backend's `TextKeyConsistencyTest` too.
+- Numbers, amounts, dates, date-times and durations only with `useFormat()` / `@/shared/format` (ESLint forbids
+  `Intl`, `toLocale…` and their use through `globalThis`/`window` elsewhere). Instants are shown in the
+  installation's time zone (`installationTimeZone`, Q-NF-5; default `Europe/Berlin` until the settings set it),
+  "today" is `format.today()` in that zone, and `YYYY-MM-DD` dates never shift; never use the browser's time zone.
+- Tests with Vitest and Testing Library next to the source (`*.spec.ts`), with the identifier in the test name.
+  Pages are tested through the whole app: `renderApp(path, { user, features, storedLanguage, before })` from
+  `@/test/app` renders it against `FakeServer` (real wrapper, router, stores, shipped texts; `server.on(method, path,
+  handler)` for answers, also in `before` for the start, `server.requestsTo(…)` to inspect); store tests use
+  `setUpApp()`. A test-only feature is passed in `features`. Find elements by role and label text as a user would.
+  Lint rules are tested with snippets in `eslint/grocman-plugin.spec.ts`.
 
 ## Android conventions
 
@@ -303,7 +360,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 | Part | Command | Notes |
 |---|---|---|
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
-| Web | _to be added in M0_ | Node 24 |
+| Web | in `web/`: `npm ci`, `npm run check` (generated client up to date, dependency licences, lint, type check, tests with coverage, build to `web/dist`, bundle check), `npm run dev` (proxies `/api` to `GROCMAN_BACKEND_URL`, default `http://localhost:8080`), `npm test`, `npm run generate:api` | Node 24; tests run in `Europe/Berlin` |
 | Android | _to be added in M0_ | JDK 21 |
 | Stack | images: in `backend/`: `./gradlew bootJar` then `docker build -t grocman:local .`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after `bootJar`), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh` | `deploy/docker-compose.dev.yml`: app http://localhost:18080, Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 

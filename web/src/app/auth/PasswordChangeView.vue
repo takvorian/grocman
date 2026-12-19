@@ -1,0 +1,127 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ErrorCode, isApiError, type ApiError } from '@/api';
+import { REDIRECT_QUERY, safeRedirect, ShellRoute } from '@/app/router/names';
+import LanguageSwitcher from '@/app/shell/LanguageSwitcher.vue';
+import { useSessionStore } from '@/app/stores/session';
+import BarePage from '@/app/views/BarePage.vue';
+import { useText } from '@/shared/i18n';
+import { AppLogo, UiButton, UiMessage, UiTextField, type FieldMessage } from '@/shared/ui';
+
+/**
+ * W01.3, Q-SEC-8: the forced password change at first sign-in. The router keeps the user here until the password is
+ * changed; the only other way out is signing out. The password rules are the server's (D13): its field errors are
+ * shown at the fields.
+ */
+const CURRENT_FIELD = 'currentPassword';
+const NEW_FIELD = 'newPassword';
+const REPEAT_MISMATCH = 'REPEAT_MISMATCH';
+
+const { t } = useText();
+const route = useRoute();
+const router = useRouter();
+const session = useSessionStore();
+
+const currentPassword = ref('');
+const newPassword = ref('');
+const repeatedPassword = ref('');
+const busy = ref(false);
+const failure = ref<ApiError | null>(null);
+const repeatMismatch = ref(false);
+
+const currentErrors = computed(() => failure.value?.errorsOf(CURRENT_FIELD) ?? []);
+const newErrors = computed(() => failure.value?.errorsOf(NEW_FIELD) ?? []);
+const repeatErrors = computed<FieldMessage[]>(() => (repeatMismatch.value
+  ? [{ code: REPEAT_MISMATCH, message: t('web.password.mismatch') }]
+  : []));
+/** A problem that is not about one field (e.g. lost connection); field errors stand at their fields. */
+const generalMessage = computed(() => {
+  const error = failure.value;
+  if (error === null || error.code === ErrorCode.VALIDATION_FAILED) {
+    return '';
+  }
+  return error.detail === '' ? t('web.password.unavailable') : error.detail;
+});
+
+async function submit(): Promise<void> {
+  failure.value = null;
+  repeatMismatch.value = newPassword.value !== repeatedPassword.value;
+  if (repeatMismatch.value) {
+    return;
+  }
+  busy.value = true;
+  try {
+    await session.changePassword(currentPassword.value, newPassword.value);
+    await router.replace(safeRedirect(route.query[REDIRECT_QUERY]));
+  } catch (error) {
+    if (!isApiError(error)) {
+      throw error;
+    }
+    failure.value = error;
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function signOut(): Promise<void> {
+  try {
+    await session.signOut();
+  } finally {
+    await router.replace({ name: ShellRoute.LOGIN });
+  }
+}
+</script>
+
+<template>
+  <BarePage title-id="password-title">
+    <header class="password__brand">
+      <AppLogo :size="48" />
+      <h1 id="password-title">{{ t('web.password.title') }}</h1>
+    </header>
+    <div class="password__language">
+      <LanguageSwitcher />
+    </div>
+    <p class="password__intro">{{ t('web.password.intro') }}</p>
+    <form class="password__form" novalidate @submit.prevent="submit">
+      <UiTextField
+        id="password-current" v-model="currentPassword" :label="t('web.password.current')" :errors="currentErrors"
+        type="password" autocomplete="current-password" required
+      />
+      <UiTextField
+        id="password-new" v-model="newPassword" :label="t('web.password.new')" :errors="newErrors"
+        type="password" autocomplete="new-password" required
+      />
+      <UiTextField
+        id="password-repeat" v-model="repeatedPassword" :label="t('web.password.repeat')" :errors="repeatErrors"
+        type="password" autocomplete="new-password" required
+      />
+      <UiMessage v-if="generalMessage" tone="error">{{ generalMessage }}</UiMessage>
+      <UiButton type="submit" :label="t('web.password.submit')" :busy="busy" full-width />
+      <UiButton :label="t('web.password.signOut')" variant="quiet" full-width @click="signOut" />
+    </form>
+  </BarePage>
+</template>
+
+<style scoped>
+.password__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+}
+
+.password__language {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.password__intro {
+  color: var(--app-text-muted);
+}
+
+.password__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+</style>
