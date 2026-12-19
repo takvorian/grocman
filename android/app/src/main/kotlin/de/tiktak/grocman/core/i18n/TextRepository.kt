@@ -57,7 +57,9 @@ class TextRepository(
      * Anonymous callers get only the sign-in texts; they never replace texts loaded signed in.
      */
     suspend fun refresh(address: ServerAddress, signedIn: Boolean): ApiResult<Unit> {
-        val results = listOf(language.value, Texts.ENGLISH).distinct().map { refresh(address, it, signedIn) }
+        // The stored choice, not [language]: that follows a new choice only once its collector ran.
+        val chosen = effectiveLanguage(settings.current().language)
+        val results = listOf(chosen, Texts.ENGLISH).distinct().map { refresh(address, it, signedIn) }
         return results.firstOrNull { it is ApiResult.Failure } ?: ApiResult.Success(Unit)
     }
 

@@ -169,7 +169,9 @@ class SessionManager(
     suspend fun signOut(): SignOutNotice {
         val stored = store.load()
         val address = serverAddress()
-        val revoked = stored != null && address != null && isRevoked(account.revokeToken(address, stored.tokenId))
+        // Without the token in memory the server would answer 401 to any request: that proves nothing.
+        val revoked = stored != null && address != null && token != null &&
+            isRevoked(account.revokeToken(address, stored.tokenId))
         val notice = if (revoked || stored == null) {
             SignOutNotice.SignedOut
         } else {

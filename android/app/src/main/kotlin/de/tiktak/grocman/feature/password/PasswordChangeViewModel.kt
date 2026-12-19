@@ -91,7 +91,7 @@ class PasswordChangeViewModel @Inject constructor(private val session: SessionMa
             state.copy(
                 currentError = byField[CURRENT_FIELD],
                 newError = byField[NEW_FIELD],
-                error = other.takeIf { byField.isEmpty() },
+                error = other.takeIf { CURRENT_FIELD !in byField && NEW_FIELD !in byField },
             )
         }
     }
