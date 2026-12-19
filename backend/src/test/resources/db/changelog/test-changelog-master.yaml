@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/db.changelog-master.yaml
   - include:
       file: db/changelog/test/001-test-item.yaml
+  - include:
+      file: db/changelog/test/002-test-file-holder.yaml

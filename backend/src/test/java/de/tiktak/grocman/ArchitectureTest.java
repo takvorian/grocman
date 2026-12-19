@@ -53,6 +53,7 @@ import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.Factor;
 import de.tiktak.grocman.common.validation.Price;
 import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
+import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import de.tiktak.grocman.security.domain.RequiresPermission;
 import jakarta.validation.Valid;
@@ -95,7 +96,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 class ArchitectureTest {
 
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
-    static final List<String> MODULES = List.of("security", "settings", "i18n", "keys");
+    static final List<String> MODULES = List.of("security", "settings", "i18n", "keys", "files");
 
     private static final String ROOT = "de.tiktak.grocman";
     private static final String COMMON = "common";
@@ -527,6 +528,14 @@ class ArchitectureTest {
                     if (rules != 1) {
                         events.add(SimpleConditionEvent.violated(method, name + " has " + rules + " access rules"));
                     }
+                    if (method.isAnnotatedWith(RequiresPermission.class)) {
+                        Permission[] permissions = method.getAnnotationOfType(RequiresPermission.class).value();
+                        if (permissions.length == 0
+                                || Stream.of(permissions).distinct().count() != permissions.length) {
+                            events.add(SimpleConditionEvent.violated(method, name + " must list at least one "
+                                    + "permission, each once"));
+                        }
+                    }
                     if (method.isAnnotatedWith(PublicEndpoint.class) && !PUBLIC_ENDPOINTS.contains(name)) {
                         events.add(SimpleConditionEvent.violated(method, name + " is public but not on the allow-list "
                                 + "ArchitectureTest.PUBLIC_ENDPOINTS"));
@@ -546,10 +555,10 @@ class ArchitectureTest {
         ENDPOINTS_DECLARE_THEIR_ACCESS.check(CLASSES);
     }
 
-    @Test // API-C-11
+    @Test // API-C-11; any-of permissions: none listed and duplicates are violations too
     void endpointAccessRule_detectsMissingDoubleAndUnlistedRules() {
         assertThat(violations(ENDPOINTS_DECLARE_THEIR_ACCESS, EndpointAccess.class, CustomErrorController.class))
-                .isEqualTo(4);
+                .isEqualTo(6);
     }
 
     // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------

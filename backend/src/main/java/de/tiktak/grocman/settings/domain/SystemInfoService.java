@@ -2,8 +2,6 @@ package de.tiktak.grocman.settings.domain;
 
 import de.tiktak.grocman.settings.persistence.DatabaseInfoReader;
 import java.time.Clock;
-import java.time.ZoneId;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.stereotype.Service;
 
@@ -14,21 +12,19 @@ public class SystemInfoService {
     private final BuildProperties buildProperties;
     private final DatabaseInfoReader databaseInfoReader;
     private final Clock clock;
-    private final ZoneId defaultTimeZone;
+    private final SettingsService settings;
 
-    /**
-     * @param defaultTimeZone Q-NF-5 default; becomes a setting stored in the database in the settings package
-     */
     public SystemInfoService(BuildProperties buildProperties, DatabaseInfoReader databaseInfoReader, Clock clock,
-            @Value("${grocman.default-time-zone}") ZoneId defaultTimeZone) {
+            SettingsService settings) {
         this.buildProperties = buildProperties;
         this.databaseInfoReader = databaseInfoReader;
         this.clock = clock;
-        this.defaultTimeZone = defaultTimeZone;
+        this.settings = settings;
     }
 
+    /** The default time zone is the setting {@code general.timeZone} (Q-NF-5). */
     public SystemInfo systemInfo() {
         return new SystemInfo(buildProperties.getVersion(), databaseInfoReader.read(), clock.instant(),
-                defaultTimeZone);
+                settings.timeZone());
     }
 }

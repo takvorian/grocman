@@ -1,6 +1,7 @@
 # Configuration by environment: GROCMAN_DB_URL, GROCMAN_DB_USER, GROCMAN_DB_PASSWORD, GROCMAN_PORT (default 8080),
 # GROCMAN_ADMIN_USERNAME / GROCMAN_ADMIN_PASSWORD (bootstrap administrator, Q-SEC-8), GROCMAN_INSTALL_LANGUAGE
-# (Q-I18N-7), GROCMAN_FORWARD_HEADERS_STRATEGY (reverse proxy, see server.forward-headers-strategy).
+# (Q-I18N-7), GROCMAN_FORWARD_HEADERS_STRATEGY (reverse proxy, see server.forward-headers-strategy),
+# GROCMAN_SECRET_KEY (key for encrypted settings, Q-SEC-9).
 # Profile "dev" runs against an in-memory H2 without any of them (application-dev.yaml).
 spring:
   application:
@@ -46,6 +47,12 @@ server:
   # so that the request counts as secure and the cookies get the Secure flag) or framework. Default: trust nothing,
   # because a client could otherwise forge these headers.
   forward-headers-strategy: ${GROCMAN_FORWARD_HEADERS_STRATEGY:none}
+  tomcat:
+    # Uploads are limited to 10 MiB (files.domain.FileService.MAX_SIZE_BYTES, multipart limits in FilesConfig). Tomcat
+    # reads and discards up to this much of a refused request (also of anonymous and forbidden ones) so that the client
+    # receives the complete 413 answer: 32 MB give a clean 413 for files up to about three times the limit, while a
+    # client sending more only gets the connection closed (the answer may be cut off) and ties up little bandwidth.
+    max-swallow-size: 32MB
   servlet:
     session:
       timeout: ${grocman.security.session.idle-timeout}
@@ -90,8 +97,10 @@ logging:
     org.hibernate.orm.jdbc.error: ERROR
 
 grocman:
-  # Q-NF-5 default until the settings module stores it in the database.
-  default-time-zone: Europe/Berlin
+  settings:
+    # Q-SEC-9: key for encrypted settings, at least 32 characters, random (settings.domain.SecretCipher). Without it
+    # the application does not start. If it changes, stored secrets cannot be decrypted and count as not set.
+    secret-key: ${GROCMAN_SECRET_KEY:}
   installation:
     # Q-I18N-7: language of the shipped master data (roles, units, keys) created at the first start (BCP-47 tag).
     language: ${GROCMAN_INSTALL_LANGUAGE:en}
