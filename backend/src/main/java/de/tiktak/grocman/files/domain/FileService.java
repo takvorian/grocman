@@ -43,7 +43,8 @@ public class FileService {
      * Stores a file (upload, imports).
      *
      * @param name original file name; directories are removed, the rest must be a valid name
-     *     ({@code UniqueNames.requireValidName}, no control characters, at most {@value StoredFile#NAME_MAX_LENGTH})
+     *     ({@code UniqueNames.requireValidFreeName}, no control characters, at most
+     *     {@value StoredFile#NAME_MAX_LENGTH} UTF-16 characters)
      * @throws FileTooLargeException 413 beyond {@value #MAX_SIZE_BYTES} bytes
      * @throws ValidationException 400 on field {@code file}: {@code FILE_EMPTY}, {@code FILE_TYPE_NOT_ALLOWED}, or a
      *     name error
@@ -69,11 +70,15 @@ public class FileService {
         return repository.findMetadata(id).orElseThrow(FileService::notFound);
     }
 
-    /** @throws NotFoundException 404 when there is no such file */
+    /**
+     * The content, read as a projection: no entity and therefore no second copy as Hibernate's dirty-checking snapshot.
+     *
+     * @throws NotFoundException 404 when there is no such file
+     */
     @Transactional(readOnly = true)
     public FileContent content(long id) {
-        StoredFile file = repository.findById(id).orElseThrow(FileService::notFound);
-        return new FileContent(toMetadata(file), file.getContent());
+        FileMetadata metadata = metadata(id);
+        return new FileContent(metadata, repository.findContent(id).orElseThrow(FileService::notFound));
     }
 
     @Transactional(readOnly = true)
@@ -81,9 +86,14 @@ public class FileService {
         return repository.existsById(id);
     }
 
-    /** Deletes the file; nothing happens when it does not exist (any more). */
+    /**
+     * Deletes the file; nothing happens when it does not exist (any more). The caller's pending changes (such as
+     * clearing its foreign key to the file) are flushed first: the delete statement bypasses the persistence context,
+     * which would otherwise write them after it and violate the foreign key.
+     */
     @Transactional
     public void delete(long id) {
+        repository.flush();
         repository.deleteWithoutLoading(id);
     }
 
@@ -107,7 +117,7 @@ public class FileService {
     /** The name without directories, trimmed and validated; control characters such as line breaks are refused. */
     private static String fileName(String name) {
         String withoutDirectories = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
-        UniqueNames.requireValidName(FILE_FIELD, withoutDirectories, StoredFile.NAME_MAX_LENGTH);
+        UniqueNames.requireValidFreeName(FILE_FIELD, withoutDirectories, StoredFile.NAME_MAX_LENGTH);
         String display = UniqueNames.displayName(withoutDirectories);
         if (display.chars().anyMatch(Character::isISOControl)) {
             throw new ValidationException(new FieldViolation(FILE_FIELD, ErrorCodes.FIELD_NAME_INVALID_CHARACTER));

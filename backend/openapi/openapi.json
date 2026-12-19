@@ -775,6 +775,7 @@
             "type" : [ "string", "integer", "number", "boolean", "array", "null" ]
           },
           "version" : {
+            "description" : "The version read with the setting, null when it had none",
             "format" : "int64",
             "type" : "integer"
           }
@@ -815,6 +816,7 @@
             "type" : [ "string", "integer", "number", "boolean", "array", "null" ]
           },
           "version" : {
+            "description" : "Version of the setting's row, null only when it was never changed; kept across resets; send it back unchanged",
             "format" : "int64",
             "type" : "integer"
           }
@@ -1039,7 +1041,7 @@
       "ViewStateRequest" : {
         "properties" : {
           "content" : {
-            "description" : "Any JSON object, returned as it is",
+            "description" : "Any JSON object of at most 4000 characters, without repeated property names; returned as the same JSON value (numbers exact)",
             "type" : "object"
           },
           "version" : {
@@ -1314,6 +1316,20 @@
           "schema" : {
             "format" : "int64",
             "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "Range",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
           }
         } ],
         "responses" : {
@@ -3261,7 +3277,7 @@
         }, {
           "bearerToken" : [ ]
         } ],
-        "summary" : "Forget the state of a view; needs the version as If-Match",
+        "summary" : "Forget the state of a view; needs the version as If-Match. Storing it again continues the version, so an old If-Match never matches again",
         "tags" : [ "settings" ],
         "x-access" : "authenticated"
       },
@@ -3361,7 +3377,7 @@
         }, {
           "bearerToken" : [ ]
         } ],
-        "summary" : "Store the state of a view (a JSON object of at most 4000 characters, at most 100 views); version null creates it",
+        "summary" : "Store the state of a view (a JSON object of at most 4000 characters, at most 100 views); version null (or no If-Match) when nothing is stored; returned as the same JSON value",
         "tags" : [ "settings" ],
         "x-access" : "authenticated"
       }

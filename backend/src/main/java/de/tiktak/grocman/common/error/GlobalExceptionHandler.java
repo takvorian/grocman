@@ -29,6 +29,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.HandlerMapping;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -101,6 +103,22 @@ public class GlobalExceptionHandler {
             return problems.validation(List.of(new FieldViolation(jsonPath(mismatch), code)),
                     request.getRequestURI());
         }
+        return problems.problem(HttpStatus.BAD_REQUEST, ErrorCodes.MALFORMED_REQUEST, List.of(),
+                request.getRequestURI());
+    }
+
+    /**
+     * A multipart request the container cannot parse (no boundary, body ending early, a file name with NUL): 400
+     * {@code MALFORMED_REQUEST}. Too large stays 413 ({@code MaxUploadSizeExceededException}). The parser's message
+     * contains the file name (user input, Q-NF-4): logged at DEBUG without it.
+     */
+    @ExceptionHandler(MultipartException.class)
+    ResponseEntity<ProblemResponse> handleMultipart(MultipartException ex, HttpServletRequest request) {
+        if (ex instanceof MaxUploadSizeExceededException) {
+            return handleOther(ex, request);
+        }
+        LOG.debug("Unreadable multipart request in {} {} ({})", request.getMethod(), routePattern(request),
+                NestedExceptionUtils.getMostSpecificCause(ex).getClass().getName());
         return problems.problem(HttpStatus.BAD_REQUEST, ErrorCodes.MALFORMED_REQUEST, List.of(),
                 request.getRequestURI());
     }

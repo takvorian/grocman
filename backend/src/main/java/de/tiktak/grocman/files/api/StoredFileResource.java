@@ -4,6 +4,7 @@ import de.tiktak.grocman.files.domain.FileMetadata;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.AbstractResource;
 
 /**
@@ -14,6 +15,8 @@ final class StoredFileResource extends AbstractResource {
 
     private final FileMetadata metadata;
     private final Supplier<byte[]> content;
+    /** Loaded once, also when Spring MVC writes several byte ranges. */
+    private byte @Nullable [] loaded;
 
     StoredFileResource(FileMetadata metadata, Supplier<byte[]> content) {
         this.metadata = metadata;
@@ -34,7 +37,10 @@ final class StoredFileResource extends AbstractResource {
 
     @Override
     public InputStream getInputStream() {
-        return new ByteArrayInputStream(content.get());
+        if (loaded == null) {
+            loaded = content.get();
+        }
+        return new ByteArrayInputStream(loaded);
     }
 
     @Override

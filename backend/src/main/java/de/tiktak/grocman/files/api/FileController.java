@@ -12,12 +12,17 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.IOException;
 import java.net.URI;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,6 +38,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class FileController {
 
     static final String PATH = "/api/v1/files";
+    private static final String ANY_ETAG = "*";
 
     private final FileService files;
     private final FileMapper mapper;
@@ -61,10 +67,31 @@ public class FileController {
             responses = @ApiResponse(responseCode = "200", description = "The content",
                     content = @Content(mediaType = MediaType.ALL_VALUE,
                             schema = @Schema(type = "string", format = "binary"))))
-    public ResponseEntity<Resource> download(@PathVariable long id) {
+    public ResponseEntity<Resource> download(@PathVariable long id,
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) @Nullable String ifNoneMatch,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) @Nullable String range) {
         FileMetadata metadata = files.metadata(id);
-        return ResponseEntity.ok().headers(DownloadHeaders.forContent(metadata))
-                .body(new StoredFileResource(metadata, () -> files.content(id).content()));
+        HttpHeaders headers = DownloadHeaders.forContent(metadata);
+        StoredFileResource resource = new StoredFileResource(metadata, () -> files.content(id).content());
+        // Spring MVC answers lists and weak tags itself, but not "*", which matches every existing file (RFC 9110).
+        if (ifNoneMatch != null && ANY_ETAG.equals(ifNoneMatch.strip())) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
+        }
+        // Spring MVC would send the whole file with its 416.
+        if (range != null && !isSatisfiable(range, resource)) {
+            return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    .header(HttpHeaders.CONTENT_RANGE, "bytes */" + metadata.size()).build();
+        }
+        return ResponseEntity.ok().headers(headers).body(resource);
+    }
+
+    private static boolean isSatisfiable(String range, Resource resource) {
+        try {
+            HttpRange.toResourceRegions(HttpRange.parseRanges(range), resource);
+            return true;
+        } catch (IllegalArgumentException unsatisfiable) {
+            return false;
+        }
     }
 
     @GetMapping("/{id}/metadata")

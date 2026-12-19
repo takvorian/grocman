@@ -16,8 +16,7 @@ import org.springframework.http.MediaType;
  */
 final class DownloadHeaders {
 
-    static final String CONTENT_SECURITY_POLICY = "default-src 'none'; img-src 'self'; media-src 'self'; "
-            + "style-src 'unsafe-inline'; sandbox";
+    static final String CONTENT_SECURITY_POLICY = "default-src 'none'; img-src 'self'; media-src 'self'; sandbox";
     static final CacheControl CACHE_CONTROL = CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable();
     private static final String NO_SNIFF = "nosniff";
     private static final String INLINE = "inline";

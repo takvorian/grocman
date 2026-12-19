@@ -100,7 +100,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   empty after trimming, `NAME_INVALID_CHARACTER` for control, format (zero-width, bidirectional), private-use and
   unassigned characters, unpaired surrogates and line/paragraph separators, `NAME_TOO_LONG` beyond `maxLength`
   UTF-16 characters or a key longer than `UniqueNames.KEY_MAX_LENGTH`. Other free texts must at least reject NUL and
-  unpaired surrogates: `@StorableText` (`common.validation`) on the request component.
+  unpaired surrogates: `@StorableText` (`common.validation`) on the request component. Names that are never
+  compared (file names) use `UniqueNames.requireValidFreeName`: the same character rules, only `maxLength` counts.
 - Names that must be unique (roles, master data): the entity stores the display name trimmed
   (`UniqueNames.displayName`; white space is every Unicode space separator plus tab, LF, VT, FF, CR) and the
   comparison key `UniqueNames.comparisonKey` (NFKD, lower case, `ß` → `ss`, `ς` → `σ`, accents U+0300–U+036F removed
@@ -222,12 +223,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
   `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
   camelCase, group `view` is reserved; value types from `SettingCodecs` (text, integer, decimal, boolean, choice, enum,
-  enum set, time of day, time zone, currency). Values are canonical strings in table `setting`; a value equal to the
-  default needs no row. Read them through `settings.domain.SettingsService` (`timeZone()`, `currency()`,
+  enum set, time of day, time zone, currency). Values are canonical strings in table `setting`; a value never changed
+  needs no row. A reset keeps the row with value `null`, so its version keeps counting; rows disappear only with
+  their user. Read them through `settings.domain.SettingsService` (`timeZone()`, `currency()`,
   `weekStart()`, `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot
   replaced after each committed change, so reading costs no query (single instance). Never use a constant time zone
   or currency: `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through
-  `PUT /api/v1/settings` and `PUT /api/v1/me/settings` (version per entry, `null` = no row yet).
+  `PUT /api/v1/settings` and `PUT /api/v1/me/settings` (version per entry, `null` = never changed).
 - Secrets (Q-SEC-9): `SettingDefinition.secret` values are encrypted with AES-256-GCM under a key derived (HKDF-SHA-256)
   from `GROCMAN_SECRET_KEY` (at least 32 characters; the application does not start without it, except profile `dev`
   with its public development key). The API returns only `stored`; writing `null` deletes, an absent `value` keeps it.
@@ -239,7 +241,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `stored_file`); read metadata with `files.domain.FileService.metadata(id)` / `exists(id)`, never load the content
   for metadata, store imported content with `store(name, bytes)`, and call `delete(id)` when the referencing record
   drops the file. Clients show `GET /api/v1/files/{id}`. Binary columns: Liquibase `LONGBLOB` with
-  `@JdbcTypeCode(SqlTypes.LONG32VARBINARY)` (`bytea` on PostgreSQL, never `@Lob`, which becomes `oid`).
+  `@JdbcTypeCode(SqlTypes.LONG32VARBINARY)` (`bytea` on PostgreSQL, never `@Lob`, which becomes `oid`); on MariaDB
+  the application switches the driver to server-side prepared statements (`files.persistence.MariaDbBinaryUploads`),
+  otherwise escaped content can exceed `max_allowed_packet`. `delete(id)` flushes first, so clearing the reference and
+  deleting the file in one transaction works.
 - Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
   as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
   `shipped_key` exists; shipped rows that cannot be deleted prove it), so renamed or deleted shipped data never comes

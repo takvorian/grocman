@@ -54,19 +54,32 @@ public final class UniqueNames {
      * @throws ValidationException 400 with one field error for {@code field}
      */
     public static void requireValidName(String field, String name, int maxLength) {
-        violation(displayName(name), maxLength).ifPresent(code -> {
+        violation(displayName(name), maxLength, true).ifPresent(code -> {
             throw new ValidationException(new FieldViolation(field, code));
         });
     }
 
-    private static Optional<String> violation(String display, int maxLength) {
+    /**
+     * Validates a free-text name that is shown but never compared (file names, labels): the same character rules as
+     * {@link #requireValidName}, but only the length of the name counts, not that of a comparison key (60 Cyrillic
+     * letters have a key of 300 characters).
+     *
+     * @throws ValidationException 400 with one field error for {@code field}
+     */
+    public static void requireValidFreeName(String field, String name, int maxLength) {
+        violation(displayName(name), maxLength, false).ifPresent(code -> {
+            throw new ValidationException(new FieldViolation(field, code));
+        });
+    }
+
+    private static Optional<String> violation(String display, int maxLength, boolean withKey) {
         if (display.isEmpty()) {
             return Optional.of(ErrorCodes.FIELD_REQUIRED);
         }
         if (!display.codePoints().allMatch(UniqueNames::isAllowed)) {
             return Optional.of(ErrorCodes.FIELD_NAME_INVALID_CHARACTER);
         }
-        if (display.length() > maxLength || !keyFits(display)) {
+        if (display.length() > maxLength || withKey && !keyFits(display)) {
             return Optional.of(ErrorCodes.FIELD_NAME_TOO_LONG);
         }
         return Optional.empty();

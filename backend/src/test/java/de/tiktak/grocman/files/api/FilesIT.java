@@ -16,11 +16,16 @@ import de.tiktak.grocman.files.domain.FileMetadata;
 import de.tiktak.grocman.files.domain.FileService;
 import de.tiktak.grocman.files.domain.SampleFiles;
 import de.tiktak.grocman.files.domain.StoredFile;
+import de.tiktak.grocman.files.persistence.StoredFileRepository;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestFileHolder;
+import de.tiktak.grocman.testsupport.TestFileHolderRepository;
 import de.tiktak.grocman.testsupport.TestSession;
+import de.tiktak.grocman.testsupport.TestToken;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManager;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -31,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -66,6 +72,12 @@ class FilesIT {
 
     @Autowired
     private TestUsers users;
+
+    @Autowired
+    private StoredFileRepository storedFiles;
+
+    @Autowired
+    private TestFileHolderRepository holders;
 
     static Stream<Arguments> allowedFiles() {
         return Stream.of(
@@ -155,6 +167,78 @@ class FilesIT {
         assertThat(Arrays.equals(downloaded, content)).isTrue();
     }
 
+    @ParameterizedTest // E6, API-C-10 (review F1): worst-case content for escaping drivers, exactly 10 MiB
+    @ValueSource(bytes = {0x00, '\'', '\\', '"'})
+    void worstCaseContentAtTheLimit_isStoredAndReadBack(byte filling) throws Exception {
+        byte[] content = new byte[FileService.MAX_SIZE_BYTES];
+        Arrays.fill(content, filling);
+        System.arraycopy(SampleFiles.JPEG, 0, content, 0, SampleFiles.JPEG.length);
+
+        String location = upload(WRITER, "worst.jpg", "image/jpeg", content)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.checksum").value(sha256(content)))
+                .andReturn().getResponse().getHeader(HttpHeaders.LOCATION);
+
+        byte[] downloaded = mvc.perform(get(location).with(READER))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(Arrays.equals(downloaded, content)).isTrue();
+        long id = Long.parseLong(location.substring(location.lastIndexOf('/') + 1));
+        assertThat(Arrays.equals(files.content(id).content(), content)).isTrue();
+        files.delete(id);
+    }
+
+    @ParameterizedTest // API-C-10 (review F6): long names in any script fit; only characters and length are checked
+    @ValueSource(strings = {"Ж", "食", "\uD83C\uDF45"})
+    void longNamesInAnyScript_areStored(String character) throws Exception {
+        String name = character.repeat((StoredFile.NAME_MAX_LENGTH - ".jpg".length()) / character.length()) + ".jpg";
+
+        upload(WRITER, name, "image/jpeg", SampleFiles.JPEG)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value(name));
+        upload(WRITER, character + name, "image/jpeg", SampleFiles.JPEG)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_TOO_LONG));
+    }
+
+    @Test // API-C-10, Q-SEC-3 (review): the app uploads and downloads with its bearer token
+    void uploadAndDownload_workWithABearerToken() throws Exception {
+        TestToken app = users.tokenWithPermissions(Permission.RECIPE_WRITE);
+        String location = upload(app, "token.png", "image/png", SampleFiles.PNG)
+                .andExpect(status().isCreated()).andReturn().getResponse().getHeader(HttpHeaders.LOCATION);
+
+        mvc.perform(get(location).with(users.tokenWithPermissions())).andExpect(status().isOk())
+                .andExpect(content().bytes(SampleFiles.PNG));
+        upload(users.tokenWithPermissions(Permission.STOCK_READ), "token.png", "image/png", SampleFiles.PNG)
+                .andExpect(status().isForbidden());
+    }
+
+    @Test // Q-SEC-10: the audit columns of stored_file name the uploading user
+    void upload_recordsTheUser() throws Exception {
+        TestSession writer = users.loginWithPermissions(Permission.MEALPLAN_WRITE);
+        String location = upload(writer, "audit.png", "image/png", SampleFiles.PNG)
+                .andExpect(status().isCreated()).andReturn().getResponse().getHeader(HttpHeaders.LOCATION);
+
+        StoredFile row = storedFiles.findById(Long.parseLong(location.substring(location.lastIndexOf('/') + 1)))
+                .orElseThrow();
+        assertThat(row.getCreatedBy()).isEqualTo(writer.userId());
+        assertThat(row.getUpdatedBy()).isEqualTo(writer.userId());
+    }
+
+    @Test // E6 (review hint): clearing the reference and deleting the file in one transaction works on every database
+    void deleteAfterClearingTheReferenceInOneTransaction_works() {
+        FileMetadata stored = files.store("referenced.png", SampleFiles.PNG);
+        long holderId = holders.save(new TestFileHolder(stored.id())).getId();
+
+        transactions.executeWithoutResult(status -> {
+            holders.findById(holderId).orElseThrow().clearFile();
+            files.delete(stored.id());
+        });
+
+        assertThat(files.exists(stored.id())).isFalse();
+        assertThat(holders.findById(holderId).orElseThrow().getFileId()).isNull();
+    }
+
     @Test // API-C-10: one byte above the limit is 413 PAYLOAD_TOO_LARGE as problem details
     void fileAboveTheLimit_isTooLarge() throws Exception {
         upload(WRITER, "huge.jpg", "image/jpeg", SampleFiles.jpegOfSize(FileService.MAX_SIZE_BYTES + 1))
@@ -195,7 +279,8 @@ class FilesIT {
                 .andExpect(header().string(HttpHeaders.ETAG, "\"" + stored.checksum() + "\""))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "max-age=31536000, private, immutable"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
-                .andExpect(header().string("Content-Security-Policy", DownloadHeaders.CONTENT_SECURITY_POLICY))
+                .andExpect(header().string("Content-Security-Policy",
+                        "default-src 'none'; img-src 'self'; media-src 'self'; sandbox"))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
                         "inline; filename=\"Gr__e _Oma_.png\"; filename*=UTF-8''Gr%C3%BC%C3%9Fe%20%22Oma%22.png"))
                 .andExpect(header().doesNotExist(HttpHeaders.PRAGMA))
@@ -221,6 +306,12 @@ class FilesIT {
                 .andExpect(content().bytes(new byte[0]));
         mvc.perform(get(FILES + "/" + stored.id()).with(READER).header(HttpHeaders.IF_NONE_MATCH, "\"other\""))
                 .andExpect(status().isOk());
+        // RFC 9110: lists, weak comparison and "*" (Spring's conditional-request handling)
+        for (String condition : new String[] {"\"other\", " + etag, "W/" + etag, "*"}) {
+            int status = mvc.perform(get(FILES + "/" + stored.id()).with(READER)
+                    .header(HttpHeaders.IF_NONE_MATCH, condition)).andReturn().getResponse().getStatus();
+            assertThat(status).as(condition).isEqualTo(304);
+        }
     }
 
     @Test // API-C-10 (voice notes): byte ranges give 206 with the requested part
@@ -232,8 +323,12 @@ class FilesIT {
                 .andExpect(header().string(HttpHeaders.CONTENT_RANGE, "bytes 4-9/" + SampleFiles.OGG.length))
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "audio/ogg"))
                 .andExpect(content().bytes(Arrays.copyOfRange(SampleFiles.OGG, 4, 10)));
+        // review hint: a 416 never carries the file
         mvc.perform(get(FILES + "/" + stored.id()).with(READER).header(HttpHeaders.RANGE, "bytes=900-999"))
-                .andExpect(status().isRequestedRangeNotSatisfiable());
+                .andExpect(status().isRequestedRangeNotSatisfiable())
+                .andExpect(result -> assertThat(new String(result.getResponse().getContentAsByteArray(),
+                        StandardCharsets.ISO_8859_1)).doesNotContain(new String(SampleFiles.OGG,
+                        StandardCharsets.ISO_8859_1)));
     }
 
     @Test // API-C-10: the metadata without the content
@@ -311,8 +406,9 @@ class FilesIT {
             assertThat(files.metadata(stored.id())).isEqualTo(stored);
             assertThat(files.exists(stored.id())).isTrue();
             assertThat(entityManager.unwrap(Session.class).getStatistics().getEntityCount()).isZero();
-            files.content(stored.id());
-            assertThat(entityManager.unwrap(Session.class).getStatistics().getEntityCount()).isOne();
+            // review hint: the content is a projection too, so Hibernate keeps no second copy of it
+            assertThat(files.content(stored.id()).content()).isEqualTo(SampleFiles.PNG);
+            assertThat(entityManager.unwrap(Session.class).getStatistics().getEntityCount()).isZero();
         });
     }
 

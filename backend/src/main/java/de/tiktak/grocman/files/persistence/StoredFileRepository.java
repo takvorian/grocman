@@ -14,6 +14,10 @@ public interface StoredFileRepository extends JpaRepository<StoredFile, Long> {
             + " f.checksum) from StoredFile f where f.id = :id")
     Optional<FileMetadata> findMetadata(long id);
 
+    /** Only the content of a file. */
+    @Query("select f.content from StoredFile f where f.id = :id")
+    Optional<byte[]> findContent(long id);
+
     /** Deletes without loading the content first; files are never changed, so there is no version to check. */
     @Modifying
     @Query("delete from StoredFile f where f.id = :id")

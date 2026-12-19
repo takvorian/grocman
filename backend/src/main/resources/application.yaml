@@ -49,9 +49,10 @@ server:
   forward-headers-strategy: ${GROCMAN_FORWARD_HEADERS_STRATEGY:none}
   tomcat:
     # Uploads are limited to 10 MiB (files.domain.FileService.MAX_SIZE_BYTES, multipart limits in FilesConfig). Tomcat
-    # reads and discards up to this much of a refused upload so that the client receives the complete 413 answer;
-    # beyond it Tomcat closes the connection and the client may see the answer cut off.
-    max-swallow-size: 64MB
+    # reads and discards up to this much of a refused request (also of anonymous and forbidden ones) so that the client
+    # receives the complete 413 answer: 32 MB give a clean 413 for files up to about three times the limit, while a
+    # client sending more only gets the connection closed (the answer may be cut off) and ties up little bandwidth.
+    max-swallow-size: 32MB
   servlet:
     session:
       timeout: ${grocman.security.session.idle-timeout}
