@@ -6,7 +6,6 @@ import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.i18n.domain.LanguageInfo;
 import de.tiktak.grocman.i18n.domain.LanguageService;
-import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import de.tiktak.grocman.security.domain.RequiresPermission;
@@ -43,12 +42,10 @@ public class LanguageController {
 
     private final LanguageService languages;
     private final I18nMapper mapper;
-    private final CurrentUser currentUser;
 
-    public LanguageController(LanguageService languages, I18nMapper mapper, CurrentUser currentUser) {
+    public LanguageController(LanguageService languages, I18nMapper mapper) {
         this.languages = languages;
         this.mapper = mapper;
-        this.currentUser = currentUser;
     }
 
     @GetMapping
@@ -61,14 +58,12 @@ public class LanguageController {
     }
 
     @GetMapping("/{code}")
-    @PublicEndpoint
-    @Operation(summary = "One language",
-            description = "Public for active languages; an inactive one only for callers with SETTINGS_ADMIN, 404 "
-                    + "LANGUAGE_NOT_FOUND for everybody else. The code may be written in any case.")
-    public LanguageResponse language(@PathVariable String code) {
-        boolean maintainer = currentUser.get().map(user -> user.permissions().contains(Permission.SETTINGS_ADMIN))
-                .orElse(false);
-        return mapper.toResponse(languages.get(code, maintainer));
+    @RequiresPermission(Permission.SETTINGS_ADMIN)
+    @Operation(summary = "One language, active or not, with version (W25.3)",
+            description = "The Location of a created language. The code may be written in any case; 404 "
+                    + "LANGUAGE_NOT_FOUND.")
+    public LanguageDetailsResponse language(@PathVariable String code) {
+        return mapper.toDetails(languages.get(code));
     }
 
     @GetMapping("/maintenance")

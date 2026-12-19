@@ -25,9 +25,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <p>Refresh (W25.5): a committed change to texts or languages ({@link TextsChanged}, published inside the changing
  * transaction) only marks the snapshot as outdated, after the commit; a rolled-back change marks nothing. The next
  * read outside any transaction loads a new snapshot in a read-only transaction of its own, so the refresh never needs
- * a second connection while a request still holds one. One thread loads at a time; the others keep reading the
- * previous snapshot meanwhile, as do reads inside a transaction. A load that fails is logged and retried by the next
- * read, so a failure never leaves outdated texts for good.
+ * a second connection while a request still holds one. One thread loads at a time; another reader outside a
+ * transaction waits for it and then checks again: it loads once more only if the change was committed after that load
+ * had started, so a request right after a committed change always sees it (read your own write). Reads inside a
+ * transaction keep the previous snapshot. A load that fails is logged and retried by the next read, so a failure
+ * never leaves outdated texts for good.
  *
  * <p>The start-up sync ({@link ShippedTextSynchronizer}) runs when this bean is initialised: after Liquibase (the
  * repositories need the entity manager factory, which waits for it), before any other bean can resolve a text (for
@@ -90,10 +92,10 @@ public class DatabaseMessageResolver implements MessageResolver, InitializingBea
     /** The current snapshot; reloaded first when a change was committed since it was loaded (see class comment). */
     public TextSnapshot snapshot() {
         Loaded loaded = current;
-        if (loaded.changes() == committedChanges.get() || TransactionSynchronizationManager.isActualTransactionActive()
-                || !loading.tryLock()) {
+        if (loaded.changes() == committedChanges.get() || TransactionSynchronizationManager.isActualTransactionActive()) {
             return loaded.snapshot();
         }
+        loading.lock();
         try {
             if (current.changes() != committedChanges.get()) {
                 loadOrKeep();

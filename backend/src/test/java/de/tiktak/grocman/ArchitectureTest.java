@@ -504,8 +504,7 @@ class ArchitectureTest {
     private static final Set<String> PUBLIC_ENDPOINTS = Set.of(
             ROOT + ".security.api.AuthController#login",
             ROOT + ".i18n.api.TextDeliveryController#texts",
-            ROOT + ".i18n.api.LanguageController#languages",
-            ROOT + ".i18n.api.LanguageController#language");
+            ROOT + ".i18n.api.LanguageController#languages");
 
     /** W01.3: the only endpoints a user may call before the forced password change. */
     private static final Set<String> CALLABLE_DURING_PASSWORD_CHANGE = Set.of(

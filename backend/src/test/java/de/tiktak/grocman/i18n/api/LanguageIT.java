@@ -81,18 +81,18 @@ class LanguageIT {
                 .andExpect(jsonPath("$.version").value(0));
     }
 
-    @Test // W25.3, API-BASE (review H3): the Location of a new language answers; inactive ones only for maintenance
+    @Test // W25.3, API-BASE (review H3, N4): the Location of a new language is its maintenance read
     void createdLanguage_canBeRead() throws Exception {
-        create("xa", true);
         create("xc", false);
-        mvc.perform(get(LANGUAGES + "/XA")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("xa"))
-                .andExpect(jsonPath("$.name").value("Test xa"))
-                .andExpect(jsonPath("$.version").doesNotExist());
-        mvc.perform(get(LANGUAGES + "/xc")).andExpect(status().isNotFound())
+        mvc.perform(get(LANGUAGES + "/XC").with(ADMIN)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("xc"))
+                .andExpect(jsonPath("$.name").value("Test xc"))
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.version").value(0));
+        mvc.perform(get(LANGUAGES + "/zz").with(ADMIN)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.LANGUAGE_NOT_FOUND));
-        mvc.perform(get(LANGUAGES + "/xc").with(ADMIN)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.active").value(false));
+        mvc.perform(get(LANGUAGES + "/de").with(users.anonymous())).andExpect(status().isUnauthorized());
+        mvc.perform(get(LANGUAGES + "/de").with(TestUsers.withPermissions())).andExpect(status().isForbidden());
     }
 
     @Test // API-BASE, Q-SEC-1 (review H7): the public list has the active languages without versions

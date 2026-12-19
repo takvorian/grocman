@@ -202,6 +202,20 @@ class TextTransferIT {
         assertThat(messages.resolve("web.i18nTest.plain", Locale.GERMAN)).isEqualTo("Einfacher Text");
     }
 
+    @Test // W25.4 (review N5): only UTF-8 is accepted; another declared charset is 415, not misread
+    void import_otherCharset_is415() throws Exception {
+        for (String contentType : List.of("text/plain; charset=ISO-8859-1", "application/json; charset=UTF-16")) {
+            mvc.perform(post(IMPORT).with(ADMIN).param("language", "de").contentType(contentType)
+                            .content("web.i18nTest.plain=Kühl".getBytes(StandardCharsets.ISO_8859_1)))
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.MEDIA_TYPE_NOT_SUPPORTED));
+        }
+        mvc.perform(post(IMPORT).with(ADMIN).param("language", "de").contentType("text/plain; charset=utf-8")
+                        .content("web.i18nTest.plain=Schlicht".getBytes(StandardCharsets.UTF_8)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changed").value(1));
+    }
+
     @Test // W25.4 (review H2): the language code is canonicalised, also in the file name
     void export_canonicalisesTheLanguageCode() throws Exception {
         mvc.perform(get(EXPORT).with(ADMIN).param("language", "DE").param("format", "json"))

@@ -65,17 +65,13 @@ public class LanguageService {
     }
 
     /**
-     * One language, code in any case; an inactive one only with {@code includeInactive}.
+     * One language, active or not, code in any case (maintenance).
      *
      * @throws NotFoundException 404 {@code LANGUAGE_NOT_FOUND}
      */
     @Transactional(readOnly = true)
-    public LanguageInfo get(String code, boolean includeInactive) {
-        Language language = find(code);
-        if (!language.isActive() && !includeInactive) {
-            throw new NotFoundException(ErrorCodes.LANGUAGE_NOT_FOUND);
-        }
-        return LanguageInfo.of(language);
+    public LanguageInfo get(String code) {
+        return LanguageInfo.of(find(code));
     }
 
     /**

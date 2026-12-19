@@ -873,7 +873,7 @@
         "x-required-permission" : "SETTINGS_ADMIN"
       },
       "get" : {
-        "description" : "Public for active languages; an inactive one only for callers with SETTINGS_ADMIN, 404 LANGUAGE_NOT_FOUND for everybody else. The code may be written in any case.",
+        "description" : "The Location of a created language. The code may be written in any case; 404 LANGUAGE_NOT_FOUND.",
         "operationId" : "language",
         "parameters" : [ {
           "in" : "path",
@@ -888,7 +888,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LanguageResponse"
+                  "$ref" : "#/components/schemas/LanguageDetailsResponse"
                 }
               }
             },
@@ -905,10 +905,13 @@
             "description" : "Error as RFC 9457 problem details (API-C-5)."
           }
         },
-        "security" : [ ],
-        "summary" : "One language",
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "One language, active or not, with version (W25.3)",
         "tags" : [ "i18n" ],
-        "x-access" : "public"
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
       },
       "put" : {
         "description" : "422 LANGUAGE_FALLBACK_REQUIRED when English is deactivated; 422 LANGUAGE_DEFAULT_REQUIRED when the default language is deactivated or loses the flag, or an inactive one becomes default.",
@@ -1195,7 +1198,7 @@
     },
     "/api/v1/i18n/texts/import" : {
       "post" : {
-        "description" : "The body is the file, UTF-8, at most 2 MiB (413 PAYLOAD_TOO_LARGE). The content type names the format: text/plain for properties, application/json for one flat object; any other is 415 MEDIA_TYPE_NOT_SUPPORTED. Empty texts are skipped, unknown keys ignored and counted; every other text is checked like in PATCH, field errors name the key. IMPORT_UNREADABLE on content for invalid UTF-8, properties or JSON.",
+        "description" : "The body is the file, UTF-8, at most 2 MiB (413 PAYLOAD_TOO_LARGE). The content type names the format: text/plain for properties, application/json for one flat object; any other type, or a declared charset other than UTF-8, is 415 MEDIA_TYPE_NOT_SUPPORTED. Empty texts are skipped, unknown keys ignored and counted; every other text is checked like in PATCH, field errors name the key. IMPORT_UNREADABLE on content for invalid UTF-8, properties or JSON.",
         "operationId" : "importTexts",
         "parameters" : [ {
           "description" : "Language code.",
