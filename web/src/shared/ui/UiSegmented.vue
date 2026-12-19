@@ -82,4 +82,13 @@ const passed = usePassedAttributes();
   outline: 2px solid var(--app-focus);
   outline-offset: -4px;
 }
+
+/* N4: in forced colours the filled background is gone; the system's highlight marks the selected language. */
+@media (forced-colors: active) {
+  .ui-segmented__input:checked + .ui-segmented__label {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
 </style>

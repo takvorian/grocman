@@ -1,0 +1,29 @@
+// @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * N4: icons are CSS masks painted with a background colour, and the selected language is a filled background; forced
+ * colours (Windows contrast themes) remove backgrounds. Whether they then show is seen only in a browser in that mode;
+ * here the rules that keep them are checked in the styles of the components.
+ */
+function forcedColorsBlock(file: string): string {
+  const source = readFileSync(resolve(import.meta.dirname, file), 'utf8');
+  const start = source.indexOf('@media (forced-colors: active)');
+  expect(start).toBeGreaterThan(-1);
+  return source.slice(start);
+}
+
+describe('forced colours (N4, Q-UX-6)', () => {
+  it('N4: icons keep a system colour of their own', () => {
+    const block = forcedColorsBlock('UiIcon.vue');
+    expect(block).toMatch(/\.ui-icon\s*\{[^}]*forced-color-adjust:\s*none;[^}]*background-color:\s*CanvasText;/);
+    expect(block).toMatch(/button \.ui-icon[^{]*\{[^}]*background-color:\s*ButtonText;/);
+  });
+
+  it('N4: the selected language is marked with the system highlight', () => {
+    const block = forcedColorsBlock('UiSegmented.vue');
+    expect(block).toMatch(/:checked \+ \.ui-segmented__label\s*\{[^}]*forced-color-adjust:\s*none;[^}]*background:\s*Highlight;[^}]*color:\s*HighlightText;/);
+  });
+});

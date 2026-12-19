@@ -23,4 +23,17 @@ const passed = usePassedAttributes();
   background-color: currentColor;
   mask: var(--ui-icon) center / contain no-repeat;
 }
+
+/* N4: forced colours replace the background with the canvas colour, which would hide the masked icon. */
+@media (forced-colors: active) {
+  .ui-icon {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  button .ui-icon,
+  a .ui-icon {
+    background-color: ButtonText;
+  }
+}
 </style>
