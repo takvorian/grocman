@@ -49,6 +49,38 @@ describe('API wrapper (API-C-5, Q-SEC-2)', () => {
     await expect(call(api.me())).rejects.toMatchObject({ code: ErrorCode.NETWORK, status: 0 });
   });
 
+  it('H6: an aborted request is its own kind (ABORTED), not a lost connection', async () => {
+    configureApi({ language: () => 'en', events, origin: TEST_ORIGIN,
+      fetch: () => Promise.reject(new DOMException('The operation was aborted.', 'AbortError')) });
+    await expect(call(api.me())).rejects.toMatchObject({ code: ErrorCode.ABORTED, status: 0 });
+  });
+
+  it.each([
+    ['an HTML page', () => new Response('<html>proxy</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })],
+    ['broken JSON', () => new Response('{"id":', { status: 200, headers: { 'Content-Type': 'application/json' } })],
+    ['no content type', () => new Response('plain', { status: 200 })],
+  ])('H6: a 2xx answer that is not the expected JSON (%s) is UNEXPECTED_RESPONSE, never undefined', async (_case,
+    answer) => {
+    server.on('GET', '/api/v1/me', answer);
+    await expect(call(api.me())).rejects.toMatchObject({ code: ErrorCode.UNEXPECTED_RESPONSE, status: 200 });
+  });
+
+  it('H6: 204 and problem+json-like JSON types are accepted as they are', async () => {
+    server.on('POST', '/api/v1/auth/logout', () => new Response(null, { status: 204 }));
+    await expect(call(api.logout())).resolves.toBeDefined();
+    server.user = testUser();
+    server.on('GET', '/api/v1/me', () => new Response(JSON.stringify(testUser()),
+      { headers: { 'Content-Type': 'application/vnd.grocman+json; charset=utf-8' } }));
+    await expect(call(api.me())).resolves.toMatchObject({ username: 'alex' });
+  });
+
+  it('H6: a 401 without problem body still means "session expired"', async () => {
+    server.on('GET', '/api/v1/me', () => new Response('<html>401</html>', { status: 401,
+      headers: { 'Content-Type': 'text/html' } }));
+    await expect(call(api.me())).rejects.toMatchObject({ status: 401, code: ErrorCode.UNEXPECTED_RESPONSE });
+    expect(events.onUnauthenticated).toHaveBeenCalledTimes(1);
+  });
+
   it('401 UNAUTHENTICATED is reported to the session (expired session), 401 INVALID_CREDENTIALS is not', async () => {
     await expect(call(api.me())).rejects.toMatchObject({ code: ErrorCode.UNAUTHENTICATED });
     expect(events.onUnauthenticated).toHaveBeenCalledTimes(1);

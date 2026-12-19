@@ -10,8 +10,11 @@ export const ErrorCode = {
   LOGIN_LOCKED: 'LOGIN_LOCKED',
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   CONCURRENT_MODIFICATION: 'CONCURRENT_MODIFICATION',
-  /** Client side: the server could not be reached or did not answer with a problem. */
+  /** Client side: the server could not be reached. */
   NETWORK: 'NETWORK',
+  /** Client side: the request was cancelled (page left, superseded); nothing to show. */
+  ABORTED: 'ABORTED',
+  /** Client side: an answer that is neither a problem nor the expected JSON (a proxy's error page, an empty 200). */
   UNEXPECTED_RESPONSE: 'UNEXPECTED_RESPONSE',
 } as const;
 
@@ -50,6 +53,16 @@ export class ApiError extends Error {
   /** The server could not be reached. */
   static network(): ApiError {
     return new ApiError(NETWORK_STATUS, ErrorCode.NETWORK, '');
+  }
+
+  /** The request was cancelled before an answer arrived. */
+  static aborted(): ApiError {
+    return new ApiError(NETWORK_STATUS, ErrorCode.ABORTED, '');
+  }
+
+  /** A successful status whose body is not what the operation returns. */
+  static unexpected(status: number): ApiError {
+    return new ApiError(status, ErrorCode.UNEXPECTED_RESPONSE, '');
   }
 
   /** Maps a failed response and its parsed body (if any) to the error. */

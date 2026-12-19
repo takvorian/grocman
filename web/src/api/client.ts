@@ -5,11 +5,13 @@ import { createTransport, type Fetch } from './transport';
 const UNAUTHORIZED_STATUS = 401;
 const FORBIDDEN_STATUS = 403;
 const NOT_MODIFIED_STATUS = 304;
+const NO_CONTENT_STATUS = 204;
+const JSON_CONTENT_TYPE = /^application\/([a-z0-9.+-]+\+)?json(;|$)/i;
 const IF_MATCH_HEADER = 'If-Match';
 
 /** Reactions of the application to answers that concern the session rather than the single call. */
 export interface ApiEvents {
-  /** 401 UNAUTHENTICATED: the session ended (expired or signed out elsewhere); show the sign-in page. */
+  /** 401 (with or without a problem body): the session ended (expired or signed out elsewhere); show sign-in. */
   onUnauthenticated(): void;
   /** 403 PASSWORD_CHANGE_REQUIRED: the user must change the password first (W01.3). */
   onPasswordChangeRequired(): void;
@@ -56,8 +58,9 @@ export interface ConditionalResult<T> {
 }
 
 /**
- * Awaits an operation of `api` and returns its data, or throws {@link ApiError}. Session answers (401, 403
- * PASSWORD_CHANGE_REQUIRED) are also reported to the {@link ApiEvents}.
+ * Awaits an operation of `api` and returns its data, or throws {@link ApiError}: the server's problem, NETWORK (not
+ * reachable), ABORTED (cancelled) or UNEXPECTED_RESPONSE (a success without the expected JSON body). Session answers
+ * (401, 403 PASSWORD_CHANGE_REQUIRED) are also reported to the {@link ApiEvents}.
  */
 export async function call<T>(operation: Promise<Outcome<T>>): Promise<T> {
   const { data } = await settle(operation, false);
@@ -77,21 +80,41 @@ export function ifMatch(version: number): Record<string, string> {
 async function settle<T>(operation: Promise<Outcome<T>>, acceptNotModified: boolean): Promise<ConditionalResult<T>> {
   const { data, error, response } = await operation;
   if (response === undefined) {
-    throw ApiError.network();
-  }
-  if (response.ok) {
-    return { data, response };
+    throw isAbort(error) ? ApiError.aborted() : ApiError.network();
   }
   if (acceptNotModified && response.status === NOT_MODIFIED_STATUS) {
     return { data: undefined, response };
+  }
+  if (response.ok) {
+    // The generated client reports a body it could not parse as error, and returns any other body as it came.
+    if (error !== undefined || !hasExpectedBody(response)) {
+      throw ApiError.unexpected(response.status);
+    }
+    return { data, response };
   }
   const failure = ApiError.fromResponse(response, error);
   report(failure);
   throw failure;
 }
 
+/** Every operation of the contract answers JSON, or nothing (204). */
+function hasExpectedBody(response: Response): boolean {
+  return response.status === NO_CONTENT_STATUS || response.headers.get('Content-Length') === '0'
+    || JSON_CONTENT_TYPE.test(response.headers.get('Content-Type') ?? '');
+}
+
+function isAbort(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
+}
+
+/** A 401 ends the session, also without problem body (a proxy); a failed sign-in (INVALID_CREDENTIALS) does not. */
+function endsSession(failure: ApiError): boolean {
+  return failure.status === UNAUTHORIZED_STATUS
+    && (failure.code === ErrorCode.UNAUTHENTICATED || failure.code === ErrorCode.UNEXPECTED_RESPONSE);
+}
+
 function report(failure: ApiError): void {
-  if (failure.status === UNAUTHORIZED_STATUS && failure.code === ErrorCode.UNAUTHENTICATED) {
+  if (endsSession(failure)) {
     events.onUnauthenticated();
   } else if (failure.status === FORBIDDEN_STATUS && failure.code === ErrorCode.PASSWORD_CHANGE_REQUIRED) {
     events.onPasswordChangeRequired();
