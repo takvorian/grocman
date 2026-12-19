@@ -5,7 +5,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- Home servers often speak plain HTTP in the local network: cleartext is allowed, and the sign-in screen shows
-         a note when the address is not https (A01.1). Nothing is backed up: the token key cannot be restored anyway. -->
+         a note when the address is not https (A01.1); https also trusts user-installed certificate authorities (D23,
+         res/xml/network_security_config.xml). Nothing is backed up: the token key cannot be restored anyway. -->
     <application
         android:name=".GrocmanApplication"
         android:allowBackup="false"
@@ -16,7 +17,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Grocman"
-        android:usesCleartextTraffic="true">
+        android:networkSecurityConfig="@xml/network_security_config">
 
         <activity
             android:name=".MainActivity"

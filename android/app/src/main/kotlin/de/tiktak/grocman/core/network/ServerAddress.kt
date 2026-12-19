@@ -1,5 +1,6 @@
 package de.tiktak.grocman.core.network
 
+import java.net.IDN
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -14,6 +15,9 @@ data class ServerAddress private constructor(private val url: HttpUrl) {
     /** The normalised address as the user sees it, e.g. `https://grocman.example.org`. */
     val value: String = url.toString().trimEnd('/')
 
+    /** The address for display: an international domain name in Unicode (`https://küche.example.org`), H5. */
+    val display: String = value.replaceFirst(url.host, IDN.toUnicode(url.host, IDN.ALLOW_UNASSIGNED))
+
     /** Whether the connection is encrypted; plain HTTP is allowed for home networks but gets a note. */
     val isSecure: Boolean = url.isHttps
 
@@ -26,10 +30,13 @@ data class ServerAddress private constructor(private val url: HttpUrl) {
         private const val HTTPS = "https://"
         private val SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
 
+        /** `http:` or `https:` without `//`, e.g. `https:/example.org`: a typo, not the host `https` (H5). */
+        private val BROKEN_SCHEME = Regex("^https?:(?!//)", RegexOption.IGNORE_CASE)
+
         /** The normalised address, or `null` when [input] is no usable http(s) address. */
         fun parse(input: String): ServerAddress? {
             val trimmed = input.trim()
-            if (trimmed.isEmpty() || trimmed.any(Char::isWhitespace)) {
+            if (trimmed.isEmpty() || trimmed.any(Char::isWhitespace) || BROKEN_SCHEME.containsMatchIn(trimmed)) {
                 return null
             }
             val withScheme = if (SCHEME.containsMatchIn(trimmed)) trimmed else HTTPS + trimmed

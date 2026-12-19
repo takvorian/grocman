@@ -16,6 +16,8 @@ import retrofit2.Response
 object ProblemReader {
 
     private const val RETRY_AFTER = "Retry-After"
+    private const val DATE = "Date"
+    private const val MILLIS_PER_SECOND = 1000L
     private const val CODE = "code"
     private const val DETAIL = "detail"
     private const val ERRORS = "errors"
@@ -29,8 +31,21 @@ object ProblemReader {
             code = problem?.string(CODE),
             detail = problem?.string(DETAIL),
             fieldErrors = problem?.let(::fieldErrors).orEmpty(),
-            retryAfterSeconds = response.headers()[RETRY_AFTER]?.trim()?.toLongOrNull(),
+            retryAfterSeconds = retryAfterSeconds(response),
         )
+    }
+
+    /**
+     * `Retry-After` in seconds or as HTTP date (H5); a date counts from the answer's `Date`, else from when the answer
+     * arrived, so that the device clock does not matter.
+     */
+    private fun retryAfterSeconds(response: Response<*>): Long? {
+        val headers = response.headers()
+        val value = headers[RETRY_AFTER]?.trim() ?: return null
+        value.toLongOrNull()?.let { return it }
+        val until = headers.getDate(RETRY_AFTER) ?: return null
+        val now = headers.getDate(DATE)?.time ?: response.raw().receivedResponseAtMillis
+        return ((until.time - now + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND).coerceAtLeast(0)
     }
 
     private fun fieldErrors(problem: JsonObject): List<FieldProblem> =

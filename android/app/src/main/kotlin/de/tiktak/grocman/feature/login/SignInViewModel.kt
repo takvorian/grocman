@@ -138,8 +138,8 @@ class SignInViewModel @Inject constructor(
             TextKeys.ANDROID_LOGIN_ERROR_LOCKED,
             texts.texts.value.formats.number(LockoutMinutes.of(result.retryAfterSeconds)),
         )
-        SignInResult.Unreachable -> UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_UNREACHABLE, address.value)
-        SignInResult.NotGrocman -> UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_NOT_GROCMAN, address.value)
+        SignInResult.Unreachable -> UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_UNREACHABLE, address.display)
+        SignInResult.NotGrocman -> UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_NOT_GROCMAN, address.display)
         is SignInResult.Failed -> UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_UNEXPECTED, result.status?.toString().orEmpty())
     }
 

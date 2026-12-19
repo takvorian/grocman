@@ -236,4 +236,23 @@ class ApiCallerTest {
             assertNull(other.requests.single().headers["Authorization"])
         }
     }
+
+    @Test
+    fun `H5 Retry-After as HTTP date counts from the answer's Date`() = runTest {
+        val headers = mapOf("Date" to "Sat, 19 Dec 2026 10:00:00 GMT", "Retry-After" to "Sat, 19 Dec 2026 10:02:00 GMT")
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(429, "LOGIN_LOCKED", headers = headers))
+
+        val error = caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("a", "b", "c")) }.errorOrNull()
+
+        assertEquals(120L, (error as ApiError.Problem).retryAfterSeconds)
+    }
+
+    @Test
+    fun `H5 Retry-After that is neither seconds nor a date is ignored`() = runTest {
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(429, "LOGIN_LOCKED", headers = mapOf("Retry-After" to "soon")))
+
+        val error = caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("a", "b", "c")) }.errorOrNull()
+
+        assertNull((error as ApiError.Problem).retryAfterSeconds)
+    }
 }

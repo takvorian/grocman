@@ -97,7 +97,7 @@ private fun AccountSection(state: SettingsUiState, onSignOut: () -> Unit) {
     val user = LocalUser.current
     var confirm by rememberSaveable { mutableStateOf(false) }
     SectionTitle(text(TextKeys.ANDROID_SETTINGS_SERVER))
-    Text(state.settings.serverAddress?.value.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+    Text(state.settings.serverAddress?.display.orEmpty(), style = MaterialTheme.typography.bodyLarge)
     Text(text(TextKeys.ANDROID_SETTINGS_SERVER_CHANGE_HINT), style = MaterialTheme.typography.bodyMedium)
     SectionTitle(text(TextKeys.ANDROID_SETTINGS_USER))
     Text(text(TextKeys.ANDROID_SETTINGS_USER_VALUE, user.displayName, user.username), style = MaterialTheme.typography.bodyLarge)

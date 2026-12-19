@@ -44,4 +44,20 @@ class ServerAddressTest {
             "https://",
         ).forEach { assertNull(it, ServerAddress.parse(it)) }
     }
+
+    @Test
+    fun `H5 a scheme without both slashes is a typo, not the host https`() {
+        listOf("https:/grocman.example.org", "http:grocman.example.org", "HTTPS:/grocman.example.org").forEach {
+            assertNull(it, ServerAddress.parse(it))
+        }
+        assertEquals("https://grocman.example.org:8443", ServerAddress.parse("grocman.example.org:8443")?.value)
+    }
+
+    @Test
+    fun `H5 an international domain name is stored in ASCII and shown in Unicode`() {
+        val address = requireNotNull(ServerAddress.parse("https://küche.example.org/grocman"))
+
+        assertEquals("https://xn--kche-0ra.example.org/grocman", address.value)
+        assertEquals("https://küche.example.org/grocman", address.display)
+    }
 }
