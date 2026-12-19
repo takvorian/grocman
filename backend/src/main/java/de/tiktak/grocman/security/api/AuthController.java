@@ -55,7 +55,7 @@ public class AuthController {
     @Operation(summary = "Sign in with user name and password; starts a web session (cookie GROCMAN_SESSION)",
             description = "Needs the CSRF token like every state-changing request; the answer carries a new token "
                     + "(cookie XSRF-TOKEN). 401 INVALID_CREDENTIALS for any wrong input, 429 LOGIN_LOCKED with "
-                    + "Retry-After after five failures (Q-SEC-4). Not available with a bearer token.")
+                    + "Retry-After after five failures (Q-SEC-4). With a bearer token 403 SESSION_REQUIRED.")
     public MeResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
         // A sign-in is never done on behalf of a user still signed in with this browser: attempts are system changes.
@@ -90,10 +90,10 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    @AuthenticatedEndpoint(allowPendingPasswordChange = true, sessionOnly = true)
+    @AuthenticatedEndpoint(allowPendingPasswordChange = true)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Sign out: ends the web session and clears its cookie",
-            description = "The answer carries a new CSRF token (cookie XSRF-TOKEN). Not available with a bearer token.")
+            description = "The answer carries a new CSRF token (cookie XSRF-TOKEN). With a bearer token 403 SESSION_REQUIRED.")
     public void logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         webSessions.end(httpRequest, httpResponse);
     }

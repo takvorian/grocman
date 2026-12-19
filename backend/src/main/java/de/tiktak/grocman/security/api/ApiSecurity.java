@@ -3,6 +3,7 @@ package de.tiktak.grocman.security.api;
 import jakarta.servlet.DispatcherType;
 import de.tiktak.grocman.security.domain.AccessTokenService;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.http.HttpHeaders;
@@ -30,7 +31,8 @@ import org.springframework.stereotype.Component;
  *   <li>{@link #statelessChain}: requests with {@code Authorization: Bearer …} (app, scripts, Q-SEC-3) and the app's
  *       token sign-in {@code /api/v1/auth/tokens}. Stateless: never reads, creates or changes a session, even when a
  *       session cookie comes along ({@link SessionlessRequestFilter}), sets no cookie and needs no CSRF token (there is
- *       no ambient credential to abuse); the session endpoints (sign-in, sign-out) are closed to it.
+ *       no ambient credential to abuse); the session endpoints (sign-in, sign-out) are closed to it
+ *       ({@link #SESSION_ENDPOINTS}).
  *       {@link AccessTokenFilter} authenticates valid tokens; a request with any other token stays anonymous, so
  *       public endpoints stay public and every other endpoint answers 401 with
  *       {@code WWW-Authenticate: Bearer error="invalid_token"}.</li>
@@ -51,8 +53,11 @@ public class ApiSecurity {
     private static final String ERROR_PAGE = "/error";
     private static final String[] HEALTH = {"/actuator/health/**"};
     private static final String[] API_DOCUMENTATION = {"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"};
-    /** Endpoints that start or end a web session: never served to token requests. */
-    private static final String[] SESSION_ENDPOINTS = {AuthController.LOGIN_PATH, AuthController.LOGOUT_PATH};
+    /**
+     * Endpoints that start or end a web session: never served to token requests (403 {@code SESSION_REQUIRED} with a
+     * valid token, 401 without), the one place of this rule.
+     */
+    static final List<String> SESSION_ENDPOINTS = List.of(AuthController.LOGIN_PATH, AuthController.LOGOUT_PATH);
 
     private final EndpointAccess endpointAccess;
     private final SecurityProblems problems;
@@ -132,7 +137,7 @@ public class ApiSecurity {
                 .requestMatchers(ERROR_PAGE).permitAll()
                 .requestMatchers(HEALTH).permitAll();
         if (stateless) {
-            requests.requestMatchers(SESSION_ENDPOINTS).denyAll();
+            requests.requestMatchers(SESSION_ENDPOINTS.toArray(String[]::new)).access(EndpointAccess.sessionRequired());
         }
         requests.requestMatchers(API).access(endpointAccess)
                 .requestMatchers(API_DOCUMENTATION).access(userWithoutPendingPasswordChange())

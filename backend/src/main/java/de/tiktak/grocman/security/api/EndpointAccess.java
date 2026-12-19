@@ -36,7 +36,8 @@ import org.springframework.web.method.HandlerMethod;
  *   <li>everything else needs a signed-in user, and while the password change is pending only the methods marked
  *       {@code @AuthenticatedEndpoint(allowPendingPasswordChange = true)} are allowed;</li>
  *   <li>{@code @AuthenticatedEndpoint(sessionOnly = true)} denies requests authenticated with an access token with
- *       {@link SessionRequired}, answered as 403 {@code SESSION_REQUIRED} (Q-SEC-3).</li>
+ *       {@link SessionRequired}, answered as 403 {@code SESSION_REQUIRED} (Q-SEC-3); the stateless chain does the same
+ *       for the session endpoints ({@link #sessionRequired()}). Method security does not repeat this check.</li>
  * </ul>
  * A request that no controller method matches needs a signed-in user without pending password change; Spring MVC then
  * answers 404 or 405.
@@ -96,6 +97,16 @@ public class EndpointAccess implements AuthorizationManager<RequestAuthorization
         AuthenticatedEndpoint authenticated = method.getMethodAnnotation(AuthenticatedEndpoint.class);
         boolean allowsPendingChange = authenticated != null && authenticated.allowPendingPasswordChange();
         return allowsPendingChange ? isSignedIn(authentication) : isReady(authentication);
+    }
+
+    /**
+     * For endpoints that only a web session may call, in the stateless chain (sign-in, sign-out): 403
+     * {@code SESSION_REQUIRED} with a valid access token, 401 without one.
+     */
+    static AuthorizationManager<RequestAuthorizationContext> sessionRequired() {
+        return (authentication, context) -> authentication.get() instanceof AccessTokenAuthentication
+                ? new SessionRequired()
+                : new AuthorizationDecision(false);
     }
 
     /** Signed in and not obliged to change the password first (W01.3). */

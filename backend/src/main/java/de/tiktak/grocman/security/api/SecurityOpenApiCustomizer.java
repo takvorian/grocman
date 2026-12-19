@@ -22,7 +22,8 @@ import org.springframework.web.method.HandlerMethod;
  *   <li>{@value #ACCESS_EXTENSION}: {@code public}, {@code authenticated} or {@code permission};</li>
  *   <li>{@value #PERMISSION_EXTENSION}: the required permission;</li>
  *   <li>{@value #PENDING_PASSWORD_CHANGE_EXTENSION}: {@code true} when callable before the forced password change;</li>
- *   <li>{@value #SESSION_ONLY_EXTENSION}: {@code true} when only a web session may call it, never an access token;</li>
+ *   <li>{@value #SESSION_ONLY_EXTENSION}: {@code true} when only a web session may call it, never an access token
+ *       ({@code sessionOnly} or one of the session endpoints of {@link ApiSecurity#SESSION_ENDPOINTS});</li>
  *   <li>{@code security}: session cookie, plus the CSRF header for state-changing methods, or alternatively a personal
  *       access token as bearer token (API-C-2) unless the operation is session-only; public operations need no
  *       session, and the token sign-in needs no CSRF header either.</li>
@@ -86,6 +87,9 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
     private static List<SecurityRequirement> requirements(String path, PathItem.HttpMethod method,
             Operation operation) {
         boolean safe = SAFE_METHODS.contains(method);
+        if (ApiSecurity.SESSION_ENDPOINTS.contains(path)) {
+            operation.addExtension(SESSION_ONLY_EXTENSION, Boolean.TRUE);
+        }
         if (hasExtension(operation, ACCESS_EXTENSION, ACCESS_PUBLIC)) {
             boolean stateless = AuthController.TOKENS_PATH.equals(path);
             return safe || stateless ? List.of() : List.of(new SecurityRequirement().addList(CSRF_SCHEME));

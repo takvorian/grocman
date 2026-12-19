@@ -148,16 +148,27 @@ class BearerAuthenticationIT {
         mvc.perform(post(STOCK).with(token)).andExpect(status().isOk());
     }
 
-    @Test // Q-SEC-2: the session endpoints stay closed to token requests, also with a valid token
+    @Test // Q-SEC-2, Q-SEC-3: the session endpoints stay closed to token requests: 403 with a valid token, 401 else
     void sessionEndpoints_areClosedToTokens() throws Exception {
         CreatedUser user = users.createUser(false);
         TestToken token = users.signInWithToken(user.username(), TestUsers.PASSWORD);
+        String loginBody = users.loginBody(user.username(), TestUsers.PASSWORD, false);
 
-        mvc.perform(post("/api/v1/auth/login").with(token).contentType(MediaType.APPLICATION_JSON)
-                        .content(users.loginBody(user.username(), TestUsers.PASSWORD, false)))
+        mvc.perform(post("/api/v1/auth/login").with(token).contentType(MediaType.APPLICATION_JSON).content(loginBody))
                 .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.SESSION_REQUIRED))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
-        mvc.perform(post("/api/v1/auth/logout").with(token)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/auth/logout").with(token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.SESSION_REQUIRED));
+        for (String path : new String[] {"/api/v1/auth/login", "/api/v1/auth/logout"}) {
+            mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + UNKNOWN_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON).content(loginBody))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHENTICATED))
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, CHALLENGE))
+                    .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        }
     }
 
     @Test // Q-SEC-2, API-C-2: a bearer request never reads the session cookie that comes along

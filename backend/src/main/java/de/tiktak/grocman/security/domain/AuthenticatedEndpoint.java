@@ -14,8 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @PreAuthorize("isAuthenticated() and ({allowPendingPasswordChange} or !hasAuthority('"
-        + AuthenticatedUser.PASSWORD_CHANGE_PENDING + "')) and !({sessionOnly} and authentication instanceof T("
-        + "de.tiktak.grocman.security.domain.AccessTokenAuthentication))")
+        + AuthenticatedUser.PASSWORD_CHANGE_PENDING + "'))")
 public @interface AuthenticatedEndpoint {
 
     /**
@@ -27,8 +26,10 @@ public @interface AuthenticatedEndpoint {
 
     /**
      * Only with a web session, never with a personal access token: 403 {@code SESSION_REQUIRED} (Q-SEC-3). For
-     * {@code POST /me/tokens}, so that a leaked token cannot mint tokens that outlive its own revocation, and for the
-     * sign-out of the web session; the OpenAPI description then offers no bearer token for the operation.
+     * {@code POST /me/tokens}, so that a leaked token cannot mint tokens that outlive its own revocation; the OpenAPI
+     * description then offers no bearer token for the operation. Checked once, in the filter chain
+     * ({@code EndpointAccess}), not by method security. The session endpoints themselves (sign-in, sign-out) are
+     * closed to tokens by the filter chain with the same answer and need no attribute.
      */
     boolean sessionOnly() default false;
 }
