@@ -1,5 +1,6 @@
 package de.tiktak.grocman.common.config;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tiktak.grocman.common.api.StrictInstantDeserializer;
 import de.tiktak.grocman.common.api.StrictLocalDateDeserializer;
 import java.time.Instant;
@@ -51,5 +52,17 @@ public class JacksonConfig {
                         .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsEmpty))
                 .withCoercionConfig(LogicalType.Float, config -> config
                         .setCoercion(CoercionInputShape.Integer, CoercionAction.TryConvert));
+    }
+
+    /**
+     * API-C, contract truth: a response never contains a {@code null} property. An optional ({@code @Nullable})
+     * property is absent, in nested records and list elements too; a map entry with a {@code null} value is left out
+     * as well. Serialisation only: in a request, JSON {@code null} still means "clear" ({@code Patch.ofNull()}).
+     */
+    @Bean
+    JsonMapperBuilderCustomizer absentInsteadOfNull() {
+        return builder -> builder.changeDefaultPropertyInclusion(inclusion -> inclusion
+                .withValueInclusion(JsonInclude.Include.NON_NULL)
+                .withContentInclusion(JsonInclude.Include.NON_NULL));
     }
 }

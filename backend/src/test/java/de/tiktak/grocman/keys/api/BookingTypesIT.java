@@ -82,7 +82,7 @@ class BookingTypesIT {
     void freeBookingType_hasNoKeyType() throws Exception {
         JsonNode produce = content(api.getJson(BOOKING_TYPES)).get(BookingType.PRODUCE.ordinal());
 
-        assertThat(produce.get("keyType").isNull()).isTrue();
+        assertThat(produce.has("keyType")).as("absent, not null").isFalse();
         assertThat(produce.get("required").asBoolean()).isFalse();
         assertThat(produce.get("keys")).isEmpty();
         BookingTypeSetup setup = bookingTypes.setup(BookingType.PRODUCE);

@@ -10,14 +10,14 @@ import org.jspecify.annotations.Nullable;
  *
  * @param key the setting key, {@code <group>.<name>}
  * @param type the value type; it decides the JSON type of {@code value} and {@code defaultValue}
- * @param value the stored value; {@code null} when none is stored (the default applies), always {@code null} for
+ * @param value the stored value; absent when none is stored (the default applies), always absent for
  *     secrets
- * @param defaultValue the default; {@code null} when there is none
+ * @param defaultValue the default; absent when there is none
  * @param allowedValues the values to choose from (CHOICE, ENUM, ENUM_SET); absent otherwise
  * @param enumName for ENUM and ENUM_SET: labels are {@code common.enum.<enumName>.<VALUE>}
  * @param secret the value is a secret: written only, never returned (Q-SEC-9)
  * @param stored a valid value is stored (for secrets: one that can be decrypted)
- * @param version version of the setting's row; {@code null} only when the setting was never changed. A reset keeps
+ * @param version version of the setting's row; absent only when the setting was never changed. A reset keeps
  *     the row and its version, so it may be set while {@code stored} is false. Send it back when changing.
  */
 public record SettingResponse(
@@ -31,6 +31,6 @@ public record SettingResponse(
         @Nullable String enumName,
         boolean secret,
         boolean stored,
-        @Schema(description = "Version of the setting's row, null only when it was never changed; kept across resets; "
-                + "send it back unchanged") @Nullable Long version) {
+        @Schema(description = "Version of the setting's row, absent only when it was never changed; "
+                + "kept across resets; send it back unchanged") @Nullable Long version) {
 }

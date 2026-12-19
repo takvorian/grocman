@@ -67,8 +67,8 @@ class MySettingsIT {
                 .andExpect(jsonPath("$[1].type").value("ENUM"))
                 .andExpect(jsonPath("$[1].enumName").value("ColorScheme"))
                 .andExpect(jsonPath("$[1].allowedValues[*]").value(contains("LIGHT", "DARK", "SYSTEM")))
-                .andExpect(jsonPath("$[1].value").isEmpty())
-                .andExpect(jsonPath("$[1].defaultValue").isEmpty())
+                .andExpect(jsonPath("$[1].value").doesNotExist())
+                .andExpect(jsonPath("$[1].defaultValue").doesNotExist())
                 .andExpect(jsonPath("$[0].defaultValue").value(5));
     }
 
@@ -83,7 +83,7 @@ class MySettingsIT {
                 .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].version").value(contains(0)));
 
         mvc.perform(get(MY_SETTINGS).with(ben))
-                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].value").value(contains((Object) null)));
+                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].value").doesNotExist());
         assertThat(settings.colorScheme(anna.userId())).isEqualTo(ColorScheme.DARK);
         assertThat(settings.colorScheme(ben.userId())).isEqualTo(ColorScheme.SYSTEM);
         assertThat(settings.userValue(TestSettings.USER_NUMBER, ben.userId())).contains(5L);

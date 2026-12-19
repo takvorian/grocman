@@ -66,8 +66,8 @@ class SecretSettingsIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(API_KEY_ENTRY + ".stored").value(contains(true)))
                 .andExpect(jsonPath(API_KEY_ENTRY + ".secret").value(contains(true)))
-                .andExpect(jsonPath(API_KEY_ENTRY + ".value").value(contains((Object) null)))
-                .andExpect(jsonPath(API_KEY_ENTRY + ".defaultValue").value(contains((Object) null)))
+                .andExpect(jsonPath(API_KEY_ENTRY + ".value").doesNotExist())
+                .andExpect(jsonPath(API_KEY_ENTRY + ".defaultValue").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
         String listed = mvc.perform(get(SETTINGS).with(ADMIN)).andReturn().getResponse().getContentAsString();
 
