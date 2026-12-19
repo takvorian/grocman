@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '@/api';
+import type { TextKey } from './textKey';
 
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
@@ -15,8 +16,8 @@ export type EnumValue<E extends DeclaredEnum> = (typeof DECLARED_ENUMS)[E][numbe
 const ENUM_KEY_PREFIX = 'common.enum';
 
 /** The text key of an enum value: `t(enumKey('Permission', 'STOCK_READ'))`. */
-export function enumKey<E extends DeclaredEnum>(enumName: E, value: EnumValue<E>): string {
-  return `${ENUM_KEY_PREFIX}.${enumName}.${value}`;
+export function enumKey<E extends DeclaredEnum>(enumName: E, value: EnumValue<E>): TextKey {
+  return `${ENUM_KEY_PREFIX}.${enumName}.${value}` as TextKey;
 }
 
 /** Every dynamic key the web app can build; used by the key-consistency test. */

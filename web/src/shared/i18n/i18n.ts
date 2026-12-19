@@ -1,4 +1,5 @@
 import { createI18n } from 'vue-i18n';
+import { BUILT_IN_TEXTS } from './builtInTexts';
 import { plainTextCompiler } from './plainText';
 
 /** Texts of one language: key → plain text (as delivered by GET /i18n/{locale}). */
@@ -30,7 +31,8 @@ export function createAppI18n() {
     legacy: false,
     locale: FALLBACK_LANGUAGE,
     fallbackLocale: false,
-    messages: {},
+    // The built-in texts first (shared/i18n/builtInTexts.ts); the server's texts replace them when loaded.
+    messages: structuredClone(BUILT_IN_TEXTS),
     messageCompiler: plainTextCompiler,
     messageResolver: (messages: unknown, key: string) => (messages as Texts)[key] ?? null,
     missing: (_locale, key) => {
@@ -45,5 +47,5 @@ export function createAppI18n() {
 
 export type AppI18n = ReturnType<typeof createAppI18n>;
 
-/** The application's single instance; components use `useI18n()`, code outside components uses this. */
+/** The application's single instance; components use `useText()`, stores use this. */
 export const appI18n = createAppI18n();

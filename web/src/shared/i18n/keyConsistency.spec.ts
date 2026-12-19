@@ -1,42 +1,39 @@
 // @vitest-environment node
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseProperties } from '@/test/properties';
 import { shippedTexts, TEXT_DIRECTORY } from '@/test/shippedTexts';
+import { codeOf, publicRoutes, sourceFiles, staticClosure, stringLiterals } from '@/test/sources';
 import { allDynamicKeys } from './dynamicKeys';
 
 /**
  * Q-I18N-8: every text key the web app uses exists in English and German in the backend's shipped texts.
- * Keys are found as string literals in the source (`'web.…'`, `'common.…'` with at least three segments): text keys are
- * never assembled from parts (ESLint rejects template literals in t()), except the enum keys of shared/i18n/dynamicKeys,
- * which are checked through their declaration.
+ * Keys are the string literals of the code (`'web.…'`, `'common.…'` with at least three segments; comments do not
+ * count): `t()` takes only literals or keys stored with textKey('…') (ESLint, types), except the enum keys of
+ * shared/i18n/dynamicKeys, which are checked through their declaration.
  */
-const SOURCE = resolve(process.cwd(), 'src');
-const KEY_LITERAL = /['"`]((?:web|common)(?:\.[A-Za-z0-9_]+){2,})['"`]/g;
-const EXCLUDED = [/\.spec\.ts$/, /^test\//, /^api\/generated\//];
-/** Shown before sign-in (W01): the server delivers only these keys to anonymous callers (Q-SEC-1). */
-const PUBLIC_FILES = ['app/auth/LoginView.vue', 'app/shell/LanguageSwitcher.vue', 'shared/ui/AppLogo.vue'];
+const KEY = /^(?:web|common)(?:\.[A-Za-z0-9_]+){2,}$/;
 const ANONYMOUS_KEY = /^(web\.login\.|common\.app\.)/;
 /** Text files of the web app (`web-<area>_en.properties`): every text in them must be used. */
 const WEB_TEXT_FILE = /^web-[a-z0-9-]+_en\.properties$/;
 
-function sourceFiles(): string[] {
-  return readdirSync(SOURCE, { recursive: true }).map(String)
-    .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => /\.(ts|vue)$/.test(file) && !EXCLUDED.some((pattern) => pattern.test(file)));
+function keysInCode(code: string): string[] {
+  return stringLiterals(code).filter((literal) => KEY.test(literal));
 }
 
 function keysIn(file: string): string[] {
-  return [...readFileSync(join(SOURCE, file), 'utf8').matchAll(KEY_LITERAL)].map((match) => match[1] ?? '');
+  return codeOf(file).flatMap(keysInCode);
 }
 
 const usedKeys = new Map<string, string>(sourceFiles().flatMap((file) => keysIn(file).map((key) => [key, file])));
 
 describe('text keys of the web app (Q-I18N-8)', () => {
-  it('finds the keys of the source', () => {
+  it('finds the keys of scripts and templates, but not of comments', () => {
     expect(keysIn('app/auth/LoginView.vue')).toContain('web.login.submit');
     expect(usedKeys.has('web.nav.settings')).toBe(true);
+    expect(keysInCode(`// t('web.only.comment')\n/* 'web.block.comment' */ const k = 'web.real.key';`))
+      .toEqual(['web.real.key']);
   });
 
   it.each(['en', 'de'] as const)('every key used in the source exists in %s', (language) => {
@@ -50,8 +47,15 @@ describe('text keys of the web app (Q-I18N-8)', () => {
     expect(allDynamicKeys().filter((key) => !texts.has(key))).toEqual([]);
   });
 
-  it('pages before sign-in use only texts the server delivers without sign-in', () => {
-    const notDelivered = PUBLIC_FILES.flatMap((file) => keysIn(file).filter((key) => !ANONYMOUS_KEY.test(key)));
+  it('H10: pages before sign-in (public routes and all they import) use only texts delivered without sign-in', () => {
+    const routes = publicRoutes();
+    expect(routes.map((route) => route.component)).toEqual(['app/auth/LoginView.vue']);
+    const files = staticClosure(routes.map((route) => route.component));
+    expect(files).toEqual(expect.arrayContaining(['app/shell/LanguageSwitcher.vue', 'shared/ui/UiTextField.vue']));
+    const notDelivered = [
+      ...routes.flatMap((route) => keysInCode(route.code).map((key) => `${key} (route table)`)),
+      ...files.flatMap((file) => keysIn(file).map((key) => `${key} (${file})`)),
+    ].filter((entry) => !ANONYMOUS_KEY.test(entry));
     expect(notDelivered).toEqual([]);
   });
 

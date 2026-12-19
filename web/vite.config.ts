@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
+import { readBuiltInTexts } from './tools/builtInTexts.ts';
 
 /** Backend the dev server forwards /api to; override with GROCMAN_BACKEND_URL. */
 const DEFAULT_BACKEND_URL = 'http://localhost:8080';
@@ -8,6 +9,8 @@ const backendUrl = process.env.GROCMAN_BACKEND_URL ?? DEFAULT_BACKEND_URL;
 
 /** Q-QA-2 (web): at least 90 % of the lines; excluded are only the generated client, the entry point and the route table. */
 const MINIMUM_LINE_COVERAGE = 90;
+/** The backend's shipped texts: the source of the texts built into the bundle (shared/i18n/builtInTexts.ts). */
+const TEXT_DIRECTORY = fileURLToPath(new URL('../backend/src/main/resources/i18n', import.meta.url));
 
 export default defineConfig({
   plugins: [vue()],
@@ -24,6 +27,7 @@ export default defineConfig({
     __INTLIFY_PROD_DEVTOOLS__: false,
     __INTLIFY_JIT_COMPILATION__: false,
     __INTLIFY_DROP_MESSAGE_COMPILER__: true,
+    __BUILT_IN_TEXTS__: JSON.stringify(readBuiltInTexts(TEXT_DIRECTORY)),
   },
   server: {
     proxy: {
@@ -38,9 +42,11 @@ export default defineConfig({
     environment: 'jsdom',
     globals: false,
     setupFiles: ['src/test/setup.ts'],
-    include: ['src/**/*.spec.ts'],
+    include: ['src/**/*.spec.ts', 'eslint/**/*.spec.ts', 'tools/**/*.spec.ts'],
     // CLAUDE.md: tests run in Europe/Berlin to catch time-zone dependencies.
     env: { TZ: 'Europe/Berlin' },
+    // The machine is shared with other builds: the first render of a file (and ESLint's start) can take seconds.
+    testTimeout: 30_000,
     restoreMocks: true,
     unstubGlobals: true,
     coverage: {
