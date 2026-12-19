@@ -51,7 +51,10 @@ public class TextDeliveryController {
                     + "filled with the English one. Without sign-in only <scope>.login.* and common.app.*. A regional "
                     + "code is served by its base language if the region is not active (de-AT → de, see "
                     + "Content-Language). Strong ETag; If-None-Match answers 304. Unknown or inactive language: 404 "
-                    + "LANGUAGE_NOT_FOUND.")
+                    + "LANGUAGE_NOT_FOUND. Texts are plain text: the only syntax is the placeholder {n}, to be "
+                    + "replaced literally. Clients must render every text literally: no HTML interpretation, no "
+                    + "vue-i18n linked messages (@), plurals (|) or other message syntax, no Android resource escapes; "
+                    + "characters such as @ | $ < ' are ordinary characters.")
     public ResponseEntity<Map<String, String>> texts(
             @Parameter(description = "Language code such as de or pt-BR.") @PathVariable String locale,
             @Parameter(description = "Client scope.", schema = @Schema(allowableValues = {"web", "android"}))

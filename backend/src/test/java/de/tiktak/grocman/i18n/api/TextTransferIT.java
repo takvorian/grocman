@@ -11,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.text.MessageResolver;
-import de.tiktak.grocman.i18n.domain.PropertiesFormat;
+import de.tiktak.grocman.common.text.PropertiesFormat;
 import de.tiktak.grocman.i18n.domain.TextTransferService;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -178,6 +178,38 @@ class TextTransferIT {
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_IMPORT_UNREADABLE));
     }
 
+    @Test // W25.4, Q-I18N-5 (review F1): blanks are refused like in PATCH; an empty text is skipped
+    void import_blankText_isRefusedLikePatch() throws Exception {
+        String file = "{\"web.i18nTest.plain\":\"   \",\"web.i18nTest.chill\":\"\"}";
+        importFile("de", "json", file.getBytes(StandardCharsets.UTF_8))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("web.i18nTest.plain"))
+                .andExpect(jsonPath("$.errors[0].code").value("NOT_BLANK"));
+        assertThat(messages.resolve("web.i18nTest.plain", Locale.GERMAN)).isEqualTo("Einfacher Text");
+    }
+
+    @Test // W25.4 (review H4/H5): the format follows the content type; other content types are 415
+    void import_formatFollowsTheContentType() throws Exception {
+        mvc.perform(post(IMPORT).with(ADMIN).param("language", "de").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"web.i18nTest.chill\":\"Kühl ab\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changed").value(1));
+        mvc.perform(post(IMPORT).with(ADMIN).param("language", "de")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).content("web.i18nTest.plain=Formular"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.MEDIA_TYPE_NOT_SUPPORTED));
+        assertThat(messages.resolve("web.i18nTest.plain", Locale.GERMAN)).isEqualTo("Einfacher Text");
+    }
+
+    @Test // W25.4 (review H2): the language code is canonicalised, also in the file name
+    void export_canonicalisesTheLanguageCode() throws Exception {
+        mvc.perform(get(EXPORT).with(ADMIN).param("language", "DE").param("format", "json"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        containsString("filename=\"texts_de.json\"")));
+    }
+
     @Test // W25.4: size limit
     void import_tooLarge_is413() throws Exception {
         importFile("de", "properties", new byte[TextTransferService.MAX_IMPORT_BYTES + 1])
@@ -197,7 +229,7 @@ class TextTransferIT {
     }
 
     private ResultActions importFile(String language, String format, byte[] content) throws Exception {
-        return mvc.perform(post(IMPORT).with(ADMIN).param("language", language).param("format", format)
+        return mvc.perform(post(IMPORT).with(ADMIN).param("language", language)
                 .contentType(format.equals("json") ? MediaType.APPLICATION_JSON : MediaType.TEXT_PLAIN)
                 .content(content));
     }

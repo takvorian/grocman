@@ -1,22 +1,33 @@
 package de.tiktak.grocman.i18n.domain;
 
 import de.tiktak.grocman.common.text.MessageResolver;
+import de.tiktak.grocman.common.text.ShippedTexts;
+import de.tiktak.grocman.common.text.TextPattern;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * The texts of the database (Q-I18N-1, FM-N-4); replaces the default {@code PropertiesMessageResolver} of
- * {@code common}. Reads never touch the database: they use an immutable {@link TextSnapshot} that is replaced as a
- * whole after every committed change ({@link TextsChanged}) and after the start-up sync.
+ * {@code common}. Reads use an immutable {@link TextSnapshot} and do not touch the database while it is current.
+ *
+ * <p>Refresh (W25.5): a committed change to texts or languages ({@link TextsChanged}, published inside the changing
+ * transaction) only marks the snapshot as outdated, after the commit; a rolled-back change marks nothing. The next
+ * read outside any transaction loads a new snapshot in a read-only transaction of its own, so the refresh never needs
+ * a second connection while a request still holds one. One thread loads at a time; the others keep reading the
+ * previous snapshot meanwhile, as do reads inside a transaction. A load that fails is logged and retried by the next
+ * read, so a failure never leaves outdated texts for good.
  *
  * <p>The start-up sync ({@link ShippedTextSynchronizer}) runs when this bean is initialised: after Liquibase (the
  * repositories need the entity manager factory, which waits for it), before any other bean can resolve a text (for
@@ -33,12 +44,19 @@ public class DatabaseMessageResolver implements MessageResolver, InitializingBea
     private final ShippedTextSynchronizer synchronizer;
     private final TextSnapshotLoader loader;
     private final Clock clock;
-    private volatile TextSnapshot snapshot;
+    /** Number of committed changes; a snapshot is current when it was loaded at this count. */
+    private final AtomicLong committedChanges = new AtomicLong();
+    private final ReentrantLock loading = new ReentrantLock();
+    private volatile Loaded current;
 
     DatabaseMessageResolver(ShippedTextSynchronizer synchronizer, TextSnapshotLoader loader, Clock clock) {
         this.synchronizer = synchronizer;
         this.loader = loader;
         this.clock = clock;
+    }
+
+    /** A snapshot and the change count it reflects. */
+    private record Loaded(TextSnapshot snapshot, long changes) {
     }
 
     /** Start-up sync of the shipped texts, then the first snapshot. */
@@ -50,20 +68,54 @@ public class DatabaseMessageResolver implements MessageResolver, InitializingBea
         LOG.info("Texts ready after {} ms", Duration.between(start, clock.instant()).toMillis());
     }
 
-    /** Replaces the snapshot by the committed state; serialised, so the last refresh wins with the newest state. */
-    public synchronized void refresh() {
-        snapshot = loader.load();
+    /**
+     * Loads a new snapshot now, waiting for a load in progress. For the start and for tests that change the tables
+     * directly; call it outside any transaction.
+     */
+    public void refresh() {
+        loading.lock();
+        try {
+            load();
+        } finally {
+            loading.unlock();
+        }
     }
 
-    /** After the commit of a change to texts or languages (W25.5: visible with the next load). */
+    /** After the commit of a change to texts or languages; immediately when published without a transaction. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onTextsChanged(TextsChanged event) {
-        refresh();
+        committedChanges.incrementAndGet();
     }
 
-    /** The current snapshot. */
+    /** The current snapshot; reloaded first when a change was committed since it was loaded (see class comment). */
     public TextSnapshot snapshot() {
-        return snapshot;
+        Loaded loaded = current;
+        if (loaded.changes() == committedChanges.get() || TransactionSynchronizationManager.isActualTransactionActive()
+                || !loading.tryLock()) {
+            return loaded.snapshot();
+        }
+        try {
+            if (current.changes() != committedChanges.get()) {
+                loadOrKeep();
+            }
+            return current.snapshot();
+        } finally {
+            loading.unlock();
+        }
+    }
+
+    private void loadOrKeep() {
+        try {
+            load();
+        } catch (RuntimeException e) {
+            LOG.warn("Reloading the texts failed; the previous texts stay in use until the next read retries", e);
+        }
+    }
+
+    /** Called with {@link #loading} held. The count is read first: a change committed meanwhile triggers a reload. */
+    private void load() {
+        long changes = committedChanges.get();
+        current = new Loaded(loader.load(), changes);
     }
 
     /**
@@ -72,12 +124,18 @@ public class DatabaseMessageResolver implements MessageResolver, InitializingBea
      */
     @Override
     public String resolve(String key, Locale locale, Object... args) {
-        return snapshot.text(key, locale).map(text -> TextPattern.fill(text, args)).orElse(key);
+        return snapshot().text(key, locale).map(text -> TextPattern.fill(text, args)).orElse(key);
     }
 
     /** The active languages and English; read from the snapshot. */
     @Override
     public Set<Locale> supportedLocales() {
-        return snapshot.supportedLocales();
+        return snapshot().supportedLocales();
+    }
+
+    /** The default language if it is active, else English; read from the snapshot. */
+    @Override
+    public Locale defaultLocale() {
+        return snapshot().defaultLocale();
     }
 }

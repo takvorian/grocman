@@ -81,6 +81,34 @@ class LanguageIT {
                 .andExpect(jsonPath("$.version").value(0));
     }
 
+    @Test // W25.3, API-BASE (review H3): the Location of a new language answers; inactive ones only for maintenance
+    void createdLanguage_canBeRead() throws Exception {
+        create("xa", true);
+        create("xc", false);
+        mvc.perform(get(LANGUAGES + "/XA")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("xa"))
+                .andExpect(jsonPath("$.name").value("Test xa"))
+                .andExpect(jsonPath("$.version").doesNotExist());
+        mvc.perform(get(LANGUAGES + "/xc")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.LANGUAGE_NOT_FOUND));
+        mvc.perform(get(LANGUAGES + "/xc").with(ADMIN)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @Test // API-BASE, Q-SEC-1 (review H7): the public list has the active languages without versions
+    void publicList_hasActiveLanguagesOnly_maintenanceListAll() throws Exception {
+        create("xc", false);
+        mvc.perform(get(LANGUAGES).param("size", "500"))
+                .andExpect(jsonPath("$.content[*].code", not(hasItem("xc"))))
+                .andExpect(jsonPath("$.content[0].version").doesNotExist());
+        mvc.perform(get(LANGUAGES + "/maintenance").with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.code == 'xc')].active").value(false))
+                .andExpect(jsonPath("$.content[?(@.code == 'xc')].version").value(0));
+        mvc.perform(get(LANGUAGES + "/maintenance").with(TestUsers.withPermissions()))
+                .andExpect(status().isForbidden());
+    }
+
     @Test // W25.3
     void add_existingCode_isAConflict() throws Exception {
         mvc.perform(post(LANGUAGES).with(ADMIN).contentType(MediaType.APPLICATION_JSON)
@@ -261,7 +289,8 @@ class LanguageIT {
     }
 
     private JsonNode language(String code) throws Exception {
-        String list = mvc.perform(get(LANGUAGES).param("size", "500")).andReturn().getResponse().getContentAsString();
+        String list = mvc.perform(get(LANGUAGES + "/maintenance").with(ADMIN).param("size", "500")).andReturn()
+                .getResponse().getContentAsString();
         for (JsonNode language : json.readTree(list).get("content")) {
             if (language.get("code").asString().equals(code)) {
                 return language;

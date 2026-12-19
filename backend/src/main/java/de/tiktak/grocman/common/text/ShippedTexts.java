@@ -1,4 +1,4 @@
-package de.tiktak.grocman.i18n.domain;
+package de.tiktak.grocman.common.text;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -60,16 +60,25 @@ public record ShippedTexts(Map<String, Map<String, String>> textsByLanguage) {
             throw new IllegalStateException("Text file " + fileName + " is not named <module>_<language>.properties");
         }
         Map<String, String> target = texts.computeIfAbsent(language.get(), code -> new HashMap<>());
+        read(resource).forEach((key, text) -> {
+            if (target.putIfAbsent(key, text) != null) {
+                throw new IllegalStateException("Text key " + key + " occurs twice in language " + language.get()
+                        + " (" + fileName + ")");
+            }
+        });
+    }
+
+    /**
+     * The entries of one text file, strict UTF-8 ({@link PropertiesFormat}).
+     *
+     * @throws IllegalStateException when the file is not valid UTF-8 or properties, or a key occurs twice in it
+     */
+    public static Map<String, String> read(Resource resource) throws IOException {
         try {
-            PropertiesFormat.parse(PropertiesFormat.decodeUtf8(resource.getContentAsByteArray()))
-                    .forEach((key, text) -> {
-                        if (target.putIfAbsent(key, text) != null) {
-                            throw new IllegalStateException("Text key " + key + " occurs twice in language "
-                                    + language.get() + " (" + fileName + ")");
-                        }
-                    });
+            return PropertiesFormat.parse(PropertiesFormat.decodeUtf8(resource.getContentAsByteArray()));
         } catch (PropertiesFormat.UnreadableException e) {
-            throw new IllegalStateException("Text file " + fileName + " cannot be read: " + e.getMessage(), e);
+            throw new IllegalStateException("Text file " + resource.getFilename() + " cannot be read: "
+                    + e.getMessage(), e);
         }
     }
 

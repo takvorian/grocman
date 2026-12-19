@@ -1,12 +1,14 @@
-package de.tiktak.grocman.i18n.domain;
+package de.tiktak.grocman.common.text;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Language codes of the {@code language} table (Q-I18N-5, W25.3): a BCP-47 tag restricted to a language and an
- * optional region, in canonical case: {@code en}, {@code de}, {@code pt-BR}, {@code es-419}.
+ * Language codes of texts and of the {@code language} table of the i18n module (Q-I18N-5, W25.3): a BCP-47 tag
+ * restricted to a language and an optional region, in canonical case: {@code en}, {@code de}, {@code pt-BR}, {@code es-419}.
  *
  * <p>Why so narrow: these are the tags that {@code Accept-Language} negotiation, Android resource qualifiers
  * ({@code values-pt-rBR}) and vue-i18n handle alike, and a language plus region is what a household needs. Scripts and
@@ -52,6 +54,39 @@ public final class LanguageCode {
         Locale locale = Locale.forLanguageTag(tag.strip());
         String region = locale.getCountry();
         return canonical(region.isEmpty() ? locale.getLanguage() : locale.getLanguage() + SEPARATOR + region);
+    }
+
+    /**
+     * {@code code} itself if it is in {@code available}, else its base language ({@code de-AT} → {@code de}); empty if
+     * neither is. All codes canonical.
+     */
+    public static Optional<String> closest(String code, Set<String> available) {
+        if (available.contains(code)) {
+            return Optional.of(code);
+        }
+        String base = baseLanguage(code);
+        return available.contains(base) ? Optional.of(base) : Optional.empty();
+    }
+
+    /**
+     * Like {@link #closest}, but also widens to a regional variant of the same language ({@code pt} → {@code pt-BR}):
+     * {@code preferred} if it is one of them, else the first by code. For the negotiation of {@code Accept-Language}
+     * (API-C-5).
+     */
+    public static Optional<String> bestMatch(String code, Set<String> available, String preferred) {
+        Optional<String> closest = closest(code, available);
+        if (closest.isPresent()) {
+            return closest;
+        }
+        String base = baseLanguage(code);
+        List<String> variants = available.stream().filter(candidate -> baseLanguage(candidate).equals(base))
+                .sorted().toList();
+        return variants.contains(preferred) ? Optional.of(preferred) : variants.stream().findFirst();
+    }
+
+    /** The canonical code, or {@code input} unchanged when it is no language code (it then matches nothing). */
+    public static String canonicalOrUnchanged(String input) {
+        return canonical(input).orElse(input);
     }
 
     /** The language part of a canonical code ({@code pt-BR} → {@code pt}). */

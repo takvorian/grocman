@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 /** Q-I18N-3, Q-I18N-5: lookup chain, English fallback, delivered content and entity tags. */
 class TextSnapshotTest {
 
-    private final TextSnapshot snapshot = new TextSnapshot(Set.of("de", "pt-BR", "pt"), List.of(
+    private final TextSnapshot snapshot = new TextSnapshot(Set.of("de", "pt-BR", "pt"), "de", List.of(
             new TextRow("web.a.one", "en", "One"),
             new TextRow("web.a.two", "en", "Two"),
             new TextRow("web.login.title", "en", "Sign in"),
@@ -27,6 +27,12 @@ class TextSnapshotTest {
     void supportedLocales_areTheActiveLanguagesAndEnglish_rowsOfOthersAreIgnored() {
         assertThat(snapshot.supportedLocales()).containsExactlyInAnyOrder(Locale.ENGLISH, Locale.GERMAN,
                 Locale.forLanguageTag("pt-BR"), Locale.forLanguageTag("pt"));
+    }
+
+    @Test // API-C-5 (review H6): the default language when it is active, else English
+    void defaultLocale_isTheActiveDefaultLanguage_elseEnglish() {
+        assertThat(snapshot.defaultLocale()).isEqualTo(Locale.GERMAN);
+        assertThat(new TextSnapshot(Set.of("de"), "fr", List.of()).defaultLocale()).isEqualTo(Locale.ENGLISH);
     }
 
     @Test
@@ -69,11 +75,11 @@ class TextSnapshotTest {
 
     @Test
     void entityTag_dependsOnTheContent() {
-        TextSnapshot changed = new TextSnapshot(Set.of("de"), List.of(new TextRow("web.a.one", "en", "One"),
+        TextSnapshot changed = new TextSnapshot(Set.of("de"), "en", List.of(new TextRow("web.a.one", "en", "One"),
                 new TextRow("web.a.one", "de", "Eins!")));
-        TextSnapshot same = new TextSnapshot(Set.of("de"), List.of(new TextRow("web.a.one", "en", "One"),
+        TextSnapshot same = new TextSnapshot(Set.of("de"), "en", List.of(new TextRow("web.a.one", "en", "One"),
                 new TextRow("web.a.one", "de", "Eins")));
-        TextSnapshot original = new TextSnapshot(Set.of("de"), List.of(new TextRow("web.a.one", "en", "One"),
+        TextSnapshot original = new TextSnapshot(Set.of("de"), "en", List.of(new TextRow("web.a.one", "en", "One"),
                 new TextRow("web.a.one", "de", "Eins")));
         List<String> prefixes = KeyScope.WEB.deliveredPrefixes(true);
         assertThat(changed.delivery("de", prefixes).entityTag()).isNotEqualTo(original.delivery("de", prefixes).entityTag());

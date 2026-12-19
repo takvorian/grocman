@@ -1,4 +1,4 @@
-package de.tiktak.grocman.i18n.domain;
+package de.tiktak.grocman.common.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

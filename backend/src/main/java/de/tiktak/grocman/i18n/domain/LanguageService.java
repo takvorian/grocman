@@ -7,6 +7,8 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.common.text.LanguageCode;
+import de.tiktak.grocman.common.text.ShippedTexts;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.i18n.persistence.LanguageRepository;
 import de.tiktak.grocman.i18n.persistence.UiTextRepository;
@@ -50,10 +52,30 @@ public class LanguageService {
         this.shippedLanguages = ShippedTexts.fromClasspath().languages();
     }
 
-    /** All languages, active or not. */
+    /** The active languages (public, sign-in page). */
     @Transactional(readOnly = true)
-    public Page<LanguageInfo> list(Pageable pageable) {
+    public Page<LanguageInfo> listActive(Pageable pageable) {
+        return languages.findByActiveTrue(pageable).map(LanguageInfo::of);
+    }
+
+    /** All languages, active or not (maintenance). */
+    @Transactional(readOnly = true)
+    public Page<LanguageInfo> listAll(Pageable pageable) {
         return languages.findAll(pageable).map(LanguageInfo::of);
+    }
+
+    /**
+     * One language, code in any case; an inactive one only with {@code includeInactive}.
+     *
+     * @throws NotFoundException 404 {@code LANGUAGE_NOT_FOUND}
+     */
+    @Transactional(readOnly = true)
+    public LanguageInfo get(String code, boolean includeInactive) {
+        Language language = find(code);
+        if (!language.isActive() && !includeInactive) {
+            throw new NotFoundException(ErrorCodes.LANGUAGE_NOT_FOUND);
+        }
+        return LanguageInfo.of(language);
     }
 
     /**

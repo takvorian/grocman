@@ -2,6 +2,8 @@ package de.tiktak.grocman.i18n.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tiktak.grocman.common.text.LanguageCode;
+import de.tiktak.grocman.common.text.ShippedTexts;
 import de.tiktak.grocman.i18n.api.TextFixtures;
 import de.tiktak.grocman.i18n.persistence.LanguageRepository;
 import de.tiktak.grocman.i18n.persistence.UiTextRepository;
@@ -81,21 +83,28 @@ class ShippedTextSyncIT {
                 .isEqualTo(languageVersions);
     }
 
-    @Test // Q-I18N-2: an empty table (fresh database) gets every shipped text
-    void emptyTable_getsEveryShippedText() {
-        transaction.executeWithoutResult(status -> texts.deleteAllInBatch());
+    /**
+     * Q-I18N-2: missing rows (as on a fresh database) get their shipped text. Only the rows of the test files are
+     * deleted, in every language: texts other tests rely on stay untouched (review H10). The fresh database itself is
+     * covered by every test JVM, which starts on an empty schema, and by {@code TextRefreshPoolTest}.
+     */
+    @Test
+    void missingTexts_getTheirShippedText() {
+        List<UiText> testTexts = texts.findAllWithLanguage().stream().filter(TextFixtures::isTestKey).toList();
+        assertThat(testTexts).hasSizeGreaterThan(TextFixtures.TEST_KEYS.size());
+        long total = texts.count();
+        transaction.executeWithoutResult(status -> texts.deleteAll(testTexts));
         ShippedTexts shipped = ShippedTexts.fromClasspath();
 
         long start = System.nanoTime();
         ShippedTextSynchronizer.Report report = synchronizer.synchronize(shipped);
-        LOG.info("Sync into an empty table of {} texts took {} ms", shipped.size(),
+        LOG.info("Sync adding {} texts took {} ms", testTexts.size(),
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
         resolver.refresh();
 
-        assertThat(report.textsAdded()).isEqualTo(shipped.size());
-        assertThat(texts.count()).isEqualTo(shipped.size());
-        assertThat(resolver.resolve("server.error.NOT_FOUND", Locale.GERMAN))
-                .isEqualTo(shipped.text("de", "server.error.NOT_FOUND").orElseThrow());
+        assertThat(report).isEqualTo(new ShippedTextSynchronizer.Report(0, testTexts.size(), 0, 0));
+        assertThat(texts.count()).isEqualTo(total);
+        assertThat(resolver.resolve(CHILL, Locale.GERMAN)).isEqualTo(shipped.text("de", CHILL).orElseThrow());
     }
 
     @Test // Q-I18N-2: new keys, changed defaults, modified texts kept, removed keys and texts
@@ -128,7 +137,8 @@ class ShippedTextSyncIT {
         assertThat(text(SHARED, "de")).isEmpty();
         assertThat(text(LABEL, "de")).isEmpty();
         assertThat(text(LABEL, "en")).isPresent();
-        assertThat(output.getOut()).contains("WARN").contains(SHARED).contains("Gemeinsam (eigen)");
+        // Q-NF-4 (review L2): key and language only, never the content
+        assertThat(output.getOut()).contains("WARN").contains(SHARED).doesNotContain("Gemeinsam (eigen)");
 
         assertThat(synchronizer.synchronize(new ShippedTexts(files)).changedNothing()).as("idempotent").isTrue();
     }

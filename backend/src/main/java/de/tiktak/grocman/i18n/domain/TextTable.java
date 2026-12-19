@@ -1,5 +1,6 @@
 package de.tiktak.grocman.i18n.domain;
 
+import de.tiktak.grocman.common.text.LanguageCode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

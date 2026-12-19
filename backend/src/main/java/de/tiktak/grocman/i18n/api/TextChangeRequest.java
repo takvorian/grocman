@@ -1,7 +1,7 @@
 package de.tiktak.grocman.i18n.api;
 
+import de.tiktak.grocman.common.text.LanguageCode;
 import de.tiktak.grocman.common.validation.StorableText;
-import de.tiktak.grocman.i18n.domain.LanguageCode;
 import de.tiktak.grocman.i18n.domain.UiText;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

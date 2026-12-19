@@ -1,5 +1,6 @@
 package de.tiktak.grocman.i18n.domain;
 
+import de.tiktak.grocman.common.text.PropertiesFormat;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;

@@ -6,6 +6,7 @@ import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.i18n.domain.LanguageInfo;
 import de.tiktak.grocman.i18n.domain.LanguageService;
+import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import de.tiktak.grocman.security.domain.RequiresPermission;
@@ -42,18 +43,40 @@ public class LanguageController {
 
     private final LanguageService languages;
     private final I18nMapper mapper;
+    private final CurrentUser currentUser;
 
-    public LanguageController(LanguageService languages, I18nMapper mapper) {
+    public LanguageController(LanguageService languages, I18nMapper mapper, CurrentUser currentUser) {
         this.languages = languages;
         this.mapper = mapper;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
     @PublicEndpoint
-    @Operation(summary = "All languages, active or not",
-            description = "Public: the sign-in page offers the active ones. Sortable by code and name.")
+    @Operation(summary = "The active languages",
+            description = "Public: the sign-in page offers them. No versions; the maintenance list is "
+                    + "/i18n/languages/maintenance. Sortable by code and name.")
     public PageResponse<LanguageResponse> languages(@ParameterObject PageQuery query) {
-        return PageResponse.of(languages.list(Paging.toPageable(query, SORTABLE)), mapper::toResponse);
+        return PageResponse.of(languages.listActive(Paging.toPageable(query, SORTABLE)), mapper::toResponse);
+    }
+
+    @GetMapping("/{code}")
+    @PublicEndpoint
+    @Operation(summary = "One language",
+            description = "Public for active languages; an inactive one only for callers with SETTINGS_ADMIN, 404 "
+                    + "LANGUAGE_NOT_FOUND for everybody else. The code may be written in any case.")
+    public LanguageResponse language(@PathVariable String code) {
+        boolean maintainer = currentUser.get().map(user -> user.permissions().contains(Permission.SETTINGS_ADMIN))
+                .orElse(false);
+        return mapper.toResponse(languages.get(code, maintainer));
+    }
+
+    @GetMapping("/maintenance")
+    @RequiresPermission(Permission.SETTINGS_ADMIN)
+    @Operation(summary = "All languages, active or not, with versions (W25.3)",
+            description = "Sortable by code and name.")
+    public PageResponse<LanguageDetailsResponse> maintainedLanguages(@ParameterObject PageQuery query) {
+        return PageResponse.of(languages.listAll(Paging.toPageable(query, SORTABLE)), mapper::toDetails);
     }
 
     @GetMapping("/progress")
@@ -69,9 +92,10 @@ public class LanguageController {
     @Operation(summary = "Add a language (W25.3)",
             description = "Not default. 400 LANGUAGE_CODE_INVALID for anything but a language with optional region; "
                     + "409 LANGUAGE_EXISTS.")
-    public ResponseEntity<LanguageResponse> createLanguage(@Valid @RequestBody LanguageCreateRequest request) {
+    public ResponseEntity<LanguageDetailsResponse> createLanguage(
+            @Valid @RequestBody LanguageCreateRequest request) {
         LanguageInfo created = languages.create(request.code(), request.name(), request.active());
-        return ResponseEntity.created(URI.create(PATH + "/" + created.code())).body(mapper.toResponse(created));
+        return ResponseEntity.created(URI.create(PATH + "/" + created.code())).body(mapper.toDetails(created));
     }
 
     @PutMapping("/{code}")
@@ -79,11 +103,11 @@ public class LanguageController {
     @Operation(summary = "Change name, active flag and default flag of a language (W25.3)",
             description = "422 LANGUAGE_FALLBACK_REQUIRED when English is deactivated; 422 LANGUAGE_DEFAULT_REQUIRED "
                     + "when the default language is deactivated or loses the flag, or an inactive one becomes default.")
-    public LanguageResponse updateLanguage(@PathVariable String code,
+    public LanguageDetailsResponse updateLanguage(@PathVariable String code,
             @Valid @RequestBody LanguageUpdateRequest request,
             @Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
-        return mapper.toResponse(languages.update(code, version, request.name(), request.active(),
+        return mapper.toDetails(languages.update(code, version, request.name(), request.active(),
                 request.defaultLanguage()));
     }
 

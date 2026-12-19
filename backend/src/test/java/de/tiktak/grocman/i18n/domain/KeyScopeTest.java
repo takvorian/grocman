@@ -23,9 +23,7 @@ class KeyScopeTest {
     }
 
     @Test
-    void scopeAndAreaOfAKey() {
-        assertThat(KeyScope.of("common.enum.Permission.STOCK_READ")).contains(KeyScope.COMMON);
-        assertThat(KeyScope.of("other.x")).isEmpty();
+    void areaOfAKey() {
         assertThat(KeyScope.areaOf("web.login.submit")).isEqualTo("login");
         assertThat(KeyScope.areaOf("web")).isEmpty();
     }

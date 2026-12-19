@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -114,27 +115,31 @@ public class TextController {
             @Parameter(description = "Language code.") @RequestParam String language,
             @Parameter(schema = @Schema(allowableValues = {"properties", "json"})) @RequestParam String format) {
         TransferFormat transferFormat = parseFormat(format);
-        String content = transfer.export(language, transferFormat);
+        TextTransferService.Export export = transfer.export(language, transferFormat);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(transferFormat == TransferFormat.JSON ? MediaType.APPLICATION_JSON : PROPERTIES);
         headers.setContentDisposition(ContentDisposition.attachment()
-                .filename(FILE_NAME_PREFIX + language + "." + transferFormat.parameterValue()).build());
-        return ResponseEntity.ok().headers(headers).body(content.getBytes(StandardCharsets.UTF_8));
+                .filename(FILE_NAME_PREFIX + export.language() + "." + transferFormat.parameterValue()).build());
+        return ResponseEntity.ok().headers(headers).body(export.content().getBytes(StandardCharsets.UTF_8));
     }
 
-    @PostMapping("/import")
+    @PostMapping(path = "/import", consumes = {MediaType.TEXT_PLAIN_VALUE, MediaType.APPLICATION_JSON_VALUE})
     @RequiresPermission(Permission.SETTINGS_ADMIN)
     @Operation(summary = "Import texts into a language, all or nothing (W25.4)",
-            description = "The body is the file, UTF-8, at most 2 MiB (413 PAYLOAD_TOO_LARGE). Empty texts are "
-                    + "skipped, unknown keys ignored and counted; every other text is checked like in PATCH, field "
-                    + "errors name the key. IMPORT_UNREADABLE on content for invalid UTF-8, properties or JSON.",
+            description = "The body is the file, UTF-8, at most 2 MiB (413 PAYLOAD_TOO_LARGE). The content type "
+                    + "names the format: text/plain for properties, application/json for one flat object; any other "
+                    + "is 415 MEDIA_TYPE_NOT_SUPPORTED. Empty texts are skipped, unknown keys ignored and counted; "
+                    + "every other text is checked like in PATCH, field errors name the key. IMPORT_UNREADABLE on "
+                    + "content for invalid UTF-8, properties or JSON.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = {
-                    @Content(mediaType = "text/plain", schema = @Schema(type = "string")),
-                    @Content(mediaType = "application/json", schema = @Schema(type = "object"))}))
+                    @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string")),
+                    @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(type = "object"))}))
     public TextImportResponse importTexts(@Parameter(description = "Language code.") @RequestParam String language,
-            @Parameter(schema = @Schema(allowableValues = {"properties", "json"})) @RequestParam String format,
+            @Parameter(hidden = true) @RequestHeader(HttpHeaders.CONTENT_TYPE) String contentType,
             @Parameter(hidden = true) InputStream content) {
-        return mapper.toResponse(transfer.importTexts(language, parseFormat(format), content));
+        TransferFormat format = MediaType.APPLICATION_JSON.isCompatibleWith(MediaType.parseMediaType(contentType))
+                ? TransferFormat.JSON : TransferFormat.PROPERTIES;
+        return mapper.toResponse(transfer.importTexts(language, transfer.read(format, content)));
     }
 
     private static TransferFormat parseFormat(String format) {

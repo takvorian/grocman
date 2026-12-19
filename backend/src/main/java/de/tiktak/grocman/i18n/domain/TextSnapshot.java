@@ -1,5 +1,6 @@
 package de.tiktak.grocman.i18n.domain;
 
+import de.tiktak.grocman.common.text.LanguageCode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -32,10 +33,15 @@ public final class TextSnapshot {
     private final Map<String, Map<String, String>> textsByLanguage;
     private final SortedMap<String, String> fallbackTexts;
     private final Set<Locale> supportedLocales;
+    private final Locale defaultLocale;
     private final Map<DeliveryKey, TextDelivery> deliveries = new ConcurrentHashMap<>();
 
-    /** Rows of other languages than the active ones and English are ignored. */
-    TextSnapshot(Set<String> activeLanguages, List<TextRow> rows) {
+    /**
+     * Rows of other languages than the active ones and English are ignored.
+     *
+     * @param defaultLanguage code of the default language of the installation; English is used when it is not active
+     */
+    TextSnapshot(Set<String> activeLanguages, String defaultLanguage, List<TextRow> rows) {
         Map<String, Map<String, String>> texts = new HashMap<>();
         texts.put(LanguageCode.FALLBACK, new HashMap<>());
         activeLanguages.forEach(code -> texts.put(code, new HashMap<>()));
@@ -47,6 +53,13 @@ public final class TextSnapshot {
                 new TreeMap<>(textsByLanguage.get(LanguageCode.FALLBACK)));
         this.supportedLocales = textsByLanguage.keySet().stream().map(Locale::forLanguageTag)
                 .collect(Collectors.toUnmodifiableSet());
+        this.defaultLocale = Locale.forLanguageTag(textsByLanguage.containsKey(defaultLanguage) ? defaultLanguage
+                : LanguageCode.FALLBACK);
+    }
+
+    /** The default language if it is active, else English ({@code MessageResolver#defaultLocale()}). */
+    public Locale defaultLocale() {
+        return defaultLocale;
     }
 
     /** The active languages and English as locales. */
@@ -92,11 +105,7 @@ public final class TextSnapshot {
      * {@code de}); empty if neither is active.
      */
     public Optional<String> servingLanguage(String code) {
-        if (textsByLanguage.containsKey(code)) {
-            return Optional.of(code);
-        }
-        String base = LanguageCode.baseLanguage(code);
-        return textsByLanguage.containsKey(base) ? Optional.of(base) : Optional.empty();
+        return LanguageCode.closest(code, textsByLanguage.keySet());
     }
 
     /**

@@ -49,11 +49,6 @@ public enum KeyScope {
         return Arrays.stream(values()).filter(scope -> scope.parameterValue().equals(value)).findFirst();
     }
 
-    /** The scope of a key; empty for a key without a known scope. */
-    public static Optional<KeyScope> of(String key) {
-        return Arrays.stream(values()).filter(scope -> key.startsWith(scope.prefix())).findFirst();
-    }
-
     /** The area of a key, its second segment ({@code web.login.submit} → {@code login}); empty if there is none. */
     public static String areaOf(String key) {
         String[] segments = key.split("\\.", -1);

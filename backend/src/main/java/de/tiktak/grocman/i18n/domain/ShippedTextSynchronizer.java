@@ -1,6 +1,8 @@
 package de.tiktak.grocman.i18n.domain;
 
 import de.tiktak.grocman.common.text.InstallationLanguage;
+import de.tiktak.grocman.common.text.LanguageCode;
+import de.tiktak.grocman.common.text.ShippedTexts;
 import de.tiktak.grocman.i18n.persistence.LanguageRepository;
 import de.tiktak.grocman.i18n.persistence.UiTextRepository;
 import java.util.ArrayList;
@@ -22,12 +24,14 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>a shipped language without row in {@code language} is created (active, named in itself);</li>
  *   <li>when no language is the default language, the installation language ({@code GROCMAN_INSTALL_LANGUAGE}) becomes
- *       it (created if needed): this happens once, on the first start;</li>
+ *       it: this happens once, on the first start. The tag is resolved by {@link InstallationLanguage#resolve} like
+ *       the installation language of the shipped data ({@code de-DE} → the shipped {@code de}); only a language that
+ *       neither exists nor has a base language that exists is created;</li>
  *   <li>missing texts are added, unmodified texts follow a changed default, modified texts are kept (only their
  *       remembered default changes, see {@link UiText#followShippedDefault});</li>
  *   <li>a key that no file ships any more is deleted in every language, also where the user modified it: nothing reads
- *       it any more. Each deleted modified text is logged at WARN with its content so that it can be re-entered under
- *       a renamed key. An unmodified text whose language no longer ships it is deleted (status "missing").</li>
+ *       it any more. Each deleted modified text is logged at WARN with key and language, never with its content
+ *       (Q-NF-4). An unmodified text whose language no longer ships it is deleted (status "missing").</li>
  * </ul>
  * Idempotent; with nothing to do it reads two tables and writes nothing. Instances that start at the same time are
  * serialised by a row lock on the English language row, which Liquibase creates.
@@ -92,9 +96,7 @@ public class ShippedTextSynchronizer {
     }
 
     private int makeInstallationLanguageDefault(Map<String, Language> byCode) {
-        String code = LanguageCode.fromLanguageTag(installationLanguage).orElseThrow(
-                () -> new IllegalArgumentException(InstallationLanguage.PROPERTY + " '" + installationLanguage
-                        + "' is not a BCP-47 language tag such as en, de or pt-BR"));
+        String code = InstallationLanguage.resolve(installationLanguage, byCode.keySet());
         int added = byCode.containsKey(code) ? 0 : 1;
         Language language = byCode.computeIfAbsent(code,
                 missing -> languages.save(new Language(missing, LanguageCode.nativeName(missing), true)));
@@ -139,8 +141,8 @@ public class ShippedTextSynchronizer {
 
     private static void logRemovedModified(UiText text) {
         if (text.isModified()) {
-            LOG.warn("Deleted the modified text of the key {} in {}, which is no longer shipped: {}",
-                    text.getTextKey(), text.getLanguage().getCode(), text.getContent());
+            LOG.warn("Deleted the modified text of the key {} in {}, which is no longer shipped",
+                    text.getTextKey(), text.getLanguage().getCode());
         }
     }
 }

@@ -1,4 +1,4 @@
-package de.tiktak.grocman.i18n.domain;
+package de.tiktak.grocman.common.text;
 
 import java.util.Set;
 import java.util.TreeSet;

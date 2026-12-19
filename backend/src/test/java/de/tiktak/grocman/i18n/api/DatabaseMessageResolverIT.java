@@ -12,7 +12,11 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.text.InstallationLanguage;
 import de.tiktak.grocman.common.text.MessageResolver;
 import de.tiktak.grocman.i18n.domain.DatabaseMessageResolver;
+import de.tiktak.grocman.i18n.domain.TextChange;
+import de.tiktak.grocman.i18n.domain.TextMaintenanceService;
 import de.tiktak.grocman.i18n.domain.TextSnapshot;
+import de.tiktak.grocman.i18n.domain.UiText;
+import de.tiktak.grocman.i18n.persistence.UiTextRepository;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestItemController;
@@ -28,6 +32,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -35,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
  * every committed change; error messages use the edited texts in the language of {@code Accept-Language}.
  */
 @IntegrationTest
-@Import({TextFixtures.class, TestItemController.class})
+@Import({TextFixtures.class, TestItemController.class, I18nTestController.class})
 class DatabaseMessageResolverIT {
 
     private static final RequestPostProcessor ADMIN = TestUsers.withPermissions(Permission.SETTINGS_ADMIN);
@@ -54,6 +59,12 @@ class DatabaseMessageResolverIT {
     private TextFixtures fixtures;
     @Autowired
     private JsonMapper json;
+    @Autowired
+    private TextMaintenanceService maintenance;
+    @Autowired
+    private UiTextRepository texts;
+    @Autowired
+    private TransactionTemplate transaction;
 
     @AfterEach
     void restore() {
@@ -80,14 +91,13 @@ class DatabaseMessageResolverIT {
 
     @Test // API-C-5: field messages (server.validation.*) come from edited texts as well
     void editedValidationText_isTheFieldMessage() throws Exception {
-        save("server.validation.TEXT_KEY_UNKNOWN", "de", "Diesen Schlüssel kennt GrocMan nicht (geändert).");
+        save(I18nTestController.FIELD_TEXT_KEY, "de", "Text des Testfelds (geändert).");
 
-        mvc.perform(patch(TextMaintenanceIT.TEXTS).with(ADMIN).header(HttpHeaders.ACCEPT_LANGUAGE, "de")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("texts", List.of(TextMaintenanceIT.entry(
-                                "web.i18nTest.unknown", "de", "x", null))))))
+        mvc.perform(post(I18nTestController.PATH).with(TestUsers.withPermissions())
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "de"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].message").value("Diesen Schlüssel kennt GrocMan nicht (geändert)."));
+                .andExpect(jsonPath("$.errors[0].code").value(I18nTestController.FIELD_CODE))
+                .andExpect(jsonPath("$.errors[0].message").value("Text des Testfelds (geändert)."));
     }
 
     @Test // Q-I18N-1: the snapshot is replaced after a commit, not after a rollback; reads never hit the database
@@ -104,6 +114,23 @@ class DatabaseMessageResolverIT {
         save(RULE_KEY, "de", "Neu {0} {1}");
         assertThat(resolver.snapshot()).isNotSameAs(before);
         assertThat(messages.resolve(RULE_KEY, Locale.GERMANY, "a", "b")).isEqualTo("Neu a b");
+    }
+
+    @Test // Q-I18N-1 (review L3): a change that is rolled back after it was published leaves the snapshot alone
+    void rolledBackChange_doesNotReplaceTheSnapshot() {
+        UiText german = texts.findAllWithLanguage().stream()
+                .filter(text -> text.getTextKey().equals(RULE_KEY) && text.getLanguage().getCode().equals("de"))
+                .findFirst().orElseThrow();
+        TextSnapshot before = resolver.snapshot();
+
+        transaction.executeWithoutResult(status -> {
+            maintenance.save(List.of(new TextChange(RULE_KEY, "de", "Zurückgerollt {0} {1}", german.getVersion())));
+            status.setRollbackOnly();
+        });
+
+        assertThat(resolver.resolve(RULE_KEY, Locale.GERMAN, "R1", "test"))
+                .isEqualTo("Regel R1 verbietet das für test.");
+        assertThat(resolver.snapshot()).isSameAs(before);
     }
 
     @Test // Q-I18N-5: a language without texts falls back to English per key; unknown keys resolve to the key

@@ -259,6 +259,16 @@ class TextMaintenanceIT {
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_KEY_UNKNOWN));
     }
 
+    @Test // W25.1, W25.2 (review H2): language codes are canonicalised like everywhere else
+    void languageCodes_inAnyCase_areCanonicalised() throws Exception {
+        save(entry(PLAIN, "DE", "Schlicht", version(PLAIN, "de"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.texts[0].language").value("de"));
+        reset(Map.of("key", PLAIN, "language", "De", "version", Long.valueOf(version(PLAIN, "de"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.texts[0].language").value("de"))
+                .andExpect(jsonPath("$.texts[0].text").value("Einfacher Text"));
+    }
+
     // --- permissions ---------------------------------------------------------------------------------------------
 
     @Test // Q-SEC-5, API-C-11: SETTINGS_ADMIN for every maintenance endpoint
@@ -273,8 +283,8 @@ class TextMaintenanceIT {
                 .andExpect(status().isForbidden());
         mvc.perform(get(TEXTS + "/export").with(reader).param("language", "de").param("format", "json"))
                 .andExpect(status().isForbidden());
-        mvc.perform(post(TEXTS + "/import").with(reader).param("language", "de").param("format", "json")
-                .content("{}")).andExpect(status().isForbidden());
+        mvc.perform(post(TEXTS + "/import").with(reader).param("language", "de")
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
     }
 
     // --- helpers -------------------------------------------------------------------------------------------------

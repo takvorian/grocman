@@ -2,6 +2,10 @@ package de.tiktak.grocman.i18n.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tiktak.grocman.common.text.LanguageCode;
+import de.tiktak.grocman.common.text.PropertiesFormat;
+import de.tiktak.grocman.common.text.ShippedTexts;
+import de.tiktak.grocman.common.text.TextPattern;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;

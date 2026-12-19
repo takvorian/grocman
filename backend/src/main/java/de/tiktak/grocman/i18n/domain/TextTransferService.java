@@ -5,6 +5,8 @@ import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.json.ExternalJson;
+import de.tiktak.grocman.common.text.LanguageCode;
+import de.tiktak.grocman.common.text.PropertiesFormat;
 import de.tiktak.grocman.i18n.persistence.LanguageRepository;
 import de.tiktak.grocman.i18n.persistence.UiTextRepository;
 import java.io.IOException;
@@ -30,7 +32,8 @@ import tools.jackson.databind.JsonNode;
  * nothing, at most {@value #MAX_IMPORT_BYTES} bytes of UTF-8; empty texts are skipped (so an exported file can be
  * filled in and imported again), unknown keys are ignored and counted, every other text is checked like in
  * {@link TextMaintenanceService#save} and saved; a text that differs from the shipped default counts as modified.
- * Field errors name the key. An import does not check versions: it is a deliberate overwrite.
+ * Field errors name the key. An import does not check versions: it is a deliberate overwrite. The file is read and
+ * parsed ({@link #read}) before the importing transaction starts, so a slow upload holds no connection.
  */
 @Service
 public class TextTransferService {
@@ -53,36 +56,50 @@ public class TextTransferService {
         this.events = events;
     }
 
+    /** An exported file: the canonical code of its language and its content. */
+    public record Export(String language, String content) {
+    }
+
     /**
      * Every key with its text in {@code code} ({@code ""} when missing), sorted by key, as file content.
      *
      * @throws NotFoundException 404 {@code LANGUAGE_NOT_FOUND}
      */
     @Transactional(readOnly = true)
-    public String export(String code, TransferFormat format) {
+    public Export export(String code, TransferFormat format) {
         Language language = find(code);
         Map<String, String> entries = new TreeMap<>();
         texts.findKeysOf(LanguageCode.FALLBACK).forEach(key -> entries.put(key, ""));
         texts.findByLanguageWithLanguage(language).forEach(text -> entries.put(text.getTextKey(), text.getContent()));
-        return switch (format) {
+        return new Export(language.getCode(), switch (format) {
             case PROPERTIES -> PropertiesFormat.write(entries);
             case JSON -> externalJson.mapper().writerWithDefaultPrettyPrinter().writeValueAsString(entries);
-        };
+        });
     }
 
     /**
-     * Imports a file into language {@code code}.
+     * Reads and parses an uploaded file, without a transaction (call it before {@link #importTexts}).
      *
-     * @throws NotFoundException 404 {@code LANGUAGE_NOT_FOUND}
      * @throws ImportTooLargeException 413 above {@value #MAX_IMPORT_BYTES} bytes
      * @throws ValidationException 400: {@code IMPORT_UNREADABLE} on {@code content} for invalid UTF-8, properties or
-     *     JSON (not one object of strings); {@code TEXT_DUPLICATE} on the key for a key that occurs twice;
-     *     {@link TextRules} violations on the key
+     *     JSON (not one object of strings); {@code TEXT_DUPLICATE} on the key for a key that occurs twice
+     */
+    public SequencedMap<String, String> read(TransferFormat format, InputStream content) {
+        return parse(format, readLimited(content));
+    }
+
+    /**
+     * Imports the entries of a file ({@link #read}) into language {@code code}, with the checks of
+     * {@link TextMaintenanceService#save} ({@link TextRules}).
+     *
+     * @throws NotFoundException 404 {@code LANGUAGE_NOT_FOUND}
+     * @throws ValidationException 400: {@link TextRules} violations on the key
+     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION} when another user
+     *     created one of the texts meanwhile
      */
     @Transactional
-    public ImportResult importTexts(String code, TransferFormat format, InputStream content) {
+    public ImportResult importTexts(String code, Map<String, String> entries) {
         Language language = find(code);
-        Map<String, String> entries = parse(format, readLimited(content));
         TextTable english = new TextTable(texts.findByLanguageWithLanguage(find(LanguageCode.FALLBACK)));
         TextTable current = new TextTable(texts.findByLanguageWithLanguage(language));
         List<FieldViolation> violations = new ArrayList<>();
@@ -112,7 +129,7 @@ public class TextTransferService {
             existing.enter(text);
             return existing;
         }).orElseGet(() -> UiText.entered(key, language, text))));
-        texts.saveAllAndFlush(saved);
+        TextWrites.saveAllAndFlush(texts, saved);
         events.publishEvent(new TextsChanged());
         return new ImportResult(saved.size(), unchanged, skipped, unknown);
     }
@@ -135,7 +152,7 @@ public class TextTransferService {
         }
     }
 
-    private Map<String, String> parse(TransferFormat format, String content) {
+    private SequencedMap<String, String> parse(TransferFormat format, String content) {
         try {
             return switch (format) {
                 case PROPERTIES -> PropertiesFormat.parse(content);

@@ -67,6 +67,11 @@ class CommonDefaultsConfigTest {
                 public Set<Locale> supportedLocales() {
                     return Set.of(FALLBACK_LOCALE);
                 }
+
+                @Override
+                public Locale defaultLocale() {
+                    return FALLBACK_LOCALE;
+                }
             };
         }
     }

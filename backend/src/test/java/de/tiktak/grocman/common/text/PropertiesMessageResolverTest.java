@@ -28,6 +28,13 @@ class PropertiesMessageResolverTest {
         assertThat(resolver.supportedLocales()).containsExactlyInAnyOrder(Locale.ENGLISH, Locale.GERMAN);
     }
 
+    @Test // API-C-5: without the i18n module the default language is English; regional tags use the base language
+    void defaultLocale_isEnglish_andRegionsFallBackToTheirLanguage() {
+        assertThat(resolver.defaultLocale()).isEqualTo(Locale.ENGLISH);
+        assertThat(resolver.resolve(KEY, Locale.forLanguageTag("de-AT"), "R1", "x"))
+                .isEqualTo("Regel R1 verbietet das für x.");
+    }
+
     @Test
     void placeholdersAreReplacedLiterally() {
         assertThat(resolver.resolve(KEY, Locale.ENGLISH, "$1 {0}", null)).isEqualTo("Rule $1 {0} forbids this for null.");

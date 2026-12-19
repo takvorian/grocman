@@ -1,4 +1,4 @@
-package de.tiktak.grocman.i18n.domain;
+package de.tiktak.grocman.common.text;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -35,7 +35,7 @@ public final class PropertiesFormat {
 
         private static final long serialVersionUID = 1L;
 
-        UnreadableException(String message) {
+        public UnreadableException(String message) {
             super(message);
         }
     }

@@ -35,6 +35,28 @@
         "required" : [ "active", "code", "name" ],
         "type" : "object"
       },
+      "LanguageDetailsResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "defaultLanguage" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "code", "defaultLanguage", "name", "version" ],
+        "type" : "object"
+      },
       "LanguageProgressResponse" : {
         "properties" : {
           "code" : {
@@ -69,13 +91,9 @@
           },
           "name" : {
             "type" : "string"
-          },
-          "version" : {
-            "format" : "int64",
-            "type" : "integer"
           }
         },
-        "required" : [ "active", "code", "defaultLanguage", "name", "version" ],
+        "required" : [ "active", "code", "defaultLanguage", "name" ],
         "type" : "object"
       },
       "LanguageUpdateRequest" : {
@@ -150,6 +168,30 @@
           }
         },
         "required" : [ "displayName", "id", "mustChangePassword", "permissions", "roles", "username" ],
+        "type" : "object"
+      },
+      "PageResponseLanguageDetailsResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LanguageDetailsResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
         "type" : "object"
       },
       "PageResponseLanguageProgressResponse" : {
@@ -560,7 +602,7 @@
     },
     "/api/v1/i18n/languages" : {
       "get" : {
-        "description" : "Public: the sign-in page offers the active ones. Sortable by code and name.",
+        "description" : "Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance. Sortable by code and name.",
         "operationId" : "languages",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -627,7 +669,7 @@
           }
         },
         "security" : [ ],
-        "summary" : "All languages, active or not",
+        "summary" : "The active languages",
         "tags" : [ "i18n" ],
         "x-access" : "public"
       },
@@ -649,7 +691,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LanguageResponse"
+                  "$ref" : "#/components/schemas/LanguageDetailsResponse"
                 }
               }
             },
@@ -671,6 +713,83 @@
           "sessionCookie" : [ ]
         } ],
         "summary" : "Add a language (W25.3)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/languages/maintenance" : {
+      "get" : {
+        "description" : "Sortable by code and name.",
+        "operationId" : "maintainedLanguages",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable.",
+          "example" : "name,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "example" : "name,asc",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "example" : "name,asc",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseLanguageDetailsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        } ],
+        "summary" : "All languages, active or not, with versions (W25.3)",
         "tags" : [ "i18n" ],
         "x-access" : "permission",
         "x-required-permission" : "SETTINGS_ADMIN"
@@ -753,6 +872,44 @@
         "x-access" : "permission",
         "x-required-permission" : "SETTINGS_ADMIN"
       },
+      "get" : {
+        "description" : "Public for active languages; an inactive one only for callers with SETTINGS_ADMIN, 404 LANGUAGE_NOT_FOUND for everybody else. The code may be written in any case.",
+        "operationId" : "language",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LanguageResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ ],
+        "summary" : "One language",
+        "tags" : [ "i18n" ],
+        "x-access" : "public"
+      },
       "put" : {
         "description" : "422 LANGUAGE_FALLBACK_REQUIRED when English is deactivated; 422 LANGUAGE_DEFAULT_REQUIRED when the default language is deactivated or loses the flag, or an inactive one becomes default.",
         "operationId" : "updateLanguage",
@@ -779,7 +936,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LanguageResponse"
+                  "$ref" : "#/components/schemas/LanguageDetailsResponse"
                 }
               }
             },
@@ -1038,7 +1195,7 @@
     },
     "/api/v1/i18n/texts/import" : {
       "post" : {
-        "description" : "The body is the file, UTF-8, at most 2 MiB (413 PAYLOAD_TOO_LARGE). Empty texts are skipped, unknown keys ignored and counted; every other text is checked like in PATCH, field errors name the key. IMPORT_UNREADABLE on content for invalid UTF-8, properties or JSON.",
+        "description" : "The body is the file, UTF-8, at most 2 MiB (413 PAYLOAD_TOO_LARGE). The content type names the format: text/plain for properties, application/json for one flat object; any other is 415 MEDIA_TYPE_NOT_SUPPORTED. Empty texts are skipped, unknown keys ignored and counted; every other text is checked like in PATCH, field errors name the key. IMPORT_UNREADABLE on content for invalid UTF-8, properties or JSON.",
         "operationId" : "importTexts",
         "parameters" : [ {
           "description" : "Language code.",
@@ -1046,14 +1203,6 @@
           "name" : "language",
           "required" : true,
           "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "format",
-          "required" : true,
-          "schema" : {
-            "enum" : [ "properties", "json" ],
             "type" : "string"
           }
         } ],
@@ -1152,7 +1301,7 @@
     },
     "/api/v1/i18n/{locale}" : {
       "get" : {
-        "description" : "A flat object key → text with the keys of the scope and of common., each missing text filled with the English one. Without sign-in only <scope>.login.* and common.app.*. A regional code is served by its base language if the region is not active (de-AT → de, see Content-Language). Strong ETag; If-None-Match answers 304. Unknown or inactive language: 404 LANGUAGE_NOT_FOUND.",
+        "description" : "A flat object key → text with the keys of the scope and of common., each missing text filled with the English one. Without sign-in only <scope>.login.* and common.app.*. A regional code is served by its base language if the region is not active (de-AT → de, see Content-Language). Strong ETag; If-None-Match answers 304. Unknown or inactive language: 404 LANGUAGE_NOT_FOUND. Texts are plain text: the only syntax is the placeholder {n}, to be replaced literally. Clients must render every text literally: no HTML interpretation, no vue-i18n linked messages (@), plurals (|) or other message syntax, no Android resource escapes; characters such as @ | $ < ' are ordinary characters.",
         "operationId" : "texts",
         "parameters" : [ {
           "description" : "Language code such as de or pt-BR.",

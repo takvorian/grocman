@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.common.text.LanguageCode;
 import de.tiktak.grocman.i18n.persistence.LanguageRepository;
 import de.tiktak.grocman.i18n.persistence.UiTextRepository;
 import java.util.ArrayList;
@@ -94,7 +95,7 @@ public class TextMaintenanceService {
     private List<String> shownLanguages(List<String> requested) {
         Set<String> existing = languages.findAll().stream().map(Language::getCode).collect(Collectors.toSet());
         List<String> shown = requested.isEmpty() ? List.copyOf(existing)
-                : requested.stream().map(code -> LanguageCode.canonical(code).orElse(code)).distinct().toList();
+                : requested.stream().map(LanguageCode::canonicalOrUnchanged).distinct().toList();
         if (!existing.containsAll(shown)) {
             throw new ValidationException(new FieldViolation(LANGUAGE_FIELD, ErrorCodes.FIELD_LANGUAGE_UNKNOWN));
         }
@@ -135,7 +136,7 @@ public class TextMaintenanceService {
      *     key, the same key and language twice, a version missing for an existing text, and the rules of
      *     {@link TextRules} (storable, length, braces, placeholders of the English text)
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when a version is outdated, or a text was created
-     *     or removed in the meantime
+     *     or removed in the meantime (also when two users create the same missing text at once, {@link TextWrites})
      */
     @Transactional
     public List<TextEntry> save(List<TextChange> changes) {
@@ -154,7 +155,7 @@ public class TextMaintenanceService {
             throw new ValidationException(violations);
         }
         List<UiText> saved = changes.stream().map(change -> apply(change, byCode, table)).toList();
-        texts.saveAllAndFlush(saved);
+        TextWrites.saveAllAndFlush(texts, saved);
         events.publishEvent(new TextsChanged());
         return saved.stream().map(TextEntry::of).toList();
     }
