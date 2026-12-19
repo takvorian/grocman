@@ -25,18 +25,57 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
     expect(router.currentRoute.value.name).toBe('passwordChange');
   });
 
-  it('H3: the language can be switched on the password page too (stored at the user)', async () => {
-    const { server } = await renderApp('/password', { user: PENDING });
-    server.on('PATCH', '/api/v1/me', async (request) => {
-      const body = (await request.json()) as { language: string };
-      server.user = { ...PENDING, language: body.language, version: PENDING.version + 1 };
-      return jsonResponse(server.user);
+  it('H3: the language can be switched on the password page; it is stored at the user after the change',
+    async () => {
+      const { server, router } = await renderApp('/password', { user: PENDING });
+      server.on('PATCH', '/api/v1/me', async (request) => {
+        if (server.user?.mustChangePassword === true) {
+          return problemResponse(403, 'PASSWORD_CHANGE_REQUIRED', 'Change it first.'); // the server's allow-list
+        }
+        const body = (await request.json()) as { language: string };
+        server.user = { ...PENDING, mustChangePassword: false, language: body.language, version: 2 };
+        return jsonResponse(server.user);
+      });
+      server.on('PUT', '/api/v1/me/password', () => {
+        server.user = { ...PENDING, mustChangePassword: false, version: 1 };
+        return noContent();
+      });
+      await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
+      expect(await screen.findByRole('heading', { name: 'Neues Passwort wählen' })).toBeInTheDocument();
+      expect(document.title).toBe('Neues Passwort wählen – GrocMan');
+      expect(server.requestsTo('PATCH', '/api/v1/me')).toHaveLength(0);
+
+      const user = userEvent.setup();
+      await user.type(screen.getByLabelText('Bisheriges Passwort'), 'development');
+      await user.type(screen.getByLabelText('Neues Passwort'), 'a-new-password-1');
+      await user.type(screen.getByLabelText('Neues Passwort wiederholen'), 'a-new-password-1');
+      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }));
+
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+      expect(await server.requestsTo('PATCH', '/api/v1/me')[0]?.json()).toEqual({ language: 'de', version: 1 });
+      expect(await screen.findByText(/^Willkommen/)).toBeInTheDocument();
     });
-    await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
-    expect(await screen.findByRole('heading', { name: 'Neues Passwort wählen' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Bisheriges Passwort')).toBeInTheDocument();
-    expect(document.title).toBe('Neues Passwort wählen – GrocMan');
-  });
+
+  it('H3, F2: if the language cannot be stored after the change, the password is changed and a message says so',
+    async () => {
+      const { server, router } = await renderApp('/password', { user: PENDING });
+      server.on('PATCH', '/api/v1/me', () => problemResponse(500, 'INTERNAL_ERROR', 'Internal error.'));
+      server.on('PUT', '/api/v1/me/password', () => {
+        server.user = { ...PENDING, mustChangePassword: false };
+        return noContent();
+      });
+      await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
+      await screen.findByRole('heading', { name: 'Neues Passwort wählen' });
+      const user = userEvent.setup();
+      await user.type(screen.getByLabelText('Bisheriges Passwort'), 'development');
+      await user.type(screen.getByLabelText('Neues Passwort'), 'a-new-password-1');
+      await user.type(screen.getByLabelText('Neues Passwort wiederholen'), 'a-new-password-1');
+      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }));
+
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+      expect(await screen.findByText('Die Sprache konnte nicht geändert werden. Bitte noch einmal versuchen.'))
+        .toBeInTheDocument();
+    });
 
   it('W01.3: signing in as administrator with a pending change leads to the password page first', async () => {
     const { router, server } = await renderApp('/login?redirect=/no-such-page');
