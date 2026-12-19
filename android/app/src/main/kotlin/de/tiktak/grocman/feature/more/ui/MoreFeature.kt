@@ -9,9 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.navigation.NavController
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -19,6 +16,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.navigation.AppFeature
+import de.tiktak.grocman.core.navigation.FeatureGraph
 import de.tiktak.grocman.core.navigation.MoreEntry
 import de.tiktak.grocman.core.navigation.Navigation
 import de.tiktak.grocman.core.navigation.NavigationEntry
@@ -39,8 +37,8 @@ object MoreFeature : AppFeature {
     override val entry: NavigationEntry = TopLevelDestination.MORE
     override val startRoute: Any = MoreRoute
 
-    override fun register(graph: NavGraphBuilder, navController: NavController) {
-        graph.composable<MoreRoute> { MoreScreen(onOpen = { navController.navigate(it.startRoute) }) }
+    override fun register(graph: FeatureGraph) {
+        graph.screen<MoreRoute> { MoreScreen(onOpen = { graph.navController.navigate(it.startRoute) }) }
     }
 }
 

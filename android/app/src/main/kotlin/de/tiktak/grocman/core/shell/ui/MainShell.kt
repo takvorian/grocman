@@ -26,6 +26,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import de.tiktak.grocman.core.navigation.AppFeature
+import de.tiktak.grocman.core.navigation.FeatureGraph
 import de.tiktak.grocman.core.navigation.Navigation
 import de.tiktak.grocman.core.navigation.TopLevelDestination
 import de.tiktak.grocman.core.ui.text
@@ -46,7 +47,7 @@ fun MainShell(navController: NavHostController = rememberNavController()) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val content: @Composable (Modifier) -> Unit = { modifier ->
         NavHost(navController, startDestination = start.startRoute, modifier = modifier) {
-            features.forEach { it.register(this, navController) }
+            features.forEach { it.register(FeatureGraph(this, navController, it.entry)) }
         }
     }
     if (landscape) {

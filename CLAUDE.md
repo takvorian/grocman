@@ -265,12 +265,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   unlock, lock logic), `session`, `i18n`, `navigation`, `shell`, `device`, `di`, `ui` (theme, components) — and
   `de.tiktak.grocman.feature.<name>` with the view model in the package and the composables in `<package>.ui`. Logic
   never lives in composables.
-- A feature plugs in through `core.navigation.AppFeature` (`entry`, `startRoute`, `register(graph, navController)`) and
+- A feature plugs in through `core.navigation.AppFeature` (`entry`, `startRoute`, `register(graph: FeatureGraph)`) and
   registers itself with Hilt (`@Provides @IntoSet fun feature(): AppFeature` in a `@Module` of its `ui` package). The
   navigation table is `TopLevelDestination` (Start · Cooking · Stock · Shopping · More, A00.2) plus `MoreEntry`, each
   with text key, icon and required permission; an entry is shown only when a feature fills it and the user holds the
-  permission (A00.8). Routes are `@Serializable` objects or classes. Deep links use the scheme `DeepLinks.SCHEME`
-  (`grocman:`) and are declared with the screen (`composable<Route>(deepLinks = listOf(navDeepLink { uriPattern =
+  permission (A00.8). Screens are added only with `graph.screen<Route> { … }`, never `composable` directly: it guards
+  every screen with the permission of the feature's entry, the same rule as the bar and "More"
+  (`Navigation.isPermitted`), so a forbidden destination shows "no access" also when opened by `navigate()` or a deep
+  link, and a permission removed at the next `/me` refresh closes the open screen. Routes are `@Serializable` objects
+  or classes. Deep links use the scheme `DeepLinks.SCHEME`
+  (`grocman:`) and are declared with the screen (`graph.screen<Route>(deepLinks = listOf(navDeepLink { uriPattern =
   "grocman:p:{number}" }))`); the first feature with a link adds the intent filter to the manifest. A screen that must
   not re-lock while shown calls `KeepUnlockedWhileShown()` (A00.11). The test feature `testing.TestCookingFeature`
   shows all of this.

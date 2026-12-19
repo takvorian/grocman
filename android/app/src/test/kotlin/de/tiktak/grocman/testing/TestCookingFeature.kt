@@ -3,9 +3,6 @@ package de.tiktak.grocman.testing
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.navigation.NavController
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import dagger.Module
@@ -14,6 +11,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import de.tiktak.grocman.core.navigation.AppFeature
+import de.tiktak.grocman.core.navigation.FeatureGraph
 import de.tiktak.grocman.core.navigation.DeepLinks
 import de.tiktak.grocman.core.navigation.NavigationEntry
 import de.tiktak.grocman.core.navigation.TopLevelDestination
@@ -34,8 +32,8 @@ object TestCookingFeature : AppFeature {
     override val entry: NavigationEntry = TopLevelDestination.COOKING
     override val startRoute: Any = TestCookingRoute()
 
-    override fun register(graph: NavGraphBuilder, navController: NavController) {
-        graph.composable<TestCookingRoute>(
+    override fun register(graph: FeatureGraph) {
+        graph.screen<TestCookingRoute>(
             deepLinks = listOf(navDeepLink { uriPattern = DeepLinks.SCHEME + ":p:{number}" }),
         ) { entry ->
             KeepUnlockedWhileShown()

@@ -24,9 +24,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavController
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -35,6 +32,7 @@ import dagger.multibindings.IntoSet
 import de.tiktak.grocman.R
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.navigation.AppFeature
+import de.tiktak.grocman.core.navigation.FeatureGraph
 import de.tiktak.grocman.core.navigation.MoreEntry
 import de.tiktak.grocman.core.navigation.NavigationEntry
 import de.tiktak.grocman.core.security.LockDelay
@@ -68,8 +66,8 @@ object SettingsFeature : AppFeature {
     override val entry: NavigationEntry = MoreEntry.SETTINGS
     override val startRoute: Any = SettingsRoute
 
-    override fun register(graph: NavGraphBuilder, navController: NavController) {
-        graph.composable<SettingsRoute> { SettingsScreen(onBack = { navController.popBackStack() }) }
+    override fun register(graph: FeatureGraph) {
+        graph.screen<SettingsRoute> { SettingsScreen(onBack = { graph.navController.popBackStack() }) }
     }
 }
 

@@ -1,9 +1,9 @@
 package de.tiktak.grocman.core.navigation
 
-import androidx.navigation.NavController
-import androidx.navigation.NavGraphBuilder
 import de.tiktak.grocman.core.security.Permission
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -14,7 +14,7 @@ class NavigationTest {
     private class Feature(override val entry: NavigationEntry) : AppFeature {
         override val startRoute: Any = entry
 
-        override fun register(graph: NavGraphBuilder, navController: NavController) = Unit
+        override fun register(graph: FeatureGraph) = Unit
     }
 
     private val all = TopLevelDestination.entries.map(::Feature)
@@ -62,5 +62,12 @@ class NavigationTest {
         assertSame(all[1], Navigation.featureFor(TopLevelDestination.COOKING, all))
         assertNull(Navigation.featureFor(MoreEntry.SETTINGS, all))
         assertEquals("grocman", DeepLinks.SCHEME)
+    }
+
+    @Test
+    fun `L2 Q-SEC-7 one rule decides access for the bar, More and the guarded screens`() {
+        assertTrue(Navigation.isPermitted(TopLevelDestination.START, emptySet()))
+        assertFalse(Navigation.isPermitted(TopLevelDestination.COOKING, setOf(Permission.RECIPE_READ)))
+        assertTrue(Navigation.isPermitted(TopLevelDestination.COOKING, setOf(Permission.MEALPLAN_WRITE)))
     }
 }

@@ -3,9 +3,6 @@ package de.tiktak.grocman.feature.start.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.navigation.NavController
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -13,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.navigation.AppFeature
+import de.tiktak.grocman.core.navigation.FeatureGraph
 import de.tiktak.grocman.core.navigation.NavigationEntry
 import de.tiktak.grocman.core.navigation.TopLevelDestination
 import de.tiktak.grocman.core.shell.ui.LocalUser
@@ -29,8 +27,8 @@ object StartFeature : AppFeature {
     override val entry: NavigationEntry = TopLevelDestination.START
     override val startRoute: Any = StartRoute
 
-    override fun register(graph: NavGraphBuilder, navController: NavController) {
-        graph.composable<StartRoute> { StartScreen() }
+    override fun register(graph: FeatureGraph) {
+        graph.screen<StartRoute> { StartScreen() }
     }
 }
 
