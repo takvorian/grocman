@@ -51,8 +51,10 @@ fun MainShell(navController: NavHostController = rememberNavController()) {
     val start = Navigation.featureFor(TopLevelDestination.START, features) ?: return
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val topBar = remember { TopBarState() }
-    val newIntents = LocalNewIntents.current
-    LaunchedEffect(navController, newIntents) { newIntents.collect { navController.handleDeepLink(it) } }
+    val pendingLink = LocalPendingLink.current
+    LaunchedEffect(navController, pendingLink) {
+        pendingLink.latest.collect { if (it != null) pendingLink.take()?.let(navController::handleDeepLink) }
+    }
     val content: @Composable (Modifier) -> Unit = { modifier ->
         CompositionLocalProvider(LocalTopBar provides topBar) {
             NavHost(navController, startDestination = start.startRoute, modifier = modifier) {

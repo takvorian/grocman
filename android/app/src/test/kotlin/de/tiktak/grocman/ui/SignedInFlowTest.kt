@@ -45,6 +45,8 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
 import de.tiktak.grocman.core.shell.ui.TOP_BAR_TAG
+import androidx.compose.ui.test.assertCountEquals
+import de.tiktak.grocman.feature.login.ui.SignInTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -212,6 +214,95 @@ class SignedInFlowTest {
         authenticator.nextOutcome = Answer.UNLOCK
         app.click(app.en(TextKeys.ANDROID_UNLOCK_BUTTON))
         app.awaitTag(TestCookingFeature.NOTE_TAG).assertTextEquals("Half the salt")
+    }
+
+    private fun lockAgain() {
+        authenticator.nextOutcome = Answer.CANCEL
+        visibility.background()
+        clock.advanceMinutes(5)
+        visibility.foreground()
+        app.await(app.en(TextKeys.ANDROID_UNLOCK_FAILED))
+    }
+
+    private fun unlock() {
+        authenticator.nextOutcome = Answer.UNLOCK
+        app.click(app.en(TextKeys.ANDROID_UNLOCK_BUTTON))
+    }
+
+    private fun deliverLink(uri: String) {
+        app.scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `N1 A00_11 a dialog of the shell is neither shown nor operable while locked, the screen and the dialog come back after unlocking`() {
+        signIn(acceptUnlock = true)
+        openSettings()
+        app.clickTag(SettingsTags.SIGN_OUT)
+        app.await(app.en(TextKeys.ANDROID_SETTINGS_SIGN_OUT_CONFIRM_TEXT))
+
+        lockAgain()
+
+        // No dialog window in any root, and nothing of the confirmation to click.
+        assertEquals(0, compose.onAllNodes(isDialog()).fetchSemanticsNodes().size)
+        compose.onAllNodes(hasText(app.en(TextKeys.ANDROID_SETTINGS_SIGN_OUT_CONFIRM_TEXT))).assertCountEquals(0)
+        unlock()
+        // After unlocking the shell's saved state is back, the open confirmation included; nothing was signed out.
+        app.await(app.en(TextKeys.ANDROID_SETTINGS_SIGN_OUT_CONFIRM_TEXT))
+        assertEquals(1, compose.onAllNodes(isDialog()).fetchSemanticsNodes().size)
+        assertEquals(0, server.requestsTo("DELETE", "/api/v1/me/tokens/42").size)
+    }
+
+    @Test
+    fun `N2 A00_11 Back while locked never navigates in the shell`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"), acceptUnlock = true)
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        app.clickTag(TestCookingFeature.OPEN_NOTE_TAG)
+        app.awaitTag(TestCookingFeature.NOTE_TAG).performTextInput("Half the salt")
+        lockAgain()
+
+        compose.runOnIdle { app.scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
+        compose.runOnIdle { app.scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
+
+        unlock()
+        app.awaitTag(TestCookingFeature.NOTE_TAG).assertTextEquals("Half the salt")
+        compose.runOnIdle { app.scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
+        app.awaitTag(TestCookingFeature.SCREEN_TAG)
+    }
+
+    @Test
+    fun `N4 a link arriving while locked waits and opens after unlocking`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"), acceptUnlock = true)
+        lockAgain()
+
+        deliverLink("grocman:p:7")
+        deliverLink("grocman:p:42")
+        compose.onNodeWithTag(TestCookingFeature.SCREEN_TAG).assertDoesNotExist()
+
+        unlock()
+        app.awaitTag(TestCookingFeature.SCREEN_TAG).assertTextEquals(app.en(TextKeys.ANDROID_NAV_COOKING) + " 42")
+    }
+
+    @Test
+    fun `N4 a link arriving while signed out is dropped`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"))
+        server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
+        openSettings()
+        app.clickTag(SettingsTags.SIGN_OUT)
+        confirmSignOut()
+        app.await(app.en(TextKeys.ANDROID_LOGIN_SIGNED_OUT))
+
+        deliverLink("grocman:p:42")
+        val me = ServerJson.me(permissions = listOf("MEALPLAN_WRITE"), language = "en")
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.json(200, ServerJson.tokenSignIn(me = me)))
+        // The address is kept after sign-out; only user name and password are entered again.
+        compose.onNodeWithTag(SignInTags.USERNAME).performTextInput("alex")
+        compose.onNodeWithTag(SignInTags.PASSWORD).performTextInput("secret")
+        app.clickTag(SignInTags.SUBMIT)
+        app.click(app.en(TextKeys.ANDROID_UNLOCK_OFFER_DECLINE))
+
+        app.await(app.en(TextKeys.ANDROID_START_WELCOME, "Alex Example"))
+        compose.onNodeWithTag(TestCookingFeature.SCREEN_TAG).assertDoesNotExist()
     }
 
     @Test

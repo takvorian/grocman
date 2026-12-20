@@ -6,16 +6,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import de.tiktak.grocman.core.session.UserProfile
 import androidx.compose.ui.unit.dp
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.session.SessionNotice
@@ -42,49 +41,52 @@ fun GrocmanApp(viewModel: AppViewModel = hiltViewModel()) {
     val texts by viewModel.texts.collectAsStateWithLifecycle()
     val colorScheme by viewModel.colorScheme.collectAsStateWithLifecycle()
     val session by viewModel.sessionState.collectAsStateWithLifecycle()
-    val shellUser by viewModel.shellUser.collectAsStateWithLifecycle()
     GrocmanTheme(colorScheme) {
         CompositionLocalProvider(
             LocalTexts provides texts,
             LocalFeatures provides viewModel.features,
             LocalKeepUnlocked provides viewModel::keepUnlocked,
         ) {
-            SessionContent(session, shellUser)
+            SessionContent(session)
         }
     }
 }
 
 /**
- * The screen of the session. The signed-in shell stays in the composition while the app is locked again (H1): its back
- * stack and unsaved input survive, but it is neither drawn nor in the semantics tree (accessibility), and the opaque
- * lock screen on top takes every touch.
+ * The screen of the session. While the app is locked again the signed-in shell is not composed at all (N1, N2): no
+ * window of it (dialog, popup, menu, sheet) can exist and no back handler of it is registered, so nothing of it can
+ * be seen or operated, whatever a feature uses. Its state is kept by a saveable state holder: the navigation back
+ * stack and every `rememberSaveable` value come back after unlocking (H1); an open dialog is closed by locking. At
+ * sign-out the kept state and a waiting link are dropped. Back on the lock screen moves the app to the background.
  */
 @Composable
-private fun SessionContent(session: SessionState, shellUser: UserProfile?) {
-    val locked = session == SessionState.Locked
-    val shell = (session as? SessionState.SignedIn)?.user ?: shellUser.takeIf { locked }
-    Box(Modifier.fillMaxSize()) {
-        if (shell != null) {
-            Box(if (locked) Modifier.fillMaxSize().hidden() else Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalUser provides shell) { SignedIn((session as? SessionState.SignedIn)?.notice) }
-            }
+private fun SessionContent(session: SessionState) {
+    val shellState = rememberSaveableStateHolder()
+    val pendingLink = LocalPendingLink.current
+    if (session is SessionState.SignedOut) {
+        LaunchedEffect(Unit) {
+            shellState.removeState(SHELL_STATE)
+            // Every link that arrives while signed out is dropped, not only one waiting at sign-out (N4).
+            pendingLink.latest.collect { if (it != null) pendingLink.drop() }
         }
-        when (session) {
-            SessionState.Starting -> Starting()
-            is SessionState.SignedOut -> SignInScreen()
-            SessionState.Locked -> Surface(Modifier.fillMaxSize()) { LockedScreen() }
-            is SessionState.PasswordChangeRequired -> PasswordChangeScreen()
-            is SessionState.UnlockOffer -> UnlockOfferScreen()
-            is SessionState.SignedIn -> Unit
+    }
+    when (session) {
+        SessionState.Starting -> Starting()
+        is SessionState.SignedOut -> SignInScreen()
+        SessionState.Locked -> Surface(Modifier.fillMaxSize()) {
+            val activity = LocalActivity.current
+            BackHandler { activity?.moveTaskToBack(true) }
+            LockedScreen()
+        }
+        is SessionState.PasswordChangeRequired -> PasswordChangeScreen()
+        is SessionState.UnlockOffer -> UnlockOfferScreen()
+        is SessionState.SignedIn -> shellState.SaveableStateProvider(SHELL_STATE) {
+            CompositionLocalProvider(LocalUser provides session.user) { SignedIn(session.notice) }
         }
     }
 }
 
-/** Not drawn, not visible to accessibility services and closed to keyboard focus; the state below stays. */
-private fun Modifier.hidden(): Modifier = graphicsLayer { alpha = 0f }
-    .clearAndSetSemantics { }
-    .focusProperties { onEnter = { cancelFocusChange() } }
-    .focusGroup()
+private const val SHELL_STATE = "shell"
 
 @Composable
 private fun SignedIn(notice: SessionNotice?) {
