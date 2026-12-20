@@ -2,11 +2,12 @@
 import { ref, useId } from 'vue';
 import { ErrorCode, isApiError, type AccessTokenResponse } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
+import { installationTimeZone } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
 import { UiButton, type MenuEntry } from '@/shared/ui';
 import TokenCreateDialog from './TokenCreateDialog.vue';
-import { isExpired, type TokenSource } from './tokens';
+import { isExpired, lastValidDay, type TokenSource } from './tokens';
 
 /**
  * W24.2, W23.5, Q-SEC-3: the access tokens of one user – label, created, last use, expiry – with "create" (shown once,
@@ -25,8 +26,10 @@ const columns = listColumns<AccessTokenResponse>()([
     value: (token) => token.createdAt, sortField: 'createdAt' },
   { key: 'lastUsedAt', label: textKey('web.users.tokens.lastUsedAt'), type: 'dateTime',
     value: (token) => token.lastUsedAt, sortField: 'lastUsedAt' },
-  { key: 'expiresAt', label: textKey('web.users.tokens.expiresAt'), type: 'dateTime',
-    value: (token) => token.expiresAt, sortField: 'expiresAt' },
+  // the last day on which the token works, as it was chosen (valid until the end of that day), in the list and the CSV
+  { key: 'expiresAt', label: textKey('web.users.tokens.validUntil'), type: 'date',
+    value: (token) => (token.expiresAt === undefined ? undefined : lastValidDay(installationTimeZone.value, token.expiresAt)),
+    sortField: 'expiresAt' },
 ]);
 
 async function revoke(token: AccessTokenResponse): Promise<void> {

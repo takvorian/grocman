@@ -26,6 +26,14 @@ export function endOfDay(timeZone: string, date: string): string {
   return startOfDay(timeZone, next).toISOString();
 }
 
+/**
+ * The last day on which a token works, in the installation's time zone: the day chosen when it was created (its expiry
+ * is the first instant of the next day). A token expiring at another time (created by a script) works on that day too.
+ */
+export function lastValidDay(timeZone: string, expiresAt: string): string {
+  return dateIn(timeZone, new Date(Date.parse(expiresAt) - 1));
+}
+
 /** Whether a token's expiry lies in the past (it is listed until revoked, but no longer works). */
 export function isExpired(expiresAt: string | undefined, now: Date = new Date()): boolean {
   return expiresAt !== undefined && Date.parse(expiresAt) <= now.getTime();

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, useId } from 'vue';
+import { confirm } from '@/shared/composables/confirmation';
 import { calendarDate, FormActions, FormStatus, maxLength, required, useForm, type Validator } from '@/shared/form';
 import { installationTimeZone } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -9,7 +10,8 @@ import { earliestExpiry, endOfDay, type TokenSource } from './tokens';
 /**
  * W24.2, Q-SEC-3: creates an access token (label, optional expiry date) and then shows it once. The token lives only
  * in this component while the dialog is open – never in a store, a list, the address or a log – and is gone when the
- * dialog closes; the server keeps only its hash, so it can never be shown again.
+ * dialog closes; the server keeps only its hash, so it can never be shown again. Closing it by Escape or × before the
+ * token was copied asks first; "done" and a close after copying do not.
  */
 const props = defineProps<{ open: boolean; source: TokenSource }>();
 const emit = defineEmits<{ close: []; created: [] }>();
@@ -54,10 +56,21 @@ function forgetToken(): void {
   copyState.value = 'idle';
 }
 
+function finish(): void {
+  forgetToken();
+  emit('close');
+}
+
+/** Escape, × or "cancel": a token not copied yet is lost for good, so that is asked first. */
 async function close(): Promise<void> {
   if (issued.value !== undefined) {
-    forgetToken();
-    emit('close');
+    if (copyState.value === 'copied' || await confirm({
+      title: textKey('web.users.tokens.closeTitle'), message: textKey('web.users.tokens.closeMessage'),
+      confirm: textKey('web.users.tokens.closeConfirm'), cancel: textKey('web.users.tokens.closeCancel'),
+      destructive: true,
+    })) {
+      finish();
+    }
     return;
   }
   if (await form.confirmDiscard()) {
@@ -106,7 +119,7 @@ async function copy(): Promise<void> {
       </p>
       <div class="token-dialog__actions">
         <UiButton variant="secondary" :label="t('web.users.tokens.copy')" @click="copy" />
-        <UiButton :label="t('web.users.tokens.done')" @click="close" />
+        <UiButton :label="t('web.users.tokens.done')" @click="finish" />
       </div>
     </div>
   </UiDialog>
