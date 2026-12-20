@@ -4,8 +4,9 @@
 # Prints two lines in the format of $GITHUB_OUTPUT:
 #   version=<version for the OCI label and the app>   tags=<tags separated by spaces>
 #   refs/heads/main  -> version main-<short sha>, tags: latest <short sha>
-#   refs/tags/v1.2.3 -> version 1.2.3, tags: 1.2.3 1.2 <short sha>
-#   refs/tags/v1.2.3-rc.1 (pre-release) -> version 1.2.3-rc.1, tags: 1.2.3-rc.1 <short sha>
+#   refs/tags/v1.2.3 -> version 1.2.3, tags: 1.2.3 1.2
+#   refs/tags/v1.2.3-rc.1 (pre-release) -> version 1.2.3-rc.1, tags: 1.2.3-rc.1
+# Only main pushes the commit tag, so that a tag run never moves it. The first tag is the one smoke-tested.
 # Anything else is not published: exit code 1. The short SHA has 7 characters, as GitHub shows it.
 
 set -eu
@@ -31,10 +32,10 @@ case "$ref" in
         version=${ref#refs/tags/v}
         if printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "version=$version"
-            echo "tags=$version ${version%.*} $short"
+            echo "tags=$version ${version%.*}"
         elif printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$'; then
             echo "version=$version"
-            echo "tags=$version $short"
+            echo "tags=$version"
         else
             echo "not a version tag (v<major>.<minor>.<patch>[-<pre-release>]): $ref" >&2
             exit 1
