@@ -330,19 +330,68 @@ class DeliveryIT {
         assertThat(range.body()).isEqualTo("Fixture");
     }
 
-    @Test // W01.1 (review 4): a range that cannot be served is 416 with the size and without the file
+    @Test // W01.1 (review 4, recheck 2): a valid bytes range that cannot be served is 416 with the size, no file
     void unsatisfiableRange_isAnsweredWithoutBody() throws Exception {
         long size = Files.size(fixture(APK_FIXTURE));
         String tooMany = "bytes=" + String.join(",", Collections.nCopies(101, "0-0"));
         for (String range : List.of("bytes=" + size + "-", "bytes=99999-100000", "bytes=0-10,20-30,0-" + size,
-                tooMany, "bytes=x-y")) {
-            HttpResponse<String> response = send(get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, range));
-
-            assertThat(response.statusCode()).as(range).isEqualTo(416);
-            assertThat(header(response, HttpHeaders.CONTENT_RANGE)).as(range).isEqualTo("bytes */" + size);
-            assertThat(response.body()).as(range).isEmpty();
-            assertThat(header(response, HttpHeaders.CONTENT_LENGTH)).as(range).isIn(null, "0");
+                tooMany)) {
+            for (HttpResponse<String> response : List.of(send(get(WebDelivery.APP_DOWNLOAD_PATH)
+                    .header(HttpHeaders.RANGE, range)), send(head(WebDelivery.APP_DOWNLOAD_PATH)
+                    .header(HttpHeaders.RANGE, range)))) {
+                assertThat(response.statusCode()).as(range).isEqualTo(416);
+                assertThat(header(response, HttpHeaders.CONTENT_RANGE)).as(range).isEqualTo("bytes */" + size);
+                assertThat(response.body()).as(range).isEmpty();
+                assertThat(header(response, HttpHeaders.CONTENT_LENGTH)).as(range).isIn(null, "0");
+            }
         }
+    }
+
+    @Test // W01.1 (recheck 2, RFC 9110 14.2): an unknown unit, bad syntax or a mismatching If-Range ignore the range
+    void rangeToIgnore_getsTheWholeFile() throws Exception {
+        byte[] expected = Files.readAllBytes(fixture(APK_FIXTURE));
+        String entityTag = header(send(get(WebDelivery.APP_DOWNLOAD_PATH)), HttpHeaders.ETAG);
+        List<HttpRequest.Builder> requests = List.of(
+                get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, "items=0-1"),
+                get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, "bytes=x-y"),
+                get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, "bytes=5-1"),
+                get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, "bytes=0-1")
+                        .header(HttpHeaders.IF_RANGE, "\"other\""),
+                get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, "bytes=99999-")
+                        .header(HttpHeaders.IF_RANGE, "W/" + entityTag),
+                get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, "bytes=99999-")
+                        .header(HttpHeaders.IF_RANGE, "Thu, 01 Jan 2015 00:00:00 GMT"));
+        for (HttpRequest.Builder request : requests) {
+            HttpResponse<byte[]> response = client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+
+            assertThat(response.statusCode()).as(request.build().headers().map().toString()).isEqualTo(200);
+            assertThat(response.body()).isEqualTo(expected);
+            assertThat(response.headers().firstValue(HttpHeaders.CONTENT_RANGE)).isEmpty();
+        }
+        HttpResponse<String> head = send(head(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, "items=0-1"));
+
+        assertThat(head.statusCode()).isEqualTo(200);
+        assertThat(header(head, HttpHeaders.CONTENT_LENGTH)).isEqualTo(Integer.toString(expected.length));
+        assertThat(head.body()).isEmpty();
+    }
+
+    @Test // W01.1 (recheck 2): a matching If-Range (entity tag or date) keeps the range
+    void matchingIfRange_keepsTheRange() throws Exception {
+        HttpResponse<String> first = send(get(WebDelivery.APP_DOWNLOAD_PATH));
+        long size = Files.size(fixture(APK_FIXTURE));
+
+        for (String validator : List.of(header(first, HttpHeaders.ETAG), header(first, HttpHeaders.LAST_MODIFIED))) {
+            HttpResponse<String> response = send(get(WebDelivery.APP_DOWNLOAD_PATH)
+                    .header(HttpHeaders.RANGE, "bytes=0-6").header(HttpHeaders.IF_RANGE, validator));
+
+            assertThat(response.statusCode()).as(validator).isEqualTo(206);
+            assertThat(response.body()).isEqualTo("Fixture");
+        }
+        HttpResponse<String> unsatisfiable = send(get(WebDelivery.APP_DOWNLOAD_PATH)
+                .header(HttpHeaders.RANGE, "bytes=" + size + "-")
+                .header(HttpHeaders.IF_RANGE, header(first, HttpHeaders.ETAG)));
+
+        assertThat(unsatisfiable.statusCode()).isEqualTo(416);
     }
 
     @Test // W01.1 (review 4): preconditions come before the range: an unchanged APK is 304 whatever the range says
@@ -388,6 +437,10 @@ class DeliveryIT {
         assertThat(response.statusCode()).as(path).isEqualTo(status);
         assertThat(contentType(response)).as(path).isEqualTo(PROBLEM_JSON);
         assertThat(json.readTree(response.body()).get("code").asString()).as(path).isEqualTo(code);
+    }
+
+    private HttpRequest.Builder head(String path) {
+        return HttpRequest.newBuilder(uri(path)).timeout(TIMEOUT).method(HEAD, HttpRequest.BodyPublishers.noBody());
     }
 
     private HttpRequest.Builder get(String path) {
