@@ -5,7 +5,7 @@ import type { AccessTokenResponse, MeResponse } from '@/api';
 import { DARK_SCHEME_CLASS } from '@/shared/composables/useColorScheme';
 import { renderApp, settle } from '@/test/app';
 import { jsonResponse, noContent, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
-import { installTokenEndpoints, ISSUED_TOKEN, token } from '@/features/users/usersTestServer';
+import { installTokenEndpoints, ISSUED_TOKEN, token } from '@/test/usersServer';
 import { pairingContent, serverBaseUrl } from './pairing';
 
 const ME = testUser({ version: 3, language: 'en', email: 'alex@example.org' });

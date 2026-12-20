@@ -5,7 +5,7 @@ import { renderApp, type AppOptions } from '@/test/app';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import {
   ADMIN_USER_ID, defaultState, INVALID_USERNAME, installUsersServer, SHORT_PASSWORD, type UsersState,
-} from './usersTestServer';
+} from '@/test/usersServer';
 
 const ADMIN = withPermissions('USER_ADMIN');
 

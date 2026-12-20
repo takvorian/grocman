@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, call, type Permission, type PermissionsResponse, type RoleResponse } from '@/api';
-import { ROLE_NAME_MAX_LENGTH } from '@/shared/account';
+import { ROLE_NAME_MAX_LENGTH } from './limits';
 import { useDeletion } from '@/shared/composables/deletion';
 import { FormActions, FormStatus, maxLength, required, useForm, type FormState } from '@/shared/form';
 import { useFormat } from '@/shared/format';

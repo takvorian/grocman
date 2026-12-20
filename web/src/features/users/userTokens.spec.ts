@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
 import { withPermissions } from '@/test/fakeServer';
-import { defaultState, installUsersServer, ISSUED_TOKEN, type UsersState } from './usersTestServer';
+import { defaultState, installUsersServer, ISSUED_TOKEN, type UsersState } from '@/test/usersServer';
 
 const TOKENS_PATH = '/api/v1/users/3/tokens';
 

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
 import { withPermissions } from '@/test/fakeServer';
-import { ADMIN_ROLE_ID, defaultState, HOUSEHOLD_ROLE_ID, installUsersServer, type UsersState } from './usersTestServer';
+import { ADMIN_ROLE_ID, defaultState, HOUSEHOLD_ROLE_ID, installUsersServer, type UsersState } from '@/test/usersServer';
 
 async function renderRoles(path = '/settings/users/roles') {
   let state: UsersState = defaultState();

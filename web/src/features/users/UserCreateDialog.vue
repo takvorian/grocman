@@ -5,7 +5,8 @@ import { FormActions, FormStatus, maxLength, required, useForm } from '@/shared/
 import { textKey, useText } from '@/shared/i18n';
 import { UiDialog, UiMultiSelect, UiSelectField, UiTextField } from '@/shared/ui';
 import { useLanguageOptions, useRoles } from './choices';
-import { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, USERNAME_MAX_LENGTH } from '@/shared/account';
+import { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH } from '@/shared/account';
+import { USERNAME_MAX_LENGTH } from './limits';
 
 /**
  * W24.1: a new user. With a password the user must change it at the first sign-in; without one it is a technical user

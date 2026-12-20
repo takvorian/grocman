@@ -4,7 +4,7 @@ import type {
 import { jsonResponse, noContent, problemResponse, type FakeServer } from '@/test/fakeServer';
 
 /**
- * Test support (never part of the build: only spec files import it): the user administration of the server in memory
+ * Test support (never part of the build: only spec files import it; used by the users and the profile features): the user administration of the server in memory
  * – users, roles, permissions and access tokens – served by the FakeServer like the real endpoints (paging, versions,
  * NAME_NOT_UNIQUE, LAST_ADMINISTRATOR, field errors).
  */

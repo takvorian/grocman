@@ -4,5 +4,5 @@
  * column limits of the account.
  */
 export { default as AccessTokens } from './AccessTokens.vue';
-export { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, ROLE_NAME_MAX_LENGTH, USERNAME_MAX_LENGTH } from './limits';
+export { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH } from './limits';
 export { endOfDay, isExpired, type TokenSource } from './tokens';
