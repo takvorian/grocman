@@ -9,7 +9,14 @@ import { decimalSeparator, groupSeparator, type Decimal } from './formatters';
 /** The result of reading a decimal input: `null` for an empty input, `undefined` when it is not a number. */
 export type ParsedDecimal = `${number}` | null | undefined;
 
-const SPACES = /[\s\u00a0\u202f]/g;
+const SPACE_LIKE = /[ \u00a0\u202f]/g;
+const SPACE_LIKE_ONE = /^[ \u00a0\u202f]$/;
+
+/**
+ * W00.7: the value of a decimal field whose text is no number (`UiDecimalField`): the rules report it as "not a
+ * number"; it is never sent.
+ */
+export const NOT_A_DECIMAL = 'NaN';
 const LEADING_ZEROS = /^0+(?=\d)/;
 const TRAILING_ZEROS = /0+$/;
 /** Enough decimals for every value the API stores (factors have six). */
@@ -31,7 +38,10 @@ function decimalPattern(locale: string): RegExp {
  * (the dot is a group separator there, and `1.5` is no valid grouping: never read as 15 or 1.5).
  */
 export function parseDecimalInput(locale: string, text: string): ParsedDecimal {
-  const compact = text.replace(SPACES, '');
+  const group = groupSeparator(locale);
+  // Spaces count only where the language groups with a space (and then only in proper groups); ASCII digits only.
+  const trimmed = text.trim();
+  const compact = SPACE_LIKE_ONE.test(group) ? trimmed.replace(SPACE_LIKE, group) : trimmed;
   if (compact === '') {
     return null;
   }
@@ -41,8 +51,8 @@ export function parseDecimalInput(locale: string, text: string): ParsedDecimal {
   if (match === null || (integer === '' && fraction === '')) {
     return undefined;
   }
-  const sign = match[1] === '-' ? '-' : '';
   const whole = integer === '' ? '0' : integer.replace(LEADING_ZEROS, '');
+  const sign = match[1] === '-' && (whole !== '0' || fraction !== '') ? '-' : '';
   return `${sign}${whole}${fraction === '' ? '' : `.${fraction}`}` as `${number}`;
 }
 
@@ -77,4 +87,35 @@ export function plainDecimal(value: Decimal): string {
   }
   const text = String(value);
   return /e/i.test(text) ? value.toFixed(MAX_PLAIN_FRACTION_DIGITS).replace(/\.?0+$/, '') : text;
+}
+
+const CANONICAL = /^-?(0|[1-9]\d*)(\.\d*[1-9])?$/;
+
+/** Whether a text is a canonical decimal (`1234.5`, `-0.25`, `7`): what a decimal field holds. */
+export function isCanonicalDecimal(value: unknown): value is `${number}` {
+  return typeof value === 'string' && CANONICAL.test(value) && value !== '-0';
+}
+
+/** Whether the API's JSON number carries the canonical decimal unchanged (a double holds about 15 digits). */
+export function fitsApiNumber(canonical: `${number}`): boolean {
+  return plainDecimal(Number(canonical)) === canonical;
+}
+
+/**
+ * W00.7: a decimal field's value as the API's JSON number: `''` → `null`; a value a double would change (too many
+ * digits) is refused, never rounded (the field's rule reports it before saving).
+ */
+export function toApiNumber(canonical: string): number | null {
+  if (canonical === '') {
+    return null;
+  }
+  if (!isCanonicalDecimal(canonical) || !fitsApiNumber(canonical)) {
+    throw new RangeError(`Not sendable as a JSON number: ${canonical}`);
+  }
+  return Number(canonical);
+}
+
+/** A JSON number of the API as a decimal field's value (`1e-7` → `'0.0000001'`); absent → `''`. */
+export function fromApiNumber(value: number | null | undefined): string {
+  return value === null || value === undefined ? '' : plainDecimal(value);
 }

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { copyValues, sameValues } from './equality';
 import { patchBody } from './patch';
 import { expandRulePath, rulePathOf, segmentsOf, setValueAt, valueAt } from './paths';
-import { decimal, maxLength, pattern, required, wholeNumber, type ValidationContext } from './validators';
+import { calendarDate, decimal, maxLength, pattern, required, wholeNumber, type ValidationContext } from './validators';
+import { fromApiNumber, NOT_A_DECIMAL, toApiNumber } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
 
 const EN: ValidationContext = { locale: 'en', values: {} };
@@ -54,20 +55,32 @@ describe('form helpers (W00.7)', () => {
     expect(code('abc', EN)).toBeUndefined();
   });
 
-  it('W00.7: decimals in the language of the user; too many digits are errors, never rounded', () => {
+  it('W00.7: decimal fields hold canonical decimals; too many digits are errors, never rounded', () => {
     const amount = decimal({ fractionDigits: 2, integerDigits: 4, min: 0, max: 5000 });
-    expect(amount('1.234,56', DE)).toBeUndefined();
-    expect(amount('1,234.56', EN)).toBeUndefined();
+    expect(amount('1234.56', DE)).toBeUndefined();
     expect(amount('', EN)).toBeUndefined();
-    expect(amount(3, EN)).toBeUndefined();
-    expect(amount('1.5', DE)?.code).toBe('NOT_A_NUMBER');
-    expect(amount('1,567', DE)).toEqual({ code: 'FRACTION_DIGITS', key: 'web.form.tooManyDecimals', args: ['2'] });
+    expect(amount(NOT_A_DECIMAL, DE)?.code).toBe('NOT_A_NUMBER');
+    expect(amount('1,5', DE)?.code).toBe('NOT_A_NUMBER');
+    expect(amount('1.567', DE)).toEqual({ code: 'FRACTION_DIGITS', key: 'web.form.tooManyDecimals', args: ['2'] });
     expect(amount('12345', EN)?.code).toBe('INTEGER_DIGITS');
     expect(amount('-1', EN)).toEqual({ code: 'MIN', key: 'web.form.min', args: ['0'] });
     expect(amount('5000.01', EN)?.code).toBe('MAX');
+    expect(decimal({ fractionDigits: 10 })('12345678.123456789', EN)?.code).toBe('NOT_EXACT');
     const count = wholeNumber({ min: 1 });
     expect(count('2', EN)).toBeUndefined();
     expect(count('2.5', EN)?.code).toBe('NOT_WHOLE');
     expect(count('0', EN)?.code).toBe('MIN');
+    expect(calendarDate()('2026-02-29', EN)?.code).toBe('INVALID_DATE');
+    expect(calendarDate()('2024-02-29', EN)).toBeUndefined();
+    expect(calendarDate()('', EN)).toBeUndefined();
+  });
+
+  it('W00.7: API numbers and decimal fields: no exponent, nothing rounded', () => {
+    expect(fromApiNumber(1e-7)).toBe('0.0000001');
+    expect(fromApiNumber(undefined)).toBe('');
+    expect(toApiNumber('1234.5')).toBe(1234.5);
+    expect(toApiNumber('')).toBeNull();
+    expect(() => toApiNumber('12345678.123456789')).toThrow(RangeError);
+    expect(() => toApiNumber(NOT_A_DECIMAL)).toThrow(RangeError);
   });
 });

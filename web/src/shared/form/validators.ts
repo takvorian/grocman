@@ -1,4 +1,7 @@
-import { formatNumber, fractionDigitsOf, integerDigitsOf, parseDecimalInput } from '@/shared/format';
+import {
+  fitsApiNumber, formatDate, formatNumber, fractionDigitsOf, integerDigitsOf, isCalendarDate, isCanonicalDecimal, MAX_DATE,
+  MIN_DATE, NOT_A_DECIMAL,
+} from '@/shared/format';
 import { textKey, type TextArgument, type TextKey } from '@/shared/i18n';
 
 /**
@@ -71,34 +74,41 @@ function rangeMessage(canonical: `${number}`, rule: { min?: number; max?: number
 }
 
 /**
- * A decimal number typed in the user's language (de `1.234,5`, en `1,234.5`; read with `parseDecimalInput`): a text
- * that is no number, too many decimals or digits, or a value out of range is an error at the field.
+ * The value of a `UiDecimalField` (a canonical decimal, `''` when empty, `NOT_A_DECIMAL` when the text is no number):
+ * no number, too many decimals or digits, more digits than the API's JSON number carries, or a value out of range is
+ * an error at the field. Nothing is rounded.
  */
 export function decimal(rule: DecimalRule): Validator {
   return (value, { locale }) => {
-    if (typeof value !== 'string') {
+    if (value === '' || value === null || value === undefined) {
       return undefined;
     }
-    const canonical = parseDecimalInput(locale, value);
-    if (canonical === null) {
-      return undefined;
-    }
-    if (canonical === undefined) {
+    if (value === NOT_A_DECIMAL || !isCanonicalDecimal(value)) {
       return { code: 'NOT_A_NUMBER', key: textKey('web.form.notANumber'), args: [formatNumber(locale, EXAMPLE)] };
     }
-    if (fractionDigitsOf(canonical) > rule.fractionDigits) {
+    if (fractionDigitsOf(value) > rule.fractionDigits) {
       return { code: 'FRACTION_DIGITS', key: textKey('web.form.tooManyDecimals'),
         args: [formatNumber(locale, rule.fractionDigits)] };
     }
-    if (rule.integerDigits !== undefined && integerDigitsOf(canonical) > rule.integerDigits) {
+    if (rule.integerDigits !== undefined && integerDigitsOf(value) > rule.integerDigits) {
       return { code: 'INTEGER_DIGITS', key: textKey('web.form.tooManyDigits'),
         args: [formatNumber(locale, rule.integerDigits)] };
     }
-    return rangeMessage(canonical, rule, locale);
+    if (!fitsApiNumber(value)) {
+      return { code: 'NOT_EXACT', key: textKey('web.form.notExact') };
+    }
+    return rangeMessage(value, rule, locale);
   };
 }
 
-/** A whole number in a range, typed in the user's language. */
+/** A date of a `UiDateField` (`YYYY-MM-DD`): a real calendar date between 1900-01-01 and 9999-12-31. */
+export function calendarDate(): Validator {
+  return (value, { locale }) => (value === '' || value === null || value === undefined || isCalendarDate(value)
+    ? undefined : { code: 'INVALID_DATE', key: textKey('web.form.invalidDate'),
+      args: [MIN_DATE, MAX_DATE].map((date) => formatDate(locale, date)) });
+}
+
+/** A whole number in a range, in a `UiDecimalField` with `fractionDigits: 0`. */
 export function wholeNumber(rule: { min?: number; max?: number } = {}): Validator {
   const asDecimal = decimal({ fractionDigits: 0, ...rule });
   return (value, context) => {

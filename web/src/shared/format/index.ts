@@ -4,7 +4,8 @@ export {
   groupSeparator, isoDateTimeIn, type Decimal,
 } from './formatters';
 export {
-  decimalToInput, fractionDigitsOf, integerDigitsOf, parseDecimalInput, plainDecimal, type ParsedDecimal,
+  decimalToInput, fitsApiNumber, fractionDigitsOf, fromApiNumber, integerDigitsOf, isCanonicalDecimal, NOT_A_DECIMAL,
+  parseDecimalInput, plainDecimal, toApiNumber, type ParsedDecimal,
 } from './decimalInput';
 export {
   DEFAULT_CURRENCY, DEFAULT_WEEK_START, installationCurrency, installationWeekStart, isWeekDay, setInstallationCurrency,

@@ -13,6 +13,8 @@ const FIELDS: [string, () => HTMLElement, string][] = [
   ['UiTextArea', () => screen.getByRole('textbox', { name: 'Note' }), 'note'],
   ['UiSelectField', () => screen.getByRole('combobox', { name: 'Category' }), 'category'],
   ['UiCheckbox', () => screen.getByRole('checkbox', { name: 'Active' }), 'active'],
+  ['UiDecimalField', () => screen.getByRole('textbox', { name: 'Quantity' }), 'quantity'],
+  ['UiDateField', () => screen.getByLabelText('Best before'), 'bestBefore'],
 ];
 
 describe('field components with form.bind (W00.7)', () => {

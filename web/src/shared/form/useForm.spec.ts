@@ -90,9 +90,16 @@ describe('form building block (W00.7)', () => {
       expect(quantity).toHaveAccessibleDescription('Erlaubt sind höchstens 4 Nachkommastellen.');
       await user.clear(quantity);
       await user.type(quantity, '1.234,50');
+      expect(screen.queryByRole('button', { name: 'Speichern' })).toBeInTheDocument();
+      await user.clear(quantity);
+      await user.type(quantity, '1 234,75'); // a space is no group separator in German
+      await user.tab();
+      expect(quantity).toHaveAccessibleDescription('Bitte geben Sie eine Zahl ein, zum Beispiel 1.234,5.');
+      await user.clear(quantity);
+      await user.type(quantity, '1.234,750');
       await user.click(screen.getByRole('button', { name: 'Speichern' }));
       await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
-      expect(await lastPatch(server)).toEqual({ quantity: 1234.5, version: 0 });
+      expect(await lastPatch(server)).toEqual({ quantity: 1234.75, version: 0 });
     });
 
   it('W00.7: server field errors appear at their fields, nested ones too, and go away when the field changes',
@@ -299,6 +306,26 @@ describe('form building block (W00.7)', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Must not be negative.')).toBeInTheDocument();
     expect(screen.queryByText('Please correct the marked fields.')).toBeNull();
+  });
+
+  it('W00.7: a decimal field sends every digit of DECIMAL(15,4) unchanged, groups included', async () => {
+    const { user, server } = await renderEdit();
+    const quantity = screen.getByRole('textbox', { name: 'Quantity' });
+    await user.clear(quantity);
+    await user.type(quantity, '99,999,999,999.9999');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+    expect(await lastPatch(server)).toEqual({ quantity: 99999999999.9999, version: 0 });
+  });
+
+  it('W00.7: a date must be a real calendar date between 1900 and 9999', async () => {
+    const { user, server } = await renderEdit();
+    const date = screen.getByLabelText('Best before');
+    await user.clear(date);
+    await user.type(date, '1899-12-31');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(date).toHaveAccessibleDescription('Please enter a date between 01/01/1900 and 12/31/9999.');
+    expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(0);
   });
 
   it('W00.7: a new row is checked like the others', async () => {

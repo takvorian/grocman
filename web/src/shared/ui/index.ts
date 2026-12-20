@@ -8,6 +8,8 @@ export { default as AppLogo } from './AppLogo.vue';
 export { default as FieldErrors, type FieldMessage } from './FieldErrors.vue';
 export { default as UiButton, type ButtonVariant } from './UiButton.vue';
 export { default as UiCheckbox } from './UiCheckbox.vue';
+export { default as UiDateField } from './UiDateField.vue';
+export { default as UiDecimalField } from './UiDecimalField.vue';
 export { default as UiDialog } from './UiDialog.vue';
 export { default as UiDrawer } from './UiDrawer.vue';
 export { default as UiIcon } from './UiIcon.vue';

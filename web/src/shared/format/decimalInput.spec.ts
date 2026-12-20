@@ -20,6 +20,11 @@ describe('decimal input in the user\'s language (W00.7, Q-I18N-6)', () => {
     expect(parseDecimalInput('en', 'abc')).toBeUndefined();
     expect(parseDecimalInput('en', '-')).toBeUndefined();
     expect(parseDecimalInput('en', '')).toBeNull();
+    expect(parseDecimalInput('de', '1 23,4')).toBeUndefined();
+    expect(parseDecimalInput('en', '1 234.5')).toBeUndefined();
+    expect(parseDecimalInput('de', ' 1.234,5 ')).toBe('1234.5');
+    expect(parseDecimalInput('en', '-0.00')).toBe('0');
+    expect(parseDecimalInput('en', '١٢')).toBeUndefined();
   });
 
   it('W00.7: digits are counted on the canonical form', () => {
