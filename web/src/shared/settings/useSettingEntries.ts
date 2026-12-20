@@ -1,14 +1,16 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { api, call, ErrorCode, isApiError, type ApiError, type SettingChangeRequest, type SettingResponse } from '@/api';
-import { usePreferencesStore } from '@/app/stores/preferences';
 import { developerLog } from '@/shared/composables/developerLog';
 import { confirm } from '@/shared/composables/confirmation';
 import { trackUnsavedChanges } from '@/shared/form';
+import { useFormat } from '@/shared/format';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
-import type { SettingText } from './settingTexts';
+import { knowsValues } from './settingDisplay';
+import type { SettingText, SettingTexts } from './settingTexts';
 import {
-  changeOf, currentEditorValue, editorProblem, sameEditorValue, toApiValue, toEditor, type EditorProblem, type EditorValue,
+  changeOf, currentEditorValue, editorProblem, MAX_INTEGER_DIGITS, sameEditorValue, toApiValue, toEditor,
+  type EditorProblem, type EditorValue,
 } from './settingValues';
 
 /**
@@ -48,15 +50,22 @@ export interface SettingEntriesOptions {
   /** Which of the global settings belong on this page (a group: `(setting) => setting.key.startsWith('general.')`). */
   include: (setting: SettingResponse) => boolean;
   /** The texts of the settings, by key (the rule of `settingTexts.ts`); a setting without texts is not shown. */
-  texts: Readonly<Record<string, SettingText>>;
+  texts: SettingTexts;
   /** Whether the user may change a setting; others are shown read-only and never sent. */
   canChange: (setting: SettingResponse) => boolean;
+  /**
+   * Called with every list of settings the server answered after a save or a conflict, so that the running UI follows
+   * (the settings pages pass `usePreferencesStore().applySettings`: time zone, currency, week start, Q-NF-5).
+   */
+  applied: (settings: readonly SettingResponse[]) => void;
 }
 
 const PROBLEM_TEXTS: Record<EditorProblem, TextKey> = {
   required: textKey('web.settings.invalid.required'),
   number: textKey('web.settings.invalid.number'),
   wholeNumber: textKey('web.settings.invalid.wholeNumber'),
+  tooManyDigits: textKey('web.settings.invalid.tooManyDigits'),
+  notExact: textKey('web.settings.invalid.notExact'),
 };
 const CONFLICT_CODE = 'CONFLICT';
 /** Field errors of `PUT /settings` name the entry by its position: `settings[2].value`. */
@@ -71,10 +80,12 @@ export function settingFieldId(key: string): string {
  * FM-SET, W23.1, W23.4: the settings of one page with a version per entry. Only changed entries are sent, each with the
  * version read with it; a 409 is resolved per entry (the entries someone else changed meanwhile show the current
  * value with a message, the user's other changes stay); field errors land at their entry. After saving, the answer
- * goes to `usePreferencesStore().applySettings`, so time zone, currency and week start apply at once.
+ * goes to `options.applied`, so that time zone, currency and week start apply at once. A setting without texts, or
+ * with an enum the web app does not declare (`shared/i18n/dynamicKeys.ts`), is not shown (never a raw key).
  */
 export function useSettingEntries(options: SettingEntriesOptions) {
   const { t } = useText();
+  const format = useFormat();
   const entries = ref<MutableEntry[]>([]);
   const loading = ref(true);
   const busy = ref(false);
@@ -107,14 +118,18 @@ export function useSettingEntries(options: SettingEntriesOptions) {
         developerLog('Setting without texts (settingTexts.ts), not shown:', setting.key);
         return [];
       }
+      if (!knowsValues(setting)) {
+        developerLog('Setting with an enum not declared in dynamicKeys.ts, not shown:', setting.key);
+        return [];
+      }
       return [{ setting, texts }];
     });
   }
 
   /**
-   * Takes over what the server sent. `replaced` entries (just saved, or someone else's change won) start anew;
-   * unchanged entries follow the server; an entry with the user's unsaved change keeps it and the version it was
-   * read with, so that a later save cannot silently overwrite a change made meanwhile.
+   * Takes over what the server sent. `replaced` entries (just saved, or someone else's change won) start anew, without
+   * messages; unchanged entries follow the server; an entry with the user's unsaved change keeps it and the version it
+   * was read with, so that a later save cannot silently overwrite a change made meanwhile.
    */
   function adopt(settings: readonly SettingResponse[], replaced: (entry: MutableEntry, next: SettingResponse) => boolean):
     void {
@@ -122,7 +137,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     entries.value = withTexts(settings).map(({ setting, texts }) => {
       const entry = previous.get(setting.key);
       if (entry === undefined || replaced(entry, setting) || !changed(entry)) {
-        return { ...fresh(setting, texts), errors: entry?.errors ?? [] };
+        return fresh(setting, texts);
       }
       return entry;
     });
@@ -195,12 +210,23 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     }
   }
 
-  /** Checks what cannot be sent at all; the server checks the rest (ranges, known zones and currencies). */
+  function problemMessage(problem: EditorProblem): FieldMessage {
+    return { code: problem, message: t(PROBLEM_TEXTS[problem], [format.number(MAX_INTEGER_DIGITS)]) };
+  }
+
+  /**
+   * Checks what cannot be sent at all (also a number a JSON number would change: never rounded); the server checks
+   * the rest (ranges, known zones and currencies). The messages of an earlier save (a conflict) go: a new save
+   * answers anew.
+   */
   function checkInputs(toSend: readonly MutableEntry[]): boolean {
+    for (const entry of entries.value) {
+      entry.errors = [];
+    }
     for (const entry of toSend) {
       const problem = entry.setting.secret || entry.resetRequested ? undefined
         : editorProblem(entry.setting.type, entry.input);
-      entry.errors = problem === undefined ? [] : [{ code: problem, message: t(PROBLEM_TEXTS[problem]) }];
+      entry.errors = problem === undefined ? [] : [problemMessage(problem)];
     }
     return toSend.every((entry) => entry.errors.length === 0);
   }
@@ -237,7 +263,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
         entry.errors = [{ code: CONFLICT_CODE, message: t('web.settings.conflict.field') }];
       }
     }
-    usePreferencesStore().applySettings(current);
+    options.applied(current);
     message.value = { tone: 'error', key: conflicting.size > 0 ? textKey('web.settings.conflict.some')
       : textKey('web.settings.conflict.retry') };
   }
@@ -248,13 +274,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     try {
       const answer = await call(api.changeSettings({ body: { settings: sent.map(changeFor) } }));
       adopt(answer, (entry) => sent.includes(entry));
-      sent.forEach((entry) => {
-        const saved = find(entry.setting.key);
-        if (saved !== undefined) {
-          saved.errors = [];
-        }
-      });
-      usePreferencesStore().applySettings(answer);
+      options.applied(answer);
       message.value = { tone: 'info', key: textKey('web.settings.saved') };
       return true;
     } catch (error) {

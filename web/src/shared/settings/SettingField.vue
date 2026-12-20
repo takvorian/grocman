@@ -9,8 +9,8 @@ import { toEditor, type EditorValue, type SettingType } from './settingValues';
 import { settingFieldId, type SettingEntry } from './useSettingEntries';
 
 /**
- * FM-SET: one setting as a field of its type, with its help text, its default and "reset to default". A setting the
- * user may not change is shown as text (read-only).
+ * FM-SET: one setting as a field of its type, with its help text, its default and "reset to default" (below the
+ * field). A setting the user may not change is shown as text (read-only).
  */
 const props = defineProps<{ entry: SettingEntry; readonly: boolean }>();
 const emit = defineEmits<{ input: [value: EditorValue]; reset: [] }>();
@@ -76,23 +76,16 @@ const chosen = computed({
         {{ hint }}
       </small>
       <small v-if="entry.resetRequested" class="setting-field__help">{{ t('web.settings.resetPending') }}</small>
+      <!-- below the field, so that the field keeps its width when the button comes and goes -->
+      <UiButton v-if="resettable" class="setting-field__reset" variant="quiet" icon="reload"
+        :label="t('web.settings.reset')" :aria-label="t('web.settings.resetOf', [label])" @click="emit('reset')" />
     </div>
-    <UiButton v-if="resettable" class="setting-field__reset" variant="quiet" icon="reload"
-      :label="t('web.settings.reset')" :aria-label="t('web.settings.resetOf', [label])" @click="emit('reset')" />
   </div>
 </template>
 
 <style scoped>
-.setting-field {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--app-space-2) var(--app-space-4);
-}
-
 .setting-field__control {
   display: flex;
-  flex: 1 1 18rem;
   flex-direction: column;
   gap: var(--app-space-1);
   max-width: 32rem;
@@ -113,6 +106,6 @@ const chosen = computed({
 }
 
 .setting-field__reset {
-  margin-top: 1.25rem;
+  align-self: flex-start;
 }
 </style>

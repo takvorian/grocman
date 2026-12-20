@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { defineFeature } from '@/app/features/feature';
-import { FEATURES } from '@/app/features/registry';
 import { installationCurrency, installationTimeZone, installationWeekStart, useFormat } from '@/shared/format';
 import { reportedMissingKeys } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
@@ -11,6 +10,7 @@ import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import {
   generalSettings, installSettingsServer, type SettingsServer, type ValueCheck,
 } from '@/test/settings/settingsServer';
+import settingsFeature from './feature';
 
 /** A page elsewhere in the application that shows a date-time, a price and today (Q-NF-5). */
 const FormatsPage = defineComponent({
@@ -31,7 +31,7 @@ const STORED_ZONE = { value: 'Europe/Berlin', stored: true, version: 3 } as cons
 
 async function openGeneral(options: { settings?: Parameters<typeof generalSettings>[0]; check?: ValueCheck } = {}) {
   let settingsServer: SettingsServer | undefined;
-  const app = await renderApp('/settings/general', { user: ADMIN, features: [...FEATURES, formatsFeature],
+  const app = await renderApp('/settings/general', { user: ADMIN, features: [settingsFeature, formatsFeature],
     before: (server: FakeServer) => {
       settingsServer = installSettingsServer(server, generalSettings(options.settings), { check: options.check });
     } });
@@ -68,7 +68,8 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
     expect(field('Currency')).toHaveValue('EUR');
     expect(field('First day of the week')).toHaveDisplayValue('Saturday');
     expect(field('Default colour scheme')).toHaveDisplayValue('Follow the system');
-    expect(screen.getByText('Prices are shown and entered in this currency (ISO code, e.g. EUR). Default: EUR – Euro.'))
+    expect(screen.getByText('Prices are shown and entered in this currency (ISO code, e.g. EUR). Prices already stored are not '
+      + 'converted. Default: EUR – Euro.'))
       .toBeInTheDocument();
     expect(within(field('First day of the week')).getAllByRole('option').map((option) => option.textContent.trim()))
       .toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
@@ -207,7 +208,24 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
       ] });
       expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
       expect(field('Currency')).toHaveValue('CHF');
+      // the conflict is resolved: no mark is left at the field
+      expect(field('Currency')).not.toHaveAttribute('aria-invalid');
+      expect(screen.queryByText(/^Someone else changed this setting meanwhile/)).not.toBeInTheDocument();
     });
+
+  it('API-C-6: the conflict mark goes when the user edits the setting again', async () => {
+    const { user, settings } = await openGeneral();
+    await typeInto(user, 'Currency', 'GBP');
+    settings.changeElsewhere('general.currency', 'CHF');
+    await save(user);
+    expect(field('Currency')).toHaveAttribute('aria-invalid', 'true');
+    await typeInto(user, 'Currency', 'NOK');
+    expect(field('Currency')).not.toHaveAttribute('aria-invalid');
+    await save(user);
+    expect((await settings.putBodies())[1]).toEqual({ settings: [
+      { key: 'general.currency', value: 'NOK', version: 0 }] });
+    expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
+  });
 
   it('API-C-6: a 409 without an entry changed in between asks to save again and keeps the input', async () => {
     const { user, server } = await openGeneral();

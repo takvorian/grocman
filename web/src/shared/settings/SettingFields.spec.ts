@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, onMounted } from 'vue';
 import type { SettingResponse } from '@/api';
 import { defineFeature } from '@/app/features/feature';
-import { FEATURES } from '@/app/features/registry';
+import { useNoticeStore } from '@/app/stores/notices';
 import { reportedMissingKeys, textKey } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
 import { withPermissions } from '@/test/fakeServer';
@@ -30,7 +30,14 @@ const SETTINGS: SettingResponse[] = [
   { key: 'test.digestAt', type: 'TIME_OF_DAY', defaultValue: '07:00', secret: false, stored: false },
   { key: 'test.password', type: 'SECRET', secret: true, stored: true, version: 2 },
   { key: 'test.withoutTexts', type: 'TEXT', defaultValue: 'x', secret: false, stored: false },
+  // an enum the web app does not declare (dynamicKeys.ts), and a declared one with a value it does not know
+  { key: 'test.unknownEnum', type: 'ENUM', enumName: 'ChronoUnit', allowedValues: ['DAYS'], defaultValue: 'DAYS',
+    secret: false, stored: false },
+  { key: 'test.unknownDay', type: 'ENUM_SET', enumName: 'DayOfWeek', allowedValues: [...DAYS, 'HOLIDAY'],
+    defaultValue: [], secret: false, stored: false },
 ];
+/** What the page handed on after saving (the settings pages pass it to the preferences, Q-NF-5). */
+const applied: (readonly SettingResponse[])[] = [];
 const NAMES: Record<string, string> = { greeting: 'Greeting', count: 'Count', factor: 'Factor', enabled: 'Enabled',
   encryption: 'Encryption', days: 'Days', digestAt: 'Digest at', password: 'Mail password' };
 const TEXTS: Record<string, SettingText> = {
@@ -42,6 +49,8 @@ const TEXTS: Record<string, SettingText> = {
   'test.days': { label: textKey('web.test.days.label'), help: textKey('web.test.days.help') },
   'test.digestAt': { label: textKey('web.test.digestAt.label'), help: textKey('web.test.digestAt.help') },
   'test.password': { label: textKey('web.test.password.label'), help: textKey('web.test.password.help') },
+  'test.unknownEnum': { label: textKey('web.test.unknownEnum.label'), help: textKey('web.test.unknownEnum.help') },
+  'test.unknownDay': { label: textKey('web.test.unknownDay.label'), help: textKey('web.test.unknownDay.help') },
 };
 const EXTRA_TEXTS = Object.fromEntries(Object.entries(NAMES).flatMap(([name, label]) => [
   [`web.test.${name}.label`, label], [`web.test.${name}.help`, `Help for ${label}.`]]));
@@ -50,7 +59,7 @@ function testPage(canChange: boolean) {
   return defineComponent({
     setup() {
       const settings = useSettingEntries({ include: (setting) => setting.key.startsWith('test.'), texts: TEXTS,
-        canChange: () => canChange });
+        canChange: () => canChange, applied: (answer) => applied.push(answer) });
       onMounted(() => settings.load());
       return () => (settings.loading.value ? h('p', '…') : h(SettingEntriesForm, { settings, legend: '–' }));
     },
@@ -62,8 +71,9 @@ const testFeature = defineFeature({ name: 'testSettings', routes: [
 ] });
 
 async function open(path = '/settings/stock') {
+  applied.length = 0;
   let settingsServer: SettingsServer | undefined;
-  const app = await renderApp(path, { user: withPermissions('SETTINGS_ADMIN'), features: [...FEATURES, testFeature],
+  const app = await renderApp(path, { user: withPermissions('SETTINGS_ADMIN'), features: [testFeature],
     before: (server) => {
       settingsServer = installSettingsServer(server, SETTINGS);
       settingsServer.secrets.set('test.password', 'old-secret');
@@ -116,6 +126,8 @@ describe('setting fields (FM-SET)', () => {
       ] }]);
       expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: 'Count' })).toHaveValue('7');
+      expect(applied).toHaveLength(1);
+      expect(applied[0]?.find((setting) => setting.key === 'test.count')).toMatchObject({ value: 7, version: 2 });
       expect(reportedMissingKeys()).toEqual(new Set());
     });
 
@@ -146,11 +158,27 @@ describe('setting fields (FM-SET)', () => {
     expect(server.requestsTo('PUT', '/api/v1/settings')).toHaveLength(0);
   });
 
-  it('FM-SET: a setting without texts is not shown (never a raw key)', async () => {
-    await open();
-    expect(screen.queryByText(/test\.withoutTexts|web\.test/)).not.toBeInTheDocument();
-    expect(screen.queryByDisplayValue('x')).not.toBeInTheDocument();
+  it('FM-SET, W00.7: a number a JSON number would change is refused at its field, never rounded or sent', async () => {
+    const { user, server } = await open();
+    await user.clear(screen.getByRole('textbox', { name: 'Count' }));
+    await user.type(screen.getByRole('textbox', { name: 'Count' }), '12345678901234567890');
+    await user.clear(screen.getByRole('textbox', { name: 'Factor' }));
+    await user.type(screen.getByRole('textbox', { name: 'Factor' }), '1.23456789012345678');
+    await save(user);
+    expect(screen.getByText('Please enter at most 15 digits before the decimal point.')).toBeInTheDocument();
+    expect(screen.getByText(/^This number has too many digits to be stored exactly/)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Count' })).toHaveFocus();
+    expect(server.requestsTo('PUT', '/api/v1/settings')).toHaveLength(0);
+    expect(useNoticeStore().notices).toEqual([]); // nothing went to the global handler
   });
+
+  it('FM-SET: a setting without texts or with an enum the web app does not know is not shown (never a raw key)',
+    async () => {
+      await open();
+      expect(screen.queryByText(/test\.|web\.test|common\.enum|Unknown|HOLIDAY|DAYS/)).not.toBeInTheDocument();
+      expect(screen.queryByDisplayValue('x')).not.toBeInTheDocument();
+      expect(reportedMissingKeys()).toEqual(new Set());
+    });
 
   it('Q-SEC-7: settings the user may not change are shown read-only and nothing can be saved', async () => {
     await open('/settings/read-only');

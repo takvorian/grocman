@@ -1,5 +1,5 @@
 import type { SettingChangeRequest, SettingResponse } from '@/api';
-import { fromApiNumber, isCanonicalDecimal, toApiNumber } from '@/shared/format';
+import { fitsApiNumber, fromApiNumber, integerDigitsOf, isCanonicalDecimal, toApiNumber } from '@/shared/format';
 
 /** The value types of settings (backend SettingCodecs, FM-SET). */
 export type SettingType = SettingResponse['type'];
@@ -9,7 +9,13 @@ export type ApiSettingValue = NonNullable<SettingResponse['value']>;
 export type EditorValue = string | boolean | string[];
 
 /** Why a value cannot be sent; the field shows the text `web.settings.invalid.<reason>`. */
-export type EditorProblem = 'required' | 'number' | 'wholeNumber';
+export type EditorProblem = 'required' | 'number' | 'wholeNumber' | 'tooManyDigits' | 'notExact';
+
+/**
+ * The most digits before the decimal point of an INTEGER or DECIMAL setting: a JSON number (a double) carries 15
+ * digits exactly; a longer value would be changed on the way, so it is refused, never rounded (W00.7).
+ */
+export const MAX_INTEGER_DIGITS = 15;
 
 const NUMBER_TYPES: readonly SettingType[] = ['INTEGER', 'DECIMAL'];
 /** Types whose field may not stay empty (an empty text is a value of its own). */
@@ -42,13 +48,23 @@ export function editorProblem(type: SettingType, value: EditorValue): EditorProb
   if (VALUE_REQUIRED.includes(type) && value === '') {
     return 'required';
   }
-  if (NUMBER_TYPES.includes(type) && typeof value === 'string' && !isCanonicalDecimal(value)) {
+  if (!NUMBER_TYPES.includes(type) || typeof value !== 'string') {
+    return undefined;
+  }
+  return numberProblem(type, value);
+}
+
+function numberProblem(type: SettingType, value: string): EditorProblem | undefined {
+  if (!isCanonicalDecimal(value)) {
     return 'number';
   }
-  if (type === 'INTEGER' && typeof value === 'string' && !WHOLE_NUMBER.test(value)) {
+  if (type === 'INTEGER' && !WHOLE_NUMBER.test(value)) {
     return 'wholeNumber';
   }
-  return undefined;
+  if (integerDigitsOf(value) > MAX_INTEGER_DIGITS) {
+    return 'tooManyDigits';
+  }
+  return fitsApiNumber(value) ? undefined : 'notExact';
 }
 
 /** The API value of a field's value (without problem, see {@link editorProblem}). */

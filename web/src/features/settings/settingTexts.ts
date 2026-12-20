@@ -1,19 +1,8 @@
-import { textKey, type TextKey } from '@/shared/i18n';
+import { textKey } from '@/shared/i18n';
+import type { SettingTexts } from '@/shared/settings';
 
-/** The texts of one setting: its label and a help text below the field. */
-export interface SettingText {
-  label: TextKey;
-  help: TextKey;
-}
-
-/**
- * FM-SET: the texts of the settings, by setting key. Fixed rule (checked by a test against the backend's declared
- * settings): the setting `<group>.<name>` has the texts `web.settings.<group>.<name>.label` and `.help` in
- * `web-settings_*.properties`. Keys stay literals here so that the key-consistency test sees them; a setting missing
- * from this table is not shown (no raw key on the page) and fails `settingTexts.spec.ts`. The order of the table is the
- * order on the page.
- */
-export const SETTING_TEXTS: Readonly<Record<string, SettingText>> = {
+/** FM-SET "Allgemein": the texts of the general settings (rule in `@/shared/settings/settingTexts.ts`), in page order. */
+export const SETTING_TEXTS: SettingTexts = {
   'general.timeZone': {
     label: textKey('web.settings.general.timeZone.label'), help: textKey('web.settings.general.timeZone.help'),
   },

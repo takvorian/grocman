@@ -6,20 +6,40 @@ import {
 import type { ChoiceOption } from '@/shared/ui';
 import type { EditorValue } from './settingValues';
 
-function isDeclared(enumName: string): enumName is DeclaredEnum {
-  return Object.hasOwn(DECLARED_ENUMS, enumName);
+function isDeclared(enumName: string | undefined): enumName is DeclaredEnum {
+  return enumName !== undefined && Object.hasOwn(DECLARED_ENUMS, enumName);
+}
+
+const ENUM_TYPES: readonly SettingResponse['type'][] = ['ENUM', 'ENUM_SET'];
+
+function enumValuesOf(setting: SettingResponse): unknown[] {
+  return [...(setting.allowedValues ?? []), setting.value, setting.defaultValue].flat()
+    .filter((value) => value !== undefined);
 }
 
 /**
- * The label of an enum value: `common.enum.<EnumName>.<VALUE>` (CLAUDE.md), never the raw value. Enums of the general
- * settings are declared in shared/i18n/dynamicKeys.ts (checked by the key-consistency test); an enum of a setting the
- * web app does not know yet still gets its server text, which the server delivers with every `common.*` text.
+ * Whether the web app can label every value of an enum setting: its enum is declared in shared/i18n/dynamicKeys.ts
+ * (checked against the texts by the key-consistency test) and knows all values the server sends. A setting it cannot
+ * label is treated like a setting without texts: not shown, never a raw key or a key built from data.
  */
-export function enumLabelKey(enumName: string | undefined, value: string): TextKey {
-  if (enumName !== undefined && isDeclared(enumName)) {
-    return enumKey(enumName, value as EnumValue<typeof enumName>);
+export function knowsValues(setting: SettingResponse): boolean {
+  if (!ENUM_TYPES.includes(setting.type)) {
+    return true;
   }
-  return `common.enum.${enumName ?? ''}.${value}` as TextKey;
+  const { enumName } = setting;
+  if (!isDeclared(enumName)) {
+    return false;
+  }
+  const declared: readonly string[] = DECLARED_ENUMS[enumName];
+  return enumValuesOf(setting).every((value) => typeof value === 'string' && declared.includes(value));
+}
+
+/** The label of a value of a known enum (see {@link knowsValues}): `common.enum.<EnumName>.<VALUE>`. */
+function enumLabelKey(enumName: string | undefined, value: string): TextKey {
+  if (!isDeclared(enumName)) {
+    throw new Error(`Enum not declared in dynamicKeys.ts: ${String(enumName)}`);
+  }
+  return enumKey(enumName, value as EnumValue<typeof enumName>);
 }
 
 /** Values plus the ones the list must hold even if the browser does not know them (stored, default, typed). */
