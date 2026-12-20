@@ -60,6 +60,11 @@ const carriedKey = computed(() => {
 });
 const locked = computed(() => props.busy || !props.editable);
 
+/** The key of an item as the `data-orderable-key` of its buttons. */
+function keyText(item: Item): string {
+  return String(props.itemKey(item));
+}
+
 function indexOf(item: Item): number {
   const key = props.itemKey(item);
   return props.items.findIndex((candidate) => props.itemKey(candidate) === key);
@@ -72,7 +77,7 @@ function announce(text: (name: string, position: number, count: number) => strin
 /** After the order changed the element of an item may have moved (and lost the focus): focus it again. */
 async function focusLater(item: Item, part: Part): Promise<void> {
   await nextTick();
-  const key = String(props.itemKey(item));
+  const key = keyText(item);
   const buttons = Array.from(list.value?.querySelectorAll<HTMLButtonElement>('[data-orderable-part]') ?? [])
     .filter((button) => button.dataset.orderableKey === key);
   const wanted = buttons.find((button) => button.dataset.orderablePart === part && !button.disabled)
@@ -263,11 +268,11 @@ onBeforeUnmount(stopListening);
             type="button"
             class="ui-orderable__handle"
             data-orderable-part="handle"
-            :data-orderable-key="String(itemKey(item))"
+            :data-orderable-key="keyText(item)"
             :aria-label="texts.handle(itemName(item))"
             :aria-describedby="instructionsId"
-            :aria-pressed="itemKey(item) === carriedKey ? 'true' : 'false'"
-            :aria-disabled="busy ? 'true' : undefined"
+            :aria-pressed="itemKey(item) === carriedKey"
+            :aria-disabled="busy || undefined"
             @keydown="onHandleKey($event, item)"
             @blur="onHandleBlur"
             @pointerdown="onPointerDown($event, item)"
@@ -278,10 +283,10 @@ onBeforeUnmount(stopListening);
             type="button"
             class="ui-orderable__step"
             data-orderable-part="up"
-            :data-orderable-key="String(itemKey(item))"
+            :data-orderable-key="keyText(item)"
             :aria-label="texts.moveUp(itemName(item))"
             :disabled="index === 0"
-            :aria-disabled="busy ? 'true' : undefined"
+            :aria-disabled="busy || undefined"
             @click="step(item, -1)"
           >
             <UiIcon name="moveUp" />
@@ -290,10 +295,10 @@ onBeforeUnmount(stopListening);
             type="button"
             class="ui-orderable__step"
             data-orderable-part="down"
-            :data-orderable-key="String(itemKey(item))"
+            :data-orderable-key="keyText(item)"
             :aria-label="texts.moveDown(itemName(item))"
             :disabled="index === shown.length - 1"
-            :aria-disabled="busy ? 'true' : undefined"
+            :aria-disabled="busy || undefined"
             @click="step(item, 1)"
           >
             <UiIcon name="moveDown" />

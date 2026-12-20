@@ -4,20 +4,20 @@
  */
 export interface OrderableTexts {
   /** Accessible name of the drag handle of an item: "Move “{name}”". */
-  handle(name: string): string;
+  handle: (name: string) => string;
   /** Accessible names of the buttons that move an item one place up or down. */
-  moveUp(name: string): string;
-  moveDown(name: string): string;
+  moveUp: (name: string) => string;
+  moveDown: (name: string) => string;
   /** Read with every handle: how to move with the keyboard (Space, arrow keys, Space, Escape). */
   instructions: string;
   /** Announced when an item is picked up (keyboard or pointer). */
-  picked(name: string, position: number, count: number): string;
+  picked: (name: string, position: number, count: number) => string;
   /** Announced at each step while it is carried with the arrow keys. */
-  moved(name: string, position: number, count: number): string;
+  moved: (name: string, position: number, count: number) => string;
   /** Announced when it is put down (also after a move up or down). */
-  dropped(name: string, position: number, count: number): string;
+  dropped: (name: string, position: number, count: number) => string;
   /** Announced when the move is cancelled (Escape, focus left); `position` is where it is back. */
-  cancelled(name: string, position: number, count: number): string;
+  cancelled: (name: string, position: number, count: number) => string;
 }
 
 /** A copy of the items with the one at `from` moved to `to` (indexes of the list before the move). */
