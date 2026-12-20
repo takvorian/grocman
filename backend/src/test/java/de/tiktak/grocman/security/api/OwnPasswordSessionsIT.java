@@ -2,6 +2,9 @@ package de.tiktak.grocman.security.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -22,14 +25,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -45,14 +52,18 @@ class OwnPasswordSessionsIT {
     private static final String NEW_PASSWORD = "a-new-long-password";
     private static final int RACES = 10;
     private static final long WAIT_SECONDS = 30;
-    /** Long enough for the change to hash and reach the lock, short of H2's lock timeout of two seconds. */
-    private static final long HOLD_MILLIS = 1500;
+    /**
+     * Lets the changing transaction's read, announced by the latch, reach the database before the pairing commits.
+     * It does not decide the outcome of the correct code (a read after the commit deletes the code too); it only
+     * gives a read that does not wait for the lock the chance to run before the commit and be caught.
+     */
+    private static final long GRACE_MILLIS = 200;
 
     @Autowired
     private MockMvc mvc;
     @Autowired
     private TestUsers users;
-    @Autowired
+    @MockitoSpyBean
     private UserAccountRepository userRepository;
     @Autowired
     private PairingCodeRepository pairingCodes;
@@ -124,6 +135,8 @@ class OwnPasswordSessionsIT {
         int generation = userRepository.findById(user.id()).orElseThrow().getSessionGeneration();
         CountDownLatch pairingHoldsTheLock = new CountDownLatch(1);
         CountDownLatch releasePairing = new CountDownLatch(1);
+        AtomicReference<Thread> changingThread = new AtomicReference<>();
+        CountDownLatch changeReadsTheUser = announceTheReadInsideTheTransactionOf(changingThread);
         TransactionTemplate readCommitted = new TransactionTemplate(transactionManager);
         readCommitted.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
@@ -133,9 +146,12 @@ class OwnPasswordSessionsIT {
                 awaitQuietly(releasePairing);
             }));
             assertThat(pairingHoldsTheLock.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
-            Future<?> passwordChange = executor.submit(
-                    () -> accounts.changeOwnPassword(user.id(), TestUsers.PASSWORD, NEW_PASSWORD));
-            Thread.sleep(HOLD_MILLIS); // the change hashes, then waits for the lock (well below the lock timeouts)
+            Future<?> passwordChange = executor.submit(() -> {
+                changingThread.set(Thread.currentThread());
+                accounts.changeOwnPassword(user.id(), TestUsers.PASSWORD, NEW_PASSWORD);
+            });
+            assertThat(changeReadsTheUser.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+            Thread.sleep(GRACE_MILLIS);
             releasePairing.countDown();
             pairingInProgress.get(WAIT_SECONDS, TimeUnit.SECONDS);
             passwordChange.get(WAIT_SECONDS, TimeUnit.SECONDS);
@@ -143,6 +159,26 @@ class OwnPasswordSessionsIT {
 
         assertThat(pairingCodes.findAll()).as("the code of the pairing that held the lock")
                 .noneMatch(code -> code.getUserAccountId() == user.id());
+    }
+
+    /**
+     * Counts down right before the changing thread reads its user inside its transaction, whether it locks the row
+     * ({@code findForUpdateById}) or not ({@code findById}), so that a read without the lock is caught as well.
+     */
+    private CountDownLatch announceTheReadInsideTheTransactionOf(AtomicReference<Thread> changingThread) {
+        CountDownLatch latch = new CountDownLatch(1);
+        // the repository is a JDK proxy: its spy reaches the real repository through its default answer
+        Answer<?> real = mockingDetails(userRepository).getMockCreationSettings().getDefaultAnswer();
+        Answer<Object> announce = invocation -> {
+            if (Thread.currentThread() == changingThread.get()
+                    && TransactionSynchronizationManager.isActualTransactionActive()) {
+                latch.countDown();
+            }
+            return real.answer(invocation);
+        };
+        doAnswer(announce).when(userRepository).findForUpdateById(anyLong());
+        doAnswer(announce).when(userRepository).findById(anyLong());
+        return latch;
     }
 
     private static void awaitQuietly(CountDownLatch latch) {
