@@ -31,8 +31,10 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation(libs.springdoc.webmvc.ui)
-    // compiled against for MariaDbBinaryUploads, which reads the URL with the driver's own parser
-    implementation("org.mariadb.jdbc:mariadb-java-client")
+    // compiled against in one place only (files.persistence.MariaDbBinaryUploads reads the URL with the driver's own
+    // parser, ArchitectureTest), shipped like the other drivers
+    compileOnly("org.mariadb.jdbc:mariadb-java-client")
+    runtimeOnly("org.mariadb.jdbc:mariadb-java-client")
     runtimeOnly("org.postgresql:postgresql")
     runtimeOnly("com.h2database:h2")
 
@@ -43,6 +45,10 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-mariadb")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation(libs.archunit.junit5)
+    // the ArchitectureTest fixture that depends on the drivers' own classes
+    testCompileOnly("org.mariadb.jdbc:mariadb-java-client")
+    testCompileOnly("org.postgresql:postgresql")
+    testCompileOnly("com.h2database:h2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     mockitoAgent(platform(SpringBootPlugin.BOM_COORDINATES))
     mockitoAgent("org.mockito:mockito-core") { isTransitive = false }

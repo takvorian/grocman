@@ -20,6 +20,9 @@ import archfixture.config.LogicConfig;
 import archfixture.config.ConstructorLogicConfig;
 import archfixture.config.PlainConfig;
 import archfixture.config.StatefulConfig;
+import archfixture.drivers.H2DriverUser;
+import archfixture.drivers.MariaDbDriverUser;
+import archfixture.drivers.PostgresDriverUser;
 import archfixture.nativesql.EntityManagerNativeQuery;
 import archfixture.nativesql.FormulaEntity;
 import archfixture.nativesql.HibernateNativeQuery;
@@ -224,6 +227,27 @@ class ArchitectureTest {
     @Test
     void timeRule_detectsEveryWayToReadTheSystemTime() {
         assertThat(violations(NO_SYSTEM_TIME, SystemTimeUser.class)).isEqualTo(6);
+    }
+
+    // --- JDBC drivers --------------------------------------------------------------------------------------------
+
+    private static final String BINARY_UPLOADS = ROOT + ".files.persistence.MariaDbBinaryUploads";
+
+    private static final ArchRule DRIVERS_ONLY_WHERE_ALLOWED = CompositeArchRule
+            .of(noClasses().that().doNotHaveFullyQualifiedName(BINARY_UPLOADS)
+                    .should().dependOnClassesThat().resideInAPackage("org.mariadb.."))
+            .and(noClasses().should().dependOnClassesThat().resideInAnyPackage("org.postgresql..", "org.h2.."));
+
+    /** The drivers are runtime dependencies: only MariaDbBinaryUploads reads the URL with the MariaDB parser. */
+    @Test
+    void driverClasses_areUsedOnlyByTheMariaDbUrlCheck() {
+        DRIVERS_ONLY_WHERE_ALLOWED.check(CLASSES);
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {MariaDbDriverUser.class, PostgresDriverUser.class, H2DriverUser.class})
+    void driverRule_detectsEveryDriver(Class<?> fixture) {
+        assertThat(violations(DRIVERS_ONLY_WHERE_ALLOWED, fixture)).as(fixture.getName()).isPositive();
     }
 
     // --- Coding rules (rules 4, 5) ------------------------------------------------------------------------------

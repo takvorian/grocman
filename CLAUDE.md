@@ -271,7 +271,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   drops the file. Clients show `GET /api/v1/files/{id}`. Binary columns: Liquibase `LONGBLOB` with
   `@JdbcTypeCode(SqlTypes.LONG32VARBINARY)` (`bytea` on PostgreSQL, never `@Lob`, which becomes `oid`); on MariaDB
   the application switches the driver to server-side prepared statements (`files.persistence.MariaDbBinaryUploads`),
-  otherwise escaped content can exceed `max_allowed_packet`. `delete(id)` flushes first, so clearing the reference and
+  otherwise escaped content can exceed `max_allowed_packet`; it is the only class that may use a JDBC driver's own
+  classes (`compileOnly`, ArchUnit). `delete(id)` flushes first, so clearing the reference and
   deleting the file in one transaction works.
 - Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
   as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
