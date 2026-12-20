@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorCode } from '@/api';
 import { setUpApp } from '@/test/app';
 import { jsonResponse, problemResponse, testUser, withPermissions } from '@/test/fakeServer';
 import { appI18n } from '@/shared/i18n';
+import { createViewMemory } from '@/shared/list/viewMemory';
+import { SIGN_OUT_SAVE_WAIT_MS } from './session';
 
 describe('session store (W01, Q-SEC-7)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('restores the session of an earlier visit once, with the user language', async () => {
     const { session, server, language } = setUpApp({ user: testUser({ language: 'de' }) });
     await session.restore();
@@ -49,6 +55,22 @@ describe('session store (W01, Q-SEC-7)', () => {
     await session.signOut();
     expect(session.signedIn).toBe(false);
     expect(appI18n.global.t('web.nav.stock')).toBe('web.nav.stock');
+  });
+
+  it('Q-UX-2: signing out waits for a hanging view save at most SIGN_OUT_SAVE_WAIT_MS, then signs out', async () => {
+    const { session, server } = setUpApp({ user: testUser() });
+    await session.restore();
+    server.on('PUT', '/api/v1/me/views/test.hanging', () => new Promise<Response>(() => undefined));
+    createViewMemory('test.hanging', { delayMs: 60_000, onFailure: vi.fn() }).save({ size: 50 });
+    vi.useFakeTimers();
+    const signedOut = session.signOut();
+    await vi.advanceTimersByTimeAsync(SIGN_OUT_SAVE_WAIT_MS - 1);
+    expect(server.requestsTo('PUT', '/api/v1/me/views/test.hanging')).toHaveLength(1);
+    expect(server.requestsTo('POST', '/api/v1/auth/logout')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await signedOut;
+    expect(server.requestsTo('POST', '/api/v1/auth/logout')).toHaveLength(1);
+    expect(session.signedIn).toBe(false);
   });
 
   it('signs out locally even when the server call fails', async () => {

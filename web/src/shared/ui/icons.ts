@@ -1,4 +1,8 @@
+import angleDoubleLeft from '@openvue/openicons/raw-svg/angle-double-left.svg?url&no-inline';
+import angleDoubleRight from '@openvue/openicons/raw-svg/angle-double-right.svg?url&no-inline';
 import angleDown from '@openvue/openicons/raw-svg/angle-down.svg?url';
+import angleLeft from '@openvue/openicons/raw-svg/angle-left.svg?url&no-inline';
+import angleRight from '@openvue/openicons/raw-svg/angle-right.svg?url&no-inline';
 import arrows from '@openvue/openicons/raw-svg/arrow-right-arrow-left.svg?url';
 import bars from '@openvue/openicons/raw-svg/bars.svg?url';
 import book from '@openvue/openicons/raw-svg/book.svg?url';
@@ -9,18 +13,31 @@ import clipboard from '@openvue/openicons/raw-svg/clipboard.svg?url';
 import cog from '@openvue/openicons/raw-svg/cog.svg?url';
 import database from '@openvue/openicons/raw-svg/database.svg?url';
 import desktop from '@openvue/openicons/raw-svg/desktop.svg?url';
+import download from '@openvue/openicons/raw-svg/download.svg?url&no-inline';
+import ellipsis from '@openvue/openicons/raw-svg/ellipsis-v.svg?url&no-inline';
+import filterSlash from '@openvue/openicons/raw-svg/filter-slash.svg?url&no-inline';
 import history from '@openvue/openicons/raw-svg/history.svg?url';
 import home from '@openvue/openicons/raw-svg/home.svg?url';
 import moon from '@openvue/openicons/raw-svg/moon.svg?url';
+import pencil from '@openvue/openicons/raw-svg/pencil.svg?url&no-inline';
+import plus from '@openvue/openicons/raw-svg/plus.svg?url&no-inline';
+import refresh from '@openvue/openicons/raw-svg/refresh.svg?url&no-inline';
 import shoppingCart from '@openvue/openicons/raw-svg/shopping-cart.svg?url';
 import signOut from '@openvue/openicons/raw-svg/sign-out.svg?url';
+import sortAlt from '@openvue/openicons/raw-svg/sort-alt.svg?url&no-inline';
+import sortDown from '@openvue/openicons/raw-svg/sort-amount-down.svg?url&no-inline';
+import sortUp from '@openvue/openicons/raw-svg/sort-amount-up-alt.svg?url&no-inline';
 import sun from '@openvue/openicons/raw-svg/sun.svg?url';
+import table from '@openvue/openicons/raw-svg/table.svg?url&no-inline';
 import times from '@openvue/openicons/raw-svg/times.svg?url';
+import trash from '@openvue/openicons/raw-svg/trash.svg?url&no-inline';
 import user from '@openvue/openicons/raw-svg/user.svg?url';
 
 /**
  * D10, H11: the icons of the application under its own names. Only these SVG files of the icon set are bundled (small
  * ones inline); no icon font and no class of the icon set reaches application code. A new icon is added here.
+ * Icons of the shell are inlined into the main chunk; icons only list and edit pages show (`?url&no-inline`) stay
+ * separate files, so they cost the start nothing and are loaded (and cached) with the first such page.
  */
 export const ICONS = {
   home,
@@ -34,6 +51,7 @@ export const ICONS = {
   masterData: database,
   settings: cog,
   menu: bars,
+  more: ellipsis,
   close: times,
   user,
   expand: angleDown,
@@ -42,6 +60,20 @@ export const ICONS = {
   darkScheme: moon,
   systemScheme: desktop,
   signOut,
+  add: plus,
+  edit: pencil,
+  delete: trash,
+  reload: refresh,
+  download,
+  columns: table,
+  resetFilters: filterSlash,
+  sortable: sortAlt,
+  sortAscending: sortUp,
+  sortDescending: sortDown,
+  firstPage: angleDoubleLeft,
+  previousPage: angleLeft,
+  nextPage: angleRight,
+  lastPage: angleDoubleRight,
 } as const;
 
 export type IconName = keyof typeof ICONS;

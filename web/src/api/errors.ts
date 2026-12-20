@@ -10,8 +10,11 @@ export const ErrorCode = {
   LOGIN_LOCKED: 'LOGIN_LOCKED',
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   CONCURRENT_MODIFICATION: 'CONCURRENT_MODIFICATION',
+  NOT_FOUND: 'NOT_FOUND',
   /** Client side: the server could not be reached. */
   NETWORK: 'NETWORK',
+  /** Client side: the server did not answer within the request timeout (shown like NETWORK). */
+  TIMEOUT: 'TIMEOUT',
   /** Client side: the request was cancelled (page left, superseded); nothing to show. */
   ABORTED: 'ABORTED',
   /** Client side: an answer that is neither a problem nor the expected JSON (a proxy's error page, an empty 200). */
@@ -53,6 +56,11 @@ export class ApiError extends Error {
   /** The server could not be reached. */
   static network(): ApiError {
     return new ApiError(NETWORK_STATUS, ErrorCode.NETWORK, '');
+  }
+
+  /** No answer within the request timeout. */
+  static timeout(): ApiError {
+    return new ApiError(NETWORK_STATUS, ErrorCode.TIMEOUT, '');
   }
 
   /** The request was cancelled before an answer arrived. */

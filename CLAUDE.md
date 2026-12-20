@@ -327,67 +327,123 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 ## Web conventions
 
-- Vue 3 with `<script setup lang="ts">`, Pinia, Vue Router, vue-i18n, OpenVue (MIT fork of PrimeVue 4; never PrimeVue 5, which is proprietary). The web app is a pure REST client.
-  Versions are pinned exactly (`.npmrc` `save-exact`), the lockfile is committed; `check:dependencies` rejects
-  `@primeui/*`, PrimeVue ≥ 5, a non-MIT package of the PrimeVue/OpenVue family and any licence that is not
-  GPL-3.0-compatible (D10). No CDN at runtime: icons are bundled as single SVG files, no icon font.
-- Layout: `web/src/app` (shell, router, navigation table, global stores `session`, `language`, `startup`, `notices`,
-  sign-in and password pages, error display), `web/src/features/<module>` (views, components, stores),
-  `web/src/shared` (`ui`, `i18n`, `format`, `composables`), `web/src/api` (generated client and its wrapper),
-  `web/src/test` (test support only). Types shared by several features live in `src/shared`; API types come from
-  `@/api`, never redeclared.
-- A feature is a folder `src/features/<name>/` with a `feature.ts` that default-exports
-  `defineFeature({ name, routes })`; it is found automatically (no registration list). Routes are child routes of the
-  shell (path without leading `/`, lazy `component: () => import(…)`). A page in the navigation gets its entry, icon,
-  breadcrumb, document title and permission from the one table `src/app/navigation/navigation.ts` (W00.2): the entry
-  appears when a feature registers its route name and the user holds one of its `permissions`; a page without
-  permission shows "no access" under its own URL. Sub-pages add `meta: { permissions, titleKey }`. Never hide only in
-  the template what the route would still open.
+- Vue 3 (`<script setup lang="ts">`), Pinia, Vue Router, vue-i18n, OpenVue (MIT fork of PrimeVue 4; never PrimeVue 5,
+  which is proprietary); a pure REST client. Versions pinned exactly (`.npmrc` `save-exact`), lockfile committed;
+  `check:dependencies` rejects `@primeui/*`, PrimeVue ≥ 5, a non-MIT package of the PrimeVue/OpenVue family and any
+  licence that is not GPL-3.0-compatible (D10). No CDN at runtime; icons are bundled SVG files, no icon font.
+- Layout: `src/app` (shell, router, navigation table, global stores, sign-in and password pages, error display),
+  `src/features/<module>`, `src/shared` (`ui`, `i18n`, `format`, `composables`, `list`, `form`), `src/api` (generated
+  client and wrapper), `src/test` (test support only). Types shared by features live in `src/shared`; API types come
+  from `@/api`, never redeclared.
+- A feature is `src/features/<name>/feature.ts` default-exporting `defineFeature({ name, routes })`, found
+  automatically. Routes are child routes of the shell (path without leading `/`, lazy `component: () => import(…)`).
+  Navigation entry, icon, breadcrumb, document title and permission come from `src/app/navigation/navigation.ts`
+  (W00.2): an entry appears when its route exists and the user holds one of its `permissions`; without permission
+  the URL shows "no access". Sub-pages add `meta: { permissions, titleKey }`. Never hide only in the template what the
+  route would still open.
 - Server calls only through `@/api`: `await call(api.someOperation({ path, query, body }))` returns the data or throws
   `ApiError` (`status`, `code`, `detail`, `fieldErrors`/`errorsOf(field)`, `retryAfterSeconds`; client codes
-  `NETWORK`, `ABORTED`, `UNEXPECTED_RESPONSE` for a 2xx without the expected JSON). The wrapper sends cookies,
-  `Accept-Language`, the CSRF header (one automatic retry after `CSRF_TOKEN_INVALID`), sends 401 to the sign-in page
-  (keeping the target) and 403 `PASSWORD_CHANGE_REQUIRED` to the password page, once however many requests fail.
-  Send `version` in the body (or `ifMatch(version)` for `DELETE`). Show `detail` and field messages as text at the
-  field (W00.7). Never import `@/api/generated` or call `fetch` directly. Responses: an optional property is absent,
-  never `null`; `null` appears only in PATCH requests to clear a value.
+  `NETWORK`, `TIMEOUT`, `ABORTED`, `UNEXPECTED_RESPONSE` for a 2xx without the expected JSON). The wrapper sends
+  cookies, `Accept-Language`, the CSRF header (one automatic retry after `CSRF_TOKEN_INVALID`), sends 401 to the
+  sign-in page (keeping the target) and 403 `PASSWORD_CHANGE_REQUIRED` to the password page, once however many
+  requests fail. Every request gives up after `DEFAULT_REQUEST_TIMEOUT_MS` (30 s; uploads and other long calls pass
+  `headers: requestTimeout(ms)`); a caller's `signal` still aborts. Send `version` in the body (or `ifMatch(version)`
+  for `DELETE`). Never import `@/api/generated` or call `fetch` directly. Responses: an optional property is absent,
+  never `null`; `null` appears only in PATCH requests to clear a value. Decimals travel as JSON numbers: amounts and
+  prices always fit, a factor with more than 15 significant digits cannot be shown or edited exactly and is refused
+  with `NOT_EXACT` (`toApiNumber`), never rounded.
 - Loading and errors: a view shows its own loading state and handles the `ApiError`s it expects (field errors at the
-  field, a message for its own action). Everything else is thrown on: the global handler (`app/errors`) shows one
-  translated message in the notice area (`useNoticeStore().show(textKey('…'))` for messages of your own), ignores
-  `ABORTED` and the session answers, and never leaves a blank page. If the server cannot be reached at start, the
-  startup failure with retry is shown instead of any page.
-- UI kit (D10): everything outside `src/shared/ui` (`src/app` included) uses only its own components and types
-  (`UiButton`, `UiTextField`, `UiMenuButton`, `UiIcon` with the names in `icons.ts`, …), never `openvue`,
-  `@openvue/*`, their types, props, slots or CSS classes (`p-…`, `oi-…`); ESLint and `boundary.spec.ts` check it. A
-  component is wrapped when the application first needs it, with its own small typed props, events and slots (complex
-  ones, such as the data table, once in their shared building block); keep wrappers thin. Design tokens:
-  `src/shared/ui/theme.ts` (UI kit) and `tokens.css` (application, light and dark). Colour scheme only through
-  `useColorScheme()`.
+  field, a message for its own action); everything else is thrown on to the global handler (`app/errors`), which shows
+  one translated message in the notice area (own messages: `useNoticeStore().show(textKey('…'))`), ignores `ABORTED`
+  and the session answers, and never leaves a blank page. A server unreachable at start shows the startup failure with
+  retry.
+- UI kit (D10): outside `src/shared/ui` (`src/app` included) only its own components and types (`UiButton`,
+  `UiTextField`, `UiIcon` with the names in `icons.ts`, …), never `openvue`, `@openvue/*`, their types, props, slots or
+  CSS classes (`p-…`, `oi-…`); ESLint and `boundary.spec.ts` check it. A component is wrapped when first needed, with
+  small typed props, events and slots; keep wrappers thin. Design tokens: `src/shared/ui/theme.ts` and `tokens.css`
+  (light and dark).
 - No literal text in templates or scripts: `const { t } = useText()` from `@/shared/i18n` (never vue-i18n or `$t`),
-  `t('web.…')` with a literal key; arguments as list `t('web.x.y', [value])` for `{0}`. Keys are literals: a key kept
-  in a table is `textKey('web.…')`, an enum label `enumKey('Permission', value)` (a new enum is declared in
-  `src/shared/i18n/dynamicKeys.ts`); ESLint and the types reject computed keys. In templates any string with a letter
-  is text unless it is the key of `t`, a comparison or a technical attribute (list in `eslint/grocman-plugin.js`).
-  ESLint also rejects text in `value` of inputs and buttons (not of checkboxes, radio buttons, hidden inputs) and
-  in render functions (`h('p', 'Hello')`, `createTextVNode('Hello')`). It does not see text that reaches the page
-  through a variable: a string returned by a function or `computed(() => 'Hello')`, a string in a `.ts` constant or
-  table under any property name but `label`, `title`, `summary`, `detail`, `message`, `placeholder`, `ariaLabel`,
-  `text`, `tooltip`, `header` (the list in `eslint.config.js`): reviews reject it. Texts
-  are plain text (D20): never `v-html`, never vue-i18n message syntax. New web texts go into
-  `backend/src/main/resources/i18n/web-<area>_{en,de}.properties`; texts of pages before sign-in only under
-  `web.login.*` / `common.app.*`; `web.login.system.*` is also built into the bundle (shown when no server text is
-  available). `keyConsistency.spec.ts` checks every used key in English and German, the keys of the public pages and
-  everything they import, and that no `web-*` text is unused; run the backend's `TextKeyConsistencyTest` too.
+  `t('web.…', [arg])` with a literal key; a key in a table is `textKey('web.…')`, an enum label
+  `enumKey('Permission', value)` (new enums in `src/shared/i18n/dynamicKeys.ts`); ESLint and the types reject
+  computed keys and text in templates (except technical attributes, list in `eslint/grocman-plugin.js`), in `value` of
+  inputs and buttons and in render functions. Text reaching the page through a variable (a returned string, a
+  `computed`, a `.ts` constant under a property other than those listed in `eslint.config.js`) is not seen by ESLint:
+  reviews reject it. Texts are plain text (D20): never `v-html` or vue-i18n message syntax. New texts go into
+  `backend/src/main/resources/i18n/web-<area>_{en,de}.properties`; pages before sign-in use only `web.login.*` /
+  `common.app.*` (`web.login.system.*` is also built into the bundle). `keyConsistency.spec.ts` checks used keys in
+  both languages, the public pages and that no `web-*` text is unused; run the backend's `TextKeyConsistencyTest` too.
 - Numbers, amounts, dates, date-times and durations only with `useFormat()` / `@/shared/format` (ESLint forbids
-  `Intl`, `toLocale…` and their use through `globalThis`/`window` elsewhere). Instants are shown in the
-  installation's time zone (`installationTimeZone`, Q-NF-5; default `Europe/Berlin` until the settings set it),
-  "today" is `format.today()` in that zone, and `YYYY-MM-DD` dates never shift; never use the browser's time zone.
-- Tests with Vitest and Testing Library next to the source (`*.spec.ts`), with the identifier in the test name.
-  Pages are tested through the whole app: `renderApp(path, { user, features, storedLanguage, before })` from
-  `@/test/app` renders it against `FakeServer` (real wrapper, router, stores, shipped texts; `server.on(method, path,
-  handler)` for answers, also in `before` for the start, `server.requestsTo(…)` to inspect); store tests use
-  `setUpApp()`. A test-only feature is passed in `features`. Find elements by role and label text as a user would.
-  Lint rules are tested with snippets in `eslint/grocman-plugin.spec.ts`.
+  `Intl` and `toLocale…` elsewhere). Instants in the installation's time zone (`installationTimeZone`, Q-NF-5),
+  "today" is `format.today()`, `YYYY-MM-DD` dates never shift; never the browser's time zone. Prices:
+  `format.price(value)` in `installationCurrency`. Time zone, currency and week start (`installationWeekStart`) come
+  from `GET /api/v1/settings` with the session (`stores/preferences.ts`; defaults `Europe/Berlin`, `EUR`, `SATURDAY`
+  while signed out). A page that changes settings passes the answer of `PUT /settings` to
+  `usePreferencesStore().applySettings(…)` (`applyUserSettings` for `PUT /me/settings`).
+- Colour scheme (Q-UX-6): `useColorScheme()` only. Signed in, the choice is stored at the user (`user.colorScheme`,
+  `PUT /me/settings`; the last choice wins) and cached for the sign-in page; at start and sign-in the user's stored
+  choice wins, else a choice made in this browser while signed out, else the installation default
+  `general.colorScheme`. One user's choice never passes to the next.
+- Questions and dialogs (W00.7): `await confirm({ title, message, args, confirm, cancel, destructive })`
+  (`@/shared/composables/confirmation`), never `window.confirm`; questions queue, an ended session answers "cancel".
+  `UiDialog` (`open`, `title`, `closeLabel`, `size`; emits `close` on Escape and the close button; focus trap and
+  return; never closed by a click beside it), slots default and `footer`. Deleting: `useDeletion().remove({ name,
+  version, send: (headers) => call(api.deleteX({ path, headers })), done, refresh })`
+  (`@/shared/composables/deletion`) asks with the name, sends `If-Match`, runs `done` (reload or navigate; also after
+  a 404), and after a 409/422 puts the reason into `deletion.message` (show it in a `UiMessage`) and runs `refresh`
+  (pass `list.reload`).
+- Lists (W00.6, Q-UX-2): `useListView(options)` + `<DataTable :list>` from `@/shared/list`; never an own table
+  (details in the doc comments of `DataTable.vue`, `useListView.ts`, `viewState.ts`, `csv.ts`). Columns
+  (`listColumns<Row>()([...])`, or a getter for columns known at run time): `key`, `label` (text key), `value(row)`,
+  `type` (`text`, `number`, `price`, `date`, `dateTime`, `boolean`: the table formats, never the page), `sortField`
+  (the API's sort property), `hideable: false` for the column that names the row, `hiddenByDefault`. Filters:
+  `textFilter`, `choiceFilter`, `multiChoiceFilter`, `booleanFilter`, `dateRangeFilter` (inclusive `YYYY-MM-DD`; for
+  an endpoint that filters instants send `dayRangeInstants(installationTimeZone.value, from, to)`),
+  `numberRangeFilter`; invalid ranges are shown at the control and not sent. `load(query, signal)` maps
+  `query.filters` and `query.context` to the endpoint's parameters (`pageParams(query)` gives `page`, `size`, `sort`)
+  and passes `signal` and `headers: listHeaders(query)` (export pages get a longer timeout). `context: () => ({
+  parentId })` holds parameters that are not filters (a parent record, a tab): a change goes to page 1, it is never
+  remembered. `rowActions: (row) => MenuEntry[]` adds a menu column. `list.reload()` after a change, `list.reload({
+  toFirstPage: true })` after creating. Slots `#cell-<key>="{ row, value, text }"`, `#tools`. Endpoints without
+  paging: `pageLocally(…)`. Remembered per user in `/me/views/{viewKey}`: sort, page size, visible columns, filters;
+  not the page number, the search text or the context. The view key is `<feature>.<list>` in camelCase (`users.list`,
+  `keys.bookingKeys`), a literal constant per list, never derived from data (the server limits the number per user). A
+  stored part that no longer fits is dropped; a 400 of the list endpoint on remembered state falls back to the
+  defaults once. CSV export: German `;` and decimal comma, English `,` and decimal point, UTF-8 with BOM, CRLF,
+  formula cells neutralised, at most `EXPORT_ROW_LIMIT` rows. At 768 px the table scrolls inside its region with the
+  first column sticky.
+- Forms (W00.7): `useForm({ id, initial, rules, labels, unordered, save, saved, reload })` from `@/shared/form`.
+  `form.bind('path')` binds any field: `UiTextField`, `UiTextArea`, `UiSelectField`, `UiCheckbox`, `UiMultiSelect`
+  (`string[]`), `UiDecimalField` (`fractionDigits`, `min`, `max`; value a canonical decimal string such as `'1234.5'`,
+  typed in the user's language) and `UiDateField` (`YYYY-MM-DD`). Convert with `fromApiNumber` / `toApiNumber`
+  (`@/shared/format`), never `Number(…)` on input. Paths as the server names them (`lines[2].amount`; rules and labels
+  under `lines[].amount`; lint accepts only path-shaped literals); array fields through `form.rows('lines')` (`items`,
+  `key(i)`, `add`, `remove`, `move`; errors move with their row). Rules: `required()`, `maxLength(n)`, `pattern(regex,
+  key)`, `decimal({ fractionDigits, integerDigits, min, max })`, `wholeNumber({ min, max })`, `calendarDate()` or an
+  own `(value, context) => ValidationMessage | undefined`. Only fields on the page are checked, when left and on save
+  (focus goes to the first invalid one); a hidden conditional field never blocks saving. Server field errors land at
+  their field and go when it changes; errors of fields not on the page (named by `labels`) and other failures are the
+  form's message (`<FormStatus :form>`). `save(values, { version, changes })` returns the saved resource, `saved`
+  turns it into `{ values, version }`. Dirty tracking is deep (`null`, absent and `''` are the same empty text). A
+  PATCH body is `patchBody(changes, clearableFields)` plus `version`. 409 `CONCURRENT_MODIFICATION` offers "Reload",
+  which calls `reload` and discards the input. `form.busy` blocks a second save. While a form is dirty, leaving the
+  route, reloading the tab and signing out ask first; an ended session and the sign-in and password pages never ask. A
+  form in a dialog closes through `if (await form.confirmDiscard()) emit('close')`.
+- How to build a list page: a route, a view with `UiPageHeader` (title, primary action in `#actions`), `useListView`
+  and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
+  `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
+  holds the remembered views).
+- How to build an edit page: load the resource in `onMounted` from the route parameter, `form.load(values, version)`,
+  fields bound with `form.bind`, `<FormStatus :form>` and `<FormActions :form @cancel>` at the end, `form.submit()` in
+  the submit handler (the saved resource or `undefined`), then navigate. A routed page belongs to its path: `/x/7` →
+  `/x/8` creates it anew (a dirty form asks first, the focus moves to its `h1`), a change of the query keeps it, so a
+  page with tabs keeps the tab in the query, not in a child route. Examples `src/test/demo/DemoEditView.vue`, dialog
+  `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests `src/shared/form/useForm.spec.ts`; the demo feature
+  is test support only, never in the build.
+- Tests: Vitest and Testing Library next to the source (`*.spec.ts`), identifier in the test name. Pages through the
+  whole app: `renderApp(path, { user, features, storedLanguage, before })` (`@/test/app`) against `FakeServer` (real
+  wrapper, router, stores, texts; `server.on(method, path, handler)`, also in `before`; `server.requestsTo(…)`);
+  store tests `setUpApp()`; test-only features in `features`. Find elements by role and label. Lint rules are tested
+  with snippets in `eslint/grocman-plugin.spec.ts`.
 
 ## Android conventions
 

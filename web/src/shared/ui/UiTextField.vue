@@ -5,22 +5,42 @@ import InputText from 'openvue/inputtext';
 import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
 
 /**
- * A labelled single-line input with the messages of its field below it (W00.7: server field errors at the field).
- * `class`, `aria-*` and `data-*` go to the input element (N9).
+ * A labelled single-line input with the messages of its field below it (W00.7: errors at the field, `aria-invalid`,
+ * `aria-describedby`). `type="date"` is the browser's date input (value `YYYY-MM-DD`, keyboard and calendar);
+ * numbers are typed as text with `inputmode="decimal"` and read in the user's language (`parseDecimalInput`).
+ * `blur` lets a form check the field when it is left. `class`, `aria-*` and `data-*` go to the input element (N9).
  */
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(defineProps<{
   id: string;
   label: string;
-  type?: 'text' | 'password';
+  type?: 'text' | 'password' | 'email' | 'date' | 'search';
   errors?: readonly FieldMessage[];
+  /** A hint below the field (format, limits), read with the field. */
+  hint?: string;
   autocomplete?: string;
   autocapitalize?: 'off' | 'none' | 'on' | 'sentences' | 'words' | 'characters';
   spellcheck?: boolean;
-}>(), { type: 'text', errors: () => [], autocomplete: undefined, autocapitalize: undefined, spellcheck: undefined });
+  inputmode?: 'text' | 'decimal' | 'numeric' | 'email' | 'search';
+  maxlength?: number;
+  required?: boolean;
+  disabled?: boolean;
+  readonly?: boolean;
+  /** `date`: the earliest and latest date (`YYYY-MM-DD`). */
+  min?: string;
+  max?: string;
+}>(), {
+  type: 'text', errors: () => [], hint: undefined, autocomplete: undefined, autocapitalize: undefined,
+  spellcheck: undefined, inputmode: undefined, maxlength: undefined, required: false, disabled: false, readonly: false,
+  min: undefined, max: undefined,
+});
+const emit = defineEmits<{ blur: [] }>();
 const value = defineModel<string>({ required: true });
 const errorsId = computed(() => `${props.id}-errors`);
+const hintId = computed(() => `${props.id}-hint`);
 const invalid = computed(() => props.errors.length > 0);
+const describedBy = computed(() => [props.hint === undefined ? undefined : hintId.value,
+  invalid.value ? errorsId.value : undefined].filter((id) => id !== undefined).join(' ') || undefined);
 const passed = usePassedAttributes();
 </script>
 
@@ -35,11 +55,20 @@ const passed = usePassedAttributes();
       :autocomplete="props.autocomplete"
       :autocapitalize="props.autocapitalize"
       :spellcheck="props.spellcheck"
+      :inputmode="props.inputmode"
+      :maxlength="props.maxlength"
+      :min="props.min"
+      :max="props.max"
+      :required="props.required"
+      :disabled="props.disabled"
+      :readonly="props.readonly"
       fluid
       :invalid="invalid"
       :aria-invalid="invalid ? 'true' : undefined"
-      :aria-describedby="invalid ? errorsId : undefined"
+      :aria-describedby="describedBy"
+      @blur="emit('blur')"
     />
+    <small v-if="props.hint !== undefined" :id="hintId" class="ui-field-hint">{{ props.hint }}</small>
     <FieldErrors :id="errorsId" :errors="props.errors" />
   </div>
 </template>
@@ -54,5 +83,10 @@ const passed = usePassedAttributes();
 .ui-text-field > label {
   font-size: 0.875rem;
   color: var(--app-text-muted);
+}
+
+.ui-field-hint {
+  color: var(--app-text-muted);
+  font-size: 0.8125rem;
 }
 </style>

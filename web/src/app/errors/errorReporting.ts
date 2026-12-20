@@ -21,7 +21,7 @@ export function reportError(error: unknown, notices: NoticeSink): void {
   // The details are for the developer's console only, never for the page.
   // eslint-disable-next-line no-console -- H6: the one place where unhandled errors are logged
   console.error(error);
-  notices.show(isApiError(error, ErrorCode.NETWORK)
+  notices.show(isApiError(error, ErrorCode.NETWORK) || isApiError(error, ErrorCode.TIMEOUT)
     ? textKey('web.login.system.unreachable')
     : textKey('web.login.system.unexpected'));
 }

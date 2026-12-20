@@ -6,12 +6,16 @@ import FieldErrors from './FieldErrors.vue';
 import { installUiKit } from './install';
 import UiButton from './UiButton.vue';
 import UiCheckbox from './UiCheckbox.vue';
+import UiDialog from './UiDialog.vue';
 import UiDrawer from './UiDrawer.vue';
 import UiIcon from './UiIcon.vue';
 import UiMenuButton from './UiMenuButton.vue';
 import UiMessage from './UiMessage.vue';
+import UiPageHeader from './UiPageHeader.vue';
 import UiSegmented from './UiSegmented.vue';
 import UiSelect from './UiSelect.vue';
+import UiSelectField from './UiSelectField.vue';
+import UiTextArea from './UiTextArea.vue';
 import UiTextField from './UiTextField.vue';
 
 const OPTIONS = [{ value: 'a', label: 'A', short: 'A', lang: 'en' }];
@@ -22,12 +26,16 @@ const WRAPPERS: [string, Component, Record<string, unknown>][] = [
   ['FieldErrors', FieldErrors, { id: 'f', errors: [{ code: 'X', message: 'm' }] }],
   ['UiButton', UiButton, { label: 'b' }],
   ['UiCheckbox', UiCheckbox, { id: 'c', label: 'c', modelValue: false }],
+  ['UiDialog', UiDialog, { open: true, title: 't', closeLabel: 'c' }],
   ['UiDrawer', UiDrawer, { id: 'd', open: true, label: 'd', closeWhen: '(min-width: 1px)', fallbackFocusId: 'x' }],
   ['UiIcon', UiIcon, { name: 'home' }],
   ['UiMenuButton', UiMenuButton, { id: 'm', label: 'm', entries: [] }],
   ['UiMessage', UiMessage, {}],
+  ['UiPageHeader', UiPageHeader, { title: 't' }],
   ['UiSegmented', UiSegmented, { modelValue: 'a', options: OPTIONS, label: 's' }],
   ['UiSelect', UiSelect, { modelValue: 'a', options: OPTIONS, label: 's' }],
+  ['UiSelectField', UiSelectField, { id: 's', modelValue: 'a', options: OPTIONS, label: 's', placeholder: 'p' }],
+  ['UiTextArea', UiTextArea, { id: 'a', label: 'a', modelValue: '' }],
   ['UiTextField', UiTextField, { id: 't', label: 't', modelValue: '' }],
 ];
 

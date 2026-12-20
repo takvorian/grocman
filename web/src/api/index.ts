@@ -4,6 +4,8 @@
  */
 export * as api from './generated/sdk.gen';
 export type * from './generated/types.gen';
-export { call, callConditional, configureApi, ifMatch, type ApiEvents, type ApiSettings } from './client';
+export {
+  call, callConditional, configureApi, DEFAULT_REQUEST_TIMEOUT_MS, ifMatch, requestTimeout, type ApiEvents, type ApiSettings,
+} from './client';
 export { ApiError, ErrorCode, isApiError } from './errors';
 export { PERMISSIONS, type Permission } from './permissions';

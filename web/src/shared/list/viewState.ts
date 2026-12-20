@@ -1,0 +1,102 @@
+import type { ListColumn } from './columns';
+import { isEmptyFilterValue, restoreFilterValue, type FilterDefinitions } from './filters';
+
+/** The order of a list: a sort field of the server and the direction. */
+export interface SortOrder<S extends string = string> {
+  field: S;
+  direction: 'asc' | 'desc';
+}
+
+/**
+ * Q-UX-2: what a list remembers per user (`/me/views/{viewKey}`): sort, page size, column choice and filters. The page
+ * number and the search text are not remembered: the data behind a page number changes, and a search is a momentary
+ * lookup that would hide entries on the next visit without the user noticing.
+ */
+export interface RememberedView {
+  sort?: SortOrder;
+  size?: number;
+  /** Columns whose visibility differs from the default (`key → visible`): a column added later shows its default. */
+  columns: Record<string, boolean>;
+  /** Only filters that are set. */
+  filters: Record<string, unknown>;
+}
+
+/** What a stored state is checked against when it is read back. */
+export interface ViewDefinition<Row> {
+  columns: readonly ListColumn<Row>[];
+  filters: FilterDefinitions;
+  pageSizes: readonly number[];
+}
+
+const SORT = /^([A-Za-z0-9_.]+),(asc|desc)$/;
+
+export function encodeSort(sort: SortOrder): string {
+  return `${sort.field},${sort.direction}`;
+}
+
+/** The stored form: `{ sort: "name,asc", size: 50, columns: { email: false }, filters: { active: true } }`. */
+export function encodeView(view: RememberedView): Record<string, unknown> {
+  const content: Record<string, unknown> = {};
+  if (view.sort !== undefined) {
+    content.sort = encodeSort(view.sort);
+  }
+  if (view.size !== undefined) {
+    content.size = view.size;
+  }
+  if (Object.keys(view.columns).length > 0) {
+    content.columns = view.columns;
+  }
+  if (Object.keys(view.filters).length > 0) {
+    content.filters = view.filters;
+  }
+  return content;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function decodeSort<Row>(stored: unknown, columns: readonly ListColumn<Row>[]): SortOrder | undefined {
+  const match = typeof stored === 'string' ? SORT.exec(stored) : null;
+  const field = match?.[1];
+  if (field === undefined || !columns.some((column) => column.sortField === field)) {
+    return undefined;
+  }
+  return { field, direction: match?.[2] === 'desc' ? 'desc' : 'asc' };
+}
+
+function decodeColumns<Row>(stored: unknown, columns: readonly ListColumn<Row>[]): Record<string, boolean> {
+  if (!isRecord(stored)) {
+    return {};
+  }
+  const hideable = columns.filter((column) => column.hideable !== false);
+  return Object.fromEntries(hideable
+    .filter((column) => typeof stored[column.key] === 'boolean'
+      && stored[column.key] === (column.hiddenByDefault === true))
+    .map((column) => [column.key, stored[column.key] as boolean]));
+}
+
+function decodeFilters(stored: unknown, filters: FilterDefinitions): Record<string, unknown> {
+  if (!isRecord(stored)) {
+    return {};
+  }
+  return Object.fromEntries(Object.entries(filters).flatMap(([key, filter]) => {
+    const value = Object.hasOwn(stored, key) ? restoreFilterValue(filter, stored[key]) : undefined;
+    return value === undefined || isEmptyFilterValue(filter, value) ? [] : [[key, value]];
+  }));
+}
+
+/**
+ * Reads a stored state back. Q-UX-2: whatever no longer fits the list (an unknown or no longer sortable column, a
+ * removed filter, a value of the wrong type, a page size not offered) is dropped piece by piece; the rest applies.
+ */
+export function decodeView<Row>(content: unknown, definition: ViewDefinition<Row>): RememberedView {
+  const stored = isRecord(content) ? content : {};
+  const size = typeof stored.size === 'number' && definition.pageSizes.includes(stored.size) ? stored.size : undefined;
+  return {
+    sort: decodeSort(stored.sort, definition.columns),
+    size,
+    columns: decodeColumns(stored.columns, definition.columns),
+    filters: decodeFilters(stored.filters, definition.filters),
+  };
+}

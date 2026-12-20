@@ -1,0 +1,60 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError, ErrorCode } from '@/api';
+import { setUpApp, withSetup } from '@/test/app';
+import { useForm } from './useForm';
+
+interface Values {
+  name: string;
+  note?: string;
+}
+
+function conflict(): ApiError {
+  return new ApiError(409, ErrorCode.CONCURRENT_MODIFICATION, 'Changed.');
+}
+
+describe('useForm without a page (W00.7)', () => {
+  it('W00.7: load replaces the values: a property the new state lacks is gone, and the form is not dirty', () => {
+    setUpApp();
+    const form = withSetup(() => useForm<Values>({ id: 'f', initial: { name: '' }, save: vi.fn() }));
+    form.load({ name: 'a', note: 'x' }, 1);
+    form.load({ name: 'a' }, 2);
+    expect(form.values).toEqual({ name: 'a' });
+    expect(form.dirty.value).toBe(false);
+  });
+
+  it('W00.7: the reload after a 409 shows the current state, also when a property disappeared', async () => {
+    setUpApp();
+    const save = vi.fn().mockRejectedValue(conflict());
+    const form = withSetup(() => useForm<Values>({ id: 'f', initial: { name: '' }, save,
+      reload: () => {
+        form.load({ name: 'theirs' }, 5);
+        return Promise.resolve();
+      } }));
+    form.load({ name: 'mine', note: 'old' }, 4);
+    form.set('note', 'changed');
+    await form.submit();
+    expect(form.message.value?.conflict).toBe(true);
+    await form.reload();
+    expect(form.values).toEqual({ name: 'theirs' });
+    expect(form.version.value).toBe(5);
+    expect(form.dirty.value).toBe(false);
+    expect(form.message.value).toBeUndefined();
+  });
+
+  it('W00.7: a second submit while the first one runs sends nothing', async () => {
+    setUpApp();
+    let release: ((value: unknown) => void) | undefined;
+    const save = vi.fn(() => new Promise((resolve) => {
+      release = resolve;
+    }));
+    const form = withSetup(() => useForm<Values>({ id: 'f', initial: { name: 'a' }, save }));
+    const first = form.submit();
+    const second = await form.submit();
+    expect(form.busy.value).toBe(true);
+    expect(second).toBeUndefined();
+    release?.('saved');
+    expect(await first).toBe('saved');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(form.busy.value).toBe(false);
+  });
+});

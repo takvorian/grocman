@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePassedAttributes } from './passedAttributes';
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { useModal } from './modal';
 
 /**
  * A panel sliding in from the left over the page (D10, Q-UX-1: the navigation below 1,024 px), a modal dialog:
@@ -10,53 +11,15 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
  */
 const props = defineProps<{ id: string; open: boolean; label: string; closeWhen: string; fallbackFocusId: string }>();
 const emit = defineEmits<{ close: [] }>();
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), '
-  + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const INERT = 'inert';
-
 const root = ref<HTMLElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
-let opener: HTMLElement | null = null;
-let madeInert: Element[] = [];
 
-function focusables(): HTMLElement[] {
-  return [...(panel.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
-}
-
-/** Everything else on the page cannot be reached while the drawer is open. */
-function setBackgroundInert(inert: boolean): void {
-  if (!inert) {
-    madeInert.forEach((element) => element.removeAttribute(INERT));
-    madeInert = [];
-    return;
-  }
-  madeInert = [...document.body.children].filter((element) => element !== root.value
-    && !element.hasAttribute(INERT));
-  madeInert.forEach((element) => element.setAttribute(INERT, ''));
-}
-
-/** Back to the opener; if it is gone or hidden (the desktop layout hides the menu button), to the fallback. */
-function returnFocus(): void {
-  const target = opener;
-  opener = null;
-  if (target !== null && target.isConnected && target.checkVisibility?.() !== false) {
-    target.focus();
-  }
-  if (target === null || document.activeElement !== target) {
-    document.getElementById(props.fallbackFocusId)?.focus();
-  }
-}
-
-watch(() => props.open, async (open) => {
-  if (open) {
-    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    await nextTick();
-    setBackgroundInert(true);
-    (focusables()[0] ?? panel.value)?.focus();
-    return;
-  }
-  setBackgroundInert(false);
-  returnFocus();
+const onKeydown = useModal({
+  open: () => props.open,
+  root,
+  panel,
+  fallbackFocusId: () => props.fallbackFocusId,
+  close: () => emit('close'),
 });
 
 let closeQuery: MediaQueryList | null = null;
@@ -72,35 +35,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   closeQuery?.removeEventListener('change', closeWhenMatching);
-  setBackgroundInert(false);
 });
-
-/** Tab and Shift+Tab wrap around inside the drawer. */
-function keepFocusInside(event: KeyboardEvent): void {
-  const elements = focusables();
-  const first = elements[0];
-  const last = elements[elements.length - 1];
-  if (first === undefined || last === undefined) {
-    event.preventDefault();
-    return;
-  }
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
-
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    emit('close');
-  } else if (event.key === 'Tab') {
-    keepFocusInside(event);
-  }
-}
 defineOptions({ inheritAttrs: false });
 const passed = usePassedAttributes();
 </script>

@@ -8,6 +8,12 @@ const NOT_MODIFIED_STATUS = 304;
 const NO_CONTENT_STATUS = 204;
 const JSON_CONTENT_TYPE = /^application\/([a-z0-9.+-]+\+)?json(;|$)/i;
 const IF_MATCH_HEADER = 'If-Match';
+/** A request without answer after this long fails with TIMEOUT (a hanging server never blocks a page for good). */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+/** Carries a per-call timeout from {@link requestTimeout} to the transport; removed before the request is sent. */
+const TIMEOUT_HEADER = 'X-Grocman-Request-Timeout';
+const TIMEOUT_ERROR = 'TimeoutError';
+const ABORT_ERROR = 'AbortError';
 
 /** Reactions of the application to answers that concern the session rather than the single call. */
 export interface ApiEvents {
@@ -40,8 +46,50 @@ export function configureApi(settings: ApiSettings): void {
     baseUrl: origin,
     credentials: 'same-origin',
     throwOnError: false,
-    fetch: (input: RequestInfo | URL, init?: RequestInit) => transport(new Request(input, init)),
+    fetch: (input: RequestInfo | URL, init?: RequestInit) => withTimeout(new Request(input, init), transport),
   });
+}
+
+/**
+ * A per-call timeout instead of {@link DEFAULT_REQUEST_TIMEOUT_MS}, for long requests (uploads, export pages):
+ * `api.uploadFile({ body, headers: requestTimeout(120_000) })`.
+ */
+export function requestTimeout(milliseconds: number): Record<string, string> {
+  return { [TIMEOUT_HEADER]: String(milliseconds) };
+}
+
+/**
+ * Sends the request and gives up after its timeout (the request is cancelled and the call fails with TIMEOUT); the
+ * caller's own signal still cancels it at any time (ABORTED).
+ */
+async function withTimeout(request: Request, send: Fetch): Promise<Response> {
+  const milliseconds = Number(request.headers.get(TIMEOUT_HEADER) ?? DEFAULT_REQUEST_TIMEOUT_MS);
+  const headers = new Headers(request.headers);
+  headers.delete(TIMEOUT_HEADER);
+  const controller = new AbortController();
+  const outgoing = new Request(request, { headers, signal: controller.signal });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopListening = () => undefined as void;
+  const givenUp = new Promise<never>((_resolve, reject) => {
+    const fail = (name: string) => {
+      const reason = new DOMException(name, name);
+      controller.abort(reason);
+      reject(reason);
+    };
+    timer = setTimeout(() => fail(TIMEOUT_ERROR), milliseconds);
+    const onAbort = () => fail(ABORT_ERROR);
+    if (request.signal.aborted) {
+      onAbort();
+    }
+    request.signal.addEventListener('abort', onAbort);
+    stopListening = () => request.signal.removeEventListener('abort', onAbort);
+  });
+  try {
+    return await Promise.race([send(outgoing), givenUp]);
+  } finally {
+    clearTimeout(timer);
+    stopListening();
+  }
 }
 
 /** What an operation of the generated client resolves to (with `throwOnError: false`). */
@@ -59,7 +107,7 @@ export interface ConditionalResult<T> {
 
 /**
  * Awaits an operation of `api` and returns its data, or throws {@link ApiError}: the server's problem, NETWORK (not
- * reachable), ABORTED (cancelled) or UNEXPECTED_RESPONSE (a success without the expected JSON body). Session answers
+ * reachable), TIMEOUT (no answer within {@link DEFAULT_REQUEST_TIMEOUT_MS} or the call's {@link requestTimeout}), ABORTED (cancelled) or UNEXPECTED_RESPONSE (a success without the expected JSON body). Session answers
  * (401, 403 PASSWORD_CHANGE_REQUIRED) are also reported to the {@link ApiEvents}.
  */
 export async function call<T>(operation: Promise<Outcome<T>>): Promise<T> {
@@ -80,6 +128,9 @@ export function ifMatch(version: number): Record<string, string> {
 async function settle<T>(operation: Promise<Outcome<T>>, acceptNotModified: boolean): Promise<ConditionalResult<T>> {
   const { data, error, response } = await operation;
   if (response === undefined) {
+    if (isTimeout(error)) {
+      throw ApiError.timeout();
+    }
     throw isAbort(error) ? ApiError.aborted() : ApiError.network();
   }
   if (acceptNotModified && response.status === NOT_MODIFIED_STATUS) {
@@ -104,7 +155,11 @@ function hasExpectedBody(response: Response): boolean {
 }
 
 function isAbort(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === ABORT_ERROR;
+}
+
+function isTimeout(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === TIMEOUT_ERROR;
 }
 
 /** A 401 ends the session, also without problem body (a proxy); a failed sign-in (INVALID_CREDENTIALS) does not. */

@@ -1,9 +1,14 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api, ApiError, call, ErrorCode, isApiError, type MeResponse, type Permission } from '@/api';
+import { dismissQuestions } from '@/shared/composables/confirmation';
 import { textKey } from '@/shared/i18n';
+import { flushViewSaves } from '@/shared/list/viewMemory';
 import { useLanguageStore } from './language';
 import { useNoticeStore } from './notices';
+
+/** Q-UX-2: how long signing out waits for pending list view saves; then it signs out anyway. */
+export const SIGN_OUT_SAVE_WAIT_MS = 2000;
 
 export interface SignInForm {
   username: string;
@@ -53,20 +58,32 @@ export const useSessionStore = defineStore('session', () => {
     if (languages.status === 'rejected') {
       throw languages.reason;
     }
-    await language.start(me.status === 'fulfilled' ? me.value : null);
+    const known = me.status === 'fulfilled' ? me.value : null;
+    await Promise.all([language.start(known), loadPreferences(known)]);
     if (me.status === 'rejected') {
       throw me.reason;
     }
     user.value = me.value;
   }
 
+  /**
+   * Q-NF-5, Q-UX-6: the installation's settings and the user's colour scheme, once the user may read them (not while a
+   * password change is pending: the server answers nothing else then).
+   */
+  async function loadPreferences(signedInUser: MeResponse | null): Promise<void> {
+    if (signedInUser !== null && signedInUser.mustChangePassword !== true) {
+      await (await preferences()).load();
+    }
+  }
+
   async function signIn(form: SignInForm): Promise<void> {
     const signedInUser = await call(api.login({ body: form }));
     user.value = signedInUser;
-    await useLanguageStore().adoptUser(signedInUser);
+    await Promise.all([useLanguageStore().adoptUser(signedInUser), loadPreferences(signedInUser)]);
   }
 
   async function signOut(): Promise<void> {
+    await flushViewSaves(SIGN_OUT_SAVE_WAIT_MS);
     try {
       await call(api.logout());
     } finally {
@@ -80,6 +97,8 @@ export const useSessionStore = defineStore('session', () => {
       return;
     }
     user.value = null;
+    dismissQuestions();
+    (await preferences()).forget();
     await useLanguageStore().forgetUser();
   }
 
@@ -96,6 +115,7 @@ export const useSessionStore = defineStore('session', () => {
   async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
     await call(api.changePassword({ body: { currentPassword, newPassword } }));
     await refresh();
+    await loadPreferences(user.value);
     const chosen = useLanguageStore().current;
     if (user.value !== null && user.value.language !== chosen) {
       try {
@@ -151,6 +171,15 @@ export const useSessionStore = defineStore('session', () => {
 });
 
 const UNAUTHORIZED_STATUS = 401;
+
+/**
+ * The preferences store (settings of the installation, the user's colour scheme), loaded with the first session: the
+ * sign-in page neither needs nor ships it.
+ */
+async function preferences(): Promise<{ load(): Promise<void>; forget(): void }> {
+  const { usePreferencesStore } = await import('./preferences');
+  return usePreferencesStore();
+}
 
 /** The signed-in user, or `null` for a 401 (with or without problem body); anything else is thrown. */
 async function currentUserOrNull(): Promise<MeResponse | null> {
