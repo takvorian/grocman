@@ -389,7 +389,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   shell's navigation controller is built without the activity, so it never reads the activity's intent itself; the
   shell takes the link with `navController.handleDeepLink`, guarded like every other way in. While locked the latest
   link waits for the unlock, while signed out it is dropped (also the launch link, also after recreating). A link
-  waiting while locked is lost when the process ends.
+  waiting while locked is lost when the process ends or the activity is recreated. Still to do by the first feature
+  with a link: pass `handleDeepLink` a copy of the intent without the task flags (`FLAG_ACTIVITY_NEW_TASK` makes
+  Navigation restart the task and lose the back stack), keep the waiting link across recreation, and test both.
 - Navigation API (L2): `Navigator.navigate(route, NavigationOptions(popUpTo = PopUpTo(Route::class, inclusive),
   singleTop))`, `replace(route)` (the new screen takes the place of the current one; Back leads to the one before),
   `back()`, and `backWithResult(ResultKey<T>("feature.name"), value)`, which stores the value in the saved state of
