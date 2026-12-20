@@ -60,6 +60,7 @@ describe('access tokens of a user (W24.2, Q-SEC-3)', () => {
       expect(within(issued).getByText(/it is shown only this once/)).toBeInTheDocument();
       const field = within(issued).getByLabelText('Access token “Backup script”');
       expect(field).toHaveValue(ISSUED_TOKEN);
+      await vi.waitFor(() => expect(field).toHaveFocus()); // the focus stays in the dialog (Escape keeps working)
       expect(field).toHaveAttribute('readonly');
       await user.click(within(issued).getByRole('button', { name: 'Copy token' }));
       expect(await within(issued).findByText('The token was copied to the clipboard.')).toBeInTheDocument();

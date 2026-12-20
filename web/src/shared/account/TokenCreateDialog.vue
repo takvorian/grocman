@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue';
+import { nextTick, ref, useId } from 'vue';
 import { confirm } from '@/shared/composables/confirmation';
 import { calendarDate, FormActions, FormStatus, maxLength, required, useForm, type Validator } from '@/shared/form';
 import { installationTimeZone } from '@/shared/format';
@@ -48,7 +48,14 @@ async function submit(): Promise<void> {
     copyState.value = 'idle';
     issued.value = { name: result.accessToken.name, token: result.token };
     emit('created');
+    await nextTick();
+    tokenField()?.focus(); // the form with the focused button is gone: the focus stays in the dialog, at the token
   }
+}
+
+function tokenField(): HTMLInputElement | undefined {
+  const field = document.getElementById(`${id}-issued`);
+  return field instanceof HTMLInputElement ? field : undefined;
 }
 
 function forgetToken(): void {
@@ -89,11 +96,9 @@ async function copy(): Promise<void> {
     copyState.value = 'copied';
   } catch {
     copyState.value = 'failed';
-    const field = document.getElementById(`${id}-issued`);
-    if (field instanceof HTMLInputElement) {
-      field.focus();
-      field.select();
-    }
+    const field = tokenField();
+    field?.focus();
+    field?.select();
   }
 }
 </script>
