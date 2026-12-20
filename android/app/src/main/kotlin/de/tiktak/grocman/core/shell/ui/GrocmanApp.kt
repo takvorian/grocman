@@ -59,7 +59,8 @@ fun GrocmanApp(viewModel: AppViewModel = hiltViewModel()) {
  * The screen of the session. While the app is locked again the signed-in shell is not composed at all (N1, N2): no
  * window of it (dialog, popup, menu, sheet) can exist and no back handler of it is registered, so nothing of it can
  * be seen or operated, whatever a feature uses. Its state is kept by a saveable state holder: the navigation back
- * stack and every `rememberSaveable` value come back after unlocking (H1); an open dialog is closed by locking. At
+ * stack and every `rememberSaveable` value come back after unlocking (H1), and so does a dialog whose open state is
+ * kept with `rememberSaveable` (it is not shown while locked and is shown again after unlocking). At
  * sign-out the kept state and a waiting link are dropped. Back on the lock screen moves the app to the background.
  */
 @Composable
