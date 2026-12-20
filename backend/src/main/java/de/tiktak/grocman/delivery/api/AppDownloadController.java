@@ -20,8 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * W01.1, Q-SEC-1, E3: the app's APK for installing it from the sign-in page, without sign-in. Streamed from the file
  * inside the image; {@code ETag} and {@code Last-Modified} let a repeated download be answered with 304, and every
- * download revalidates, because a new image brings a new APK under the same address. Not part of the API contract
- * ({@code /api/v1}), hence hidden from the OpenAPI description.
+ * download revalidates, because a new image brings a new APK under the same address (private: a response may carry a
+ * renewed session cookie). Not part of the API contract ({@code /api/v1}), hence hidden from the OpenAPI
+ * description.
  */
 @Hidden
 @RestController
@@ -50,7 +51,7 @@ public class AppDownloadController {
                 .contentLength(size)
                 .eTag(entityTag(size, lastModified))
                 .lastModified(lastModified)
-                .cacheControl(CacheControl.noCache())
+                .cacheControl(CacheControl.noCache().cachePrivate())
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(WebDelivery.APP_FILE_NAME).build().toString())
                 .header(X_CONTENT_TYPE_OPTIONS, NO_SNIFF)

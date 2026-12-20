@@ -16,7 +16,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 /**
  * E3: the built web UI from {@code GROCMAN_WEB_DIR}, after every controller (resource handlers come last):
  * <ul>
- *   <li>{@code /assets/**}: Vite's content-hashed files, cached for a year as immutable; a missing one is 404;</li>
+ *   <li>{@code /assets/**}: Vite's content-hashed files, cached privately for a year as immutable; a missing one is
+ *       404;</li>
  *   <li>every other path: the file of that name, else {@code index.html} for a route of the single-page application
  *       (history mode), never for {@link WebDelivery#EXCLUDED_PATTERNS} and never for a path that looks like a file
  *       ({@link WebUiResourceResolver}); always revalidated ({@code no-cache}), so a new image is seen at once;</li>
@@ -30,7 +31,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebUiResources implements WebMvcConfigurer {
 
     private static final Logger LOG = LoggerFactory.getLogger(WebUiResources.class);
-    static final CacheControl ASSET_CACHE = CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable();
+    /**
+     * Private: a response may carry a renewed session cookie (security.api.RememberedCookieRenewal) or the CSRF cookie,
+     * which a shared cache must never hand to someone else.
+     */
+    static final CacheControl ASSET_CACHE = CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable();
+    static final CacheControl REVALIDATED = CacheControl.noCache().cachePrivate();
     private static final String ALL_BELOW = "/**";
     private static final String ROOT = "/";
     private static final String DIRECTORY_SEPARATOR = "/";
@@ -57,7 +63,7 @@ public class WebUiResources implements WebMvcConfigurer {
         // No caching resolver: the fallback answers any route, a cache keyed by path would grow without bound.
         registry.addResourceHandler(ALL_BELOW)
                 .addResourceLocations(location)
-                .setCacheControl(CacheControl.noCache())
+                .setCacheControl(REVALIDATED)
                 .resourceChain(false)
                 .addResolver(new WebUiResourceResolver());
     }

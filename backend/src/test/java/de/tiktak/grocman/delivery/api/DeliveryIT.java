@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.delivery.domain.WebDelivery;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.MutableClock;
+import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestToken;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.io.IOException;
@@ -17,14 +19,20 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -38,7 +46,7 @@ class DeliveryIT {
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final String ASSET = "/assets/index-Fixture1.js";
     private static final String HTML = "text/html";
-    private static final String NO_CACHE = "no-cache";
+    private static final String NO_CACHE = "no-cache, private";
     private static final String PROBLEM_JSON = "application/problem+json";
     private static final String NO_SNIFF = "nosniff";
     private static final String CONTENT_SECURITY_POLICY = "Content-Security-Policy";
@@ -54,6 +62,21 @@ class DeliveryIT {
 
     @Autowired
     private JsonMapper json;
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private MutableClock clock;
+
+    @TestConfiguration
+    static class TestClock {
+
+        @Bean
+        MutableClock testClock() {
+            return new MutableClock(Instant.parse("2026-12-18T10:00:00Z"));
+        }
+    }
 
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
@@ -103,7 +126,7 @@ class DeliveryIT {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo(Files.readString(fixture("delivery/web" + ASSET)));
         assertThat(contentType(response)).startsWith("text/javascript");
-        assertThat(header(response, HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=31536000, public, immutable");
+        assertThat(header(response, HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=31536000, private, immutable");
         assertThat(header(response, HttpHeaders.LAST_MODIFIED)).isNotNull();
         assertWebUiHeaders(response);
     }
@@ -192,6 +215,22 @@ class DeliveryIT {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(header(response, X_CONTENT_TYPE_OPTIONS)).isEqualTo(NO_SNIFF);
         assertThat(header(response, CONTENT_SECURITY_POLICY)).isNull();
+    }
+
+    @Test // Q-SEC-2, E3: the daily renewal of a remembered session's cookie also reaches a cached asset (304)
+    void rememberedSession_getsItsRenewedCookieAlsoWithANotModifiedAsset() throws Exception {
+        TestSession session = users.login(users.createUser(false).username(), TestUsers.PASSWORD, true);
+        String lastModified = mvc.perform(MockMvcRequestBuilders.get(ASSET).with(session)).andReturn().getResponse()
+                .getHeader(HttpHeaders.LAST_MODIFIED);
+        clock.advance(Duration.ofDays(2));
+
+        MockHttpServletResponse response = mvc.perform(MockMvcRequestBuilders.get(ASSET).with(session)
+                .header(HttpHeaders.IF_MODIFIED_SINCE, lastModified)).andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(304);
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
+                .anyMatch(cookie -> cookie.startsWith(TestSession.SESSION_COOKIE + "="));
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     // --- APK download ------------------------------------------------------------------------------------------
