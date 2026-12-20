@@ -7,6 +7,10 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import de.tiktak.grocman.core.navigation.results
+import de.tiktak.grocman.core.navigation.ResultKey
+import de.tiktak.grocman.core.navigation.NavigationOptions
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 import java.util.concurrent.atomic.AtomicInteger
@@ -42,6 +46,14 @@ data class TestCookingRoute(val number: Long = 0)
 @Serializable
 data object TestCookingNoteRoute
 
+/** A screen that asks another one for a value (later: booking dialog → scanner). */
+@Serializable
+data object TestPickerRoute
+
+/** The screen that hands a value back to [TestPickerRoute]. */
+@Serializable
+data object TestPickRoute
+
 /**
  * A test-only feature that shows how a later package plugs into the shell (A00.2, A00.8): it fills the Cooking entry
  * of the table, declares a deep link of the project's scheme and keeps the app unlocked while shown (A00.11).
@@ -51,6 +63,13 @@ object TestCookingFeature : AppFeature {
     const val OPEN_NOTE_TAG = "test.cooking.openNote"
     const val NOTE_TAG = "test.cooking.note"
     const val MODEL_TAG = "test.cooking.model"
+    const val OPEN_PICKER_TAG = "test.cooking.openPicker"
+    const val PICKED_TAG = "test.picker.picked"
+    const val OPEN_PICK_TAG = "test.picker.openPick"
+    const val CHOOSE_TAG = "test.pick.choose"
+    const val REPLACE_TAG = "test.pick.replace"
+    const val CHOSEN_VALUE = "4006381333931"
+    val PICKED = ResultKey<String>("test.picked")
 
     /** The label of the action the test feature puts into the shell's top bar (H8: a scanner icon, A00.4). */
     const val ACTION_LABEL = "Scan"
@@ -72,6 +91,22 @@ object TestCookingFeature : AppFeature {
                 Button(onClick = { graph.navigator.navigate(TestCookingNoteRoute) }, Modifier.testTag(OPEN_NOTE_TAG)) {
                     Text(number.toString())
                 }
+                Button(onClick = { graph.navigator.navigate(TestPickerRoute, NavigationOptions(singleTop = true)) }, Modifier.testTag(OPEN_PICKER_TAG)) {
+                    Text(number.toString())
+                }
+            }
+        }
+        graph.screen<TestPickerRoute> { entry ->
+            val picked by entry.results().latest(PICKED).collectAsState()
+            Column {
+                Text(picked.orEmpty(), Modifier.testTag(PICKED_TAG))
+                Button(onClick = { graph.navigator.navigate(TestPickRoute) }, Modifier.testTag(OPEN_PICK_TAG)) { Text(PICKED.name) }
+            }
+        }
+        graph.screen<TestPickRoute> {
+            Column {
+                Button(onClick = { graph.navigator.backWithResult(PICKED, CHOSEN_VALUE) }, Modifier.testTag(CHOOSE_TAG)) { Text(PICKED.name) }
+                Button(onClick = { graph.navigator.replace(TestCookingRoute(number = 9)) }, Modifier.testTag(REPLACE_TAG)) { Text(PICKED.name) }
             }
         }
         graph.screen<TestCookingNoteRoute> {

@@ -297,6 +297,39 @@ class SignedInFlowTest {
         assertNotEquals(first, modelInstance())
     }
 
+    private fun back() = compose.runOnIdle { app.scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
+
+    @Test
+    fun `L2 a screen hands a result back to the one below, kept across locking and recreating`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"), acceptUnlock = true)
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        app.clickTag(TestCookingFeature.OPEN_PICKER_TAG)
+        app.clickTag(TestCookingFeature.OPEN_PICK_TAG)
+
+        app.clickTag(TestCookingFeature.CHOOSE_TAG)
+
+        app.awaitTag(TestCookingFeature.PICKED_TAG).assertTextEquals(TestCookingFeature.CHOSEN_VALUE)
+        lockAgain()
+        unlock()
+        app.awaitTag(TestCookingFeature.PICKED_TAG).assertTextEquals(TestCookingFeature.CHOSEN_VALUE)
+        app.scenario!!.recreate()
+        app.awaitTag(TestCookingFeature.PICKED_TAG).assertTextEquals(TestCookingFeature.CHOSEN_VALUE)
+    }
+
+    @Test
+    fun `L2 replace swaps the current screen, Back leads to the one before it`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"))
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        app.clickTag(TestCookingFeature.OPEN_PICKER_TAG)
+        app.clickTag(TestCookingFeature.OPEN_PICK_TAG)
+
+        app.clickTag(TestCookingFeature.REPLACE_TAG)
+        app.awaitTag(TestCookingFeature.SCREEN_TAG).assertTextEquals(app.en(TextKeys.ANDROID_NAV_COOKING) + " 9")
+
+        back()
+        app.awaitTag(TestCookingFeature.OPEN_PICK_TAG)
+    }
+
     @Test
     fun `N2 A00_11 Back while locked never navigates in the shell`() {
         signIn(permissions = listOf("MEALPLAN_WRITE"), acceptUnlock = true)
