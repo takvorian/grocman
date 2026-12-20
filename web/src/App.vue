@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import ConfirmationHost from '@/app/ConfirmationHost.vue';
 import NoticeArea from '@/app/errors/NoticeArea.vue';
 import { useDocumentTitle } from '@/app/navigation/documentTitle';
-import { computed, defineAsyncComponent } from 'vue';
-import { openConfirmation } from '@/shared/composables/confirmation';
+import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useStartupStore } from '@/app/stores/startup';
 import StartupFailureView from '@/app/views/StartupFailureView.vue';
@@ -18,9 +18,6 @@ const route = useRoute();
 /** N6: the first navigation has not ended yet (no route matched, no failure): the start is still being decided. */
 const starting = computed(() => !startup.failed && route.matched.length === 0);
 useDocumentTitle();
-/** Loaded with the first question: most visits never ask one. */
-const ConfirmationHost = defineAsyncComponent(() => import('@/app/ConfirmationHost.vue'));
-const asking = computed(() => openConfirmation().value !== null);
 </script>
 
 <template>
@@ -28,5 +25,6 @@ const asking = computed(() => openConfirmation().value !== null);
   <StartupLoadingView v-else-if="starting" />
   <RouterView v-else />
   <NoticeArea />
-  <ConfirmationHost v-if="asking" />
+  <!-- Loaded with the application: the route guard and sign-out wait for its answer, a failed chunk must not hang them. -->
+  <ConfirmationHost />
 </template>

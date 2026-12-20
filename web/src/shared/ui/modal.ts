@@ -4,6 +4,25 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
   + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const INERT = 'inert';
 
+/** Open modals (a question above a dialog counts twice): the page behind does not scroll while any is open. */
+let openModals = 0;
+let pageOverflow = '';
+
+function lockScroll(): void {
+  if (openModals === 0) {
+    pageOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  openModals += 1;
+}
+
+function unlockScroll(): void {
+  openModals = Math.max(0, openModals - 1);
+  if (openModals === 0) {
+    document.body.style.overflow = pageOverflow;
+  }
+}
+
 export interface ModalOptions {
   /** Whether the modal is shown. */
   open: () => boolean;
@@ -26,6 +45,14 @@ export interface ModalOptions {
 export function useModal(options: ModalOptions): (event: KeyboardEvent) => void {
   let opener: HTMLElement | null = null;
   let madeInert: Element[] = [];
+  let locked = false;
+
+  function lock(next: boolean): void {
+    if (next !== locked) {
+      locked = next;
+      (next ? lockScroll : unlockScroll)();
+    }
+  }
 
   const focusables = (): HTMLElement[] => [...(options.panel.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
 
@@ -54,6 +81,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
 
   async function opened(): Promise<void> {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    lock(true);
     await nextTick();
     setBackgroundInert(true);
     (options.initialFocus?.() ?? focusables()[0] ?? options.panel.value)?.focus();
@@ -64,6 +92,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
       void opened();
       return;
     }
+    lock(false);
     setBackgroundInert(false);
     returnFocus();
   }, { immediate: false });
@@ -73,6 +102,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
   }
 
   onBeforeUnmount(() => {
+    lock(false);
     if (options.open()) {
       setBackgroundInert(false);
       returnFocus();

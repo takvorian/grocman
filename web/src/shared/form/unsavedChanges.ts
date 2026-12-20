@@ -1,3 +1,4 @@
+import { computed, shallowReactive, watch } from 'vue';
 import type { Router } from 'vue-router';
 import { confirm } from '@/shared/composables/confirmation';
 import { textKey } from '@/shared/i18n';
@@ -8,8 +9,7 @@ import { textKey } from '@/shared/i18n';
  * forms has changes. Pages without the shell (sign-in, password change) are reached without a question: the session
  * has ended or must change first, nothing could be saved, and asking there would trap the user.
  */
-const checks = new Set<() => boolean>();
-let listening = false;
+const checks = shallowReactive(new Set<() => boolean>());
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
   if (hasUnsavedChanges()) {
@@ -19,12 +19,18 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
   }
 }
 
-/** Registers a form's "has changes"; returns the removal (call it when the form goes away). */
-export function trackUnsavedChanges(hasChanges: () => boolean): () => void {
-  if (!listening) {
+/** The browser asks before leaving only while a form has changes (a `beforeunload` listener costs the page its cache). */
+const anyChanges = computed(() => [...checks].some((check) => check()));
+watch(anyChanges, (changed) => {
+  if (changed) {
     window.addEventListener('beforeunload', onBeforeUnload);
-    listening = true;
+  } else {
+    window.removeEventListener('beforeunload', onBeforeUnload);
   }
+});
+
+/** Registers a form's "has changes" (reactive); returns the removal (call it when the form goes away). */
+export function trackUnsavedChanges(hasChanges: () => boolean): () => void {
   checks.add(hasChanges);
   return () => {
     checks.delete(hasChanges);

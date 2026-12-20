@@ -22,13 +22,20 @@ interface OpenQuestion {
 
 const open = shallowRef<OpenQuestion | null>(null);
 let queue: Promise<unknown> = Promise.resolve();
+/** Raised by `dismissQuestions`: questions asked before are answered "cancel" without being shown. */
+let generation = 0;
 
 /**
  * Asks the user; resolves `true` for "confirm", `false` for "cancel", Escape or closing. Questions asked while one is
  * open wait for it. The dialog is shown by the confirmation host of the application (App.vue).
  */
 export function confirm(request: ConfirmationRequest): Promise<boolean> {
+  const asked = generation;
   const answered = queue.then(() => new Promise<boolean>((resolve) => {
+    if (asked !== generation) {
+      resolve(false);
+      return;
+    }
     open.value = {
       request,
       answer: (confirmed) => {
@@ -58,8 +65,17 @@ export function openConfirmation(): Readonly<ShallowRef<OpenQuestion | null>> {
   return open;
 }
 
+/**
+ * The session ended: the open question and those waiting are answered "cancel" (a route guard waiting for one goes on,
+ * and nothing asks again on the way to the sign-in page).
+ */
+export function dismissQuestions(): void {
+  generation += 1;
+  open.value?.answer(false);
+}
+
 /** For tests: answers an open question with "cancel" and forgets the queue. */
 export function resetConfirmation(): void {
-  open.value?.answer(false);
+  dismissQuestions();
   queue = Promise.resolve();
 }

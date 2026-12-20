@@ -7,6 +7,7 @@ import { demoFeature } from '@/test/demo/demoFeature';
 import {
   DEMO_PATH, demoItem, installDemoServer, TAKEN_NAME, UNSHOWN_FIELD_TRIGGER, type DemoItem,
 } from '@/test/demo/demoServer';
+import { api, call } from '@/api';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
 
 const ITEM_PATH = `${DEMO_PATH}/7`;
@@ -214,6 +215,54 @@ describe('form building block (W00.7)', () => {
       window.dispatchEvent(changed);
       expect(changed.defaultPrevented).toBe(true);
     });
+
+  it('W00.7: the beforeunload listener exists only while a form has changes', async () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    const count = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === 'beforeunload').length;
+    const { user, router } = await renderEdit();
+    expect(count(added)).toBe(0);
+    await user.type(field('Name'), '!');
+    expect(count(added)).toBe(1);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('demoList'));
+    expect(count(removed)).toBe(1);
+  });
+
+  it('W00.7: an open question is dismissed when the session ends; the sign-in page asks nothing', async () => {
+    const { user, router, server } = await renderEdit();
+    await user.type(field('Name'), '!');
+    await user.click(screen.getByRole('link', { name: 'Start' }));
+    await screen.findByRole('alertdialog');
+    server.user = null;
+    server.on('GET', '/api/v1/settings', () => problemResponse(401, 'UNAUTHENTICATED', 'Please sign in.'));
+    await call(api.getSettings()).catch(() => undefined);
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+    await settle();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('W00.7: an open dialog locks the page scroll, a question above it too, and both give it back', async () => {
+    await renderApp('/demo', { user: testUser(), features: [...FEATURES, demoFeature],
+      before: (server) => installDemoServer(server, [demoItem(1)]) });
+    const user = userEvent.setup();
+    document.body.style.overflow = 'auto';
+    await user.click(await screen.findByRole('button', { name: 'New item' }));
+    await screen.findByRole('dialog');
+    expect(document.body.style.overflow).toBe('hidden');
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Name' }), 'Bread');
+    await user.keyboard('{Escape}');
+    await screen.findByRole('alertdialog');
+    expect(document.body.style.overflow).toBe('hidden');
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(document.body.style.overflow).toBe('hidden');
+    await user.keyboard('{Escape}');
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.body.style.overflow).toBe('auto');
+  });
 
   it('W00.7: signing out with changes asks first; an ended session leads to sign-in without a question',
     async () => {
