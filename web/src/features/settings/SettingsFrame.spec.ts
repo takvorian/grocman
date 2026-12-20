@@ -3,15 +3,18 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { defineFeature } from '@/app/features/feature';
-import { FEATURES } from '@/app/features/registry';
 import { textKey } from '@/shared/i18n';
 import { renderApp } from '@/test/app';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { generalSettings, installSettingsServer } from '@/test/settings/settingsServer';
+import homeFeature from '@/features/home/feature';
+import settingsFeature from './feature';
 
 /**
  * W23.1: the contract for the features of other packages: a feature registers a tab under the route name of the tab
- * table (and sub-pages named after it); the shell draws the tab bar above it, the page only its own header.
+ * table (and sub-pages named after it); the shell draws the tab bar above it, the page only its own header. Every test
+ * names its features, so that the result does not depend on which features the build contains: the test-only
+ * features use the real route names of other packages only in lists without the real features.
  */
 const page = (title: string) => defineComponent({ setup: () => () => h('h1', title) });
 const usersFeature = defineFeature({
@@ -26,7 +29,10 @@ const textsFeature = defineFeature({
   name: 'testTexts',
   routes: [{ path: 'settings/texts', name: 'settingsTexts', component: page('Texts page') }],
 });
-const ALL = [...FEATURES, usersFeature, textsFeature];
+/** Only this package's tabs (general, system). */
+const OWN = [settingsFeature];
+/** Plus test-only stand-ins for the tabs of the users and texts packages. */
+const ALL = [homeFeature, settingsFeature, usersFeature, textsFeature];
 const TEST_TEXTS = { en: { 'web.test.roles': 'Roles' }, de: { 'web.test.roles': 'Rollen' } };
 
 function prepare(server: FakeServer): void {
@@ -66,7 +72,7 @@ describe('settings frame (W23.1, Q-SEC-7)', () => {
     });
 
   it('W23.1: without the features of later milestones only the own tabs are shown', async () => {
-    await renderApp('/settings/system', { user: withPermissions('SETTINGS_ADMIN', 'USER_ADMIN'),
+    await renderApp('/settings/system', { user: withPermissions('SETTINGS_ADMIN', 'USER_ADMIN'), features: OWN,
       before: prepare });
     expect(tabNames()).toEqual(['General', 'System']);
     expect(tabBar().getByRole('link', { name: 'System' })).toHaveAttribute('aria-current', 'page');
@@ -81,7 +87,8 @@ describe('settings frame (W23.1, Q-SEC-7)', () => {
   });
 
   it('Q-SEC-7: with no tab the user may open, "Settings" shows "no access"', async () => {
-    const { router } = await renderApp('/settings', { user: withPermissions('USER_ADMIN'), before: prepare });
+    const { router } = await renderApp('/settings', { user: withPermissions('USER_ADMIN'), features: OWN,
+      before: prepare });
     expect(screen.getByRole('heading', { name: 'No access' })).toBeInTheDocument();
     expect(router.currentRoute.value.fullPath).toBe('/settings');
     expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument();
@@ -119,7 +126,7 @@ describe('settings frame (W23.1, Q-SEC-7)', () => {
   });
 
   it('W23.1, W00.7: switching tabs with unsaved changes asks first', async () => {
-    const { router } = await renderApp('/settings/general', { user: withPermissions('SETTINGS_ADMIN'),
+    const { router } = await renderApp('/settings/general', { user: withPermissions('SETTINGS_ADMIN'), features: OWN,
       before: prepare });
     const user = userEvent.setup();
     await user.selectOptions(await screen.findByRole('combobox', { name: 'First day of the week' }), 'Monday');
