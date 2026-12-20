@@ -78,9 +78,20 @@ class ApiCallerTest {
 
     @Test
     fun `API-C-5 an error body that is no problem detail keeps the status`() = runTest {
-        server.on("GET", "/api/v1/me", MockResponse.Builder().code(502).body("<html>Bad gateway</html>").build())
+        server.on("GET", "/api/v1/me", MockResponse.Builder().code(500).body("<html>Oops</html>").build())
 
-        assertEquals(ApiError.Problem(502, null, null), caller.call { apis.auth.me() }.errorOrNull())
+        assertEquals(ApiError.Problem(500, null, null), caller.call { apis.auth.me() }.errorOrNull())
+    }
+
+    @Test
+    fun `H5 502 to 504 without problem details mean the server is not reachable at the moment, for every call`() = runTest {
+        listOf(502, 503, 504).forEach { status ->
+            server.on("GET", "/api/v1/me", MockResponse.Builder().code(status).body("<html>Bad gateway</html>").build())
+            assertEquals(ApiError.ServerUnavailable(status), caller.call { apis.auth.me() }.errorOrNull())
+        }
+        // A problem detail of the server itself with such a status stays a problem.
+        server.on("GET", "/api/v1/me", FakeServer.problem(503, "MAINTENANCE"))
+        assertEquals("MAINTENANCE", (caller.call { apis.auth.me() }.errorOrNull() as ApiError.Problem).code)
     }
 
     @Test

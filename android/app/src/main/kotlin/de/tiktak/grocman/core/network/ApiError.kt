@@ -19,6 +19,16 @@ sealed interface ApiError {
     /** No answer: no network, server down, wrong host, timeout (A00.7: the caller shows "no connection"). */
     data object NoConnection : ApiError
 
+    /**
+     * H5: a reverse proxy answered 502, 503 or 504 without problem details: the server behind it is down or
+     * restarting, so it is not reachable at the moment (for every call, not only at sign-in).
+     */
+    data class ServerUnavailable(val status: Int, val retryAfterSeconds: Long? = null) : ApiError {
+        companion object {
+            val STATUSES = 502..504
+        }
+    }
+
     /** The server answered, but not in the form of the contract (another server at that address, or a defect). */
     data class InvalidResponse(val status: Int) : ApiError
 }

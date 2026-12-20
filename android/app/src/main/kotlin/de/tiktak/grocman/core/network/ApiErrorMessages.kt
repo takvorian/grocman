@@ -19,6 +19,7 @@ object ApiErrorMessages {
      */
     fun general(error: ApiError, unexpected: TextKey = TextKeys.ANDROID_COMMON_UNEXPECTED): UiMessage = when (error) {
         ApiError.NoConnection -> UiMessage.of(TextKeys.ANDROID_COMMON_NO_CONNECTION)
+        is ApiError.ServerUnavailable -> UiMessage.of(TextKeys.ANDROID_COMMON_SERVER_UNAVAILABLE)
         is ApiError.InvalidResponse -> UiMessage.of(unexpected, error.status.toString())
         is ApiError.Problem -> error.detail?.let(UiMessage::server) ?: UiMessage.of(unexpected, error.status.toString())
     }

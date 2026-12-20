@@ -14,7 +14,9 @@ class ApiErrorMessagesTest {
         assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_NO_CONNECTION), ApiErrorMessages.general(ApiError.NoConnection))
         assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "200"), ApiErrorMessages.general(ApiError.InvalidResponse(200)))
         assertEquals(UiMessage.server("Nope"), ApiErrorMessages.general(ApiError.Problem(409, "X", "Nope")))
-        assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "502"), ApiErrorMessages.general(ApiError.Problem(502, null, null)))
+        assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "500"), ApiErrorMessages.general(ApiError.Problem(500, null, null)))
+        // H5: a proxy's 502-504 is "not reachable at the moment", not "something went wrong".
+        assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_SERVER_UNAVAILABLE), ApiErrorMessages.general(ApiError.ServerUnavailable(502)))
         // Screens before sign-in name their own, anonymously delivered text.
         assertEquals(
             UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_UNEXPECTED, "500"),

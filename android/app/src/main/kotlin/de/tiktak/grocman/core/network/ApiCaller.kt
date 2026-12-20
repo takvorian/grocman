@@ -59,8 +59,16 @@ class ApiCaller @Inject constructor(private val sessionEvents: SessionEvents) {
             problem.status == HTTP_FORBIDDEN && problem.code == ErrorCodes.PASSWORD_CHANGE_REQUIRED ->
                 sessionEvents.emit(SessionEvent.PASSWORD_CHANGE_REQUIRED)
         }
-        return ApiResult.Failure(problem)
+        return ApiResult.Failure(classified(problem))
     }
+
+    /** H5: the one place that tells a proxy's "server down" from an answer of the server. */
+    private fun classified(problem: ApiError.Problem): ApiError =
+        if (problem.code == null && problem.status in ApiError.ServerUnavailable.STATUSES) {
+            ApiError.ServerUnavailable(problem.status, problem.retryAfterSeconds)
+        } else {
+            problem
+        }
 
     private fun isSuccess(status: Int): Boolean = status in SUCCESS
 

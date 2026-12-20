@@ -44,20 +44,17 @@ class SignInService(private val apis: ApiClients, private val caller: ApiCaller)
     }
 
     private fun failure(error: ApiError): SignInResult = when (error) {
-        ApiError.NoConnection -> SignInResult.Unreachable
+        ApiError.NoConnection, is ApiError.ServerUnavailable -> SignInResult.Unreachable
         is ApiError.InvalidResponse -> SignInResult.NotGrocman
         is ApiError.Problem -> when {
             error.code == ErrorCodes.INVALID_CREDENTIALS -> SignInResult.InvalidCredentials
             error.code == ErrorCodes.LOGIN_LOCKED -> SignInResult.LockedOut(error.retryAfterSeconds)
-            // H5: a reverse proxy answers 502-504 without a problem detail while the server is down or restarting.
-            error.code == null && error.status in PROXY_UNAVAILABLE -> SignInResult.Unreachable
             error.code == null && (error.status in SUCCESS || error.status == ApiCaller.HTTP_NOT_FOUND) -> SignInResult.NotGrocman
             else -> SignInResult.Failed(error)
         }
     }
 
     private companion object {
-        val PROXY_UNAVAILABLE = 502..504
         val SUCCESS = 200..299
     }
 }
