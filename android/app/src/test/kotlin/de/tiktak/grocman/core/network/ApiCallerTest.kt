@@ -268,6 +268,19 @@ class ApiCallerTest {
     }
 
     @Test
+    fun `N5 a problem body larger than the limit keeps only the status also without a declared length`() = runTest {
+        val padding = "x".repeat(ProblemReader.MAX_BODY_BYTES.toInt())
+        val body = """{"type":"about:blank","status":400,"code":"VALIDATION_FAILED","detail":"$padding"}"""
+        server.on(
+            "POST",
+            "/api/v1/auth/tokens",
+            MockResponse.Builder().code(400).addHeader("Content-Type", "application/problem+json").chunkedBody(body, CHUNK_BYTES).build(),
+        )
+
+        assertEquals(ApiError.Problem(400, null, null), caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("a", "b", "c")) }.errorOrNull())
+    }
+
+    @Test
     fun `N5 a problem body larger than the limit keeps only the status`() = runTest {
         val padding = "x".repeat(ProblemReader.MAX_BODY_BYTES.toInt())
         server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(400, "VALIDATION_FAILED", detail = padding))
@@ -284,5 +297,9 @@ class ApiCallerTest {
         val error = caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("a", "b", "c")) }.errorOrNull()
 
         assertNull((error as ApiError.Problem).retryAfterSeconds)
+    }
+
+    private companion object {
+        const val CHUNK_BYTES = 4096
     }
 }
