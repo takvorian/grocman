@@ -1,7 +1,7 @@
 import { readonly, ref, type Ref } from 'vue';
 import { ErrorCode, ifMatch, isApiError } from '@/api';
-import { confirmDelete } from '@/shared/composables/confirmation';
-import { useText } from '@/shared/i18n';
+import { confirm } from '@/shared/composables/confirmation';
+import { textKey, useText } from '@/shared/i18n';
 
 /** W00.7: one deletion, as `useDeletion().remove` takes it. */
 export interface DeletionRequest {
@@ -23,6 +23,18 @@ export interface Deletion {
   dismiss(): void;
   /** Asks, deletes, then calls `done`; `true` when the thing is gone. */
   remove(request: DeletionRequest): Promise<boolean>;
+}
+
+/** The usual delete question: "Delete “{name}”?" with a destructive "Delete" button. */
+export function confirmDelete(name: string): Promise<boolean> {
+  return confirm({
+    title: textKey('web.confirm.deleteTitle'),
+    message: textKey('web.confirm.deleteMessage'),
+    args: [name],
+    confirm: textKey('web.confirm.delete'),
+    cancel: textKey('web.confirm.cancel'),
+    destructive: true,
+  });
 }
 
 const CONFLICT = 409;

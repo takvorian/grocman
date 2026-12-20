@@ -364,8 +364,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   through `PUT /me/settings`, saves serialised, the last choice wins, 409 resolved by reloading the version) and
   cached for the sign-in page; at start and sign-in the user's stored choice wins, else a choice made in this browser
   while signed out, else the installation default `general.colorScheme`. One user's choice never passes to the next.
-- Questions (W00.7): `await confirm({ title, message, args, confirm, cancel, destructive })` or
-  `await confirmDelete(name)` from `@/shared/composables/confirmation` (one modal host in `App.vue`, questions queue;
+- Questions (W00.7): `await confirm({ title, message, args, confirm, cancel, destructive })` from
+  `@/shared/composables/confirmation` or `await confirmDelete(name)` from `@/shared/composables/deletion` (one modal host in `App.vue`, questions queue;
   an ended session answers open questions "cancel"). Never `window.confirm`. Dialogs: `UiDialog` (`open`, `title`,
   `closeLabel`, `size`; emits `close` on Escape and the close button; focus trap and return, page scroll locked;
   never closed by a click beside it), slots default and `footer`. Deleting: `useDeletion().remove({ name, version,

@@ -1,9 +1,11 @@
 import { shallowRef, type ShallowRef } from 'vue';
-import { textKey, type TextArgument, type TextKey } from '@/shared/i18n';
+import type { TextArgument, TextKey } from '@/shared/i18n';
 
 /**
  * W00.7: a question the user answers before something happens (delete, discard changes). The texts are keys, so the
- * open question follows a language switch; `args` fill `{0}` (the name of the thing, already formatted).
+ * open question follows a language switch; `args` fill `{0}` (the name of the thing, already formatted). This module
+ * has no texts of its own (the session store imports it, and pages before sign-in use only their own texts, H10);
+ * the delete question is `confirmDelete` in deletion.ts.
  */
 export interface ConfirmationRequest {
   title: TextKey;
@@ -46,18 +48,6 @@ export function confirm(request: ConfirmationRequest): Promise<boolean> {
   }));
   queue = answered;
   return answered;
-}
-
-/** The usual delete question: "Delete “{name}”?" with a destructive "Delete" button. */
-export function confirmDelete(name: string): Promise<boolean> {
-  return confirm({
-    title: textKey('web.confirm.deleteTitle'),
-    message: textKey('web.confirm.deleteMessage'),
-    args: [name],
-    confirm: textKey('web.confirm.delete'),
-    cancel: textKey('web.confirm.cancel'),
-    destructive: true,
-  });
 }
 
 /** For the confirmation host: the question shown now. */
