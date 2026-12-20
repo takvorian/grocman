@@ -184,7 +184,8 @@ export class TextsBackend {
     server.on('GET', '/api/v1/i18n/languages', () => {
       const active = [...this.languages].sort((left, right) => left.code.localeCompare(right.code))
         .filter((language) => language.active)
-        .map(({ version: _version, ...language }) => language);
+        .map((language) => ({ code: language.code, name: language.name, active: language.active,
+          defaultLanguage: language.defaultLanguage }));
       return jsonResponse({ content: active, page: 0, size: 500, totalElements: active.length });
     });
     server.on('GET', '/api/v1/i18n/languages/maintenance', (request) => {

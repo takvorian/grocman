@@ -7,9 +7,7 @@ import { renderApp } from '@/test/app';
 import { problemResponse, withPermissions } from '@/test/fakeServer';
 import { installTextsBackend, TEXTS_PATH, type TextsBackend } from '@/test/textsServer';
 
-vi.mock('@/shared/list/csv', async (original) => ({
-  ...await original<typeof import('@/shared/list/csv')>(), downloadText: vi.fn(),
-}));
+vi.mock('@/shared/list/csv', async (original) => ({ ...await original<object>(), downloadText: vi.fn() }));
 
 const WAIT = { timeout: 4000 };
 

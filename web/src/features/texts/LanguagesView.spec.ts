@@ -121,8 +121,8 @@ describe('W25.3 languages', () => {
     expect(within(row('de')).getByText('Inactive')).toBeInTheDocument();
   });
 
-  it('W25.3: a shipped language cannot be deleted – the server\'s reason is shown; a new one can', async () => {
-    const { user, backend, server } = await renderLanguages();
+  it('W25.3: a shipped language cannot be deleted – the server\'s reason is shown', async () => {
+    const { user, backend } = await renderLanguages();
     await chooseAction(user, 'de', 'Delete');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('A shipped language cannot be deleted; deactivate it instead.')).toBeInTheDocument();
