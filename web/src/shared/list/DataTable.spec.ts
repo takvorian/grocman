@@ -341,6 +341,40 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       content: { sort: 'name,asc' } }), WAIT);
   });
 
+  it.each([404, 403, 409, 422])('Q-UX-2: a %i on the first load shows the detail and keeps the remembered view',
+    async (status) => {
+      const { server } = await renderDemo(manyItems(), {
+        before: (fake) => {
+          fake.views.set('demo.items', { version: 0, content: { sort: 'price,asc' } });
+          fake.on('GET', DEMO_PATH, () => problemResponse(status, 'SOME_CODE', 'The group no longer exists.'));
+        },
+      });
+      expect(await screen.findByRole('alert')).toHaveTextContent('The group no longer exists.');
+      await settle();
+      expect(server.requestsTo('GET', DEMO_PATH)).toHaveLength(1);
+      await flushViewSaves();
+      expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(0);
+      expect(server.views.get('demo.items')).toEqual({ version: 0, content: { sort: 'price,asc' } });
+    });
+
+  it('Q-UX-2: after a context change a refused request no longer counts as a refused remembered view',
+    async () => {
+      const { server, router } = await renderDemo(manyItems(), {
+        before: (fake) => {
+          fake.views.set('demo.items', { version: 0, content: { sort: 'price,asc' } });
+          const original = fake.handlerFor('GET', DEMO_PATH);
+          fake.on('GET', DEMO_PATH, (request) => (new URL(request.url).searchParams.get('group') === 'x'
+            ? problemResponse(400, 'VALIDATION_FAILED', 'Unknown group x.') : original(request)));
+        },
+      });
+      await router.push('/demo?group=x');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Unknown group x.');
+      await settle();
+      await flushViewSaves();
+      expect(server.views.get('demo.items')).toEqual({ version: 0, content: { sort: 'price,asc' } });
+      expect(listQuery(server).get('sort')).toBe('price,asc');
+    });
+
   it.each([
     ['no calendar date', { from: '2026-02-30', to: '' }],
     ['out of range', { from: '0000-99-99', to: '' }],

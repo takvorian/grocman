@@ -161,6 +161,7 @@ function isRefused(error: ApiError): boolean {
 }
 
 const CLIENT_ERROR_MIN = 400;
+const BAD_REQUEST = 400;
 const CLIENT_ERROR_MAX = 499;
 
 function emptyFilters<F extends FilterDefinitions>(filters: F): FilterValues<F> {
@@ -281,9 +282,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   }
 
   /**
-   * A refused request (4xx with a problem) shows the server's detail. If it carried a remembered state (a sort field
-   * or filter value the server no longer takes), the list falls back to its defaults once, loads them and overwrites
-   * the remembered view, so the next visit does not fail again.
+   * A refused request (4xx with a problem) shows the server's detail. If it was a 400 and carried a remembered state
+   * (a sort field or filter value the server no longer takes), the list falls back to its defaults once, loads them
+   * and overwrites the remembered view, so the next visit does not fail again.
    */
   async function failed(error: ApiError): Promise<void> {
     if (!isRefused(error)) {
@@ -292,7 +293,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       return;
     }
     developerLog(`The list ${options.viewKey} was refused by the server:`, error);
-    if (fromMemory) {
+    // Only a 400 says the parameters (sort, filters) were refused; a 404 (the parent record of the context is gone),
+    // 403, 409 or 422 says nothing about the remembered view, which therefore stays.
+    if (fromMemory && error.status === BAD_REQUEST) {
       fromMemory = false;
       applyDefaults();
       remember();
@@ -431,6 +434,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
 
   watch(allColumns, repairColumns);
   watch(() => options.context?.(), () => {
+    fromMemory = false; // the next refusal concerns the new context, not the remembered view
     page.value = 0;
     if (!restoring) {
       void load();
