@@ -78,6 +78,8 @@ export class FakeServer {
   settings: SettingResponse[] = installationSettings();
   /** The user's colour scheme (`user.colorScheme`): value `null` and no version = never chosen. */
   userColorScheme: { value: string | null; version?: number } = { value: null };
+  /** Texts of test-only features, delivered with the shipped ones when signed in. */
+  extraTexts: Partial<Record<ShippedLanguage, Record<string, string>>> = {};
   /** Remembered list views of the user (`/me/views/{viewKey}`). */
   readonly views = new Map<string, StoredView>();
   private readonly routes: Route[] = [];
@@ -176,7 +178,7 @@ export class FakeServer {
 
   private texts(request: Request, language: ShippedLanguage): Response {
     const signedIn = this.user !== null;
-    const texts = deliveredTexts(language, signedIn);
+    const texts = { ...deliveredTexts(language, signedIn), ...(signedIn ? this.extraTexts[language] : {}) };
     const cacheKey = `${language}|${signedIn}`;
     const entityTag = this.entityTags.get(cacheKey) ?? `"${language}-${signedIn}-1"`;
     this.entityTags.set(cacheKey, entityTag);

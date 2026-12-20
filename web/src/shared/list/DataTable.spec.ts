@@ -1,0 +1,286 @@
+import { screen, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FEATURES } from '@/app/features/registry';
+import { renderApp, settle, type AppOptions } from '@/test/app';
+import { demoFeature } from '@/test/demo/demoFeature';
+import { DEMO_PATH, demoItem, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
+import { jsonResponse, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
+
+const VIEW_PATH = '/api/v1/me/views/demo.items';
+const WAIT = { timeout: 4000 };
+
+function manyItems(count = 60): DemoItem[] {
+  return Array.from({ length: count }, (_, index) => demoItem(index + 1));
+}
+
+async function renderDemo(items: DemoItem[] = manyItems(), options: AppOptions = {}) {
+  const app = await renderApp('/demo', {
+    user: testUser(), features: [...FEATURES, demoFeature], ...options,
+    before: (server) => {
+      installDemoServer(server, items);
+      options.before?.(server);
+    },
+  });
+  await screen.findByRole('table', { name: 'Demo items' });
+  await vi.waitFor(() => expect(screen.queryByText('Loading entries')).toBeNull());
+  return { ...app, user: userEvent.setup() };
+}
+
+/** The query of the n-th request (0-based; -1 = the last) of the list. */
+function listQuery(server: FakeServer, index = -1): URLSearchParams {
+  const requests = server.requestsTo('GET', DEMO_PATH);
+  const request = requests.at(index);
+  if (request === undefined) {
+    throw new Error('no list request');
+  }
+  return new URL(request.url).searchParams;
+}
+
+function rowNames(): string[] {
+  const table = screen.getByRole('table', { name: 'Demo items' });
+  return within(table).getAllByRole('rowheader').map((cell) => cell.textContent.trim());
+}
+
+function columnHeads(): string[] {
+  return screen.getAllByRole('columnheader').map((head) => head.textContent.trim());
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('list building block (W00.6, Q-UX-2)', () => {
+  it('W00.6: loads the first page sorted by the default order, with formatted cells and the entry count', async () => {
+    const { server } = await renderDemo();
+    const query = listQuery(server);
+    expect(Object.fromEntries(query)).toEqual({ page: '0', size: '25', sort: 'name,asc' });
+    expect(rowNames()).toHaveLength(25);
+    expect(rowNames()[0]).toBe('Item 01');
+    expect(columnHeads()).toEqual(['Name', 'Category', 'Quantity', 'Price', 'Best before', 'Active']);
+    const firstRow = screen.getAllByRole('row')[1] as HTMLElement;
+    expect(within(firstRow).getAllByRole('cell').map((cell) => cell.textContent.trim()))
+      .toEqual(['Fruit', '1.5', '€1.99', '12/02/2026', 'No']);
+    // shown below the table and announced politely after loading
+    expect(screen.getAllByText('Entries: 60').map((element) => element.getAttribute('aria-live')))
+      .toEqual(['polite', null]);
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
+    expect(screen.getByRole('columnheader', { name: 'Quantity' })).toHaveAttribute('aria-sort', 'none');
+    expect(screen.getByRole('columnheader', { name: 'Active' })).not.toHaveAttribute('aria-sort');
+  });
+
+  it('W00.6: a click on a column head sorts by it, a second click reverses; sorting starts at the first page',
+    async () => {
+      const { server, user } = await renderDemo();
+      await user.click(screen.getByRole('button', { name: 'Next page' }));
+      await vi.waitFor(() => expect(listQuery(server).get('page')).toBe('1'));
+      await user.click(within(screen.getByRole('columnheader', { name: 'Quantity' })).getByRole('button'));
+      await vi.waitFor(() => expect(Object.fromEntries(listQuery(server)))
+        .toEqual({ page: '0', size: '25', sort: 'quantity,asc' }));
+      expect(screen.getByRole('columnheader', { name: 'Quantity' })).toHaveAttribute('aria-sort', 'ascending');
+      // keyboard: the sort button is a real button
+      within(screen.getByRole('columnheader', { name: 'Quantity' })).getByRole('button').focus();
+      await user.keyboard('{Enter}');
+      await vi.waitFor(() => expect(listQuery(server).get('sort')).toBe('quantity,desc'));
+      await vi.waitFor(() => expect(rowNames()[0]).toBe('Item 60'));
+      expect(screen.getByRole('columnheader', { name: 'Quantity' })).toHaveAttribute('aria-sort', 'descending');
+      expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'none');
+    });
+
+  it('W00.6: paging (first, previous, next, last) and the page size as the server expects them', async () => {
+    const { server, user } = await renderDemo();
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Last page' }));
+    await vi.waitFor(() => expect(screen.getByText('Page 3 of 3')).toBeInTheDocument());
+    expect(listQuery(server).get('page')).toBe('2');
+    expect(rowNames()).toHaveLength(10);
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Previous page' }));
+    await vi.waitFor(() => expect(listQuery(server).get('page')).toBe('1'));
+    await user.click(screen.getByRole('button', { name: 'First page' }));
+    await vi.waitFor(() => expect(listQuery(server).get('page')).toBe('0'));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Entries per page' }), '50');
+    await vi.waitFor(() => expect(Object.fromEntries(listQuery(server)))
+      .toEqual({ page: '0', size: '50', sort: 'name,asc' }));
+    await vi.waitFor(() => expect(screen.getByText('Page 1 of 2')).toBeInTheDocument());
+  });
+
+  it('Q-UX-2: search and typed filters are sent as the endpoint\'s parameters; text waits for a pause in typing',
+    async () => {
+      const { server, user } = await renderDemo();
+      const before = server.requestsTo('GET', DEMO_PATH).length;
+      await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'item 1');
+      await vi.waitFor(() => expect(listQuery(server).get('q')).toBe('item 1'), WAIT);
+      // one request after typing six characters, not six
+      expect(server.requestsTo('GET', DEMO_PATH).length).toBe(before + 1);
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Dairy');
+      await vi.waitFor(() => expect(listQuery(server).get('category')).toBe('Dairy'));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'true');
+      await vi.waitFor(() => expect(listQuery(server).get('active')).toBe('true'));
+      await user.type(screen.getByLabelText('From'), '2026-12-03');
+      await vi.waitFor(() => expect(listQuery(server).get('from')).toBe('2026-12-03'));
+      await user.type(screen.getByLabelText('Note'), 'x');
+      await vi.waitFor(() => expect(listQuery(server).get('note')).toBe('x'), WAIT);
+      expect(Object.fromEntries(listQuery(server))).toEqual({
+        page: '0', size: '25', sort: 'name,asc', q: 'item 1', category: 'Dairy', active: 'true', from: '2026-12-03',
+        note: 'x',
+      });
+      await user.click(screen.getAllByRole('button', { name: 'Reset filters' })[0] as HTMLElement);
+      await vi.waitFor(() => expect(Object.fromEntries(listQuery(server)))
+        .toEqual({ page: '0', size: '25', sort: 'name,asc' }));
+      expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveValue('');
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('');
+    });
+
+  it('W00.6: an answer to an outdated request is never shown (no stale page after a quick filter change)',
+    async () => {
+      let releaseSlow: (() => void) | undefined;
+      const { server, user } = await renderDemo();
+      const items = manyItems();
+      server.on('GET', DEMO_PATH, async (request) => {
+        const params = new URL(request.url).searchParams;
+        const category = params.get('category');
+        const content = items.filter((item) => category === null || item.category === category).slice(0, 3);
+        if (category === 'Dairy') {
+          await new Promise<void>((resolve) => {
+            releaseSlow = resolve;
+          });
+        }
+        return jsonResponse({ content, page: 0, size: 25, totalElements: content.length });
+      });
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Dairy');
+      await vi.waitFor(() => expect(releaseSlow).toBeDefined());
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Bakery');
+      await vi.waitFor(() => expect(rowNames()).toEqual(['Item 02', 'Item 05', 'Item 08']));
+      releaseSlow?.();
+      await settle();
+      expect(rowNames()).toEqual(['Item 02', 'Item 05', 'Item 08']);
+      const dairy = server.requestsTo('GET', DEMO_PATH).find((request) => request.url.includes('category=Dairy'));
+      expect(dairy?.signal.aborted).toBe(true);
+    });
+
+  it('W00.6: empty list, no match for the filters (with reset) and a failure with retry', async () => {
+    let failing = true;
+    const { server, user } = await renderDemo([], {
+      before: (fake) => fake.on('GET', DEMO_PATH, (request) => (new URL(request.url).searchParams.has('q') && failing
+        ? problemResponse(500, 'INTERNAL', 'Boom') : jsonResponse({ content: [], page: 0, size: 25, totalElements: 0 }))),
+    });
+    expect(screen.getByText('There are no entries yet.')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'zz');
+    expect(await screen.findByText('The list could not be loaded.', {}, WAIT)).toBeInTheDocument();
+    failing = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No entries match the search and the filters.')).toBeInTheDocument();
+    expect(server.requestsTo('GET', DEMO_PATH).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('W00.6: columns can be hidden and shown; one column always stays', async () => {
+    const { user } = await renderDemo();
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    expect(screen.getByRole('button', { name: 'Columns' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('checkbox', { name: 'Name' })).toBeNull(); // the row's name cannot be hidden
+    await user.click(screen.getByRole('checkbox', { name: 'Price' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Changed' }));
+    expect(columnHeads()).toEqual(['Name', 'Category', 'Quantity', 'Best before', 'Changed', 'Active']);
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Columns' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Columns' })).toHaveFocus();
+  });
+
+  it('Q-UX-2: sort, page size, columns and filters are stored at the user (debounced, the last state wins)',
+    async () => {
+      const { server, user } = await renderDemo();
+      await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Entries per page' }), '100');
+      await user.click(screen.getByRole('button', { name: 'Columns' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Category' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Changed' }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'false');
+      await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'item');
+      await vi.waitFor(() => expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(1), WAIT);
+      expect(server.views.get('demo.items')).toEqual({
+        version: 0,
+        content: { sort: 'price,asc', size: 100, columns: { category: false, updatedAt: true },
+          filters: { active: false } },
+      });
+      // neither the search nor the page number is remembered
+      expect(JSON.stringify(server.views.get('demo.items'))).not.toContain('item');
+    });
+
+  it('Q-UX-2: the remembered view applies at the next visit, before the first page is loaded', async () => {
+    const { server } = await renderDemo(manyItems(), {
+      before: (fake) => fake.views.set('demo.items', { version: 3, content: {
+        sort: 'quantity,desc', size: 50, columns: { category: false, updatedAt: true },
+        filters: { category: 'Fruit', bestBefore: { from: '2026-12-01', to: '' } },
+      } }),
+    });
+    expect(server.requestsTo('GET', DEMO_PATH)).toHaveLength(1);
+    expect(Object.fromEntries(listQuery(server))).toEqual({
+      page: '0', size: '50', sort: 'quantity,desc', category: 'Fruit', from: '2026-12-01',
+    });
+    expect(columnHeads()).toEqual(['Name', 'Quantity', 'Price', 'Best before', 'Changed', 'Active']);
+    expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('Fruit');
+    expect(screen.getByLabelText('From')).toHaveValue('2026-12-01');
+    expect(screen.getByRole('combobox', { name: 'Entries per page' })).toHaveValue('50');
+    expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(0);
+  });
+
+  it('Q-UX-2: a stored view that no longer fits is repaired piece by piece, never an error', async () => {
+    const { server } = await renderDemo(manyItems(), {
+      before: (fake) => fake.views.set('demo.items', { version: 1, content: {
+        sort: 'removedColumn,asc', size: 33, columns: { gone: false, price: 'no', name: false, category: false },
+        filters: { removed: 'x', category: 'Vegetables', active: 'yes', note: 'kept', bestBefore: { from: 'soon' } },
+        unknown: true,
+      } }),
+    });
+    expect(Object.fromEntries(listQuery(server))).toEqual({ page: '0', size: '25', sort: 'name,asc', note: 'kept' });
+    expect(columnHeads()).toEqual(['Name', 'Quantity', 'Price', 'Best before', 'Active']);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Q-UX-2: a save conflict (stored in another tab meanwhile) reloads the version and saves again', async () => {
+    const { server, user } = await renderDemo(manyItems(), {
+      before: (fake) => fake.views.set('demo.items', { version: 0, content: { size: 50 } }),
+    });
+    server.views.set('demo.items', { version: 5, content: { size: 100 } }); // another tab saved meanwhile
+    await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));
+    await vi.waitFor(() => expect(server.views.get('demo.items')?.version).toBe(6), WAIT);
+    expect(server.views.get('demo.items')?.content).toEqual({ sort: 'price,asc', size: 50 });
+    expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(2);
+    expect(screen.queryByText(/could not be saved/)).toBeNull();
+  });
+
+  it('Q-UX-2: a failure to save shows one unobtrusive message; the list keeps working', async () => {
+    const { server, user } = await renderDemo(manyItems(), {
+      before: (fake) => fake.on('PUT', VIEW_PATH, () => problemResponse(422, 'VIEW_STATE_LIMIT_REACHED', 'Full')),
+    });
+    await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));
+    const message = 'Sorting, columns and filters of this list could not be saved for your next visit.';
+    expect(await screen.findByText(message, {}, WAIT)).toBeInTheDocument();
+    await user.click(within(screen.getByRole('columnheader', { name: 'Quantity' })).getByRole('button'));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(2), WAIT);
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    expect(listQuery(server).get('sort')).toBe('quantity,asc');
+    await user.click(screen.getByRole('button', { name: 'Close message' }));
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it('Q-UX-2: a pending save is sent when the user leaves the list', async () => {
+    const { server, user, router } = await renderDemo();
+    await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));
+    await router.push('/');
+    await vi.waitFor(() => expect(server.views.get('demo.items')?.content).toEqual({ sort: 'price,asc' }));
+  });
+
+  it('W00.6: the last page shrinks away (entries deleted elsewhere): the list shows the new last page', async () => {
+    const items = manyItems(30);
+    const { server, user } = await renderDemo(items);
+    items.splice(20);
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await vi.waitFor(() => expect(rowNames()).toEqual(['Item 01', 'Item 02', 'Item 03', 'Item 04', 'Item 05',
+      'Item 06', 'Item 07', 'Item 08', 'Item 09', 'Item 10', 'Item 11', 'Item 12', 'Item 13', 'Item 14', 'Item 15',
+      'Item 16', 'Item 17', 'Item 18', 'Item 19', 'Item 20']));
+    expect(listQuery(server).get('page')).toBe('0');
+  });
+});

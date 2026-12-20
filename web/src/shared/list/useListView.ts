@@ -327,10 +327,14 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     if (exporting.status === 'running') {
       return;
     }
-    exportController = new AbortController();
+    const own = new AbortController();
+    exportController = own;
     Object.assign(exporting, { status: 'running', fetched: 0, total: total.value });
     try {
-      const all = await fetchAll(exportController.signal);
+      const all = await fetchAll(own.signal);
+      if (own.signal.aborted) {
+        return;
+      }
       if (all === undefined) {
         exporting.status = 'tooMany';
         return;
@@ -343,7 +347,10 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
         CSV_MIME_TYPE);
       exporting.status = 'idle';
     } catch (error) {
-      exporting.status = isApiError(error, ErrorCode.ABORTED) ? 'idle' : 'failed';
+      if (own.signal.aborted) {
+        return;
+      }
+      exporting.status = 'failed';
       if (!isApiError(error)) {
         throw error;
       }
@@ -396,9 +403,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     exportCsv,
     cancelExport() {
       exportController?.abort();
-      if (exporting.status !== 'running') {
-        exporting.status = 'idle';
-      }
+      exporting.status = 'idle';
     },
   };
 }

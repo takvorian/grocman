@@ -1,0 +1,183 @@
+import { call } from '@/api';
+import { client } from '@/api/generated/client.gen';
+import type { Page } from '@/shared/list';
+import { jsonResponse, problemResponse, type FakeServer } from '../fakeServer';
+
+/**
+ * A resource that exists only in tests (`/api/v1/demo/items`), served by the FakeServer like a real list endpoint
+ * (API-C-4: page, size, sort, filters; API-C-6: version; API-C-5: field errors), so the building blocks of W00.6 and
+ * W00.7 can be exercised through the whole application without a real dialog.
+ */
+export interface DemoItem {
+  id: number;
+  version: number;
+  name: string;
+  category: string;
+  /** DECIMAL(15,4) as the API sends it: a JSON number. */
+  quantity: number;
+  price: number;
+  bestBefore?: string;
+  updatedAt: string;
+  active: boolean;
+  note?: string;
+  lines: { amount: number }[];
+}
+
+export const DEMO_PATH = '/api/v1/demo/items';
+export const CATEGORIES = ['Dairy', 'Fruit', 'Bakery'] as const;
+/** Field the server reports although no form shows it (goes to the form's message). */
+export const UNSHOWN_FIELD_TRIGGER = 'server-only';
+export const TAKEN_NAME = 'Taken';
+
+export function demoItem(id: number, overrides: Partial<DemoItem> = {}): DemoItem {
+  return {
+    id, version: 0, name: `Item ${String(id).padStart(2, '0')}`, category: CATEGORIES[id % CATEGORIES.length] as string,
+    quantity: id * 1.5, price: id + 0.99, bestBefore: `2026-12-${String((id % 28) + 1).padStart(2, '0')}`,
+    updatedAt: '2026-12-18T09:05:00Z', active: id % 2 === 0, note: '', lines: [{ amount: 1 }, { amount: 2 }],
+    ...overrides,
+  };
+}
+
+/** German and English texts of the demo feature (delivered by the FakeServer like shipped texts). */
+export const DEMO_TEXTS = {
+  en: {
+    'web.demo.title': 'Demo items', 'web.demo.search': 'Search items', 'web.demo.name': 'Name',
+    'web.demo.category': 'Category', 'web.demo.quantity': 'Quantity', 'web.demo.price': 'Price',
+    'web.demo.bestBefore': 'Best before', 'web.demo.updatedAt': 'Changed', 'web.demo.active': 'Active',
+    'web.demo.activeYes': 'Active only', 'web.demo.activeNo': 'Inactive only', 'web.demo.note': 'Note',
+    'web.demo.new': 'New item', 'web.demo.edit': 'Edit item', 'web.demo.amount': 'Amount {0}',
+    'web.demo.delete': 'Delete',
+  },
+  de: {
+    'web.demo.title': 'Demo-Einträge', 'web.demo.search': 'Einträge suchen', 'web.demo.name': 'Name',
+    'web.demo.category': 'Kategorie', 'web.demo.quantity': 'Menge', 'web.demo.price': 'Preis',
+    'web.demo.bestBefore': 'Mindestens haltbar bis', 'web.demo.updatedAt': 'Geändert', 'web.demo.active': 'Aktiv',
+    'web.demo.activeYes': 'Nur aktive', 'web.demo.activeNo': 'Nur inaktive', 'web.demo.note': 'Notiz',
+    'web.demo.new': 'Neuer Eintrag', 'web.demo.edit': 'Eintrag bearbeiten', 'web.demo.amount': 'Menge {0}',
+    'web.demo.delete': 'Löschen',
+  },
+};
+
+export interface DemoQuery {
+  page: number;
+  size: number;
+  sort: string[];
+  q?: string;
+  category?: string;
+  active?: boolean;
+  from?: string;
+  to?: string;
+  note?: string;
+}
+
+export type DemoChange = Partial<Omit<DemoItem, 'id' | 'version' | 'updatedAt'>> & { version?: number };
+
+/** The demo feature's client: the generated client's transport (cookies, CSRF, Accept-Language) with own paths. */
+export const demoApi = {
+  list: (query: DemoQuery, signal?: AbortSignal) =>
+    call(client.get<{ 200: Page<DemoItem> }>({ url: DEMO_PATH, query: { ...query }, signal })),
+  get: (id: number) => call(client.get<{ 200: DemoItem }>({ url: `${DEMO_PATH}/${id}` })),
+  patch: (id: number, body: DemoChange) => call(client.patch<{ 200: DemoItem }>({
+    url: `${DEMO_PATH}/${id}`, body, headers: { 'Content-Type': 'application/json' },
+  })),
+  create: (body: DemoChange) => call(client.post<{ 201: DemoItem }>({
+    url: DEMO_PATH, body, headers: { 'Content-Type': 'application/json' },
+  })),
+};
+
+type Comparable = string | number | boolean;
+
+function compare(left: Comparable | undefined, right: Comparable | undefined): number {
+  if (left === right) {
+    return 0;
+  }
+  if (left === undefined) {
+    return -1;
+  }
+  if (right === undefined) {
+    return 1;
+  }
+  return left < right ? -1 : 1;
+}
+
+function filtered(items: readonly DemoItem[], params: URLSearchParams): DemoItem[] {
+  const q = params.get('q')?.toLowerCase();
+  const category = params.get('category');
+  const active = params.get('active');
+  const from = params.get('from');
+  const to = params.get('to');
+  return items.filter((item) => (q === undefined || item.name.toLowerCase().includes(q))
+    && (category === null || item.category === category)
+    && (active === null || String(item.active) === active)
+    && (from === null || (item.bestBefore ?? '') >= from)
+    && (to === null || (item.bestBefore !== undefined && item.bestBefore <= to)));
+}
+
+function sorted(items: DemoItem[], params: URLSearchParams): DemoItem[] {
+  const [field, direction] = (params.get('sort') ?? 'id,asc').split(',') as [keyof DemoItem, string];
+  const sign = direction === 'desc' ? -1 : 1;
+  return items.sort((left, right) => sign * compare(left[field] as Comparable, right[field] as Comparable)
+    || left.id - right.id);
+}
+
+function fieldErrors(change: DemoChange): { field: string; code: string; message: string }[] {
+  const errors = [];
+  if (change.name === TAKEN_NAME) {
+    errors.push({ field: 'name', code: 'NAME_NOT_UNIQUE', message: 'This name is already taken.' });
+  }
+  (change.lines ?? []).forEach((line, index) => {
+    if (line.amount < 0) {
+      errors.push({ field: `lines[${index}].amount`, code: 'MIN', message: 'Must not be negative.' });
+    }
+  });
+  if (change.note === UNSHOWN_FIELD_TRIGGER) {
+    errors.push({ field: 'internalCode', code: 'INVALID', message: 'The internal code is invalid.' });
+  }
+  return errors;
+}
+
+/** Installs the demo resource on a fake server; the returned list is the server's data (tests may change it). */
+export function installDemoServer(server: FakeServer, items: DemoItem[]): DemoItem[] {
+  server.extraTexts = DEMO_TEXTS;
+  const byId = (match: RegExpExecArray) => items.find((item) => item.id === Number(match[1]));
+  server.on('GET', DEMO_PATH, (request) => {
+    const params = new URL(request.url).searchParams;
+    const page = Number(params.get('page') ?? 0);
+    const size = Number(params.get('size') ?? 50);
+    const all = sorted(filtered(items, params), params);
+    return jsonResponse({ content: all.slice(page * size, (page + 1) * size), page, size, totalElements: all.length });
+  });
+  const ITEM = /^\/api\/v1\/demo\/items\/(\d+)$/;
+  server.on('GET', ITEM, (_request, match) => {
+    const item = byId(match);
+    return item === undefined ? problemResponse(404, 'NOT_FOUND', 'Not found') : jsonResponse(item);
+  });
+  server.on('PATCH', ITEM, async (request, match) => {
+    const item = byId(match);
+    const change = await request.json() as DemoChange;
+    if (item === undefined) {
+      return problemResponse(404, 'NOT_FOUND', 'Not found');
+    }
+    if (change.version !== item.version) {
+      return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.');
+    }
+    const errors = fieldErrors(change);
+    if (errors.length > 0) {
+      return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors });
+    }
+    const { version: _version, ...changes } = change;
+    Object.assign(item, changes, { version: item.version + 1 });
+    return jsonResponse(item);
+  });
+  server.on('POST', DEMO_PATH, async (request) => {
+    const change = await request.json() as DemoChange;
+    const errors = fieldErrors(change);
+    if (errors.length > 0) {
+      return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors });
+    }
+    const created = demoItem(Math.max(0, ...items.map((item) => item.id)) + 1, { ...change, version: 0 });
+    items.push(created);
+    return jsonResponse(created, { status: 201 });
+  });
+  return items;
+}
