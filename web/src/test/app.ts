@@ -13,7 +13,7 @@ import { useNoticeStore } from '@/app/stores/notices';
 import { useSessionStore } from '@/app/stores/session';
 import { useStartupStore } from '@/app/stores/startup';
 import { resetConfirmation } from '@/shared/composables/confirmation';
-import { resetColorScheme } from '@/shared/composables/useColorScheme';
+import { resetColorScheme, useColorScheme } from '@/shared/composables/useColorScheme';
 import {
   DEFAULT_CURRENCY, DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, setInstallationCurrency, setInstallationTimeZone,
   setInstallationWeekStart,
@@ -61,6 +61,7 @@ export function setUpApp(options: AppOptions = {}): TestApp {
   if (options.storedLanguage !== undefined) {
     window.localStorage.setItem(LANGUAGE_STORAGE_KEY, options.storedLanguage);
   }
+  useColorScheme(); // as main.ts: the browser's choice applies from the start
   const session = useSessionStore(pinia);
   const language = useLanguageStore(pinia);
   const notices = useNoticeStore(pinia);

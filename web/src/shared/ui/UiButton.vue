@@ -41,7 +41,7 @@ const passed = usePassedAttributes();
     :type="props.type"
     :label="props.label"
     :loading="props.busy"
-    :disabled="props.disabled"
+    :disabled="props.disabled || props.busy"
     :fluid="props.fullWidth"
     :severity="severity"
     :text="props.variant === 'quiet'"
