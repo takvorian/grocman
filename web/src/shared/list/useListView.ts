@@ -158,6 +158,12 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   const failure = ref<string>();
   /** The state shown comes from the remembered view and the user has not changed it yet. */
   let fromMemory = false;
+  /**
+   * Q-UX-2: until the remembered view has answered, nothing is loaded (one first load, not two), and what the user
+   * changes meanwhile is kept: `touched` names those parts (`sort`, `size`, `filter:<key>`, `column:<key>`).
+   */
+  let restoring = true;
+  const touched = new Set<string>();
   const loading = ref(false);
   const exporting = reactive<ListExport>({ status: 'idle', fetched: 0, total: 0 });
   const rememberFailed = ref(false);
@@ -284,6 +290,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   function changed(delayMs = 0): void {
     fromMemory = false;
     page.value = 0;
+    if (restoring) {
+      return; // the start loads and remembers once the remembered view is applied
+    }
     remember();
     if (delayMs > 0) {
       clearTimeout(searchTimer);
@@ -297,14 +306,25 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     const remembered = decodeView(await memory.load(), {
       columns: options.columns, filters: definitions, pageSizes,
     });
-    sort.value = (remembered.sort as SortOrder<S> | undefined) ?? options.defaultSort;
-    size.value = remembered.size ?? size.value;
-    columnChoice.value = remembered.columns;
-    for (const [key, value] of Object.entries(remembered.filters)) {
+    const untouched = (part: string) => !touched.has(part);
+    if (untouched('sort')) {
+      sort.value = (remembered.sort as SortOrder<S> | undefined) ?? options.defaultSort;
+    }
+    if (untouched('size')) {
+      size.value = remembered.size ?? size.value;
+    }
+    const columns = Object.entries(remembered.columns).filter(([key]) => untouched(`column:${key}`));
+    columnChoice.value = { ...Object.fromEntries(columns), ...columnChoice.value };
+    const restored = Object.entries(remembered.filters).filter(([key]) => untouched(`filter:${key}`));
+    for (const [key, value] of restored) {
       (filters as Record<string, unknown>)[key] = value;
     }
-    fromMemory = remembered.sort !== undefined || remembered.size !== undefined
-      || Object.keys(remembered.filters).length > 0;
+    fromMemory = (untouched('sort') && remembered.sort !== undefined)
+      || (untouched('size') && remembered.size !== undefined) || restored.length > 0;
+    restoring = false;
+    if (touched.size > 0) {
+      remember();
+    }
     await load();
   }
 
@@ -344,6 +364,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   });
 
   function sortBy(field: S): void {
+    touched.add('sort');
     const direction = sort.value?.field === field && sort.value.direction === 'asc' ? 'desc' : 'asc';
     sort.value = { field, direction };
     changed();
@@ -365,15 +386,20 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       choice[key] = visible;
     }
     columnChoice.value = choice;
-    remember();
+    touched.add(`column:${key}`);
+    if (!restoring) {
+      remember();
+    }
   }
 
   function setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void {
+    touched.add(`filter:${key}`);
     (filters as Record<string, unknown>)[key] = copyFilterValue(value);
     changed(definitions[key]?.kind === 'text' ? SEARCH_DELAY_MS : 0);
   }
 
   function resetFilters(): void {
+    Object.keys(definitions).forEach((key) => touched.add(`filter:${key}`));
     Object.assign(filters, emptyFilters(definitions));
     search.value = '';
     changed();
@@ -480,10 +506,13 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     setPage(next) {
       fromMemory = false;
       page.value = Math.min(Math.max(0, next), pageCount.value - 1);
-      void load();
+      if (!restoring) {
+        void load();
+      }
     },
     setSize(next) {
       if (pageSizes.includes(next)) {
+        touched.add('size');
         size.value = next;
         changed();
       }
@@ -493,7 +522,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       search.value = text;
       page.value = 0;
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => void load(), SEARCH_DELAY_MS);
+      if (!restoring) {
+        searchTimer = setTimeout(() => void load(), SEARCH_DELAY_MS);
+      }
     },
     setFilter,
     resetFilters,

@@ -397,4 +397,48 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(screen.queryByText(/could not be saved/)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('Q-UX-2: the first load waits for the remembered view; changes made meanwhile are kept, the rest applies',
+    async () => {
+      let releaseView: (() => void) | undefined;
+      const app = await renderApp('/demo', {
+        user: testUser(), features: [...FEATURES, demoFeature],
+        before: (server) => {
+          installDemoServer(server, manyItems());
+          server.views.set('demo.items', { version: 2, content: { sort: 'price,desc',
+            filters: { category: 'Fruit', active: true } } });
+          const original = server.handlerFor('GET', VIEW_PATH);
+          server.on('GET', VIEW_PATH, async (request) => {
+            await new Promise<void>((resolve) => {
+              releaseView = resolve;
+            });
+            return original(request);
+          });
+        },
+      });
+      const user = userEvent.setup();
+      await screen.findByRole('table', { name: 'Demo items' });
+      await vi.waitFor(() => expect(releaseView).toBeDefined());
+      await user.click(within(screen.getByRole('columnheader', { name: 'Quantity' })).getByRole('button'));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Dairy');
+      expect(app.server.requestsTo('GET', DEMO_PATH)).toHaveLength(0);
+      releaseView?.();
+      await vi.waitFor(() => expect(app.server.requestsTo('GET', DEMO_PATH)).toHaveLength(1));
+      await settle();
+      expect(app.server.requestsTo('GET', DEMO_PATH)).toHaveLength(1);
+      expect(Object.fromEntries(listQuery(app.server))).toEqual({ page: '0', size: '25', sort: 'quantity,asc',
+        category: 'Dairy', active: 'true' });
+      await vi.waitFor(() => expect(app.server.views.get('demo.items')?.content).toEqual({ sort: 'quantity,asc',
+        filters: { category: 'Dairy', active: true } }), WAIT);
+    });
+
+  it('Q-UX-2: "nothing stored" as a 200 without content is the same as a 404', async () => {
+    const { server, user } = await renderDemo(manyItems(), {
+      before: (fake) => fake.on('GET', VIEW_PATH, () => jsonResponse({ viewKey: 'demo.items' })),
+    });
+    expect(Object.fromEntries(listQuery(server))).toEqual({ page: '0', size: '25', sort: 'name,asc' });
+    await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(1), WAIT);
+    expect(await server.requestsTo('PUT', VIEW_PATH)[0]?.clone().json()).toEqual({ content: { sort: 'price,asc' } });
+  });
 });
