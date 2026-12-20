@@ -8,6 +8,7 @@ import { useText } from '@/shared/i18n';
 import { AppLogo, UiButton, UiDrawer } from '@/shared/ui';
 import AppHeader from './AppHeader.vue';
 import AppNavigation from './AppNavigation.vue';
+import AppSectionTabs from './AppSectionTabs.vue';
 
 /**
  * W00.1: navigation on the left, header, content. Below 1,024 px the navigation moves into a drawer opened from the
@@ -91,6 +92,8 @@ function keepFocus(): void {
     <div class="app-shell__main">
       <AppHeader :navigation-id="DRAWER_ID" :navigation-open="drawerOpen" @open-navigation="drawerOpen = true" />
       <main :id="MAIN_ID" ref="main" class="app-shell__content" tabindex="-1">
+        <!-- W23.1: the tab bar of a tabbed section (settings) above the pages of its tabs. -->
+        <AppSectionTabs />
         <NoAccessView v-if="!permitted" />
         <!-- W00.7: a page belongs to its path: /users/5 → /users/6 mounts the page anew (the query does not). -->
         <RouterView v-else v-slot="{ Component, route: shown }">

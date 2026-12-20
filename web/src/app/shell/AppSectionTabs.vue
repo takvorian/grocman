@@ -1,0 +1,107 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { locateTab, visibleTabs } from '@/app/navigation/sectionTabs';
+import { useSessionStore } from '@/app/stores/session';
+import { useText } from '@/shared/i18n';
+
+/**
+ * W23.1: the tab bar of a tabbed section (settings), drawn by the shell above every page that belongs to one of its
+ * tabs, so that the tab pages themselves only draw their own page header and content. A navigation landmark of real
+ * links: the tab of the page (also of its sub-pages) is marked with `aria-current`; switching tabs is a route change,
+ * so a page with unsaved changes asks first. On narrow screens the bar scrolls sideways and keeps the selected tab
+ * in view.
+ */
+const { t } = useText();
+const route = useRoute();
+const router = useRouter();
+const session = useSessionStore();
+const list = useTemplateRef<HTMLElement>('list');
+
+const located = computed(() => locateTab(route.name));
+const tabs = computed(() => (located.value === undefined ? []
+  : visibleTabs(located.value.section, (name) => router.hasRoute(name), (permissions) => session.holdsAny(permissions))));
+
+function currentOf(tabRoute: string): 'page' | 'true' | undefined {
+  if (located.value?.tab.route !== tabRoute) {
+    return undefined;
+  }
+  return located.value.exact ? 'page' : 'true';
+}
+
+/** Keeps the selected tab visible when the bar is wider than the screen (768 px). */
+async function revealSelected(): Promise<void> {
+  await nextTick();
+  const selected = list.value?.querySelector<HTMLElement>('[aria-current]');
+  if (selected !== null && selected !== undefined && typeof selected.scrollIntoView === 'function') {
+    selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+onMounted(revealSelected);
+watch(() => located.value?.tab.route, revealSelected);
+</script>
+
+<template>
+  <nav v-if="located !== undefined && tabs.length > 0" class="section-tabs" :aria-label="t(located.section.label)">
+    <ul ref="list" class="section-tabs__list">
+      <li v-for="tab in tabs" :key="tab.route" class="section-tabs__item">
+        <RouterLink class="section-tabs__link" :to="{ name: tab.route }" :aria-current="currentOf(tab.route)">
+          {{ t(tab.key) }}
+        </RouterLink>
+      </li>
+    </ul>
+  </nav>
+</template>
+
+<style scoped>
+.section-tabs {
+  margin-bottom: var(--app-space-4);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.section-tabs__list {
+  display: flex;
+  gap: var(--app-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.section-tabs__item {
+  flex: none;
+}
+
+.section-tabs__link {
+  display: block;
+  padding: var(--app-space-2) var(--app-space-3);
+  color: var(--app-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+}
+
+.section-tabs__link:hover {
+  color: var(--app-text);
+}
+
+.section-tabs__link:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: -2px;
+}
+
+.section-tabs__link[aria-current] {
+  color: var(--app-text);
+  font-weight: 600;
+  border-bottom-color: var(--app-selected);
+}
+
+/* N4: in forced colours the coloured marker is gone; the system's highlight marks the selected tab. */
+@media (forced-colors: active) {
+  .section-tabs__link[aria-current] {
+    border-bottom-color: Highlight;
+  }
+}
+</style>
