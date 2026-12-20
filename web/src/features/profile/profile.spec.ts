@@ -6,12 +6,27 @@ import { DARK_SCHEME_CLASS } from '@/shared/composables/useColorScheme';
 import { renderApp, settle } from '@/test/app';
 import { jsonResponse, noContent, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 import { installTokenEndpoints, ISSUED_TOKEN, token } from '@/test/usersServer';
-import { pairingContent, serverBaseUrl } from './pairing';
+import type * as Uqr from 'uqr';
+import { pairingContent, pairingDeadline, serverBaseUrl } from './pairing';
+
+/** What the QR component was asked to encode: the content is checked as it reaches the code (A01.1). */
+const encoded = vi.hoisted(() => [] as string[]);
+vi.mock('uqr', async (importOriginal) => {
+  const original = await importOriginal<typeof Uqr>();
+  return { ...original, encode: (...args: Parameters<typeof original.encode>) => {
+    encoded.push(String(args[0]));
+    return original.encode(...args);
+  } };
+});
 
 const ME = testUser({ version: 3, language: 'en', email: 'alex@example.org' });
 const CURRENT_PASSWORD = 'the-current-one';
 const PAIRING_CODE = 'gmp_example-pairing-code';
 const PAIRING_LIFETIME_MS = 5 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** The server's clock, which may differ from the browser's (fake `Date`) by this much. */
+let serverClockAheadMs = 0;
 
 function installProfileServer(server: FakeServer, tokens: Map<number, AccessTokenResponse[]>): void {
   server.on('PATCH', '/api/v1/me', async (request) => {
@@ -48,7 +63,7 @@ function installProfileServer(server: FakeServer, tokens: Map<number, AccessToke
     return noContent();
   });
   server.on('POST', '/api/v1/auth/pairing', () => jsonResponse({ code: PAIRING_CODE,
-    expiresAt: new Date(Date.now() + PAIRING_LIFETIME_MS).toISOString() }));
+    expiresAt: new Date(Date.now() + serverClockAheadMs + PAIRING_LIFETIME_MS).toISOString() }));
   installTokenEndpoints(server, /^\/api\/v1\/me\/tokens$/, /^\/api\/v1\/me\/tokens\/(\d+)$/, tokens);
 }
 
@@ -65,6 +80,8 @@ function section(name: string): HTMLElement {
 
 afterEach(() => {
   vi.useRealTimers();
+  serverClockAheadMs = 0;
+  encoded.length = 0;
 });
 
 describe('profile (W23.5)', () => {
@@ -94,15 +111,16 @@ describe('profile (W23.5)', () => {
       expect(screen.getByRole('button', { name: 'User menu of Alex' })).toBeInTheDocument();
     });
 
-  it('W23.5, W00.3: the language switches at once and is stored; a later save of the name is no conflict',
+  it('W23.5, W00.3: the language switches at once and is stored; input typed before stays and its save is no conflict',
     async () => {
       const { server, user } = await renderProfile();
+      await user.type(within(section('Personal data')).getByLabelText('Display name'), '!');
       const display = section('Language and display');
       await user.click(within(display).getByRole('radio', { name: 'Deutsch' }));
       expect(await screen.findByRole('heading', { level: 1, name: 'Profil' })).toBeInTheDocument();
       expect(await server.requestsTo('PATCH', '/api/v1/me')[0]?.json()).toEqual({ language: 'de', version: 3 });
       const personal = section('Persönliche Daten');
-      await user.type(within(personal).getByLabelText('Anzeigename'), '!');
+      expect(within(personal).getByLabelText('Anzeigename')).toHaveValue('Alex Example!');
       await user.click(within(personal).getByRole('button', { name: 'Speichern' }));
       expect(await within(personal).findByText('Ihre Daten wurden gespeichert.')).toBeInTheDocument();
       expect(await server.requestsTo('PATCH', '/api/v1/me')[1]?.json())
@@ -119,6 +137,25 @@ describe('profile (W23.5)', () => {
     await user.click(within(personal).getByRole('button', { name: 'Reload' }));
     await vi.waitFor(() => expect(within(personal).getByLabelText('Display name')).toHaveValue('Renamed elsewhere'));
   });
+
+  it('W23.5, W00.7: a name changed in another tab is not overwritten after a language switch here: 409, "reload"',
+    async () => {
+      const { server, user } = await renderProfile();
+      server.user = { ...ME, displayName: 'Renamed elsewhere', version: 7 }; // another tab
+      await user.type(within(section('Personal data')).getByLabelText('Display name'), '!');
+      // the switch meets the other tab's version and is saved on top: this tab's user now carries the newer version
+      await user.click(within(section('Language and display')).getByRole('radio', { name: 'Deutsch' }));
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', '/api/v1/me')).toHaveLength(2));
+      const personal = await screen.findByRole('region', { name: 'Persönliche Daten' });
+      expect(within(personal).getByLabelText('Anzeigename')).toHaveValue('Alex Example!');
+      await user.click(within(personal).getByRole('button', { name: 'Speichern' }));
+      expect(await within(personal).findByText(/inzwischen geändert/)).toBeInTheDocument();
+      expect(await server.requestsTo('PATCH', '/api/v1/me')[2]?.json()).toEqual({ displayName: 'Alex Example!',
+        version: 3 }); // the version the input is based on, not the session's newer one
+      expect(server.user?.displayName).toBe('Renamed elsewhere');
+      await user.click(within(personal).getByRole('button', { name: 'Neu laden' }));
+      await vi.waitFor(() => expect(within(personal).getByLabelText('Anzeigename')).toHaveValue('Renamed elsewhere'));
+    });
 
   it('W23.5, Q-UX-6: the colour scheme applies at once and is stored at the user (one source with the menu)',
     async () => {
@@ -198,6 +235,8 @@ describe('profile (W23.5)', () => {
       await user.click(within(pairing).getByRole('button', { name: 'Show QR code' }));
       const image = await within(pairing).findByRole('img', { name: 'QR code for signing in to the GrocMan app' });
       expect(image.querySelector('path')?.getAttribute('d')).toMatch(/^M\d+ \d+h1v1h-1z/);
+      // what is drawn: the code and this server's address as the browser sees it (A01.1)
+      expect(encoded.at(-1)).toBe(`grocman:pair?code=${PAIRING_CODE}&server=${encodeURIComponent(window.location.origin)}`);
       expect(within(pairing).getByText('The code expires in 5 minutes.')).toBeInTheDocument();
       // never shown as text, never stored, never in the address
       expect(document.body.textContent).not.toContain(PAIRING_CODE);
@@ -216,6 +255,45 @@ describe('profile (W23.5)', () => {
       await user.click(within(pairing).getByRole('button', { name: 'New QR code' }));
       await vi.waitFor(() => expect(server.requestsTo('POST', '/api/v1/auth/pairing')).toHaveLength(3));
     });
+
+  it('A01.1: with a browser clock far ahead of the server the code still shows its five minutes', async () => {
+    const { user } = await renderProfile();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-12-20T12:00:00Z') });
+    serverClockAheadMs = -HOUR_MS; // the server's expiry lies an hour in this browser's past
+    const pairing = section('Sign in to the app');
+    await user.click(within(pairing).getByRole('button', { name: 'Show QR code' }));
+    await within(pairing).findByRole('img');
+    vi.advanceTimersByTime(1000);
+    await settle();
+    expect(within(pairing).getByRole('img')).toBeInTheDocument();
+    expect(within(pairing).getByText('The code expires in 5 minutes.')).toBeInTheDocument();
+    vi.advanceTimersByTime(PAIRING_LIFETIME_MS);
+    await settle();
+    expect(within(pairing).queryByRole('img')).toBeNull();
+  });
+
+  it('A01.1: with a browser clock far behind the server the code disappears after five minutes, not later',
+    async () => {
+      const { user } = await renderProfile();
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-12-20T12:00:00Z') });
+      serverClockAheadMs = HOUR_MS; // the expiry would lie 65 minutes ahead by this clock
+      const pairing = section('Sign in to the app');
+      await user.click(within(pairing).getByRole('button', { name: 'Show QR code' }));
+      await within(pairing).findByRole('img');
+      expect(within(pairing).getByText('The code expires in 5 minutes.')).toBeInTheDocument();
+      vi.advanceTimersByTime(PAIRING_LIFETIME_MS);
+      await settle();
+      expect(within(pairing).queryByRole('img')).toBeNull();
+    });
+
+  it('A01.1: a plausible expiry of the server is kept, an implausible one counts five minutes from receipt', () => {
+    const received = Date.parse('2026-12-20T12:00:00Z');
+    expect(pairingDeadline('2026-12-20T12:04:58Z', received)).toBe(Date.parse('2026-12-20T12:04:58Z'));
+    expect(pairingDeadline('2026-12-20T12:05:04Z', received)).toBe(Date.parse('2026-12-20T12:05:04Z'));
+    expect(pairingDeadline('2026-12-20T12:05:06Z', received)).toBe(received + PAIRING_LIFETIME_MS);
+    expect(pairingDeadline('2026-12-20T12:00:00Z', received)).toBe(received + PAIRING_LIFETIME_MS);
+    expect(pairingDeadline('not a time', received)).toBe(received + PAIRING_LIFETIME_MS);
+  });
 
   it('A01.1: the QR content names the code and the server as the browser sees it, percent-encoded', () => {
     expect(pairingContent('gmp_abc-DEF_1', 'https://grocman.example.org'))

@@ -4,14 +4,15 @@ import { api, call } from '@/api';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiQrCode } from '@/shared/ui';
-import { pairingContent, serverBaseUrl } from './pairing';
+import { pairingContent, pairingDeadline, serverBaseUrl } from './pairing';
 
 /**
  * W23.5, A01.1, D5: the QR code with which the Android app signs in without typing address and password. A one-time
  * code (`POST /auth/pairing`, valid five minutes, a new one invalidates the earlier) is shown as QR code with its
  * remaining validity; when it runs out it disappears and a new one can be created. The code lives only in this
  * component: never stored, logged or put into the address. It is not shown as text: the app reads it only by scanning
- * (A01.1 offers no manual entry of the code).
+ * (A01.1 offers no manual entry of the code). The countdown runs on this browser's clock from the moment the answer
+ * arrived, so a clock that differs from the server's neither hides the code at once nor keeps it too long.
  */
 const TICK_MS = 1000;
 const MS_PER_SECOND = 1000;
@@ -53,8 +54,9 @@ async function create(): Promise<void> {
   try {
     const answer = await call(api.createPairingCode());
     stop();
-    pairing.value = { content: pairingContent(answer.code, serverBaseUrl()), expiresAt: Date.parse(answer.expiresAt) };
     now.value = Date.now();
+    pairing.value = { content: pairingContent(answer.code, serverBaseUrl()),
+      expiresAt: pairingDeadline(answer.expiresAt, now.value) };
     timer = setInterval(tick, TICK_MS);
   } finally {
     busy.value = false;

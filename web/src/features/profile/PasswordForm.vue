@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useSessionStore } from '@/app/stores/session';
-import { FormActions, FormStatus, required, useForm, type Validator } from '@/shared/form';
-import { textKey, useText } from '@/shared/i18n';
+import { sameAs } from '@/shared/account';
+import { FormActions, FormStatus, required, useForm } from '@/shared/form';
+import { useText } from '@/shared/i18n';
 import { UiMessage, UiTextField } from '@/shared/ui';
 
 /**
@@ -22,13 +23,10 @@ const { t } = useText();
 const session = useSessionStore();
 const changed = ref(false);
 
-const sameAsNew: Validator = (value, { values }) => (value !== (values as PasswordValues).newPassword
-  ? { code: 'REPEAT_MISMATCH', key: textKey('web.password.mismatch') } : undefined);
-
 const form = useForm({
   id: 'profile-password',
   initial: EMPTY,
-  rules: { currentPassword: [required()], newPassword: [required()], repeatedPassword: [required(), sameAsNew] },
+  rules: { currentPassword: [required()], newPassword: [required()], repeatedPassword: [required(), sameAs('newPassword')] },
   save: async (values) => {
     await session.changePassword(values.currentPassword, values.newPassword);
     return true;

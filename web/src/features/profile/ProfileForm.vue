@@ -8,9 +8,11 @@ import { useText } from '@/shared/i18n';
 import { UiMessage, UiTextField } from '@/shared/ui';
 
 /**
- * W23.5: the own display name and e-mail (`PATCH /me`). The version sent is the latest this browser knows of the user:
- * a language switch on this page changes the user too, and must not make the next save a conflict; a change made in
- * another tab still is one (409, "reload").
+ * W23.5: the own display name and e-mail (`PATCH /me`), saved with the version the form was loaded with. The user also
+ * changes without this form (the language switch on this page, a refresh of the session): the form then takes the
+ * newer version only if the user's display name and e-mail are still the ones it was loaded with, keeping any input;
+ * otherwise someone changed them meanwhile (another tab), and a dirty form keeps its version, so its save is a conflict
+ * (409, "reload") instead of overwriting that change.
  */
 interface ProfileValues {
   displayName: string;
@@ -27,21 +29,31 @@ function toForm(user: MeResponse): FormState<ProfileValues> {
   return { values: { displayName: user.displayName, email: user.email ?? '' }, version: user.version };
 }
 
+/** The values the form was loaded with (the server's state at its version). */
+let loadedValues: ProfileValues = EMPTY;
+
 function show(user: MeResponse): void {
   const state = toForm(user);
+  loadedValues = state.values;
   form.load(state.values, state.version);
+}
+
+function sameAsLoaded(values: ProfileValues): boolean {
+  return values.displayName === loadedValues.displayName && values.email === loadedValues.email;
 }
 
 const form = useForm({
   id: 'profile',
   initial: EMPTY,
   rules: { displayName: [required(), maxLength(DISPLAY_NAME_MAX_LENGTH)], email: [maxLength(EMAIL_MAX_LENGTH)] },
-  save: (_values, { changes }) => call(api.updateProfile({ body: {
-    ...patchBody(changes, ['email']), version: session.user?.version,
+  save: (_values, { version, changes }) => call(api.updateProfile({ body: {
+    ...patchBody(changes, ['email']), version,
   } })),
   saved: (user) => {
     session.user = user; // the user menu shows the new name at once
-    return toForm(user);
+    const state = toForm(user);
+    loadedValues = state.values;
+    return state;
   },
   reload: async () => {
     await session.refresh();
@@ -57,10 +69,21 @@ onMounted(() => {
   }
 });
 
-/** The user changed elsewhere on this page (language): an untouched form follows. */
+/**
+ * The user changed outside this form. An untouched form shows the new state. With input, the form moves to the new
+ * version (keeping the input) only when the fields are as loaded; else it stays on its version (the save is a 409).
+ */
 watch(() => session.user, (user) => {
-  if (user !== null && !form.dirty.value && !form.busy.value) {
+  if (user === null || form.busy.value || user.version === form.version.value) {
+    return;
+  }
+  if (!form.dirty.value) {
     show(user);
+  } else if (sameAsLoaded(toForm(user).values)) {
+    const input = { ...form.values };
+    show(user);
+    form.set('displayName', input.displayName);
+    form.set('email', input.email);
   }
 });
 
