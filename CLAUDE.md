@@ -376,15 +376,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   registers itself with Hilt (`@Provides @IntoSet fun feature(): AppFeature` in a `@Module` of its `ui` package). The
   navigation table is `TopLevelDestination` (Start · Cooking · Stock · Shopping · More, A00.2) plus `MoreEntry`, each
   with text key, icon and required permission; an entry is shown only when a feature fills it and the user holds the
-  permission (A00.8). Screens are added only with `graph.screen<Route> { … }`, never `composable` directly: it guards
+  permission (A00.8). Screens are added only with `graph.screen<Route> { … }` (the graph builder and the navigation
+  controller are private to `FeatureGraph`; features move with `graph.navigator.navigate(route)` / `back()`): it guards
   every screen with the permission of the feature's entry, the same rule as the bar and "More"
   (`Navigation.isPermitted`), so a forbidden destination shows "no access" also when opened by `navigate()` or a deep
   link, and a permission removed at the next `/me` refresh closes the open screen. Routes are `@Serializable` objects
   or classes. Deep links use the scheme `DeepLinks.SCHEME`
   (`grocman:`) and are declared with the screen (`graph.screen<Route>(deepLinks = listOf(navDeepLink { uriPattern =
   "grocman:p:{number}" }))`); the first feature with a link adds the intent filter to `MainActivity` in the manifest
-  (the activity is `singleTop`; links that arrive while it runs go through `onNewIntent` → `LocalNewIntents` →
-  `navController.handleDeepLink`, guarded like every other way in). A screen that must
+  (the activity is `singleTop`; links that arrive while it runs go through `onNewIntent` → `PendingLink` →
+  `navController.handleDeepLink`, guarded like every other way in; while locked the latest link waits for the unlock,
+  while signed out it is dropped). A screen that must
   not re-lock while shown calls `KeepUnlockedWhileShown()` (A00.11). The test feature `testing.TestCookingFeature`
   shows all of this.
 - API: DTOs and Retrofit interfaces are generated at build time from `backend/openapi/openapi.json` (openapi-generator,
@@ -430,9 +432,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   http are not followed; OkHttp drops the bearer token on a redirect to another host. Main code writes no log output
   at all (`NoSecretLoggingTest`), and own types carrying a token or password hide it in `toString`.
 - Locking (A00.11): with unlocking on, the plain token leaves memory in the background, at once with "immediately",
-  otherwise when the lock delay has passed (timer on the app scope, the check on return as safety net); the shell
-  stays composed but hidden (not drawn, out of the semantics tree, closed to focus) behind the lock screen, so the
-  back stack and unsaved input survive. Every unlock and key decision lives in `UnlockPolicy` and `TokenVault`, not in
+  otherwise when the lock delay has passed (timer on the app scope, the check on return as safety net). While locked
+  the shell is not composed at all, so none of its windows (dialogs, menus, sheets) or back handlers exist; its state
+  lives in a `SaveableStateHolder`, so the back stack and everything kept with `rememberSaveable` survive unlocking
+  (keep screen state that must survive in `rememberSaveable` or a view model). Back on the lock screen moves the app
+  to the background. A system unlock dialog runs inside `AppLock.whilePrompting`: the background phase it causes
+  (PIN screen on Android 11+) never counts for the lock. Every unlock and key decision lives in `UnlockPolicy` and `TokenVault`, not in
   the `@DeviceAdapter` classes.
 - Room: schemas are exported to `app/schemas` and committed. Once a database version has been merged to `main`, a
   change needs a new version, a `Migration` and a migration test (`MigrationTestHelper`) per version; destructive

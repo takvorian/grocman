@@ -41,9 +41,12 @@ Jeder Schritt nennt das erwartete Ergebnis. Abweichungen mit Gerät, Android-Ver
 2. Dialog abbrechen. **Erwartet:** Sperrbildschirm mit Hinweis; „Entsperren“ öffnet den Dialog erneut.
 3. Gerät B (Android 11+): im Dialog „PIN verwenden“ / Muster wählen. **Erwartet:** Entsperren mit der Displaysperre
    klappt.
-4. Gerät A (Android 8–10): **Erwartet:** Der Dialog bietet keine PIN an, sondern „Mit Passwort anmelden“; der
+4. Gerät B, „Sperren nach“ auf **Sofort**: App in den Hintergrund und zurück, im Dialog „PIN verwenden“ wählen und
+   die PIN eingeben. **Erwartet:** Die App ist entsperrt und sperrt nicht sofort wieder, obwohl der PIN-Bildschirm sie
+   kurz in den Hintergrund geschickt hat.
+5. Gerät A (Android 8–10): **Erwartet:** Der Dialog bietet keine PIN an, sondern „Mit Passwort anmelden“; der
    Untertitel nennt nur Fingerabdruck oder Gesicht.
-5. Mehrmals einen falschen Finger auflegen, bis der Sensor gesperrt ist. **Erwartet:** Eigene Meldung „Zu viele
+6. Mehrmals einen falschen Finger auflegen, bis der Sensor gesperrt ist. **Erwartet:** Eigene Meldung „Zu viele
    Versuche …“ (vorübergehend), nach weiteren Fehlversuchen die Meldung zur dauerhaften Sperre; die App bleibt gesperrt
    und stürzt nicht ab; „Stattdessen mit Passwort anmelden“ funktioniert.
 
@@ -61,9 +64,17 @@ Jeder Schritt nennt das erwartete Ergebnis. Abweichungen mit Gerät, Android-Ver
 
 ## 5. Dialog und Drehen
 
-1. Sperrdialog offen, Gerät drehen. **Erwartet:** Dialog bleibt oder erscheint neu, keine doppelte Anfrage, kein
+1. Einstellungen → „Abmelden“ antippen, die Rückfrage offen lassen, App länger als die Sperrzeit in den Hintergrund,
+   zurückkehren. **Erwartet:** Nur der Sperrbildschirm, keine Rückfrage darüber, nichts davon bedienbar. Nach dem
+   Entsperren erscheinen die Einstellungen mit der Rückfrage wieder; abgemeldet wurde nicht.
+2. Gesperrt die Zurück-Taste bzw. Zurück-Geste. **Erwartet:** Die App geht in den Hintergrund; nach dem Entsperren
+   ist dieselbe Seite offen wie vorher.
+3. Gesperrt einen `grocman:`-Link öffnen (später: Etikett scannen). **Erwartet:** Erst nach dem Entsperren öffnet sich
+   die Seite des Links; abgemeldet wird ein Link verworfen.
+
+4. Sperrdialog offen, Gerät drehen. **Erwartet:** Dialog bleibt oder erscheint neu, keine doppelte Anfrage, kein
    Absturz.
-2. Sperrdialog offen, App in den Hintergrund und zurück. **Erwartet:** Weiterhin gesperrt, Dialog erneut möglich.
+5. Sperrdialog offen, App in den Hintergrund und zurück. **Erwartet:** Weiterhin gesperrt, Dialog erneut möglich.
 
 ## 6. Schlüssel ungültig
 
@@ -95,7 +106,8 @@ Jeder Schritt nennt das erwartete Ergebnis. Abweichungen mit Gerät, Android-Ver
 1. Einstellungen → Abmelden → bestätigen. **Erwartet:** Anmeldebildschirm mit „abgemeldet“; im Web-Profil ist das
    Token weg.
 2. Mit ausgeschaltetem WLAN abmelden. **Erwartet:** Meldung mit Tokenname; nach der nächsten Anmeldung desselben
-   Benutzers am selben Server ist das Token widerrufen.
+   Benutzers am selben Server ist das Token widerrufen. Die App merkt sich höchstens die 20 neuesten solcher Tokens;
+   ältere bleiben auf dem Server gültig, bis sie im Web unter „Tokens“ widerrufen werden.
 3. Im Web das Token des Geräts widerrufen, in der App z. B. die Sprache ändern. **Erwartet:** Zurück zur Anmeldung
    mit „Sitzung beendet“.
 
