@@ -64,8 +64,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Server code resolves texts only through `common.text.MessageResolver` (the i18n module's `DatabaseMessageResolver`):
   reads come from an in-memory snapshot. A change to texts or languages publishes `i18n.domain.TextsChanged` inside
   its transaction; after the commit the snapshot is marked outdated and the next read outside a transaction reloads
-  it (no second connection; a failed load is retried by the next read). Single instance only: a second instance would
-  not see changes.
+  it (no second connection; a failed load is retried by the next read). A read inside a transaction while the
+  snapshot is outdated reads the texts once through that transaction (its connection) and keeps them bound to that
+  transaction only, never published as the shared snapshot: one extra read per transaction while outdated, and a
+  check inside a transaction (the language of a user) sees a change committed a moment ago. A failed read there
+  resolves with the previous texts but leaves the transaction rollback-only. Single instance only: a second instance
+  would not see changes.
 - Tests that change texts change only keys of the test text files (`src/test/resources/i18n/i18ntest_*.properties`,
   `i18n/test_*.properties`) and restore them afterwards with `i18n.api.TextFixtures`, which restores exactly those keys.
 - Enum values are never shown raw; the client builds the key `common.enum.<EnumName>.<VALUE>`.
