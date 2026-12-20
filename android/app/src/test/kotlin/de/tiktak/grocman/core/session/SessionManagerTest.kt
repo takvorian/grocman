@@ -340,14 +340,17 @@ class SessionManagerTest {
         val first = SessionFixture(firstProcess)
         first.signedIn()
         first.session.acceptUnlockOffer()
-        first.cache.replace(TextBundleEntity("en", first.address.value, "\"v1\"", true), mapOf("android.nav.start" to "Cached"))
+        // Its own text load has ended (it wrote its answer) before the process ends.
+        awaitCondition { first.cache.bundles["en"]?.entityTag == "\"en1\"" }
         firstProcess.cancel()
+        // What the first process left in the cache: signed-in texts (written after its end, so no late answer of it
+        // can overwrite them).
+        first.cache.replace(TextBundleEntity("en", first.address.value, "\"v1\"", true), mapOf("android.nav.start" to "Cached"))
         first.restarted(backgroundScope).use { next ->
             next.server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, ServerJson.texts("android.nav.start" to "Changed"), mapOf("ETag" to "\"v2\"")), always = true)
             next.session.start()
             assertEquals(SessionState.Locked, next.session.state.value)
-            settle()
-            assertEquals("Cached", next.texts.texts.value[TextKeys.ANDROID_NAV_START])
+            awaitCondition { next.texts.texts.value[TextKeys.ANDROID_NAV_START] == "Cached" }
             val before = next.server.requestsTo("GET", "/api/v1/i18n/en").size
 
             next.session.unlock()
