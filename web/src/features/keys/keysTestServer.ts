@@ -4,6 +4,7 @@ import type {
 } from '@/api';
 import { BOOKING_TYPES } from '@/shared/i18n/dynamicKeys';
 import { jsonResponse, noContent, problemResponse, type FakeServer } from '@/test/fakeServer';
+import { shippedTexts } from '@/test/shippedTexts';
 
 /**
  * Test support only (imported by the specs of this feature, never by the page): the keys API of the backend as a
@@ -69,8 +70,10 @@ const NOT_UNIQUE = (): Response => problemResponse(409, 'NAME_NOT_UNIQUE',
   'This name is already used (capitalisation and accents are ignored).');
 const CHANGED = (): Response => problemResponse(409, 'CONCURRENT_MODIFICATION',
   'The data was changed in the meantime. Please reload it.');
+/** The field error as the server words it: its shipped English text. */
 const DEFAULT_INACTIVE = (): Response => problemResponse(400, 'VALIDATION_FAILED', 'The request contains invalid values.',
-  { errors: [{ field: 'isDefault', code: 'DEFAULT_KEY_INACTIVE', message: 'An inactive key cannot be the default.' }] });
+  { errors: [{ field: 'isDefault', code: 'DEFAULT_KEY_INACTIVE',
+    message: shippedTexts('en').get('server.validation.DEFAULT_KEY_INACTIVE') ?? '' }] });
 const LAST_ACTIVE = (): Response => problemResponse(422, 'LAST_ACTIVE_KEY_OF_REQUIRED_TYPE',
   'This is the last active key of a required key type. Add or activate another key first, or make the key type '
   + 'optional.');

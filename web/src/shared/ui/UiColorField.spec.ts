@@ -87,7 +87,7 @@ describe('colour field (W22.2, shared)', () => {
 
 describe('colour marker (FM-K-1, shared)', () => {
   it('FM-K-1: shows the label on the colour with a readable text colour; the label is always written', () => {
-    render(UiColorMarker, { props: { color: '#C0392B', label: 'Mould', 'data-passed': 'yes' } });
+    render(UiColorMarker, { props: { color: '#C0392B', label: 'Mould' }, attrs: { 'data-passed': 'yes' } });
     const marker = screen.getByText('Mould');
     expect(marker).toHaveStyle({ backgroundColor: 'rgb(192, 57, 43)', color: 'rgb(255, 255, 255)' });
     expect(marker).toHaveAttribute('data-passed', 'yes');
