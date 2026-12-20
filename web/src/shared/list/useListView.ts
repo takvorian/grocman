@@ -122,6 +122,12 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   resetFilters(): void;
   /** Loads the current page again (after a change elsewhere), or the first page with `toFirstPage` (after creating). */
   reload(options?: { toFirstPage?: boolean }): Promise<void>;
+  /**
+   * W00.6: downloads every row matching the state at the start (at most {@link EXPORT_ROW_LIMIT}, else a message
+   * asks to narrow the filters), fetched {@link MAX_PAGE_SIZE} per request with progress and cancel; visible columns
+   * in their order, header from the column texts, file `<list title>-<YYYY-MM-DD>.csv`, format in `csv.ts`. A row
+   * that moved between two pages is written once; a list that changed meanwhile is reported as incomplete.
+   */
   exportCsv(): Promise<void>;
   /** Cancels a running export, or closes its message. */
   cancelExport(): void;
