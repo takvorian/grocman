@@ -91,14 +91,18 @@ class SignedInFlowTest {
     @After
     fun tearDown() = app.close()
 
-    private fun signIn(permissions: List<String> = listOf("STOCK_READ"), acceptUnlock: Boolean = false) {
+    private fun signIn(
+        permissions: List<String> = listOf("STOCK_READ"),
+        acceptUnlock: Boolean = false,
+        launch: () -> Unit = { app.launch() },
+    ) {
         val me = ServerJson.me(permissions = permissions, language = "en")
         server.on("POST", "/api/v1/auth/tokens", FakeServer.json(200, ServerJson.tokenSignIn(me = me)))
         server.on("GET", "/api/v1/me", FakeServer.json(200, me), always = true)
         server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, "{}"), always = true)
         server.on("GET", "/api/v1/i18n/de", FakeServer.json(200, "{}"), always = true)
         server.on("GET", "/api/v1/i18n/languages", FakeServer.json(200, ServerJson.languages("en" to "English", "de" to "Deutsch")), always = true)
-        app.launch()
+        launch()
         app.signIn()
         app.await(app.en(TextKeys.ANDROID_UNLOCK_OFFER_TITLE))
         app.click(app.en(if (acceptUnlock) TextKeys.ANDROID_UNLOCK_OFFER_ACCEPT else TextKeys.ANDROID_UNLOCK_OFFER_DECLINE))
@@ -281,6 +285,46 @@ class SignedInFlowTest {
 
         unlock()
         app.awaitTag(TestCookingFeature.SCREEN_TAG).assertTextEquals(app.en(TextKeys.ANDROID_NAV_COOKING) + " 42")
+    }
+
+    /** Signs out through the settings and signs in again (address kept), declining the unlock offer. */
+    private fun signOutAndInAgain() {
+        server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
+        openSettings()
+        app.clickTag(SettingsTags.SIGN_OUT)
+        confirmSignOut()
+        app.await(app.en(TextKeys.ANDROID_LOGIN_SIGNED_OUT))
+        val me = ServerJson.me(permissions = listOf("MEALPLAN_WRITE"), language = "en")
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.json(200, ServerJson.tokenSignIn(me = me)))
+        compose.onNodeWithTag(SignInTags.USERNAME).performTextInput("alex")
+        compose.onNodeWithTag(SignInTags.PASSWORD).performTextInput("secret")
+        app.clickTag(SignInTags.SUBMIT)
+        app.click(app.en(TextKeys.ANDROID_UNLOCK_OFFER_DECLINE))
+        app.await(app.en(TextKeys.ANDROID_START_WELCOME, "Alex Example"))
+    }
+
+    @Test
+    fun `N4 a link the app was started with while signed out opens neither at sign-in nor after the next sign-in`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE")) { app.launchWithLink("grocman:p:42") }
+        compose.onNodeWithTag(TestCookingFeature.SCREEN_TAG).assertDoesNotExist()
+
+        signOutAndInAgain()
+
+        compose.onNodeWithTag(TestCookingFeature.SCREEN_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `N4 a link the app was started with while signed out is dropped, also after recreating and signing in again`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE")) {
+            app.launchWithLink("grocman:p:42")
+            app.awaitTag(SignInTags.ADDRESS)
+            app.scenario!!.recreate()
+        }
+        compose.onNodeWithTag(TestCookingFeature.SCREEN_TAG).assertDoesNotExist()
+
+        signOutAndInAgain()
+
+        compose.onNodeWithTag(TestCookingFeature.SCREEN_TAG).assertDoesNotExist()
     }
 
     @Test

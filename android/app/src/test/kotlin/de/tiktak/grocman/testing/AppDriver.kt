@@ -8,7 +8,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import android.content.Intent
+import android.net.Uri
 import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import de.tiktak.grocman.MainActivity
 import de.tiktak.grocman.core.i18n.Placeholders
 import de.tiktak.grocman.core.i18n.TextKey
@@ -23,6 +26,13 @@ class AppDriver(private val compose: ComposeTestRule, val server: FakeServer) {
 
     fun launch(): AppDriver {
         scenario = ActivityScenario.launch(MainActivity::class.java)
+        return this
+    }
+
+    /** Starts the app from a link, as Android does for `grocman:` URIs (N4). */
+    fun launchWithLink(uri: String): AppDriver {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri), ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+        scenario = ActivityScenario.launch(intent)
         return this
     }
 

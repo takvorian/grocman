@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import android.content.ContextWrapper
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Column
@@ -44,7 +46,7 @@ const val NAVIGATION_TAG = "shell.navigation"
  * may see (A00.8), and the screens of the registered features.
  */
 @Composable
-fun MainShell(navController: NavHostController = rememberNavController()) {
+fun MainShell(navController: NavHostController = rememberDetachedNavController()) {
     val features = LocalFeatures.current
     val user = LocalUser.current
     val destinations = Navigation.visible(TopLevelDestination.entries, features, user.permissions)
@@ -125,4 +127,19 @@ private fun navigateTo(navController: NavHostController, feature: AppFeature) {
         launchSingleTop = true
         restoreState = true
     }
+}
+
+/**
+ * N4: a navigation controller that cannot see the activity. Navigation would otherwise handle the activity's launch
+ * intent itself whenever a controller is created (after every sign-out the shell starts with a new one), and open the
+ * same link again; links reach the shell only through [PendingLink]. The context keeps the application (view models,
+ * resources) but no activity in its chain.
+ */
+@Composable
+private fun rememberDetachedNavController(): NavHostController {
+    val context = LocalContext.current
+    val detached = remember(context) { ContextWrapper(context.applicationContext) }
+    lateinit var controller: NavHostController
+    CompositionLocalProvider(LocalContext provides detached) { controller = rememberNavController() }
+    return controller
 }

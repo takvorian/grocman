@@ -30,12 +30,17 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         currentActivity.attach(this)
+        // N4: a link the app was started with goes the same way as one that arrives later, once: a recreated activity
+        // (saved state) never offers it again, and the navigation controller never reads the activity's intent.
+        if (savedInstanceState == null && intent?.data != null) {
+            pendingLink.offer(intent)
+        }
         setContent { CompositionLocalProvider(LocalPendingLink provides pendingLink) { GrocmanApp() } }
     }
 
     public override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Not stored with setIntent: the launch intent stays, so recreating the activity never reopens the link.
+        // Not stored with setIntent: nothing reads the activity's intent for links (see onCreate).
         pendingLink.offer(intent)
     }
 
