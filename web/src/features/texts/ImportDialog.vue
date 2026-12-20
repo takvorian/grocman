@@ -129,8 +129,8 @@ async function upload(): Promise<void> {
   <UiDialog :open="open" :title="t('web.texts.importTitle')" :close-label="t('web.dialog.close')" @close="emit('close')">
     <form class="texts-transfer" novalidate @submit.prevent="upload">
       <UiSelectField id="texts-import-language" :model-value="language" :label="t('web.texts.language')" required
-        :placeholder="t('web.texts.chooseLanguage')" :errors="languageErrors" @update:model-value="chooseLanguage"
-        :options="languages.map((entry) => ({ value: entry.code, label: t('web.texts.languageColumn', [entry.name, entry.code]) }))" />
+        :placeholder="t('web.texts.chooseLanguage')" :errors="languageErrors" :options="languages.map((entry) => ({ value: entry.code, label: t('web.texts.languageColumn', [entry.name, entry.code]) }))"
+        @update:model-value="chooseLanguage" />
       <UiFileField id="texts-import-file" v-model="file" :label="t('web.texts.file')" :accept="ACCEPT"
         :hint="t('web.texts.importHint', [format.number(IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE)])" :errors="fileErrors" />
       <p class="texts-transfer__hint">{{ t('web.texts.importOverwrite') }}</p>
