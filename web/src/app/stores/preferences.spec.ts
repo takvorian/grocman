@@ -227,6 +227,21 @@ describe('installation settings in the client (Q-NF-5)', () => {
     expect(installationWeekStart.value).toBe('MONDAY');
   });
 
+  it('Q-NF-5: a setting without stored value (never set or reset) applies the server\'s default', async () => {
+    await start('/', { user: testUser(),
+      before: (server) => {
+        server.settings = installationSettings({ 'general.weekStart': 'SUNDAY' }).map((setting) => {
+          if (setting.key !== 'general.currency') {
+            return setting;
+          }
+          const { value: _value, ...withoutValue } = setting;
+          return { ...withoutValue, defaultValue: 'CHF' };
+        });
+      } });
+    expect(installationCurrency.value).toBe('CHF');
+    expect(installationWeekStart.value).toBe('SUNDAY');
+  });
+
   it('Q-NF-5: after sign-out the documented defaults apply again', async () => {
     const { user } = await start('/', { user: testUser(),
       before: (server) => {
