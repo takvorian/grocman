@@ -1,0 +1,158 @@
+<script setup lang="ts" generic="Row, F extends FilterDefinitions">
+import { computed } from 'vue';
+import { useText } from '@/shared/i18n';
+import { UiButton, UiSelectField, UiTextField, type ChoiceOption } from '@/shared/ui';
+import type { BooleanFilter, DateRange, FilterDefinitions, ListFilter } from './filters';
+import type { ListView } from './useListView';
+
+/** W00.6, Q-UX-2: the search field and the filter controls a list declares, with "reset filters". */
+const props = defineProps<{ list: ListView<Row, F>; idPrefix: string }>();
+const { t } = useText();
+const TRUE = 'true';
+const FALSE = 'false';
+const FROM = 'from';
+const TO = 'to';
+
+const entries = computed((): [string, ListFilter][] => Object.entries(props.list.options.filters ?? {}));
+
+function valueOf(key: string): unknown {
+  return (props.list.filters as Record<string, unknown>)[key];
+}
+
+function set(key: string, value: unknown): void {
+  props.list.setFilter(key as never, value as never);
+}
+
+function booleanOptions(filter: BooleanFilter): ChoiceOption[] {
+  return [{ value: TRUE, label: t(filter.yes) }, { value: FALSE, label: t(filter.no) }];
+}
+
+function booleanText(value: unknown): string {
+  return typeof value === 'boolean' ? String(value) : '';
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function setBoolean(key: string, text: string): void {
+  set(key, text === '' ? null : text === TRUE);
+}
+
+function setRangeEnd(key: string, end: keyof DateRange, date: string): void {
+  set(key, { ...(valueOf(key) as DateRange), [end]: date });
+}
+
+function rangeEnd(key: string, end: keyof DateRange): string {
+  return (valueOf(key) as DateRange)[end];
+}
+</script>
+
+<template>
+  <div class="list-filters" role="search">
+    <UiTextField
+      v-if="list.options.search !== undefined"
+      :id="`${idPrefix}-search`"
+      class="list-filters__search"
+      type="search"
+      :label="t(list.options.search)"
+      :model-value="list.search.value"
+      :maxlength="100"
+      @update:model-value="list.setSearch"
+    />
+    <template v-for="[key, filter] in entries" :key="key">
+      <UiTextField
+        v-if="filter.kind === 'text'"
+        :id="`${idPrefix}-filter-${key}`"
+        :label="t(filter.label)"
+        :model-value="text(valueOf(key))"
+        :maxlength="filter.maxLength"
+        @update:model-value="set(key, $event)"
+      />
+      <UiSelectField
+        v-else-if="filter.kind === 'choice'"
+        :id="`${idPrefix}-filter-${key}`"
+        :label="t(filter.label)"
+        :options="filter.options()"
+        :placeholder="t('web.list.all')"
+        :model-value="text(valueOf(key))"
+        @update:model-value="set(key, $event)"
+      />
+      <UiSelectField
+        v-else-if="filter.kind === 'boolean'"
+        :id="`${idPrefix}-filter-${key}`"
+        :label="t(filter.label)"
+        :options="booleanOptions(filter)"
+        :placeholder="t('web.list.all')"
+        :model-value="booleanText(valueOf(key))"
+        @update:model-value="setBoolean(key, $event)"
+      />
+      <fieldset v-else class="list-filters__range">
+        <legend>{{ t(filter.label) }}</legend>
+        <UiTextField
+          :id="`${idPrefix}-filter-${key}-from`"
+          type="date"
+          :label="t('web.list.from')"
+          :model-value="rangeEnd(key, FROM)"
+          :max="rangeEnd(key, TO) || undefined"
+          @update:model-value="setRangeEnd(key, FROM, $event)"
+        />
+        <UiTextField
+          :id="`${idPrefix}-filter-${key}-to`"
+          type="date"
+          :label="t('web.list.to')"
+          :model-value="rangeEnd(key, TO)"
+          :min="rangeEnd(key, FROM) || undefined"
+          @update:model-value="setRangeEnd(key, TO, $event)"
+        />
+      </fieldset>
+    </template>
+    <UiButton
+      v-if="list.narrowed.value"
+      class="list-filters__reset"
+      variant="quiet"
+      icon="resetFilters"
+      :label="t('web.list.resetFilters')"
+      @click="list.resetFilters()"
+    />
+  </div>
+</template>
+
+<style scoped>
+.list-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--app-space-3);
+}
+
+.list-filters > * {
+  flex: 0 1 12rem;
+  min-width: 9rem;
+}
+
+.list-filters__search {
+  flex: 1 1 16rem;
+}
+
+.list-filters__range {
+  display: flex;
+  flex: 0 1 20rem;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.list-filters__range legend {
+  padding: 0;
+  margin-bottom: var(--app-space-1);
+  font-size: 0.875rem;
+  color: var(--app-text-muted);
+}
+
+.list-filters__reset {
+  flex: none;
+  min-width: 0;
+}
+</style>

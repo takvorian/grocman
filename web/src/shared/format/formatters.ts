@@ -8,6 +8,11 @@ export type Decimal = number | `${number}`;
 
 /** Amounts carry up to four decimal places (DECIMAL(15,4)). */
 const AMOUNT_MAX_FRACTION_DIGITS = 4;
+/** Prices carry up to four decimal places (DECIMAL(12,4)). */
+const PRICE_MAX_FRACTION_DIGITS = 4;
+/** Numbers whose formatted form shows the decimal mark and the group separator of a language. */
+const SAMPLE_DECIMAL = 1.5;
+const SAMPLE_GROUPED = 12345;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_DAY = 86400;
@@ -17,9 +22,9 @@ const UTC = 'UTC';
 /** Any locale with Latin digits: dateIn reads only the numeric parts. */
 const ISO_DATE_LOCALE = 'en-US';
 
-const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat | Intl.RelativeTimeFormat>();
+const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat | Intl.RelativeTimeFormat | Intl.Collator>();
 
-function cached<T extends Intl.NumberFormat | Intl.DateTimeFormat | Intl.RelativeTimeFormat>(key: string,
+function cached<T extends Intl.NumberFormat | Intl.DateTimeFormat | Intl.RelativeTimeFormat | Intl.Collator>(key: string,
   create: () => T): T {
   const existing = cache.get(key);
   if (existing !== undefined) {
@@ -39,6 +44,37 @@ export function formatNumber(locale: string, value: Decimal, maximumFractionDigi
 /** An amount with its unit symbol: `1.250,5 g`. The symbol is user data (Q-I18N-7) and is not translated. */
 export function formatAmount(locale: string, value: Decimal, unit: string): string {
   return `${formatNumber(locale, value)}\u00a0${unit}`;
+}
+
+/**
+ * A price in a currency (Q-NF-5, the installation's): at least the currency's own decimals, up to the four a price
+ * stores (DECIMAL(12,4)), so nothing stored is hidden: de `1,50 €`, `0,1234 €`; en `€1.50`.
+ */
+export function formatPrice(locale: string, value: Decimal, currency: string): string {
+  return cached(`price|${locale}|${currency}`, () => new Intl.NumberFormat(locale, {
+    style: 'currency', currency, maximumFractionDigits: PRICE_MAX_FRACTION_DIGITS,
+  })).format(value);
+}
+
+/** Compares two texts as the language sorts them, ignoring case and accents, digits by value (`2` before `10`). */
+export function compareText(locale: string, left: string, right: string): number {
+  return cached(`collator|${locale}`, () => new Intl.Collator(locale, { sensitivity: 'base', numeric: true }))
+    .compare(left, right);
+}
+
+/** The decimal mark of a language: `,` in German, `.` in English. */
+export function decimalSeparator(locale: string): string {
+  return numberPart(locale, 'decimal', SAMPLE_DECIMAL);
+}
+
+/** The digit group separator of a language: `.` in German, `,` in English. */
+export function groupSeparator(locale: string): string {
+  return numberPart(locale, 'group', SAMPLE_GROUPED);
+}
+
+function numberPart(locale: string, type: Intl.NumberFormatPartTypes, sample: number): string {
+  const parts = cached(`parts|${locale}`, () => new Intl.NumberFormat(locale)).formatToParts(sample);
+  return parts.find((part) => part.type === type)?.value ?? '';
 }
 
 /**
@@ -65,6 +101,18 @@ export function dateIn(timeZone: string, instant: Date): string {
   })).formatToParts(instant);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? '';
   return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+/**
+ * An instant as `YYYY-MM-DD HH:mm` (24 hours) in a time zone: the form every spreadsheet reads as date and time,
+ * whatever its language (CSV export, W00.6).
+ */
+export function isoDateTimeIn(timeZone: string, instant: string | Date): string {
+  const parts = cached(`isoDateTime|${timeZone}`, () => new Intl.DateTimeFormat(ISO_DATE_LOCALE, {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone,
+  })).formatToParts(typeof instant === 'string' ? new Date(instant) : instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')}`;
 }
 
 /**

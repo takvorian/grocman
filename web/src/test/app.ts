@@ -12,7 +12,12 @@ import { LANGUAGE_STORAGE_KEY, useLanguageStore } from '@/app/stores/language';
 import { useNoticeStore } from '@/app/stores/notices';
 import { useSessionStore } from '@/app/stores/session';
 import { useStartupStore } from '@/app/stores/startup';
+import { resetConfirmation } from '@/shared/composables/confirmation';
 import { resetColorScheme } from '@/shared/composables/useColorScheme';
+import {
+  DEFAULT_CURRENCY, DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, setInstallationCurrency, setInstallationTimeZone,
+  setInstallationWeekStart,
+} from '@/shared/format';
 import { appI18n, BUILT_IN_TEXTS, clearMissingKeys, FALLBACK_LANGUAGE } from '@/shared/i18n';
 import { installUiKit } from '@/shared/ui';
 import { FakeServer, TEST_ORIGIN } from './fakeServer';
@@ -43,6 +48,10 @@ export function setUpApp(options: AppOptions = {}): TestApp {
   clearCookies();
   resetI18n();
   resetColorScheme();
+  resetConfirmation();
+  setInstallationTimeZone(DEFAULT_TIME_ZONE);
+  setInstallationCurrency(DEFAULT_CURRENCY);
+  setInstallationWeekStart(DEFAULT_WEEK_START);
   const pinia = createPinia();
   setActivePinia(pinia);
   const server = new FakeServer();

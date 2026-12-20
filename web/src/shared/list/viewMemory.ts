@@ -1,0 +1,129 @@
+import { api, call, ErrorCode, isApiError } from '@/api';
+
+/**
+ * Q-UX-2: the remembered state of one list at the user (`GET`/`PUT /api/v1/me/views/{viewKey}`). Saving is debounced
+ * and never blocks the list: changes in quick succession end in one request, the last state wins, a 409 (saved in
+ * another tab meanwhile) is resolved by reading the current version and saving again. A failure is reported once
+ * through `onFailure`; the list keeps working with its state in memory.
+ */
+export interface ViewMemory {
+  /** The stored content, or `undefined` when nothing is stored (404) or it cannot be read now. */
+  load(): Promise<unknown>;
+  /** Saves after a pause; an unchanged state is not sent. */
+  save(content: Record<string, unknown>): void;
+  /** Sends a pending save now (when the list goes away). */
+  flush(): void;
+}
+
+export interface ViewMemoryOptions {
+  delayMs: number;
+  onFailure: () => void;
+}
+
+/** The server's limit for one stored view (characters of the JSON text). */
+export const VIEW_CONTENT_MAX_LENGTH = 4000;
+const NOT_FOUND_STATUS = 404;
+/** A 409 is resolved by reading the version again; another 409 right after that is given up (someone keeps saving). */
+const CONFLICT_ATTEMPTS = 2;
+/** Answers that mean nothing to report: cancelled, or the session ended (the application shows the sign-in page). */
+const SILENT = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
+
+export function createViewMemory(viewKey: string, options: ViewMemoryOptions): ViewMemory {
+  /** The stored version; `undefined` = nothing stored. */
+  let version: number | undefined;
+  let lastSaved: string | undefined;
+  let pending: Record<string, unknown> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let queue: Promise<void> = Promise.resolve();
+  let reported = false;
+
+  async function readVersion(): Promise<void> {
+    try {
+      version = (await call(api.getView({ path: { viewKey } }))).version;
+    } catch (error) {
+      if (!isApiError(error) || error.status !== NOT_FOUND_STATUS) {
+        throw error;
+      }
+      version = undefined;
+    }
+  }
+
+  async function put(content: Record<string, unknown>): Promise<void> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const body = version === undefined ? { content } : { content, version };
+        version = (await call(api.putView({ path: { viewKey }, body }))).version;
+        return;
+      } catch (error) {
+        if (!isApiError(error, ErrorCode.CONCURRENT_MODIFICATION) || attempt >= CONFLICT_ATTEMPTS) {
+          throw error;
+        }
+        await readVersion();
+      }
+    }
+  }
+
+  function report(error: unknown): void {
+    if (reported || SILENT.some((code) => isApiError(error, code))) {
+      return;
+    }
+    reported = true;
+    options.onFailure();
+  }
+
+  async function sendPending(): Promise<void> {
+    const content = pending;
+    pending = undefined;
+    if (content === undefined) {
+      return;
+    }
+    const text = JSON.stringify(content);
+    if (text === lastSaved) {
+      return;
+    }
+    try {
+      await put(content);
+      lastSaved = text;
+    } catch (error) {
+      report(error);
+    }
+  }
+
+  function flush(): void {
+    clearTimeout(timer);
+    timer = undefined;
+    queue = queue.then(sendPending);
+  }
+
+  return {
+    async load() {
+      try {
+        const view = await call(api.getView({ path: { viewKey } }));
+        version = view.version;
+        lastSaved = JSON.stringify(view.content);
+        return view.content;
+      } catch (error) {
+        if (!isApiError(error) || error.status !== NOT_FOUND_STATUS) {
+          report(error);
+        }
+        return undefined;
+      }
+    },
+    save(content) {
+      pending = withinLimit(content);
+      clearTimeout(timer);
+      timer = setTimeout(flush, options.delayMs);
+    },
+    flush,
+  };
+}
+
+/** A state too large for the server keeps its sort, size and columns and drops its filters (long texts). */
+function withinLimit(content: Record<string, unknown>): Record<string, unknown> {
+  if (JSON.stringify(content).length <= VIEW_CONTENT_MAX_LENGTH) {
+    return content;
+  }
+  const rest = { ...content };
+  delete rest.filters;
+  return rest;
+}

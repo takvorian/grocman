@@ -121,6 +121,8 @@ describe('ESLint rules of the web app (Q-I18N-8, L1)', () => {
     <RouterLink :to="{ name: 'home' }" exact-active-class="active">{{ t('web.nav.home') }}</RouterLink>
     <span v-if="area === 'login'" :aria-current="flag ? 'page' : undefined" :style="\`width: \${area}\`"></span>
     <UiButton variant="quiet" icon="close" tone="error" :label="text" @click="emit('close')" />
+    <UiDialog size="small" :open="flag" :title="text" /><input inputmode="decimal">
+    <table><tr><th scope="col"></th><component :is="flag ? 'th' : 'td'" :scope="flag ? 'row' : undefined" /></tr></table>
     <input type="radio" value="dark"><input type="checkbox" :value="'light'"><input type="hidden" value="token">
     <option value="system">{{ t('web.colorScheme.system') }}</option>
   </section>`;

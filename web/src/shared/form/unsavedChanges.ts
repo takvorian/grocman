@@ -1,0 +1,57 @@
+import type { Router } from 'vue-router';
+import { confirm } from '@/shared/composables/confirmation';
+import { textKey } from '@/shared/i18n';
+
+/**
+ * W00.7: the question about unsaved changes. Every mounted form registers whether it has changes; leaving the page
+ * (route change), closing the browser tab or reloading (`beforeunload`) and signing out ask once, whatever number of
+ * forms has changes. Pages without the shell (sign-in, password change) are reached without a question: the session
+ * has ended or must change first, nothing could be saved, and asking there would trap the user.
+ */
+const checks = new Set<() => boolean>();
+let listening = false;
+
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (hasUnsavedChanges()) {
+    event.preventDefault();
+    // Older browsers show the question only with a return value; its text is the browser's own.
+    event.returnValue = '';
+  }
+}
+
+/** Registers a form's "has changes"; returns the removal (call it when the form goes away). */
+export function trackUnsavedChanges(hasChanges: () => boolean): () => void {
+  if (!listening) {
+    window.addEventListener('beforeunload', onBeforeUnload);
+    listening = true;
+  }
+  checks.add(hasChanges);
+  return () => {
+    checks.delete(hasChanges);
+  };
+}
+
+export function hasUnsavedChanges(): boolean {
+  return [...checks].some((check) => check());
+}
+
+/** The question "discard changes?"; resolves `true` to go on. */
+export function confirmDiscard(): Promise<boolean> {
+  return confirm({
+    title: textKey('web.form.unsavedTitle'),
+    message: textKey('web.form.unsavedMessage'),
+    confirm: textKey('web.form.discard'),
+    cancel: textKey('web.form.keepEditing'),
+    destructive: true,
+  });
+}
+
+/** Whether the user may leave now: no unsaved changes, or the user chose to discard them. */
+export async function confirmLeave(): Promise<boolean> {
+  return !hasUnsavedChanges() || confirmDiscard();
+}
+
+/** The router guard: asks before a route change leaves unsaved changes behind (not on the way to sign-in). */
+export function guardUnsavedChanges(router: Router): void {
+  router.beforeEach((to) => (to.meta.bare === true ? true : confirmLeave()));
+}

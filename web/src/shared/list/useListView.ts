@@ -1,0 +1,404 @@
+import {
+  computed, onMounted, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type DeepReadonly, type Ref,
+} from 'vue';
+import { ErrorCode, isApiError } from '@/api';
+import { dateIn, installationTimeZone } from '@/shared/format';
+import { useText, type TextKey } from '@/shared/i18n';
+import { columnType, type ListColumn } from './columns';
+import { csvCell, csvDialect, csvDocument, CSV_MIME_TYPE, downloadText, exportFileName } from './csv';
+import {
+  copyFilterValue, isEmptyFilterValue, type FilterDefinitions, type FilterValues,
+} from './filters';
+import { createViewMemory } from './viewMemory';
+import { decodeView, encodeSort, encodeView, type SortOrder } from './viewState';
+
+/** One page of a list as the API answers it (API-C-4). */
+export interface Page<Row> {
+  content: Row[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
+/** What a list asks its loader for: map it to the endpoint's query parameters (`pageParams` for the paging part). */
+export interface ListQuery<F extends FilterDefinitions> {
+  page: number;
+  size: number;
+  /** `field,asc|desc`, as `sort` of the API; empty = the server's order. */
+  sort: string[];
+  /** The search text, trimmed; `''` = no search. */
+  search: string;
+  filters: FilterValues<F>;
+}
+
+/** Loads one page; pass `signal` to the API call so that an outdated request is cancelled. */
+export type ListLoader<Row, F extends FilterDefinitions> = (query: ListQuery<F>, signal: AbortSignal) =>
+  Promise<Page<Row>>;
+
+export interface ListViewOptions<Row, F extends FilterDefinitions> {
+  /** `<feature>.<list>`, constant per list (CLAUDE.md): the key of the remembered state. */
+  viewKey: string;
+  /** The list's title: caption of the table, name of the CSV file. */
+  title: TextKey;
+  columns: readonly ListColumn<Row>[];
+  load: ListLoader<Row, F>;
+  /** A stable key of a row (its id). */
+  rowKey: (row: Row) => string | number;
+  /** The order before the user chooses one; its field must be the `sortField` of a column. */
+  defaultSort?: SortOrder;
+  filters?: F;
+  /** The label of the search field; without it the list has no search. */
+  search?: TextKey;
+  /** Page sizes offered; the first is the default. */
+  pageSizes?: readonly number[];
+}
+
+export type ListStatus = 'starting' | 'ready' | 'error';
+export type ExportStatus = 'idle' | 'running' | 'tooMany' | 'failed';
+
+export interface ListExport {
+  status: ExportStatus;
+  fetched: number;
+  total: number;
+}
+
+export interface ListView<Row, F extends FilterDefinitions> {
+  readonly options: Readonly<ListViewOptions<Row, F>>;
+  readonly rows: Readonly<Ref<readonly Row[]>>;
+  readonly total: Readonly<Ref<number>>;
+  readonly page: Readonly<Ref<number>>;
+  readonly size: Readonly<Ref<number>>;
+  readonly pageCount: ComputedRef<number>;
+  readonly pageSizes: readonly number[];
+  readonly sort: Readonly<Ref<SortOrder | undefined>>;
+  readonly search: Readonly<Ref<string>>;
+  readonly filters: DeepReadonly<FilterValues<F>>;
+  /** A filter or the search is set: an empty result is "no match", not "no entries". */
+  readonly narrowed: ComputedRef<boolean>;
+  readonly filtersSet: ComputedRef<boolean>;
+  readonly status: Readonly<Ref<ListStatus>>;
+  /** A request is running (the rows shown may be those of the previous state until it answers). */
+  readonly loading: Readonly<Ref<boolean>>;
+  readonly visibleColumns: ComputedRef<readonly ListColumn<Row>[]>;
+  readonly exporting: DeepReadonly<ListExport>;
+  /** The remembered state could not be saved (reported once; the list works on). */
+  readonly rememberFailed: Readonly<Ref<boolean>>;
+  dismissRememberFailure(): void;
+  isVisible(key: string): boolean;
+  setVisible(key: string, visible: boolean): void;
+  sortBy(field: string): void;
+  setPage(page: number): void;
+  setSize(size: number): void;
+  setSearch(text: string): void;
+  setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void;
+  resetFilters(): void;
+  reload(): Promise<void>;
+  exportCsv(): Promise<void>;
+  /** Cancels a running export, or closes its message. */
+  cancelExport(): void;
+}
+
+/** API-C-4: the default page sizes; the API takes at most 500. */
+export const DEFAULT_PAGE_SIZES = [25, 50, 100] as const;
+/** API-C-4: the largest page the API returns; the export fetches pages of this size. */
+export const MAX_PAGE_SIZE = 500;
+/** W00.6: the most rows one export fetches (20 requests); more ask the user to narrow the filters. */
+export const EXPORT_ROW_LIMIT = 10_000;
+/** Pause in typing before a search or text filter is sent. */
+export const SEARCH_DELAY_MS = 300;
+/** Pause after the last change before the remembered state is saved. */
+export const SAVE_DELAY_MS = 1000;
+
+/** The paging part of the query parameters of a list endpoint: `query: { ...pageParams(query), q: query.search }`. */
+export function pageParams(query: ListQuery<FilterDefinitions>): { page: number; size: number; sort: string[] } {
+  return { page: query.page, size: query.size, sort: query.sort };
+}
+
+function emptyFilters<F extends FilterDefinitions>(filters: F): FilterValues<F> {
+  return Object.fromEntries(Object.entries(filters).map(([key, filter]) => [key, copyFilterValue(filter.empty)])) as
+    FilterValues<F>;
+}
+
+/**
+ * W00.6, Q-UX-2: the state of a list – paging, sorting, search, filters, column choice, loading, remembered state and
+ * CSV export – for `<DataTable :list="…">`. Call it in the setup of the page; it restores the remembered state and
+ * loads the first page when the page is mounted. Changes are made through the methods, never by writing the state.
+ */
+export function useListView<Row, F extends FilterDefinitions = Record<string, never>>(
+  options: ListViewOptions<Row, F>): ListView<Row, F> {
+  const { t, locale } = useText();
+  const definitions = (options.filters ?? {}) as F;
+  const pageSizes = options.pageSizes ?? DEFAULT_PAGE_SIZES;
+
+  const rows = shallowRef<readonly Row[]>([]);
+  const total = ref(0);
+  const page = ref(0);
+  const size = ref(pageSizes[0] ?? DEFAULT_PAGE_SIZES[0]);
+  const sort = ref<SortOrder | undefined>(options.defaultSort);
+  const search = ref('');
+  const filters = reactive(emptyFilters(definitions)) as FilterValues<F>;
+  const columnChoice = ref<Record<string, boolean>>({});
+  const status = ref<ListStatus>('starting');
+  const loading = ref(false);
+  const exporting = reactive<ListExport>({ status: 'idle', fetched: 0, total: 0 });
+  const rememberFailed = ref(false);
+
+  const memory = createViewMemory(options.viewKey, {
+    delayMs: SAVE_DELAY_MS,
+    onFailure: () => {
+      rememberFailed.value = true;
+    },
+  });
+
+  const filtersSet = computed(() => Object.entries(definitions)
+    .some(([key, filter]) => !isEmptyFilterValue(filter, filters[key])));
+  const narrowed = computed(() => filtersSet.value || search.value.trim() !== '');
+  const pageCount = computed(() => Math.max(1, Math.ceil(total.value / size.value)));
+
+  function isVisible(key: string): boolean {
+    const column = options.columns.find((candidate) => candidate.key === key);
+    if (column === undefined) {
+      return false;
+    }
+    return column.hideable === false || (columnChoice.value[key] ?? column.hiddenByDefault !== true);
+  }
+  const visibleColumns = computed(() => options.columns.filter((column) => isVisible(column.key)));
+
+  function query(): ListQuery<F> {
+    return {
+      page: page.value,
+      size: size.value,
+      sort: sort.value === undefined ? [] : [encodeSort(sort.value)],
+      search: search.value.trim(),
+      filters: Object.fromEntries(Object.keys(definitions).map((key) => [key, copyFilterValue(filters[key])])) as
+        FilterValues<F>,
+    };
+  }
+
+  // Loading: only the answer to the latest request is shown; an outdated request is cancelled.
+  let sequence = 0;
+  let controller: AbortController | undefined;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  async function load(): Promise<void> {
+    clearTimeout(searchTimer);
+    controller?.abort();
+    const own = new AbortController();
+    controller = own;
+    sequence += 1;
+    const current = sequence;
+    loading.value = true;
+    try {
+      const result = await options.load(query(), own.signal);
+      if (current !== sequence) {
+        return;
+      }
+      if (result.content.length === 0 && result.totalElements > 0 && page.value > 0) {
+        // The page no longer exists (entries were deleted): show the last one.
+        page.value = Math.ceil(result.totalElements / size.value) - 1;
+        await load();
+        return;
+      }
+      rows.value = result.content;
+      total.value = result.totalElements;
+      status.value = 'ready';
+    } catch (error) {
+      if (current !== sequence || isApiError(error, ErrorCode.ABORTED)) {
+        return;
+      }
+      status.value = 'error';
+      if (!isApiError(error)) {
+        throw error;
+      }
+    } finally {
+      if (current === sequence) {
+        loading.value = false;
+      }
+    }
+  }
+
+  function remember(): void {
+    memory.save(encodeView({
+      sort: sort.value,
+      size: size.value === pageSizes[0] ? undefined : size.value,
+      columns: { ...columnChoice.value },
+      filters: Object.fromEntries(Object.entries(definitions)
+        .filter(([key, filter]) => !isEmptyFilterValue(filter, filters[key]))
+        .map(([key]) => [key, filters[key]])),
+    }));
+  }
+
+  /** A change of what the list shows: back to the first page, load, remember. */
+  function changed(delayMs = 0): void {
+    page.value = 0;
+    remember();
+    if (delayMs > 0) {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => void load(), delayMs);
+    } else {
+      void load();
+    }
+  }
+
+  async function start(): Promise<void> {
+    const remembered = decodeView(await memory.load(), {
+      columns: options.columns, filters: definitions, pageSizes,
+    });
+    sort.value = remembered.sort ?? options.defaultSort;
+    size.value = remembered.size ?? size.value;
+    columnChoice.value = remembered.columns;
+    for (const [key, value] of Object.entries(remembered.filters)) {
+      (filters as Record<string, unknown>)[key] = value;
+    }
+    await load();
+  }
+
+  onMounted(() => void start());
+  onScopeDispose(() => {
+    clearTimeout(searchTimer);
+    controller?.abort();
+    exportController?.abort();
+    memory.flush();
+  });
+
+  function sortBy(field: string): void {
+    const direction = sort.value?.field === field && sort.value.direction === 'asc' ? 'desc' : 'asc';
+    sort.value = { field, direction };
+    changed();
+  }
+
+  function setVisible(key: string, visible: boolean): void {
+    const column = options.columns.find((candidate) => candidate.key === key);
+    if (column === undefined || column.hideable === false) {
+      return;
+    }
+    const others = visibleColumns.value.filter((candidate) => candidate.key !== key);
+    if (!visible && others.length === 0) {
+      return; // at least one column stays
+    }
+    const choice = { ...columnChoice.value };
+    if (visible === (column.hiddenByDefault !== true)) {
+      delete choice[key];
+    } else {
+      choice[key] = visible;
+    }
+    columnChoice.value = choice;
+    remember();
+  }
+
+  function setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void {
+    (filters as Record<string, unknown>)[key] = copyFilterValue(value);
+    changed(definitions[key]?.kind === 'text' ? SEARCH_DELAY_MS : 0);
+  }
+
+  function resetFilters(): void {
+    Object.assign(filters, emptyFilters(definitions));
+    search.value = '';
+    changed();
+  }
+
+  // Export: every page of the current state, one after the other, cancellable.
+  let exportController: AbortController | undefined;
+
+  function cellsOf(row: Row, columns: readonly ListColumn<Row>[], dialect: ReturnType<typeof csvDialect>): string[] {
+    const context = { dialect, timeZone: installationTimeZone.value, yes: t('web.list.yes'), no: t('web.list.no') };
+    return columns.map((column) => csvCell(columnType(column), column.value(row), context));
+  }
+
+  async function fetchAll(signal: AbortSignal): Promise<Row[] | undefined> {
+    const collected = new Map<string | number, Row>();
+    for (let index = 0; ; index += 1) {
+      const result = await options.load({ ...query(), page: index, size: MAX_PAGE_SIZE }, signal);
+      if (result.totalElements > EXPORT_ROW_LIMIT) {
+        exporting.total = result.totalElements;
+        return undefined;
+      }
+      exporting.total = result.totalElements;
+      // Entries that moved to the next page while fetching would come twice: the key keeps one.
+      result.content.forEach((row) => collected.set(options.rowKey(row), row));
+      exporting.fetched = collected.size;
+      if (result.content.length < MAX_PAGE_SIZE || (index + 1) * MAX_PAGE_SIZE >= result.totalElements) {
+        return [...collected.values()];
+      }
+    }
+  }
+
+  async function exportCsv(): Promise<void> {
+    if (exporting.status === 'running') {
+      return;
+    }
+    exportController = new AbortController();
+    Object.assign(exporting, { status: 'running', fetched: 0, total: total.value });
+    try {
+      const all = await fetchAll(exportController.signal);
+      if (all === undefined) {
+        exporting.status = 'tooMany';
+        return;
+      }
+      const columns = visibleColumns.value;
+      const dialect = csvDialect(locale.value);
+      const text = csvDocument(columns.map((column) => t(column.label)),
+        all.map((row) => cellsOf(row, columns, dialect)), dialect);
+      downloadText(exportFileName(t(options.title), dateIn(installationTimeZone.value, new Date())), text,
+        CSV_MIME_TYPE);
+      exporting.status = 'idle';
+    } catch (error) {
+      exporting.status = isApiError(error, ErrorCode.ABORTED) ? 'idle' : 'failed';
+      if (!isApiError(error)) {
+        throw error;
+      }
+    }
+  }
+
+  return {
+    options,
+    rows: readonly(rows) as Readonly<Ref<readonly Row[]>>,
+    total: readonly(total),
+    page: readonly(page),
+    size: readonly(size),
+    pageCount,
+    pageSizes,
+    sort: readonly(sort),
+    search: readonly(search),
+    filters: readonly(filters) as DeepReadonly<FilterValues<F>>,
+    narrowed,
+    filtersSet,
+    status: readonly(status),
+    loading: readonly(loading),
+    visibleColumns,
+    exporting: readonly(exporting),
+    rememberFailed: readonly(rememberFailed),
+    dismissRememberFailure: () => {
+      rememberFailed.value = false;
+    },
+    isVisible,
+    setVisible,
+    sortBy,
+    setPage(next) {
+      page.value = Math.min(Math.max(0, next), pageCount.value - 1);
+      void load();
+    },
+    setSize(next) {
+      if (pageSizes.includes(next)) {
+        size.value = next;
+        changed();
+      }
+    },
+    setSearch(text) {
+      search.value = text;
+      page.value = 0;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => void load(), SEARCH_DELAY_MS);
+    },
+    setFilter,
+    resetFilters,
+    reload: load,
+    exportCsv,
+    cancelExport() {
+      exportController?.abort();
+      if (exporting.status !== 'running') {
+        exporting.status = 'idle';
+      }
+    },
+  };
+}

@@ -15,11 +15,11 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const TECHNICAL_ATTRIBUTES = new Set([
   'class', 'style', 'key', 'ref', 'name', 'type', 'for', 'role', 'href', 'to', 'src', 'lang', 'dir', 'tabindex',
   'autocomplete', 'autocapitalize', 'spellcheck', 'inputmode', 'enterkeyhint', 'target', 'rel', 'method', 'slot',
-  'active-class', 'exact-active-class', 'xmlns', 'focusable', 'width', 'height',
+  'active-class', 'exact-active-class', 'xmlns', 'focusable', 'width', 'height', 'scope', 'is',
   'aria-current', 'aria-haspopup', 'aria-hidden', 'aria-live', 'aria-modal', 'aria-controls', 'aria-labelledby',
   'aria-describedby', 'aria-expanded', 'aria-checked', 'aria-pressed', 'aria-selected', 'aria-invalid',
   'aria-required', 'aria-atomic', 'aria-busy', 'aria-orientation',
-  'variant', 'tone', 'icon',
+  'variant', 'tone', 'icon', 'size',
 ]);
 /**
  * N8: `value` is a technical value (an option's or a choice's code), except on the elements that show it as their

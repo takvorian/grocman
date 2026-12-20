@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { ShellRoute } from '@/app/router/names';
 import { useSessionStore } from '@/app/stores/session';
+import { confirmLeave } from '@/shared/form/unsavedChanges';
 import { COLOR_SCHEME_CHOICES, useColorScheme, type ColorSchemeChoice } from '@/shared/composables/useColorScheme';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { UiIcon, UiMenuButton, type IconName, type MenuAction, type MenuEntry } from '@/shared/ui';
@@ -44,7 +45,11 @@ const entries = computed<MenuEntry[]>(() => [
   { kind: 'action', id: 'signOut', label: t('web.shell.signOut'), icon: 'signOut', select: () => void signOut() },
 ]);
 
+/** W00.7: unsaved changes are asked about before signing out; the sign-in page is then reached without a question. */
 async function signOut(): Promise<void> {
+  if (!(await confirmLeave())) {
+    return;
+  }
   try {
     await session.signOut();
   } finally {

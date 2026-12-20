@@ -1,0 +1,251 @@
+<script setup lang="ts" generic="Row, F extends FilterDefinitions">
+import { computed, useId } from 'vue';
+import { useFormat } from '@/shared/format';
+import { useText } from '@/shared/i18n';
+import { UiButton, UiIcon, UiMessage, type IconName } from '@/shared/ui';
+import { alignsEnd, cellText, type CellFormat, type CellValue, type ListColumn } from './columns';
+import type { FilterDefinitions } from './filters';
+import ListColumnChooser from './ListColumnChooser.vue';
+import ListExportStatus from './ListExportStatus.vue';
+import ListFilters from './ListFilters.vue';
+import ListPager from './ListPager.vue';
+import type { ListView } from './useListView';
+
+/**
+ * W00.6, Q-UX-2: a list page's table with search, filters, column choice, CSV export, sorting by the column heads and
+ * paging; its state lives in `useListView`. A real `<table>`: the first column heads its row, the column heads carry
+ * `aria-sort`, and their sort buttons are reached with Tab. Below the width of its columns the table scrolls inside
+ * its own region (reachable by keyboard) and the first column stays in place (Q-UX-1, 768 px).
+ *
+ * Slots: `cell-<key>` ({ row, value, text }) changes how one column's cells look (the export still writes `value`);
+ * `tools` adds buttons next to "columns" and "export".
+ */
+const props = defineProps<{ list: ListView<Row, F> }>();
+defineSlots<{
+  [name: `cell-${string}`]: (scope: { row: Row; value: CellValue; text: string }) => unknown;
+  tools?: () => unknown;
+}>();
+const { t } = useText();
+const format = useFormat();
+const id = useId();
+const captionId = `${id}-caption`;
+
+const columns = computed(() => props.list.visibleColumns.value);
+const cellFormat = computed<CellFormat>(() => ({
+  number: format.number, price: format.price, date: format.date, dateTime: format.dateTime,
+  yes: t('web.list.yes'), no: t('web.list.no'),
+}));
+const status = computed(() => props.list.status.value);
+const empty = computed(() => status.value === 'ready' && props.list.rows.value.length === 0);
+/** Announced politely after each load (screen readers), not while typing. */
+const announcement = computed(() => (status.value === 'ready' && !props.list.loading.value
+  ? t('web.list.count', [format.number(props.list.total.value)]) : ''));
+
+function ariaSort(column: ListColumn<Row>): 'ascending' | 'descending' | 'none' | undefined {
+  if (column.sortField === undefined) {
+    return undefined;
+  }
+  const sort = props.list.sort.value;
+  if (sort?.field !== column.sortField) {
+    return 'none';
+  }
+  return sort.direction === 'asc' ? 'ascending' : 'descending';
+}
+
+function sortIcon(column: ListColumn<Row>): IconName {
+  const state = ariaSort(column);
+  return state === 'ascending' ? 'sortAscending' : state === 'descending' ? 'sortDescending' : 'sortable';
+}
+
+function cellClass(column: ListColumn<Row>): string | undefined {
+  return alignsEnd(column) ? 'data-table__cell--end' : undefined;
+}
+</script>
+
+<template>
+  <section class="data-table" :aria-labelledby="captionId">
+    <div class="data-table__toolbar">
+      <ListFilters :list="list" :id-prefix="id" />
+      <div class="data-table__tools">
+        <slot name="tools" />
+        <ListColumnChooser :list="list" :id-prefix="id" />
+        <UiButton
+          variant="secondary"
+          icon="download"
+          :label="t('web.list.export')"
+          :disabled="list.exporting.status === 'running' || status !== 'ready'"
+          @click="list.exportCsv()"
+        />
+      </div>
+    </div>
+    <ListExportStatus :list="list" />
+    <UiMessage v-if="list.rememberFailed.value" class="data-table__notice" tone="info"
+      :dismiss-label="t('web.list.dismiss')" @dismiss="list.dismissRememberFailure()">
+      {{ t('web.list.viewNotSaved') }}
+    </UiMessage>
+    <p class="visually-hidden" aria-live="polite">{{ announcement }}</p>
+    <div class="data-table__region" role="region" :aria-labelledby="captionId" tabindex="0">
+      <table class="data-table__table" :aria-busy="list.loading.value ? 'true' : 'false'">
+        <caption :id="captionId" class="visually-hidden">{{ t(list.options.title) }}</caption>
+        <thead>
+          <tr>
+            <th v-for="column in columns" :key="column.key" scope="col" :class="cellClass(column)"
+              :aria-sort="ariaSort(column)">
+              <button v-if="column.sortField !== undefined" type="button" class="data-table__sort"
+                @click="list.sortBy(column.sortField)">
+                <span>{{ t(column.label) }}</span>
+                <UiIcon :name="sortIcon(column)" />
+              </button>
+              <template v-else>{{ t(column.label) }}</template>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <template v-if="status === 'ready'">
+            <tr v-for="row in list.rows.value" :key="list.options.rowKey(row)">
+              <component :is="index === 0 ? 'th' : 'td'" v-for="(column, index) in columns" :key="column.key"
+                :scope="index === 0 ? 'row' : undefined" :class="cellClass(column)">
+                <slot :name="`cell-${column.key}`" :row="row" :value="column.value(row)"
+                  :text="cellText(column, row, cellFormat)">
+                  {{ cellText(column, row, cellFormat) || '–' }}
+                </slot>
+              </component>
+            </tr>
+          </template>
+          <tr v-if="status !== 'ready' || empty" class="data-table__state">
+            <td :colspan="columns.length">
+              <span v-if="status === 'starting'">{{ t('web.list.loading') }}</span>
+              <span v-else-if="status === 'error'" class="data-table__failure">
+                {{ t('web.list.loadFailed') }}
+                <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')" @click="list.reload()" />
+              </span>
+              <span v-else-if="list.narrowed.value" class="data-table__failure">
+                {{ t('web.list.noMatch') }}
+                <UiButton variant="secondary" icon="resetFilters" :label="t('web.list.resetFilters')"
+                  @click="list.resetFilters()" />
+              </span>
+              <span v-else>{{ t('web.list.empty') }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <ListPager v-if="status === 'ready' && !empty" :list="list" :id-prefix="id" />
+  </section>
+</template>
+
+<style scoped>
+.data-table {
+  display: flex;
+  flex-direction: column;
+  padding: var(--app-space-4);
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+}
+
+.data-table__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  margin-bottom: var(--app-space-3);
+}
+
+.data-table__toolbar > :first-child {
+  flex: 1 1 24rem;
+}
+
+.data-table__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+.data-table__notice {
+  margin-bottom: var(--app-space-3);
+}
+
+.data-table__region {
+  overflow-x: auto;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+}
+
+.data-table__table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.data-table__table[aria-busy='true'] tbody {
+  opacity: 0.6;
+}
+
+th,
+td {
+  padding: var(--app-space-2) var(--app-space-3);
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-surface);
+}
+
+thead th {
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--app-text-muted);
+  white-space: nowrap;
+  background: var(--app-background);
+}
+
+tbody th {
+  font-weight: 600;
+}
+
+tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+/* Q-UX-1: the first column names the row and stays in place while the others scroll. */
+tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  border-right: 1px solid var(--app-border);
+}
+
+.data-table__cell--end {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.data-table__state td {
+  position: static;
+  padding: var(--app-space-5) var(--app-space-3);
+  text-align: center;
+  color: var(--app-text-muted);
+  border-right: 0;
+}
+
+.data-table__failure {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-space-3);
+}
+</style>

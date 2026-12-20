@@ -1,5 +1,13 @@
 export {
-  dateIn, formatAmount, formatDate, formatDateTime, formatNumber, formatRelativeDuration, type Decimal,
+  compareText, dateIn, decimalSeparator, formatAmount, formatDate, formatDateTime, formatNumber, formatPrice, formatRelativeDuration,
+  groupSeparator, isoDateTimeIn, type Decimal,
 } from './formatters';
+export {
+  decimalToInput, fractionDigitsOf, integerDigitsOf, parseDecimalInput, plainDecimal, type ParsedDecimal,
+} from './decimalInput';
+export {
+  DEFAULT_CURRENCY, DEFAULT_WEEK_START, installationCurrency, installationWeekStart, isWeekDay, setInstallationCurrency,
+  setInstallationWeekStart, WEEK_DAYS, type WeekDay,
+} from './installation';
 export { DEFAULT_TIME_ZONE, installationTimeZone, setInstallationTimeZone } from './timeZone';
 export { useFormat } from './useFormat';
