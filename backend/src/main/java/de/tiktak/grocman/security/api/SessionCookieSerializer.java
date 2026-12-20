@@ -4,9 +4,11 @@ import org.springframework.session.web.http.DefaultCookieSerializer;
 
 /**
  * Session cookie (Q-SEC-2): HttpOnly, SameSite, path; Secure follows the request. "Stay signed in" makes it persistent
- * for exactly the server-side idle timeout of such a session ({@link SessionSettings#rememberMeIdleTimeout()}, 30 days)
- * instead of Spring Session's {@code Integer.MAX_VALUE} seconds, so that cookie and session end together. Set here
- * rather than through {@code server.servlet.session.cookie.*}, which a mock or WAR servlet context ignores.
+ * with a Max-Age of the server-side idle timeout of such a session ({@link SessionSettings#rememberMeIdleTimeout()},
+ * 30 days) instead of Spring Session's {@code Integer.MAX_VALUE} seconds. Spring Session writes the cookie only for a
+ * new or changed session id; {@link RememberedCookieRenewal} writes it again while the session is used, so that it
+ * ends after 30 days without use, like the session. Set here rather than through
+ * {@code server.servlet.session.cookie.*}, which a mock or WAR servlet context ignores.
  */
 public final class SessionCookieSerializer extends DefaultCookieSerializer {
 
