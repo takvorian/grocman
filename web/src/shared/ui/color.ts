@@ -1,11 +1,9 @@
 /** A colour as the API takes it: `#` and six hex digits (`#C0392B`, either case). */
 export const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
-const DARK_TEXT = '#1d1d24';
+/** Black and white: for every background one of them reaches at least 4.58:1 (WCAG AA 4.5:1). */
+const DARK_TEXT = '#000000';
 const LIGHT_TEXT = '#ffffff';
-/** WCAG 2: relative luminance of the two text colours (computed once from the values above). */
-const DARK_TEXT_LUMINANCE = luminance(DARK_TEXT);
-const LIGHT_TEXT_LUMINANCE = 1;
 const FLARE = 0.05;
 const CHANNEL_MAX = 255;
 const LINEAR_LIMIT = 0.04045;
@@ -17,6 +15,9 @@ const RED_WEIGHT = 0.2126;
 const GREEN_WEIGHT = 0.7152;
 const BLUE_WEIGHT = 0.0722;
 const HEX_RADIX = 16;
+/** WCAG 2: relative luminance of the two text colours. */
+const DARK_TEXT_LUMINANCE = luminance(DARK_TEXT);
+const LIGHT_TEXT_LUMINANCE = 1;
 
 export function isHexColor(value: string): boolean {
   return HEX_COLOR.test(value);
