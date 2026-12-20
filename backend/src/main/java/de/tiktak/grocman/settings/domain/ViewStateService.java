@@ -6,6 +6,7 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.common.validation.StorableTextValidator;
 import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.settings.persistence.SettingRepository;
 import java.util.Objects;
@@ -13,6 +14,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Remembered filters and columns per user and view (FM-SET "je Benutzer: gemerkte Filter und Spalten", Q-UX-2): a
@@ -57,15 +59,18 @@ public class ViewStateService {
     /**
      * Stores the state of a view, replacing what was there.
      *
-     * @param content compact JSON object of storable text (checked by the caller)
+     * @param content a JSON object; every string and property name must be storable text
+     * @throws ValidationException 400 on {@code content}: {@code VIEW_STATE_NOT_OBJECT}, {@code TEXT_NOT_STORABLE},
+     *     {@code VIEW_STATE_TOO_LARGE}
      * @param version the version the client read; {@code null} when nothing is stored (never stored or forgotten)
      * @throws ConflictException 409 when the version does not match
      * @throws BusinessRuleException 422 {@code VIEW_STATE_LIMIT_REACHED} for a new view beyond the limits
      */
     @Transactional
-    public ViewState put(String viewKey, String content, @Nullable Long version) {
+    public ViewState put(String viewKey, JsonNode json, @Nullable Long version) {
         long userId = currentUser.require().id();
         String key = settingKey(viewKey);
+        String content = storableContent(json);
         if (content.length() > MAX_CONTENT_LENGTH) {
             throw new ValidationException(new FieldViolation(CONTENT_FIELD, ErrorCodes.FIELD_VIEW_STATE_TOO_LARGE,
                     MAX_CONTENT_LENGTH));
@@ -85,6 +90,29 @@ public class ViewStateService {
         }
         SettingRows.flush(repository);
         return toState(viewKey, row);
+    }
+
+    /** The compact JSON text of a view state: an object whose strings and property names are all storable text. */
+    private static String storableContent(JsonNode json) {
+        if (!json.isObject()) {
+            throw new ValidationException(new FieldViolation(CONTENT_FIELD, ErrorCodes.FIELD_VIEW_STATE_NOT_OBJECT));
+        }
+        if (!isStorable(json)) {
+            throw new ValidationException(new FieldViolation(CONTENT_FIELD, ErrorCodes.FIELD_TEXT_NOT_STORABLE));
+        }
+        return json.toString();
+    }
+
+    /** Every string and property name is storable text: no NUL, no unpaired surrogate (else the row is unreadable). */
+    private static boolean isStorable(JsonNode node) {
+        if (node.isString()) {
+            return StorableTextValidator.isStorable(node.stringValue());
+        }
+        if (node.isObject()) {
+            return node.properties().stream().allMatch(property -> StorableTextValidator.isStorable(property.getKey())
+                    && isStorable(property.getValue()));
+        }
+        return node.values().stream().allMatch(ViewStateService::isStorable);
     }
 
     /**

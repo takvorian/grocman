@@ -1,10 +1,6 @@
 package de.tiktak.grocman.settings.api;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
-import de.tiktak.grocman.common.error.ErrorCodes;
-import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.common.error.ValidationException;
-import de.tiktak.grocman.common.validation.StorableTextValidator;
 import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import de.tiktak.grocman.settings.domain.SettingsAdministration;
 import de.tiktak.grocman.settings.domain.ViewStateService;
@@ -23,7 +19,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import tools.jackson.databind.JsonNode;
 
 /**
  * The signed-in user's own settings (W23.5) and remembered view state (FM-SET "gemerkte Filter und Spalten",
@@ -34,7 +29,6 @@ import tools.jackson.databind.JsonNode;
 @Tag(name = "settings")
 public class MySettingsController {
 
-    private static final String CONTENT_FIELD = "content";
 
     private final SettingsAdministration administration;
     private final ViewStateService views;
@@ -74,29 +68,11 @@ public class MySettingsController {
             + "version null (or no If-Match) when nothing is stored; returned as the same JSON value")
     public ViewStateResponse putView(@PathVariable String viewKey, @Valid @RequestBody ViewStateRequest request,
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
-        JsonNode content = request.content();
-        if (!content.isObject()) {
-            throw new ValidationException(new FieldViolation(CONTENT_FIELD, ErrorCodes.FIELD_VIEW_STATE_NOT_OBJECT));
-        }
-        if (!isStorable(content)) {
-            throw new ValidationException(new FieldViolation(CONTENT_FIELD, ErrorCodes.FIELD_TEXT_NOT_STORABLE));
-        }
         Long version = ifMatch == null || ifMatch.isBlank() ? request.version()
                 : Long.valueOf(OptimisticLocking.requestedVersion(request.version(), ifMatch));
-        return mapper.toViewResponse(views.put(viewKey, content.toString(), version));
+        return mapper.toViewResponse(views.put(viewKey, request.content(), version));
     }
 
-    /** Every string and property name is storable text: no NUL, no unpaired surrogate (else the row is unreadable). */
-    private static boolean isStorable(JsonNode node) {
-        if (node.isString()) {
-            return StorableTextValidator.isStorable(node.stringValue());
-        }
-        if (node.isObject()) {
-            return node.properties().stream().allMatch(property -> StorableTextValidator.isStorable(property.getKey())
-                    && isStorable(property.getValue()));
-        }
-        return node.values().stream().allMatch(MySettingsController::isStorable);
-    }
 
     @DeleteMapping("/views/{viewKey}")
     @AuthenticatedEndpoint
