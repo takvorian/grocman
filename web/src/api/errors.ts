@@ -10,6 +10,7 @@ export const ErrorCode = {
   LOGIN_LOCKED: 'LOGIN_LOCKED',
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   CONCURRENT_MODIFICATION: 'CONCURRENT_MODIFICATION',
+  NOT_FOUND: 'NOT_FOUND',
   /** Client side: the server could not be reached. */
   NETWORK: 'NETWORK',
   /** Client side: the request was cancelled (page left, superseded); nothing to show. */

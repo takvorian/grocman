@@ -14,7 +14,7 @@ const { t } = useText();
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
 const panelId = computed(() => `${props.idPrefix}-columns`);
-const hideable = computed(() => props.list.options.columns.filter((column) => column.hideable !== false));
+const hideable = computed(() => props.list.columns.value.filter((column) => column.hideable !== false));
 const lastVisible = computed(() => props.list.visibleColumns.value.length <= 1);
 
 async function toggle(): Promise<void> {

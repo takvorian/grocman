@@ -1,8 +1,8 @@
-<script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
+<script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string, C">
 import { computed, useId } from 'vue';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
-import { UiButton, UiIcon, UiMessage, type IconName } from '@/shared/ui';
+import { UiButton, UiIcon, UiMenuButton, UiMessage, type IconName, type MenuEntry } from '@/shared/ui';
 import { alignsEnd, cellText, type CellFormat, type CellValue, type ListColumn } from './columns';
 import type { FilterDefinitions } from './filters';
 import ListColumnChooser from './ListColumnChooser.vue';
@@ -18,9 +18,9 @@ import type { ListView } from './useListView';
  * its own region (reachable by keyboard) and the first column stays in place (Q-UX-1, 768 px).
  *
  * Slots: `cell-<key>` ({ row, value, text }) changes how one column's cells look (the export still writes `value`);
- * `tools` adds buttons next to "columns" and "export".
+ * `tools` adds buttons next to "columns" and "export". `rowActions` of the list add a last column with a menu per row.
  */
-const props = defineProps<{ list: ListView<Row, F, S> }>();
+const props = defineProps<{ list: ListView<Row, F, S, C> }>();
 defineSlots<{
   [name: `cell-${string}`]: (scope: { row: Row; value: CellValue; text: string }) => unknown;
   tools?: () => unknown;
@@ -36,6 +36,18 @@ const cellFormat = computed<CellFormat>(() => ({
   yes: t('web.list.yes'), no: t('web.list.no'),
 }));
 const status = computed(() => props.list.status.value);
+const hasActions = computed(() => props.list.options.rowActions !== undefined);
+const columnCount = computed(() => columns.value.length + (hasActions.value ? 1 : 0));
+
+function actionsOf(row: Row): readonly MenuEntry[] {
+  return props.list.options.rowActions?.(row) ?? [];
+}
+
+/** The accessible name of a row's menu: "Actions for <first cell>". */
+function actionsLabel(row: Row): string {
+  const first = columns.value[0];
+  return t('web.list.rowActions', [first === undefined ? '' : cellText(first, row, cellFormat.value)]);
+}
 const empty = computed(() => status.value === 'ready' && props.list.rows.value.length === 0);
 /** Announced politely after each load (screen readers), not while typing. */
 const announcement = computed(() => (status.value === 'ready' && !props.list.loading.value
@@ -98,6 +110,9 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               </button>
               <template v-else>{{ t(column.label) }}</template>
             </th>
+            <th v-if="hasActions" scope="col" class="data-table__actions">
+              <span class="visually-hidden">{{ t('web.list.actionsColumn') }}</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -110,10 +125,16 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
                   {{ cellText(column, row, cellFormat) || '–' }}
                 </slot>
               </component>
+              <td v-if="hasActions" class="data-table__actions">
+                <UiMenuButton v-if="actionsOf(row).length > 0" :id="`${id}-actions-${list.options.rowKey(row)}`"
+                  :label="actionsLabel(row)" :entries="actionsOf(row)">
+                  <UiIcon name="more" />
+                </UiMenuButton>
+              </td>
             </tr>
           </template>
           <tr v-if="status !== 'ready' || empty" class="data-table__state">
-            <td :colspan="columns.length">
+            <td :colspan="columnCount">
               <span v-if="status === 'starting'">{{ t('web.list.loading') }}</span>
               <span v-else-if="status === 'error'" class="data-table__failure">
                 {{ list.failure.value ?? t('web.list.loadFailed') }}
@@ -219,6 +240,12 @@ tr > :first-child {
 .data-table__cell--end {
   text-align: end;
   font-variant-numeric: tabular-nums;
+}
+
+.data-table__actions {
+  width: 1%;
+  text-align: end;
+  white-space: nowrap;
 }
 
 .data-table__sort {

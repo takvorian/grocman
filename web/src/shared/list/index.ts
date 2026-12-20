@@ -7,8 +7,9 @@ export {
   alignsEnd, cellText, columnType, listColumns, type CellValue, type ColumnType, type ListColumn,
 } from './columns';
 export {
-  booleanFilter, choiceFilter, dateRangeFilter, textFilter, type BooleanFilter, type ChoiceFilter, type DateRange,
-  type DateRangeFilter, type FilterDefinitions, type FilterValues, type ListFilter, type TextFilter,
+  booleanFilter, choiceFilter, dateRangeFilter, multiChoiceFilter, numberRangeFilter, textFilter, type BooleanFilter,
+  type ChoiceFilter, type DateRange, type DateRangeFilter, type FilterDefinitions, type FilterValues, type ListFilter,
+  type MultiChoiceFilter, type NumberRange, type NumberRangeFilter, type TextFilter,
 } from './filters';
 export { pageLocally, type LocalPageOptions } from './localPage';
 export {

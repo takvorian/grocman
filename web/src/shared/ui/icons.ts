@@ -14,6 +14,7 @@ import cog from '@openvue/openicons/raw-svg/cog.svg?url';
 import database from '@openvue/openicons/raw-svg/database.svg?url';
 import desktop from '@openvue/openicons/raw-svg/desktop.svg?url';
 import download from '@openvue/openicons/raw-svg/download.svg?url&no-inline';
+import ellipsis from '@openvue/openicons/raw-svg/ellipsis-v.svg?url&no-inline';
 import filterSlash from '@openvue/openicons/raw-svg/filter-slash.svg?url&no-inline';
 import history from '@openvue/openicons/raw-svg/history.svg?url';
 import home from '@openvue/openicons/raw-svg/home.svg?url';
@@ -50,6 +51,7 @@ export const ICONS = {
   masterData: database,
   settings: cog,
   menu: bars,
+  more: ellipsis,
   close: times,
   user,
   expand: angleDown,

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { demoFeature } from '@/test/demo/demoFeature';
-import { DEMO_PATH, demoItem, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
+import { DEMO_PATH, demoItem, IN_USE_NAME, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import { jsonResponse, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 
 const VIEW_PATH = '/api/v1/me/views/demo.items';
@@ -22,8 +22,8 @@ async function renderDemo(items: DemoItem[] = manyItems(), options: AppOptions =
       options.before?.(server);
     },
   });
-  await screen.findByRole('table', { name: 'Demo items' });
-  await vi.waitFor(() => expect(screen.queryByText('Loading entries')).toBeNull());
+  await screen.findByRole('table');
+  await vi.waitFor(() => expect(screen.queryByText(/^(Loading entries|Einträge werden geladen)/)).toBeNull());
   return { ...app, user: userEvent.setup() };
 }
 
@@ -42,8 +42,20 @@ function rowNames(): string[] {
   return within(table).getAllByRole('rowheader').map((cell) => cell.textContent.trim());
 }
 
+/** An end of the "Best before" date range filter (the quantity range has "From" and "To" too). */
+function bestBefore(end: 'From' | 'To'): HTMLElement {
+  return within(screen.getByRole('group', { name: 'Best before' })).getByLabelText(end);
+}
+
 function columnHeads(): string[] {
-  return screen.getAllByRole('columnheader').map((head) => head.textContent.trim());
+  // the last head names the row actions (tested on its own)
+  return screen.getAllByRole('columnheader').map((head) => head.textContent.trim()).filter((head) => head !== 'Actions');
+}
+
+/** Clicks the visible label of a menu item, as a user does. */
+async function chooseMenuItem(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
+  const item = await screen.findByRole('menuitem', { name });
+  await user.click(within(item).getByText(name));
 }
 
 afterEach(() => {
@@ -60,7 +72,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(columnHeads()).toEqual(['Name', 'Category', 'Quantity', 'Price', 'Best before', 'Active']);
     const firstRow = screen.getAllByRole('row')[1] as HTMLElement;
     expect(within(firstRow).getAllByRole('cell').map((cell) => cell.textContent.trim()))
-      .toEqual(['Fruit', '1.5', '€1.99', '12/02/2026', 'No']);
+      .toEqual(['Fruit', '1.5', '€1.99', '12/02/2026', 'No', '']); // the last cell holds the row's menu button
     // shown below the table and announced politely after loading
     expect(screen.getAllByText('Entries: 60').map((element) => element.getAttribute('aria-live')))
       .toEqual(['polite', null]);
@@ -118,7 +130,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       await vi.waitFor(() => expect(listQuery(server).get('category')).toBe('Dairy'));
       await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'true');
       await vi.waitFor(() => expect(listQuery(server).get('active')).toBe('true'));
-      await user.type(screen.getByLabelText('From'), '2026-12-03');
+      await user.type(bestBefore('From'), '2026-12-03');
       await vi.waitFor(() => expect(listQuery(server).get('from')).toBe('2026-12-03'));
       await user.type(screen.getByLabelText('Note'), 'x');
       await vi.waitFor(() => expect(listQuery(server).get('note')).toBe('x'), WAIT);
@@ -221,7 +233,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     });
     expect(columnHeads()).toEqual(['Name', 'Quantity', 'Price', 'Best before', 'Changed', 'Active']);
     expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('Fruit');
-    expect(screen.getByLabelText('From')).toHaveValue('2026-12-01');
+    expect(bestBefore('From')).toHaveValue('2026-12-01');
     expect(screen.getByRole('combobox', { name: 'Entries per page' })).toHaveValue('50');
     expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(0);
   });
@@ -326,16 +338,16 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     });
     expect(server.requestsTo('GET', DEMO_PATH).map((request) => new URL(request.url).search))
       .toEqual(['?page=0&size=25&sort=name%2Casc']);
-    expect(screen.getByLabelText('From')).toHaveValue('');
+    expect(bestBefore('From')).toHaveValue('');
   });
 
   it('W00.6: a typed range whose start is after its end says so and sends no dates', async () => {
     const { server, user } = await renderDemo();
-    await user.type(screen.getByLabelText('From'), '2026-12-10');
+    await user.type(bestBefore('From'), '2026-12-10');
     await vi.waitFor(() => expect(listQuery(server).get('from')).toBe('2026-12-10'));
-    await user.type(screen.getByLabelText('To'), '2026-12-01');
+    await user.type(bestBefore('To'), '2026-12-01');
     expect(await screen.findByText('The start must not be after the end.')).toBeInTheDocument();
-    expect(screen.getByLabelText('To')).toHaveAttribute('aria-invalid', 'true');
+    expect(bestBefore('To')).toHaveAttribute('aria-invalid', 'true');
     await vi.waitFor(() => expect(listQuery(server).has('from')).toBe(false));
     expect(listQuery(server).has('to')).toBe(false);
   });
@@ -440,5 +452,105 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));
     await vi.waitFor(() => expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(1), WAIT);
     expect(await server.requestsTo('PUT', VIEW_PATH)[0]?.clone().json()).toEqual({ content: { sort: 'price,asc' } });
+  });
+
+  it('W00.6: row actions are a last column with a menu per row, named after the row, never hideable', async () => {
+    const { user, router } = await renderDemo();
+    const heads = screen.getAllByRole('columnheader');
+    expect(heads.at(-1)?.textContent.trim()).toBe('Actions');
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    expect(screen.queryByRole('checkbox', { name: 'Actions' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
+    await chooseMenuItem(user, 'Edit item');
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/demo/2'));
+  });
+
+  it('W00.7: delete asks with the name, sends If-Match with the version and reloads the list', async () => {
+    const { user, server } = await renderDemo(manyItems(3));
+    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
+    await chooseMenuItem(user, 'Delete');
+    const question = await screen.findByRole('alertdialog', { name: 'Delete “Item 02”?' });
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(server.requestsTo('DELETE', `${DEMO_PATH}/2`)).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
+    await chooseMenuItem(user, 'Delete');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(rowNames()).toEqual(['Item 01', 'Item 03']));
+    expect(server.requestsTo('DELETE', `${DEMO_PATH}/2`)[0]?.headers.get('If-Match')).toBe('"0"');
+  });
+
+  it('W00.7: a delete refused as changed meanwhile or still in use says why; nothing is deleted', async () => {
+    const items = [demoItem(1), demoItem(2, { name: IN_USE_NAME })];
+    const { user, server } = await renderDemo(items);
+    (items[0] as DemoItem).version = 5; // changed by someone else after the list was loaded
+    const remove = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: `Actions for ${name}` }));
+      await chooseMenuItem(user, 'Delete');
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    };
+    await remove('Item 01');
+    expect(await screen.findByText(
+      '“Item 01” was changed meanwhile, so it was not deleted. Please check it and try again.')).toBeInTheDocument();
+    await remove(IN_USE_NAME);
+    expect(await screen.findByText('“In use” is still used by 3 bookings.')).toBeInTheDocument();
+    expect(rowNames()).toEqual(['In use', 'Item 01']);
+    expect(server.requestsTo('DELETE', `${DEMO_PATH}/1`)).toHaveLength(1);
+  });
+
+  it('W00.6: a change of the context goes back to page 1 and loads again; it is never remembered', async () => {
+    const items = manyItems().map((item) => ({ ...item, group: item.id % 2 === 0 ? 'b' : 'a' }));
+    const { user, server, router } = await renderDemo(items);
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await vi.waitFor(() => expect(listQuery(server).get('page')).toBe('1'));
+    await router.push('/demo?group=b');
+    await vi.waitFor(() => expect(Object.fromEntries(listQuery(server))).toEqual({ page: '0', size: '25',
+      sort: 'name,asc', group: 'b' }));
+    await vi.waitFor(() => expect(rowNames()[0]).toBe('Item 02'));
+    await settle();
+    expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(0);
+  });
+
+  it('W00.6: reload({ toFirstPage }) after creating shows the first page', async () => {
+    const { user, server } = await renderDemo();
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await vi.waitFor(() => expect(listQuery(server).get('page')).toBe('1'));
+    await user.click(screen.getByRole('button', { name: 'New item' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Aaa');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Quantity' }), '1');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(listQuery(server).get('page')).toBe('0'));
+  });
+
+  it('Q-UX-2: a multi-choice filter sends every chosen value, is remembered, and drops unknown values', async () => {
+    const { user, server } = await renderDemo(manyItems(), {
+      before: (fake) => fake.views.set('demo.items', { version: 1, content: {
+        sort: 'name,asc', filters: { categories: ['Fruit', 'Gone'] } } }),
+    });
+    expect(listQuery(server).getAll('categories')).toEqual(['Fruit']);
+    const group = screen.getByRole('group', { name: 'Categories' });
+    expect(within(group).getByRole('checkbox', { name: 'Fruit' })).toBeChecked();
+    await user.click(screen.getByText('Categories: 1 chosen'));
+    await user.click(within(group).getByRole('checkbox', { name: 'Dairy' }));
+    await vi.waitFor(() => expect(listQuery(server).getAll('categories')).toEqual(['Dairy', 'Fruit']));
+    expect(screen.getByText('Categories: 2 chosen')).toBeInTheDocument();
+    await vi.waitFor(() => expect(server.views.get('demo.items')?.content).toEqual({ sort: 'name,asc',
+      filters: { categories: ['Dairy', 'Fruit'] } }), WAIT);
+  });
+
+  it('Q-UX-2: a number range is typed in the user\'s language, checked, sent canonical and remembered', async () => {
+    const { user, server } = await renderDemo(manyItems(), { user: testUser({ language: 'de' }) });
+    const range = screen.getByRole('group', { name: 'Mengenbereich' });
+    await user.type(within(range).getByLabelText('Von'), '1,5');
+    await user.type(within(range).getByLabelText('Bis'), '1');
+    await user.tab();
+    expect(within(range).getByLabelText('Bis')).toHaveAccessibleDescription('„Von“ darf nicht größer als „Bis“ sein.');
+    expect(listQuery(server).get('minQuantity')).toBeNull();
+    await user.type(within(range).getByLabelText('Bis'), '2,25');
+    await vi.waitFor(() => expect(listQuery(server).get('maxQuantity')).toBe('12.25'));
+    expect(listQuery(server).get('minQuantity')).toBe('1.5');
+    await vi.waitFor(() => expect(server.views.get('demo.items')?.content).toEqual({ sort: 'name,asc',
+      filters: { quantity: { min: '1.5', max: '12.25' } } }), WAIT);
   });
 });

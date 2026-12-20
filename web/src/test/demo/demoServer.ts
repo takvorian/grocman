@@ -21,6 +21,8 @@ export interface DemoItem {
   active: boolean;
   note?: string;
   lines: { amount: number }[];
+  /** The context of the demo list (`?group=`): `a` or `b`. */
+  group: string;
 }
 
 export const DEMO_PATH = '/api/v1/demo/items';
@@ -30,13 +32,15 @@ export const CATEGORIES = ['Dairy', 'Fruit', 'Bakery'] as const;
 /** Field the server reports although no form shows it (goes to the form's message). */
 export const UNSHOWN_FIELD_TRIGGER = 'server-only';
 export const TAKEN_NAME = 'Taken';
+/** An item the server refuses to delete (422, like a key in use). */
+export const IN_USE_NAME = 'In use';
 
 export function demoItem(id: number, overrides: Partial<DemoItem> = {}): DemoItem {
   return {
     id, version: 0, name: `Item ${String(id).padStart(2, '0')}`, category: CATEGORIES[id % CATEGORIES.length] as string,
     quantity: id * 1.5, price: id + 0.99, bestBefore: `2026-12-${String((id % 28) + 1).padStart(2, '0')}`,
     updatedAt: '2026-12-18T09:05:00Z', active: id % 2 === 0, note: '', lines: [{ amount: 1 }, { amount: 2 }],
-    ...overrides,
+    group: 'a', ...overrides,
   };
 }
 
@@ -50,6 +54,7 @@ export const DEMO_TEXTS = {
     'web.demo.new': 'New item', 'web.demo.edit': 'Edit item', 'web.demo.amount': 'Amount {0}',
     'web.demo.delete': 'Delete', 'web.demo.lines': 'Amounts', 'web.demo.addLine': 'Add amount',
     'web.demo.removeLine': 'Remove amount {0}', 'web.demo.moveUp': 'Move amount {0} up',
+    'web.demo.categories': 'Categories', 'web.demo.quantityRange': 'Quantity range',
   },
   de: {
     'web.demo.title': 'Demo-Einträge', 'web.demo.search': 'Einträge suchen', 'web.demo.name': 'Name',
@@ -59,6 +64,7 @@ export const DEMO_TEXTS = {
     'web.demo.new': 'Neuer Eintrag', 'web.demo.edit': 'Eintrag bearbeiten', 'web.demo.amount': 'Menge {0}',
     'web.demo.delete': 'Löschen', 'web.demo.lines': 'Mengen', 'web.demo.addLine': 'Menge hinzufügen',
     'web.demo.removeLine': 'Menge {0} entfernen', 'web.demo.moveUp': 'Menge {0} nach oben',
+    'web.demo.categories': 'Kategorien', 'web.demo.quantityRange': 'Mengenbereich',
   },
 };
 
@@ -72,6 +78,10 @@ export interface DemoQuery {
   from?: string;
   to?: string;
   note?: string;
+  categories?: string[];
+  minQuantity?: string;
+  maxQuantity?: string;
+  group?: string;
 }
 
 export type DemoChange = Partial<Omit<DemoItem, 'id' | 'version' | 'updatedAt'>> & { version?: number };
@@ -88,6 +98,9 @@ export const demoApi = {
   /** The server rejects every field it gets (`/demo/fields`): proves that each field component shows an error. */
   checkFields: (body: Record<string, unknown>) => call(client.post<{ 200: unknown }>({
     url: DEMO_FIELDS_PATH, body, headers: { 'Content-Type': 'application/json' },
+  })),
+  remove: (id: number, headers: Record<string, string>) => call(client.delete<{ 204: undefined }>({
+    url: `${DEMO_PATH}/${id}`, headers,
   })),
   create: (body: DemoChange) => call(client.post<{ 201: DemoItem }>({
     url: DEMO_PATH, body, headers: { 'Content-Type': 'application/json' },
@@ -115,7 +128,14 @@ function filtered(items: readonly DemoItem[], params: URLSearchParams): DemoItem
   const active = params.get('active');
   const from = params.get('from');
   const to = params.get('to');
+  const categories = params.getAll('categories');
+  const min = params.get('minQuantity');
+  const max = params.get('maxQuantity');
+  const group = params.get('group');
   return items.filter((item) => (q === undefined || item.name.toLowerCase().includes(q))
+    && (categories.length === 0 || categories.includes(item.category))
+    && (min === null || item.quantity >= Number(min)) && (max === null || item.quantity <= Number(max))
+    && (group === null || item.group === group)
     && (category === null || item.category === category)
     && (active === null || String(item.active) === active)
     && (from === null || (item.bestBefore ?? '') >= from)
@@ -177,6 +197,20 @@ export function installDemoServer(server: FakeServer, items: DemoItem[]): DemoIt
     }
     Object.assign(item, change, { version: item.version + 1 });
     return jsonResponse(item);
+  });
+  server.on('DELETE', ITEM, (request, match) => {
+    const item = byId(match);
+    if (item === undefined) {
+      return problemResponse(404, 'NOT_FOUND', 'Not found');
+    }
+    if (request.headers.get('If-Match') !== `"${item.version}"`) {
+      return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.');
+    }
+    if (item.name === IN_USE_NAME) {
+      return problemResponse(422, 'ITEM_IN_USE', `“${item.name}” is still used by 3 bookings.`);
+    }
+    items.splice(items.indexOf(item), 1);
+    return new Response(null, { status: 204 });
   });
   server.on('POST', DEMO_FIELDS_PATH, async (request) => {
     const body = await request.json() as Record<string, unknown>;

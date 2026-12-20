@@ -1,4 +1,4 @@
-import { isCalendarDate, isDateRange } from '@/shared/format';
+import { isCalendarDate, isCanonicalDecimal, isDateRange } from '@/shared/format';
 import type { TextKey } from '@/shared/i18n';
 import type { ChoiceOption } from '@/shared/ui';
 
@@ -39,7 +39,23 @@ export interface BooleanFilter extends FilterBase<'boolean', boolean | null> {
 
 export type DateRangeFilter = FilterBase<'dateRange', DateRange>;
 
-export type ListFilter = TextFilter | ChoiceFilter | BooleanFilter | DateRangeFilter;
+/** Any of several values (`[]` = all), in the order of the options; options as for `choice`. */
+export interface MultiChoiceFilter extends FilterBase<'multiChoice', readonly string[]> {
+  options: () => readonly ChoiceOption[];
+}
+
+/** A range of numbers as canonical decimals (`'1.5'`, typed in the user's language); `''` leaves an end open. */
+export interface NumberRange {
+  min: string;
+  max: string;
+}
+
+export interface NumberRangeFilter extends FilterBase<'numberRange', NumberRange> {
+  fractionDigits: number;
+}
+
+export type ListFilter = TextFilter | ChoiceFilter | BooleanFilter | DateRangeFilter | MultiChoiceFilter
+  | NumberRangeFilter;
 export type FilterDefinitions = Record<string, ListFilter>;
 export type FilterValue<F extends ListFilter> = F['empty'];
 export type FilterValues<F extends FilterDefinitions> = { [K in keyof F]: FilterValue<F[K]> };
@@ -64,17 +80,67 @@ export function dateRangeFilter(label: TextKey): DateRangeFilter {
   return { kind: 'dateRange', label, empty: { from: '', to: '' } };
 }
 
+export function multiChoiceFilter(label: TextKey, options: () => readonly ChoiceOption[]): MultiChoiceFilter {
+  return { kind: 'multiChoice', label, empty: [], options };
+}
+
+/** `fractionDigits`: the most decimals the ends take (0 for whole numbers). */
+export function numberRangeFilter(label: TextKey, fractionDigits: number): NumberRangeFilter {
+  return { kind: 'numberRange', label, empty: { min: '', max: '' }, fractionDigits };
+}
+
 export function isEmptyFilterValue(filter: ListFilter, value: unknown): boolean {
-  if (filter.kind === 'dateRange') {
-    const range = value as DateRange;
-    return range.from === '' && range.to === '';
+  switch (filter.kind) {
+    case 'dateRange': {
+      const range = value as DateRange;
+      return range.from === '' && range.to === '';
+    }
+    case 'numberRange': {
+      const range = value as NumberRange;
+      return range.min === '' && range.max === '';
+    }
+    case 'multiChoice':
+      return (value as readonly string[]).length === 0;
+    default:
+      return value === filter.empty;
   }
-  return value === filter.empty;
 }
 
 /** Copies a value, so that the empty value of a definition is never changed through a list's state. */
 export function copyFilterValue<V>(value: V): V {
+  if (Array.isArray(value)) {
+    return [...(value as unknown[])] as V;
+  }
   return (typeof value === 'object' && value !== null ? { ...value } : value);
+}
+
+function isNumberEnd(value: unknown, fractionDigits: number): value is string {
+  return value === '' || (isCanonicalDecimal(value) && (value.split('.')[1]?.length ?? 0) <= fractionDigits);
+}
+
+/** Valid when both ends are numbers with at most `fractionDigits` decimals (or open) and `min` ≤ `max`. */
+export function isNumberRange(range: Partial<NumberRange> | null, fractionDigits: number): range is NumberRange {
+  return range !== null && isNumberEnd(range.min, fractionDigits) && isNumberEnd(range.max, fractionDigits)
+    && (range.min === '' || range.max === '' || Number(range.min) <= Number(range.max));
+}
+
+/** Why a number range sends nothing, for its control: `min`/`max` is no number, or `min` is above `max`. */
+export function numberRangeProblem(range: NumberRange, fractionDigits: number): 'min' | 'max' | 'order' | undefined {
+  if (!isNumberEnd(range.min, fractionDigits)) {
+    return 'min';
+  }
+  if (!isNumberEnd(range.max, fractionDigits)) {
+    return 'max';
+  }
+  return isNumberRange(range, fractionDigits) ? undefined : 'order';
+}
+
+function knownChoices(options: readonly ChoiceOption[], stored: readonly unknown[]): string[] | undefined {
+  if (!stored.every((value) => typeof value === 'string')) {
+    return undefined;
+  }
+  return options.length === 0 ? [...stored] as string[]
+    : options.map((option) => option.value).filter((value) => stored.includes(value));
 }
 
 /**
@@ -82,11 +148,14 @@ export function copyFilterValue<V>(value: V): V {
  * with `from` after `to` sends nothing (the control shows why); every other kind as it is.
  */
 export function effectiveFilterValue(filter: ListFilter, value: unknown): unknown {
-  if (filter.kind !== 'dateRange') {
-    return value;
+  if (filter.kind === 'dateRange') {
+    const range = value as DateRange;
+    return isDateRange(range.from, range.to) ? range : filter.empty;
   }
-  const range = value as DateRange;
-  return isDateRange(range.from, range.to) ? range : filter.empty;
+  if (filter.kind === 'numberRange') {
+    return isNumberRange(value as NumberRange, filter.fractionDigits) ? value : filter.empty;
+  }
+  return value;
 }
 
 /** Why a date range sends nothing, for its control: `from`/`to` is no date, or `from` is after `to`. */
@@ -119,6 +188,12 @@ export function restoreFilterValue(filter: ListFilter, stored: unknown): unknown
       const range = stored as Partial<DateRange> | null;
       return typeof range === 'object' && range !== null && isDateRange(range.from, range.to)
         ? { from: range.from as string, to: range.to as string } : undefined;
+    }
+    case 'multiChoice':
+      return Array.isArray(stored) ? knownChoices(filter.options(), stored) : undefined;
+    case 'numberRange': {
+      const range = typeof stored === 'object' && !Array.isArray(stored) ? stored as Partial<NumberRange> | null : null;
+      return isNumberRange(range, filter.fractionDigits) ? { min: range.min, max: range.max } : undefined;
     }
   }
 }
