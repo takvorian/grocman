@@ -2,7 +2,7 @@ import {
   computed, onMounted, onScopeDispose, reactive, readonly, ref, shallowRef, toValue, watch, type ComputedRef,
   type DeepReadonly, type MaybeRefOrGetter, type Ref,
 } from 'vue';
-import { ErrorCode, isApiError, type ApiError } from '@/api';
+import { ErrorCode, isApiError, requestTimeout, type ApiError } from '@/api';
 import { developerLog } from '@/shared/composables/developerLog';
 import { dateIn, installationTimeZone } from '@/shared/format';
 import { useText, type TextKey } from '@/shared/i18n';
@@ -35,6 +35,8 @@ export interface ListQuery<F extends FilterDefinitions, C = unknown> {
   filters: FilterValues<F>;
   /** What the page's `context` returned (a parent record, a tab): not a filter, never remembered. */
   context: C;
+  /** The request fetches a page of the CSV export (pass `listHeaders(query)` as the call's headers). */
+  exporting: boolean;
 }
 
 /** Loads one page; pass `signal` to the API call so that an outdated request is cancelled. */
@@ -133,8 +135,18 @@ export const MAX_PAGE_SIZE = 500;
 export const EXPORT_ROW_LIMIT = 10_000;
 /** Pause in typing before a search or text filter is sent. */
 export const SEARCH_DELAY_MS = 300;
+/** Q-UX-2: how long the first load waits for the remembered view; a view arriving later is ignored for this visit. */
+export const VIEW_WAIT_MS = 3000;
 /** Pause after the last change before the remembered state is saved. */
 export const SAVE_DELAY_MS = 1000;
+
+/** W00.6: an export page (500 rows) may take longer than an ordinary request. */
+export const EXPORT_REQUEST_TIMEOUT_MS = 120_000;
+
+/** The headers of a list request: export pages get {@link EXPORT_REQUEST_TIMEOUT_MS} (`headers: listHeaders(query)`). */
+export function listHeaders(query: ListQuery<FilterDefinitions, unknown>): Record<string, string> {
+  return query.exporting ? requestTimeout(EXPORT_REQUEST_TIMEOUT_MS) : {};
+}
 
 /** The paging part of the query parameters of a list endpoint: `query: { ...pageParams(query), q: query.search }`. */
 export function pageParams(query: ListQuery<FilterDefinitions, unknown>): { page: number; size: number; sort: string[] } {
@@ -220,6 +232,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       filters: Object.fromEntries(Object.entries(definitions)
         .map(([key, filter]) => [key, copyFilterValue(effectiveFilterValue(filter, filters[key]))])) as FilterValues<F>,
       context: options.context?.() as C,
+      exporting: false,
     };
   }
 
@@ -325,8 +338,21 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
   }
 
+  /** The remembered view, or `undefined` when it does not come within {@link VIEW_WAIT_MS}. */
+  async function rememberedContent(): Promise<unknown> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLate = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), VIEW_WAIT_MS);
+    });
+    try {
+      return await Promise.race([memory.load(), tooLate]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function start(): Promise<void> {
-    const remembered = decodeView(await memory.load(), {
+    const remembered = decodeView(await rememberedContent(), {
       columns: allColumns.value, filters: definitions, pageSizes,
     });
     const untouched = (part: string) => !touched.has(part);
@@ -481,7 +507,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     const collected = new Map<string | number, Row>();
     let firstTotal: number | undefined;
     for (let index = 0; ; index += 1) {
-      const result = await options.load({ ...base, page: index, size: MAX_PAGE_SIZE }, signal);
+      const result = await options.load({ ...base, page: index, size: MAX_PAGE_SIZE, exporting: true }, signal);
       if (result.totalElements > EXPORT_ROW_LIMIT) {
         exporting.total = result.totalElements;
         return undefined;

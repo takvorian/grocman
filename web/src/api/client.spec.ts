@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCookies } from '@/test/app';
 import { FakeServer, jsonResponse, problemResponse, TEST_ORIGIN, testUser } from '@/test/fakeServer';
-import { api, call, callConditional, configureApi, ErrorCode, ifMatch, isApiError, type ApiEvents } from './index';
+import {
+  api, call, callConditional, configureApi, DEFAULT_REQUEST_TIMEOUT_MS, ErrorCode, ifMatch, isApiError, requestTimeout,
+  type ApiEvents,
+} from './index';
 
 describe('API wrapper (API-C-5, Q-SEC-2)', () => {
   let server: FakeServer;
@@ -125,5 +128,64 @@ describe('API wrapper (API-C-5, Q-SEC-2)', () => {
     expect(second.data).toBeUndefined();
     await expect(call(api.texts({ path: { locale: 'en' }, query: { scope: 'web' },
       headers: { 'If-None-Match': entityTag } }))).rejects.toMatchObject({ status: 304 });
+  });
+
+  describe('request timeout', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A server that never answers this path. */
+    function hang(path: string): void {
+      server.on('GET', path, () => new Promise<Response>(() => undefined));
+    }
+
+    it('a request without answer fails with TIMEOUT after the default timeout', async () => {
+      vi.useFakeTimers();
+      server.user = testUser();
+      hang('/api/v1/me');
+      const result = call(api.me()).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS - 1);
+      let settled = false;
+      void result.then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(isApiError(await result, ErrorCode.TIMEOUT)).toBe(true);
+    });
+
+    it('a call may set its own timeout; the marker header never reaches the server', async () => {
+      vi.useFakeTimers();
+      server.user = testUser();
+      hang('/api/v1/me');
+      const long = DEFAULT_REQUEST_TIMEOUT_MS * 2;
+      let outcome: unknown;
+      void call(api.me({ headers: requestTimeout(long) })).catch((error: unknown) => {
+        outcome = error;
+      });
+      await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS);
+      expect(outcome).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(long - DEFAULT_REQUEST_TIMEOUT_MS);
+      expect(isApiError(outcome, ErrorCode.TIMEOUT)).toBe(true);
+      const [request] = server.requestsTo('GET', '/api/v1/me');
+      expect([...(request?.headers.keys() ?? [])].filter((name) => name.startsWith('x-grocman'))).toEqual([]);
+    });
+
+    it('the caller\'s own signal still cancels a hanging request (ABORTED), and a quick answer clears the timer',
+      async () => {
+        vi.useFakeTimers();
+        server.user = testUser();
+        hang('/api/v1/me');
+        const controller = new AbortController();
+        const result = call(api.me({ signal: controller.signal })).catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(10);
+        controller.abort();
+        expect(isApiError(await result, ErrorCode.ABORTED)).toBe(true);
+        server.on('GET', '/api/v1/me', () => jsonResponse(testUser()));
+        await call(api.me());
+        expect(vi.getTimerCount()).toBe(0);
+      });
   });
 });

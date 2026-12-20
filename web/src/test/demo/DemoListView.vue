@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useDeletion } from '@/shared/composables/deletion';
 import { textKey, useText } from '@/shared/i18n';
 import {
-  booleanFilter, choiceFilter, DataTable, dateRangeFilter, listColumns, multiChoiceFilter, numberRangeFilter,
+  booleanFilter, choiceFilter, DataTable, dateRangeFilter, listColumns, listHeaders, multiChoiceFilter, numberRangeFilter,
   pageParams, textFilter, useListView,
 } from '@/shared/list';
 import { UiButton, UiMessage, UiPageHeader, type MenuEntry } from '@/shared/ui';
@@ -79,7 +79,7 @@ const list = useListView({
     minQuantity: query.filters.quantity.min || undefined,
     maxQuantity: query.filters.quantity.max || undefined,
     group: query.context.group,
-  }, signal),
+  }, signal, listHeaders(query)),
 });
 </script>
 

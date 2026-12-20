@@ -88,8 +88,8 @@ export type DemoChange = Partial<Omit<DemoItem, 'id' | 'version' | 'updatedAt'>>
 
 /** The demo feature's client: the generated client's transport (cookies, CSRF, Accept-Language) with own paths. */
 export const demoApi = {
-  list: (query: DemoQuery, signal?: AbortSignal) =>
-    call(client.get<{ 200: Page<DemoItem> }>({ url: DEMO_PATH, query: { ...query }, signal })),
+  list: (query: DemoQuery, signal?: AbortSignal, headers: Record<string, string> = {}) =>
+    call(client.get<{ 200: Page<DemoItem> }>({ url: DEMO_PATH, query: { ...query }, signal, headers })),
   categories: () => call(client.get<{ 200: string[] }>({ url: DEMO_CATEGORIES_PATH })),
   get: (id: number) => call(client.get<{ 200: DemoItem }>({ url: `${DEMO_PATH}/${id}` })),
   patch: (id: number, body: DemoChange) => call(client.patch<{ 200: DemoItem }>({

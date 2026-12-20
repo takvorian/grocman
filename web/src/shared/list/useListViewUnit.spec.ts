@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import { textKey } from '@/shared/i18n';
 import { setUpApp, withSetup } from '@/test/app';
 import { testUser } from '@/test/fakeServer';
 import type { ListColumn } from './columns';
-import { useListView, type ListQuery } from './useListView';
+import { EXPORT_REQUEST_TIMEOUT_MS, listHeaders, useListView, VIEW_WAIT_MS, type ListQuery } from './useListView';
+import { requestTimeout } from '@/api';
 
 interface Row {
   id: number;
@@ -17,7 +18,56 @@ const NAME: ListColumn<Row> = { key: 'name', label: textKey('web.list.all'), val
 const custom = (key: string): ListColumn<Row> => ({ key, label: textKey('web.list.all'), value: () => key,
   sortField: key });
 
+function recordingList(queries: ListQuery<Record<string, never>>[], viewKey = 'test.runtime') {
+  return withSetup(() => useListView<Row>({
+    viewKey, title: textKey('web.list.all'), columns: [NAME, custom('size')], rowKey: (row) => row.id,
+    defaultSort: { field: 'name', direction: 'asc' },
+    load: (query) => {
+      queries.push(query);
+      return Promise.resolve({ content: [{ id: 1, name: 'a' }], page: 0, size: query.size, totalElements: 1 });
+    },
+  }));
+}
+
 describe('useListView without a page (W00.6, Q-UX-2)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('Q-UX-2: the first load waits for the remembered view at most VIEW_WAIT_MS; a later view is ignored', async () => {
+    const { server } = setUpApp({ user: testUser() });
+    let answer: ((response: Response) => void) | undefined;
+    server.on('GET', '/api/v1/me/views/test.slow', () => new Promise<Response>((resolve) => {
+      answer = resolve;
+    }));
+    vi.useFakeTimers();
+    const queries: ListQuery<Record<string, never>>[] = [];
+    const list = recordingList(queries, 'test.slow');
+    await vi.advanceTimersByTimeAsync(VIEW_WAIT_MS - 1);
+    expect(queries).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(queries.map((query) => query.sort)).toEqual([['name,asc']]);
+    answer?.(new Response(JSON.stringify({ viewKey: 'test.slow', version: 1, content: { sort: 'size,desc' } }),
+      { headers: { 'Content-Type': 'application/json' } }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(queries).toHaveLength(1);
+    expect(list.sort.value).toEqual({ field: 'name', direction: 'asc' });
+  });
+
+  it('W00.6: export pages are marked, and their requests get the long timeout', async () => {
+    setUpApp({ user: testUser() });
+    Object.assign(URL, { createObjectURL: () => 'blob:test/1', revokeObjectURL: () => undefined });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const queries: ListQuery<Record<string, never>>[] = [];
+    const list = recordingList(queries);
+    await vi.waitFor(() => expect(list.status.value).toBe('ready'));
+    await list.exportCsv();
+    expect(queries.map((query) => query.exporting)).toEqual([false, true]);
+    expect(listHeaders(queries[1] as ListQuery<Record<string, never>>))
+      .toEqual(requestTimeout(EXPORT_REQUEST_TIMEOUT_MS));
+    expect(listHeaders(queries[0] as ListQuery<Record<string, never>>)).toEqual({});
+  });
+
   it('Q-UX-2: columns known at run time: a remembered choice and sort of a column that is gone are dropped', async () => {
     const { server } = setUpApp({ user: testUser() });
     server.views.set('test.runtime', { version: 3, content: { sort: 'color,desc', columns: { color: false } } });

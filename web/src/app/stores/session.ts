@@ -7,6 +7,9 @@ import { flushViewSaves } from '@/shared/list/viewMemory';
 import { useLanguageStore } from './language';
 import { useNoticeStore } from './notices';
 
+/** Q-UX-2: how long signing out waits for pending list view saves; then it signs out anyway. */
+export const SIGN_OUT_SAVE_WAIT_MS = 2000;
+
 export interface SignInForm {
   username: string;
   password: string;
@@ -80,7 +83,7 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   async function signOut(): Promise<void> {
-    await flushViewSaves();
+    await flushViewSaves(SIGN_OUT_SAVE_WAIT_MS);
     try {
       await call(api.logout());
     } finally {

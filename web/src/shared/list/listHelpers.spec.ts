@@ -21,7 +21,8 @@ const ROWS: Row[] = [
 ];
 
 function query(overrides: Partial<ListQuery<Record<string, never>>> = {}): ListQuery<Record<string, never>> {
-  return { page: 0, size: 10, sort: [], search: '', filters: {}, context: undefined, ...overrides };
+  return { page: 0, size: 10, sort: [], search: '', filters: {}, context: undefined, exporting: false,
+    ...overrides };
 }
 
 describe('list helpers (W00.6, Q-UX-2)', () => {

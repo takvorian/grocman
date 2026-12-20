@@ -31,11 +31,21 @@ const SILENT = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD
 const unsettled = new Set<{ settle(): Promise<void> }>();
 
 /**
- * Q-UX-2: sends every pending view save now and waits for the answers; called before signing out, so a change made
- * just before is not lost (afterwards the server would answer 401). A failure is not reported: the user is leaving.
+ * Q-UX-2: sends every pending view save now and waits for the answers, at most `maxWaitMs` (a hanging server must not
+ * keep the user from signing out); called before signing out, so a change made just before is not lost (afterwards
+ * the server would answer 401). A failure is not reported: the user is leaving.
  */
-export async function flushViewSaves(): Promise<void> {
-  await Promise.all([...unsettled].map((memory) => memory.settle()));
+export async function flushViewSaves(maxWaitMs = Number.POSITIVE_INFINITY): Promise<void> {
+  const settled = Promise.all([...unsettled].map((memory) => memory.settle()));
+  if (!Number.isFinite(maxWaitMs)) {
+    await settled;
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([settled, new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, maxWaitMs);
+  })]);
+  clearTimeout(timer);
 }
 
 export function createViewMemory(viewKey: string, options: ViewMemoryOptions): ViewMemory {

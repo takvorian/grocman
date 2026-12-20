@@ -55,10 +55,12 @@ describe('global error display (H6)', () => {
     const shown: TextKey[] = [];
     const notices = { show: (key: TextKey) => shown.push(key) };
     reportError(ApiError.network(), notices);
+    reportError(ApiError.timeout(), notices); // a server that does not answer is shown like a lost connection
     reportError(ApiError.aborted(), notices);
     reportError(new ApiError(401, 'UNAUTHENTICATED', 'Sign in.'), notices);
     reportError(new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', 'Change it.'), notices);
     reportError('a string', notices);
-    expect(shown).toEqual([textKey('web.login.system.unreachable'), textKey('web.login.system.unexpected')]);
+    expect(shown).toEqual([textKey('web.login.system.unreachable'), textKey('web.login.system.unreachable'),
+      textKey('web.login.system.unexpected')]);
   });
 });

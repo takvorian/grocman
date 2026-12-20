@@ -316,7 +316,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       serverErrors.set(fieldError.field, [...messages, { code: fieldError.code, message: fieldError.message }]);
     }
     const unshown = error.fieldErrors.filter((fieldError) => !isShown(fieldError.field));
-    if (error.code === ErrorCode.NETWORK) {
+    if (error.code === ErrorCode.NETWORK || error.code === ErrorCode.TIMEOUT) {
       formMessage.value = { key: textKey('web.form.unreachable'), conflict: false };
     } else if (error.fieldErrors.length === 0 || unshown.length > 0) {
       const texts = error.fieldErrors.length === 0 ? [error.detail] : unshown.map((fieldError) => fieldError.message);
