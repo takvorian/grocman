@@ -16,3 +16,4 @@ export {
   type ListLoader, type ListQuery, type ListView, type ListViewOptions, type Page,
 } from './useListView';
 export type { SortOrder } from './viewState';
+export { flushViewSaves } from './viewMemory';

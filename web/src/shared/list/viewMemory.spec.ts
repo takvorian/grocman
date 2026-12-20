@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setUpApp } from '@/test/app';
 import { problemResponse, testUser } from '@/test/fakeServer';
-import { createViewMemory, VIEW_CONTENT_MAX_LENGTH } from './viewMemory';
+import { createViewMemory, flushViewSaves, VIEW_CONTENT_MAX_LENGTH } from './viewMemory';
 
 const PATH = '/api/v1/me/views/test.list';
 
@@ -60,5 +60,18 @@ describe('remembered view state (Q-UX-2)', () => {
     await vi.waitFor(() => expect(server.requestsTo('PUT', PATH)).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  it('Q-UX-2: flushViewSaves sends a pending save at once and waits for it; its failure is not reported', async () => {
+    const { server } = setUpApp({ user: testUser() });
+    server.on('PUT', PATH, () => problemResponse(500, 'INTERNAL', 'Boom'));
+    const onFailure = vi.fn();
+    const view = createViewMemory('test.list', { delayMs: 60_000, onFailure });
+    view.save({ size: 50 });
+    await flushViewSaves();
+    expect(server.requestsTo('PUT', PATH)).toHaveLength(1);
+    expect(onFailure).not.toHaveBeenCalled();
+    await flushViewSaves(); // nothing pending any more
+    expect(server.requestsTo('PUT', PATH)).toHaveLength(1);
   });
 });

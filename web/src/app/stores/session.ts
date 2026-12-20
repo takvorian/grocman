@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api, ApiError, call, ErrorCode, isApiError, type MeResponse, type Permission } from '@/api';
 import { textKey } from '@/shared/i18n';
+import { flushViewSaves } from '@/shared/list/viewMemory';
 import { useLanguageStore } from './language';
 import { useNoticeStore } from './notices';
 
@@ -78,6 +79,7 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   async function signOut(): Promise<void> {
+    await flushViewSaves();
     try {
       await call(api.logout());
     } finally {

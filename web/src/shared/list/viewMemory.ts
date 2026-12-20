@@ -28,6 +28,17 @@ const CONFLICT_ATTEMPTS = 2;
 /** Answers that mean nothing to report: cancelled, or the session ended (the application shows the sign-in page). */
 const SILENT = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
 
+/** Memories with a save not yet answered: sign-out sends them first (`flushViewSaves`). */
+const unsettled = new Set<{ settle(): Promise<void> }>();
+
+/**
+ * Q-UX-2: sends every pending view save now and waits for the answers; called before signing out, so a change made
+ * just before is not lost (afterwards the server would answer 401). A failure is not reported: the user is leaving.
+ */
+export async function flushViewSaves(): Promise<void> {
+  await Promise.all([...unsettled].map((memory) => memory.settle()));
+}
+
 export function createViewMemory(viewKey: string, options: ViewMemoryOptions): ViewMemory {
   /** The stored version; `undefined` = nothing stored. */
   let version: number | undefined;
@@ -36,6 +47,14 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue: Promise<void> = Promise.resolve();
   let reported = false;
+  let leaving = false;
+  const handle = {
+    async settle() {
+      leaving = true;
+      flush();
+      await queue;
+    },
+  };
 
   async function readVersion(): Promise<void> {
     try {
@@ -64,7 +83,7 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
   }
 
   function report(error: unknown): void {
-    if (reported || SILENT.some((code) => isApiError(error, code))) {
+    if (reported || leaving || SILENT.some((code) => isApiError(error, code))) {
       return;
     }
     reported = true;
@@ -92,7 +111,13 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
   function flush(): void {
     clearTimeout(timer);
     timer = undefined;
-    queue = queue.then(sendPending);
+    const sent = queue.then(sendPending);
+    queue = sent;
+    void sent.then(() => {
+      if (queue === sent && pending === undefined) {
+        unsettled.delete(handle);
+      }
+    });
   }
 
   return {
@@ -111,6 +136,7 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
     },
     save(content) {
       pending = withinLimit(content);
+      unsettled.add(handle);
       clearTimeout(timer);
       timer = setTimeout(flush, options.delayMs);
     },

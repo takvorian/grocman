@@ -370,4 +370,31 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(server.requestsTo('GET', DEMO_PATH)).toHaveLength(1);
     expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('Fruit');
   });
+
+  async function signOutNow(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await user.click(screen.getByRole('button', { name: /User menu/ }));
+    await user.click(within(await screen.findByRole('menuitem', { name: 'Sign out' })).getByText('Sign out'));
+    await screen.findByRole('button', { name: 'Sign in' });
+  }
+
+  it('Q-UX-2: a view change right before signing out is saved before the session ends', async () => {
+    const { server, user } = await renderDemo();
+    await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));
+    await signOutNow(user);
+    const order = server.requests.map((request) => `${request.method} ${new URL(request.url).pathname}`);
+    expect(order.indexOf(`PUT ${VIEW_PATH}`)).toBeGreaterThan(-1);
+    expect(order.indexOf(`PUT ${VIEW_PATH}`)).toBeLessThan(order.indexOf('POST /api/v1/auth/logout'));
+    expect(server.views.get('demo.items')?.content).toEqual({ sort: 'price,asc' });
+  });
+
+  it('Q-UX-2: a failing last save before signing out is not reported', async () => {
+    const { user } = await renderDemo(manyItems(), {
+      before: (fake) => fake.on('PUT', VIEW_PATH, () => problemResponse(500, 'INTERNAL', 'Boom')),
+    });
+    await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));
+    await signOutNow(user);
+    await settle();
+    expect(screen.queryByText(/could not be saved/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
