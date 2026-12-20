@@ -1,0 +1,309 @@
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { api, ApiError, call, ErrorCode, isApiError, type SettingChangeRequest, type SettingResponse } from '@/api';
+import { usePreferencesStore } from '@/app/stores/preferences';
+import { developerLog } from '@/shared/composables/developerLog';
+import { confirm } from '@/shared/composables/confirmation';
+import { trackUnsavedChanges } from '@/shared/form';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
+import type { FieldMessage } from '@/shared/ui';
+import type { SettingText } from './settingTexts';
+import {
+  changeOf, currentEditorValue, editorProblem, sameEditorValue, toApiValue, toEditor, type EditorProblem, type EditorValue,
+} from './settingValues';
+
+/**
+ * One setting on the page: the state the server sent with it (value, default, version) and what the user did.
+ * A secret's typed value lives only here, in the page's own state: never in a store, the URL, a log or a remembered
+ * view, and it is dropped once saved or cancelled (Q-SEC-9).
+ */
+export interface SettingEntry {
+  /** As last read from the server; its version is sent with a change (API-C-6). */
+  readonly setting: SettingResponse;
+  readonly texts: SettingText;
+  /** The field's value; for a secret unused (see `secretInput`). */
+  readonly input: EditorValue;
+  /** "Reset to default" was chosen for a stored value: saving sends `null`. */
+  readonly resetRequested: boolean;
+  /** A secret being changed: the typed new value; `undefined` while the stored secret is kept. */
+  readonly secretInput: string | undefined;
+  readonly errors: readonly FieldMessage[];
+}
+
+interface MutableEntry {
+  setting: SettingResponse;
+  texts: SettingText;
+  input: EditorValue;
+  resetRequested: boolean;
+  secretInput: string | undefined;
+  errors: FieldMessage[];
+}
+
+/** The message of the settings as a whole (below the fields, above the buttons). */
+export interface SettingsMessage {
+  tone: 'error' | 'info';
+  key: TextKey;
+}
+
+export interface SettingEntriesOptions {
+  /** Which of the global settings belong on this page (a group: `(setting) => setting.key.startsWith('general.')`). */
+  include: (setting: SettingResponse) => boolean;
+  /** The texts of the settings, by key (the rule of `settingTexts.ts`); a setting without texts is not shown. */
+  texts: Readonly<Record<string, SettingText>>;
+  /** Whether the user may change a setting; others are shown read-only and never sent. */
+  canChange: (setting: SettingResponse) => boolean;
+}
+
+const PROBLEM_TEXTS: Record<EditorProblem, TextKey> = {
+  required: textKey('web.settings.invalid.required'),
+  number: textKey('web.settings.invalid.number'),
+  wholeNumber: textKey('web.settings.invalid.wholeNumber'),
+};
+const CONFLICT_CODE = 'CONFLICT';
+/** Field errors of `PUT /settings` name the entry by its position: `settings[2].value`. */
+const ENTRY_FIELD = /^settings\[(\d+)\]\./;
+
+/** The id of a setting's field (also the anchor the focus moves to). */
+export function settingFieldId(key: string): string {
+  return `setting-${key.replaceAll('.', '-')}`;
+}
+
+/**
+ * FM-SET, W23.1, W23.4: the settings of one page with a version per entry. Only changed entries are sent, each with the
+ * version read with it; a 409 is resolved per entry (the entries someone else changed meanwhile show the current
+ * value with a message, the user's other changes stay); field errors land at their entry. After saving, the answer
+ * goes to `usePreferencesStore().applySettings`, so time zone, currency and week start apply at once.
+ */
+export function useSettingEntries(options: SettingEntriesOptions) {
+  const { t } = useText();
+  const entries = ref<MutableEntry[]>([]);
+  const loading = ref(true);
+  const busy = ref(false);
+  const message = shallowRef<SettingsMessage | undefined>();
+
+  function changed(entry: SettingEntry): boolean {
+    if (entry.setting.secret) {
+      return entry.secretInput !== undefined && entry.secretInput !== '';
+    }
+    return entry.resetRequested || !sameEditorValue(entry.input, currentEditorValue(entry.setting));
+  }
+
+  const dirty = computed(() => entries.value.some(changed));
+  onBeforeUnmount(trackUnsavedChanges(() => dirty.value));
+
+  function fresh(setting: SettingResponse, texts: SettingText): MutableEntry {
+    return { setting, texts, input: currentEditorValue(setting), resetRequested: false, secretInput: undefined,
+      errors: [] };
+  }
+
+  function withTexts(settings: readonly SettingResponse[]): { setting: SettingResponse; texts: SettingText }[] {
+    return settings.filter(options.include).flatMap((setting) => {
+      const texts = options.texts[setting.key];
+      if (texts === undefined) {
+        developerLog('Setting without texts (settingTexts.ts), not shown:', setting.key);
+        return [];
+      }
+      return [{ setting, texts }];
+    });
+  }
+
+  /**
+   * Takes over what the server sent. `replaced` entries (just saved, or someone else's change won) start anew;
+   * unchanged entries follow the server; an entry with the user's unsaved change keeps it and the version it was
+   * read with, so that a later save cannot silently overwrite a change made meanwhile.
+   */
+  function adopt(settings: readonly SettingResponse[], replaced: (entry: MutableEntry, next: SettingResponse) => boolean):
+    void {
+    const previous = new Map(entries.value.map((entry) => [entry.setting.key, entry]));
+    entries.value = withTexts(settings).map(({ setting, texts }) => {
+      const entry = previous.get(setting.key);
+      if (entry === undefined || replaced(entry, setting) || !changed(entry)) {
+        return { ...fresh(setting, texts), errors: entry?.errors ?? [] };
+      }
+      return entry;
+    });
+  }
+
+  async function load(): Promise<void> {
+    loading.value = true;
+    try {
+      const settings = await call(api.getSettings());
+      entries.value = withTexts(settings).map(({ setting, texts }) => fresh(setting, texts));
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  function find(key: string): MutableEntry | undefined {
+    return entries.value.find((entry) => entry.setting.key === key);
+  }
+
+  function edited(entry: MutableEntry): void {
+    entry.errors = [];
+    message.value = undefined;
+  }
+
+  function setInput(key: string, value: EditorValue): void {
+    const entry = find(key);
+    if (entry !== undefined) {
+      entry.input = value;
+      entry.resetRequested = false;
+      edited(entry);
+    }
+  }
+
+  /** Back to the default: a stored value is removed on save (`null`); else the field just shows the default. */
+  function resetToDefault(key: string): void {
+    const entry = find(key);
+    if (entry !== undefined) {
+      entry.input = toEditor(entry.setting.type, entry.setting.defaultValue);
+      entry.resetRequested = entry.setting.value !== undefined;
+      edited(entry);
+    }
+  }
+
+  /** W23.4: opens (`''`), fills or closes (`undefined`: keep the stored secret) the input of a new secret. */
+  function setSecretInput(key: string, value: string | undefined): void {
+    const entry = find(key);
+    if (entry !== undefined) {
+      entry.secretInput = value;
+      edited(entry);
+    }
+  }
+
+  function discard(): void {
+    entries.value = entries.value.map((entry) => fresh(entry.setting, entry.texts));
+    message.value = undefined;
+  }
+
+  function changeFor(entry: MutableEntry): SettingChangeRequest {
+    if (entry.setting.secret) {
+      return changeOf(entry.setting, entry.secretInput ?? null);
+    }
+    return changeOf(entry.setting, entry.resetRequested ? null : toApiValue(entry.setting.type, entry.input));
+  }
+
+  async function focusFirstError(): Promise<void> {
+    await nextTick();
+    const first = entries.value.find((entry) => entry.errors.length > 0);
+    if (first !== undefined) {
+      document.getElementById(settingFieldId(first.setting.key))?.focus();
+    }
+  }
+
+  /** Checks what cannot be sent at all; the server checks the rest (ranges, known zones and currencies). */
+  function checkInputs(toSend: readonly MutableEntry[]): boolean {
+    for (const entry of toSend) {
+      const problem = entry.setting.secret || entry.resetRequested ? undefined
+        : editorProblem(entry.setting.type, entry.input);
+      entry.errors = problem === undefined ? [] : [{ code: problem, message: t(PROBLEM_TEXTS[problem]) }];
+    }
+    return toSend.every((entry) => entry.errors.length === 0);
+  }
+
+  /** 400: the errors of `settings[i].…` belong to the i-th sent entry; others are the message of the page. */
+  function showFieldErrors(error: ApiError, sent: readonly MutableEntry[]): void {
+    let unplaced = error.fieldErrors.length === 0;
+    for (const fieldError of error.fieldErrors) {
+      const index = ENTRY_FIELD.exec(fieldError.field)?.[1];
+      const entry = index === undefined ? undefined : sent[Number(index)];
+      if (entry === undefined) {
+        unplaced = true;
+      } else {
+        entry.errors = [...entry.errors, { code: fieldError.code, message: fieldError.message }];
+      }
+    }
+    message.value = { tone: 'error', key: unplaced ? textKey('web.settings.invalid.other')
+      : textKey('web.settings.invalid.fields') };
+  }
+
+  /**
+   * 409: someone else saved meanwhile. The settings are read again; every sent entry whose version moved shows the
+   * current value with a message, every other change of the user stays to be saved again.
+   */
+  async function resolveConflict(sent: readonly MutableEntry[]): Promise<void> {
+    const current = await call(api.getSettings());
+    const sentKeys = new Set(sent.map((entry) => entry.setting.key));
+    const conflicting = new Set(current.filter((setting) => sentKeys.has(setting.key)
+      && setting.version !== find(setting.key)?.setting.version).map((setting) => setting.key));
+    adopt(current, (entry) => conflicting.has(entry.setting.key));
+    for (const key of conflicting) {
+      const entry = find(key);
+      if (entry !== undefined) {
+        entry.errors = [{ code: CONFLICT_CODE, message: t('web.settings.conflict.field') }];
+      }
+    }
+    usePreferencesStore().applySettings(current);
+    message.value = { tone: 'error', key: conflicting.size > 0 ? textKey('web.settings.conflict.some')
+      : textKey('web.settings.conflict.retry') };
+  }
+
+  async function send(sent: MutableEntry[]): Promise<boolean> {
+    busy.value = true;
+    message.value = undefined;
+    try {
+      const answer = await call(api.changeSettings({ body: { settings: sent.map(changeFor) } }));
+      adopt(answer, (entry) => sent.includes(entry));
+      sent.forEach((entry) => {
+        const saved = find(entry.setting.key);
+        if (saved !== undefined) {
+          saved.errors = [];
+        }
+      });
+      usePreferencesStore().applySettings(answer);
+      message.value = { tone: 'info', key: textKey('web.settings.saved') };
+      return true;
+    } catch (error) {
+      if (isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
+        await resolveConflict(sent);
+      } else if (isApiError(error) && error.status === BAD_REQUEST) {
+        showFieldErrors(error, sent);
+      } else {
+        throw error;
+      }
+      await focusFirstError();
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /** Saves the changed entries; `true` when there was nothing to save or everything was saved. */
+  async function save(): Promise<boolean> {
+    if (busy.value) {
+      return false;
+    }
+    const toSend = entries.value.filter((entry) => changed(entry) && options.canChange(entry.setting));
+    if (!checkInputs(toSend)) {
+      message.value = { tone: 'error', key: textKey('web.settings.invalid.fields') };
+      await focusFirstError();
+      return false;
+    }
+    return toSend.length === 0 || send(toSend);
+  }
+
+  /** W23.4, Q-SEC-9: deletes a stored secret (`null`) after the user confirmed; nothing else is sent. */
+  async function deleteSecret(key: string): Promise<void> {
+    const entry = find(key);
+    if (entry === undefined || busy.value) {
+      return;
+    }
+    const confirmed = await confirm({
+      title: textKey('web.settings.secret.deleteTitle'), message: textKey('web.settings.secret.deleteMessage'),
+      args: [t(entry.texts.label)], confirm: textKey('web.settings.secret.delete'),
+      cancel: textKey('web.settings.secret.keep'), destructive: true,
+    });
+    if (confirmed) {
+      entry.secretInput = undefined;
+      await send([entry]);
+    }
+  }
+
+  return {
+    entries: computed<readonly SettingEntry[]>(() => entries.value), loading, busy, message, dirty, load, setInput,
+    resetToDefault, setSecretInput, discard, save, deleteSecret, changed, canChange: options.canChange,
+  };
+}
+
+const BAD_REQUEST = 400;
+
+export type SettingEntries = ReturnType<typeof useSettingEntries>;
