@@ -18,8 +18,8 @@ import type { FieldMessage } from '@/shared/ui';
  * the saved state instead of dropping the difference. A conflict (`isConflict`, by default 409
  * `CONCURRENT_MODIFICATION`) loads the cell's current state and keeps both: the user takes the current one
  * (`takeCurrent`) or keeps editing on top of it (`keepMine`, which adopts its version, so the next save overwrites
- * knowingly). Nothing is overwritten silently. `settled()` waits for the saves running now (a page waits for it before
- * it is left, so that the question about unsaved changes never concerns a text that is being saved).
+ * knowingly). Nothing is overwritten silently. `settled()` waits for the saves running now; it is registered with the
+ * unsaved-changes tracking, so leaving the page or signing out never asks about a text that is being saved.
  *
  * Generic in the cell (`C`) and the save result (`R`), so it can move to the list building block unchanged.
  */
@@ -76,9 +76,13 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
   const { t, locale } = useText();
   const edits = reactive(new Map<string, CellEdit<C>>()) as Map<string, CellEdit<C>>;
   const dirty = computed(() => [...edits.values()].some((edit) => edit.draft !== edit.original));
-  const running = new Set<Promise<unknown>>();
   const isConflict = options.isConflict ?? ((error: ApiError) => error.code === ErrorCode.CONCURRENT_MODIFICATION);
-  onScopeDispose(trackUnsavedChanges(() => dirty.value));
+  const running = new Set<Promise<unknown>>();
+  const settled = async (): Promise<void> => {
+    await Promise.allSettled([...running]);
+  };
+  // leaving (route change, sign-out) waits for running saves before it asks (W00.7)
+  onScopeDispose(trackUnsavedChanges(() => dirty.value, settled));
 
   function check(edit: CellEdit<C>): boolean {
     const context = { locale: locale.value, values: { text: edit.draft } };
@@ -183,8 +187,6 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
     discardAll() {
       edits.clear();
     },
-    async settled() {
-      await Promise.allSettled([...running]);
-    },
+    settled,
   };
 }

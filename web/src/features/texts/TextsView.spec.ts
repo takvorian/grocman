@@ -452,6 +452,41 @@ describe('W25 text table: editing while the server answers', () => {
       expect(textField('web.nav.stock', 'Deutsch')).toHaveValue(`Bestand ${SERVER_REFUSED}`);
     });
 
+  it('W00.7: signing out while a save runs asks nothing; the text is saved and the user signed out', async () => {
+    const { server, user, backend, router } = await renderTexts();
+    const release = holdSaves(server, backend);
+    await user.click(editButton('web.nav.stock', 'Deutsch'));
+    await user.type(textField('web.nav.stock', 'Deutsch'), '!');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: /^User menu of / }));
+    await user.click(within(await screen.findByRole('menuitem', { name: 'Sign out' })).getByText('Sign out'));
+    await settle();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    release();
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'), WAIT);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Bestand!');
+  });
+
+  it('W00.7: signing out while a save runs that is then refused asks honestly; "keep editing" stays', async () => {
+    const { server, user, backend, router } = await renderTexts();
+    const release = holdSaves(server, backend);
+    await user.click(editButton('web.nav.stock', 'Deutsch'));
+    await user.type(textField('web.nav.stock', 'Deutsch'), ` ${SERVER_REFUSED}`);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: /^User menu of / }));
+    await user.click(within(await screen.findByRole('menuitem', { name: 'Sign out' })).getByText('Sign out'));
+    await settle();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    release();
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
+    await settle();
+    expect(router.currentRoute.value.path).toBe('/settings/texts');
+    expect(textField('web.nav.stock', 'Deutsch')).toHaveValue(`Bestand ${SERVER_REFUSED}`);
+  });
+
   it('W25.1, API-C-6: a missing text filled by someone else meanwhile is a conflict, not a dead end', async () => {
     const { server, user, backend } = await renderTexts();
     await user.click(editButton('server.mail.chill', 'Deutsch'));

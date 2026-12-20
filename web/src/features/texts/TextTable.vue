@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { onBeforeRouteLeave } from 'vue-router';
 import {
   api, call, ErrorCode, isApiError, type LanguageDetailsResponse, type TextKeyResponse, type TextResponse,
 } from '@/api';
@@ -151,13 +150,6 @@ const editing = useInlineEditing<TextResponse, TextResponse>({
   current: (entry) => currentText(entry.key, entry.language),
   adopt: (_entry, saved) => saved,
   isConflict: isTextConflict,
-});
-
-// W00.7: a text being saved is neither unsaved nor discardable – leaving waits for the answer, then the question about
-// unsaved changes (a router guard that runs after this one) concerns only what really was not saved.
-onBeforeRouteLeave(async () => {
-  await editing.settled();
-  return true;
 });
 
 const shownCells = computed(() => new Set(list.rows.value.flatMap((row) =>

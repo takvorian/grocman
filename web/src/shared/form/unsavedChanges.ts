@@ -10,6 +10,8 @@ import { textKey } from '@/shared/i18n';
  * has ended or must change first, nothing could be saved, and asking there would trap the user.
  */
 const checks = shallowReactive(new Set<() => boolean>());
+/** Optional waits of the trackers: saves running now, which decide whether their changes are still unsaved. */
+const settles = new Set<() => Promise<unknown>>();
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
   if (hasUnsavedChanges()) {
@@ -29,11 +31,21 @@ watch(anyChanges, (changed) => {
   }
 });
 
-/** Registers a form's "has changes" (reactive); returns the removal (call it when the form goes away). */
-export function trackUnsavedChanges(hasChanges: () => boolean): () => void {
+/**
+ * Registers a form's "has changes" (reactive); returns the removal (call it when the form goes away). `settle`
+ * (optional) resolves when the saves running now have their answer: leaving waits for it before it decides whether
+ * there is anything to ask, so a change being saved is never offered for discarding.
+ */
+export function trackUnsavedChanges(hasChanges: () => boolean, settle?: () => Promise<unknown>): () => void {
   checks.add(hasChanges);
+  if (settle !== undefined) {
+    settles.add(settle);
+  }
   return () => {
     checks.delete(hasChanges);
+    if (settle !== undefined) {
+      settles.delete(settle);
+    }
   };
 }
 
@@ -52,8 +64,12 @@ export function confirmDiscard(): Promise<boolean> {
   });
 }
 
-/** Whether the user may leave now: no unsaved changes, or the user chose to discard them. */
+/**
+ * Whether the user may leave now: no unsaved changes, or the user chose to discard them. Waits first for the saves
+ * that are running (see {@link trackUnsavedChanges}).
+ */
 export async function confirmLeave(): Promise<boolean> {
+  await Promise.allSettled([...settles].map((settle) => settle()));
   return !hasUnsavedChanges() || confirmDiscard();
 }
 
