@@ -358,15 +358,19 @@ describe('W25 text table', () => {
       const { user, server } = await renderTexts();
       expect(screen.getByText(/Other users see them the next time their texts load/)).toBeInTheDocument();
       expect(screen.getByRole('heading', { level: 1, name: 'Languages & texts' })).toBeInTheDocument();
+      const languageRequests = server.requestsTo('GET', '/api/v1/i18n/languages').length;
+      const textRequests = server.requestsTo('GET', '/api/v1/i18n/en').length;
       await user.click(editButton('web.texts.title', 'English'));
       const field = await screen.findByLabelText('Text of web.texts.title in English');
       await user.clear(field);
       await user.type(field, 'Words & tongues');
       await user.keyboard('{Control>}{Enter}{/Control}');
       expect(await screen.findByRole('heading', { level: 1, name: 'Words & tongues' }, WAIT)).toBeInTheDocument();
-      const textRequests = server.requestsTo('GET', '/api/v1/i18n/en');
-      expect(textRequests.length).toBeGreaterThanOrEqual(2);
-      expect(textRequests.at(-1)?.headers.get('If-None-Match')).not.toBeNull();
+      // a text change reloads the texts (conditionally), not the languages
+      const after = server.requestsTo('GET', '/api/v1/i18n/en');
+      expect(after).toHaveLength(textRequests + 1);
+      expect(after.at(-1)?.headers.get('If-None-Match')).not.toBeNull();
+      expect(server.requestsTo('GET', '/api/v1/i18n/languages')).toHaveLength(languageRequests);
     });
 
   it('Q-SEC-7: without SETTINGS_ADMIN the pages say "no access" under their own address', async () => {

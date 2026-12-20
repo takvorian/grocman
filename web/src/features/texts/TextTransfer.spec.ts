@@ -65,16 +65,18 @@ describe('W25.4 export and import', () => {
   it('W25.4, W25.5: an import shows the server\'s result, and the table and the own texts follow', async () => {
     const { server, user, backend } = await renderTexts();
     const dialog = await openImport(user, 'de');
-    const file = new File(['web.nav.stock=Vorräte\nweb.list.count=Einträge: {0}\nserver.mail.chill=\nweb.gone=x\n'],
-      'texts_de.properties', { type: 'text/plain' });
+    // distinct counts, so that each must appear under its own label
+    const file = new File(['web.nav.stock=Vorräte\nweb.list.count=Einträge: {0}\nweb.nav.shopping=Einkaufen\n'
+      + 'web.texts.title=Sprachen & Texte\nserver.mail.chill=\nandroid.demo.hostile=\n'
+      + 'web.gone=x\nweb.gone2=x\nweb.gone3=x\nweb.gone4=x\n'], 'texts_de.properties', { type: 'text/plain' });
     await user.upload(within(dialog).getByLabelText('File'), file);
     expect(within(dialog).getByLabelText('File')).toHaveAccessibleDescription(/at most 2 MiB/);
     await user.click(within(dialog).getByRole('button', { name: 'Import' }));
     expect(await within(dialog).findByText('The file has been imported.')).toBeInTheDocument();
     expect(within(dialog).getByText('Changed or added: 1')).toBeInTheDocument();
-    expect(within(dialog).getByText('Unchanged: 1')).toBeInTheDocument();
-    expect(within(dialog).getByText('Empty, skipped: 1')).toBeInTheDocument();
-    expect(within(dialog).getByText('Unknown keys, ignored: 1')).toBeInTheDocument();
+    expect(within(dialog).getByText('Unchanged: 3')).toBeInTheDocument();
+    expect(within(dialog).getByText('Empty, skipped: 2')).toBeInTheDocument();
+    expect(within(dialog).getByText('Unknown keys, ignored: 4')).toBeInTheDocument();
     const [request] = server.requestsTo('POST', `${TEXTS_PATH}/import`);
     expect(new URL(request?.url ?? '').searchParams.get('language')).toBe('de');
     expect(request?.headers.get('Content-Type')).toBe('text/plain;charset=UTF-8');
