@@ -360,60 +360,81 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`stores/preferences.ts`; defaults `Europe/Berlin`, `EUR`, `SATURDAY` before sign-in and after sign-out). A page that
   changes settings passes the answer of `PUT /settings` to `usePreferencesStore().applySettings(…)` (or
   `applyUserSettings` for `PUT /me/settings`), so this browser follows at once.
-- Colour scheme (Q-UX-6): `useColorScheme()` only. A choice is stored in the browser and at the user
-  (`user.colorScheme` through `PUT /me/settings`, 409 resolved by reloading the version); at start and sign-in the
-  user's stored choice wins, else the browser's, else the installation default `general.colorScheme`.
+- Colour scheme (Q-UX-6): `useColorScheme()` only. Signed in, a choice is stored at the user (`user.colorScheme`
+  through `PUT /me/settings`, saves serialised, the last choice wins, 409 resolved by reloading the version) and
+  cached for the sign-in page; at start and sign-in the user's stored choice wins, else a choice made in this browser
+  while signed out, else the installation default `general.colorScheme`. One user's choice never passes to the next.
 - Questions (W00.7): `await confirm({ title, message, args, confirm, cancel, destructive })` or
-  `await confirmDelete(name)` from `@/shared/composables/confirmation` (one modal host in `App.vue`, questions queue).
-  Never `window.confirm`. Dialogs: `UiDialog` (`open`, `title`, `closeLabel`, `size`; emits `close` on Escape and the
-  close button; focus trap and return; never closed by a click beside it), slots default and `footer`.
+  `await confirmDelete(name)` from `@/shared/composables/confirmation` (one modal host in `App.vue`, questions queue;
+  an ended session answers open questions "cancel"). Never `window.confirm`. Dialogs: `UiDialog` (`open`, `title`,
+  `closeLabel`, `size`; emits `close` on Escape and the close button; focus trap and return, page scroll locked;
+  never closed by a click beside it), slots default and `footer`. Deleting: `useDeletion().remove({ name, version,
+  send: (headers) => call(api.deleteX({ path, headers })), done })` asks, sends `If-Match`, runs `done` (reload or
+  navigate; also after a 404) and puts a 409/422 into `deletion.message` (show it in a `UiMessage`).
 - Lists (W00.6, Q-UX-2): `useListView(options)` + `<DataTable :list>` from `@/shared/list`; never an own table.
-  Columns declare `key`, `label` (text key), `value(row)`, `type` (`text`, `number`, `price`, `date`, `dateTime`,
-  `boolean`: the table formats, never the page), `sortField` (the API's sort property; without it the column cannot be
-  sorted), `hideable: false` for the column that names the row (shown as row header and sticky at narrow widths),
-  `hiddenByDefault`. Filters: `textFilter`, `choiceFilter`, `booleanFilter`, `dateRangeFilter`; the page maps
-  `query.filters` to the endpoint's parameters in `load(query, signal)` and passes `signal` (outdated requests are
-  aborted; their answers are never shown). `pageParams(query)` gives `page`, `size`, `sort`. A list endpoint without
-  paging is paged in the browser with `pageLocally(rows, query, { columns, matches, passes }, locale)`.
-  Remembered per user (`/me/views/{viewKey}`, debounced, 409 resolved, a failure shown once inside the list): sort,
-  page size (when not the default), visible columns (as difference to the default) and filters; not the page number
-  and not the search text (both are momentary and would surprise at the next visit). The view key is
-  `<feature>.<list>` in camelCase (`users.list`, `keys.bookingKeys`), a literal constant per list, never derived
-  from data (the server allows a limited number per user). A stored part that no longer fits (unknown column or
-  filter, wrong type, removed choice) is dropped piece by piece. CSV export (all matching rows, at most
-  `EXPORT_ROW_LIMIT` = 10,000, fetched 500 per request with progress and cancel): UTF-8 with BOM, CRLF, RFC 4180
-  quoting; German `;` and decimal comma, English `,` and decimal point; numbers without grouping and with every
-  digit; dates `YYYY-MM-DD`, date-times `YYYY-MM-DD HH:mm` in the installation time zone; booleans as the shown
-  yes/no texts; text cells starting with `=`, `+`, `-`, `@`, tab or CR are prefixed with `'`; header from the column
-  texts, visible columns in their order; file `<list title>-<YYYY-MM-DD>.csv`. At 768 px the table scrolls
-  horizontally inside its own region with the first column sticky. Cells are customised with the slot
+  Columns (`listColumns<Row>()([...])`, or a ref/getter for columns known at run time) declare `key`, `label` (text
+  key), `value(row)`, `type` (`text`, `number`, `price`, `date`, `dateTime`, `boolean`: the table formats, never the
+  page), `sortField` (the API's sort property, checked by type for `defaultSort`), `hideable: false` for the column
+  that names the row (row header, sticky at narrow widths), `hiddenByDefault`. Filters: `textFilter`, `choiceFilter`,
+  `multiChoiceFilter` (`[]` = all), `booleanFilter`, `dateRangeFilter` (inclusive `YYYY-MM-DD`; for an endpoint that
+  filters instants send `dayRangeInstants(installationTimeZone.value, from, to)` from `@/shared/format`:
+  `[from 00:00, day after to 00:00)`), `numberRangeFilter(label, fractionDigits)` (canonical decimals). Invalid
+  ranges are shown at the control and not sent. The page maps `query.filters` (and `query.context`) to the endpoint's
+  parameters in `load(query, signal)` and passes `signal` (outdated requests are aborted, their answers never shown);
+  `pageParams(query)` gives `page`, `size`, `sort`. `context: () => ({ parentId })` holds parameters outside the
+  filters (a parent record, a tab): a change goes to page 1 and loads, it is never remembered. `rowActions: (row) =>
+  MenuEntry[]` adds a last menu column (never hidden, never exported). `list.reload()` after a change elsewhere,
+  `list.reload({ toFirstPage: true })` after creating. A 4xx of the list endpoint shows the server's `detail`; if the
+  request carried remembered state, the list falls back to its defaults once and overwrites the remembered view. A
+  list endpoint without paging is paged in the browser with `pageLocally(rows, query, { columns, matches, passes },
+  locale)`. Remembered per user (`/me/views/{viewKey}`; the first page loads once, after the remembered view, and
+  keeps what the user changed meanwhile; saves debounced, flushed before sign-out, 409 resolved, a failure shown once
+  inside the list): sort, page size (when not the default), visible columns (as difference to the default) and
+  filters; not the page number, the search text or the context. The view key is `<feature>.<list>` in camelCase
+  (`users.list`, `keys.bookingKeys`), a literal constant per list, never derived from data (the server allows a
+  limited number per user). A stored part that no longer fits (unknown column or filter, wrong type, removed choice,
+  no calendar date) is dropped piece by piece. CSV export (all matching rows of the state at the start, at most
+  `EXPORT_ROW_LIMIT` = 10,000, fetched 500 per request with progress and cancel; rows that moved are written once,
+  and a list that changed meanwhile is reported as incomplete): UTF-8 with BOM, CRLF, RFC 4180 quoting; German `;`
+  and decimal comma, English `,` and decimal point; numbers without grouping and with every digit; dates
+  `YYYY-MM-DD`, date-times `YYYY-MM-DD HH:mm` in the installation time zone; booleans as the shown yes/no texts; text
+  cells starting (after white space) with `=`, `+`, `-`, `@`, or with tab or CR, are prefixed with `'`; header from
+  the column texts, visible columns in their order; file `<list title>-<YYYY-MM-DD>.csv`. At 768 px the table
+  scrolls horizontally inside its own region with the first column sticky. Cells are customised with the slot
   `#cell-<key>="{ row, value, text }"`, extra toolbar controls with `#tools`.
-- Forms (W00.7): `useForm({ id, initial, rules, unordered, save, saved, reload })` from `@/shared/form`. Values are
-  the editable texts (decimals as text in the user's language: `decimalToInput` / `parseDecimalInput` from
-  `@/shared/format`; more decimals than allowed is an error, never rounded). `form.bind('path')` gives `id`,
-  `modelValue`, `onUpdate:modelValue`, `onBlur` and `errors` for any `Ui…` field (`UiTextField`, `UiTextArea`,
-  `UiSelectField`, `UiCheckbox`); paths as the server names them (`lines[2].amount`, rules under `lines[].amount`).
-  Rules: `required()`, `maxLength(n)`, `pattern(regex, key)`, `decimal({ fractionDigits, integerDigits, min, max })`,
-  `wholeNumber({ min, max })` or an own `(value, context) => ValidationMessage | undefined` with a text key. Checked
-  when a field is left and on save (focus goes to the first invalid field); server field errors land at their field
-  and disappear when it changes; errors of fields the form does not show and all other failures become the form's
-  message (`<FormStatus :form>`). `save(values, { version, changes })` returns the saved resource, `saved` turns it
-  into the next state (`{ values, version }`); a PATCH body is `patchBody(changes, clearableFields)` plus `version`.
-  409 `CONCURRENT_MODIFICATION` shows "changed by someone else" with "Reload", which calls `reload` and discards the
-  input (merging is not offered: the user sees the current state and repeats the change). `form.busy` blocks a
-  second save. While a form is dirty, leaving the route, reloading the tab and signing out ask first
-  (`router` guard, `beforeunload`, user menu); an ended session and the sign-in/password pages never ask. A form in a
-  dialog closes through `if (await form.confirmDiscard()) emit('close')`.
+- Forms (W00.7): `useForm({ id, initial, rules, unordered, save, saved, reload })` from `@/shared/form`.
+  `form.bind('path')` gives `id`, `modelValue`, `onUpdate:modelValue`, `onBlur`, `errors` and the mount hooks for any
+  field: `UiTextField`, `UiTextArea`, `UiSelectField`, `UiCheckbox`, `UiMultiSelect` (`string[]`), `UiDecimalField`
+  (`fractionDigits`, `min`, `max`; value a canonical decimal string such as `'1234.5'`, typed in the user's
+  language with groups only of three) and `UiDateField` (`YYYY-MM-DD`). Convert decimals with `fromApiNumber` /
+  `toApiNumber` (`@/shared/format`; a value a JSON number would change is a field error, never rounded); never
+  `Number(…)` on input. Paths as the server names them (`lines[2].amount`, rules under `lines[].amount`); the lint
+  rule accepts only path-shaped literals there. Array fields go through `form.rows('lines')` (`items`, `key(i)` for
+  `v-for`, `add`, `remove`, `move`): errors move with their row. Rules: `required()`, `maxLength(n)`,
+  `pattern(regex, key)`, `decimal({ fractionDigits, integerDigits, min, max })`, `wholeNumber({ min, max })`,
+  `calendarDate()` or an own `(value, context) => ValidationMessage | undefined` with a text key. Checked when a field
+  is left and on save (focus goes to the first invalid field); only mounted fields count as shown. Server field
+  errors land at their field and disappear when it changes; errors of fields not shown and all other failures become
+  the form's message (`<FormStatus :form>`). `save(values, { version, changes })` returns the saved resource, `saved`
+  turns it into the next state (`{ values, version }`); `form.load` replaces the values. Dirty tracking is deep;
+  `null`, absent and `''` count as the same empty text. A PATCH body is `patchBody(changes, clearableFields)` plus
+  `version` (a cleared clearable text is sent as `null`). 409 `CONCURRENT_MODIFICATION` shows "changed by someone
+  else" with "Reload", which calls `reload` and discards the input (the user sees the current state and repeats the
+  change). `form.busy` blocks a second save. While a form is dirty, leaving the route, reloading the tab
+  (`beforeunload`, registered only then) and signing out ask first; an ended session and the sign-in/password pages
+  never ask. A form in a dialog closes through `if (await form.confirmDiscard()) emit('close')`.
 - How to build a list page: a route in the feature, a view with `UiPageHeader` (title, primary action in
   `#actions`), the `useListView` call and `<DataTable :list>`; link the naming column to the edit page in
-  `#cell-<key>`. Example: `src/test/demo/DemoListView.vue`. Test it through the app: `renderApp` with
-  `before: (server) => server.on('GET', '/api/v1/…', …)`, assert the request parameters with `server.requestsTo`,
-  and the remembered view with `server.views` (examples: `src/shared/list/DataTable.spec.ts`).
-- How to build an edit page: load the resource in `onMounted`, `form.load(values, version)`, fields bound with
-  `form.bind`, `<FormStatus :form>` and `<FormActions :form @cancel>` at the end, `form.submit()` in the form's
-  submit handler (it returns the saved resource or `undefined`), then navigate. Example:
-  `src/test/demo/DemoEditView.vue`, dialog variant `DemoCreateDialog.vue`, tests `src/shared/form/useForm.spec.ts`.
-  The demo feature (`src/test/demo/demoFeature.ts`) is test support only and never part of the build.
+  `#cell-<key>`, edit/delete in `rowActions`. Example: `src/test/demo/DemoListView.vue`. Test it through the app:
+  `renderApp` with `before: (server) => server.on('GET', '/api/v1/…', …)`, assert the request parameters with
+  `server.requestsTo`, and the remembered view with `server.views` (examples: `src/shared/list/DataTable.spec.ts`).
+- How to build an edit page: load the resource in `onMounted` from the route parameter, `form.load(values, version)`,
+  fields bound with `form.bind`, `<FormStatus :form>` and `<FormActions :form @cancel>` at the end, `form.submit()` in
+  the form's submit handler (it returns the saved resource or `undefined`), then navigate. The shell renders a routed
+  page per path, so going from `/x/7` to `/x/8` creates the page anew (a dirty form asks first); a change of the query
+  only keeps the page. Example: `src/test/demo/DemoEditView.vue`, dialog variant `DemoCreateDialog.vue`, every field
+  `DemoFieldsView.vue`, tests `src/shared/form/useForm.spec.ts`. The demo feature (`src/test/demo/demoFeature.ts`) is
+  test support only and never part of the build.
 - Tests with Vitest and Testing Library next to the source (`*.spec.ts`), with the identifier in the test name.
   Pages are tested through the whole app: `renderApp(path, { user, features, storedLanguage, before })` from
   `@/test/app` renders it against `FakeServer` (real wrapper, router, stores, shipped texts; `server.on(method, path,
