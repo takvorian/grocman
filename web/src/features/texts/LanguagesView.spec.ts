@@ -125,7 +125,7 @@ describe('W25.3 languages', () => {
     const { user, backend } = await renderLanguages();
     await chooseAction(user, 'de', 'Delete');
     const question = await screen.findByRole('alertdialog');
-    expect(within(question).getByText('Delete “Deutsch”? All 4 translated texts of this language are deleted with it.'))
+    expect(within(question).getByText('“Deutsch” and all 4 translated texts of this language will be deleted. This cannot be undone.'))
       .toBeInTheDocument();
     await user.click(within(question).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('A shipped language cannot be deleted; deactivate it instead.')).toBeInTheDocument();
