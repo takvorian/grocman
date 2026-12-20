@@ -160,8 +160,10 @@ export class FakeServer {
   }
 
   private userSettings(): SettingResponse[] {
-    return [{ key: 'user.colorScheme', type: 'ENUM', secret: false, stored: false, value: this.userColorScheme.value,
-      ...(this.userColorScheme.version === undefined ? {} : { version: this.userColorScheme.version }) }];
+    // a value never chosen (or reset) is absent, never null
+    const { value, version } = this.userColorScheme;
+    return [{ key: 'user.colorScheme', type: 'ENUM', secret: false, stored: false,
+      ...(value === null ? {} : { value }), ...(version === undefined ? {} : { version }) }];
   }
 
   private async changeUserSettings(request: Request): Promise<Response> {
@@ -176,8 +178,8 @@ export class FakeServer {
 
   private view(viewKey: string): Response {
     const view = this.views.get(viewKey);
-    return view === undefined ? problemResponse(404, 'NOT_FOUND', 'Not found')
-      : jsonResponse({ viewKey, ...view } satisfies ViewStateResponse);
+    // nothing stored: 200 with only the key (the server's contract)
+    return jsonResponse((view === undefined ? { viewKey } : { viewKey, ...view }) satisfies ViewStateResponse);
   }
 
   private async putView(request: Request, viewKey: string): Promise<Response> {

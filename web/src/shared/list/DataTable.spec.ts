@@ -5,6 +5,7 @@ import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, IN_USE_NAME, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
+import type { ViewStateResponse } from '@/api';
 import { jsonResponse, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 
 const VIEW_PATH = '/api/v1/me/views/demo.items';
@@ -446,9 +447,11 @@ describe('list building block (W00.6, Q-UX-2)', () => {
         filters: { category: 'Dairy', active: true } }), WAIT);
     });
 
-  it('Q-UX-2: "nothing stored" as a 200 without content is the same as a 404', async () => {
+  it('Q-UX-2: "nothing stored" is a 200 with only the view key: defaults apply, the first save sends no version',
+    async () => {
+    const nothingStored: ViewStateResponse = { viewKey: 'demo.items' };
     const { server, user } = await renderDemo(manyItems(), {
-      before: (fake) => fake.on('GET', VIEW_PATH, () => jsonResponse({ viewKey: 'demo.items' })),
+      before: (fake) => fake.on('GET', VIEW_PATH, () => jsonResponse(nothingStored)),
     });
     expect(Object.fromEntries(listQuery(server))).toEqual({ page: '0', size: '25', sort: 'name,asc' });
     await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));

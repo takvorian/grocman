@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import { api, callConditional, call, type LanguageResponse } from '@/api';
+import { api, callConditional, call, type LanguageResponse, type MeResponse } from '@/api';
 import { appI18n, BUILT_IN_TEXTS, builtInLanguage, FALLBACK_LANGUAGE, type Texts } from '@/shared/i18n';
 
 /** The language chosen in this browser before sign-in (W00.3); signed in, the user's language wins. */
@@ -9,15 +9,8 @@ const WEB_SCOPE = 'web';
 /** Upper page size of the API: all active languages in one request. */
 const ALL_LANGUAGES = 500;
 
-/**
- * The language stored at the signed-in user (GET /me), if any. L2: `null` is accepted although the contract has the
- * property only optional: the server still sends `"language": null`; a backend package removes null properties from
- * responses (absent, never null), and then this tolerance can go.
- */
-export interface UserLanguage {
-  language?: string | null;
-  mustChangePassword?: boolean;
-}
+/** The language stored at the signed-in user (GET /me), if any: absent when the user has none. */
+export type UserLanguage = Pick<MeResponse, 'language'> & Partial<Pick<MeResponse, 'mustChangePassword'>>;
 
 interface CachedTexts {
   entityTag: string;
@@ -39,6 +32,7 @@ function initialLanguage(): string {
 
 /** The best active language for a wish: the same code, else its base language (`de-AT` → `de`), case ignored. */
 function bestMatch(wish: string | null | undefined, codes: readonly string[]): string | undefined {
+  // null: nothing stored in this browser (localStorage)
   if (wish === null || wish === undefined) {
     return undefined;
   }

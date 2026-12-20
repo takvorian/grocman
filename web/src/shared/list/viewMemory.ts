@@ -22,7 +22,6 @@ export interface ViewMemoryOptions {
 
 /** The server's limit for one stored view (characters of the JSON text). */
 export const VIEW_CONTENT_MAX_LENGTH = 4000;
-const NOT_FOUND_STATUS = 404;
 /** A 409 is resolved by reading the version again; another 409 right after that is given up (someone keeps saving). */
 const CONFLICT_ATTEMPTS = 2;
 /** Answers that mean nothing to report: cancelled, or the session ended (the application shows the sign-in page). */
@@ -57,14 +56,7 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
   };
 
   async function readVersion(): Promise<void> {
-    try {
-      version = stored(await call(api.getView({ path: { viewKey } }))).version;
-    } catch (error) {
-      if (!isApiError(error) || error.status !== NOT_FOUND_STATUS) {
-        throw error;
-      }
-      version = undefined;
-    }
+    version = (await call(api.getView({ path: { viewKey } }))).version;
   }
 
   async function put(content: Record<string, unknown>): Promise<void> {
@@ -123,17 +115,13 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
   return {
     async load() {
       try {
-        const view = stored(await call(api.getView({ path: { viewKey } })));
+        // Nothing stored: 200 with only `viewKey` (no content, no version).
+        const view = await call(api.getView({ path: { viewKey } }));
         version = view.version;
-        if (view.content === undefined) {
-          return undefined; // nothing stored (a 200 without content, as well as a 404)
-        }
-        lastSaved = JSON.stringify(view.content);
+        lastSaved = view.content === undefined ? undefined : JSON.stringify(view.content);
         return view.content;
       } catch (error) {
-        if (!isApiError(error) || error.status !== NOT_FOUND_STATUS) {
-          report(error);
-        }
+        report(error);
         return undefined;
       }
     },
@@ -145,14 +133,6 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
     },
     flush,
   };
-}
-
-/**
- * A stored view as the client reads it: "nothing stored" may come as a 404 or as a 200 without `content` (and maybe
- * without `version`), so both are optional here, whatever the generated type says.
- */
-function stored(view: { content?: unknown; version?: number }): { content?: unknown; version?: number } {
-  return view;
 }
 
 /** A state too large for the server keeps its sort, size and columns and drops its filters (long texts). */
