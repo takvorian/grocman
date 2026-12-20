@@ -215,9 +215,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   administered from a web session only, tokens may read (`ArchitectureTest`: every write under `/api/v1/users` and
   `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is
   active, has a password and still has the session generation the session was signed in with
-  (`UserAccountService.findSessionUser`): setting or removing a password by an administrator and deactivating raise
-  it (`UserAccount.endSessions`), lock the user row first and delete the user's pairing codes in the same
-  transaction; `PairingService.create` locks the same row and checks the generation. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
+  (`UserAccountService.findSessionUser`; `WebSessions.start` stores the generation at sign-in). Setting or removing
+  a password by an administrator, deactivating and the own password change raise it: every change that must end a
+  user's sessions calls `UserAccount.endSessions()` inside a transaction that locks the user row first
+  (`UserAccountRepository.findForUpdateById`), then the Administrator role row if needed, never the other way round,
+  and deletes the user's pairing codes in the same transaction; `PairingService.create` locks the same row and checks
+  the generation. The own password change keeps the changing session signed in: it stores the new generation
+  (`WebSessions.renewAfterPasswordChange`). Deleting the session rows afterwards is clean-up only. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
   and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
   QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
   minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser
