@@ -8,6 +8,8 @@ import de.tiktak.grocman.testsupport.TestUsers;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 class OpenApiContractTest {
 
     static final String UPDATE_PROPERTY = "grocman.openapi.update";
+    private static final String REQUEST_SUFFIX = "Request";
     private static final Path CONTRACT = Path.of("openapi", "openapi.json");
     private static final JsonMapper PRINTER = JsonMapper.builder()
             .enable(SerializationFeature.INDENT_OUTPUT)
@@ -44,6 +47,23 @@ class OpenApiContractTest {
                 .as("%s does not match the API generated from the code. Review the change and run "
                         + "'./gradlew updateOpenApi' to update the contract.", CONTRACT.toAbsolutePath())
                 .isEqualTo(generated);
+    }
+
+    @Test // API-C: a response never contains null, so only request schemas may admit the type null
+    void onlyRequestSchemas_admitNull() throws Exception {
+        JsonNode schemas = PRINTER.readTree(mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).path("components").path("schemas");
+        List<String> admittingNull = schemas.properties().stream()
+                .filter(schema -> !schema.getKey().endsWith(REQUEST_SUFFIX) && admitsNull(schema.getValue()))
+                .map(Map.Entry::getKey).toList();
+
+        assertThat(admittingNull).isEmpty();
+    }
+
+    private static boolean admitsNull(JsonNode schema) {
+        JsonNode type = schema.path("type");
+        boolean here = type.isArray() && type.values().stream().anyMatch(value -> value.asString().equals("null"));
+        return here || schema.values().stream().anyMatch(OpenApiContractTest::admitsNull);
     }
 
     /** Sorted keys, two-space indentation, LF, trailing newline: identical on every platform. */

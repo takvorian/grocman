@@ -988,7 +988,7 @@
           },
           "defaultValue" : {
             "description" : "Same JSON type as value",
-            "type" : [ "string", "integer", "number", "boolean", "array", "null" ]
+            "type" : [ "string", "integer", "number", "boolean", "array" ]
           },
           "enumName" : {
             "type" : "string"
@@ -1008,7 +1008,7 @@
           },
           "value" : {
             "description" : "JSON type depends on type: string, integer, number, boolean or array of strings",
-            "type" : [ "string", "integer", "number", "boolean", "array", "null" ]
+            "type" : [ "string", "integer", "number", "boolean", "array" ]
           },
           "version" : {
             "description" : "Version of the setting's row, absent only when it was never changed; kept across resets; send it back unchanged",
