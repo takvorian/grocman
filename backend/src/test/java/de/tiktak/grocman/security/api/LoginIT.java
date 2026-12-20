@@ -102,7 +102,8 @@ class LoginIT {
         assertThat(storedSession(session).getMaxInactiveInterval()).isEqualTo(Duration.ofDays(30));
         MockHttpServletResponse response = login(users.anonymous(), user.username(), TestUsers.PASSWORD, true)
                 .andReturn().getResponse();
-        assertThat(setCookie(response, TestSession.SESSION_COOKIE)).contains("Max-Age=", "Expires=");
+        assertThat(setCookie(response, TestSession.SESSION_COOKIE)).contains("Max-Age=" + Duration.ofDays(30).toSeconds(),
+                "Expires=");
     }
 
     @Test // Q-SEC-2: cookies of a secure request carry the Secure flag

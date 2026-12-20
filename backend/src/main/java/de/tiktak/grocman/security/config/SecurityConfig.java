@@ -2,15 +2,12 @@ package de.tiktak.grocman.security.config;
 
 import de.tiktak.grocman.security.api.ApiSecurity;
 import de.tiktak.grocman.security.api.SessionSettings;
-import de.tiktak.grocman.security.api.SessionCookies;
-import de.tiktak.grocman.security.api.WebSessions;
+import de.tiktak.grocman.security.api.SessionCookieSerializer;
 import de.tiktak.grocman.security.domain.SecurityBootstrap;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.session.autoconfigure.DefaultCookieSerializerCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -55,20 +52,10 @@ public class SecurityConfig {
         return apiSecurity.sessionChain(http);
     }
 
-    /**
-     * Session cookie (Q-SEC-2) set here rather than through {@code server.servlet.session.cookie.*}, which a mock or WAR
-     * servlet context ignores. Secure follows the request; "stay signed in" makes it persistent.
-     */
+    /** Session cookie (Q-SEC-2); replaces Spring Boot's serializer. */
     @Bean
-    @Order(Ordered.LOWEST_PRECEDENCE)
-    DefaultCookieSerializerCustomizer sessionCookie() {
-        return serializer -> {
-            serializer.setCookieName(SessionCookies.SESSION_COOKIE);
-            serializer.setUseHttpOnlyCookie(true);
-            serializer.setSameSite(SessionCookies.SAME_SITE);
-            serializer.setCookiePath(SessionCookies.PATH);
-            serializer.setRememberMeRequestAttribute(WebSessions.REMEMBER_ME_ATTRIBUTE);
-        };
+    SessionCookieSerializer sessionCookieSerializer(SessionSettings settings) {
+        return new SessionCookieSerializer(settings);
     }
 
     /** Shipped roles and first administrator (Q-SEC-6, Q-SEC-8), after Liquibase and before requests are served. */

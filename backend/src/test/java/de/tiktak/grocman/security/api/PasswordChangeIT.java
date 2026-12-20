@@ -86,7 +86,7 @@ class PasswordChangeIT {
         MockHttpServletResponse response = change(session, TestUsers.PASSWORD, NEW_PASSWORD)
                 .andExpect(status().isNoContent()).andReturn().getResponse();
 
-        assertThat(LoginIT.setCookie(response, TestSession.SESSION_COOKIE)).contains("Max-Age=");
+        assertThat(LoginIT.setCookie(response, TestSession.SESSION_COOKIE)).contains("Max-Age=2592000"); // 30 days
     }
 
     @Test // Q-SEC-4: a wrong current password is a field error in the request language
