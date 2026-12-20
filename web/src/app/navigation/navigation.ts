@@ -1,6 +1,7 @@
 import type { Permission } from '@/api';
 import { textKey, type TextKey } from '@/shared/i18n';
 import type { IconName } from '@/shared/ui';
+import { SETTINGS_SECTION, sectionPermissions } from './sectionTabs';
 
 /** A page in the navigation (W00.2). */
 export interface NavigationPage {
@@ -75,7 +76,9 @@ export const NAVIGATION: readonly NavigationItem[] = [
       { key: textKey('web.nav.labels'), route: 'labels', permissions: MASTER_DATA },
     ],
   },
+  // W23.1: shown to whoever may open one of its tabs (derived from the tab table, so that the two cannot drift)
   {
-    key: textKey('web.nav.settings'), route: 'settings', icon: 'settings', permissions: ['SETTINGS_ADMIN', 'USER_ADMIN'],
+    key: textKey('web.nav.settings'), route: 'settings', icon: 'settings',
+    permissions: sectionPermissions(SETTINGS_SECTION),
   },
 ];

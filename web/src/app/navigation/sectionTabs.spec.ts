@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { RouteLocationNormalized } from 'vue-router';
 import type { Permission } from '@/api';
 import { breadcrumbKeys, requiredPermissions } from './access';
-import { locateTab, SETTINGS_SECTION, visibleTabs } from './sectionTabs';
+import { isGroup, NAVIGATION, type NavigationEntry, type NavigationPage } from './navigation';
+import { locateTab, sectionPermissions, SETTINGS_SECTION, visibleTabs, type TabbedSection } from './sectionTabs';
 
 function route(name: string, metas: { permissions?: Permission[]; titleKey?: string }[] = [{}]) {
   return { name, meta: metas.at(-1) ?? {}, matched: metas.map((meta) => ({ meta })) } as unknown as
@@ -51,5 +52,16 @@ describe('tabs of the settings (W23.1, Q-SEC-7)', () => {
     expect(breadcrumbKeys(route('settingsTexts', [{ titleKey: 'web.test.ignored' }])))
       .toEqual(['web.nav.settings', 'web.settings.tab.texts']);
     expect(breadcrumbKeys(route('settingsUsers'), [], [SETTINGS_SECTION])).toEqual(['web.settings.tab.users']);
+  });
+
+  it('Q-SEC-7: the navigation entry "Settings" needs exactly the permissions of its tabs', () => {
+    const entry = NAVIGATION.filter((item): item is NavigationEntry => !isGroup(item))
+      .find((item) => item.route === SETTINGS_SECTION.route);
+    const ofTabs = new Set(SETTINGS_SECTION.tabs.flatMap((tab) => tab.permissions));
+    expect(new Set(entry?.permissions)).toEqual(ofTabs);
+    expect(ofTabs).toEqual(new Set(['SETTINGS_ADMIN', 'USER_ADMIN']));
+    const openTab: TabbedSection = { ...SETTINGS_SECTION,
+      tabs: [...SETTINGS_SECTION.tabs, { ...(SETTINGS_SECTION.tabs[0] as NavigationPage), route: 'settingsOpen', permissions: [] }] };
+    expect(sectionPermissions(openTab)).toEqual([]);
   });
 });

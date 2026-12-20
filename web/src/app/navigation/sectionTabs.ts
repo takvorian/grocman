@@ -73,6 +73,17 @@ export function locateTab(routeName: unknown, sections: readonly TabbedSection[]
   return undefined;
 }
 
+/**
+ * Q-SEC-7: the permissions of the section's navigation entry: any permission of one of its tabs (empty, i.e. every
+ * signed-in user, when one tab is open to everybody).
+ */
+export function sectionPermissions(section: TabbedSection): readonly Permission[] {
+  if (section.tabs.some((tab) => tab.permissions.length === 0)) {
+    return [];
+  }
+  return [...new Set(section.tabs.flatMap((tab) => tab.permissions))];
+}
+
 /** W23.1, Q-SEC-7: the tabs the user sees: registered by a feature and permitted. */
 export function visibleTabs(section: TabbedSection, routeExists: RouteCheck, holdsAny: PermissionCheck):
   NavigationPage[] {
