@@ -102,7 +102,7 @@ describe('W25 text table', () => {
       .toEqual(['web.nav.shopping']), WAIT);
     await user.selectOptions(screen.getByLabelText('Changed texts'), 'All');
     expect(screen.getByLabelText('Missing texts').querySelectorAll('option')).toHaveLength(2);
-    await user.type(screen.getByLabelText('Area (the whole second part of the key, e.g. login)'), 'nav');
+    await user.type(screen.getByLabelText('Area (second part of the key, exactly as in the key, e.g. login)'), 'nav');
     await vi.waitFor(() => expect(lastQuery(server).get('area')).toBe('nav'), WAIT);
     await user.type(screen.getByLabelText('Search in key and text'), 'Bestand');
     await vi.waitFor(() => expect(lastQuery(server).get('search')).toBe('Bestand'), WAIT);

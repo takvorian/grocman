@@ -137,8 +137,11 @@ describe('W25.3 languages', () => {
   it('W25.3: an added language can be deleted, with its version as If-Match', async () => {
     const { user, backend, server } = await renderLanguages({ before: () => undefined }, (languages) => {
       languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, version: 2 });
+      languages.put('web.nav.stock', 'fr', 'Stock', undefined, 0); // one translation
     });
     await chooseAction(user, 'fr', 'Delete');
+    expect(within(await screen.findByRole('alertdialog')).getByText(
+      '“Français” and its one translated text will be deleted. This cannot be undone.')).toBeInTheDocument();
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() => expect(backend.languages.map((entry) => entry.code)).toEqual(['en', 'de']));
     const [deleted] = server.requestsTo('DELETE', '/api/v1/i18n/languages/fr');

@@ -63,8 +63,10 @@ async function makeDefault(language: LanguageDetailsResponse): Promise<void> {
 /** W25.3: deleting a language deletes its translations too; the question says so, with their number if known. */
 function deleteQuestion(language: LanguageDetailsResponse): { message: TextKey; args: string[] } {
   const translated = progress.value.get(language.code)?.translated;
-  return translated === undefined
-    ? { message: textKey('web.languages.deleteMessageUncounted'), args: [language.name] }
+  if (translated === undefined) {
+    return { message: textKey('web.languages.deleteMessageUncounted'), args: [language.name] };
+  }
+  return translated === 1 ? { message: textKey('web.languages.deleteMessageOne'), args: [language.name] }
     : { message: textKey('web.languages.deleteMessage'), args: [language.name, format.number(translated)] };
 }
 
