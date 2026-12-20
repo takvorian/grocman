@@ -190,6 +190,8 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
 }
 
 .data-table__region {
+  /* The containing block of absolutely placed content (.visually-hidden): else it escapes the scroller (W00.6). */
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius);

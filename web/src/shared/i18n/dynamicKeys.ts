@@ -1,5 +1,21 @@
-import { PERMISSIONS } from '@/api';
+import { PERMISSIONS, type PermissionAreaResponse, type PermissionEntryResponse } from '@/api';
 import type { TextKey } from './textKey';
+
+/** The areas of the permission matrix (W24.3, D22 e), in the order of `GET /permissions`. */
+const PERMISSION_AREAS = [
+  'STOCK', 'SHOPPING', 'INVENTORY', 'RECIPE', 'MEALPLAN', 'MASTERDATA', 'KEYS', 'JOURNAL', 'SETTINGS', 'USER',
+] as const satisfies readonly PermissionAreaResponse['area'][];
+/** The kinds of the permission matrix (W24.3, D22 e). */
+const PERMISSION_KINDS = ['READ', 'BOOK', 'REVERSE', 'WRITE', 'ADMIN'] as const satisfies
+  readonly PermissionEntryResponse['kind'][];
+
+type MissingArea = Exclude<PermissionAreaResponse['area'], (typeof PERMISSION_AREAS)[number]>;
+type MissingKind = Exclude<PermissionEntryResponse['kind'], (typeof PERMISSION_KINDS)[number]>;
+/** The type checks fail when the contract gains an area or a kind that is not listed here. */
+const everyAreaListed: [MissingArea] extends [never] ? true : never = true;
+const everyKindListed: [MissingKind] extends [never] ? true : never = true;
+void everyAreaListed;
+void everyKindListed;
 
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
@@ -12,6 +28,8 @@ export const DECLARED_ENUMS = {
   DayOfWeek: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
   /** `general.colorScheme`, `user.colorScheme`. */
   ColorScheme: ['LIGHT', 'DARK', 'SYSTEM'],
+  PermissionArea: PERMISSION_AREAS,
+  PermissionKind: PERMISSION_KINDS,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;
