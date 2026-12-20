@@ -24,8 +24,11 @@ object ProblemReader {
     private const val FIELD = "field"
     private const val MESSAGE = "message"
 
+    /** N5: a larger body is not read; the answer keeps only its status. */
+    const val MAX_BODY_BYTES = 64L * 1024
+
     fun read(response: Response<*>): ApiError.Problem {
-        val problem = response.errorBody()?.use { body -> parse(body.string()) }
+        val problem = response.errorBody()?.use { body -> limited(body)?.let(::parse) }
         return ApiError.Problem(
             status = response.code(),
             code = problem?.string(CODE),
@@ -42,10 +45,17 @@ object ProblemReader {
     private fun retryAfterSeconds(response: Response<*>): Long? {
         val headers = response.headers()
         val value = headers[RETRY_AFTER]?.trim() ?: return null
-        value.toLongOrNull()?.let { return it }
+        value.toLongOrNull()?.let { seconds -> return seconds.takeIf { it >= 0 } }
         val until = headers.getDate(RETRY_AFTER) ?: return null
         val now = headers.getDate(DATE)?.time ?: response.raw().receivedResponseAtMillis
         return ((until.time - now + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND).coerceAtLeast(0)
+    }
+
+    /** The body as text, or `null` when it is longer than [MAX_BODY_BYTES] (declared or actual). */
+    private fun limited(body: okhttp3.ResponseBody): String? {
+        if (body.contentLength() > MAX_BODY_BYTES) return null
+        val source = body.source()
+        return if (source.request(MAX_BODY_BYTES + 1)) null else source.buffer.readUtf8()
     }
 
     private fun fieldErrors(problem: JsonObject): List<FieldProblem> =

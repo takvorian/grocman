@@ -248,6 +248,25 @@ class ApiCallerTest {
     }
 
     @Test
+    fun `N5 a negative Retry-After counts as absent`() = runTest {
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(429, "LOGIN_LOCKED", headers = mapOf("Retry-After" to "-5")))
+
+        val error = caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("a", "b", "c")) }.errorOrNull()
+
+        assertNull((error as ApiError.Problem).retryAfterSeconds)
+    }
+
+    @Test
+    fun `N5 a problem body larger than the limit keeps only the status`() = runTest {
+        val padding = "x".repeat(ProblemReader.MAX_BODY_BYTES.toInt())
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(400, "VALIDATION_FAILED", detail = padding))
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(400, "VALIDATION_FAILED", detail = "short"))
+
+        assertEquals(ApiError.Problem(400, null, null), caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("a", "b", "c")) }.errorOrNull())
+        assertEquals("short", (caller.call(authenticated = false) { apis.auth.issueToken(TokenSignInRequest("a", "b", "c")) }.errorOrNull() as ApiError.Problem).detail)
+    }
+
+    @Test
     fun `H5 Retry-After that is neither seconds nor a date is ignored`() = runTest {
         server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(429, "LOGIN_LOCKED", headers = mapOf("Retry-After" to "soon")))
 
