@@ -82,6 +82,11 @@ describe('form helpers (W00.7)', () => {
 
   it('W00.7: API numbers and decimal fields: no exponent, nothing rounded', () => {
     expect(fromApiNumber(1e-7)).toBe('0.0000001');
+    expect(fromApiNumber(-1.25e-9)).toBe('-0.00000000125');
+    expect(fromApiNumber(1e21)).toBe('1000000000000000000000');
+    expect(fromApiNumber(1.5e22)).toBe('15000000000000000000000');
+    expect(fromApiNumber(1e-25)).toBe('0.0000000000000000000000001');
+    expect(fromApiNumber(1234.5)).toBe('1234.5');
     expect(fromApiNumber(undefined)).toBe('');
     expect(toApiNumber('1234.5')).toBe(1234.5);
     expect(toApiNumber('')).toBeNull();

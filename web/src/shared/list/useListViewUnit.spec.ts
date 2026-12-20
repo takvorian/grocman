@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ref } from 'vue';
+import { reactive, ref } from 'vue';
 import { textKey } from '@/shared/i18n';
 import { setUpApp, withSetup } from '@/test/app';
 import { testUser } from '@/test/fakeServer';
@@ -93,5 +93,26 @@ describe('useListView without a page (W00.6, Q-UX-2)', () => {
     columns.value = [NAME, custom('size'), custom('weight')];
     expect(list.columns.value.map((column) => column.key)).toEqual(['name', 'size', 'weight']);
     expect(list.isVisible('weight')).toBe(true);
+  });
+
+  it('W00.6: a change deep inside the context goes to page 1 and loads again', async () => {
+    setUpApp({ user: testUser() });
+    const parent = reactive({ record: { id: 1 } });
+    const queries: ListQuery<Record<string, never>, { record: { id: number } }>[] = [];
+    const list = withSetup(() => useListView<Row, Record<string, never>, string, { record: { id: number } }>({
+      viewKey: 'test.context', title: textKey('web.list.all'), columns: [NAME], rowKey: (row) => row.id,
+      context: () => parent, // the same object every time: only a deep watch sees the change
+      load: (query) => {
+        queries.push(query);
+        return Promise.resolve({ content: [{ id: 1, name: 'a' }], page: query.page, size: query.size, totalElements: 100 });
+      },
+    }));
+    await vi.waitFor(() => expect(queries).toHaveLength(1));
+    list.setPage(2);
+    await vi.waitFor(() => expect(queries).toHaveLength(2));
+    parent.record.id = 2;
+    await vi.waitFor(() => expect(queries).toHaveLength(3));
+    expect(queries[2]?.page).toBe(0);
+    expect(queries[2]?.context.record.id).toBe(2);
   });
 });

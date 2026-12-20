@@ -86,5 +86,11 @@ describe('day ranges as instants (W00.6, Q-NF-5)', () => {
     expect(startOfDay('America/Santiago', '2026-09-06').toISOString()).toBe('2026-09-06T04:00:00.000Z');
     expect(startOfDay('America/Santiago', '2026-09-07').toISOString()).toBe('2026-09-07T03:00:00.000Z');
     expect(startOfDay('Asia/Kolkata', '2026-01-01').toISOString()).toBe('2025-12-31T18:30:00.000Z');
+    // the day of the switch runs from 01:00 (UTC-3) to the next midnight (UTC-3): 23 hours
+    expect(dayRangeInstants('America/Santiago', '2026-09-06', '2026-09-06'))
+      .toEqual({ from: '2026-09-06T04:00:00.000Z', before: '2026-09-07T03:00:00.000Z' });
+    // the day before the switch back (2026-04-05 00:00 → 2026-04-04 23:00, UTC-3 to UTC-4) has 25 hours
+    expect(dayRangeInstants('America/Santiago', '2026-04-04', '2026-04-04'))
+      .toEqual({ from: '2026-04-04T03:00:00.000Z', before: '2026-04-05T04:00:00.000Z' });
   });
 });

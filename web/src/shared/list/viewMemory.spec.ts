@@ -17,9 +17,11 @@ describe('remembered view state (Q-UX-2)', () => {
   it('Q-UX-2: nothing stored is no error; an unchanged state is not sent again', async () => {
     const { server } = setUpApp({ user: testUser() });
     const { view, onFailure } = memory();
-    expect(await view.load()).toBeUndefined();
+    expect(await view.load()).toBeUndefined(); // the server's 200 with only the view key
     view.save({ size: 50 });
     await vi.waitFor(() => expect(server.views.get('test.list')?.content).toEqual({ size: 50 }));
+    // nothing was stored, so the first save sends no version
+    expect(await server.requestsTo('PUT', PATH)[0]?.clone().json()).toEqual({ content: { size: 50 } });
     view.save({ size: 50 });
     await flushViewSaves(); // sends whatever is pending and waits for it
     expect(server.requestsTo('PUT', PATH)).toHaveLength(1);

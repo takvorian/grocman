@@ -19,8 +19,6 @@ const SPACE_LIKE_ONE = /^[ \u00a0\u202f]$/;
 export const NOT_A_DECIMAL = 'NaN';
 const LEADING_ZEROS = /^0+(?=\d)/;
 const TRAILING_ZEROS = /0+$/;
-/** Enough decimals for every value the API stores (factors have six). */
-const MAX_PLAIN_FRACTION_DIGITS = 20;
 
 function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -77,16 +75,30 @@ export function decimalToInput(locale: string, value: Decimal | null | undefined
   return plainDecimal(value).replace('.', decimalSeparator(locale));
 }
 
+/** A number in exponent notation (`1.5e-7`, `1e+21`, as `String(number)` writes it) moved into plain notation. */
+function withoutExponent(text: string): string {
+  const match = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/i.exec(text);
+  if (match === null) {
+    return text;
+  }
+  const [, sign, first, rest = '', exponent] = match;
+  const digits = `${first}${rest}`;
+  const point = 1 + Number(exponent);
+  if (point <= 0) {
+    return `${sign}0.${'0'.repeat(-point)}${digits}`;
+  }
+  if (point >= digits.length) {
+    return `${sign}${digits}${'0'.repeat(point - digits.length)}`;
+  }
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+}
+
 /**
- * A decimal in plain notation with a dot, every digit kept (`1e-7` → `0.0000001`): what a spreadsheet or an input
- * reads back unchanged.
+ * A decimal in plain notation with a dot, every digit kept (`1e-7` → `0.0000001`, `1e21` → `1000000000000000000000`):
+ * what a spreadsheet or an input reads back unchanged.
  */
 export function plainDecimal(value: Decimal): string {
-  if (typeof value === 'string') {
-    return value;
-  }
-  const text = String(value);
-  return /e/i.test(text) ? value.toFixed(MAX_PLAIN_FRACTION_DIGITS).replace(/\.?0+$/, '') : text;
+  return typeof value === 'string' ? value : withoutExponent(String(value));
 }
 
 const CANONICAL = /^-?(0|[1-9]\d*)(\.\d*[1-9])?$/;
