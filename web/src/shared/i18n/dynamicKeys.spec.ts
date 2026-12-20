@@ -8,6 +8,8 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
 
   it('lists every key of every declared enum', () => {
     expect(allDynamicKeys()).toContain('common.enum.Permission.USER_ADMIN');
-    expect(allDynamicKeys()).toHaveLength(17);
+    expect(allDynamicKeys()).toContain('common.enum.PermissionArea.USER');
+    expect(allDynamicKeys()).toContain('common.enum.PermissionKind.ADMIN');
+    expect(allDynamicKeys()).toHaveLength(17 + 10 + 5);
   });
 });
