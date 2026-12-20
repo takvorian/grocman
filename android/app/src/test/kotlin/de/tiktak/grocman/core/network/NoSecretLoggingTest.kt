@@ -6,6 +6,7 @@ import de.tiktak.grocman.testing.BackendTexts
 import de.tiktak.grocman.testing.ServerJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -28,6 +29,18 @@ class NoSecretLoggingTest {
             }
             .toList()
         assertEquals(emptyList<String>(), findings)
+    }
+
+    @Test
+    fun `N7 main code imports no logging API, also not under an alias`() {
+        val loggingImport = Regex("""^import\s+(android\.util\.Log\b|java\.util\.logging\.|org\.slf4j\.|timber\.|okhttp3\.logging\.)""")
+        val findings = BackendTexts.sourceDirectory.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .flatMap { file -> file.readLines().filter { loggingImport.containsMatchIn(it.trim()) }.map { "${file.name}: ${it.trim()}" } }
+            .toList()
+        assertEquals(emptyList<String>(), findings)
+        assertTrue(loggingImport.containsMatchIn("import android.util.Log as L"))
+        assertTrue(loggingImport.containsMatchIn("import org.slf4j.LoggerFactory"))
     }
 
     @Test
