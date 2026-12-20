@@ -227,13 +227,15 @@ jobs:
             android/*/*.gradle.kts
             android/gradle/libs.versions.toml
             android/gradle/wrapper/gradle-wrapper.properties
-      - name: Decode the keystore outside the workspace
+      - name: Decode and check the keystore outside the workspace
         if: steps.signing.outputs.available == 'true'
         env:
-          KEYSTORE_BASE64: ${{ secrets.GROCMAN_KEYSTORE_BASE64 }}
+          GROCMAN_KEYSTORE_BASE64: ${{ secrets.GROCMAN_KEYSTORE_BASE64 }}
+          GROCMAN_KEYSTORE_PASSWORD: ${{ secrets.GROCMAN_KEYSTORE_PASSWORD }}
+          GROCMAN_KEY_ALIAS: ${{ secrets.GROCMAN_KEY_ALIAS }}
         run: |
           keystore="$RUNNER_TEMP/grocman-release.jks"
-          (umask 077 && printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore")
+          sh scripts/decode-keystore.sh "$keystore"
           echo "GROCMAN_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
       - name: Build the signed release APK
         if: steps.signing.outputs.available == 'true'
