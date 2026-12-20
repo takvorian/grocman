@@ -1,11 +1,20 @@
 import { toRaw } from 'vue';
 import { rulePathOf } from './paths';
 
+/** An empty text: `null`, absent and `''` all mean "nothing entered" (a cleared note is no change of an absent one). */
+function isNoText(value: unknown): boolean {
+  return value === null || value === undefined || value === '';
+}
+
 /**
  * W00.7: whether the values differ from the loaded state, deeply. Arrays listed in `unordered` (rule paths such as
  * `roles` or `lines[].tags`) are compared as sets of values: choosing the same roles in another order is no change.
+ * `null`, absent and `''` are the same (an empty text).
  */
 export function sameValues(left: unknown, right: unknown, unordered: ReadonlySet<string>, path = ''): boolean {
+  if (isNoText(left) && isNoText(right)) {
+    return true;
+  }
   if (Array.isArray(left) && Array.isArray(right)) {
     if (left.length !== right.length) {
       return false;

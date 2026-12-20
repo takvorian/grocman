@@ -5,7 +5,12 @@
 export const MIN_DATE = '1900-01-01';
 export const MAX_DATE = '9999-12-31';
 
+import { dateIn } from './formatters';
+
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MS_PER_DAY = 86_400_000;
+/** Any locale with Latin digits: only the numeric parts are read. */
+const NUMERIC_LOCALE = 'en-US';
 const FIRST_MONTH = 1;
 const LAST_MONTH = 12;
 
@@ -27,4 +32,33 @@ export function isCalendarDate(value: unknown): value is string {
 export function isDateRange(from: unknown, to: unknown): boolean {
   const end = (value: unknown) => value === '' || isCalendarDate(value);
   return end(from) && end(to) && (from === '' || to === '' || (from) <= (to));
+}
+
+/** How far the wall clock of a time zone is ahead of UTC at an instant (ms). */
+function zoneOffset(timeZone: string, instant: number): number {
+  const parts = new Intl.DateTimeFormat(NUMERIC_LOCALE, { timeZone, hourCycle: 'h23', year: 'numeric',
+    month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((entry) => entry.type === type)?.value);
+  const wall = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+  return wall - Math.floor(instant / 1000) * 1000;
+}
+
+/** The first instant of a calendar date in a time zone (midnight; where midnight is skipped, the first hour after). */
+export function startOfDay(timeZone: string, date: string): Date {
+  const midnightUtc = Date.parse(`${date}T00:00:00Z`);
+  const first = midnightUtc - zoneOffset(timeZone, midnightUtc);
+  const second = midnightUtc - zoneOffset(timeZone, first);
+  return new Date(dateIn(timeZone, new Date(second)) === date ? second : first);
+}
+
+/**
+ * W00.6, Q-NF-5: a range of days (inclusive, `''` open) as instants for an API that filters points in time:
+ * `[from 00:00, the day after to 00:00)` in the installation's time zone, as ISO strings; an open end stays absent.
+ */
+export function dayRangeInstants(timeZone: string, from: string, to: string): { from?: string; before?: string } {
+  const dayAfter = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + MS_PER_DAY).toISOString().slice(0, 10);
+  return {
+    ...(from === '' ? {} : { from: startOfDay(timeZone, from).toISOString() }),
+    ...(to === '' || to === MAX_DATE ? {} : { before: startOfDay(timeZone, dayAfter(to)).toISOString() }),
+  };
 }

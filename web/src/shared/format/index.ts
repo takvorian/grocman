@@ -1,4 +1,4 @@
-export { isCalendarDate, isDateRange, MAX_DATE, MIN_DATE } from './calendarDate';
+export { dayRangeInstants, isCalendarDate, isDateRange, MAX_DATE, MIN_DATE, startOfDay } from './calendarDate';
 export {
   compareText, dateIn, decimalSeparator, formatAmount, formatDate, formatDateTime, formatNumber, formatPrice, formatRelativeDuration,
   groupSeparator, isoDateTimeIn, type Decimal,

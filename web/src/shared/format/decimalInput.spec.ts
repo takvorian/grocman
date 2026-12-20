@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   decimalToInput, fractionDigitsOf, integerDigitsOf, parseDecimalInput, plainDecimal,
 } from './decimalInput';
-import { isCalendarDate, isDateRange } from './calendarDate';
+import { dayRangeInstants, isCalendarDate, isDateRange, startOfDay } from './calendarDate';
 import { compareText, decimalSeparator, formatPrice, groupSeparator, isoDateTimeIn } from './formatters';
 
 describe('decimal input in the user\'s language (W00.7, Q-I18N-6)', () => {
@@ -66,5 +66,25 @@ describe('decimal input in the user\'s language (W00.7, Q-I18N-6)', () => {
     expect(isDateRange('2026-01-02', '2026-01-01')).toBe(false);
     expect(isDateRange('2026-02-30', '')).toBe(false);
     expect(isDateRange(undefined, '')).toBe(false);
+  });
+});
+
+describe('day ranges as instants (W00.6, Q-NF-5)', () => {
+  it('W00.6: a range of days is [from 00:00, the day after to 00:00) in the installation zone, across DST', () => {
+    // Berlin: summer time starts 2026-03-29 (one hour less), ends 2026-10-25 (one hour more)
+    expect(dayRangeInstants('Europe/Berlin', '2026-03-28', '2026-03-28'))
+      .toEqual({ from: '2026-03-27T23:00:00.000Z', before: '2026-03-28T23:00:00.000Z' });
+    expect(dayRangeInstants('Europe/Berlin', '2026-03-29', '2026-10-25'))
+      .toEqual({ from: '2026-03-28T23:00:00.000Z', before: '2026-10-25T23:00:00.000Z' });
+    expect(dayRangeInstants('Europe/Berlin', '', '2026-06-30')).toEqual({ before: '2026-06-30T22:00:00.000Z' });
+    expect(dayRangeInstants('UTC', '2026-01-01', '')).toEqual({ from: '2026-01-01T00:00:00.000Z' });
+    expect(dayRangeInstants('UTC', '', '9999-12-31')).toEqual({});
+  });
+
+  it('Q-NF-5: where midnight does not exist, a day starts with its first hour', () => {
+    // Santiago: clocks jump from 2026-09-06 00:00 to 01:00 (UTC-4 to UTC-3)
+    expect(startOfDay('America/Santiago', '2026-09-06').toISOString()).toBe('2026-09-06T04:00:00.000Z');
+    expect(startOfDay('America/Santiago', '2026-09-07').toISOString()).toBe('2026-09-07T03:00:00.000Z');
+    expect(startOfDay('Asia/Kolkata', '2026-01-01').toISOString()).toBe('2025-12-31T18:30:00.000Z');
   });
 });

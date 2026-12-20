@@ -31,6 +31,11 @@ describe('form helpers (W00.7)', () => {
     expect(sameValues({ roles: [1, 1] }, { roles: [1, 2] }, unordered)).toBe(false);
     expect(sameValues({ roles: [1] }, { roles: [1, 2] }, unordered)).toBe(false);
     expect(sameValues({ a: 1 }, { a: 1, b: 2 }, unordered)).toBe(false);
+    // W00.7: null, absent and '' are the same empty text; false and 0 are values
+    expect(sameValues({ note: '' }, { note: null }, unordered)).toBe(true);
+    expect(sameValues({ note: '' }, {}, unordered)).toBe(true);
+    expect(sameValues({ active: false }, { active: null }, unordered)).toBe(false);
+    expect(sameValues({ count: 0 }, {}, unordered)).toBe(false);
     const original = { nested: { list: [{ x: 1 }] } };
     const copy = copyValues(original);
     expect(copy).toEqual(original);
