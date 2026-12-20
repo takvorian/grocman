@@ -626,7 +626,8 @@ class ArchitectureTest {
         RequestMapping classMapping = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
         List<String> prefixes = classMapping == null ? List.of("") : pathsOf(classMapping);
         List<String> paths = pathsOf(methodMapping);
-        return prefixes.stream().flatMap(prefix -> paths.stream().map(path -> prefix + path)).toList();
+        return prefixes.stream().flatMap(prefix -> paths.stream().map(path -> (prefix + path).replaceAll("/{2,}", "/")))
+                .toList();
     }
 
     /** The paths of a mapping, each with a leading slash; the empty path when none is given. */
@@ -655,7 +656,8 @@ class ArchitectureTest {
     @Test // D15, D22: the path under the user administration may sit on the method, alone or after a class prefix
     void sessionOnlyRule_judgesTheCombinedPath() {
         assertThat(violations(SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST, UserAdministrationEndpoints.PathOnTheMethod.class,
-                UserAdministrationEndpoints.PrefixAndMethodPath.class)).isEqualTo(2);
+                UserAdministrationEndpoints.PrefixAndMethodPath.class,
+                UserAdministrationEndpoints.PrefixWithTrailingSlash.class)).isEqualTo(3);
     }
 
     // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------

@@ -78,4 +78,15 @@ public class UserAdministrationEndpoints {
             // fixture: correct (not under the user administration)
         }
     }
+
+    /** A class prefix ending with a slash plus a method path starting with one: one violation. */
+    @RequestMapping("/api/v1/")
+    public static class PrefixWithTrailingSlash {
+
+        @PostMapping("/users")
+        @RequiresPermission(Permission.USER_ADMIN)
+        public void writeOpenToTokens() {
+            // fixture: violation (combined path /api/v1//users is /api/v1/users)
+        }
+    }
 }
