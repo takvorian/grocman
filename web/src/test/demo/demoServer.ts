@@ -165,8 +165,7 @@ export function installDemoServer(server: FakeServer, items: DemoItem[]): DemoIt
     if (errors.length > 0) {
       return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors });
     }
-    const { version: _version, ...changes } = change;
-    Object.assign(item, changes, { version: item.version + 1 });
+    Object.assign(item, change, { version: item.version + 1 });
     return jsonResponse(item);
   });
   server.on('POST', DEMO_PATH, async (request) => {

@@ -44,8 +44,8 @@ const TECHNICAL_ATTRIBUTE = /^(id|.+-id|data-.+)$/;
 const TEXT_FUNCTIONS = new Set(['t', '$t']);
 /** Functions whose arguments are keys or key parts: textKey('web.…'), enumKey('Permission', value). */
 const KEY_FUNCTIONS = new Set(['textKey', 'enumKey']);
-/** Event names are technical: emit('navigate'). */
-const EVENT_FUNCTIONS = new Set(['emit', '$emit']);
+/** Event names are technical: emit('navigate'); so are the field paths of the form building block: bind('name'). */
+const EVENT_FUNCTIONS = new Set(['emit', '$emit', 'bind', 'idOf', 'errorsOf']);
 /** A literal compared with something is not shown: `kind === 'group'`. */
 const COMPARISONS = new Set(['===', '!==', '==', '!=', 'in', 'instanceof']);
 

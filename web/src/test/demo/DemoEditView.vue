@@ -55,9 +55,15 @@ async function load(): Promise<void> {
   form.load(state.values, state.version);
 }
 
+const EMPTY: DemoForm = { name: '', note: '', quantity: '', category: '', bestBefore: '', active: false, lines: [] };
+
+function backToList(): void {
+  void router.push({ name: 'demoList' });
+}
+
 const form = useForm({
   id: 'demo-edit',
-  initial: { name: '', note: '', quantity: '', category: '', bestBefore: '', active: false, lines: [] } as DemoForm,
+  initial: EMPTY,
   rules: {
     name: [required(), maxLength(40)], quantity: [required(), AMOUNT], category: [required()],
     'lines[].amount': [required(), AMOUNT],
@@ -90,6 +96,6 @@ async function submit(): Promise<void> {
     <UiTextField v-for="(_line, index) in form.values.lines" :key="index"
       v-bind="form.bind(`lines[${index}].amount`)" :label="t('web.demo.amount', [index + 1])" inputmode="decimal" />
     <FormStatus :form="form" />
-    <FormActions :form="form" @cancel="router.push({ name: 'demoList' })" />
+    <FormActions :form="form" @cancel="backToList" />
   </form>
 </template>

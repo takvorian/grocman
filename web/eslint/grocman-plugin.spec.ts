@@ -122,6 +122,7 @@ describe('ESLint rules of the web app (Q-I18N-8, L1)', () => {
     <span v-if="area === 'login'" :aria-current="flag ? 'page' : undefined" :style="\`width: \${area}\`"></span>
     <UiButton variant="quiet" icon="close" tone="error" :label="text" @click="emit('close')" />
     <UiDialog size="small" :open="flag" :title="text" /><input inputmode="decimal">
+    <UiTextField v-bind="form.bind('name')" :id="form.idOf('note')" :errors="form.errorsOf(\`lines[\${area}].amount\`)" />
     <table><tr><th scope="col"></th><component :is="flag ? 'th' : 'td'" :scope="flag ? 'row' : undefined" /></tr></table>
     <input type="radio" value="dark"><input type="checkbox" :value="'light'"><input type="hidden" value="token">
     <option value="system">{{ t('web.colorScheme.system') }}</option>
