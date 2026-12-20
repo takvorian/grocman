@@ -42,7 +42,8 @@ function actions(item: DemoItem): MenuEntry[] {
       select: () => void router.push({ name: 'demoEdit', params: { id: item.id } }) },
     { kind: 'action', id: 'delete', label: t('web.demo.delete'), icon: 'delete',
       select: () => void deletion.remove({ name: item.name, version: item.version,
-        send: (headers) => demoApi.remove(item.id, headers), done: () => list.reload() }) },
+        send: (headers) => demoApi.remove(item.id, headers), done: () => list.reload(),
+        refresh: () => list.reload() }) },
   ];
 }
 

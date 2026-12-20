@@ -13,6 +13,11 @@ export interface DeletionRequest {
   send: (headers: Record<string, string>) => Promise<unknown>;
   /** After the deletion (and when it was gone already): reload the list or navigate away. */
   done: () => unknown;
+  /**
+   * After a refused deletion (409, 422): show the current state, which someone else changed (pass `list.reload`);
+   * the message stays.
+   */
+  refresh?: () => unknown;
 }
 
 export interface Deletion {
@@ -43,38 +48,47 @@ const UNPROCESSABLE = 422;
 /**
  * W00.7: deleting with the usual question. A 409 `CONCURRENT_MODIFICATION` (someone changed it meanwhile) becomes a
  * message that says so; a business refusal (409/422, such as `KEY_IN_USE`) shows the server's `detail`; a 404 means
- * it is gone already: `done` runs as after a deletion. Everything else is thrown on to the global handler.
+ * it is gone already: `done` runs as after a deletion. After a refusal `refresh` runs (pass `list.reload`), so the
+ * page shows what someone else changed. Everything else is thrown on to the global handler. One deletion at a time.
  */
 export function useDeletion(): Deletion {
   const { t } = useText();
   const busy = ref(false);
   const message = ref<string>();
 
-  async function remove(request: DeletionRequest): Promise<boolean> {
-    if (busy.value || !(await confirmDelete(request.name))) {
-      return false;
-    }
-    busy.value = true;
-    message.value = undefined;
+  /** Sends the DELETE; `false` when the server refused it (the message says why). */
+  async function send(request: DeletionRequest): Promise<boolean> {
     try {
       await request.send(ifMatch(request.version));
     } catch (error) {
-      if (isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
-        message.value = t('web.delete.changed', [request.name]);
-        return false;
-      }
       if (isApiError(error) && (error.status === CONFLICT || error.status === UNPROCESSABLE)) {
-        message.value = error.detail;
+        message.value = error.code === ErrorCode.CONCURRENT_MODIFICATION
+          ? t('web.delete.changed', [request.name]) : error.detail;
         return false;
       }
       if (!isApiError(error, ErrorCode.NOT_FOUND)) {
         throw error;
       }
+    }
+    return true;
+  }
+
+  async function remove(request: DeletionRequest): Promise<boolean> {
+    if (busy.value) {
+      return false; // a second click while the question is open or the request runs
+    }
+    busy.value = true;
+    try {
+      if (!(await confirmDelete(request.name))) {
+        return false;
+      }
+      message.value = undefined;
+      const deleted = await send(request);
+      await (deleted ? request.done() : request.refresh?.());
+      return deleted;
     } finally {
       busy.value = false;
     }
-    await request.done();
-    return true;
   }
 
   return {
