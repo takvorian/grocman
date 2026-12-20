@@ -44,8 +44,15 @@ const TECHNICAL_ATTRIBUTE = /^(id|.+-id|data-.+)$/;
 const TEXT_FUNCTIONS = new Set(['t', '$t']);
 /** Functions whose arguments are keys or key parts: textKey('web.…'), enumKey('Permission', value). */
 const KEY_FUNCTIONS = new Set(['textKey', 'enumKey']);
-/** Event names are technical: emit('navigate'); so are the field paths of the form building block: bind('name'). */
-const EVENT_FUNCTIONS = new Set(['emit', '$emit', 'bind', 'idOf', 'errorsOf']);
+/** Event names are technical: emit('navigate'). */
+const EVENT_FUNCTIONS = new Set(['emit', '$emit']);
+/** Functions of the form building block whose first argument is a field path: bind('lines[2].amount'). */
+const PATH_FUNCTIONS = new Set(['bind', 'idOf', 'errorsOf', 'rows']);
+/**
+ * A field path: identifier segments joined by dots, each with optional indexes `[n]` (`[]` where a template literal
+ * puts the index: `lines[${index}].amount`). Anything else (a space, a sentence) is text, even inside bind().
+ */
+const FIELD_PATH = /^[A-Za-z_$][\w$]*(\[\d*\])*(\.[A-Za-z_$][\w$]*(\[\d*\])*)*$/;
 /** A literal compared with something is not shown: `kind === 'group'`. */
 const COMPARISONS = new Set(['===', '!==', '==', '!=', 'in', 'instanceof']);
 
@@ -85,6 +92,9 @@ function isTechnicalUse(node, extra) {
       const name = calleeName(parent.callee);
       const first = parent.arguments[0] === child;
       if (KEY_FUNCTIONS.has(name) || (first && (TEXT_FUNCTIONS.has(name) || EVENT_FUNCTIONS.has(name)))) {
+        return true;
+      }
+      if (first && PATH_FUNCTIONS.has(name) && FIELD_PATH.test(textOf(child))) {
         return true;
       }
     }
