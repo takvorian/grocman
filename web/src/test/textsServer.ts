@@ -124,13 +124,18 @@ export class TextsBackend {
 
   async save(request: Request): Promise<Response> {
     const body = await request.json() as { texts: TextChangeRequest[] };
-    const errors = body.texts.flatMap((change, index) => this.violation(`texts[${index}].text`, change.key, change.text));
+    // As the server (TextMaintenanceService.save): an existing text without version is a field error on the version,
+    // checked instead of the text's rules; a version that does not match (or one for a missing text) is a 409.
+    const errors = body.texts.flatMap((change, index) => (this.texts.get(change.key)?.has(change.language) === true
+      && change.version === undefined
+      ? [{ field: `texts[${index}].version`, code: 'REQUIRED', message: 'A value is required.' }]
+      : this.violation(`texts[${index}].text`, change.key, change.text)));
     if (errors.length > 0) {
       return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors });
     }
     for (const change of body.texts) {
       const stored = this.texts.get(change.key)?.get(change.language);
-      if (stored?.version !== change.version) {
+      if (stored === undefined ? change.version !== undefined : stored.version !== change.version) {
         return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.');
       }
     }

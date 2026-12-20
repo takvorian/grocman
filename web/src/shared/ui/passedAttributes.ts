@@ -1,7 +1,10 @@
 import { computed, useAttrs, type ComputedRef } from 'vue';
 
-/** The attributes a wrapper passes on besides its own props (N9): styling, ids, accessibility and test hooks. */
-const PASSED_ATTRIBUTE = /^(class|id|aria-.+|data-.+)$/;
+/**
+ * The attributes a wrapper passes on besides its own props (N9): styling, ids, accessibility (including `lang`, the
+ * language of a value that is not in the UI's language) and test hooks.
+ */
+const PASSED_ATTRIBUTE = /^(class|id|lang|aria-.+|data-.+)$/;
 
 /**
  * The passed-on attributes of a wrapper of the UI kit (D10, N9). Every wrapper sets `inheritAttrs: false` and binds

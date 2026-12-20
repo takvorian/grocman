@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/vue';
+import { fireEvent, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
@@ -29,6 +29,24 @@ function lastQuery(server: FakeServer): URLSearchParams {
     throw new Error('no list request');
   }
   return new URL(request.url).searchParams;
+}
+
+/** Holds every save until the returned release is called (a slow server). */
+function holdSaves(server: FakeServer, backend: TextsBackend): () => void {
+  const waiting: (() => void)[] = [];
+  server.on('PATCH', TEXTS_PATH, async (request) => {
+    await new Promise<void>((resolve) => {
+      waiting.push(resolve);
+    });
+    return backend.save(request);
+  });
+  return () => waiting.splice(0).forEach((resolve) => {
+    resolve();
+  });
+}
+
+function textField(key: string, language: string): HTMLElement {
+  return screen.getByRole('textbox', { name: `Text of ${key} in ${language}` });
 }
 
 function row(key: string): HTMLElement {
@@ -130,17 +148,22 @@ describe('W25 text table', () => {
     const { server, user, backend } = await renderTexts();
     editButton('web.nav.stock', 'Deutsch').focus();
     await user.keyboard('{Enter}');
-    const field = await screen.findByLabelText('Text in Deutsch');
+    const field = await screen.findByLabelText('Text of web.nav.stock in Deutsch');
     expect(field).toHaveFocus();
     expect(field).toHaveValue('Bestand');
-    await user.type(field, ' halb');
-    await user.keyboard('{Escape}');
+    await user.keyboard('{Escape}'); // unchanged: closes at once
+    await vi.waitFor(() => expect(editButton('web.nav.stock', 'Deutsch')).toHaveFocus());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await user.keyboard('{Enter}');
+    await user.type(await screen.findByLabelText('Text of web.nav.stock in Deutsch'), ' halb');
+    await user.keyboard('{Escape}'); // changed: asks first
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
     await vi.waitFor(() => expect(editButton('web.nav.stock', 'Deutsch')).toHaveFocus());
     expect(within(row('web.nav.stock')).getByText('Bestand')).toBeInTheDocument();
     expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(0);
 
     await user.keyboard('{Enter}');
-    const again = await screen.findByLabelText('Text in Deutsch');
+    const again = await screen.findByLabelText('Text of web.nav.stock in Deutsch');
     expect(again).toHaveValue('Bestand');
     await user.clear(again);
     await user.type(again, 'Vorrat');
@@ -160,7 +183,7 @@ describe('W25 text table', () => {
   it('W25.1: a missing text is created without version; the buttons save and cancel too', async () => {
     const { server, user } = await renderTexts();
     await user.click(editButton('server.mail.chill', 'Deutsch'));
-    const field = await screen.findByLabelText('Text in Deutsch');
+    const field = await screen.findByLabelText('Text of server.mail.chill in Deutsch');
     expect(field).toHaveValue('');
     expect(field).toHaveAccessibleDescription('Placeholders that must appear: {0}');
     await user.type(field, 'GrocMan: {{0} kühlen');
@@ -172,13 +195,13 @@ describe('W25 text table', () => {
       .toBeInTheDocument());
     await user.click(editButton('web.nav.stock', 'English'));
     await user.click(within(row('web.nav.stock')).getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByLabelText('Text in English')).toBeNull();
+    expect(screen.queryByLabelText('Text of web.nav.stock in English')).toBeNull();
   });
 
   it('Q-I18N-5: placeholders, braces and blank texts are refused before sending, at the cell', async () => {
     const { server, user } = await renderTexts();
     await user.click(editButton('web.list.count', 'Deutsch'));
-    const field = await screen.findByLabelText('Text in Deutsch');
+    const field = await screen.findByLabelText('Text of web.list.count in Deutsch');
     await user.clear(field);
     await user.type(field, 'Einträge');
     await user.keyboard('{Control>}{Enter}{/Control}');
@@ -197,7 +220,7 @@ describe('W25 text table', () => {
     expect(await within(row('web.list.count')).findByText('Please fill in this field.')).toBeInTheDocument();
     // a text without placeholders takes none
     await user.click(editButton('web.nav.stock', 'Deutsch'));
-    const stock = await screen.findByLabelText('Text in Deutsch', { selector: '#text-cell-web-nav-stock-de-field' });
+    const stock = await screen.findByLabelText('Text of web.nav.stock in Deutsch');
     await user.type(stock, ' {{0}');
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(await within(row('web.nav.stock')).findByText('This text has no placeholders; remove the curly braces.'))
@@ -212,7 +235,7 @@ describe('W25 text table', () => {
   it('W25.1: a field error of the server is shown at the cell, the input stays', async () => {
     const { user } = await renderTexts();
     await user.click(editButton('web.nav.stock', 'Deutsch'));
-    const field = await screen.findByLabelText('Text in Deutsch');
+    const field = await screen.findByLabelText('Text of web.nav.stock in Deutsch');
     await user.type(field, ` ${SERVER_REFUSED}`);
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(await within(row('web.nav.stock')).findByText('The text contains characters that cannot be stored.'))
@@ -225,7 +248,7 @@ describe('W25 text table', () => {
     async () => {
       const { server, user, backend } = await renderTexts();
       await user.click(editButton('web.nav.stock', 'Deutsch'));
-      const field = await screen.findByLabelText('Text in Deutsch');
+      const field = await screen.findByLabelText('Text of web.nav.stock in Deutsch');
       await user.clear(field);
       await user.type(field, 'Mein Bestand');
       backend.put('web.nav.stock', 'de', 'Lager', 'Bestand', 1); // another user saved meanwhile
@@ -244,12 +267,12 @@ describe('W25 text table', () => {
       // take the current one: the own draft is dropped
       await vi.waitFor(() => expect(editButton('web.nav.stock', 'English')).toBeInTheDocument());
       await user.click(editButton('web.nav.stock', 'English'));
-      await user.type(await screen.findByLabelText('Text in English'), ' x');
+      await user.type(await screen.findByLabelText('Text of web.nav.stock in English'), ' x');
       backend.put('web.nav.stock', 'en', 'Supplies', 'Stock', 3);
       await user.keyboard('{Control>}{Enter}{/Control}');
       await user.click(await screen.findByRole('button', { name: 'Use the current text' }));
       await vi.waitFor(() => expect(within(row('web.nav.stock')).getByText('Supplies')).toBeInTheDocument());
-      expect(screen.queryByLabelText('Text in English')).toBeNull();
+      expect(screen.queryByLabelText('Text of web.nav.stock in English')).toBeNull();
     });
 
   it('W25.2: reset asks with the shipped default, then the text is the default again', async () => {
@@ -280,7 +303,7 @@ describe('W25 text table', () => {
     async () => {
       const { server, user, router } = await renderTexts();
       await user.click(editButton('web.nav.stock', 'Deutsch'));
-      await user.type(await screen.findByLabelText('Text in Deutsch'), '!');
+      await user.type(await screen.findByLabelText('Text of web.nav.stock in Deutsch'), '!');
       await user.selectOptions(screen.getByLabelText('Surface'), 'Server');
       await vi.waitFor(() => expect(lastQuery(server).get('scope')).toBe('server'), WAIT);
       const pending = await screen.findByRole('region', { name: 'Unsaved changes of texts not shown on this page:' });
@@ -288,7 +311,7 @@ describe('W25 text table', () => {
       expect(within(pending).getByText('Bestand!')).toBeInTheDocument();
       // back to all: the edit is open in its cell again
       await user.selectOptions(screen.getByLabelText('Surface'), 'All');
-      await vi.waitFor(() => expect(screen.getByLabelText('Text in Deutsch')).toHaveValue('Bestand!'), WAIT);
+      await vi.waitFor(() => expect(screen.getByLabelText('Text of web.nav.stock in Deutsch')).toHaveValue('Bestand!'), WAIT);
       expect(screen.queryByRole('region', { name: 'Unsaved changes of texts not shown on this page:' })).toBeNull();
       // leaving asks; "keep editing" stays
       void router.push('/');
@@ -311,7 +334,7 @@ describe('W25 text table', () => {
   it('W00.7: a pending edit can be discarded from the list', async () => {
     const { user } = await renderTexts();
     await user.click(editButton('web.nav.stock', 'Deutsch'));
-    await user.type(await screen.findByLabelText('Text in Deutsch'), '!');
+    await user.type(await screen.findByLabelText('Text of web.nav.stock in Deutsch'), '!');
     await user.selectOptions(screen.getByLabelText('Surface'), 'Server');
     const list = await screen.findByRole('region', { name: 'Unsaved changes of texts not shown on this page:' });
     await user.click(within(list).getByRole('button', { name: 'Discard web.nav.stock in Deutsch' }));
@@ -324,7 +347,7 @@ describe('W25 text table', () => {
       expect(screen.getByText(/Other users see them the next time their texts load/)).toBeInTheDocument();
       expect(screen.getByRole('heading', { level: 1, name: 'Languages & texts' })).toBeInTheDocument();
       await user.click(editButton('web.texts.title', 'English'));
-      const field = await screen.findByLabelText('Text in English');
+      const field = await screen.findByLabelText('Text of web.texts.title in English');
       await user.clear(field);
       await user.type(field, 'Words & tongues');
       await user.keyboard('{Control>}{Enter}{/Control}');
@@ -348,5 +371,142 @@ describe('W25 text table', () => {
     expect(within(navigation).getByRole('link', { name: 'Texts' })).toHaveAttribute('aria-current', 'page');
     await user.click(within(navigation).getByRole('link', { name: 'Languages' }));
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsTextsLanguages'));
+  });
+});
+
+describe('W25 text table: editing while the server answers', () => {
+  it('W25.1: while a save runs the field is read-only and keeps the focus; nothing typed meanwhile is lost', async () => {
+    const { server, user, backend } = await renderTexts();
+    const release = holdSaves(server, backend);
+    await user.click(editButton('web.nav.stock', 'Deutsch'));
+    const field = textField('web.nav.stock', 'Deutsch');
+    await user.clear(field);
+    await user.type(field, 'Texte A');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(1));
+    expect(field).toHaveAttribute('readonly');
+    expect(field).toHaveAttribute('aria-busy', 'true');
+    expect(field).toHaveFocus();
+    await user.type(field, ' und mehr');
+    expect(field).toHaveValue('Texte A');
+    // second line of defence: a draft that changed anyway (here set directly) stays open on top of the saved state
+    await fireEvent.update(field, 'Texte A und mehr');
+    release();
+    await vi.waitFor(() => expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Texte A'));
+    await vi.waitFor(() => expect(field).not.toHaveAttribute('readonly'));
+    expect(textField('web.nav.stock', 'Deutsch')).toHaveValue('Texte A und mehr');
+    field.focus();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(2));
+    release();
+    await vi.waitFor(() => expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Texte A und mehr'));
+    expect((await patches(server)).at(-1)).toEqual({ texts: [{ key: 'web.nav.stock', language: 'de',
+      text: 'Texte A und mehr', version: 1 }] });
+  });
+
+  it('W00.7: leaving while a save runs waits for its answer and asks nothing once it is saved', async () => {
+    const { server, user, backend, router } = await renderTexts();
+    const release = holdSaves(server, backend);
+    await user.click(editButton('web.nav.stock', 'Deutsch'));
+    await user.type(textField('web.nav.stock', 'Deutsch'), '!');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(1));
+    const leaving = router.push('/');
+    await settle();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(router.currentRoute.value.path).toBe('/settings/texts');
+    release();
+    await leaving;
+    expect(router.currentRoute.value.path).toBe('/');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Bestand!');
+  });
+
+  it('W00.7: leaving while a save runs that is then refused asks about the text that really was not saved',
+    async () => {
+      const { server, user, backend, router } = await renderTexts();
+      const release = holdSaves(server, backend);
+      await user.click(editButton('web.nav.stock', 'Deutsch'));
+      await user.type(textField('web.nav.stock', 'Deutsch'), ` ${SERVER_REFUSED}`);
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(1));
+      const leaving = router.push('/');
+      await settle();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      release();
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
+      await leaving;
+      expect(router.currentRoute.value.path).toBe('/settings/texts');
+      expect(textField('web.nav.stock', 'Deutsch')).toHaveValue(`Bestand ${SERVER_REFUSED}`);
+    });
+
+  it('W25.1, API-C-6: a missing text filled by someone else meanwhile is a conflict, not a dead end', async () => {
+    const { server, user, backend } = await renderTexts();
+    await user.click(editButton('server.mail.chill', 'Deutsch'));
+    await user.type(textField('server.mail.chill', 'Deutsch'), 'Mein {{0}');
+    backend.put('server.mail.chill', 'de', 'Kühlen: {0}', undefined, 0); // filled by another user
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    const take = await screen.findByRole('button', { name: 'Use the current text' });
+    expect(within(row('server.mail.chill')).getByText(
+      'Someone else has changed this text in the meantime. Current text: Kühlen: {0}')).toBeInTheDocument();
+    await vi.waitFor(() => expect(take).toHaveFocus());
+    expect(within(row('server.mail.chill')).queryByText('A value is required.')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Keep my text and save again' }));
+    await vi.waitFor(() => expect(textField('server.mail.chill', 'Deutsch')).toHaveFocus());
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(backend.texts.get('server.mail.chill')?.get('de')?.text).toBe('Mein {0}'));
+    expect((await patches(server)).at(-1)).toEqual({ texts: [{ key: 'server.mail.chill', language: 'de',
+      text: 'Mein {0}', version: 0 }] });
+  });
+
+  it('W00.7: Escape and Ctrl+Enter that belong to an input method are left alone', async () => {
+    const { server, user } = await renderTexts();
+    await user.click(editButton('web.nav.stock', 'Deutsch'));
+    const field = textField('web.nav.stock', 'Deutsch');
+    await user.type(field, 'x');
+    await fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+    await fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true, isComposing: true });
+    await settle();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(textField('web.nav.stock', 'Deutsch')).toHaveValue('Bestandx');
+    expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(0);
+    // a changed text: Escape asks, "keep editing" keeps the draft
+    await user.keyboard('{Escape}');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
+    expect(textField('web.nav.stock', 'Deutsch')).toHaveValue('Bestandx');
+  });
+
+  it('W25.1: open editors are named with key and language and carry the language of their text', async () => {
+    const { user } = await renderTexts();
+    await user.click(editButton('web.nav.stock', 'English'));
+    await user.click(editButton('web.nav.stock', 'Deutsch'));
+    await user.click(editButton('web.list.count', 'Deutsch'));
+    expect(textField('web.nav.stock', 'English')).toHaveAttribute('lang', 'en');
+    expect(textField('web.nav.stock', 'Deutsch')).toHaveAttribute('lang', 'de');
+    expect(textField('web.list.count', 'Deutsch')).toHaveValue('Einträge: {0}');
+    expect(within(row('web.nav.shopping')).getByText('Einkaufen')).toHaveAttribute('lang', 'de');
+  });
+
+  it('Q-I18N-5: a text longer than 4,000 characters is reported, not cut', async () => {
+    const { server, user } = await renderTexts();
+    await user.click(editButton('web.nav.stock', 'Deutsch'));
+    const field = textField('web.nav.stock', 'Deutsch');
+    expect(field).not.toHaveAttribute('maxlength');
+    await fireEvent.update(field, 'x'.repeat(4001));
+    field.focus();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(await within(row('web.nav.stock')).findByText('At most 4,000 characters are allowed.')).toBeInTheDocument();
+    expect(field).toHaveValue('x'.repeat(4001));
+    expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(0);
+  });
+
+  it('W25.2, W25.5: after a reset the page shows the shipped text of its own title again, without reload', async () => {
+    const { user } = await renderTexts({ setUp: (backend) => {
+      backend.put('web.texts.title', 'en', 'Our words', 'Languages & texts');
+    } });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Our words' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reset web.texts.title in English' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Reset' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Languages & texts' }, WAIT)).toBeInTheDocument();
   });
 });

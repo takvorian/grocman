@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick } from 'vue';
 import type { TextResponse } from '@/api';
+import { confirmDiscard } from '@/shared/form';
 import { enumKey, useText } from '@/shared/i18n';
 import { UiBadge, UiButton, UiMessage, UiTextArea, type BadgeTone } from '@/shared/ui';
-import { describePlaceholders, referencePlaceholders, TEXT_MAX_LENGTH } from './textRules';
+import { describePlaceholders, referencePlaceholders } from './textRules';
 import type { InlineEditing } from './useInlineEditing';
 
 /**
  * W25.1, W25.2: one cell of the text table – a key in a language. Shown: the text (always as plain text, D20) and its
  * status; a missing text shows the English text that applies instead, marked as not translated. "Edit" opens the
- * text in place: a multi-line field with the key's placeholders as hint; Ctrl+Enter or "Save" saves, Escape or
- * "Cancel" drops the edit; leaving the field does nothing. A conflict (409) shows the current text with the choice.
+ * text in place: a multi-line field named with key and language, the key's placeholders as hint; Ctrl+Enter or "Save"
+ * saves, Escape or "Cancel" drops the edit (Escape asks first when the text was changed, W00.7); leaving the field does
+ * nothing. While the save runs the field is read-only, so nothing typed meanwhile can get lost. A conflict shows the
+ * current text with the choice, and the focus moves to it. Texts carry their language (`lang`) for screen readers.
  */
 const props = defineProps<{
   cellId: string;
@@ -29,6 +32,7 @@ const TONES: Record<TextResponse['status'], BadgeTone> = { DEFAULT: 'neutral', M
 const edit = computed(() => props.editing.edit(props.cellId));
 const fieldId = computed(() => `${props.domId}-field`);
 const editButtonId = computed(() => `${props.domId}-edit`);
+const conflictActionId = computed(() => `${props.domId}-take`);
 const placeholders = computed(() => referencePlaceholders(props.english) ?? []);
 const hint = computed(() => (placeholders.value.length === 0 ? undefined
   : t('web.texts.placeholderHint', [describePlaceholders(placeholders.value)])));
@@ -53,16 +57,34 @@ async function save(): Promise<void> {
   const saved = await props.editing.save(props.cellId);
   if (saved !== undefined) {
     emit('saved', saved);
+  }
+  if (edit.value === undefined) {
     await focus(editButtonId.value);
-  } else if (edit.value?.errors.length !== 0) {
+  } else if (edit.value.conflict !== undefined) {
+    await focus(conflictActionId.value);
+  } else {
     await focus(fieldId.value);
   }
 }
 
+/** Escape: unchanged text closes at once, a changed one only after "discard changes?" (W00.7). */
+async function escape(): Promise<void> {
+  const open = edit.value;
+  if (open === undefined || open.busy) {
+    return;
+  }
+  if (open.draft === open.original || await confirmDiscard()) {
+    await cancel();
+  }
+}
+
 function keydown(event: KeyboardEvent): void {
+  if (event.isComposing) {
+    return; // the key belongs to the input method (choosing a character), not to the cell
+  }
   if (event.key === 'Escape') {
     event.stopPropagation();
-    void cancel();
+    void escape();
   } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     void save();
@@ -88,7 +110,7 @@ async function keepMine(): Promise<void> {
   <div class="text-cell">
     <template v-if="edit === undefined">
       <div class="text-cell__view">
-        <span v-if="entry.status !== 'MISSING'" class="text-cell__text">{{ entry.text }}</span>
+        <span v-if="entry.status !== 'MISSING'" class="text-cell__text" :lang="entry.language">{{ entry.text }}</span>
         <span v-else class="text-cell__missing">{{ t('web.texts.fallback', [fallback]) }}</span>
         <span class="text-cell__tools">
           <UiBadge :tone="TONES[entry.status]">{{ t(enumKey('TextStatus', entry.status)) }}</UiBadge>
@@ -106,10 +128,12 @@ async function keepMine(): Promise<void> {
       <UiTextArea
         :id="fieldId"
         :model-value="edit.draft"
-        :label="t('web.texts.textIn', [languageName])"
+        :label="t('web.texts.textIn', [entry.key, languageName])"
+        :lang="entry.language"
         :hint="hint"
         :errors="edit.errors"
-        :maxlength="TEXT_MAX_LENGTH"
+        :readonly="edit.busy"
+        :aria-busy="edit.busy ? 'true' : undefined"
         :rows="2"
         @update:model-value="editing.input(cellId, $event)"
       />
@@ -120,7 +144,8 @@ async function keepMine(): Promise<void> {
             : t('web.texts.conflict', [edit.conflict.current.text]) }}
           </span>
           <span class="text-cell__actions">
-            <UiButton variant="secondary" :label="t('web.texts.takeCurrent')" @click="takeCurrent" />
+            <UiButton :id="conflictActionId" variant="secondary" :label="t('web.texts.takeCurrent')"
+              @click="takeCurrent" />
             <UiButton variant="secondary" :label="t('web.texts.keepMine')" @click="keepMine" />
           </span>
         </span>

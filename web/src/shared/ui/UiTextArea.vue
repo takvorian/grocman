@@ -6,7 +6,8 @@ import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
 
 /**
  * A labelled multi-line input (D10, W00.7) with the messages of its field below it; it grows with its text. `hint`
- * is shown below the field and read with it (like UiTextField).
+ * is shown below the field and read with it (like UiTextField). `readonly` keeps the field focusable and readable
+ * while its value must not change (a save in progress); `disabled` takes it out of the tab order.
  */
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(defineProps<{
@@ -19,7 +20,9 @@ const props = withDefaults(defineProps<{
   maxlength?: number;
   required?: boolean;
   disabled?: boolean;
-}>(), { errors: () => [], hint: undefined, rows: 3, maxlength: undefined, required: false, disabled: false });
+  readonly?: boolean;
+}>(), { errors: () => [], hint: undefined, rows: 3, maxlength: undefined, required: false, disabled: false,
+  readonly: false });
 const emit = defineEmits<{ blur: [] }>();
 const value = defineModel<string>({ required: true });
 const errorsId = computed(() => `${props.id}-errors`);
@@ -41,6 +44,7 @@ const passed = usePassedAttributes();
       :maxlength="props.maxlength"
       :required="props.required"
       :disabled="props.disabled"
+      :readonly="props.readonly"
       auto-resize
       fluid
       :invalid="invalid"

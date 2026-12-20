@@ -1,6 +1,6 @@
 import {
-  api, call, callForText, requestTimeout, type LanguageDetailsResponse, type LanguageProgressResponse,
-  type TextImportResponse, type TextKeyResponse, type TextResponse,
+  api, call, callForText, ErrorCode, requestTimeout, type ApiError, type LanguageDetailsResponse,
+  type LanguageProgressResponse, type TextImportResponse, type TextKeyResponse, type TextResponse,
 } from '@/api';
 import { MAX_PAGE_SIZE } from '@/shared/list';
 
@@ -41,6 +41,21 @@ export async function saveText(entry: TextResponse, text: string): Promise<TextR
   const { texts } = await call(api.saveTexts({ body: { texts: [{ key: entry.key, language: entry.language, text,
     ...(entry.version === undefined ? {} : { version: entry.version }) }] } }));
   return texts[0] ?? entry;
+}
+
+/** The field of an entry's version in a save, `texts[0].version`. */
+const VERSION_FIELD = /^texts\[\d+\]\.version$/;
+/** The field error code of a missing value (server `ErrorCodes.FIELD_REQUIRED`). */
+const REQUIRED_CODE = 'REQUIRED';
+
+/**
+ * W25.1, API-C-6: a save refused because someone else changed the text meanwhile. Besides 409, the server answers a
+ * text that was missing when read but exists now (someone filled it) with 400 and `REQUIRED` on the entry's
+ * `version` (no version was sent): the same situation, shown the same way.
+ */
+export function isTextConflict(error: ApiError): boolean {
+  return error.code === ErrorCode.CONCURRENT_MODIFICATION || error.fieldErrors.some((fieldError) =>
+    VERSION_FIELD.test(fieldError.field) && fieldError.code === REQUIRED_CODE);
 }
 
 /** W25.2: back to the shipped default; without one the text is removed (status MISSING). */

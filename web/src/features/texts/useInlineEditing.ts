@@ -13,9 +13,13 @@ import type { FieldMessage } from '@/shared/ui';
  * tab or signing out asks first, `trackUnsavedChanges`).
  *
  * Saving checks the cell's rules first (as `useForm`), then sends; a server field error, a refusal or an unreachable
- * server is shown at the cell and the draft stays. A 409 `CONCURRENT_MODIFICATION` loads the cell's current state and
- * keeps both: the user takes the current one (`takeCurrent`) or keeps editing on top of it (`keepMine`, which adopts its
- * version, so the next save overwrites knowingly). Nothing is overwritten silently.
+ * server is shown at the cell and the draft stays. While a save runs the cell is `busy` (the page makes its field
+ * read-only); should the draft still differ from what was sent when the answer comes, the edit stays open on top of
+ * the saved state instead of dropping the difference. A conflict (`isConflict`, by default 409
+ * `CONCURRENT_MODIFICATION`) loads the cell's current state and keeps both: the user takes the current one
+ * (`takeCurrent`) or keeps editing on top of it (`keepMine`, which adopts its version, so the next save overwrites
+ * knowingly). Nothing is overwritten silently. `settled()` waits for the saves running now (a page waits for it before
+ * it is left, so that the question about unsaved changes never concerns a text that is being saved).
  *
  * Generic in the cell (`C`) and the save result (`R`), so it can move to the list building block unchanged.
  */
@@ -24,8 +28,12 @@ export interface InlineEditingOptions<C, R> {
   rules: (cell: C) => readonly Validator[];
   /** Sends the text; throws the `ApiError` of the call. */
   send: (cell: C, text: string) => Promise<R>;
-  /** After a 409: the cell as it is now on the server, `undefined` when it is gone. */
+  /** After a conflict: the cell as it is now on the server, `undefined` when it is gone. */
   current: (cell: C) => Promise<C | undefined>;
+  /** The cell after a save (its new version): an edit that stays open continues from it. */
+  adopt: (cell: C, result: R) => C;
+  /** Whether a refusal means "changed by someone else meanwhile"; default: 409 `CONCURRENT_MODIFICATION`. */
+  isConflict?: (error: ApiError) => boolean;
 }
 
 export interface CellEdit<C> {
@@ -57,6 +65,8 @@ export interface InlineEditing<C, R> {
   /** After a conflict: keep the draft on top of the current state; the next save overwrites it. */
   keepMine(id: string): void;
   discardAll(): void;
+  /** Resolves when every save running now has its answer (whatever it is). */
+  settled(): Promise<void>;
 }
 
 /** Answers the application handles itself (cancelled, the session ended or needs a password change). */
@@ -66,6 +76,8 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
   const { t, locale } = useText();
   const edits = reactive(new Map<string, CellEdit<C>>()) as Map<string, CellEdit<C>>;
   const dirty = computed(() => [...edits.values()].some((edit) => edit.draft !== edit.original));
+  const running = new Set<Promise<unknown>>();
+  const isConflict = options.isConflict ?? ((error: ApiError) => error.code === ErrorCode.CONCURRENT_MODIFICATION);
   onScopeDispose(trackUnsavedChanges(() => dirty.value));
 
   function check(edit: CellEdit<C>): boolean {
@@ -91,21 +103,39 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
     edit.conflict = { current: await options.current(edit.cell) };
   }
 
-  async function save(id: string): Promise<R | undefined> {
+  /** Saved: done, unless the draft changed meanwhile – then it stays open on top of the saved state. */
+  function succeeded(id: string, edit: CellEdit<C>, sent: string, result: R): void {
+    if (edit.draft === sent) {
+      edits.delete(id);
+      return;
+    }
+    edit.cell = options.adopt(edit.cell, result);
+    edit.original = sent;
+  }
+
+  function save(id: string): Promise<R | undefined> {
     const edit = edits.get(id);
     if (edit === undefined || edit.busy || edit.conflict !== undefined || !check(edit)) {
-      return undefined;
+      return Promise.resolve(undefined);
     }
+    const saving = send(id, edit);
+    running.add(saving);
+    void saving.finally(() => running.delete(saving)).catch(() => undefined);
+    return saving;
+  }
+
+  async function send(id: string, edit: CellEdit<C>): Promise<R | undefined> {
     edit.busy = true;
+    const sent = edit.draft;
     try {
-      const result = await options.send(edit.cell, edit.draft);
-      edits.delete(id);
+      const result = await options.send(edit.cell, sent);
+      succeeded(id, edit, sent, result);
       return result;
     } catch (error) {
       if (!isApiError(error)) {
         throw error;
       }
-      if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
+      if (isConflict(error)) {
         await conflicted(edit);
       } else if (!SESSION_CODES.some((code) => error.code === code)) {
         edit.errors = messagesOf(error);
@@ -152,6 +182,9 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
     },
     discardAll() {
       edits.clear();
+    },
+    async settled() {
+      await Promise.allSettled([...running]);
     },
   };
 }
