@@ -43,6 +43,12 @@ describe('list helpers (W00.6, Q-UX-2)', () => {
     expect(names(pageLocally(ROWS, query({ search: 'x' }), { columns: COLUMNS, matches: () => true }))).toHaveLength(4);
   });
 
+  it('W00.6: without a sort the rows keep the order of the server, also with a column that cannot be sorted', () => {
+    const columns: ListColumn<Row>[] = [...COLUMNS,
+      { key: 'fixed', label: textKey('web.list.all'), value: (row) => row.amount === null }];
+    expect(pageLocally(ROWS, query(), { columns }).content).toEqual(ROWS);
+  });
+
   it('W00.6: cells are formatted by their type; empty is empty', () => {
     const format = { number: (value: unknown) => `n${String(value)}`, price: () => 'p', date: () => 'd',
       dateTime: () => 'dt', yes: 'Y', no: 'N' };
