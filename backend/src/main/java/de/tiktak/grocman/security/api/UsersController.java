@@ -45,12 +45,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class UsersController {
 
     static final String BASE_PATH = "/api/v1/users";
-    /**
-     * D15: every write of the user administration ({@code /users}, {@code /roles}) needs a web session, so that a
-     * token cannot raise credentials or rights that outlive its revocation; tokens may read.
-     */
-    static final String SESSION_ONLY_DESCRIPTION = " Needs a web session: 403 SESSION_REQUIRED with an access "
-            + "token (D15).";
     /** Longest text filter of the list. */
     static final int TEXT_FILTER_MAX_LENGTH = 100;
     private static final String VERSION_DESCRIPTION = "Needs the version as field version or header If-Match; 409 "
@@ -104,7 +98,7 @@ public class UsersController {
                     + "without one, the user is a technical user who cannot sign in with a password and works only "
                     + "with access tokens an administrator creates (POST /users/{id}/tokens). 409 NAME_NOT_UNIQUE "
                     + "when the user name is taken, ignoring case and accents."
-                    + SESSION_ONLY_DESCRIPTION)
+                    + SecurityOpenApiCustomizer.SESSION_ONLY_DESCRIPTION)
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody UserCreateRequest request) {
         ManagedUser user = administration.create(mapper.toNewUser(request));
         return ResponseEntity.created(location(user.id())).body(mapper.toResponse(user));
@@ -115,7 +109,8 @@ public class UsersController {
     @Operation(summary = "Change display name, e-mail address, language, roles or the active flag of a user",
             description = "Partial update: an absent property stays unchanged, null clears it. Deactivating ends the "
                     + "user's web sessions; the user's access tokens stop working until the user is active again. "
-                    + VERSION_DESCRIPTION + LAST_ADMINISTRATOR_DESCRIPTION + SESSION_ONLY_DESCRIPTION)
+                    + VERSION_DESCRIPTION + LAST_ADMINISTRATOR_DESCRIPTION
+                    + SecurityOpenApiCustomizer.SESSION_ONLY_DESCRIPTION)
     public UserResponse updateUser(@PathVariable Long id, @Valid @RequestBody UserUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             HttpServletRequest httpRequest) {
@@ -132,7 +127,7 @@ public class UsersController {
     @Operation(summary = "Set the password of a user; the user must change it at the next sign-in",
             description = "The old password is not needed. Ends the user's web sessions; access tokens stay valid. "
                     + "The password rules apply (400). " + VERSION_DESCRIPTION
-                    + SESSION_ONLY_DESCRIPTION)
+                    + SecurityOpenApiCustomizer.SESSION_ONLY_DESCRIPTION)
     public UserResponse setUserPassword(@PathVariable Long id, @Valid @RequestBody UserPasswordRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             HttpServletRequest httpRequest) {
@@ -147,7 +142,7 @@ public class UsersController {
     @Operation(summary = "Remove the password of a user: a technical user who works only with access tokens",
             description = "Ends the user's web sessions; access tokens stay valid. Needs the version as header "
                     + "If-Match; 409 CONCURRENT_MODIFICATION when the user changed meanwhile."
-                    + LAST_ADMINISTRATOR_DESCRIPTION + SESSION_ONLY_DESCRIPTION)
+                    + LAST_ADMINISTRATOR_DESCRIPTION + SecurityOpenApiCustomizer.SESSION_ONLY_DESCRIPTION)
     public UserResponse removeUserPassword(@PathVariable Long id,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             HttpServletRequest httpRequest) {
@@ -162,7 +157,8 @@ public class UsersController {
     @Operation(summary = "Delete a user with the user's access tokens and sign-in state",
             description = "Ends the user's web sessions. Records the user created or changed keep the user's id in "
                     + "their audit fields. Needs the version as header If-Match; 409 CONCURRENT_MODIFICATION when "
-                    + "the user changed meanwhile." + LAST_ADMINISTRATOR_DESCRIPTION + SESSION_ONLY_DESCRIPTION)
+                    + "the user changed meanwhile." + LAST_ADMINISTRATOR_DESCRIPTION
+                    + SecurityOpenApiCustomizer.SESSION_ONLY_DESCRIPTION)
     public void deleteUser(@PathVariable Long id,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             HttpServletRequest httpRequest) {

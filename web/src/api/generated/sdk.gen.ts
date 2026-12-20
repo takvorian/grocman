@@ -748,7 +748,9 @@ export const deleteView = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Remembered filters and columns of a view; 404 when nothing is stored
+ * Remembered filters and columns of a view
+ *
+ * Without content and version when nothing is stored (never, or forgotten): then PUT sends no version. 400 for an invalid view key.
  */
 export const getView = <ThrowOnError extends boolean = false>(options: Options<GetViewData, ThrowOnError>): RequestResult<GetViewResponses, GetViewErrors, ThrowOnError> => (options.client ?? client).get<GetViewResponses, GetViewErrors, ThrowOnError>({
     security: [{

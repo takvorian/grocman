@@ -75,6 +75,7 @@ public class BookingKeyController {
 
     @PostMapping
     @RequiresPermission(Permission.KEYS_WRITE)
+    @ResponseStatus(HttpStatus.CREATED)
     @Operation(operationId = "createKey", summary = "Add a key at the end of the order",
             description = "A new default replaces the previous one. 409 NAME_NOT_UNIQUE within the key type; "
                     + "400 DEFAULT_KEY_INACTIVE.")

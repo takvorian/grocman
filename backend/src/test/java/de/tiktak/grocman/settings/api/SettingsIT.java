@@ -1,5 +1,6 @@
 package de.tiktak.grocman.settings.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
@@ -94,11 +95,11 @@ class SettingsIT {
                 .andExpect(jsonPath("$[*].key").value(contains("general.colorScheme", "general.currency",
                         "general.timeZone", "general.weekStart")))
                 .andExpect(jsonPath("$[2].type").value("TIME_ZONE"))
-                .andExpect(jsonPath("$[2].value").isEmpty())
+                .andExpect(absent("$[2]", "value"))
                 .andExpect(jsonPath("$[2].defaultValue").value("Europe/Berlin"))
                 .andExpect(jsonPath("$[2].stored").value(false))
-                .andExpect(jsonPath("$[2].version").isEmpty())
-                .andExpect(jsonPath("$[2].allowedValues").doesNotExist())
+                .andExpect(absent("$[2]", "version"))
+                .andExpect(absent("$[2]", "allowedValues"))
                 .andExpect(jsonPath("$[1].defaultValue").value("EUR"))
                 .andExpect(jsonPath("$[3].type").value("ENUM"))
                 .andExpect(jsonPath("$[3].enumName").value("DayOfWeek"))
@@ -158,7 +159,7 @@ class SettingsIT {
         putSettings(ADMIN, entry("general.timeZone", "null", 0L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.key == 'general.timeZone')].stored").value(contains(false)))
-                .andExpect(jsonPath("$[?(@.key == 'general.timeZone')].value").value(contains((Object) null)))
+                .andExpect(jsonPath("$[?(@.key == 'general.timeZone')].value").doesNotExist())
                 .andExpect(jsonPath("$[?(@.key == 'general.timeZone')].version").value(contains(1)));
         assertThat(settings.timeZone()).isEqualTo(ZoneId.of("Europe/Berlin"));
         // Q-NF-2: the reset keeps the row without value, so that the version keeps counting

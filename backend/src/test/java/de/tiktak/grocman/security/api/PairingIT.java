@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -95,7 +96,7 @@ class PairingIT {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.token").value(org.hamcrest.Matchers.startsWith("gms_")))
                 .andExpect(jsonPath("$.accessToken.name").value("Pixel 9"))
-                .andExpect(jsonPath("$.accessToken.expiresAt").doesNotExist())
+                .andExpect(absent("$.accessToken", "expiresAt"))
                 .andExpect(jsonPath("$.user.id").value(user.id()))
                 .andExpect(jsonPath("$.user.permissions[0]").value("STOCK_READ"))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))

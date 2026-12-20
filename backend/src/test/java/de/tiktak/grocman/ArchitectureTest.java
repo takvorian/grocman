@@ -13,6 +13,7 @@ import archfixture.SystemTimeUser;
 import archfixture.api.CustomErrorController;
 import archfixture.api.EndpointAccess;
 import archfixture.api.InvalidRequests;
+import archfixture.api.ResponseStatuses;
 import archfixture.api.SessionOnlyEndpoints;
 import archfixture.api.UserAdministrationEndpoints;
 import archfixture.api.TransactionalController;
@@ -20,6 +21,9 @@ import archfixture.config.LogicConfig;
 import archfixture.config.ConstructorLogicConfig;
 import archfixture.config.PlainConfig;
 import archfixture.config.StatefulConfig;
+import archfixture.drivers.H2DriverUser;
+import archfixture.drivers.MariaDbDriverUser;
+import archfixture.drivers.PostgresDriverUser;
 import archfixture.nativesql.EntityManagerNativeQuery;
 import archfixture.nativesql.FormulaEntity;
 import archfixture.nativesql.HibernateNativeQuery;
@@ -76,6 +80,8 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -87,11 +93,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 /**
  * Architecture rules of the modular monolith (Pflichtenheft 2.3/3.2, CLAUDE.md "Backend conventions").
@@ -225,6 +234,87 @@ class ArchitectureTest {
     @Test
     void timeRule_detectsEveryWayToReadTheSystemTime() {
         assertThat(violations(NO_SYSTEM_TIME, SystemTimeUser.class)).isEqualTo(6);
+    }
+
+    // --- Success status (API-C-12) ------------------------------------------------------------------------------
+
+    /** The success status of each ResponseEntity factory method; ok() and status(HttpStatus.X) are read as well. */
+    private static final Map<String, HttpStatus> SUCCESS_FACTORIES = Map.of(
+            "ok", HttpStatus.OK, "created", HttpStatus.CREATED, "accepted", HttpStatus.ACCEPTED,
+            "noContent", HttpStatus.NO_CONTENT);
+
+    /**
+     * A method that builds a ResponseEntity with a success status builds the status it declares (@ResponseStatus on the
+     * method or its class, else 200), which is the one the OpenAPI description documents. Read are the factory
+     * methods of ResponseEntity and the HttpStatus constants the method reads; not seen are statuses given as numbers,
+     * through HttpStatus.valueOf or HttpStatusCode, or passed in from elsewhere.
+     */
+    private static final ArchRule SUCCESS_STATUS_AS_DECLARED = methods()
+            .should(new ArchCondition<JavaMethod>("build only the success status they declare") {
+                @Override
+                public void check(JavaMethod method, ConditionEvents events) {
+                    HttpStatus declared = declaredStatus(method);
+                    builtSuccessStatuses(method).stream().filter(built -> built != declared).forEach(built ->
+                            events.add(SimpleConditionEvent.violated(method, method.getFullName() + " builds "
+                                    + built + " but declares " + declared)));
+                }
+            }).allowEmptyShould(true);
+
+    private static HttpStatus declaredStatus(JavaMethod method) {
+        ResponseStatus status = AnnotatedElementUtils.findMergedAnnotation(method.reflect(), ResponseStatus.class);
+        if (status == null) {
+            status = AnnotatedElementUtils.findMergedAnnotation(method.getOwner().reflect(), ResponseStatus.class);
+        }
+        return status == null ? HttpStatus.OK : status.code();
+    }
+
+    private static Set<HttpStatus> builtSuccessStatuses(JavaMethod method) {
+        Set<HttpStatus> built = new HashSet<>();
+        method.getMethodCallsFromSelf().stream()
+                .filter(call -> call.getTargetOwner().isEquivalentTo(ResponseEntity.class))
+                .map(call -> SUCCESS_FACTORIES.get(call.getName())).filter(Objects::nonNull).forEach(built::add);
+        boolean buildsEntity = method.getMethodCallsFromSelf().stream()
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(ResponseEntity.class))
+                || method.getConstructorCallsFromSelf().stream()
+                        .anyMatch(call -> call.getTargetOwner().isEquivalentTo(ResponseEntity.class));
+        if (buildsEntity) {
+            method.getFieldAccesses().stream()
+                    .filter(access -> access.getTargetOwner().isEquivalentTo(HttpStatus.class))
+                    .map(access -> HttpStatus.valueOf(access.getName()))
+                    .filter(HttpStatus::is2xxSuccessful).forEach(built::add);
+        }
+        return built;
+    }
+
+    @Test
+    void responseEntities_buildTheDeclaredSuccessStatus() {
+        SUCCESS_STATUS_AS_DECLARED.check(CLASSES);
+    }
+
+    @Test
+    void successStatusRule_detectsEveryMismatch() {
+        assertThat(violations(SUCCESS_STATUS_AS_DECLARED, ResponseStatuses.class)).isEqualTo(4);
+    }
+
+    // --- JDBC drivers --------------------------------------------------------------------------------------------
+
+    private static final String BINARY_UPLOADS = ROOT + ".files.persistence.MariaDbBinaryUploads";
+
+    private static final ArchRule DRIVERS_ONLY_WHERE_ALLOWED = CompositeArchRule
+            .of(noClasses().that().doNotHaveFullyQualifiedName(BINARY_UPLOADS)
+                    .should().dependOnClassesThat().resideInAPackage("org.mariadb.."))
+            .and(noClasses().should().dependOnClassesThat().resideInAnyPackage("org.postgresql..", "org.h2.."));
+
+    /** The drivers are runtime dependencies: only MariaDbBinaryUploads reads the URL with the MariaDB parser. */
+    @Test
+    void driverClasses_areUsedOnlyByTheMariaDbUrlCheck() {
+        DRIVERS_ONLY_WHERE_ALLOWED.check(CLASSES);
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {MariaDbDriverUser.class, PostgresDriverUser.class, H2DriverUser.class})
+    void driverRule_detectsEveryDriver(Class<?> fixture) {
+        assertThat(violations(DRIVERS_ONLY_WHERE_ALLOWED, fixture)).as(fixture.getName()).isPositive();
     }
 
     // --- Coding rules (rules 4, 5) ------------------------------------------------------------------------------
@@ -608,18 +698,36 @@ class ArchitectureTest {
                 }
             });
 
-    /** A handler method other than {@code GET} of a controller mapped under {@link #USER_ADMINISTRATION_PATHS}. */
+    /**
+     * A handler method other than {@code GET} whose combined path (class-level prefix, if any, plus the method's own
+     * path) lies under {@link #USER_ADMINISTRATION_PATHS}.
+     */
     private static boolean isUserAdministrationWrite(JavaMethod method) {
-        RequestMapping mapping = method.getOwner().isAnnotatedWith(RequestMapping.class)
-                ? method.getOwner().getAnnotationOfType(RequestMapping.class) : null;
-        boolean underUserAdministration = mapping != null
-                && Stream.concat(Arrays.stream(mapping.value()), Arrays.stream(mapping.path()))
-                        .anyMatch(path -> USER_ADMINISTRATION_PATHS.stream().anyMatch(
-                                prefix -> path.equals(prefix) || path.startsWith(prefix + "/")));
-        boolean read = method.isAnnotatedWith(GetMapping.class) || method.isAnnotatedWith(RequestMapping.class)
-                && Arrays.asList(method.getAnnotationOfType(RequestMapping.class).method())
-                        .equals(List.of(RequestMethod.GET));
-        return underUserAdministration && !read;
+        RequestMapping methodMapping = AnnotatedElementUtils.findMergedAnnotation(method.reflect(),
+                RequestMapping.class);
+        if (methodMapping == null) {
+            return false;
+        }
+        boolean read = Arrays.asList(methodMapping.method()).equals(List.of(RequestMethod.GET));
+        return !read && combinedPaths(method.getOwner().reflect(), methodMapping).stream()
+                .anyMatch(path -> USER_ADMINISTRATION_PATHS.stream().anyMatch(
+                        prefix -> path.equals(prefix) || path.startsWith(prefix + "/")));
+    }
+
+    /** Every path a handler method is mapped to: each class-level path combined with each path of the method. */
+    private static List<String> combinedPaths(Class<?> controller, RequestMapping methodMapping) {
+        RequestMapping classMapping = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
+        List<String> prefixes = classMapping == null ? List.of("") : pathsOf(classMapping);
+        List<String> paths = pathsOf(methodMapping);
+        return prefixes.stream().flatMap(prefix -> paths.stream().map(path -> (prefix + path).replaceAll("/{2,}", "/")))
+                .toList();
+    }
+
+    /** The paths of a mapping, each with a leading slash; the empty path when none is given. */
+    private static List<String> pathsOf(RequestMapping mapping) {
+        List<String> paths = Stream.concat(Arrays.stream(mapping.value()), Arrays.stream(mapping.path())).distinct()
+                .map(path -> path.isEmpty() || path.startsWith("/") ? path : "/" + path).toList();
+        return paths.isEmpty() ? List.of("") : paths;
     }
 
     @Test // Q-SEC-3, D15
@@ -636,6 +744,13 @@ class ArchitectureTest {
     void sessionOnlyRule_detectsUserAdministrationWritesOpenToTokens() {
         assertThat(violations(SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST, UserAdministrationEndpoints.class))
                 .isEqualTo(2);
+    }
+
+    @Test // D15, D22: the path under the user administration may sit on the method, alone or after a class prefix
+    void sessionOnlyRule_judgesTheCombinedPath() {
+        assertThat(violations(SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST, UserAdministrationEndpoints.PathOnTheMethod.class,
+                UserAdministrationEndpoints.PrefixAndMethodPath.class,
+                UserAdministrationEndpoints.PrefixWithTrailingSlash.class)).isEqualTo(3);
     }
 
     // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------

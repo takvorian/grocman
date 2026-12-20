@@ -69,7 +69,7 @@ public class RolesController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a role",
             description = "409 NAME_NOT_UNIQUE when another role has the same name, ignoring case and accents."
-                    + UsersController.SESSION_ONLY_DESCRIPTION)
+                    + SecurityOpenApiCustomizer.SESSION_ONLY_DESCRIPTION)
     public ResponseEntity<RoleResponse> createRole(@Valid @RequestBody RoleRequest request) {
         long id = roles.createRole(request.name(), mapper.toPermissions(request.permissions()));
         return ResponseEntity.created(location(id)).body(mapper.toResponse(roles.get(id)));
@@ -81,7 +81,7 @@ public class RolesController {
             description = "The administrator role cannot be changed (422 ROLE_NOT_EDITABLE); the other shipped roles "
                     + "can. 409 NAME_NOT_UNIQUE as for a new role. Needs the version as field version or header "
                     + "If-Match; 409 CONCURRENT_MODIFICATION when the role changed meanwhile." + TAKES_EFFECT
-                    + UsersController.SESSION_ONLY_DESCRIPTION)
+                    + SecurityOpenApiCustomizer.SESSION_ONLY_DESCRIPTION)
     public RoleResponse updateRole(@PathVariable Long id, @Valid @RequestBody RoleUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
         RoleDetails role = roles.update(id, OptimisticLocking.requestedVersion(request.version(), ifMatch),
@@ -95,7 +95,7 @@ public class RolesController {
     @Operation(summary = "Delete a role",
             description = "Shipped roles cannot be deleted (422 ROLE_NOT_DELETABLE); a role still held by users "
                     + "neither (409 ROLE_IN_USE). Needs the version as header If-Match; 409 CONCURRENT_MODIFICATION "
-                    + "when the role changed meanwhile." + UsersController.SESSION_ONLY_DESCRIPTION)
+                    + "when the role changed meanwhile." + SecurityOpenApiCustomizer.SESSION_ONLY_DESCRIPTION)
     public void deleteRole(@PathVariable Long id,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
         roles.delete(id, OptimisticLocking.requestedVersion(null, ifMatch));

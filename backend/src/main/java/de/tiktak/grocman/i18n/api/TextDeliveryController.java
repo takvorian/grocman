@@ -6,7 +6,9 @@ import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Locale;
@@ -54,7 +56,11 @@ public class TextDeliveryController {
                     + "LANGUAGE_NOT_FOUND. Texts are plain text: the only syntax is the placeholder {n}, to be "
                     + "replaced literally. Clients must render every text literally: no HTML interpretation, no "
                     + "vue-i18n linked messages (@), plurals (|) or other message syntax, no Android resource escapes; "
-                    + "characters such as @ | $ < ' are ordinary characters.")
+                    + "characters such as @ | $ < ' are ordinary characters.",
+            responses = {
+                @ApiResponse(responseCode = "200", description = "The texts, key → text"),
+                @ApiResponse(responseCode = "304", description = "Not modified: If-None-Match matches the ETag; "
+                        + "no body", content = @Content)})
     public ResponseEntity<Map<String, String>> texts(
             @Parameter(description = "Language code such as de or pt-BR.") @PathVariable String locale,
             @Parameter(description = "Client scope.", schema = @Schema(allowableValues = {"web", "android"}))

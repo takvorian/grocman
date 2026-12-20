@@ -1,6 +1,5 @@
 package de.tiktak.grocman.common.error;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -10,7 +9,6 @@ import org.jspecify.annotations.Nullable;
  * with the extension members {@code code} and, for {@code VALIDATION_FAILED}, {@code errors}.
  */
 @Schema(name = "Problem", description = "RFC 9457 problem details with a stable error code (API-C-5).")
-@JsonInclude(JsonInclude.Include.NON_NULL)
 public record ProblemResponse(
         @Schema(description = "Problem type URI; always about:blank, use code instead.") String type,
         @Schema(description = "HTTP reason phrase.") @Nullable String title,

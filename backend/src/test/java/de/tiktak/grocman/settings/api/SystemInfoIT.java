@@ -1,5 +1,6 @@
 package de.tiktak.grocman.settings.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
@@ -56,7 +57,7 @@ class SystemInfoIT {
         mvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.components").doesNotExist());
+                .andExpect(absent("$", "components"));
     }
 
     @Test

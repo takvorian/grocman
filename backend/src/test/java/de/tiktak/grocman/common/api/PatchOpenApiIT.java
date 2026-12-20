@@ -49,6 +49,16 @@ class PatchOpenApiIT {
         assertThat(schemas.has("ProbeLine")).isTrue();
     }
 
+    @Test // API-C: a response property is never of type null, even when its annotation says so; it is not required
+    void responseProperty_neverAdmitsNull() throws Exception {
+        JsonNode response = json.readTree(mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
+                .andReturn().getResponse().getContentAsString()).get("components").get("schemas")
+                .get("PatchProbeResponse");
+
+        assertThat(response.get("properties").get("note").get("type").toString()).isEqualTo("\"string\"");
+        assertThat(response.has("required")).isFalse();
+    }
+
     @Test // API-C-3, API-C-12: the constraints on the value type appear exactly as on a plain component
     void patchValueConstraints_areDescribedLikePlainOnes() throws Exception {
         JsonNode properties = json.readTree(mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
