@@ -55,6 +55,9 @@ describe('ESLint rules of the web app (Q-I18N-8, L1)', () => {
     ['N8: a static value of a text input', '<input value="Search">'],
     ['N8: a static value of a button', '<input type="submit" value="Save">'],
     ['N8: a bound literal value of an input', `<input :value="'Search'">`],
+    ['W00.7: a sentence as the path of bind', `<UiTextField v-bind="form.bind('Your name')" />`],
+    ['W00.7: a sentence as the path of errorsOf', `<p>{{ form.errorsOf('Please check this') }}</p>`],
+    ['W00.7: a text inside a path template', '<p :title="form.idOf(`Amount of ${area}`)"></p>'],
   ])('rejects text in templates: %s', async (_case, template) => {
     expect(await ruleIds(component(template), FEATURE_VUE)).toContain('grocman/no-template-text');
   });
@@ -121,6 +124,11 @@ describe('ESLint rules of the web app (Q-I18N-8, L1)', () => {
     <RouterLink :to="{ name: 'home' }" exact-active-class="active">{{ t('web.nav.home') }}</RouterLink>
     <span v-if="area === 'login'" :aria-current="flag ? 'page' : undefined" :style="\`width: \${area}\`"></span>
     <UiButton variant="quiet" icon="close" tone="error" :label="text" @click="emit('close')" />
+    <UiDialog size="small" :open="flag" :title="text" /><input inputmode="decimal">
+    <UiTextField v-bind="form.bind('name')" :id="form.idOf('note')" :errors="form.errorsOf(\`lines[\${area}].amount\`)" />
+    <UiTextField v-bind="form.bind('lines[2].amount')" :errors="form.errorsOf('address.street_2')" />
+    <p v-for="(row, index) in form.rows('lines').items" :key="form.rows('lines').key(index)">{{ row }}</p>
+    <table><tr><th scope="col"></th><component :is="flag ? 'th' : 'td'" :scope="flag ? 'row' : undefined" /></tr></table>
     <input type="radio" value="dark"><input type="checkbox" :value="'light'"><input type="hidden" value="token">
     <option value="system">{{ t('web.colorScheme.system') }}</option>
   </section>`;

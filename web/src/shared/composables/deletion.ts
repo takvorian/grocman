@@ -1,0 +1,102 @@
+import { readonly, ref, type Ref } from 'vue';
+import { ErrorCode, ifMatch, isApiError } from '@/api';
+import { confirm } from '@/shared/composables/confirmation';
+import { textKey, useText } from '@/shared/i18n';
+
+/** W00.7: one deletion, as `useDeletion().remove` takes it. */
+export interface DeletionRequest {
+  /** The name of the thing, for the question ("Delete “Milk”?") and the messages. */
+  name: string;
+  /** The version the user saw: sent as `If-Match` (API-C-6). */
+  version: number;
+  /** Sends the DELETE with the headers given: `(headers) => call(api.deleteRole({ path: { id }, headers }))`. */
+  send: (headers: Record<string, string>) => Promise<unknown>;
+  /** After the deletion (and when it was gone already): reload the list or navigate away. */
+  done: () => unknown;
+  /**
+   * After a refused deletion (409, 422): show the current state, which someone else changed (pass `list.reload`);
+   * the message stays.
+   */
+  refresh?: () => unknown;
+}
+
+export interface Deletion {
+  /** A deletion is running: disable its buttons. */
+  readonly busy: Readonly<Ref<boolean>>;
+  /** Why the last deletion did not happen, for a message on the page; `undefined` when there is none. */
+  readonly message: Readonly<Ref<string | undefined>>;
+  dismiss(): void;
+  /** Asks, deletes, then calls `done`; `true` when the thing is gone. */
+  remove(request: DeletionRequest): Promise<boolean>;
+}
+
+/** The usual delete question: "Delete “{name}”?" with a destructive "Delete" button. */
+export function confirmDelete(name: string): Promise<boolean> {
+  return confirm({
+    title: textKey('web.confirm.deleteTitle'),
+    message: textKey('web.confirm.deleteMessage'),
+    args: [name],
+    confirm: textKey('web.confirm.delete'),
+    cancel: textKey('web.confirm.cancel'),
+    destructive: true,
+  });
+}
+
+const CONFLICT = 409;
+const UNPROCESSABLE = 422;
+
+/**
+ * W00.7: deleting with the usual question. A 409 `CONCURRENT_MODIFICATION` (someone changed it meanwhile) becomes a
+ * message that says so; a business refusal (409/422, such as `KEY_IN_USE`) shows the server's `detail`; a 404 means
+ * it is gone already: `done` runs as after a deletion. After a refusal `refresh` runs (pass `list.reload`), so the
+ * page shows what someone else changed. Everything else is thrown on to the global handler. One deletion at a time.
+ */
+export function useDeletion(): Deletion {
+  const { t } = useText();
+  const busy = ref(false);
+  const message = ref<string>();
+
+  /** Sends the DELETE; `false` when the server refused it (the message says why). */
+  async function send(request: DeletionRequest): Promise<boolean> {
+    try {
+      await request.send(ifMatch(request.version));
+    } catch (error) {
+      if (isApiError(error) && (error.status === CONFLICT || error.status === UNPROCESSABLE)) {
+        message.value = error.code === ErrorCode.CONCURRENT_MODIFICATION
+          ? t('web.delete.changed', [request.name]) : error.detail;
+        return false;
+      }
+      if (!isApiError(error, ErrorCode.NOT_FOUND)) {
+        throw error;
+      }
+    }
+    return true;
+  }
+
+  async function remove(request: DeletionRequest): Promise<boolean> {
+    if (busy.value) {
+      return false; // a second click while the question is open or the request runs
+    }
+    busy.value = true;
+    try {
+      if (!(await confirmDelete(request.name))) {
+        return false;
+      }
+      message.value = undefined;
+      const deleted = await send(request);
+      await (deleted ? request.done() : request.refresh?.());
+      return deleted;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  return {
+    busy: readonly(busy),
+    message: readonly(message),
+    dismiss: () => {
+      message.value = undefined;
+    },
+    remove,
+  };
+}

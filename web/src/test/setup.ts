@@ -20,6 +20,19 @@ if (typeof window !== 'undefined' && window.matchMedia === undefined) {
   });
 }
 
+/** jsdom has no ResizeObserver (the UI kit's growing text area uses it): one that never reports, as in a still page. */
+if (typeof window !== 'undefined' && window.ResizeObserver === undefined) {
+  Object.defineProperty(window, 'ResizeObserver', {
+    configurable: true,
+    writable: true,
+    value: class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  });
+}
+
 afterEach(() => {
   cleanup();
 });

@@ -1,5 +1,6 @@
 import { render, type RenderResult } from '@testing-library/vue';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
+import { defineComponent } from 'vue';
 import { createMemoryHistory, type Router } from 'vue-router';
 import { configureApi, type MeResponse } from '@/api';
 import App from '@/App.vue';
@@ -12,7 +13,12 @@ import { LANGUAGE_STORAGE_KEY, useLanguageStore } from '@/app/stores/language';
 import { useNoticeStore } from '@/app/stores/notices';
 import { useSessionStore } from '@/app/stores/session';
 import { useStartupStore } from '@/app/stores/startup';
-import { resetColorScheme } from '@/shared/composables/useColorScheme';
+import { resetConfirmation } from '@/shared/composables/confirmation';
+import { resetColorScheme, useColorScheme } from '@/shared/composables/useColorScheme';
+import {
+  DEFAULT_CURRENCY, DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, setInstallationCurrency, setInstallationTimeZone,
+  setInstallationWeekStart,
+} from '@/shared/format';
 import { appI18n, BUILT_IN_TEXTS, clearMissingKeys, FALLBACK_LANGUAGE } from '@/shared/i18n';
 import { installUiKit } from '@/shared/ui';
 import { FakeServer, TEST_ORIGIN } from './fakeServer';
@@ -43,6 +49,10 @@ export function setUpApp(options: AppOptions = {}): TestApp {
   clearCookies();
   resetI18n();
   resetColorScheme();
+  resetConfirmation();
+  setInstallationTimeZone(DEFAULT_TIME_ZONE);
+  setInstallationCurrency(DEFAULT_CURRENCY);
+  setInstallationWeekStart(DEFAULT_WEEK_START);
   const pinia = createPinia();
   setActivePinia(pinia);
   const server = new FakeServer();
@@ -52,6 +62,7 @@ export function setUpApp(options: AppOptions = {}): TestApp {
   if (options.storedLanguage !== undefined) {
     window.localStorage.setItem(LANGUAGE_STORAGE_KEY, options.storedLanguage);
   }
+  useColorScheme(); // as main.ts: the browser's choice applies from the start
   const session = useSessionStore(pinia);
   const language = useLanguageStore(pinia);
   const notices = useNoticeStore(pinia);
@@ -114,4 +125,16 @@ export function clearCookies(): void {
       document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
     }
   }
+}
+
+/** Runs a composable in the setup of a component with the application's texts (`useText`), e.g. `useForm`. */
+export function withSetup<T>(composable: () => T): T {
+  let result: T | undefined;
+  render(defineComponent({
+    setup() {
+      result = composable();
+      return () => null;
+    },
+  }), { global: { plugins: [appI18n] } });
+  return result as T;
 }

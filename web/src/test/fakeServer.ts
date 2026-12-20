@@ -1,4 +1,4 @@
-import type { LanguageResponse, MeResponse, Permission } from '@/api';
+import type { LanguageResponse, MeResponse, Permission, SettingResponse, ViewStateResponse } from '@/api';
 import { CSRF_COOKIE, CSRF_HEADER } from '@/api/csrf';
 import { deliveredTexts, type ShippedLanguage } from './shippedTexts';
 
@@ -44,6 +44,27 @@ export function withPermissions(...permissions: Permission[]): MeResponse {
   return testUser({ permissions });
 }
 
+/** A stored view (`/me/views/{viewKey}`): content and version, like the server's row. */
+export interface StoredView {
+  content: Record<string, unknown>;
+  version: number;
+}
+
+/** The global settings every signed-in user reads (backend GeneralSettings), with the backend's defaults. */
+export function installationSettings(overrides: Partial<Record<string, unknown>> = {}): SettingResponse[] {
+  const values: Record<string, unknown> = {
+    'general.timeZone': 'Europe/Berlin', 'general.currency': 'EUR', 'general.weekStart': 'SATURDAY',
+    'general.colorScheme': 'SYSTEM', ...overrides,
+  };
+  const types: Record<string, SettingResponse['type']> = {
+    'general.timeZone': 'TIME_ZONE', 'general.currency': 'CURRENCY', 'general.weekStart': 'ENUM',
+    'general.colorScheme': 'ENUM',
+  };
+  return Object.entries(values).map(([key, value]) => ({
+    key, value: value as SettingResponse['value'], type: types[key] ?? 'TEXT', secret: false, stored: false,
+  }));
+}
+
 /**
  * A stand-in for the backend in component and store tests: the real API wrapper and transport run against it. It
  * keeps a session (signed-in user) and the CSRF cookie like the server, and records every request.
@@ -53,6 +74,14 @@ export class FakeServer {
   user: MeResponse | null = null;
   /** Value of the CSRF cookie the server expects in the header. */
   csrfToken = 'token-1';
+  /** `general.*` settings of the installation (GET /settings). */
+  settings: SettingResponse[] = installationSettings();
+  /** The user's colour scheme (`user.colorScheme`): value `null` and no version = never chosen. */
+  userColorScheme: { value: string | null; version?: number } = { value: null };
+  /** Texts of test-only features, delivered with the shipped ones when signed in. */
+  extraTexts: Partial<Record<ShippedLanguage, Record<string, string>>> = {};
+  /** Remembered list views of the user (`/me/views/{viewKey}`). */
+  readonly views = new Map<string, StoredView>();
   private readonly routes: Route[] = [];
   private readonly entityTags = new Map<string, string>();
 
@@ -78,6 +107,20 @@ export class FakeServer {
     return this;
   }
 
+  /** The answer a request gets now (before a later `on` replaces it), to wrap it: `const original = …`. */
+  handlerFor(method: string, path: string): (request: Request) => Response | Promise<Response> {
+    const routes = [...this.routes].reverse();
+    return (request) => {
+      for (const route of routes) {
+        const match = route.pattern.exec(path);
+        if (route.method === method && match !== null) {
+          return route.handler(request, match);
+        }
+      }
+      return problemResponse(404, 'NOT_FOUND', 'Not found');
+    };
+  }
+
   /** Requests to a path, in order. */
   requestsTo(method: string, path: string): Request[] {
     return this.requests.filter((request) => request.method === method && new URL(request.url).pathname === path);
@@ -101,6 +144,11 @@ export class FakeServer {
       content: LANGUAGES, page: 0, size: LANGUAGES.length, totalElements: LANGUAGES.length,
     }));
     this.on('GET', /^\/api\/v1\/i18n\/([a-z]{2})$/, (request, match) => this.texts(request, match[1] as ShippedLanguage));
+    this.on('GET', '/api/v1/settings', () => jsonResponse(this.settings));
+    this.on('GET', '/api/v1/me/settings', () => jsonResponse(this.userSettings()));
+    this.on('PUT', '/api/v1/me/settings', (request) => this.changeUserSettings(request));
+    this.on('GET', /^\/api\/v1\/me\/views\/([^/]+)$/, (_request, match) => this.view(match[1] as string));
+    this.on('PUT', /^\/api\/v1\/me\/views\/([^/]+)$/, (request, match) => this.putView(request, match[1] as string));
     this.on('POST', '/api/v1/auth/logout', (request) => {
       if (!this.csrfValid(request)) {
         return problemResponse(403, 'CSRF_TOKEN_INVALID', 'Invalid CSRF token.');
@@ -111,9 +159,42 @@ export class FakeServer {
     });
   }
 
+  private userSettings(): SettingResponse[] {
+    // a value never chosen (or reset) is absent, never null
+    const { value, version } = this.userColorScheme;
+    return [{ key: 'user.colorScheme', type: 'ENUM', secret: false, stored: false,
+      ...(value === null ? {} : { value }), ...(version === undefined ? {} : { version }) }];
+  }
+
+  private async changeUserSettings(request: Request): Promise<Response> {
+    const body = await request.json() as { settings: { key: string; value: string | null; version?: number }[] };
+    const [change] = body.settings;
+    if (change?.version !== this.userColorScheme.version) {
+      return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.');
+    }
+    this.userColorScheme = { value: change?.value ?? null, version: (this.userColorScheme.version ?? -1) + 1 };
+    return jsonResponse(this.userSettings());
+  }
+
+  private view(viewKey: string): Response {
+    const view = this.views.get(viewKey);
+    // nothing stored: 200 with only the key (the server's contract)
+    return jsonResponse((view === undefined ? { viewKey } : { viewKey, ...view }) satisfies ViewStateResponse);
+  }
+
+  private async putView(request: Request, viewKey: string): Promise<Response> {
+    const body = await request.json() as { content: Record<string, unknown>; version?: number };
+    const stored = this.views.get(viewKey);
+    if (body.version !== stored?.version) {
+      return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.');
+    }
+    this.views.set(viewKey, { content: body.content, version: (stored?.version ?? -1) + 1 });
+    return this.view(viewKey);
+  }
+
   private texts(request: Request, language: ShippedLanguage): Response {
     const signedIn = this.user !== null;
-    const texts = deliveredTexts(language, signedIn);
+    const texts = { ...deliveredTexts(language, signedIn), ...(signedIn ? this.extraTexts[language] : {}) };
     const cacheKey = `${language}|${signedIn}`;
     const entityTag = this.entityTags.get(cacheKey) ?? `"${language}-${signedIn}-1"`;
     this.entityTags.set(cacheKey, entityTag);

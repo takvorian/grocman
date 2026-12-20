@@ -95,6 +95,19 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     expect(router.currentRoute.value.hash).toBe('');
   });
 
+  it('W00.7: a page swap that took the focus away moves it to the content; a navigation link keeps it',
+    async () => {
+      const { router } = await renderApp('/stock', { user: withPermissions('STOCK_READ'),
+        features: [...FEATURES, testFeature] });
+      const user = userEvent.setup();
+      await user.click(screen.getAllByRole('link', { name: 'Keys' })[0] as HTMLElement);
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/keys'));
+      expect(screen.getAllByRole('link', { name: 'Keys' })[0]).toHaveFocus(); // as before: the link stays focused
+      (document.activeElement as HTMLElement).blur();
+      await router.push('/stock');
+      await vi.waitFor(() => expect(screen.getByRole('main')).toHaveFocus()); // no heading on this page
+    });
+
   it('W00.1: the path shows group and page; a page with permission opens', async () => {
     await renderApp('/keys', { user: withPermissions(), features });
     expect(screen.getByTestId('test-page')).toBeInTheDocument();

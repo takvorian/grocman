@@ -1,0 +1,636 @@
+import {
+  computed, onMounted, onScopeDispose, reactive, readonly, ref, shallowRef, toValue, watch, type ComputedRef,
+  type DeepReadonly, type MaybeRefOrGetter, type Ref,
+} from 'vue';
+import { ErrorCode, isApiError, requestTimeout, type ApiError } from '@/api';
+import { developerLog } from '@/shared/composables/developerLog';
+import { dateIn, installationTimeZone } from '@/shared/format';
+import { useText, type TextKey } from '@/shared/i18n';
+import type { MenuEntry } from '@/shared/ui';
+import { columnType, type ListColumn } from './columns';
+import { csvCell, csvDialect, csvDocument, CSV_MIME_TYPE, downloadText, exportFileName } from './csv';
+import {
+  copyFilterValue, effectiveFilterValue, isEmptyFilterValue, type ChoiceFilter, type FilterDefinitions,
+  type FilterValues, type MultiChoiceFilter,
+} from './filters';
+import { createViewMemory } from './viewMemory';
+import { decodeView, encodeSort, encodeView, type SortOrder } from './viewState';
+
+/** One page of a list as the API answers it (API-C-4). */
+export interface Page<Row> {
+  content: Row[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
+/** What a list asks its loader for: map it to the endpoint's query parameters (`pageParams` for the paging part). */
+export interface ListQuery<F extends FilterDefinitions, C = unknown> {
+  page: number;
+  size: number;
+  /** `field,asc|desc`, as `sort` of the API; empty = the server's order. */
+  sort: string[];
+  /** The search text, trimmed; `''` = no search. */
+  search: string;
+  filters: FilterValues<F>;
+  /** What the page's `context` returned (a parent record, a tab): not a filter, never remembered. */
+  context: C;
+  /** The request fetches a page of the CSV export (pass `listHeaders(query)` as the call's headers). */
+  exporting: boolean;
+}
+
+/** Loads one page; pass `signal` to the API call so that an outdated request is cancelled. */
+export type ListLoader<Row, F extends FilterDefinitions, C = unknown> = (query: ListQuery<F, C>,
+  signal: AbortSignal) => Promise<Page<Row>>;
+
+export interface ListViewOptions<Row, F extends FilterDefinitions, S extends string = string, C = unknown> {
+  /** `<feature>.<list>`, constant per list (CLAUDE.md): the key of the remembered state. */
+  viewKey: string;
+  /** The list's title: caption of the table, name of the CSV file. */
+  title: TextKey;
+  /**
+   * The columns in their order; a ref or getter for columns known only at run time (custom fields): a remembered
+   * choice of a column that is gone is dropped, a sort by it falls back to `defaultSort`.
+   */
+  columns: MaybeRefOrGetter<readonly ListColumn<Row, S>[]>;
+  /** Loads one page (a method, so that a list with a context still fits the parts that do not know it). */
+  load(query: ListQuery<F, C>, signal: AbortSignal): Promise<Page<Row>>;
+  /**
+   * Parameters outside the filters (the record a sub-list belongs to, a tab): read reactively; a change goes back to
+   * page 1 and loads again. Never remembered.
+   */
+  context?(): C;
+  /**
+   * The actions of a row (edit, delete, …): a last column with a menu button per row, never hidden, never exported.
+   * Entries as for `UiMenuButton`; an empty list shows no button in that row.
+   */
+  rowActions?(row: Row): readonly MenuEntry[];
+  /** A stable key of a row (its id). */
+  rowKey: (row: Row) => string | number;
+  /** The order before the user chooses one; its field is the `sortField` of a column (checked by type). */
+  defaultSort?: SortOrder<NoInfer<S>>;
+  filters?: F;
+  /** The label of the search field; without it the list has no search. */
+  search?: TextKey;
+  /** Page sizes offered; the first is the default. */
+  pageSizes?: readonly number[];
+}
+
+export type ListStatus = 'starting' | 'ready' | 'error';
+/** `incomplete`: the file was offered, but the list changed while it was fetched (rows missing or the total moved). */
+export type ExportStatus = 'idle' | 'running' | 'tooMany' | 'failed' | 'incomplete';
+
+export interface ListExport {
+  status: ExportStatus;
+  fetched: number;
+  total: number;
+}
+
+export interface ListView<Row, F extends FilterDefinitions, S extends string = string, C = unknown> {
+  readonly options: Readonly<ListViewOptions<Row, F, S, C>>;
+  readonly rows: Readonly<Ref<readonly Row[]>>;
+  readonly total: Readonly<Ref<number>>;
+  readonly page: Readonly<Ref<number>>;
+  readonly size: Readonly<Ref<number>>;
+  readonly pageCount: ComputedRef<number>;
+  readonly pageSizes: readonly number[];
+  readonly sort: Readonly<Ref<SortOrder<S> | undefined>>;
+  readonly search: Readonly<Ref<string>>;
+  readonly filters: DeepReadonly<FilterValues<F>>;
+  /** A filter or the search is set: an empty result is "no match", not "no entries". */
+  readonly narrowed: ComputedRef<boolean>;
+  readonly filtersSet: ComputedRef<boolean>;
+  readonly status: Readonly<Ref<ListStatus>>;
+  /** The server refused the request (4xx): its `detail`, shown instead of the general failure text. */
+  readonly failure: Readonly<Ref<string | undefined>>;
+  /** A request is running (the rows shown may be those of the previous state until it answers). */
+  readonly loading: Readonly<Ref<boolean>>;
+  /** Every column the list has now, in order. */
+  readonly columns: ComputedRef<readonly ListColumn<Row, S>[]>;
+  readonly visibleColumns: ComputedRef<readonly ListColumn<Row, S>[]>;
+  readonly exporting: DeepReadonly<ListExport>;
+  /** The remembered state could not be saved (reported once; the list works on). */
+  readonly rememberFailed: Readonly<Ref<boolean>>;
+  dismissRememberFailure(): void;
+  isVisible(key: string): boolean;
+  setVisible(key: string, visible: boolean): void;
+  sortBy(field: S): void;
+  setPage(page: number): void;
+  setSize(size: number): void;
+  setSearch(text: string): void;
+  setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void;
+  resetFilters(): void;
+  /** Loads the current page again (after a change elsewhere), or the first page with `toFirstPage` (after creating). */
+  reload(options?: { toFirstPage?: boolean }): Promise<void>;
+  /**
+   * W00.6: downloads every row matching the state at the start (at most {@link EXPORT_ROW_LIMIT}, else a message
+   * asks to narrow the filters), fetched {@link MAX_PAGE_SIZE} per request with progress and cancel; visible columns
+   * in their order, header from the column texts, file `<list title>-<YYYY-MM-DD>.csv`, format in `csv.ts`. A row
+   * that moved between two pages is written once; a list that changed meanwhile is reported as incomplete.
+   */
+  exportCsv(): Promise<void>;
+  /** Cancels a running export, or closes its message. */
+  cancelExport(): void;
+}
+
+/** API-C-4: the default page sizes; the API takes at most 500. */
+export const DEFAULT_PAGE_SIZES = [25, 50, 100] as const;
+/** API-C-4: the largest page the API returns; the export fetches pages of this size. */
+export const MAX_PAGE_SIZE = 500;
+/** W00.6: the most rows one export fetches (20 requests); more ask the user to narrow the filters. */
+export const EXPORT_ROW_LIMIT = 10_000;
+/** Pause in typing before a search or text filter is sent. */
+export const SEARCH_DELAY_MS = 300;
+/** Q-UX-2: how long the first load waits for the remembered view; a view arriving later is ignored for this visit. */
+export const VIEW_WAIT_MS = 3000;
+/** Pause after the last change before the remembered state is saved. */
+export const SAVE_DELAY_MS = 1000;
+
+/** W00.6: an export page (500 rows) may take longer than an ordinary request. */
+export const EXPORT_REQUEST_TIMEOUT_MS = 120_000;
+
+/** The headers of a list request: export pages get {@link EXPORT_REQUEST_TIMEOUT_MS} (`headers: listHeaders(query)`). */
+export function listHeaders(query: ListQuery<FilterDefinitions, unknown>): Record<string, string> {
+  return query.exporting ? requestTimeout(EXPORT_REQUEST_TIMEOUT_MS) : {};
+}
+
+/** The paging part of the query parameters of a list endpoint: `query: { ...pageParams(query), q: query.search }`. */
+export function pageParams(query: ListQuery<FilterDefinitions, unknown>): { page: number; size: number; sort: string[] } {
+  return { page: query.page, size: query.size, sort: query.sort };
+}
+
+/** The server refused the request itself (4xx with a problem), as opposed to an outage or the session ending. */
+function isRefused(error: ApiError): boolean {
+  const SESSION = [ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED, ErrorCode.FORBIDDEN];
+  return error.status >= CLIENT_ERROR_MIN && error.status <= CLIENT_ERROR_MAX && error.detail !== ''
+    && !SESSION.some((code) => error.code === code);
+}
+
+const CLIENT_ERROR_MIN = 400;
+const BAD_REQUEST = 400;
+const CLIENT_ERROR_MAX = 499;
+
+function emptyFilters<F extends FilterDefinitions>(filters: F): FilterValues<F> {
+  return Object.fromEntries(Object.entries(filters).map(([key, filter]) => [key, copyFilterValue(filter.empty)])) as
+    FilterValues<F>;
+}
+
+/**
+ * W00.6, Q-UX-2: the state of a list – paging, sorting, search, filters, column choice, loading, remembered state and
+ * CSV export – for `<DataTable :list="…">`. Call it in the setup of the page; it restores the remembered state and
+ * loads the first page when the page is mounted. Changes are made through the methods, never by writing the state.
+ */
+export function useListView<Row, F extends FilterDefinitions = Record<string, never>, S extends string = string,
+  C = unknown>(options: ListViewOptions<Row, F, S, C>): ListView<Row, F, S, C> {
+  const { t, locale } = useText();
+  const definitions = (options.filters ?? {}) as F;
+  const pageSizes = options.pageSizes ?? DEFAULT_PAGE_SIZES;
+
+  const rows = shallowRef<readonly Row[]>([]);
+  const total = ref(0);
+  const page = ref(0);
+  const size = ref(pageSizes[0] ?? DEFAULT_PAGE_SIZES[0]);
+  const sort = ref<SortOrder<S> | undefined>(options.defaultSort) as Ref<SortOrder<S> | undefined>;
+  const search = ref('');
+  const filters = reactive(emptyFilters(definitions)) as FilterValues<F>;
+  const columnChoice = ref<Record<string, boolean>>({});
+  const status = ref<ListStatus>('starting');
+  const failure = ref<string>();
+  /** The state shown comes from the remembered view and the user has not changed it yet. */
+  let fromMemory = false;
+  /**
+   * Q-UX-2: until the remembered view has answered, nothing is loaded (one first load, not two), and what the user
+   * changes meanwhile is kept: `touched` names those parts (`sort`, `size`, `filter:<key>`, `column:<key>`).
+   */
+  let restoring = true;
+  const touched = new Set<string>();
+  const loading = ref(false);
+  const exporting = reactive<ListExport>({ status: 'idle', fetched: 0, total: 0 });
+  const rememberFailed = ref(false);
+
+  const memory = createViewMemory(options.viewKey, {
+    delayMs: SAVE_DELAY_MS,
+    onFailure: () => {
+      rememberFailed.value = true;
+    },
+  });
+
+  const allColumns = computed(() => toValue(options.columns));
+  const filtersSet = computed(() => Object.entries(definitions)
+    .some(([key, filter]) => !isEmptyFilterValue(filter, filters[key])));
+  const narrowed = computed(() => filtersSet.value || search.value.trim() !== '');
+  const pageCount = computed(() => Math.max(1, Math.ceil(total.value / size.value)));
+
+  function isVisible(key: string): boolean {
+    const column = allColumns.value.find((candidate) => candidate.key === key);
+    if (column === undefined) {
+      return false;
+    }
+    return column.hideable === false || (columnChoice.value[key] ?? column.hiddenByDefault !== true);
+  }
+  const visibleColumns = computed(() => allColumns.value.filter((column) => isVisible(column.key)));
+
+  function query(): ListQuery<F, C> {
+    return {
+      page: page.value,
+      size: size.value,
+      sort: sort.value === undefined ? [] : [encodeSort(sort.value)],
+      search: search.value.trim(),
+      filters: Object.fromEntries(Object.entries(definitions)
+        .map(([key, filter]) => [key, copyFilterValue(effectiveFilterValue(filter, filters[key]))])) as FilterValues<F>,
+      context: options.context?.() as C,
+      exporting: false,
+    };
+  }
+
+  // Loading: only the answer to the latest request is shown; an outdated request is cancelled.
+  let sequence = 0;
+  let controller: AbortController | undefined;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  async function load(): Promise<void> {
+    clearTimeout(searchTimer);
+    controller?.abort();
+    const own = new AbortController();
+    controller = own;
+    sequence += 1;
+    const current = sequence;
+    loading.value = true;
+    try {
+      const result = await options.load(query(), own.signal);
+      if (current !== sequence) {
+        return;
+      }
+      if (result.content.length === 0 && result.totalElements > 0 && page.value > 0) {
+        // The page no longer exists (entries were deleted): show the last one.
+        page.value = Math.ceil(result.totalElements / size.value) - 1;
+        await load();
+        return;
+      }
+      rows.value = result.content;
+      total.value = result.totalElements;
+      status.value = 'ready';
+      failure.value = undefined;
+    } catch (error) {
+      if (current !== sequence || isApiError(error, ErrorCode.ABORTED)) {
+        return;
+      }
+      if (!isApiError(error)) {
+        status.value = 'error';
+        throw error;
+      }
+      await failed(error);
+    } finally {
+      if (current === sequence) {
+        loading.value = false;
+      }
+    }
+  }
+
+  /**
+   * A refused request (4xx with a problem) shows the server's detail. If it was a 400 and carried a remembered state
+   * (a sort field or filter value the server no longer takes), the list falls back to its defaults once, loads them
+   * and overwrites the remembered view, so the next visit does not fail again.
+   */
+  async function failed(error: ApiError): Promise<void> {
+    if (!isRefused(error)) {
+      status.value = 'error';
+      failure.value = undefined;
+      return;
+    }
+    developerLog(`The list ${options.viewKey} was refused by the server:`, error);
+    // Only a 400 says the parameters (sort, filters) were refused; a 404 (the parent record of the context is gone),
+    // 403, 409 or 422 says nothing about the remembered view, which therefore stays.
+    if (fromMemory && error.status === BAD_REQUEST) {
+      fromMemory = false;
+      applyDefaults();
+      remember();
+      await load();
+      return;
+    }
+    status.value = 'error';
+    failure.value = error.detail;
+  }
+
+  function applyDefaults(): void {
+    sort.value = options.defaultSort;
+    size.value = pageSizes[0] ?? DEFAULT_PAGE_SIZES[0];
+    page.value = 0;
+    Object.assign(filters, emptyFilters(definitions));
+  }
+
+  function remember(): void {
+    memory.save(encodeView({
+      sort: sort.value,
+      size: size.value === pageSizes[0] ? undefined : size.value,
+      columns: { ...columnChoice.value },
+      filters: Object.fromEntries(Object.entries(definitions)
+        .map(([key, filter]) => [key, filter, effectiveFilterValue(filter, filters[key])] as const)
+        .filter(([, filter, value]) => !isEmptyFilterValue(filter, value))
+        .map(([key, , value]) => [key, value])),
+    }));
+  }
+
+  /** A change of what the list shows: back to the first page, load, remember. */
+  function changed(delayMs = 0): void {
+    fromMemory = false;
+    page.value = 0;
+    if (restoring) {
+      return; // the start loads and remembers once the remembered view is applied
+    }
+    remember();
+    if (delayMs > 0) {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => void load(), delayMs);
+    } else {
+      void load();
+    }
+  }
+
+  /** The remembered view, or `undefined` when it does not come within {@link VIEW_WAIT_MS}. */
+  async function rememberedContent(): Promise<unknown> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLate = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), VIEW_WAIT_MS);
+    });
+    try {
+      return await Promise.race([memory.load(), tooLate]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function start(): Promise<void> {
+    const remembered = decodeView(await rememberedContent(), {
+      columns: allColumns.value, filters: definitions, pageSizes,
+    });
+    const untouched = (part: string) => !touched.has(part);
+    if (untouched('sort')) {
+      sort.value = (remembered.sort as SortOrder<S> | undefined) ?? options.defaultSort;
+    }
+    if (untouched('size')) {
+      size.value = remembered.size ?? size.value;
+    }
+    const columns = Object.entries(remembered.columns).filter(([key]) => untouched(`column:${key}`));
+    columnChoice.value = { ...Object.fromEntries(columns), ...columnChoice.value };
+    const restored = Object.entries(remembered.filters).filter(([key]) => untouched(`filter:${key}`));
+    for (const [key, value] of restored) {
+      (filters as Record<string, unknown>)[key] = value;
+    }
+    fromMemory = (untouched('sort') && remembered.sort !== undefined)
+      || (untouched('size') && remembered.size !== undefined) || restored.length > 0;
+    restoring = false;
+    if (touched.size > 0) {
+      remember();
+    }
+    await load();
+  }
+
+  /**
+   * Q-UX-2: a remembered choice is kept while its options are still loading; once they are there, an unknown value is
+   * dropped, and the list loads again if that value was sent.
+   */
+  function dropUnknownChoices(): void {
+    const values = filters as Record<string, unknown>;
+    const unknown = Object.entries(definitions).filter((entry): entry is [string, ChoiceFilter | MultiChoiceFilter] => {
+      const [key, filter] = entry;
+      if (filter.kind !== 'choice' && filter.kind !== 'multiChoice') {
+        return false;
+      }
+      const choices = filter.options().map((option) => option.value);
+      const chosen = filter.kind === 'choice' ? [values[key]].filter((value) => value !== '')
+        : values[key] as readonly string[];
+      return choices.length > 0 && chosen.some((value) => !choices.includes(value as string));
+    });
+    if (unknown.length === 0) {
+      return;
+    }
+    unknown.forEach(([key, filter]) => {
+      const choices = filter.options().map((option) => option.value);
+      values[key] = filter.kind === 'choice' ? ''
+        : choices.filter((value) => (values[key] as readonly string[]).includes(value));
+    });
+    if (status.value !== 'starting' || loading.value) {
+      changed();
+    }
+  }
+
+  watch(() => Object.values(definitions)
+    .map((filter) => (filter.kind === 'choice' || filter.kind === 'multiChoice' ? filter.options() : [])),
+  dropUnknownChoices);
+
+  /** Columns known at run time changed: a choice of a column that is gone is dropped, a sort by it falls back. */
+  function repairColumns(): void {
+    if (restoring) {
+      return;
+    }
+    const hideable = new Set(allColumns.value.filter((column) => column.hideable !== false).map((column) => column.key));
+    const kept = Object.entries(columnChoice.value).filter(([key]) => hideable.has(key));
+    const sortGone = sort.value !== undefined
+      && !allColumns.value.some((column) => column.sortField === sort.value?.field);
+    if (kept.length !== Object.keys(columnChoice.value).length) {
+      columnChoice.value = Object.fromEntries(kept);
+      remember();
+    }
+    if (sortGone) {
+      sort.value = options.defaultSort;
+      changed();
+    }
+  }
+
+  watch(allColumns, repairColumns);
+  watch(() => options.context?.(), () => {
+    fromMemory = false; // the next refusal concerns the new context, not the remembered view
+    page.value = 0;
+    if (!restoring) {
+      void load();
+    }
+  }, { deep: true });
+
+  onMounted(() => void start());
+  onScopeDispose(() => {
+    clearTimeout(searchTimer);
+    controller?.abort();
+    exportController?.abort();
+    memory.flush();
+  });
+
+  function sortBy(field: S): void {
+    touched.add('sort');
+    const direction = sort.value?.field === field && sort.value.direction === 'asc' ? 'desc' : 'asc';
+    sort.value = { field, direction };
+    changed();
+  }
+
+  function setVisible(key: string, visible: boolean): void {
+    const column = allColumns.value.find((candidate) => candidate.key === key);
+    if (column === undefined || column.hideable === false) {
+      return;
+    }
+    const others = visibleColumns.value.filter((candidate) => candidate.key !== key);
+    if (!visible && others.length === 0) {
+      return; // at least one column stays
+    }
+    const choice = { ...columnChoice.value };
+    if (visible === (column.hiddenByDefault !== true)) {
+      delete choice[key];
+    } else {
+      choice[key] = visible;
+    }
+    columnChoice.value = choice;
+    touched.add(`column:${key}`);
+    if (!restoring) {
+      remember();
+    }
+  }
+
+  function setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void {
+    touched.add(`filter:${key}`);
+    (filters as Record<string, unknown>)[key] = copyFilterValue(value);
+    changed(definitions[key]?.kind === 'text' ? SEARCH_DELAY_MS : 0);
+  }
+
+  function resetFilters(): void {
+    Object.keys(definitions).forEach((key) => touched.add(`filter:${key}`));
+    Object.assign(filters, emptyFilters(definitions));
+    search.value = '';
+    changed();
+  }
+
+  // Export: every page of the current state, one after the other, cancellable.
+  let exportController: AbortController | undefined;
+
+  function cellsOf(row: Row, columns: readonly ListColumn<Row, S>[], dialect: ReturnType<typeof csvDialect>): string[] {
+    const context = { dialect, timeZone: installationTimeZone.value, yes: t('web.list.yes'), no: t('web.list.no') };
+    return columns.map((column) => csvCell(columnType(column), column.value(row), context));
+  }
+
+  interface Fetched {
+    rows: Row[];
+    /** `totalElements` of the first and of the last page: different when entries came or went meanwhile. */
+    firstTotal: number;
+    lastTotal: number;
+  }
+
+  /** Every page of one fixed query (taken when the export started, so later changes of the list do not mix in). */
+  async function fetchAll(base: ListQuery<F, C>, signal: AbortSignal): Promise<Fetched | undefined> {
+    const collected = new Map<string | number, Row>();
+    let firstTotal: number | undefined;
+    for (let index = 0; ; index += 1) {
+      const result = await options.load({ ...base, page: index, size: MAX_PAGE_SIZE, exporting: true }, signal);
+      if (result.totalElements > EXPORT_ROW_LIMIT) {
+        exporting.total = result.totalElements;
+        return undefined;
+      }
+      firstTotal ??= result.totalElements;
+      exporting.total = result.totalElements;
+      // Entries that moved to the next page while fetching would come twice: the key keeps one.
+      result.content.forEach((row) => collected.set(options.rowKey(row), row));
+      exporting.fetched = collected.size;
+      if (result.content.length < MAX_PAGE_SIZE || (index + 1) * MAX_PAGE_SIZE >= result.totalElements) {
+        return { rows: [...collected.values()], firstTotal, lastTotal: result.totalElements };
+      }
+    }
+  }
+
+  async function exportCsv(): Promise<void> {
+    if (exporting.status === 'running') {
+      return;
+    }
+    const own = new AbortController();
+    exportController = own;
+    const base = query();
+    const columns = visibleColumns.value;
+    Object.assign(exporting, { status: 'running', fetched: 0, total: total.value });
+    try {
+      const fetched = await fetchAll(base, own.signal);
+      if (own.signal.aborted) {
+        return;
+      }
+      if (fetched === undefined) {
+        exporting.status = 'tooMany';
+        return;
+      }
+      const dialect = csvDialect(locale.value);
+      const text = csvDocument(columns.map((column) => t(column.label)),
+        fetched.rows.map((row) => cellsOf(row, columns, dialect)), dialect);
+      downloadText(exportFileName(t(options.title), dateIn(installationTimeZone.value, new Date())), text,
+        CSV_MIME_TYPE);
+      const complete = fetched.rows.length === fetched.lastTotal && fetched.firstTotal === fetched.lastTotal;
+      Object.assign(exporting, { status: complete ? 'idle' : 'incomplete', fetched: fetched.rows.length,
+        total: fetched.lastTotal });
+    } catch (error) {
+      if (own.signal.aborted) {
+        return;
+      }
+      exporting.status = 'failed';
+      if (!isApiError(error)) {
+        throw error;
+      }
+    }
+  }
+
+  return {
+    options,
+    rows: readonly(rows) as Readonly<Ref<readonly Row[]>>,
+    total: readonly(total),
+    page: readonly(page),
+    size: readonly(size),
+    pageCount,
+    pageSizes,
+    sort: readonly(sort) as Readonly<Ref<SortOrder<S> | undefined>>,
+    search: readonly(search),
+    filters: readonly(filters) as DeepReadonly<FilterValues<F>>,
+    narrowed,
+    filtersSet,
+    status: readonly(status),
+    failure: readonly(failure),
+    loading: readonly(loading),
+    columns: allColumns,
+    visibleColumns,
+    exporting: readonly(exporting),
+    rememberFailed: readonly(rememberFailed),
+    dismissRememberFailure: () => {
+      rememberFailed.value = false;
+    },
+    isVisible,
+    setVisible,
+    sortBy,
+    setPage(next) {
+      fromMemory = false;
+      page.value = Math.min(Math.max(0, next), pageCount.value - 1);
+      if (!restoring) {
+        void load();
+      }
+    },
+    setSize(next) {
+      if (pageSizes.includes(next)) {
+        touched.add('size');
+        size.value = next;
+        changed();
+      }
+    },
+    setSearch(text) {
+      fromMemory = false;
+      search.value = text;
+      page.value = 0;
+      clearTimeout(searchTimer);
+      if (!restoring) {
+        searchTimer = setTimeout(() => void load(), SEARCH_DELAY_MS);
+      }
+    },
+    setFilter,
+    resetFilters,
+    reload(reloadOptions) {
+      if (reloadOptions?.toFirstPage === true) {
+        page.value = 0;
+      }
+      return load();
+    },
+    exportCsv,
+    cancelExport() {
+      exportController?.abort();
+      exporting.status = 'idle';
+    },
+  };
+}

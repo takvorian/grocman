@@ -1,0 +1,112 @@
+<script setup lang="ts">
+import { computed, useTemplateRef } from 'vue';
+import type { ChoiceOption } from './choice';
+import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
+import { usePassedAttributes } from './passedAttributes';
+
+/**
+ * Several values of a few options (W00.7 roles of a user, W00.6 a multi-choice filter): a group of the browser's own
+ * check boxes under a legend, which every screen reader and keyboard handles. The value is the chosen values in the
+ * order of the options. `id` is the first check box's (the form focuses it); `blur` comes when the focus leaves the
+ * group. `summary` folds the group into a disclosure that shows it (for list toolbars: "Category: 2 chosen").
+ */
+defineOptions({ inheritAttrs: false });
+const props = withDefaults(defineProps<{
+  id: string;
+  label: string;
+  options: readonly ChoiceOption[];
+  errors?: readonly FieldMessage[];
+  summary?: string;
+  disabled?: boolean;
+}>(), { errors: () => [], summary: undefined, disabled: false });
+const emit = defineEmits<{ blur: [] }>();
+const value = defineModel<readonly string[]>({ required: true });
+const passed = usePassedAttributes();
+const group = useTemplateRef<HTMLElement>('group');
+const errorsId = computed(() => `${props.id}-errors`);
+const invalid = computed(() => props.errors.length > 0);
+
+function optionId(index: number): string {
+  return index === 0 ? props.id : `${props.id}-${index}`;
+}
+
+function toggle(option: string, checked: boolean): void {
+  const chosen = new Set(value.value);
+  if (checked) {
+    chosen.add(option);
+  } else {
+    chosen.delete(option);
+  }
+  value.value = props.options.map((entry) => entry.value).filter((entry) => chosen.has(entry));
+}
+
+function focusLeft(event: FocusEvent): void {
+  if (!(event.relatedTarget instanceof Node && group.value?.contains(event.relatedTarget) === true)) {
+    emit('blur');
+  }
+}
+</script>
+
+<template>
+  <div ref="group" class="ui-multi-select" v-bind="passed" @focusout="focusLeft">
+    <component :is="props.summary === undefined ? 'div' : 'details'" class="ui-multi-select__frame">
+      <summary v-if="props.summary !== undefined" class="ui-multi-select__summary">{{ props.summary }}</summary>
+      <fieldset class="ui-multi-select__group" :disabled="props.disabled">
+        <legend>{{ props.label }}</legend>
+        <label v-for="(option, index) in props.options" :key="option.value" class="ui-multi-select__option">
+          <input :id="optionId(index)" type="checkbox" :checked="value.includes(option.value)"
+            :aria-invalid="invalid ? 'true' : undefined" :aria-describedby="invalid ? errorsId : undefined"
+            @change="toggle(option.value, ($event.target as HTMLInputElement).checked)">
+          <span :lang="option.lang">{{ option.label }}</span>
+        </label>
+      </fieldset>
+    </component>
+    <FieldErrors :id="errorsId" :errors="props.errors" />
+  </div>
+</template>
+
+<style>
+.ui-multi-select__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ui-multi-select__group legend {
+  padding: 0;
+  margin-bottom: var(--app-space-1);
+}
+
+.ui-multi-select__option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.ui-multi-select__option input {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--app-selected);
+}
+
+.ui-multi-select__option input:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+.ui-multi-select__summary {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  border-radius: 6px;
+}
+
+details.ui-multi-select__frame[open] .ui-multi-select__group {
+  padding: var(--app-space-2) var(--app-space-3);
+}
+</style>
