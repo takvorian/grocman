@@ -86,14 +86,14 @@ test starts the image with a database; the last command runs the tests of the ba
 inside the backup image (no database needed):
 
 ```sh
-sh scripts/build-image.sh grocman:local
+sh scripts/build-image.sh --apk debug grocman:local
 bash scripts/smoke-test-image.sh grocman:local android/app/build/outputs/apk/debug/app-debug.apk
 docker build -t grocman-backup:local deploy/backup
 bash deploy/backup/test.sh
 ```
 
-GitHub Actions run the same commands for every push and pull request and publish both images for `main` and version
-tags; see [Images and CI](docs/en/operations.md#images-and-ci), also for the signing key of the app.
+GitHub Actions run the same commands for every push (and for pull requests from forks) and publish both images,
+for `linux/amd64` only, for `main` and version tags; see [Images and CI](docs/en/operations.md#images-and-ci), also for the signing key of the app.
 
 ### Documentation check
 

@@ -86,15 +86,15 @@ Smoke-Test startet das Image mit einer Datenbank; der letzte Befehl führt die T
 Wartezeiten der Sicherung im Sicherungs-Image aus (ohne Datenbank):
 
 ```sh
-sh scripts/build-image.sh grocman:local
+sh scripts/build-image.sh --apk debug grocman:local
 bash scripts/smoke-test-image.sh grocman:local android/app/build/outputs/apk/debug/app-debug.apk
 docker build -t grocman-backup:local deploy/backup
 bash deploy/backup/test.sh
 ```
 
-GitHub Actions führen dieselben Befehle bei jedem Push und Pull Request aus und veröffentlichen beide Images für
-`main` und Versions-Tags; siehe [Images und CI](docs/de/operations.md#images-und-ci), auch zum Signaturschlüssel
-der App.
+GitHub Actions führen dieselben Befehle bei jedem Push (und bei Pull Requests aus Forks) aus und veröffentlichen beide
+Images, nur für `linux/amd64`, für `main` und Versions-Tags; siehe [Images und CI](docs/de/operations.md#images-und-ci),
+auch zum Signaturschlüssel der App.
 
 ### Prüfung der Dokumentation
 

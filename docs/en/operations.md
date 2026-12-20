@@ -21,6 +21,7 @@ All containers share the network `grocman`. The database is reachable only insid
 ### Requirements
 
 - openmediavault with the plugin **openmediavault-compose**, or any host with Docker Engine and Docker Compose v2.
+- A host with an x86-64 (amd64) processor: the images are built for `linux/amd64` only.
 - About 1 GB of free memory for the app (`GROCMAN_APP_MEMORY`) plus the database.
 - A free port on the host, default 8080. On a NAS this port is often taken already (e.g. by another web
   interface); then choose another one with `GROCMAN_HTTP_PORT`, e.g. `8090`.
@@ -253,18 +254,25 @@ Every command a job runs also runs locally the same way.
 
 | Job | When | What |
 |---|---|---|
-| Backend | every push and pull request | `./gradlew clean check bootJar` in `backend/`: tests on H2, MariaDB and PostgreSQL, coverage thresholds |
-| Web | every push and pull request | `npm ci` and `npm run check` in `web/`: lint, types, tests, build to `web/dist` |
-| Android | every push and pull request | `./gradlew check assembleDebug` in `android/`: lint, tests, coverage, debug APK |
-| Documentation | every push and pull request | `sh scripts/check-docs.sh` |
-| Backup image | every push and pull request | builds `deploy/backup` and runs `bash deploy/backup/test.sh` inside it |
-| Complete image | every push and pull request | `sh scripts/build-image.sh` with jar, web UI and debug APK, then `bash scripts/smoke-test-image.sh`: starts it with a database and fetches `/`, `/api/v1/i18n/en?scope=web` and `/download/grocman.apk` |
-| Signed release APK | push to `main`, version tag `v*` | `./gradlew assembleRelease` with the signing key from the secrets; artifact `apk-release` |
-| Publish images | push to `main`, version tag `v*`, signing key present | builds the image with the release APK, smoke-tests it and pushes `ghcr.io/<owner>/grocman` and `ghcr.io/<owner>/grocman-backup` |
+| Backend | every push, pull requests from forks | `./gradlew clean check bootJar` in `backend/`: tests on H2, MariaDB and PostgreSQL, coverage thresholds |
+| Web | every push, pull requests from forks | `npm ci` and `npm run check` in `web/`: lint, types, tests, build to `web/dist` |
+| Android | every push, pull requests from forks | `./gradlew check assembleDebug` in `android/`: lint, tests, coverage, debug APK |
+| Documentation | every push, pull requests from forks | `sh scripts/check-docs.sh` |
+| Backup image | every push, pull requests from forks | builds `deploy/backup` and runs `bash deploy/backup/test.sh` inside it |
+| Complete image | every push, pull requests from forks | `sh scripts/build-image.sh --apk debug` with jar, web UI and debug APK, then `bash scripts/smoke-test-image.sh`: starts it with a database and checks health, web UI with its headers, texts, APK download and that the API stays closed |
+| Signed release APK | push to `main`, version tag `v*` | environment `release`: `./gradlew assembleRelease` with the signing key from the secrets; artifact `apk-release` |
+| Publish images | push to `main`, version tag `v*`, signing key present | environment `release`: builds the image with the release APK, smoke-tests it and pushes `ghcr.io/<owner>/grocman` and `ghcr.io/<owner>/grocman-backup` |
 
-Pull requests never see the secrets and publish nothing. Without the four signing secrets a push to `main` builds
-only the debug APK and publishes nothing; the job summary says so. No GitHub release is created: releases are made
-by hand.
+- Every push to a branch of the repository is tested. A pull request is tested by the push of its branch; only a
+  pull request from a fork runs the tests itself, so nothing runs twice. Pull requests never see the secrets and
+  publish nothing.
+- The two release jobs run in the GitHub environment `release`, which holds the signing secrets (see
+  [Signing key of the app](#signing-key-of-the-app)). They never restore or save a shared cache and run Gradle
+  without build cache, so that nothing from a branch run gets into the release APK.
+- Without the four signing secrets a push to `main` builds only the debug APK and publishes nothing; the job summary
+  says so. A version tag `v*` without them fails.
+- The images are built for `linux/amd64` only; ARM hosts (e.g. a Raspberry Pi) are not supported.
+- No GitHub release is created: releases are made by hand.
 
 ### Image tags
 
@@ -273,27 +281,33 @@ Both images always get the same tags (`scripts/image-tags.sh`):
 | Event | Tags | Version label |
 |---|---|---|
 | Push to `main` | `latest`, short commit SHA (e.g. `3c049b8`) | `main-<sha>` |
-| Tag `v1.2.3` | `1.2.3`, `1.2`, short commit SHA | `1.2.3` |
-| Tag `v1.2.3-rc.1` (pre-release) | `1.2.3-rc.1`, short commit SHA | `1.2.3-rc.1` |
+| Tag `v1.2.3` | `1.2.3`, `1.2` | `1.2.3` |
+| Tag `v1.2.3-rc.1` (pre-release) | `1.2.3-rc.1` | `1.2.3-rc.1` |
 
-The images carry the OCI labels source, revision, creation time, licence `GPL-3.0-or-later` and version.
+Only the run of `main` pushes the commit tag; a version tag adds its version tags. The images carry the OCI labels
+source, documentation, revision, creation time, licence `GPL-3.0-or-later` and version. The app's version code is the
+number of commits in the history of the built commit (`git rev-list --count HEAD`), so every newer commit of `main`
+installs as an update.
 
 ### Building the image locally
 
 From the repository root (Git Bash on Windows); the build context is the repository root and
-`backend/Dockerfile.dockerignore` lets only the jar, `web/dist` and the APK through:
+`backend/Dockerfile.dockerignore` lets only the jar, `web/dist` and the APKs through:
 
 ```sh
 (cd web && npm ci && npm run build)
 (cd android && ./gradlew assembleDebug)
 (cd backend && ./gradlew bootJar)
-sh scripts/build-image.sh grocman:local
+sh scripts/build-image.sh --apk debug grocman:local
 bash scripts/smoke-test-image.sh grocman:local android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The Android step is optional: without APK the image is built all the same and the download answers 404. A signed
-release APK (`app-release.apk`) takes precedence over the debug APK. The test stack
-`deploy/docker-compose.dev.yml` builds the same image from the same outputs.
+`--apk` chooses the APK: `debug` (default), `release` (the signed `app-release.apk`) or `none` (the download
+answers 404); a chosen APK that is missing stops the build. The script prints which web UI and which APK (path,
+size, modification time) go into the image, so that an old build output is noticed. Web UI and APK are readable for
+everyone in the image (files `0644`, directories `0755`) whatever the host's file modes are. The test stack
+`deploy/docker-compose.dev.yml` builds the same image from the same outputs, with the debug APK if one was built and
+never with a release APK.
 
 ### Signing key of the app
 
@@ -303,26 +317,59 @@ existing app: every phone would have to uninstall the app, losing its local data
 build an app that Android accepts as an update. Keep the keystore file and its passwords in a password manager and
 in a second safe place, forever, and never commit them (the repository is public).
 
-1. Create the keystore once (JDK `keytool`; it asks for the password and the name):
-   `keytool -genkeypair -v -keystore grocman-release.jks -storetype PKCS12 -alias grocman -keyalg RSA -keysize 4096 -validity 10000`
-   With PKCS12 the key has the same password as the keystore.
-2. Encode it for the secret: Git Bash or Linux `base64 -w0 grocman-release.jks > grocman-release.jks.b64`,
-   PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("grocman-release.jks")) > grocman-release.jks.b64`.
-3. Store the four repository secrets (GitHub: **Settings > Secrets and variables > Actions > New repository secret**,
-   or `gh secret set <name>`, which asks for the value):
+The commands are for Git Bash (Windows) or a Linux shell, outside the repository, with `keytool` from a JDK and the
+GitHub CLI `gh` signed in to the account of the repository.
+
+1. Create the keystore once (it asks for the password and the name; with PKCS12 the key has the same password as
+   the keystore):
+
+   ```sh
+   keytool -genkeypair -v -keystore grocman-release.jks -storetype PKCS12 -alias grocman -keyalg RSA -keysize 4096 -validity 10000
+   base64 -w0 grocman-release.jks > grocman-release.jks.b64
+   ```
+
+2. Create the environment: GitHub **Settings > Environments > New environment**, name `release`. Under
+   **Deployment branches and tags** choose **Selected branches and tags** and add the branch rule `main` and the tag
+   rule `v*`.
+3. Store the four secrets as environment secrets of `release` (**Settings > Environments > release > Add environment
+   secret**, or with `gh`, which asks for each value that is not given):
+
+   ```sh
+   gh secret set GROCMAN_KEYSTORE_BASE64 --env release < grocman-release.jks.b64
+   gh secret set GROCMAN_KEYSTORE_PASSWORD --env release
+   gh secret set GROCMAN_KEY_ALIAS --env release --body grocman
+   gh secret set GROCMAN_KEY_PASSWORD --env release
+   ```
 
 | Secret | Value |
 |---|---|
-| `GROCMAN_KEYSTORE_BASE64` | content of `grocman-release.jks.b64` (`gh secret set GROCMAN_KEYSTORE_BASE64 < grocman-release.jks.b64`) |
+| `GROCMAN_KEYSTORE_BASE64` | content of `grocman-release.jks.b64` |
 | `GROCMAN_KEYSTORE_PASSWORD` | password of the keystore |
 | `GROCMAN_KEY_ALIAS` | `grocman` (the alias of step 1) |
 | `GROCMAN_KEY_PASSWORD` | password of the key; with PKCS12 the keystore password |
 
 4. Delete `grocman-release.jks.b64`; keep `grocman-release.jks` only in the safe places named above.
 
-CI decodes the keystore into a temporary file outside the workspace, passes its path as `GROCMAN_KEYSTORE_FILE`
-and the passwords as environment variables to Gradle (`android/app/build.gradle.kts`) and deletes the file at the
-end of the job, also after a failure. A local release build reads the same four variables.
+In Windows PowerShell use these two commands instead of `base64` and `gh secret set … < …` (PowerShell has no `<`,
+`>` writes a byte order mark or UTF-16 and line breaks, and .NET resolves a relative path against the process's
+folder, not the current one):
+
+```powershell
+[IO.File]::WriteAllText("$PWD\grocman-release.jks.b64", [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\grocman-release.jks")))
+Get-Content -Raw grocman-release.jks.b64 | gh secret set GROCMAN_KEYSTORE_BASE64 --env release
+```
+
+If the environment is not created, GitHub creates `release` without any rule at the first run, and repository
+secrets of the same names are used as well. The release still works, but then a run of any branch whose workflow
+file was changed could read the signing key; with the rule only runs for `main` and `v*` tags get it. Never store the
+signing key as a repository secret.
+
+CI decodes the keystore with `scripts/decode-keystore.sh` into a temporary file outside the workspace: characters
+outside the base64 alphabet (line breaks, byte order mark) are dropped, and a value that does not open as a keystore
+with the password and the alias fails the job with a message that names the secrets, never their content. Gradle
+gets the file as `GROCMAN_KEYSTORE_FILE` and the passwords as environment variables (`android/app/build.gradle.kts`);
+the file is deleted at the end of the job, also after a failure. A local release build reads the same four
+variables.
 
 ### Publishing the packages
 
