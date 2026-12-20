@@ -78,7 +78,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 - Modular monolith. Modules are packages under `de.tiktak.grocman`: `common`, `security`, `i18n`, `settings`, `files`,
   `keys`, `masterdata`, `labels`, `stock`, `inventory`, `shopping`, `recipe`, `mealplan`, `cooking`, `notification`,
-  `barcode`, `importing`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and `persistence`
+  `barcode`, `importing`, `delivery`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and `persistence`
   (repositories), optionally `config` (`*Config` classes with nothing but `@Bean` methods: no helpers of any
   visibility, no nested classes, no fields except `static final` constants, no declared constructor; dependencies
   come in as `@Bean` method parameters; they are excluded from coverage). No other sub-packages; the root
@@ -202,7 +202,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   pending password change. A library controller mounted under `/api` would therefore be open to every signed-in
   user without a permission check: never add one without wrapping it in an own, annotated controller. A pending
   password change blocks everything but the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything
-  outside `/api`, `/actuator/health` and the API documentation is closed. Permissions are the fixed enum
+  outside `/api`, `/actuator/health`, the API documentation, the APK download and the static files of the web UI
+  (only `GET`/`HEAD`, only where no controller method answers, `ApiSecurity.webUiRequests`) is closed. Permissions are the fixed enum
   `security.domain.Permission`; the signed-in user comes from `security.domain.CurrentUser` (`get()`, `require()`),
   and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
   included, also for unknown user names); call it outside any transaction (it records attempts in transactions of
@@ -277,6 +278,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   otherwise escaped content can exceed `max_allowed_packet`; it is the only class that may use a JDBC driver's own
   classes (`compileOnly`, ArchUnit). `delete(id)` flushes first, so clearing the reference and
   deleting the file in one transaction works.
+- Delivery (E3, module `delivery`): the backend serves the built web UI from `GROCMAN_WEB_DIR` and the APK from
+  `GROCMAN_APK_FILE`; the image sets both (`/app/web`, `/app/download/grocman.apk`), a backend without them answers
+  404. `delivery.domain.WebUiDirectory` checks the directory at start (exists, has `index.html`, no file-system root;
+  else one WARN and no web UI) and delivers only files whose real path lies inside it. Every path outside
+  `delivery.domain.WebDelivery.EXCLUDED_PATTERNS` (`/api`, `/actuator`, API documentation, `/download`, `/error`; for
+  the fallback in any case) is a file of the web UI or, if it does not look like a file, `index.html` (history
+  mode; `/` too, through the same resource handler, never a forward); `/assets/**` is cached as immutable,
+  everything else `no-cache`; the web UI gets `WebDelivery.CONTENT_SECURITY_POLICY` and the other headers of
+  `ApiSecurity.webUiHeaders`. The APK download answers an unsatisfiable range with 416 without body. `GET /download/grocman.apk` is public (`@PublicEndpoint`), outside the
+  OpenAPI contract. The backend's build and tests never need `web/dist` or an APK (fixtures in
+  `src/test/resources/delivery`). Image: `scripts/build-image.sh` (build context: the repository root); CI:
+  `.github/workflows/ci.yml` (actions pinned to a commit SHA, publishing only for `main` and `v*` tags).
 - Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
   as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
   `shipped_key` exists; shipped rows that cannot be deleted prove it), so renamed or deleted shipped data never comes
@@ -559,7 +572,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
 | Web | in `web/`: `npm ci`, `npm run check` (generated client up to date, dependency licences, lint, type check, tests with coverage, build to `web/dist`, bundle check), `npm run dev` (proxies `/api` to `GROCMAN_BACKEND_URL`, default `http://localhost:8080`), `npm test`, `npm run generate:api` | Node 24; tests run in `Europe/Berlin` |
 | Android | in `android/`: `./gradlew check` (compile with warnings as errors, Lint, unit + Robolectric/Compose UI tests, Kover ≥ 90 %, build-logic tests), `./gradlew assembleDebug` (APK in `app/build/outputs/apk/debug/`), `./gradlew :app:testDebugUnitTest --tests '*SessionManagerTest'` (one class), `./gradlew :app:contractSmokeTest -PgrocmanServer=http://localhost:<port>` (API layer against a backend started with profile `dev`; changes the password of `admin`) | JDK 21; Android SDK with platform 37.2 and build-tools 37.0.0 (`ANDROID_HOME` or `local.properties`, not in git); release signing only from the environment (`GROCMAN_KEYSTORE_FILE`, `GROCMAN_KEYSTORE_PASSWORD`, `GROCMAN_KEY_ALIAS`, `GROCMAN_KEY_PASSWORD`; `GROCMAN_VERSION_CODE`, `GROCMAN_VERSION_NAME`) |
-| Stack | images: in `backend/`: `./gradlew bootJar` then `docker build -t grocman:local .`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after `bootJar`), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh` | `deploy/docker-compose.dev.yml`: app http://localhost:18080, Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
+| Stack | complete image from the repository root, after `npm run build` in `web/`, `./gradlew assembleDebug` in `android/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk debug grocman:local` (`--apk debug` needs the debug APK; without the Android build use `--apk none`, the download then answers 404; `--apk release` takes the signed APK; `docker build -f backend/Dockerfile .`), smoke test `bash scripts/smoke-test-image.sh grocman:local [apk]`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after the same three builds), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh`; workflow lint (Git Bash and Linux): `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/repo" -w /repo rhysd/actionlint:1.7.12` | `deploy/docker-compose.dev.yml`: app http://localhost:18080 (web UI, `admin` / `admin-dev`), Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 
 ## Git
 

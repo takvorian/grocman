@@ -1,0 +1,8 @@
+# Build context of backend/Dockerfile is the repository root (E3: backend, web UI and APK in one image).
+# Only what goes into the image passes: the Spring Boot jar, the built web UI and the app's APK.
+# Sources, node_modules, Gradle caches and test output stay out of the context.
+*
+!backend/build/libs/*.jar
+!web/dist/**
+!android/app/build/outputs/apk/release/app-release.apk
+!android/app/build/outputs/apk/debug/app-debug.apk

@@ -10,9 +10,9 @@ Docker host. All settings that are not listed here are maintained in the user in
 
 | Container | Purpose | Published |
 |---|---|---|
-| `grocman-app` | Backend (later also web UI and APK download), image `ghcr.io/takvorian/grocman` | port `GROCMAN_HTTP_PORT` (default 8080) |
+| `grocman-app` | Backend with web UI and APK download, image `ghcr.io/<owner>/grocman` | port `GROCMAN_HTTP_PORT` (default 8080) |
 | `grocman-db` | MariaDB 12.3 (LTS), volume `grocman-db` | no |
-| `grocman-backup` | Daily database dump into the volume `grocman-backup`, image `ghcr.io/takvorian/grocman-backup` | no |
+| `grocman-backup` | Daily database dump into the volume `grocman-backup`, image `ghcr.io/<owner>/grocman-backup` | no |
 
 All containers share the network `grocman`. The database is reachable only inside this network.
 
@@ -21,13 +21,14 @@ All containers share the network `grocman`. The database is reachable only insid
 ### Requirements
 
 - openmediavault with the plugin **openmediavault-compose**, or any host with Docker Engine and Docker Compose v2.
+- A host with an x86-64 (amd64) processor: the images are built for `linux/amd64` only.
 - About 1 GB of free memory for the app (`GROCMAN_APP_MEMORY`) plus the database.
 - A free port on the host, default 8080. On a NAS this port is often taken already (e.g. by another web
   interface); then choose another one with `GROCMAN_HTTP_PORT`, e.g. `8090`.
-- The images are pulled from `ghcr.io/takvorian/grocman` and `ghcr.io/takvorian/grocman-backup`, both with the
-  tag `GROCMAN_VERSION`. They are not published yet; both will be published together with the first release. If
-  the packages are not public, log in once on the server with `docker login ghcr.io` and a token that only has the
-  scope `read:packages`.
+- The images are pulled from `ghcr.io/<owner>/grocman` and `ghcr.io/<owner>/grocman-backup`, both with the tag
+  `GROCMAN_VERSION`; `<owner>` is `GROCMAN_IMAGE_OWNER`, the GitHub account whose CI publishes them (see
+  [Images and CI](#images-and-ci)). If the packages are not public, log in once on the server with
+  `docker login ghcr.io` and a token that only has the scope `read:packages`.
 
 ### openmediavault with the Compose plugin
 
@@ -45,10 +46,9 @@ All containers share the network `grocman`. The database is reachable only insid
 5. Wait until all three containers are healthy (**Services > Compose > Containers**, or `docker ps`). The first
    start creates the database schema and takes up to a minute; the backup container makes its first dump right
    away.
-6. Check `http://<server>:<GROCMAN_HTTP_PORT>/actuator/health`, e.g. `http://nas.example.org:8080/actuator/health`.
-   It answers `{"groups":["liveness","readiness"],"status":"UP"}`. The web interface itself arrives later in
-   milestone M0; until then the start page `/` answers with an error page (404), while `/actuator/health`,
-   `/api/v1/system/info` and the API description `/swagger-ui` work.
+6. Open `http://<server>:<GROCMAN_HTTP_PORT>/` in the browser, e.g. `http://nas.example.org:8080/`: the sign-in
+   page appears (see [Web UI and app](#web-ui-and-app)). The health check
+   `http://<server>:<GROCMAN_HTTP_PORT>/actuator/health` answers `{"groups":["liveness","readiness"],"status":"UP"}`.
 
 If a required variable is missing, the plugin refuses to start the stack and names the variable.
 
@@ -61,8 +61,6 @@ If a required variable is missing, the plugin refuses to start the stack and nam
 | `docker logs grocman-app` contains `GROCMAN_ADMIN_PASSWORD breaks the password rules` | Choose a password with at least 8 characters, at most 72 bytes, not equal to the user name. |
 | The port is already in use | Set `GROCMAN_HTTP_PORT` to a free port. |
 | `grocman-backup` is unhealthy | `docker logs grocman-backup` shows the reason; see [Backup](#backup). |
-
-The two messages about `GROCMAN_ADMIN_PASSWORD` arrive with the login within milestone M0.
 
 ### Other Docker hosts
 
@@ -83,8 +81,17 @@ otherwise. A file with values of your own can also be checked from the repositor
 Log in with the user `GROCMAN_ADMIN_USERNAME` (default `admin`) and the password `GROCMAN_ADMIN_PASSWORD`. You must
 choose a new password immediately. The administrator is created only at the very first start: the app refuses to
 start while no user exists and `GROCMAN_ADMIN_PASSWORD` is empty, and ignores both variables once a user exists.
-After the first login, remove the value of `GROCMAN_ADMIN_PASSWORD` from the environment. Login arrives within
-milestone M0, the web UI later in M0.
+After the first login, remove the value of `GROCMAN_ADMIN_PASSWORD` from the environment.
+
+## Web UI and app
+
+- **Web UI**: `http://<server>:<GROCMAN_HTTP_PORT>/`, e.g. `http://nas.example.org:8080/`. It comes from the same
+  container and address as the API; every page of it can be bookmarked and reloaded.
+- **App**: the sign-in page links the APK, `http://<server>:<GROCMAN_HTTP_PORT>/download/grocman.apk`; it can be
+  downloaded without sign-in. Open the link on the phone, allow the browser once to install apps, and install it.
+- **App update**: every new image brings the APK built with it. Installed over the old app it keeps the app's data,
+  because every published APK is signed with the same key (see [Signing key of the app](#signing-key-of-the-app)).
+- An image built locally without APK answers the download with 404; everything else works.
 
 ## Configuration
 
@@ -94,7 +101,8 @@ Variables of `deploy/docker-compose.yml`. "Required" variables have no default; 
 
 | Variable | Required | Default | Meaning |
 |---|---|---|---|
-| `GROCMAN_VERSION` | no | `latest` | Tag of both images, `ghcr.io/takvorian/grocman` and `ghcr.io/takvorian/grocman-backup`, e.g. a release version |
+| `GROCMAN_IMAGE_OWNER` | yes | – | GitHub account (lower case) whose CI publishes `ghcr.io/<owner>/grocman` and `ghcr.io/<owner>/grocman-backup`; empty in the example file, the stack does not start without it |
+| `GROCMAN_VERSION` | no | `latest` | Tag of both images: `latest`, a release version or a short commit SHA, see [Image tags](#image-tags) |
 | `GROCMAN_HTTP_PORT` | no | `8080` | Host port of the web UI and the API |
 | `GROCMAN_APP_MEMORY` | no | `1g` | Memory limit of the app container; the Java heap takes 60 % of it |
 | `GROCMAN_DB_PASSWORD` | yes | – | Password of the database user `grocman` (app, database, backup) |
@@ -177,20 +185,21 @@ safe place apart from the server: without the key, encrypted settings in a resto
 
 ### Backup image
 
-The backup runs in its own image `ghcr.io/takvorian/grocman-backup`: the image `mariadb:12.3` (for its client
+The backup runs in its own image `ghcr.io/<owner>/grocman-backup`: the image `mariadb:12.3` (for its client
 tools) plus the script [`deploy/backup/backup.sh`](../../deploy/backup/backup.sh). On the server it shares its layers
-with `grocman-db`, so it needs almost no extra disk space. It is not published yet; it will be published together
-with the app image with the first release, under the same version. Run on its own with `docker run`, the image
+with `grocman-db`, so it needs almost no extra disk space. CI publishes it together with the app image, under the
+same tags. Run on its own with `docker run`, the image
 needs `-e MYSQL_PWD=<password>`, a volume at `/backup` and `--tmpfs /var/lib/mysql`; without the last option
-Docker leaves an anonymous volume behind, because the MariaDB base image declares one there. To build both images locally and run the tests of the backup rules (schedule
-including daylight saving time days, retention, back-off; no database needed), run from the repository root:
+Docker leaves an anonymous volume behind, because the MariaDB base image declares one there. To build the image
+locally and run the tests of the backup rules (schedule including daylight saving time days, retention, back-off; no
+database needed), run from the repository root:
 
 ```sh
-(cd backend && ./gradlew bootJar)
-docker build -t grocman:local backend
 docker build -t grocman-backup:local deploy/backup
 bash deploy/backup/test.sh
 ```
+
+The app image is built as described under [Building the image locally](#building-the-image-locally).
 
 ## Restore
 
@@ -228,8 +237,8 @@ The backup container already knows the database password, so no password has to 
    **Pull** fetches both images. Other hosts: `docker compose pull` and `docker compose up -d`.
 3. Wait until `grocman-app` is healthy. Database changes are applied automatically at start.
 
-With `GROCMAN_VERSION=latest` every pull brings the newest release. To stay on a version, set `GROCMAN_VERSION` to
-it and change it deliberately. Going back to an older version requires restoring the dump made before the update,
+With `GROCMAN_VERSION=latest` every pull brings the newest build of `main`. To stay on a version, set
+`GROCMAN_VERSION` to it (e.g. `1.2.3`, or `1.2` for its newest patch release) and change it deliberately. Going back to an older version requires restoring the dump made before the update,
 because the database may already have been changed.
 
 Both images always carry the same tags. If a tag exists for only one of them, **Pull** fails for the whole stack:
@@ -237,6 +246,158 @@ set `GROCMAN_VERSION` to a version that exists for both.
 
 New MariaDB patch releases of the 12.3 line arrive with **Pull** as well; `grocman-db` upgrades its system tables
 by itself.
+
+## Images and CI
+
+GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) test, build and publish everything.
+Every command a job runs also runs locally the same way.
+
+| Job | When | What |
+|---|---|---|
+| Backend | every push, pull requests from forks | `./gradlew clean check bootJar` in `backend/`: tests on H2, MariaDB and PostgreSQL, coverage thresholds |
+| Web | every push, pull requests from forks | `npm ci` and `npm run check` in `web/`: lint, types, tests, build to `web/dist` |
+| Android | every push, pull requests from forks | `./gradlew check assembleDebug` in `android/`: lint, tests, coverage, debug APK |
+| Documentation | every push, pull requests from forks | `sh scripts/check-docs.sh` |
+| Backup image | every push, pull requests from forks | builds `deploy/backup` and runs `bash deploy/backup/test.sh` inside it |
+| Complete image | every push, pull requests from forks | `sh scripts/build-image.sh --apk debug` with jar, web UI and debug APK, then `bash scripts/smoke-test-image.sh`: starts it with a database and checks health, web UI with its headers, texts, APK download and that the API stays closed |
+| Signed release APK | push to `main`, version tag `v*` | environment `release`: `./gradlew assembleRelease` with the signing key from the secrets; artifact `apk-release` |
+| Publish images | push to `main`, version tag `v*`, signing key present | environment `release`: builds the image with the release APK, smoke-tests it and pushes `ghcr.io/<owner>/grocman` and `ghcr.io/<owner>/grocman-backup` |
+
+- Every push to a branch of the repository is tested. A pull request is tested by the push of its branch; only a
+  pull request from a fork runs the tests itself, so nothing runs twice. Pull requests never see the secrets and
+  publish nothing.
+- The two release jobs run in the GitHub environment `release`, which holds the signing secrets (see
+  [Signing key of the app](#signing-key-of-the-app)). They never restore or save a shared cache and run Gradle
+  without build cache, so that nothing from a branch run gets into the release APK.
+- Without the four signing secrets a push to `main` builds only the debug APK and publishes nothing; the job summary
+  says so. A version tag `v*` without them fails.
+- The images are built for `linux/amd64` only; ARM hosts (e.g. a Raspberry Pi) are not supported.
+- No GitHub release is created: releases are made by hand.
+
+### Image tags
+
+Both images always get the same tags (`scripts/image-tags.sh`):
+
+| Event | Tags | Version label |
+|---|---|---|
+| Push to `main` | `latest`, short commit SHA (e.g. `3c049b8`) | `main-<sha>` |
+| Tag `v1.2.3` | `1.2.3`, `1.2` | `1.2.3` |
+| Tag `v1.2.3-rc.1` (pre-release) | `1.2.3-rc.1` | `1.2.3-rc.1` |
+
+Only the run of `main` pushes the commit tag; a version tag adds its version tags. The images carry the OCI labels
+source, documentation, revision, creation time, licence `GPL-3.0-or-later` and version. The app's version code is the
+number of commits in the history of the built commit (`git rev-list --count HEAD`), so every newer commit of `main`
+installs as an update.
+
+### Building the image locally
+
+From the repository root (Git Bash on Windows); the build context is the repository root and
+`backend/Dockerfile.dockerignore` lets only the jar, `web/dist` and the APKs through:
+
+```sh
+(cd web && npm ci && npm run build)
+(cd android && ./gradlew assembleDebug)
+(cd backend && ./gradlew bootJar)
+sh scripts/build-image.sh --apk debug grocman:local
+bash scripts/smoke-test-image.sh grocman:local android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`--apk` chooses the APK: `debug` (default), `release` (the signed `app-release.apk`) or `none` (the download
+answers 404); a chosen APK that is missing stops the build. The script prints which web UI and which APK (path,
+size, modification time) go into the image, so that an old build output is noticed. Web UI and APK are readable for
+everyone in the image (files `0644`, directories `0755`) whatever the host's file modes are. The test stack
+`deploy/docker-compose.dev.yml` builds the same image from the same outputs, with the debug APK if one was built and
+never with a release APK.
+
+### Signing key of the app
+
+Android installs an update of an app only if it is signed with the same key as the installed version. The key
+created here therefore signs every APK of GrocMan from now on. If it is lost, no new APK can be installed over an
+existing app: every phone would have to uninstall the app, losing its local data. If it leaks, someone else can
+build an app that Android accepts as an update. Keep the keystore file and its passwords in a password manager and
+in a second safe place, forever, and never commit them (the repository is public).
+
+The commands are for Git Bash (Windows) or a Linux shell, outside the repository, with `keytool` from a JDK and the
+GitHub CLI `gh` signed in to the account of the repository.
+
+1. Create the keystore once (it asks for the password and the name; with PKCS12 the key has the same password as
+   the keystore):
+
+   ```sh
+   keytool -genkeypair -v -keystore grocman-release.jks -storetype PKCS12 -alias grocman -keyalg RSA -keysize 4096 -validity 10000
+   base64 -w0 grocman-release.jks > grocman-release.jks.b64
+   ```
+
+2. Create the environment: GitHub **Settings > Environments > New environment**, name `release`. Under
+   **Deployment branches and tags** choose **Selected branches and tags** and add the branch rule `main` and the tag
+   rule `v*`.
+3. Store the four secrets as environment secrets of `release` (**Settings > Environments > release > Add environment
+   secret**, or with `gh`, which asks for each value that is not given):
+
+   ```sh
+   gh secret set GROCMAN_KEYSTORE_BASE64 --env release < grocman-release.jks.b64
+   gh secret set GROCMAN_KEYSTORE_PASSWORD --env release
+   gh secret set GROCMAN_KEY_ALIAS --env release --body grocman
+   gh secret set GROCMAN_KEY_PASSWORD --env release
+   ```
+
+| Secret | Value |
+|---|---|
+| `GROCMAN_KEYSTORE_BASE64` | content of `grocman-release.jks.b64` |
+| `GROCMAN_KEYSTORE_PASSWORD` | password of the keystore |
+| `GROCMAN_KEY_ALIAS` | `grocman` (the alias of step 1) |
+| `GROCMAN_KEY_PASSWORD` | password of the key; with PKCS12 the keystore password |
+
+4. Delete `grocman-release.jks.b64`; keep `grocman-release.jks` only in the safe places named above.
+
+In Windows PowerShell use these two commands instead of `base64` and `gh secret set … < …` (PowerShell has no `<`,
+`>` writes a byte order mark or UTF-16 and line breaks, and .NET resolves a relative path against the process's
+folder, not the current one):
+
+```powershell
+[IO.File]::WriteAllText("$PWD\grocman-release.jks.b64", [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\grocman-release.jks")))
+Get-Content -Raw grocman-release.jks.b64 | gh secret set GROCMAN_KEYSTORE_BASE64 --env release
+```
+
+If the environment is not created, GitHub creates `release` without any rule at the first run, and repository
+secrets of the same names are used as well. The release still works, but then a run of any branch whose workflow
+file was changed could read the signing key; with the rule only runs for `main` and `v*` tags get it. Never store the
+signing key as a repository secret.
+
+Who can reach the secrets: the rule admits every run for a tag `v*`, and anyone with write access to the repository
+can create such a tag on any commit, also on one whose workflow file they changed; that run gets the environment's
+secrets. For a repository with a single owner the environment rule alone is enough. With collaborators, restrict
+the version tags as well, or require an approval:
+
+- Tag ruleset: **Settings > Rules > Rulesets > New ruleset > New tag ruleset**, name `release-tags`, **Enforcement
+  status** **Active**, **Target tags** **Add target > Include by pattern** `v*`, rules **Restrict creations**,
+  **Restrict updates** and **Restrict deletions**, the owner in the **Bypass list**, then **Create**.
+- Required reviewers: **Settings > Environments > release**, tick **Required reviewers**, add the owner, then **Save
+  protection rules**; every run of the two release jobs then waits for that approval.
+
+Independently of the signing key, any workflow on a collaborator's branch can request `packages: write` and push
+images to the account's packages without the signing secrets; that is how the token of GitHub Actions works, only the
+choice of collaborators prevents it. The app's version code is the number of commits of the built commit: a tag on an
+older commit or a rewritten `main` gives a lower code, and phones refuse such an APK as a downgrade; tag only commits
+of `main` newer than the last published build, and never rewrite `main`.
+
+CI decodes the keystore with `scripts/decode-keystore.sh` into a temporary file outside the workspace: characters
+outside the base64 alphabet (line breaks, byte order mark) are dropped, and a value that does not open as a keystore
+with the password and the alias fails the job with a message that names the secrets, never their content. Gradle
+gets the file as `GROCMAN_KEYSTORE_FILE` and the passwords as environment variables (`android/app/build.gradle.kts`);
+the file is deleted at the end of the job, also after a failure. A local release build reads the same four
+variables.
+
+### Publishing the packages
+
+After the first successful run on `main` both packages exist under the GitHub account, private by default:
+
+1. GitHub: profile or organisation > **Packages** > `grocman` > **Package settings** > **Change visibility** >
+   **Public**. The same for `grocman-backup`.
+2. On the server set `GROCMAN_IMAGE_OWNER` to the GitHub account in lower case and keep `GROCMAN_VERSION=latest` or
+   set a version; then **Pull** and **Up** (see [Update](#update)).
+
+Packages that stay private need `docker login ghcr.io` on the server (see [Requirements](#requirements)).
 
 ## Import from Grocy
 

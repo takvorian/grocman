@@ -1,7 +1,8 @@
 # Configuration by environment: GROCMAN_DB_URL, GROCMAN_DB_USER, GROCMAN_DB_PASSWORD, GROCMAN_PORT (default 8080),
 # GROCMAN_ADMIN_USERNAME / GROCMAN_ADMIN_PASSWORD (bootstrap administrator, Q-SEC-8), GROCMAN_INSTALL_LANGUAGE
 # (Q-I18N-7), GROCMAN_FORWARD_HEADERS_STRATEGY (reverse proxy, see server.forward-headers-strategy),
-# GROCMAN_SECRET_KEY (key for encrypted settings, Q-SEC-9).
+# GROCMAN_SECRET_KEY (key for encrypted settings, Q-SEC-9), GROCMAN_WEB_DIR / GROCMAN_APK_FILE (web UI and APK, E3;
+# set inside the image).
 # Profile "dev" runs against an in-memory H2 without any of them (application-dev.yaml).
 spring:
   application:
@@ -40,6 +41,11 @@ spring:
   mvc:
     # Never log request parameters and headers (Authorization, cookies; Q-NF-4).
     log-request-details: false
+  web:
+    resources:
+      # No default static locations (classpath:/static, webjars): the web UI comes from GROCMAN_WEB_DIR only
+      # (delivery.api.WebUiResources).
+      add-mappings: false
 
 server:
   port: ${GROCMAN_PORT:8080}
@@ -47,6 +53,14 @@ server:
   # so that the request counts as secure and the cookies get the Secure flag) or framework. Default: trust nothing,
   # because a client could otherwise forge these headers.
   forward-headers-strategy: ${GROCMAN_FORWARD_HEADERS_STRATEGY:none}
+  # E3: the web UI's text files are compressed when the browser accepts it. JSON stays uncompressed on purpose: API
+  # responses can carry secrets next to text a third party chose (BREACH).
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,text/javascript,application/javascript,image/svg+xml,application/manifest+json
+  # Content type of a web app manifest; the other files of the web UI are known to the servlet container.
+  mime-mappings:
+    webmanifest: application/manifest+json
   tomcat:
     # Uploads are limited to 10 MiB (files.domain.FileService.MAX_SIZE_BYTES, multipart limits in FilesConfig). Tomcat
     # reads and discards up to this much of a refused request (also of anonymous and forbidden ones) so that the client
@@ -97,6 +111,11 @@ logging:
     org.hibernate.orm.jdbc.error: ERROR
 
 grocman:
+  delivery:
+    # E3: directory of the built web UI (index.html, assets/) and the app's APK; the image sets both
+    # (backend/Dockerfile). Empty: not delivered, the paths answer 404.
+    web-directory: ${GROCMAN_WEB_DIR:}
+    apk-file: ${GROCMAN_APK_FILE:}
   settings:
     # Q-SEC-9: key for encrypted settings, at least 32 characters, random (settings.domain.SecretCipher). Without it
     # the application does not start. If it changes, stored secrets cannot be decrypted and count as not set.
