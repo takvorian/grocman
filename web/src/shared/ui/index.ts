@@ -26,3 +26,8 @@ export type { ChoiceOption } from './choice';
 export type { IconName } from './icons';
 export type { MenuAction, MenuEntry, MenuGroup, MenuSeparator } from './menu';
 export { installUiKit } from './install';
+export { default as UiColorField } from './UiColorField.vue';
+export { default as UiColorMarker } from './UiColorMarker.vue';
+export { default as UiOrderableList } from './UiOrderableList.vue';
+export { HEX_COLOR, isHexColor } from './color';
+export { moveItem, type OrderableTexts } from './orderable';

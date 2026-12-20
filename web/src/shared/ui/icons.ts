@@ -32,6 +32,9 @@ import table from '@openvue/openicons/raw-svg/table.svg?url&no-inline';
 import times from '@openvue/openicons/raw-svg/times.svg?url';
 import trash from '@openvue/openicons/raw-svg/trash.svg?url&no-inline';
 import user from '@openvue/openicons/raw-svg/user.svg?url';
+import arrowUp from '@openvue/openicons/raw-svg/arrow-up.svg?url&no-inline';
+import arrowDown from '@openvue/openicons/raw-svg/arrow-down.svg?url&no-inline';
+import starFill from '@openvue/openicons/raw-svg/star-fill.svg?url&no-inline';
 
 /**
  * D10, H11: the icons of the application under its own names. Only these SVG files of the icon set are bundled (small
@@ -74,6 +77,10 @@ export const ICONS = {
   previousPage: angleLeft,
   nextPage: angleRight,
   lastPage: angleDoubleRight,
+  dragHandle: bars,
+  moveUp: arrowUp,
+  moveDown: arrowDown,
+  defaultChoice: starFill,
 } as const;
 
 export type IconName = keyof typeof ICONS;
