@@ -23,7 +23,9 @@ class AppLock(private val clock: MonotonicClock) {
     /**
      * N3: runs the system unlock dialog. On Android 11+ the device-credential screen may be an activity of its own that
      * sends the app to the background; that absence is not one the lock counts, or with "immediately" a PIN could never
-     * unlock. A background phase that starts while a dialog runs is ignored for the lock decision.
+     * unlock. A background phase that starts while a dialog runs is ignored for the lock decision, but only while no
+     * token is in memory (the lock screen's dialog, see [onBackground]): a dialog shown while unlocked never suspends
+     * the lock.
      */
     suspend fun <T> whilePrompting(block: suspend () -> T): T {
         runningPrompts.incrementAndGet()
@@ -34,8 +36,10 @@ class AppLock(private val clock: MonotonicClock) {
         }
     }
 
-    fun onBackground() {
-        backgroundSince = if (runningPrompts.get() > 0) null else clock.elapsedMillis()
+    /** The app went to the background; [tokenInMemory] says whether it is unlocked (N3: only then the time counts always). */
+    fun onBackground(tokenInMemory: Boolean) {
+        val causedByUnlockDialog = runningPrompts.get() > 0 && !tokenInMemory
+        backgroundSince = if (causedByUnlockDialog) null else clock.elapsedMillis()
     }
 
     /**

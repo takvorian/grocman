@@ -241,7 +241,7 @@ class SessionManager(
         lockTimer?.cancel()
         val current = lockSettings
         if (visibility == Visibility.BACKGROUND) {
-            appLock.onBackground()
+            appLock.onBackground(tokenInMemory = token != null)
             lockIf(appLock.isLockDue(current.unlockEnabled, current.lockDelay))
             if (current.unlockEnabled && token != null) {
                 lockTimer = scope.launch {

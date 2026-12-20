@@ -15,43 +15,49 @@ class AppLockTest {
 
     @Test
     fun `A00_11 locks after the delay in the background`() {
-        lock.onBackground()
+        lock.onBackground(tokenInMemory = true)
         clock.advanceMinutes(5)
         assertTrue(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.FIVE_MINUTES))
     }
 
     @Test
     fun `A00_11 does not lock before the delay`() {
-        lock.onBackground()
+        lock.onBackground(tokenInMemory = true)
         clock.now += LockDelay.FIVE_MINUTES.millis - 1
         assertFalse(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.FIVE_MINUTES))
     }
 
     @Test
     fun `N3 a background phase that starts while the unlock dialog runs does not count`() = runTest {
-        lock.whilePrompting { lock.onBackground() }
+        lock.whilePrompting { lock.onBackground(tokenInMemory = false) }
         assertFalse(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.IMMEDIATELY))
-        lock.onBackground()
+        lock.onBackground(tokenInMemory = true)
+        assertTrue(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.IMMEDIATELY))
+    }
+
+    @Test
+    fun `N3 a dialog shown while unlocked does not suspend the lock`() = runTest {
+        lock.whilePrompting { lock.onBackground(tokenInMemory = true) }
         assertTrue(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.IMMEDIATELY))
     }
 
     @Test
     fun `A00_11 immediately locks on every return`() {
-        lock.onBackground()
+        lock.onBackground(tokenInMemory = true)
         assertTrue(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.IMMEDIATELY))
     }
 
     @Test
     fun `A00_11 never locks while unlocking is off or without background time`() {
         assertFalse(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.IMMEDIATELY))
-        lock.onBackground()
+        lock.onBackground(tokenInMemory = true)
         clock.advanceMinutes(60)
         assertFalse(lock.shouldLockOnReturn(unlockEnabled = false, delay = LockDelay.ONE_MINUTE))
     }
 
     @Test
     fun `A00_11 a return is counted once`() {
-        lock.onBackground()
+        lock.onBackground(tokenInMemory = true)
         clock.advanceMinutes(15)
         assertTrue(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.FIFTEEN_MINUTES))
         assertFalse(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.FIFTEEN_MINUTES))
@@ -61,7 +67,7 @@ class AppLockTest {
     fun `A00_11 a screen keeping the app unlocked prevents the re-lock until released`() {
         val first = lock.keepUnlocked()
         val second = lock.keepUnlocked()
-        lock.onBackground()
+        lock.onBackground(tokenInMemory = true)
         clock.advanceMinutes(30)
         assertFalse(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.ONE_MINUTE))
 
@@ -70,7 +76,7 @@ class AppLockTest {
         assertTrue(lock.isKeptUnlocked)
         second.release()
         assertFalse(lock.isKeptUnlocked)
-        lock.onBackground()
+        lock.onBackground(tokenInMemory = true)
         clock.advanceMinutes(1)
         assertTrue(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.ONE_MINUTE))
     }
