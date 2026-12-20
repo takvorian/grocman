@@ -78,9 +78,3 @@ export function visibleTabs(section: TabbedSection, routeExists: RouteCheck, hol
   NavigationPage[] {
   return section.tabs.filter((tab) => routeExists(tab.route) && holdsAny(tab.permissions));
 }
-
-/** The section whose navigation entry has this route (`settings`). */
-export function sectionOf(routeName: unknown, sections: readonly TabbedSection[] = TABBED_SECTIONS):
-  TabbedSection | undefined {
-  return sections.find((section) => section.route === routeName);
-}
