@@ -50,10 +50,17 @@ public class ViewStateService {
         this.currentUser = currentUser;
     }
 
-    /** @throws NotFoundException 404 when the user has stored nothing for this view (or forgot it) */
+    /**
+     * The stored state of a view; without content and version when the user has stored nothing for it or forgot it
+     * (a normal state, not an error). The next {@link #put} then sends no version: a forgotten view's row keeps
+     * counting its version, but a client never sees it, so an old version never matches again.
+     */
     @Transactional(readOnly = true)
     public ViewState get(String viewKey) {
-        return toState(viewKey, existing(viewKey));
+        return repository.findByOwnerIdAndSettingKey(currentUser.require().id(), settingKey(viewKey))
+                .filter(row -> row.getSettingValue() != null)
+                .map(row -> toState(viewKey, row))
+                .orElseGet(() -> ViewState.notStored(viewKey));
     }
 
     /**

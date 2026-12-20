@@ -1378,10 +1378,11 @@
       "ViewStateResponse" : {
         "properties" : {
           "content" : {
-            "description" : "The JSON object as stored",
+            "description" : "The JSON object as stored; absent when nothing is stored",
             "type" : "object"
           },
           "version" : {
+            "description" : "Absent when nothing is stored: then PUT sends no version",
             "format" : "int64",
             "type" : "integer"
           },
@@ -1389,7 +1390,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "content", "version", "viewKey" ],
+        "required" : [ "viewKey" ],
         "type" : "object"
       }
     },
@@ -3683,6 +3684,7 @@
         "x-access" : "authenticated"
       },
       "get" : {
+        "description" : "Without content and version when nothing is stored (never, or forgotten): then PUT sends no version. 400 for an invalid view key.",
         "operationId" : "getView",
         "parameters" : [ {
           "in" : "path",
@@ -3719,7 +3721,7 @@
         }, {
           "bearerToken" : [ ]
         } ],
-        "summary" : "Remembered filters and columns of a view; 404 when nothing is stored",
+        "summary" : "Remembered filters and columns of a view",
         "tags" : [ "settings" ],
         "x-access" : "authenticated"
       },

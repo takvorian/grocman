@@ -58,7 +58,9 @@ public class MySettingsController {
 
     @GetMapping("/views/{viewKey}")
     @AuthenticatedEndpoint
-    @Operation(summary = "Remembered filters and columns of a view; 404 when nothing is stored")
+    @Operation(summary = "Remembered filters and columns of a view",
+            description = "Without content and version when nothing is stored (never, or forgotten): then PUT sends "
+                    + "no version. 400 for an invalid view key.")
     public ViewStateResponse getView(@PathVariable String viewKey) {
         return mapper.toViewResponse(views.get(viewKey));
     }
