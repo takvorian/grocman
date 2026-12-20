@@ -73,6 +73,13 @@ describe('W25 text table', () => {
       expect(screen.getByRole('rowheader', { name: 'web.nav.stock' })).toBeInTheDocument();
     });
 
+  it('W25.1: a long key breaks after its dots', async () => {
+    await renderTexts();
+    const key = screen.getByRole('rowheader', { name: 'android.demo.hostile' });
+    expect(key.querySelectorAll('wbr')).toHaveLength(2);
+    expect(key.textContent.trim()).toBe('android.demo.hostile');
+  });
+
   it('W25.1: search, surface, area and "only missing"/"only changed" become the API filters', async () => {
     const { server, user } = await renderTexts();
     await user.selectOptions(screen.getByLabelText('Surface'), 'Server');
@@ -80,17 +87,22 @@ describe('W25 text table', () => {
     await vi.waitFor(() => expect(screen.getAllByRole('rowheader').map((head) => head.textContent.trim()))
       .toEqual(['server.mail.chill']), WAIT);
     await user.selectOptions(screen.getByLabelText('Surface'), 'All');
-    await user.selectOptions(screen.getByLabelText('Status'), 'Only missing texts');
+    // two switches: each is sent as true or not at all (W25.1, sketch W25)
+    await user.selectOptions(screen.getByLabelText('Missing texts'), 'Only missing');
     await vi.waitFor(() => expect(lastQuery(server).get('missing')).toBe('true'), WAIT);
     expect(lastQuery(server).has('modified')).toBe(false);
     await vi.waitFor(() => expect(screen.getAllByRole('rowheader').map((head) => head.textContent.trim()))
       .toEqual(['android.demo.hostile', 'server.mail.chill']), WAIT);
-    await user.selectOptions(screen.getByLabelText('Status'), 'Only changed texts');
+    await user.selectOptions(screen.getByLabelText('Changed texts'), 'Only changed');
     await vi.waitFor(() => expect(lastQuery(server).get('modified')).toBe('true'), WAIT);
+    expect(lastQuery(server).get('missing')).toBe('true');
+    await user.selectOptions(screen.getByLabelText('Missing texts'), 'All');
+    await vi.waitFor(() => expect(lastQuery(server).has('missing')).toBe(false), WAIT);
     await vi.waitFor(() => expect(screen.getAllByRole('rowheader').map((head) => head.textContent.trim()))
       .toEqual(['web.nav.shopping']), WAIT);
-    await user.selectOptions(screen.getByLabelText('Status'), 'All');
-    await user.type(screen.getByLabelText('Area (second part of the key, e.g. login)'), 'nav');
+    await user.selectOptions(screen.getByLabelText('Changed texts'), 'All');
+    expect(screen.getByLabelText('Missing texts').querySelectorAll('option')).toHaveLength(2);
+    await user.type(screen.getByLabelText('Area (the whole second part of the key, e.g. login)'), 'nav');
     await vi.waitFor(() => expect(lastQuery(server).get('area')).toBe('nav'), WAIT);
     await user.type(screen.getByLabelText('Search in key and text'), 'Bestand');
     await vi.waitFor(() => expect(lastQuery(server).get('search')).toBe('Bestand'), WAIT);

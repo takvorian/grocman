@@ -37,9 +37,9 @@ async function load(): Promise<void> {
 
 onMounted(load);
 
-/** W25.5: the texts of this browser follow at once. */
+/** W25.5: the texts of this browser follow at once (the languages did not change). */
 async function changed(): Promise<void> {
-  await languageStore.refresh();
+  await languageStore.refresh({ languages: false });
 }
 
 async function imported(): Promise<void> {

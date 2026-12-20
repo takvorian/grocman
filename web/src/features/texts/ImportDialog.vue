@@ -4,13 +4,16 @@ import { ErrorCode, isApiError, type ApiError, type LanguageDetailsResponse, typ
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiDialog, UiFileField, UiMessage, UiSelectField, type FieldMessage } from '@/shared/ui';
-import { FALLBACK, IMPORT_MAX_BYTES, importTexts } from './textsApi';
+import { IMPORT_MAX_BYTES, importTexts } from './textsApi';
 
 /**
  * W25.4: import a properties or JSON file into one language. The server applies a file all or nothing and has no dry
  * run: the result (changed, unchanged, skipped, unknown keys) is shown after applying; a file with errors is applied
  * not at all, and the dialog says so and lists every rejected text with the server's reason. The size is checked
- * before uploading.
+ * before uploading. The language is never assumed: a file named like an export (`texts_de.json`) of an existing
+ * language chooses it, otherwise the user must. The dialog says that the import overwrites (D19). When the answer is
+ * lost (network, timeout) the file may have been applied: the dialog says that the outcome is unknown, and the page
+ * reloads its table and texts.
  */
 const props = defineProps<{ open: boolean; languages: readonly LanguageDetailsResponse[] }>();
 const emit = defineEmits<{ close: []; imported: [] }>();
@@ -20,8 +23,13 @@ const ACCEPT = '.properties,.json,text/plain,application/json';
 /** The field error of an unreadable file names `content`, not a key. */
 const CONTENT_FIELD = 'content';
 const BYTES_PER_MEBIBYTE = 1024 * 1024;
+/** The name of an exported file: `texts_<code>.<format>`. */
+const EXPORT_NAME = /^texts_([^.]+)\.(?:properties|json)$/i;
+/** The answer was lost: the server may have applied the file. */
+const OUTCOME_UNKNOWN = [ErrorCode.NETWORK, ErrorCode.TIMEOUT];
 
-const language = ref(FALLBACK);
+const language = ref('');
+const languageErrors = ref<FieldMessage[]>([]);
 const file = ref<File | null>(null);
 const fileErrors = ref<FieldMessage[]>([]);
 const busy = ref(false);
@@ -31,10 +39,22 @@ const refusal = ref<{ message: string; rejected: { key: string; message: string 
 
 watch(() => props.open, (open) => {
   if (open) {
+    language.value = '';
+    languageErrors.value = [];
     file.value = null;
     fileErrors.value = [];
     result.value = undefined;
     refusal.value = undefined;
+  }
+});
+
+/** A file named like an export of an existing language chooses that language. */
+watch(file, (chosen) => {
+  const code = chosen === null ? undefined : EXPORT_NAME.exec(chosen.name)?.[1];
+  const known = props.languages.find((entry) => entry.code.toLowerCase() === code?.toLowerCase());
+  if (known !== undefined) {
+    language.value = known.code;
+    languageErrors.value = [];
   }
 });
 
@@ -56,8 +76,12 @@ async function upload(): Promise<void> {
   result.value = undefined;
   refusal.value = undefined;
   fileErrors.value = [];
+  languageErrors.value = language.value === '' ? [{ code: 'REQUIRED', message: t('web.texts.languageRequired') }] : [];
   if (file.value === null) {
     fileErrors.value = [{ code: 'REQUIRED', message: t('web.texts.fileRequired') }];
+  }
+  if (file.value === null || language.value === '') {
+    document.getElementById(language.value === '' ? 'texts-import-language' : 'texts-import-file')?.focus();
     return;
   }
   if (file.value.size > IMPORT_MAX_BYTES) {
@@ -70,8 +94,13 @@ async function upload(): Promise<void> {
     result.value = await importTexts(language.value, file.value);
     emit('imported');
   } catch (error) {
-    if (!isApiError(error) || isApiError(error, ErrorCode.UNAUTHENTICATED) || isApiError(error, ErrorCode.ABORTED)) {
+    if (!isApiError(error) || error.code === ErrorCode.UNAUTHENTICATED || error.code === ErrorCode.ABORTED) {
       throw error;
+    }
+    if (OUTCOME_UNKNOWN.some((code) => error.code === code)) {
+      refusal.value = { message: t('web.texts.importOutcomeUnknown'), rejected: [] };
+      emit('imported');
+      return;
     }
     refused(error);
   } finally {
@@ -83,10 +112,12 @@ async function upload(): Promise<void> {
 <template>
   <UiDialog :open="open" :title="t('web.texts.importTitle')" :close-label="t('web.dialog.close')" @close="emit('close')">
     <form class="texts-transfer" novalidate @submit.prevent="upload">
-      <UiSelectField id="texts-import-language" v-model="language" :label="t('web.texts.language')"
+      <UiSelectField id="texts-import-language" v-model="language" :label="t('web.texts.language')" required
+        :placeholder="t('web.texts.chooseLanguage')" :errors="languageErrors"
         :options="languages.map((entry) => ({ value: entry.code, label: t('web.texts.languageColumn', [entry.name, entry.code]) }))" />
       <UiFileField id="texts-import-file" v-model="file" :label="t('web.texts.file')" :accept="ACCEPT"
         :hint="t('web.texts.importHint', [format.number(IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE)])" :errors="fileErrors" />
+      <p class="texts-transfer__hint">{{ t('web.texts.importOverwrite') }}</p>
       <UiMessage v-if="result !== undefined" tone="info">
         <span class="texts-transfer__result">
           <span>{{ t('web.texts.importDone') }}</span>

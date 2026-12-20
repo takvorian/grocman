@@ -19,7 +19,9 @@ import { useInlineEditing } from './useInlineEditing';
  * W25.1, W25.2: the table text key × languages. One column per language; which languages are shown is the user's
  * column choice (remembered with the list, Q-UX-2), English is always shown – it is the fallback a missing text shows
  * and the reference of the placeholders (Q-I18N-5). Filters as the API offers them: search over key and the shown
- * texts, surface (scope), area (second key segment), "only missing" or "only changed" in a shown language.
+ * texts, surface (scope), area (the whole second key segment, as the API matches it), and the two switches "only
+ * missing" and "only changed" in a shown language (each a choice of one option, so that it is sent as `true` or not at
+ * all: a yes/no filter would offer "no", which the API cannot express).
  *
  * Cells are edited in place and saved one at a time (useInlineEditing). Edits stay open while the user pages, filters
  * or sorts; edits of cells not on the page are listed above the table with "save" and "discard".
@@ -34,8 +36,8 @@ const SCOPE_LABELS = {
   web: textKey('web.texts.scopeWeb'), android: textKey('web.texts.scopeAndroid'),
   server: textKey('web.texts.scopeServer'), common: textKey('web.texts.scopeCommon'),
 } as const satisfies Record<Scope, unknown>;
-const STATUS_MISSING = 'missing';
-const STATUS_MODIFIED = 'modified';
+/** The one option of an "only …" switch. */
+const ONLY = 'only';
 const COLUMN_PREFIX = 'text-';
 /** Answers to a reset shown at the cell: invalid, gone, changed meanwhile, refused. */
 const REFUSALS = [400, 404, 409, 422];
@@ -100,10 +102,9 @@ const list = useListView({
     scope: choiceFilter(textKey('web.texts.surface'), () => SCOPES.map((scope) => ({ value: scope,
       label: t(SCOPE_LABELS[scope]) }))),
     area: textFilter(textKey('web.texts.area')),
-    status: choiceFilter(textKey('web.texts.status'), () => [
-      { value: STATUS_MISSING, label: t('web.texts.onlyMissing') },
-      { value: STATUS_MODIFIED, label: t('web.texts.onlyModified') },
-    ]),
+    missing: choiceFilter(textKey('web.texts.missingFilter'), () => [{ value: ONLY, label: t('web.texts.onlyMissing') }]),
+    modified: choiceFilter(textKey('web.texts.modifiedFilter'),
+      () => [{ value: ONLY, label: t('web.texts.onlyModified') }]),
   },
   context: () => ({ languages: shownLanguages.value }),
   load: (query, signal) => call(api.listTexts({
@@ -113,8 +114,8 @@ const list = useListView({
       scope: (query.filters.scope || undefined) as Scope | undefined,
       area: query.filters.area.trim() || undefined,
       language: query.context.languages.length === 0 ? undefined : [...query.context.languages],
-      missing: query.filters.status === STATUS_MISSING || undefined,
-      modified: query.filters.status === STATUS_MODIFIED || undefined,
+      missing: query.filters.missing === ONLY || undefined,
+      modified: query.filters.modified === ONLY || undefined,
     },
     signal,
     headers: listHeaders(query),
@@ -203,6 +204,11 @@ async function reset(entry: TextResponse): Promise<void> {
   }
 }
 
+/** A key in parts that end after each dot: the key column breaks there, not inside a word (`<wbr>`). */
+function keyParts(key: string): string[] {
+  return key.split(/(?<=\.)/);
+}
+
 function pendingLabel(id: string): string {
   const [key = '', language = ''] = id.split(CELL_SEPARATOR);
   return t('web.texts.pendingCell', [key, nameOf(language)]);
@@ -239,7 +245,8 @@ defineExpose({ reload: () => list.reload() });
   </section>
   <DataTable :list="list">
     <template #cell-key="{ text }">
-      <code class="text-table__key">{{ text }}</code>
+      <code class="text-table__key"><template v-for="(part, index) in keyParts(text)" :key="index"><wbr
+        v-if="index > 0">{{ part }}</template></code>
     </template>
     <template v-for="language in languageColumns" :key="language.code" #[cellSlot(language.code)]="{ row }">
       <TextCell
@@ -261,8 +268,8 @@ defineExpose({ reload: () => list.reload() });
 <style scoped>
 .text-table__key {
   font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-  word-break: break-all;
+  /* Breaks after the dots (<wbr>); inside a segment only when that alone is wider than the column. */
+  overflow-wrap: break-word;
 }
 
 .text-table__pending {

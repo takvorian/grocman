@@ -181,11 +181,17 @@ export class TextsBackend {
   }
 
   install(server: FakeServer): void {
+    // registered first, so that the fixed paths below (maintenance, progress) take precedence
+    server.on('GET', /^\/api\/v1\/i18n\/languages\/([^/]+)$/, (_request, match) => {
+      const language = this.languages.find((candidate) => candidate.code === match[1]);
+      return language === undefined ? problemResponse(404, 'LANGUAGE_NOT_FOUND', 'Unknown language.')
+        : jsonResponse(language);
+    });
     server.on('GET', TEXTS_PATH, (request) => this.list(new URL(request.url)));
     server.on('PATCH', TEXTS_PATH, (request) => this.save(request));
     server.on('POST', `${TEXTS_PATH}/reset`, (request) => this.reset(request));
     server.on('GET', `${TEXTS_PATH}/export`, (request) => this.export(new URL(request.url)));
-    server.on('POST', `${TEXTS_PATH}/import`, (request) => this.import(request));
+    server.on('POST', `${TEXTS_PATH}/import`, (request) => this.importFile(request));
     server.on('GET', '/api/v1/i18n/languages', () => {
       const active = [...this.languages].sort((left, right) => left.code.localeCompare(right.code))
         .filter((language) => language.active)
@@ -252,7 +258,7 @@ export class TextsBackend {
       line.substring(line.indexOf('=') + 1)]) : undefined;
   }
 
-  private async import(request: Request): Promise<Response> {
+  async importFile(request: Request): Promise<Response> {
     const language = new URL(request.url).searchParams.get('language') ?? '';
     const entries = this.parse(await request.text(), (request.headers.get('Content-Type') ?? '').includes('json'));
     if (entries === undefined) {

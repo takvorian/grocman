@@ -128,8 +128,9 @@ export interface TextResult {
 
 /**
  * Like {@link call} for an operation that answers a file of any text type (W25.4 export: properties or JSON): pass
- * `parseAs: 'text'` to the operation, so that the content is passed through unchanged and never parsed. A 2xx
- * without a body is UNEXPECTED_RESPONSE.
+ * `parseAs: 'text'` to the operation, so that the content is passed through unchanged and never parsed. An empty body
+ * is an empty file (`''`); an answer that did not come as text (no `parseAs: 'text'`, so the client parsed it) is
+ * UNEXPECTED_RESPONSE.
  */
 export async function callForText(operation: Promise<Outcome<unknown>>): Promise<TextResult> {
   const { data, response } = await settle(operation, false, false);

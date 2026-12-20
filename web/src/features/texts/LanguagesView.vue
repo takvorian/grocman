@@ -4,7 +4,7 @@ import { api, call, isApiError, type LanguageDetailsResponse, type LanguageProgr
 import { useLanguageStore } from '@/app/stores/language';
 import { useDeletion } from '@/shared/composables/deletion';
 import { useFormat } from '@/shared/format';
-import { textKey, useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
 import { UiBadge, UiButton, UiMessage, UiPageHeader, UiProgress, type MenuEntry } from '@/shared/ui';
 import LanguageDialog from './LanguageDialog.vue';
@@ -60,6 +60,14 @@ async function makeDefault(language: LanguageDetailsResponse): Promise<void> {
   await changed();
 }
 
+/** W25.3: deleting a language deletes its translations too; the question says so, with their number if known. */
+function deleteQuestion(language: LanguageDetailsResponse): { message: TextKey; args: string[] } {
+  const translated = progress.value.get(language.code)?.translated;
+  return translated === undefined
+    ? { message: textKey('web.languages.deleteMessageUncounted'), args: [language.name] }
+    : { message: textKey('web.languages.deleteMessage'), args: [language.name, format.number(translated)] };
+}
+
 function actions(language: LanguageDetailsResponse): MenuEntry[] {
   return [
     { kind: 'action', id: 'edit', label: t('web.languages.editAction'), icon: 'edit',
@@ -70,6 +78,7 @@ function actions(language: LanguageDetailsResponse): MenuEntry[] {
       label: t('web.languages.makeDefault'), icon: 'check' as const, select: () => void makeDefault(language) }]),
     { kind: 'action', id: 'delete', label: t('web.languages.delete'), icon: 'delete',
       select: () => void deletion.remove({ name: language.name, version: language.version,
+        question: deleteQuestion(language),
         send: (headers) => call(api.deleteLanguage({ path: { code: language.code }, headers })),
         done: changed, refresh: changed }) },
   ];

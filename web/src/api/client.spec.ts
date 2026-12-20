@@ -83,6 +83,11 @@ describe('API wrapper (API-C-5, Q-SEC-2)', () => {
       // without parseAs the JSON would be parsed: not a file any more
       await expect(callForText(api.exportTexts({ query: { language: 'de', format: 'json' } })))
         .rejects.toMatchObject({ code: ErrorCode.UNEXPECTED_RESPONSE });
+      // an empty body is an empty file
+      server.on('GET', '/api/v1/i18n/texts/export', () => new Response('',
+        { headers: { 'Content-Type': 'text/plain;charset=UTF-8' } }));
+      expect((await callForText(api.exportTexts({ query: { language: 'de', format: 'properties' }, parseAs: 'text' })))
+        .text).toBe('');
       server.on('GET', '/api/v1/i18n/texts/export', () => problemResponse(404, 'LANGUAGE_NOT_FOUND', 'Unknown.'));
       await expect(callForText(api.exportTexts({ query: { language: 'xx', format: 'json' }, parseAs: 'text' })))
         .rejects.toMatchObject({ code: 'LANGUAGE_NOT_FOUND', detail: 'Unknown.' });

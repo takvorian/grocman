@@ -124,9 +124,14 @@ describe('W25.3 languages', () => {
   it('W25.3: a shipped language cannot be deleted – the server\'s reason is shown', async () => {
     const { user, backend } = await renderLanguages();
     await chooseAction(user, 'de', 'Delete');
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    const question = await screen.findByRole('alertdialog');
+    expect(within(question).getByText('Delete “Deutsch”? All 4 translated texts of this language are deleted with it.'))
+      .toBeInTheDocument();
+    await user.click(within(question).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('A shipped language cannot be deleted; deactivate it instead.')).toBeInTheDocument();
     expect(backend.languages).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Close message' }));
+    expect(screen.queryByText('A shipped language cannot be deleted; deactivate it instead.')).toBeNull();
   });
 
   it('W25.3: an added language can be deleted, with its version as If-Match', async () => {
@@ -138,5 +143,45 @@ describe('W25.3 languages', () => {
     await vi.waitFor(() => expect(backend.languages.map((entry) => entry.code)).toEqual(['en', 'de']));
     const [deleted] = server.requestsTo('DELETE', '/api/v1/i18n/languages/fr');
     expect(deleted?.headers.get('If-Match')).toBe('"2"');
+  });
+
+  it('W25.3: making an inactive language the default is refused with the server\'s reason, which can be dismissed',
+    async () => {
+      const { user } = await renderLanguages({}, (backend) => {
+        backend.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, version: 0 });
+      });
+      await chooseAction(user, 'fr', 'Make default language');
+      expect(await screen.findByText('The default language must stay active.')).toBeInTheDocument();
+      expect(within(row('en')).getByText('Default')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Close message' }));
+      expect(screen.queryByText('The default language must stay active.')).toBeNull();
+    });
+
+  it('W25.3: a language changed meanwhile – "Reload" shows the current state in the dialog', async () => {
+    const { user, backend } = await renderLanguages();
+    await chooseAction(user, 'de', 'Edit');
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Deutsch' });
+    await user.clear(within(dialog).getByLabelText('Name'));
+    await user.type(within(dialog).getByLabelText('Name'), 'German');
+    Object.assign(backend.languages[1] ?? {}, { name: 'Deutsch (DE)', version: 7 });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Reload' }));
+    await vi.waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('Deutsch (DE)'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(backend.languages[1]?.version).toBe(8);
+  });
+
+  it('W00.7, W25.3: closing the dialog with changes asks; "keep editing" keeps the input', async () => {
+    const { user } = await renderLanguages();
+    await user.click(screen.getByRole('button', { name: 'Add language' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add language' });
+    await user.type(within(dialog).getByLabelText('Code'), 'fr');
+    await user.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
+    expect(within(dialog).getByLabelText('Code')).toHaveValue('fr');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
