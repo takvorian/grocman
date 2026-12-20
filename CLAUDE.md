@@ -459,7 +459,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   activity (the shell is composed anew). Loads and one-shot actions therefore belong in the view model (start them in
   `init` or on a user action), never in `LaunchedEffect(Unit)`. A one-shot event for the screen (a short message, "go
   on to the next screen") is sent with `core.event.EventQueue.send` and handled with `ConsumeEvents(queue) { … }`
-  (`core.ui`), which consumes it, so it never repeats. Settings, More and the test feature follow this.
+  (`core.ui`), which consumes it, so it never repeats. Settings, More and the test feature follow this. The one
+  deliberate exception is the lock screen outside the shell: it opens the system dialog each time it appears
+  (`LaunchedEffect(Unit)`), and its view model ignores a second request while a dialog runs.
 - Room: schemas are exported to `app/schemas` and committed. Once a database version has been merged to `main`, a
   change needs a new version, a `Migration` and a migration test (`MigrationTestHelper`) per version; destructive
   migration is never used. Version 1 is not yet on `main` and was changed in place.
