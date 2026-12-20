@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { FormActions, FormStatus, useForm } from '@/shared/form';
-import { useText } from '@/shared/i18n';
+import { FormActions, FormStatus, required, useForm } from '@/shared/form';
+import { textKey, useText } from '@/shared/i18n';
 import {
   UiCheckbox, UiDateField, UiDecimalField, UiMultiSelect, UiSelectField, UiTextArea, UiTextField,
 } from '@/shared/ui';
@@ -11,7 +11,10 @@ const { t } = useText();
 const form = useForm({
   id: 'demo-fields',
   initial: { text: '', note: '', category: '', active: false, quantity: '', bestBefore: '',
-    categories: [] as string[] },
+    categories: [] as string[], withExtra: false, extra: '' },
+  /** A conditional field: required while shown, not checked while hidden. */
+  rules: { extra: [required()] },
+  labels: { extra: textKey('web.demo.lines') },
   save: (values) => demoApi.checkFields(values),
 });
 const categories = CATEGORIES.map((category) => ({ value: category, label: category }));
@@ -27,6 +30,8 @@ const categories = CATEGORIES.map((category) => ({ value: category, label: categ
     <UiDateField v-bind="form.bind('bestBefore')" :label="t('web.demo.bestBefore')" />
     <UiMultiSelect v-bind="form.bind<readonly string[]>('categories')" :label="t('web.demo.categories')"
       :options="categories" />
+    <UiCheckbox v-bind="form.bind<boolean>('withExtra')" :label="t('web.demo.addLine')" />
+    <UiTextField v-if="form.values.withExtra" v-bind="form.bind('extra')" :label="t('web.demo.lines')" />
     <FormStatus :form="form" />
     <FormActions :form="form" />
   </form>

@@ -5,7 +5,7 @@ import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
 import { copyValues, sameValues } from './equality';
-import { expandRulePath, rulePathOf, setValueAt, valueAt } from './paths';
+import { rulePathOf, setValueAt, valueAt } from './paths';
 import { confirmDiscard, trackUnsavedChanges } from './unsavedChanges';
 import type { FormRules, ValidationMessage } from './validators';
 
@@ -29,6 +29,11 @@ export interface FormOptions<T extends object, R> {
   /** The values of a new entity, and the shape of the values. */
   initial: T;
   rules?: FormRules;
+  /**
+   * The field labels by rule path (`name`, `lines[].amount`): a server error of a field the page does not show is
+   * shown in the form's message as "<label>: <message>".
+   */
+  labels?: Readonly<Record<string, TextKey>>;
   /** Arrays whose order is no change (rule paths: `roles`, `lines[].tags`). */
   unordered?: readonly string[];
   /** Sends the values; throw the `ApiError` of the call (field errors, 409) and the form shows it. */
@@ -285,17 +290,19 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     clearMessages();
   }
 
-  /** Every field with rules (array rules for each existing element) and every shown field. */
+  /**
+   * Every field on the page. A field the page does not show (a conditional field that is hidden) is not checked: the
+   * user could not correct it; the server stays the judge, and its errors of such fields go to the form's message.
+   */
   function validateAll(): string[] {
     clientErrors.clear();
-    const paths = new Set([...mountedFields.values(),
-      ...Object.keys(options.rules ?? {}).flatMap((rulePath) => expandRulePath(values, rulePath))]);
-    return [...paths].filter((path) => !validate(path));
+    return [...new Set(mountedFields.values())].filter((path) => !validate(path));
   }
 
-  /** The texts of client errors of fields that are not on the page (the form's message names them). */
-  function hiddenErrorTexts(paths: readonly string[]): string[] {
-    return paths.filter((path) => !isShown(path)).flatMap((path) => errorsOf(path).map((error) => error.message));
+  /** A message of a field the page does not show, with the field's label when the form knows it. */
+  function named(path: string, message: string): string {
+    const label = options.labels?.[rulePathOf(path)];
+    return label === undefined ? message : t('web.form.fieldMessage', [t(label), message]);
   }
 
   /** The invalid field that comes first on the page gets the focus. */
@@ -319,7 +326,8 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     if (error.code === ErrorCode.NETWORK || error.code === ErrorCode.TIMEOUT) {
       formMessage.value = { key: textKey('web.form.unreachable'), conflict: false };
     } else if (error.fieldErrors.length === 0 || unshown.length > 0) {
-      const texts = error.fieldErrors.length === 0 ? [error.detail] : unshown.map((fieldError) => fieldError.message);
+      const texts = error.fieldErrors.length === 0 ? [error.detail]
+        : unshown.map((fieldError) => named(fieldError.field, fieldError.message));
       formMessage.value = { text: texts.join(' '), conflict: false };
     } else {
       formMessage.value = { key: textKey('web.form.invalid'), conflict: false };
@@ -334,10 +342,8 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     formMessage.value = undefined;
     const invalid = validateAll();
     if (invalid.length > 0) {
-      const hidden = hiddenErrorTexts(invalid);
-      formMessage.value = hidden.length > 0 ? { text: hidden.join(' '), conflict: false }
-        : { key: textKey('web.form.invalid'), conflict: false };
-      focusFirst(invalid.filter(isShown));
+      formMessage.value = { key: textKey('web.form.invalid'), conflict: false };
+      focusFirst(invalid);
       return undefined;
     }
     busy.value = true;

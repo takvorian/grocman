@@ -37,18 +37,3 @@ export function setValueAt(root: object, path: string, value: unknown): void {
   }
   (parent as Record<Segment, unknown>)[last] = value;
 }
-
-/** Every concrete path of a rule path in the values (`lines[].amount` → `lines[0].amount`, `lines[1].amount`). */
-export function expandRulePath(root: unknown, rulePath: string): string[] {
-  const marker = rulePath.indexOf('[]');
-  if (marker < 0) {
-    return [rulePath];
-  }
-  const head = rulePath.substring(0, marker);
-  const tail = rulePath.substring(marker + 2);
-  const list = valueAt(root, head);
-  if (!Array.isArray(list)) {
-    return [];
-  }
-  return list.flatMap((_, index) => expandRulePath(root, `${head}[${index}]${tail}`));
-}

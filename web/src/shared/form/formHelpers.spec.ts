@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { copyValues, sameValues } from './equality';
 import { patchBody } from './patch';
-import { expandRulePath, rulePathOf, segmentsOf, setValueAt, valueAt } from './paths';
+import { rulePathOf, segmentsOf, setValueAt, valueAt } from './paths';
 import { calendarDate, decimal, maxLength, pattern, required, wholeNumber, type ValidationContext } from './validators';
 import { fromApiNumber, NOT_A_DECIMAL, toApiNumber } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
@@ -19,9 +19,6 @@ describe('form helpers (W00.7)', () => {
     setValueAt(values, 'lines[0].amount', '5');
     expect(values.lines[0]?.amount).toBe('5');
     expect(() => setValueAt(values, '', 'x')).toThrow(RangeError);
-    expect(expandRulePath(values, 'lines[].amount')).toEqual(['lines[0].amount', 'lines[1].amount']);
-    expect(expandRulePath(values, 'name')).toEqual(['name']);
-    expect(expandRulePath(values, 'missing[].x')).toEqual([]);
   });
 
   it('W00.7: dirty means deeply different; arrays declared unordered ignore their order', () => {
