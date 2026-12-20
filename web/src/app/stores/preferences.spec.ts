@@ -5,8 +5,10 @@ import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { demoItem, installDemoServer } from '@/test/demo/demoServer';
-import { installationSettings, problemResponse, testUser } from '@/test/fakeServer';
-import { COLOR_SCHEME_STORAGE_KEY, DARK_SCHEME_CLASS } from '@/shared/composables/useColorScheme';
+import { installationSettings, jsonResponse, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
+import {
+  BROWSER_COLOR_SCHEME_STORAGE_KEY, COLOR_SCHEME_STORAGE_KEY, DARK_SCHEME_CLASS,
+} from '@/shared/composables/useColorScheme';
 import {
   DEFAULT_CURRENCY, DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, installationCurrency, installationTimeZone,
   installationWeekStart,
@@ -25,6 +27,7 @@ async function start(path: string, options: AppOptions & { browserChoice?: strin
     before: (server) => {
       if (options.browserChoice !== undefined) {
         window.localStorage.setItem(COLOR_SCHEME_STORAGE_KEY, options.browserChoice);
+        window.localStorage.setItem(BROWSER_COLOR_SCHEME_STORAGE_KEY, options.browserChoice);
       }
       options.before?.(server);
     },
@@ -130,6 +133,80 @@ describe('colour scheme at the user (Q-UX-6)', () => {
     const { server } = await start('/login');
     expect(server.requestsTo('GET', MY_SETTINGS)).toHaveLength(0);
     expect(server.requestsTo('GET', '/api/v1/settings')).toHaveLength(0);
+  });
+});
+
+describe('colour scheme between users of one browser (Q-UX-6)', () => {
+  async function signInAs(server: FakeServer, colorScheme: string | null): Promise<void> {
+    server.on('POST', '/api/v1/auth/login', () => {
+      server.user = testUser({ username: 'admin' });
+      server.userColorScheme = colorScheme === null ? { value: null } : { value: colorScheme, version: 0 };
+      return jsonResponse(server.user);
+    });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('User name'), 'admin');
+    await user.type(screen.getByLabelText('Password'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await vi.waitFor(() => expect(screen.getByRole('heading', { name: 'Start' })).toBeInTheDocument());
+    await settle();
+  }
+
+  async function signOut(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await user.click(screen.getByRole('button', { name: /User menu/ }));
+    await user.click(within(await screen.findByRole('menuitem', { name: 'Sign out' })).getByText('Sign out'));
+    await screen.findByRole('button', { name: 'Sign in' });
+  }
+
+  it('Q-UX-6: the next user without an own scheme does not get the previous user\'s', async () => {
+    const { user, server } = await start('/', { user: testUser({ username: 'user01' }),
+      before: (fake) => {
+        fake.userColorScheme = { value: 'DARK', version: 0 };
+      } });
+    expect(dark()).toBe(true);
+    await signOut(user);
+    expect(dark()).toBe(true); // the sign-in page keeps the last scheme
+    await signInAs(server, null);
+    expect(dark()).toBe(false);
+    expect(window.localStorage.getItem(COLOR_SCHEME_STORAGE_KEY)).toBeNull();
+  });
+
+  it('Q-UX-6: the next user without an own scheme gets the browser\'s own choice, not the previous user\'s',
+    async () => {
+      const { user, server } = await start('/', { user: testUser({ username: 'user01' }), browserChoice: 'light',
+        before: (fake) => {
+          fake.userColorScheme = { value: 'DARK', version: 0 };
+          fake.settings = installationSettings({ 'general.colorScheme': 'DARK' });
+        } });
+      expect(dark()).toBe(true);
+      await signOut(user);
+      await signInAs(server, null);
+      expect(dark()).toBe(false);
+      expect(window.localStorage.getItem(COLOR_SCHEME_STORAGE_KEY)).toBe('light');
+    });
+
+  it('Q-UX-6: two quick choices end with the later one on the server (saves one after the other)', async () => {
+    let releaseFirst: (() => void) | undefined;
+    const { server, user } = await start('/', { user: testUser() });
+    const original = server.handlerFor('PUT', MY_SETTINGS);
+    server.on('PUT', MY_SETTINGS, async (request) => {
+      const body = await request.clone().json() as { settings: { value: string }[] };
+      if (body.settings[0]?.value === 'DARK') {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+      return original(request);
+    });
+    await chooseScheme(user, 'Dark');
+    await vi.waitFor(() => expect(releaseFirst).toBeDefined());
+    await chooseScheme(user, 'Light');
+    await settle();
+    releaseFirst?.();
+    await vi.waitFor(() => expect(server.userColorScheme).toEqual({ value: 'LIGHT', version: 1 }));
+    expect(await putBodies(server)).toEqual([
+      { settings: [{ key: 'user.colorScheme', value: 'DARK' }] },
+      { settings: [{ key: 'user.colorScheme', value: 'LIGHT', version: 0 }] },
+    ]);
   });
 });
 

@@ -20,7 +20,8 @@ function fakeSystem(dark: boolean) {
 function environment(system: ReturnType<typeof fakeSystem>, stored: string | null = null) {
   const values = new Map<string, string>(stored === null ? [] : [[COLOR_SCHEME_STORAGE_KEY, stored]]);
   return {
-    storage: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) },
+    storage: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key) },
     matchMedia: () => system.query as unknown as MediaQueryList,
     root: document.createElement('html'),
     values,

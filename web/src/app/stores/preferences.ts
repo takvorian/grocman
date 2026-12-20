@@ -58,8 +58,9 @@ export const usePreferencesStore = defineStore('preferences', () => {
   }
 
   /**
-   * Q-UX-6: the user's own choice wins and is copied into the browser; without one, a choice made in this browser
-   * stays (and is stored at the user with the next change); else the installation's default applies.
+   * Q-UX-6: the user's own choice wins and is kept in the browser for the next start; without one, the choice made in
+   * this browser while signed out applies (and is stored at the user with the next change), else the installation's
+   * default. A scheme kept from another user's setting is never taken over.
    */
   function applyUserSettings(settings: readonly SettingResponse[], installation: readonly SettingResponse[] = []):
     void {
@@ -70,15 +71,18 @@ export const usePreferencesStore = defineStore('preferences', () => {
       colorScheme.adopt(chosen, true);
       return;
     }
-    const fallback = toChoice(valueOf(installation, SettingKey.COLOR_SCHEME_DEFAULT));
-    if (!colorScheme.chosenInBrowser && fallback !== undefined) {
-      colorScheme.adopt(fallback, false);
+    const browser = colorScheme.browserChoice;
+    if (browser !== undefined) {
+      colorScheme.adopt(browser, true);
+      return;
     }
+    colorScheme.adopt(toChoice(valueOf(installation, SettingKey.COLOR_SCHEME_DEFAULT)) ?? 'system', false);
   }
 
   /** After the session is known: reads both lists at once; a failure keeps the defaults (the next start retries). */
   async function load(): Promise<void> {
     signedIn = true;
+    colorScheme.followUser(true);
     const [installation, own] = await Promise.allSettled([call(api.getSettings()), call(api.getMySettings())]);
     const installationSettings = installation.status === 'fulfilled' ? installation.value : [];
     applySettings(installationSettings);
@@ -90,6 +94,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
   /** After sign-out: the defaults again (the anonymous pages cannot read the settings); the browser's choice stays. */
   function forget(): void {
     signedIn = false;
+    colorScheme.followUser(false);
     colorSchemeVersion = undefined;
     setInstallationTimeZone(DEFAULT_TIME_ZONE);
     setInstallationCurrency(DEFAULT_CURRENCY);
@@ -128,9 +133,24 @@ export const usePreferencesStore = defineStore('preferences', () => {
     }
   }
 
+  /** Q-UX-6: one save at a time, and only the latest choice is sent: quick changes never end with an older one. */
+  let saving: Promise<void> = Promise.resolve();
+  let unsaved: ColorSchemeChoice | undefined;
+
+  function queueSave(choice: ColorSchemeChoice): void {
+    unsaved = choice;
+    saving = saving.then(async () => {
+      const latest = unsaved;
+      unsaved = undefined;
+      if (latest !== undefined && signedIn) {
+        await saveColorScheme(latest);
+      }
+    });
+  }
+
   colorScheme.onChoose((choice) => {
     if (signedIn) {
-      void saveColorScheme(choice);
+      queueSave(choice);
     }
   });
 
