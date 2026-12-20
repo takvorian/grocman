@@ -1,23 +1,46 @@
 <script setup lang="ts">
-import { usePassedAttributes } from './passedAttributes';
+import { computed } from 'vue';
 import Checkbox from 'openvue/checkbox';
+import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
+import { usePassedAttributes } from './passedAttributes';
 
-/** A labelled check box (D10); `blur` lets a form check it when it is left. */
-withDefaults(defineProps<{ id: string; label: string; disabled?: boolean }>(), { disabled: false });
+/**
+ * A labelled check box (D10) with the messages of its field below it (W00.7: `aria-invalid`, `aria-describedby`);
+ * `blur` lets a form check it when it is left.
+ */
+const props = withDefaults(defineProps<{
+  id: string;
+  label: string;
+  disabled?: boolean;
+  errors?: readonly FieldMessage[];
+}>(), { disabled: false, errors: () => [] });
 const emit = defineEmits<{ blur: [] }>();
 const checked = defineModel<boolean>({ required: true });
 defineOptions({ inheritAttrs: false });
 const passed = usePassedAttributes();
+const errorsId = computed(() => `${props.id}-errors`);
+const invalid = computed(() => props.errors.length > 0);
+const inputAttributes = computed(() => ({ 'aria-describedby': invalid.value ? errorsId.value : undefined }));
 </script>
 
 <template>
-  <span class="ui-checkbox" v-bind="passed">
-    <Checkbox v-model="checked" :input-id="id" :disabled="disabled" binary @blur="emit('blur')" />
-    <label :for="id">{{ label }}</label>
-  </span>
+  <div class="ui-checkbox-field" v-bind="passed">
+    <span class="ui-checkbox">
+      <Checkbox v-model="checked" :input-id="id" :disabled="disabled" :invalid="invalid" binary
+        :pt="{ input: inputAttributes }" @blur="emit('blur')" />
+      <label :for="id">{{ label }}</label>
+    </span>
+    <FieldErrors :id="errorsId" :errors="props.errors" />
+  </div>
 </template>
 
 <style>
+.ui-checkbox-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+}
+
 .ui-checkbox {
   display: inline-flex;
   align-items: center;

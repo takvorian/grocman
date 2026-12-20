@@ -1,0 +1,26 @@
+<script setup lang="ts">
+import { FormActions, FormStatus, useForm } from '@/shared/form';
+import { useText } from '@/shared/i18n';
+import { UiCheckbox, UiSelectField, UiTextArea, UiTextField } from '@/shared/ui';
+import { CATEGORIES, demoApi } from './demoServer';
+
+/** Every field component of the UI kit bound to one form; the server rejects every field (W00.7). */
+const { t } = useText();
+const form = useForm({
+  id: 'demo-fields',
+  initial: { text: '', note: '', category: '', active: false },
+  save: (values) => demoApi.checkFields(values),
+});
+const categories = CATEGORIES.map((category) => ({ value: category, label: category }));
+</script>
+
+<template>
+  <form novalidate @submit.prevent="form.submit()">
+    <UiTextField v-bind="form.bind('text')" :label="t('web.demo.name')" />
+    <UiTextArea v-bind="form.bind('note')" :label="t('web.demo.note')" />
+    <UiSelectField v-bind="form.bind('category')" :label="t('web.demo.category')" :options="categories" />
+    <UiCheckbox v-bind="form.bind<boolean>('active')" :label="t('web.demo.active')" />
+    <FormStatus :form="form" />
+    <FormActions :form="form" />
+  </form>
+</template>

@@ -7,6 +7,8 @@ export const demoFeature = defineFeature({
   routes: [
     { path: 'demo', name: 'demoList', component: () => import('./DemoListView.vue'),
       meta: { titleKey: textKey('web.demo.title') } },
+    { path: 'demo/fields', name: 'demoFields', component: () => import('./DemoFieldsView.vue'),
+      meta: { titleKey: textKey('web.demo.edit') } },
     { path: 'demo/:id', name: 'demoEdit', component: () => import('./DemoEditView.vue'),
       meta: { titleKey: textKey('web.demo.edit') } },
   ],

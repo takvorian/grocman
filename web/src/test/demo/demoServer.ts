@@ -24,6 +24,7 @@ export interface DemoItem {
 }
 
 export const DEMO_PATH = '/api/v1/demo/items';
+export const DEMO_FIELDS_PATH = '/api/v1/demo/fields';
 export const CATEGORIES = ['Dairy', 'Fruit', 'Bakery'] as const;
 /** Field the server reports although no form shows it (goes to the form's message). */
 export const UNSHOWN_FIELD_TRIGGER = 'server-only';
@@ -81,6 +82,10 @@ export const demoApi = {
   get: (id: number) => call(client.get<{ 200: DemoItem }>({ url: `${DEMO_PATH}/${id}` })),
   patch: (id: number, body: DemoChange) => call(client.patch<{ 200: DemoItem }>({
     url: `${DEMO_PATH}/${id}`, body, headers: { 'Content-Type': 'application/json' },
+  })),
+  /** The server rejects every field it gets (`/demo/fields`): proves that each field component shows an error. */
+  checkFields: (body: Record<string, unknown>) => call(client.post<{ 200: unknown }>({
+    url: DEMO_FIELDS_PATH, body, headers: { 'Content-Type': 'application/json' },
   })),
   create: (body: DemoChange) => call(client.post<{ 201: DemoItem }>({
     url: DEMO_PATH, body, headers: { 'Content-Type': 'application/json' },
@@ -169,6 +174,11 @@ export function installDemoServer(server: FakeServer, items: DemoItem[]): DemoIt
     }
     Object.assign(item, change, { version: item.version + 1 });
     return jsonResponse(item);
+  });
+  server.on('POST', DEMO_FIELDS_PATH, async (request) => {
+    const body = await request.json() as Record<string, unknown>;
+    return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors: Object.keys(body)
+      .map((field) => ({ field, code: 'INVALID', message: `Rejected: ${field}` })) });
   });
   server.on('POST', DEMO_PATH, async (request) => {
     const change = await request.json() as DemoChange;
