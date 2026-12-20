@@ -6,14 +6,19 @@
  */
 const UTC = 'UTC';
 
-/** The IANA time zones of the browser plus `UTC`, sorted. */
-export function knownTimeZones(): string[] {
-  return [...new Set([UTC, ...Intl.supportedValuesOf('timeZone')])].sort();
+/** The browser's values of a kind; none in a browser without `Intl.supportedValuesOf` (the field still takes typing). */
+function supportedValues(kind: 'timeZone' | 'currency'): string[] {
+  return typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf(kind) : [];
 }
 
-/** The ISO 4217 codes of the browser, sorted. */
+/** The IANA time zones of the browser plus `UTC`, sorted; only `UTC` when the browser cannot list them. */
+export function knownTimeZones(): string[] {
+  return [...new Set([UTC, ...supportedValues('timeZone')])].sort();
+}
+
+/** The ISO 4217 codes of the browser, sorted; none when the browser cannot list them. */
 export function knownCurrencies(): string[] {
-  return [...Intl.supportedValuesOf('currency')].sort();
+  return supportedValues('currency').sort();
 }
 
 /** The name of a currency in the language (`EUR` → `Euro`); the code itself when the browser does not know it. */
