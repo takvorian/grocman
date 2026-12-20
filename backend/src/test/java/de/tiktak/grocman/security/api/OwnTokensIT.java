@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -68,9 +69,9 @@ class OwnTokensIT {
                 .andExpect(jsonPath("$.content[0].name").value("Test device"))
                 .andExpect(jsonPath("$.content[0].createdAt").exists())
                 .andExpect(jsonPath("$.content[0].lastUsedAt").exists())
-                .andExpect(jsonPath("$.content[1].lastUsedAt").doesNotExist())
-                .andExpect(jsonPath("$.content[0].token").doesNotExist())
-                .andExpect(jsonPath("$.content[0].tokenHash").doesNotExist());
+                .andExpect(absent("$.content[1]", "lastUsedAt"))
+                .andExpect(absent("$.content[0]", "token"))
+                .andExpect(absent("$.content[0]", "tokenHash"));
         TestSession session = users.login(user.username(), TestUsers.PASSWORD, false);
         mvc.perform(get(TOKENS).with(session).param("sort", "id,desc")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[*].id", contains((int) tablet.tokenId(), (int) phone.tokenId())))
@@ -99,7 +100,7 @@ class OwnTokensIT {
         mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, "Bearer " + body.get("token").asString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(session.userId()));
         create(session, "{\"name\":\"Forever\"}").andExpect(status().isCreated())
-                .andExpect(jsonPath("$.accessToken.expiresAt").doesNotExist());
+                .andExpect(absent("$.accessToken", "expiresAt"));
     }
 
     @Test // Q-SEC-3: a token cannot create tokens (they would outlive its revocation)

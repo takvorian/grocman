@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -63,7 +64,7 @@ class RolesIT {
         MockHttpServletResponse response = create(name, List.of("STOCK_READ", "RECIPE_READ", "STOCK_READ"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name").value(name))
-                .andExpect(jsonPath("$.systemKey").doesNotExist())
+                .andExpect(absent("$", "systemKey"))
                 .andExpect(jsonPath("$.editable").value(true))
                 .andExpect(jsonPath("$.deletable").value(true))
                 .andExpect(jsonPath("$.permissions", contains("STOCK_READ", "RECIPE_READ")))

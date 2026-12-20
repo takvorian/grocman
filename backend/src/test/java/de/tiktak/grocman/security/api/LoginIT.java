@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
@@ -83,7 +84,7 @@ class LoginIT {
                 .andExpect(jsonPath("$.permissions", contains("STOCK_READ", "RECIPE_READ")))
                 .andExpect(jsonPath("$.roles[0].name").value("role-" + user.username()))
                 .andExpect(jsonPath("$.mustChangePassword").value(false))
-                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(absent("$", "password"))
                 .andReturn().getResponse();
 
         String cookie = setCookie(response, TestSession.SESSION_COOKIE);

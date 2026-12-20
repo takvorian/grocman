@@ -1,5 +1,6 @@
 package de.tiktak.grocman.common.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -86,7 +87,7 @@ class DuplicatePropertiesIT {
     private static void expectMalformed(ResultActions result) throws Exception {
         result.andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST))
-                .andExpect(jsonPath("$.errors").doesNotExist());
+                .andExpect(absent("$", "errors"));
     }
 
     private String me(TestSession session) throws Exception {

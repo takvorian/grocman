@@ -1,5 +1,6 @@
 package de.tiktak.grocman.settings.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -67,8 +68,8 @@ class MySettingsIT {
                 .andExpect(jsonPath("$[1].type").value("ENUM"))
                 .andExpect(jsonPath("$[1].enumName").value("ColorScheme"))
                 .andExpect(jsonPath("$[1].allowedValues[*]").value(contains("LIGHT", "DARK", "SYSTEM")))
-                .andExpect(jsonPath("$[1].value").doesNotExist())
-                .andExpect(jsonPath("$[1].defaultValue").doesNotExist())
+                .andExpect(absent("$[1]", "value"))
+                .andExpect(absent("$[1]", "defaultValue"))
                 .andExpect(jsonPath("$[0].defaultValue").value(5));
     }
 

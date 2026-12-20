@@ -1,5 +1,6 @@
 package de.tiktak.grocman.common.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -57,9 +58,9 @@ class AbsentNullPropertiesIT {
                         .content("{\"name\":\"" + UUID.randomUUID() + "\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name").exists())
-                .andExpect(jsonPath("$.amount").doesNotExist())
-                .andExpect(jsonPath("$.bestBefore").doesNotExist())
-                .andExpect(jsonPath("$.happenedAt").doesNotExist());
+                .andExpect(absent("$", "amount"))
+                .andExpect(absent("$", "bestBefore"))
+                .andExpect(absent("$", "happenedAt"));
     }
 
     @Test // API-C: nested records, list elements and map values
@@ -86,7 +87,7 @@ class AbsentNullPropertiesIT {
         mvc.perform(get(ITEMS).param("amount", amount).param("sort", "id,desc").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].name").value(name))
-                .andExpect(jsonPath("$.content[0].bestBefore").doesNotExist());
+                .andExpect(absent("$.content[0]", "bestBefore"));
     }
 
     @Test // API-C-5: problem details without errors, and errors entries without null members
@@ -95,7 +96,7 @@ class AbsentNullPropertiesIT {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.NOT_FOUND))
                 .andExpect(jsonPath("$.detail").isString())
-                .andExpect(jsonPath("$.errors").doesNotExist());
+                .andExpect(absent("$", "errors"));
         mvc.perform(post(ITEMS).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\" \"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED))

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -86,7 +87,7 @@ class UserTokensIT {
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(tokenId))
                 .andExpect(jsonPath("$.content[0].current").value(false))
-                .andExpect(jsonPath("$.content[0].token").doesNotExist());
+                .andExpect(absent("$.content[0]", "token"));
     }
 
     @Test // W24.2, Q-SEC-3: a token created for an inactive user works only once the user is active
