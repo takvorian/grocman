@@ -31,7 +31,7 @@ import de.tiktak.grocman.core.navigation.TopLevelDestination
 import de.tiktak.grocman.R
 import de.tiktak.grocman.core.shell.ui.KeepUnlockedWhileShown
 import de.tiktak.grocman.core.shell.ui.TopBar
-import de.tiktak.grocman.core.shell.ui.TopBarAction
+import de.tiktak.grocman.core.shell.TopBarAction
 import de.tiktak.grocman.core.ui.text
 import kotlinx.serialization.Serializable
 

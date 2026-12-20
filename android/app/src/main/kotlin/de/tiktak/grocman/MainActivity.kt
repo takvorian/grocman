@@ -10,7 +10,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import de.tiktak.grocman.core.security.CurrentActivity
 import de.tiktak.grocman.core.shell.ui.GrocmanApp
 import de.tiktak.grocman.core.shell.ui.LocalPendingLink
-import de.tiktak.grocman.core.shell.ui.PendingLink
+import de.tiktak.grocman.core.shell.PendingLink
 import javax.inject.Inject
 
 /**
@@ -24,7 +24,7 @@ class MainActivity : FragmentActivity() {
     lateinit var currentActivity: CurrentActivity
 
     /** Links that arrive while the app runs (`singleTop`); the shell opens them like a link at start (H9, N4). */
-    private val pendingLink = PendingLink()
+    private val pendingLink = PendingLink<Intent>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
