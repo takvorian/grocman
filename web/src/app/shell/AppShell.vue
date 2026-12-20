@@ -34,6 +34,25 @@ const permitted = computed(() => routePermitted(route, holdsAny));
 function skipToContent(): void {
   main.value?.focus();
 }
+
+/**
+ * W00.7: a new page whose predecessor held the focus (the button that switched the record went with it) leaves the
+ * focus on the document body; it moves to the page's main heading, else to the content. A focus that survived the
+ * change (a navigation link) stays where it is.
+ */
+function keepFocus(): void {
+  const active = document.activeElement;
+  if (active !== null && active !== document.body && active.isConnected) {
+    return;
+  }
+  const heading = main.value?.querySelector<HTMLElement>('h1');
+  if (heading === null || heading === undefined) {
+    main.value?.focus();
+    return;
+  }
+  heading.tabIndex = -1;
+  heading.focus();
+}
 </script>
 
 <template>
@@ -75,7 +94,7 @@ function skipToContent(): void {
         <NoAccessView v-if="!permitted" />
         <!-- W00.7: a page belongs to its path: /users/5 → /users/6 mounts the page anew (the query does not). -->
         <RouterView v-else v-slot="{ Component, route: shown }">
-          <component :is="Component" :key="shown.path" />
+          <component :is="Component" :key="shown.path" @vue:mounted="keepFocus" />
         </RouterView>
       </main>
     </div>

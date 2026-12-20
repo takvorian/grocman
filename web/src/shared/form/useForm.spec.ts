@@ -395,8 +395,11 @@ describe('form building block (W00.7)', () => {
       before: (server) => installDemoServer(server, items) });
     const user = userEvent.setup();
     await vi.waitFor(() => expect(field('Name')).toHaveValue('Butter'));
+    await user.click(screen.getByRole('button', { name: 'Save' })); // the focus sits inside the page
     await app.router.push('/demo/8');
     await vi.waitFor(() => expect(field('Name')).toHaveValue('Bread'));
+    // the old page took the focus with it: it moves to the new page's heading, not to the body
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
     await user.type(field('Name'), '!');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(items[1]?.name).toBe('Bread!'));
