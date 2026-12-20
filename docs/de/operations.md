@@ -105,7 +105,7 @@ Variablen von `deploy/docker-compose.yml`. Pflichtvariablen haben keinen Standar
 
 | Variable | Pflicht | Standard | Bedeutung |
 |---|---|---|---|
-| `GROCMAN_IMAGE_OWNER` | ja | – | GitHub-Konto (in Kleinbuchstaben), dessen CI `ghcr.io/<owner>/grocman` und `ghcr.io/<owner>/grocman-backup` veröffentlicht; die Beispieldatei enthält den Platzhalter `example` |
+| `GROCMAN_IMAGE_OWNER` | ja | – | GitHub-Konto (in Kleinbuchstaben), dessen CI `ghcr.io/<owner>/grocman` und `ghcr.io/<owner>/grocman-backup` veröffentlicht; in der Beispieldatei leer, ohne ihn startet der Stack nicht |
 | `GROCMAN_VERSION` | nein | `latest` | Tag beider Images: `latest`, eine Release-Version oder ein kurzer Commit-SHA, siehe [Image-Tags](#image-tags) |
 | `GROCMAN_HTTP_PORT` | nein | `8080` | Port auf dem Server für Weboberfläche und API |
 | `GROCMAN_APP_MEMORY` | nein | `1g` | Speichergrenze des App-Containers; der Java-Heap nimmt 60 % davon |
