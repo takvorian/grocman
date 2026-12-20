@@ -107,7 +107,7 @@ async function upload(): Promise<void> {
         </span>
       </UiMessage>
       <div class="texts-transfer__actions">
-        <UiButton variant="secondary" :label="result === undefined ? t('web.form.cancel') : t('web.dialog.close')"
+        <UiButton variant="secondary" :label="result === undefined ? t('web.form.cancel') : t('web.texts.importClose')"
           @click="emit('close')" />
         <UiButton type="submit" icon="upload" :label="t('web.texts.importStart')" :busy="busy" />
       </div>

@@ -182,7 +182,8 @@ export class TextsBackend {
     server.on('GET', `${TEXTS_PATH}/export`, (request) => this.export(new URL(request.url)));
     server.on('POST', `${TEXTS_PATH}/import`, (request) => this.import(request));
     server.on('GET', '/api/v1/i18n/languages', () => {
-      const active = this.languages.filter((language) => language.active)
+      const active = [...this.languages].sort((left, right) => left.code.localeCompare(right.code))
+        .filter((language) => language.active)
         .map(({ version: _version, ...language }) => language);
       return jsonResponse({ content: active, page: 0, size: 500, totalElements: active.length });
     });

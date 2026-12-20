@@ -1,0 +1,130 @@
+import { screen, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { FEATURES } from '@/app/features/registry';
+import { downloadText } from '@/shared/list/csv';
+import { renderApp } from '@/test/app';
+import { problemResponse, withPermissions } from '@/test/fakeServer';
+import { installTextsBackend, TEXTS_PATH, type TextsBackend } from '@/test/textsServer';
+
+vi.mock('@/shared/list/csv', async (original) => ({
+  ...await original<typeof import('@/shared/list/csv')>(), downloadText: vi.fn(),
+}));
+
+const WAIT = { timeout: 4000 };
+
+async function renderTexts() {
+  let backend: TextsBackend | undefined;
+  const app = await renderApp('/settings/texts', {
+    user: withPermissions('SETTINGS_ADMIN'), features: FEATURES,
+    before: (server) => {
+      backend = installTextsBackend(server);
+    },
+  });
+  await screen.findByRole('table', { name: 'Texts' }, WAIT);
+  return { ...app, backend: backend as TextsBackend, user: userEvent.setup({ delay: null }) };
+}
+
+async function openImport(user: ReturnType<typeof userEvent.setup>, language: string): Promise<HTMLElement> {
+  await user.click(screen.getByRole('button', { name: 'Import' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Import texts' });
+  await user.selectOptions(within(dialog).getByLabelText('Language'), language);
+  return dialog;
+}
+
+describe('W25.4 export and import', () => {
+  it.each([
+    ['properties', 'Properties (key=text)', 'texts_de.properties', 'text/plain;charset=UTF-8'],
+    ['json', 'JSON (one object)', 'texts_de.json', 'application/json'],
+  ])('W25.4: exports German as %s under the server\'s file name, content passed through', async (format, label,
+    fileName, mimeType) => {
+    const { server, user } = await renderTexts();
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Export texts' });
+    await user.selectOptions(within(dialog).getByLabelText('Language'), 'de');
+    await user.selectOptions(within(dialog).getByLabelText('Format'), label);
+    await user.click(within(dialog).getByRole('button', { name: 'Download' }));
+    await vi.waitFor(() => expect(downloadText).toHaveBeenCalled());
+    const [name, content, type] = vi.mocked(downloadText).mock.calls.at(-1) ?? [];
+    expect(name).toBe(fileName);
+    expect(type).toBe(mimeType);
+    const request = server.requestsTo('GET', `${TEXTS_PATH}/export`).at(-1);
+    expect(Object.fromEntries(new URL(request?.url ?? '').searchParams)).toEqual({ language: 'de', format });
+    expect(content).toContain(format === 'json' ? '"web.nav.stock": "Bestand"' : 'web.nav.stock=Bestand');
+    expect(content).toContain(format === 'json' ? '"server.mail.chill": ""' : 'server.mail.chill=\n');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('W25.4: a failed export says why in the dialog', async () => {
+    const { server, user } = await renderTexts();
+    server.on('GET', `${TEXTS_PATH}/export`, () => problemResponse(404, 'LANGUAGE_NOT_FOUND', 'The language is gone.'));
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Export texts' });
+    await user.click(within(dialog).getByRole('button', { name: 'Download' }));
+    expect(await within(dialog).findByText('The language is gone.')).toBeInTheDocument();
+  });
+
+  it('W25.4, W25.5: an import shows the server\'s result, and the table and the own texts follow', async () => {
+    const { server, user, backend } = await renderTexts();
+    const dialog = await openImport(user, 'de');
+    const file = new File(['web.nav.stock=Vorräte\nweb.list.count=Einträge: {0}\nserver.mail.chill=\nweb.gone=x\n'],
+      'texts_de.properties', { type: 'text/plain' });
+    await user.upload(within(dialog).getByLabelText('File'), file);
+    expect(within(dialog).getByLabelText('File')).toHaveAccessibleDescription(/at most 2 MiB/);
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect(await within(dialog).findByText('The file has been imported.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Changed or added: 1')).toBeInTheDocument();
+    expect(within(dialog).getByText('Unchanged: 1')).toBeInTheDocument();
+    expect(within(dialog).getByText('Empty, skipped: 1')).toBeInTheDocument();
+    expect(within(dialog).getByText('Unknown keys, ignored: 1')).toBeInTheDocument();
+    const [request] = server.requestsTo('POST', `${TEXTS_PATH}/import`);
+    expect(new URL(request?.url ?? '').searchParams.get('language')).toBe('de');
+    expect(request?.headers.get('Content-Type')).toBe('text/plain;charset=UTF-8');
+    expect(new TextDecoder().decode(await request?.arrayBuffer())).toContain('web.nav.stock=Vorräte');
+    expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Vorräte');
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await vi.waitFor(() => expect(screen.getByText('Vorräte')).toBeInTheDocument(), WAIT);
+  });
+
+  it('W25.4: a file with errors is not applied, and the dialog lists every rejected text with its reason', async () => {
+    const { server, user, backend } = await renderTexts();
+    const dialog = await openImport(user, 'de');
+    const file = new File([JSON.stringify({ 'web.nav.stock': 'Vorrat', 'web.list.count': 'Einträge' })], 'texts_de.json',
+      { type: 'application/json' });
+    await user.upload(within(dialog).getByLabelText('File'), file);
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect(await within(dialog).findByText(
+      'Nothing was imported: 1 texts were rejected. Correct them in the file and import it again.')).toBeInTheDocument();
+    expect(within(dialog).getByText('web.list.count: Placeholders must be: 0')).toBeInTheDocument();
+    expect(server.requestsTo('POST', `${TEXTS_PATH}/import`)[0]?.headers.get('Content-Type')).toBe('application/json');
+    expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Bestand');
+  });
+
+  it('W25.4: an unreadable file is named at the file field; a too large one is not sent; a file is required',
+    async () => {
+      const { server, user } = await renderTexts();
+      const dialog = await openImport(user, 'de');
+      await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+      expect(await within(dialog).findByText('Please choose a file.')).toBeInTheDocument();
+      await user.upload(within(dialog).getByLabelText('File'), new File(['{ broken'], 'texts_de.json',
+        { type: 'application/json' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+      expect(await within(dialog).findByText('The file cannot be read.')).toBeInTheDocument();
+      expect(within(dialog).getByText('Nothing was imported.')).toBeInTheDocument();
+      const large = new File(['x'], 'big.properties', { type: 'text/plain' });
+      Object.defineProperty(large, 'size', { value: 3 * 1024 * 1024 });
+      await user.upload(within(dialog).getByLabelText('File'), large);
+      await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+      expect(await within(dialog).findByText('The file is larger than 2 MiB.')).toBeInTheDocument();
+      expect(server.requestsTo('POST', `${TEXTS_PATH}/import`)).toHaveLength(1);
+    });
+
+  it('W25.4: a refusal without field errors (wrong type, too large) shows the server\'s detail', async () => {
+    const { server, user } = await renderTexts();
+    server.on('POST', `${TEXTS_PATH}/import`, () => problemResponse(413, 'PAYLOAD_TOO_LARGE', 'The file is too large.'));
+    const dialog = await openImport(user, 'en');
+    await user.upload(within(dialog).getByLabelText('File'), new File(['a=b'], 'a.properties'));
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect(await within(dialog).findByText('Nothing was imported. The file is too large.')).toBeInTheDocument();
+  });
+});
