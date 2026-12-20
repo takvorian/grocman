@@ -31,11 +31,13 @@ public final class WebDelivery {
 
     /**
      * Content security policy of the web UI: only its own origin, no plug-ins, no framing, no base element, forms only
-     * to the own origin. {@code style-src 'unsafe-inline'}: the UI kit (OpenVue) inserts {@code <style>} elements
-     * for its themes at run time; scripts stay restricted to the bundled files.
+     * to the own origin; scripts only from the bundled files. Two relaxations, both found in a real browser:
+     * {@code style-src-elem 'unsafe-inline'} because the UI kit (OpenVue) inserts {@code <style>} elements for its
+     * theme at run time (style attributes stay forbidden), and {@code img-src data:} because Vite inlines the small
+     * icon files as {@code data:image/svg+xml} URLs (an SVG loaded as image runs no script).
      */
-    public static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; "
-            + "style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; "
+    public static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; "
+            + "style-src-elem 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
             + "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
     /** The web UI links nowhere else: no address of a page leaves the browser. */
     public static final String REFERRER_POLICY = "no-referrer";
