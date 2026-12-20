@@ -1,0 +1,342 @@
+# GrocMan CI (Pflichtenheft 3.4, E1, E3): tests all three parts, builds the complete image and, for main and version
+# tags, the release-signed APK and publishes both images to GHCR. Overview: docs/en/operations.md, "Images and CI".
+#
+# - Every push and pull request: backend, web, Android, documentation, backup image and a smoke test of the
+#   complete image (with the debug APK). Nothing is published.
+# - Push to main and version tags v*: additionally the signed release APK (secrets GROCMAN_KEYSTORE_BASE64,
+#   GROCMAN_KEYSTORE_PASSWORD, GROCMAN_KEY_ALIAS, GROCMAN_KEY_PASSWORD), embedded into the image, and both images
+#   pushed as ghcr.io/<owner>/grocman and ghcr.io/<owner>/grocman-backup (tags: scripts/image-tags.sh). Without the
+#   signing secrets nothing is published; the job summary says so.
+# Every command runs locally the same way (docs/en/operations.md). Third-party actions are pinned to a commit SHA.
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # A newer push cancels the older run of the same branch; runs that publish (main, version tags) always finish.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the JDK version of the Gradle toolchain
+        id: jdk
+        run: echo "version=$(sh scripts/jdk-version.sh backend)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.jdk.outputs.version }}
+          cache: gradle
+          cache-dependency-path: |
+            backend/*.gradle.kts
+            backend/gradle/libs.versions.toml
+            backend/gradle/wrapper/gradle-wrapper.properties
+      - name: Tests on H2, MariaDB and PostgreSQL, coverage thresholds, jar
+        working-directory: backend
+        run: ./gradlew clean check bootJar
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-reports
+          path: backend/build/reports/
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-jar
+          path: |
+            backend/build/libs/*.jar
+            !backend/build/libs/*-plain.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  web:
+    name: Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        working-directory: web
+        run: npm ci
+      - name: Generated client, licences, lint, types, tests with coverage, build, bundle check
+        working-directory: web
+        run: npm run check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the JDK version of the Gradle toolchain
+        id: jdk
+        run: echo "version=$(sh scripts/jdk-version.sh android)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.jdk.outputs.version }}
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle.kts
+            android/*/*.gradle.kts
+            android/gradle/libs.versions.toml
+            android/gradle/wrapper/gradle-wrapper.properties
+      - name: Lint, unit tests, coverage, debug APK
+        working-directory: android
+        run: ./gradlew check assembleDebug
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: android/app/build/reports/
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: English and German documentation match
+        run: sh scripts/check-docs.sh
+
+  backup:
+    name: Backup image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build -t grocman-backup:local deploy/backup
+      - name: Tests of schedule, retention and back-off inside the image
+        run: bash deploy/backup/test.sh grocman-backup:local
+
+  image:
+    name: Complete image (smoke test)
+    needs: [backend, web, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-jar
+          path: backend/build/libs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-debug
+          path: android/app/build/outputs/apk/debug
+      - name: Build the image
+        run: sh scripts/build-image.sh grocman:ci
+      - name: Start it with a database and fetch web UI, texts and APK
+        run: bash scripts/smoke-test-image.sh grocman:ci android/app/build/outputs/apk/debug/app-debug.apk
+
+  android-release:
+    name: Signed release APK
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      signed: ${{ steps.signing.outputs.available }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version
+        id: version
+        run: sh scripts/image-tags.sh "$GITHUB_REF" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - name: Check for the signing secrets
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GROCMAN_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.GROCMAN_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GROCMAN_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.GROCMAN_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### No signing key"
+              echo "The secrets GROCMAN_KEYSTORE_BASE64, GROCMAN_KEYSTORE_PASSWORD, GROCMAN_KEY_ALIAS and"
+              echo "GROCMAN_KEY_PASSWORD are not all set: only the debug APK was built (artifact apk-debug) and"
+              echo "nothing is published. See docs/en/operations.md, \"Signing key of the app\"."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Read the JDK version of the Gradle toolchain
+        if: steps.signing.outputs.available == 'true'
+        id: jdk
+        run: echo "version=$(sh scripts/jdk-version.sh android)" >> "$GITHUB_OUTPUT"
+      - if: steps.signing.outputs.available == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.jdk.outputs.version }}
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle.kts
+            android/*/*.gradle.kts
+            android/gradle/libs.versions.toml
+            android/gradle/wrapper/gradle-wrapper.properties
+      - name: Decode the keystore outside the workspace
+        if: steps.signing.outputs.available == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GROCMAN_KEYSTORE_BASE64 }}
+        run: |
+          keystore="$RUNNER_TEMP/grocman-release.jks"
+          (umask 077 && printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore")
+          echo "GROCMAN_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+      - name: Build the signed release APK
+        if: steps.signing.outputs.available == 'true'
+        working-directory: android
+        env:
+          GROCMAN_KEYSTORE_PASSWORD: ${{ secrets.GROCMAN_KEYSTORE_PASSWORD }}
+          GROCMAN_KEY_ALIAS: ${{ secrets.GROCMAN_KEY_ALIAS }}
+          GROCMAN_KEY_PASSWORD: ${{ secrets.GROCMAN_KEY_PASSWORD }}
+          # Grows with every run, so that a phone accepts each new build as an update.
+          GROCMAN_VERSION_CODE: ${{ github.run_number }}
+          GROCMAN_VERSION_NAME: ${{ steps.version.outputs.version }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          # An unsigned build would be named app-release-unsigned.apk.
+          test -f app/build/outputs/apk/release/app-release.apk
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/grocman-release.jks"
+      - if: steps.signing.outputs.available == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-release
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    name: Publish images
+    needs: [backend, web, android, docs, backup, image, android-release]
+    if: needs.android-release.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-jar
+          path: backend/build/libs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-release
+          path: android/app/build/outputs/apk/release
+      - name: Image names and tags
+        id: tags
+        run: |
+          sh scripts/image-tags.sh "$GITHUB_REF" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          # GHCR needs lower-case names; the owner comes from the repository, never from this file.
+          echo "registry=ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+      - name: Build the complete image with the release APK
+        env:
+          GROCMAN_IMAGE_VERSION: ${{ steps.tags.outputs.version }}
+          GROCMAN_IMAGE_REVISION: ${{ github.sha }}
+          GROCMAN_IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          REGISTRY: ${{ steps.tags.outputs.registry }}
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          set --
+          for tag in $TAGS; do set -- "$@" "$REGISTRY/grocman:$tag"; done
+          sh scripts/build-image.sh "$@"
+      - name: Smoke test of the image to publish
+        env:
+          REGISTRY: ${{ steps.tags.outputs.registry }}
+          REVISION: ${{ github.sha }}
+        run: |
+          bash scripts/smoke-test-image.sh "$REGISTRY/grocman:${REVISION:0:7}" \
+            android/app/build/outputs/apk/release/app-release.apk
+      - name: Build the backup image
+        env:
+          VERSION: ${{ steps.tags.outputs.version }}
+          REVISION: ${{ github.sha }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          REGISTRY: ${{ steps.tags.outputs.registry }}
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          set --
+          for tag in $TAGS; do set -- "$@" --tag "$REGISTRY/grocman-backup:$tag"; done
+          docker build "$@" --build-arg "VERSION=$VERSION" --build-arg "REVISION=$REVISION" \
+            --build-arg "CREATED=$(git show -s --format=%cI "$REVISION")" --build-arg "SOURCE=$SOURCE" deploy/backup
+          bash deploy/backup/test.sh "$REGISTRY/grocman-backup:${REVISION:0:7}"
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Push both images
+        env:
+          REGISTRY: ${{ steps.tags.outputs.registry }}
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          docker push --all-tags "$REGISTRY/grocman"
+          docker push --all-tags "$REGISTRY/grocman-backup"
+          {
+            echo "### Published"
+            for tag in $TAGS; do echo "- \`$REGISTRY/grocman:$tag\`, \`$REGISTRY/grocman-backup:$tag\`"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Sign out of GHCR
+        if: always()
+        run: docker logout ghcr.io

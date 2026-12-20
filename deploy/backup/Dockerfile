@@ -1,7 +1,7 @@
 # GrocMan backup image: the MariaDB image (for its client tools) plus deploy/backup/backup.sh.
 # It never starts a database server. On a server it shares its layers with grocman-db.
 #   docker build -t grocman-backup:local deploy/backup
-# Optional build arguments for CI: VERSION, REVISION (git commit), CREATED (RFC 3339 time).
+# Optional build arguments for CI: VERSION, REVISION (git commit), CREATED (RFC 3339 time), SOURCE (repository URL).
 #
 # The base image declares /var/lib/mysql as a volume, which a derived image cannot remove: the Compose file mounts
 # a tmpfs there; a plain "docker run" needs --tmpfs /var/lib/mysql to avoid an anonymous volume.
@@ -13,16 +13,15 @@ FROM mariadb:12.3
 ARG VERSION=dev
 ARG REVISION=
 ARG CREATED=
+ARG SOURCE=
 # Overrides every label of the base image that describes MariaDB instead of this image; base.name names the real
 # base (the MariaDB image itself names Ubuntu there).
 LABEL org.opencontainers.image.title="GrocMan backup" \
       org.opencontainers.image.description="Daily database dump for GrocMan (GMS - Grocery Management System)" \
-      org.opencontainers.image.authors="takvorian" \
-      org.opencontainers.image.documentation="https://github.com/takvorian/grocman/blob/main/docs/en/operations.md" \
-      org.opencontainers.image.source="https://github.com/takvorian/grocman" \
-      org.opencontainers.image.url="https://github.com/takvorian/grocman" \
+      org.opencontainers.image.documentation="${SOURCE}/blob/main/docs/en/operations.md" \
+      org.opencontainers.image.source="${SOURCE}" \
+      org.opencontainers.image.url="${SOURCE}" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
-      org.opencontainers.image.vendor="takvorian" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.created="${CREATED}" \
