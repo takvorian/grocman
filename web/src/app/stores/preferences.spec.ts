@@ -234,8 +234,9 @@ describe('installation settings in the client (Q-NF-5)', () => {
           if (setting.key !== 'general.currency') {
             return setting;
           }
-          const { value: _value, ...withoutValue } = setting;
-          return { ...withoutValue, defaultValue: 'CHF' };
+          const unset = { ...setting, defaultValue: 'CHF' };
+          delete unset.value;
+          return unset;
         });
       } });
     expect(installationCurrency.value).toBe('CHF');

@@ -43,12 +43,15 @@ export const SYSTEM_INFO: SystemInfoResponse = {
   serverTime: '2026-12-18T11:30:00.123456Z',
 };
 
+/** The setting without its value (a secret, a reset value: the server omits it). */
+export function withoutValue(setting: SettingResponse): SettingResponse {
+  const copy = { ...setting };
+  delete copy.value;
+  return copy;
+}
+
 function stripSecret(setting: SettingResponse): SettingResponse {
-  if (!setting.secret) {
-    return setting;
-  }
-  const { value: _value, ...rest } = setting;
-  return rest;
+  return setting.secret ? withoutValue(setting) : setting;
 }
 
 /** Installs the endpoints on the fake server; the settings live in `server.settings` (read by the preferences too). */
@@ -59,7 +62,7 @@ export function installSettingsServer(server: FakeServer, settings: SettingRespo
 
   function write(setting: SettingResponse, value: unknown): SettingResponse {
     const version = (setting.version ?? -1) + 1;
-    const { value: _old, ...rest } = setting;
+    const rest = withoutValue(setting);
     if (setting.secret) {
       if (typeof value === 'string') {
         secrets.set(setting.key, value);
