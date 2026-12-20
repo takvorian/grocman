@@ -72,6 +72,15 @@ class MariaDbBinaryUploadsTest {
         assertThat(output.getAll()).doesNotContain(WARNING);
     }
 
+    @Test // E6: a URL whose parsing fails with a runtime exception is left to the driver: no warning, nothing logged
+    void urlTheParserCannotRead_isLeftToTheDriver(CapturedOutput output) {
+        String url = "jdbc:mariadb://[bad/db?x";
+
+        assertThat(urlAfter(url)).isEqualTo(url);
+
+        assertThat(output.getAll()).doesNotContain(WARNING, "[bad");
+    }
+
     private String urlAfter(String url) {
         DataSourceProperties properties = new DataSourceProperties();
         properties.setUrl(url);
