@@ -60,6 +60,26 @@ class OpenApiContractTest {
         assertThat(admittingNull).isEmpty();
     }
 
+    @Test // API-C-12: the documented success status is the one the controller answers with (pinned where they differed)
+    void documentedSuccessStatus_matchesTheAnswer() throws Exception {
+        JsonNode paths = PRINTER.readTree(mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).path("paths");
+        Map<String, String> expected = Map.of(
+                "/api/v1/me/views/{viewKey} delete", "204",
+                "/api/v1/key-types post", "201",
+                "/api/v1/key-types/{keyTypeId}/keys post", "201",
+                "/api/v1/auth/pairing/redeem post", "201");
+
+        expected.forEach((operation, status) -> {
+            String[] pathAndMethod = operation.split(" ");
+            JsonNode responses = paths.path(pathAndMethod[0]).path(pathAndMethod[1]).path("responses");
+            assertThat(responses.properties().stream().map(Map.Entry::getKey).filter(code -> code.startsWith("2")))
+                    .as(operation).containsExactly(status);
+        });
+        assertThat(paths.path("/api/v1/me/views/{viewKey}").path("delete").path("responses").path("204")
+                .has("content")).as("204 has no content").isFalse();
+    }
+
     private static boolean admitsNull(JsonNode schema) {
         JsonNode type = schema.path("type");
         boolean here = type.isArray() && type.values().stream().anyMatch(value -> value.asString().equals("null"));

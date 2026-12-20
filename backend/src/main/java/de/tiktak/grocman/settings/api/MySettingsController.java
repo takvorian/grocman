@@ -10,7 +10,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -76,11 +77,11 @@ public class MySettingsController {
 
     @DeleteMapping("/views/{viewKey}")
     @AuthenticatedEndpoint
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Forget the state of a view; needs the version as If-Match. Storing it again continues the "
             + "version, so an old If-Match never matches again")
-    public ResponseEntity<Void> deleteView(@PathVariable String viewKey,
+    public void deleteView(@PathVariable String viewKey,
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         views.delete(viewKey, OptimisticLocking.requestedVersion(null, ifMatch));
-        return ResponseEntity.noContent().build();
     }
 }
