@@ -53,15 +53,26 @@ class SessionStore(private val store: DataStore<Preferences>) {
      * server until it is revoked in the web or expires there.
      */
     suspend fun clear(orphan: OrphanedToken? = null) = store.edit { preferences ->
-        val orphans = (preferences[ORPHANED_TOKENS].orEmpty().toList() + listOfNotNull(orphan?.encoded()))
-            .distinct()
-            .takeLast(MAX_ORPHANED_TOKENS)
-            .toSet()
+        val orphans = withOrphan(preferences, orphan)
         preferences.clear()
         if (orphans.isNotEmpty()) {
             preferences[ORPHANED_TOKENS] = orphans
         }
     }
+
+    /**
+     * H2 / H6: a token that lives only in memory (it could not be stored) is remembered for revocation at once; the
+     * entry is dropped after a successful sign-out, otherwise the next sign-in of that user on that server revokes it.
+     */
+    suspend fun rememberOrphanedToken(orphan: OrphanedToken) = store.edit { preferences ->
+        preferences[ORPHANED_TOKENS] = withOrphan(preferences, orphan)
+    }
+
+    private fun withOrphan(preferences: MutablePreferences, orphan: OrphanedToken?): Set<String> =
+        (preferences[ORPHANED_TOKENS].orEmpty().toList() + listOfNotNull(orphan?.encoded()))
+            .distinct()
+            .takeLast(MAX_ORPHANED_TOKENS)
+            .toSet()
 
     suspend fun orphanedTokens(): Set<OrphanedToken> =
         store.data.first()[ORPHANED_TOKENS].orEmpty().mapNotNull(OrphanedToken::decode).toSet()

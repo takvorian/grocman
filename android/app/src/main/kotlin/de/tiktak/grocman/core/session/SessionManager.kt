@@ -221,8 +221,13 @@ class SessionManager(
             token == null -> SignOutNotice.SignedOutLocked(known.name)
             else -> SignOutNotice.SignedOutOffline(known.name)
         }
-        // H6: a token that could not be revoked is revoked when this user signs in on this server again.
-        val orphan = known?.takeUnless { revoked }?.let { orphanOf(it.id, user) }
+        // H6: a token that could not be revoked is revoked when this user signs in on this server again; a revoked
+        // one needs no entry any more (H2: an unstored token was remembered at sign-in).
+        val own = known?.let { orphanOf(it.id, user) }
+        if (revoked && own != null) {
+            store.forgetOrphanedTokens(setOf(own))
+        }
+        val orphan = own.takeUnless { revoked }
         forget(orphan = orphan, notice = notice, end = SessionEnd.SIGNED_OUT)
         return notice
     }
@@ -275,14 +280,16 @@ class SessionManager(
         settings.setServerAddress(address)
         settings.setUnlockEnabled(false)
         val sealed = vault.sealWithDeviceKey(response.token)
+        token = response.token
+        revokeOrphanedTokens(address, user)
         unstored = if (sealed is SealResult.Sealed) {
             store.save(StoredSession(sealed.token, response.accessToken.id, deviceName, user))
             null
         } else {
+            // H2 / H6: lost with the process unless revoked; the next sign-in of this user revokes it.
+            store.rememberOrphanedToken(OrphanedToken(address.value, user.id, response.accessToken.id))
             UnstoredToken(response.accessToken.id, deviceName)
         }
-        token = response.token
-        revokeOrphanedTokens(address, user)
         if (user.mustChangePassword) {
             mutableState.value = SessionState.PasswordChangeRequired(user)
         } else {

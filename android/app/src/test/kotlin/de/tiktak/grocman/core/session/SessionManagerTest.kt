@@ -407,6 +407,36 @@ class SessionManagerTest {
     }
 
     @Test
+    fun `H2 H6 a token that could not be stored is revoked by the next sign-in of that user after the process ended`() = sessionTest { f ->
+        f.keys.failure = java.security.ProviderException("broken")
+        f.signedIn()
+        assertEquals(SessionNotice.TOKEN_NOT_STORED, (f.session.state.value as SessionState.SignedIn).notice)
+        f.keys.failure = null
+        val next = f.restarted(backgroundScope)
+        next.session.start()
+        assertEquals(SessionState.SignedOut(), next.session.state.value)
+        next.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
+
+        next.prepareSignIn(tokenId = 43)
+        next.session.signIn(next.address, "alex", "secret")
+
+        assertEquals(1, next.server.requestsTo("DELETE", "/api/v1/me/tokens/42").size)
+        assertEquals(emptySet<OrphanedToken>(), next.store.orphanedTokens())
+    }
+
+    @Test
+    fun `H2 H6 a successful sign-out drops the entry of a token that could not be stored`() = sessionTest { f ->
+        f.keys.failure = java.security.ProviderException("broken")
+        f.signedIn()
+        assertEquals(1, f.store.orphanedTokens().size)
+        f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
+
+        assertEquals(SignOutNotice.SignedOut, f.session.signOut())
+
+        assertEquals(emptySet<OrphanedToken>(), f.store.orphanedTokens())
+    }
+
+    @Test
     fun `H2 Q-SEC-11 a keystore failure at start leads to sign-in, not to a crash or a loop`() = sessionTest { f ->
         f.signedIn()
         f.session.acceptUnlockOffer()
