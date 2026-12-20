@@ -439,6 +439,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   to the background. A system unlock dialog runs inside `AppLock.whilePrompting`: the background phase it causes
   (PIN screen on Android 11+) never counts for the lock. Every unlock and key decision lives in `UnlockPolicy` and `TokenVault`, not in
   the `@DeviceAdapter` classes.
+- Effects and events (A00.11): every effect of a screen runs again after each unlock and after recreating the
+  activity (the shell is composed anew). Loads and one-shot actions therefore belong in the view model (start them in
+  `init` or on a user action), never in `LaunchedEffect(Unit)`. A one-shot event for the screen (a short message, "go
+  on to the next screen") is sent with `core.event.EventQueue.send` and handled with `ConsumeEvents(queue) { … }`
+  (`core.ui`), which consumes it, so it never repeats. Settings, More and the test feature follow this.
 - Room: schemas are exported to `app/schemas` and committed. Once a database version has been merged to `main`, a
   change needs a new version, a `Migration` and a migration test (`MigrationTestHelper`) per version; destructive
   migration is never used. Version 1 is not yet on `main` and was changed in place.

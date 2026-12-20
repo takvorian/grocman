@@ -7,6 +7,8 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import de.tiktak.grocman.core.ui.ConsumeEvents
+import de.tiktak.grocman.core.event.EventQueue
 import de.tiktak.grocman.core.navigation.results
 import de.tiktak.grocman.core.navigation.ResultKey
 import de.tiktak.grocman.core.navigation.NavigationOptions
@@ -112,6 +114,7 @@ object TestCookingFeature : AppFeature {
         graph.screen<TestCookingNoteRoute> {
             var note by rememberSaveable { mutableStateOf("") }
             val model: TestCookingViewModel = viewModel()
+            ConsumeEvents(model.events) { TestCookingViewModel.handledEvents.incrementAndGet() }
             Column {
                 TextField(note, { note = it }, Modifier.testTag(NOTE_TAG))
                 Text(model.instance.toString(), Modifier.testTag(MODEL_TAG))
@@ -133,6 +136,9 @@ object TestCookingFeatureModule {
 class TestCookingViewModel : ViewModel() {
     val instance = created.incrementAndGet()
 
+    /** A00.11: a one-shot event sent once, when the screen is opened. */
+    val events = EventQueue<String>().apply { send(OPENED) }
+
     init {
         viewModelScope.launch {
             try {
@@ -148,7 +154,9 @@ class TestCookingViewModel : ViewModel() {
     }
 
     companion object {
+        const val OPENED = "opened"
         val created = AtomicInteger()
+        val handledEvents = AtomicInteger()
         val cleared = AtomicInteger()
         val cancelledJobs = AtomicInteger()
     }

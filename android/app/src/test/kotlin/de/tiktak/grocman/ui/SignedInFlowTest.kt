@@ -331,6 +331,25 @@ class SignedInFlowTest {
     }
 
     @Test
+    fun `A00_11 a one-shot event of a screen is handled once, not again after unlocking`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"), acceptUnlock = true)
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        val before = TestCookingViewModel.handledEvents.get()
+        app.clickTag(TestCookingFeature.OPEN_NOTE_TAG)
+        compose.waitUntil(TIMEOUT) { TestCookingViewModel.handledEvents.get() == before + 1 }
+        // The cooking screen (kept unlocked) must have left before locking.
+        app.awaitTag(TestCookingFeature.NOTE_TAG)
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasTestTag(TestCookingFeature.SCREEN_TAG)).fetchSemanticsNodes().isEmpty() }
+
+        lockAgain()
+        unlock()
+        app.awaitTag(TestCookingFeature.NOTE_TAG)
+        compose.waitForIdle()
+
+        assertEquals(before + 1, TestCookingViewModel.handledEvents.get())
+    }
+
+    @Test
     fun `N2 A00_11 Back while locked never navigates in the shell`() {
         signIn(permissions = listOf("MEALPLAN_WRITE"), acceptUnlock = true)
         app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
