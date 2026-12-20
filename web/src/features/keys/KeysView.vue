@@ -128,7 +128,7 @@ onMounted(refreshBookingTypes);
       <p class="keys__note">{{ t('web.keys.types.note') }}</p>
     </section>
     <KeyTypePanel v-if="selectedId !== undefined" :key="selectedId" :type-id="selectedId"
-      :booking-types="bookingTypes" :can-write="canWrite" @changed="refreshAll" @gone="forget(selectedId)" />
+      :booking-types="bookingTypes" :can-write="canWrite" @changed="refreshAll" />
     <p v-else class="keys__choose">{{ t('web.keys.choose') }}</p>
   </div>
   <KeyTypeCreateDialog v-if="canWrite" :open="creating" :booking-types="bookingTypes" @close="creating = false"

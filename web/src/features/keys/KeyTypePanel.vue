@@ -23,7 +23,7 @@ import { KEY_TYPE_NAME_MAX_LENGTH } from './limits';
  * one); a refusal (409, 422) shows the server's reason and the keys are read again, so the page shows the real state.
  */
 const props = defineProps<{ typeId: number; bookingTypes: readonly BookingTypeResponse[]; canWrite: boolean }>();
-const emit = defineEmits<{ changed: []; gone: [] }>();
+const emit = defineEmits<{ changed: [] }>();
 const { t } = useText();
 const format = useFormat();
 const deletion = useDeletion();
@@ -59,7 +59,6 @@ async function loadType(): Promise<void> {
   } catch (error) {
     if (isApiError(error) && error.status === NOT_FOUND) {
       status.value = 'gone';
-      emit('gone');
       return;
     }
     throw error;
