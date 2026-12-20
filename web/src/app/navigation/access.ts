@@ -2,6 +2,7 @@ import type { RouteLocationNormalized } from 'vue-router';
 import type { Permission } from '@/api';
 import type { TextKey } from '@/shared/i18n';
 import { isGroup, NAVIGATION, type NavigationGroup, type NavigationItem, type NavigationPage } from './navigation';
+import { locateTab, TABBED_SECTIONS, type TabbedSection } from './sectionTabs';
 
 /** Whether the user holds one of the permissions (empty: signed in is enough). */
 export type PermissionCheck = (permissions: readonly Permission[]) => boolean;
@@ -44,11 +45,13 @@ function locate(routeName: unknown, items: readonly NavigationItem[]): Located |
 
 /**
  * Q-SEC-7: what a route needs. Each list is "one of these"; all lists must be met: the navigation entry of the route
- * and the `permissions` of every matched route record (so that sub-pages can add their own).
+ * (or the tab it belongs to, W23.1) and the `permissions` of every matched route record (so that sub-pages can add
+ * their own).
  */
 export function requiredPermissions(route: RouteLocationNormalized,
-  items: readonly NavigationItem[] = NAVIGATION): (readonly Permission[])[] {
-  const fromTable = locate(route.name, items)?.entry.permissions;
+  items: readonly NavigationItem[] = NAVIGATION, sections: readonly TabbedSection[] = TABBED_SECTIONS):
+  (readonly Permission[])[] {
+  const fromTable = locate(route.name, items)?.entry.permissions ?? locateTab(route.name, sections)?.tab.permissions;
   const fromRoutes = route.matched.flatMap((record) => (record.meta.permissions === undefined
     ? [] : [record.meta.permissions]));
   return fromTable === undefined ? fromRoutes : [fromTable, ...fromRoutes];
@@ -60,12 +63,21 @@ export function routePermitted(route: RouteLocationNormalized, holdsAny: Permiss
   return requiredPermissions(route, items).every((permissions) => holdsAny(permissions));
 }
 
-/** W00.1: the text keys of the path to a page: group and entry of the navigation, else the page's own title. */
-export function breadcrumbKeys(route: RouteLocationNormalized, items: readonly NavigationItem[] = NAVIGATION):
-  TextKey[] {
+/**
+ * W00.1: the text keys of the path to a page: group and entry of the navigation; for a tab (W23.1) the section's
+ * entry, the tab and a sub-page's own title; else the page's own title.
+ */
+export function breadcrumbKeys(route: RouteLocationNormalized, items: readonly NavigationItem[] = NAVIGATION,
+  sections: readonly TabbedSection[] = TABBED_SECTIONS): TextKey[] {
   const located = locate(route.name, items);
   if (located !== undefined) {
     return located.group === undefined ? [located.entry.key] : [located.group.key, located.entry.key];
   }
-  return route.meta.titleKey === undefined ? [] : [route.meta.titleKey];
+  const ownTitle = route.meta.titleKey === undefined ? [] : [route.meta.titleKey];
+  const tab = locateTab(route.name, sections);
+  if (tab !== undefined) {
+    const section = locate(tab.section.route, items)?.entry.key;
+    return [...(section === undefined ? [] : [section]), tab.tab.key, ...(tab.exact ? [] : ownTitle)];
+  }
+  return ownTitle;
 }

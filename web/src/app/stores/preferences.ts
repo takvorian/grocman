@@ -26,8 +26,10 @@ function toChoice(value: unknown): ColorSchemeChoice | undefined {
   return isChoice(choice) ? choice : undefined;
 }
 
+/** The value that applies: the stored one, else the default (a setting never set or reset to its default). */
 function valueOf(settings: readonly SettingResponse[], key: string): unknown {
-  return settings.find((setting) => setting.key === key)?.value;
+  const setting = settings.find((candidate) => candidate.key === key);
+  return setting?.value ?? setting?.defaultValue;
 }
 
 /**

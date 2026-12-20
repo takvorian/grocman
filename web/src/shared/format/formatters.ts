@@ -94,6 +94,17 @@ export function formatDateTime(locale: string, instant: string | Date, timeZone:
   })).format(typeof instant === 'string' ? new Date(instant) : instant);
 }
 
+/**
+ * A point in time to the second, with the time zone's short name (`18.12.2026, 12:30:00 MEZ`): for exact times such
+ * as the server time of the system information.
+ */
+export function formatPreciseDateTime(locale: string, instant: string | Date, timeZone: string): string {
+  return cached(`preciseDateTime|${locale}|${timeZone}`, () => new Intl.DateTimeFormat(locale, {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    timeZoneName: 'short', timeZone,
+  })).format(typeof instant === 'string' ? new Date(instant) : instant);
+}
+
 /** The calendar date (`YYYY-MM-DD`) of an instant in a time zone: "today" is `dateIn(zone, new Date())`. */
 export function dateIn(timeZone: string, instant: Date): string {
   const parts = cached(`isoDate|${timeZone}`, () => new Intl.DateTimeFormat(ISO_DATE_LOCALE, {

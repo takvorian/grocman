@@ -14,7 +14,9 @@ const props = withDefaults(defineProps<{
   maxlength?: number;
   required?: boolean;
   disabled?: boolean;
-}>(), { errors: () => [], rows: 3, maxlength: undefined, required: false, disabled: false });
+  /** Shown and selectable, not editable (a text to copy by hand). */
+  readonly?: boolean;
+}>(), { errors: () => [], rows: 3, maxlength: undefined, required: false, disabled: false, readonly: false });
 const emit = defineEmits<{ blur: [] }>();
 const value = defineModel<string>({ required: true });
 const errorsId = computed(() => `${props.id}-errors`);
@@ -33,6 +35,7 @@ const passed = usePassedAttributes();
       :maxlength="props.maxlength"
       :required="props.required"
       :disabled="props.disabled"
+      :readonly="props.readonly"
       auto-resize
       fluid
       :invalid="invalid"

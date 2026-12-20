@@ -8,6 +8,10 @@ import type { TextKey } from './textKey';
  */
 export const DECLARED_ENUMS = {
   Permission: PERMISSIONS,
+  /** `general.weekStart` (java.time.DayOfWeek). */
+  DayOfWeek: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
+  /** `general.colorScheme`, `user.colorScheme`. */
+  ColorScheme: ['LIGHT', 'DARK', 'SYSTEM'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

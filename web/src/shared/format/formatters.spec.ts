@@ -65,6 +65,15 @@ describe('formatters (Q-I18N-6)', () => {
     });
   });
 
+  it('Q-NF-5: a precise date-time has seconds and the name of the installation\'s time zone', async () => {
+    await inBrowserTimeZone('America/Los_Angeles', ({ formatPreciseDateTime }) => {
+      expect(formatPreciseDateTime('de', '2026-12-18T09:05:07.123456Z', 'Europe/Berlin'))
+        .toBe('18.12.2026, 10:05:07 MEZ');
+      expect(formatPreciseDateTime('en', new Date('2026-12-18T09:05:07Z'), 'America/New_York'))
+        .toBe('12/18/2026, 04:05:07 AM EST');
+    });
+  });
+
   it('L4: "today" is the date in the installation time zone around midnight, whatever the browser says', async () => {
     const justAfterMidnightInBerlin = new Date('2026-12-18T23:30:00Z');
     await inBrowserTimeZone('America/Los_Angeles', ({ dateIn }) => {
