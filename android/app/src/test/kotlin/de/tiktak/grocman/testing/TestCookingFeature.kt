@@ -7,6 +7,12 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.awaitCancellation
+import java.util.concurrent.atomic.AtomicInteger
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.ViewModel
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -44,6 +50,7 @@ object TestCookingFeature : AppFeature {
     const val SCREEN_TAG = "test.cooking"
     const val OPEN_NOTE_TAG = "test.cooking.openNote"
     const val NOTE_TAG = "test.cooking.note"
+    const val MODEL_TAG = "test.cooking.model"
 
     /** The label of the action the test feature puts into the shell's top bar (H8: a scanner icon, A00.4). */
     const val ACTION_LABEL = "Scan"
@@ -69,7 +76,11 @@ object TestCookingFeature : AppFeature {
         }
         graph.screen<TestCookingNoteRoute> {
             var note by rememberSaveable { mutableStateOf("") }
-            TextField(note, { note = it }, Modifier.testTag(NOTE_TAG))
+            val model: TestCookingViewModel = viewModel()
+            Column {
+                TextField(note, { note = it }, Modifier.testTag(NOTE_TAG))
+                Text(model.instance.toString(), Modifier.testTag(MODEL_TAG))
+            }
         }
     }
 }
@@ -81,4 +92,29 @@ object TestCookingFeatureModule {
     @Provides
     @IntoSet
     fun cooking(): AppFeature = TestCookingFeature
+}
+
+/** A view model of the test feature with a running job (A01.2: it must end with the session). */
+class TestCookingViewModel : ViewModel() {
+    val instance = created.incrementAndGet()
+
+    init {
+        viewModelScope.launch {
+            try {
+                awaitCancellation()
+            } finally {
+                cancelledJobs.incrementAndGet()
+            }
+        }
+    }
+
+    override fun onCleared() {
+        cleared.incrementAndGet()
+    }
+
+    companion object {
+        val created = AtomicInteger()
+        val cleared = AtomicInteger()
+        val cancelledJobs = AtomicInteger()
+    }
 }

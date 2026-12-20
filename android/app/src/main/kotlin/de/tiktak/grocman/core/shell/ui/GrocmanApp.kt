@@ -25,6 +25,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.tiktak.grocman.core.session.SessionState
 import de.tiktak.grocman.core.shell.AppViewModel
+import de.tiktak.grocman.core.shell.SessionViewModels
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tiktak.grocman.core.ui.LocalTexts
 import de.tiktak.grocman.core.ui.theme.GrocmanTheme
 import de.tiktak.grocman.feature.login.ui.SignInScreen
@@ -62,10 +65,12 @@ fun GrocmanApp(viewModel: AppViewModel = hiltViewModel()) {
 @Composable
 private fun SessionContent(session: SessionState) {
     val shellState = rememberSaveableStateHolder()
+    val sessionViewModels: SessionViewModels = viewModel()
     val pendingLink = LocalPendingLink.current
     if (session is SessionState.SignedOut) {
         LaunchedEffect(Unit) {
             shellState.removeState(SHELL_STATE)
+            sessionViewModels.endSession()
             // Every link that arrives while signed out is dropped, not only one waiting at sign-out (N4).
             pendingLink.latest.collect { if (it != null) pendingLink.drop() }
         }
@@ -81,7 +86,10 @@ private fun SessionContent(session: SessionState) {
         is SessionState.PasswordChangeRequired -> PasswordChangeScreen()
         is SessionState.UnlockOffer -> UnlockOfferScreen()
         is SessionState.SignedIn -> shellState.SaveableStateProvider(SHELL_STATE) {
-            CompositionLocalProvider(LocalUser provides session.user) { SignedIn(session.notice) }
+            CompositionLocalProvider(
+                LocalUser provides session.user,
+                LocalViewModelStoreOwner provides sessionViewModels.owner,
+            ) { SignedIn(session.notice) }
         }
     }
 }

@@ -47,6 +47,9 @@ import androidx.compose.ui.test.hasContentDescription
 import de.tiktak.grocman.core.shell.ui.TOP_BAR_TAG
 import androidx.compose.ui.test.assertCountEquals
 import de.tiktak.grocman.feature.login.ui.SignInTags
+import androidx.compose.ui.semantics.SemanticsProperties
+import org.junit.Assert.assertNotEquals
+import de.tiktak.grocman.testing.TestCookingViewModel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,6 +60,10 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(application = HiltTestApplication::class)
 class SignedInFlowTest {
+
+    private companion object {
+        const val TIMEOUT = 10_000L
+    }
 
     @get:Rule(order = 0)
     val hilt = HiltAndroidRule(this)
@@ -255,6 +262,39 @@ class SignedInFlowTest {
         app.await(app.en(TextKeys.ANDROID_SETTINGS_SIGN_OUT_CONFIRM_TEXT))
         assertEquals(1, compose.onAllNodes(isDialog()).fetchSemanticsNodes().size)
         assertEquals(0, server.requestsTo("DELETE", "/api/v1/me/tokens/42").size)
+    }
+
+    private fun modelInstance(): String =
+        app.awaitTag(TestCookingFeature.MODEL_TAG).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+
+    @Test
+    fun `A01_2 A01_6 the view models of a session end with it, also when it ends from the lock screen`() {
+        signIn(permissions = listOf("MEALPLAN_WRITE"), acceptUnlock = true)
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        app.clickTag(TestCookingFeature.OPEN_NOTE_TAG)
+        val first = modelInstance()
+        lockAgain()
+        unlock()
+        // A lock keeps the session: the same view model comes back.
+        assertEquals(first, modelInstance())
+        val cleared = TestCookingViewModel.cleared.get()
+        val cancelled = TestCookingViewModel.cancelledJobs.get()
+        lockAgain()
+
+        app.click(app.en(TextKeys.ANDROID_UNLOCK_SIGN_IN_INSTEAD))
+        app.awaitTag(SignInTags.PASSWORD)
+
+        compose.waitUntil(TIMEOUT) { TestCookingViewModel.cleared.get() == cleared + 1 }
+        assertEquals(cancelled + 1, TestCookingViewModel.cancelledJobs.get())
+        val me = ServerJson.me(permissions = listOf("MEALPLAN_WRITE"), language = "en")
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.json(200, ServerJson.tokenSignIn(me = me)))
+        compose.onNodeWithTag(SignInTags.USERNAME).performTextInput("alex")
+        compose.onNodeWithTag(SignInTags.PASSWORD).performTextInput("secret")
+        app.clickTag(SignInTags.SUBMIT)
+        app.click(app.en(TextKeys.ANDROID_UNLOCK_OFFER_DECLINE))
+        app.click(app.en(TextKeys.ANDROID_NAV_COOKING))
+        app.clickTag(TestCookingFeature.OPEN_NOTE_TAG)
+        assertNotEquals(first, modelInstance())
     }
 
     @Test
