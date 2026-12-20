@@ -7,18 +7,21 @@ import { textKey, useText } from '@/shared/i18n';
 import { booleanFilter, DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
 import { UiButton, UiMessage, UiPageHeader, type MenuEntry } from '@/shared/ui';
 import { useLanguageName } from './choices';
+import { useOwnAccount } from './ownAccount';
 import { UsersRoute } from './routeNames';
 import UserCreateDialog from './UserCreateDialog.vue';
 import UsersNav from './UsersNav.vue';
 
 /**
  * W24.1: the users – user name, display name, e-mail, roles, language, active, last sign-in – with search, the filter
- * "active", sorting, remembered view and CSV export; the user name opens the user, "new" opens the create dialog.
+ * "active", sorting, remembered view and CSV export; the column "web sign-in" tells technical users (no password)
+ * apart. The user name opens the user, "new" opens the create dialog.
  * W24.4: a refused deletion (the last administrator) shows the server's reason.
  */
 const { t } = useText();
 const router = useRouter();
 const deletion = useDeletion();
+const own = useOwnAccount();
 const languageName = useLanguageName();
 const creating = ref(false);
 
@@ -32,6 +35,8 @@ const columns = listColumns<UserResponse>()([
   { key: 'language', label: textKey('web.users.language'), value: (user) => languageName(user.language) },
   { key: 'active', label: textKey('web.users.active'), type: 'boolean', value: (user) => user.active,
     sortField: 'active' },
+  // W24.1: "no" marks a technical user without password (access tokens only), also in the CSV export
+  { key: 'webSignIn', label: textKey('web.users.webSignIn'), type: 'boolean', value: (user) => user.passwordSet },
   { key: 'lastLoginAt', label: textKey('web.users.lastLoginAt'), type: 'dateTime', value: (user) => user.lastLoginAt,
     sortField: 'lastLoginAt' },
 ]);
@@ -41,10 +46,23 @@ function actions(user: UserResponse): MenuEntry[] {
     { kind: 'action', id: 'edit', label: t('web.users.editAction'), icon: 'edit',
       select: () => void router.push({ name: UsersRoute.USER_EDIT, params: { id: user.id } }) },
     { kind: 'action', id: 'delete', label: t('web.users.delete'), icon: 'delete',
-      select: () => void deletion.remove({ name: user.username, version: user.version,
-        send: (headers) => call(api.deleteUser({ path: { id: user.id }, headers })),
-        done: () => list.reload(), refresh: () => list.reload() }) },
+      select: () => void remove(user) },
   ];
+}
+
+/** W24.1: deleting a user; the own account only after a question that says it signs one out. */
+async function remove(user: UserResponse): Promise<void> {
+  if (!(await own.confirmDelete(user.id))) {
+    return;
+  }
+  await deletion.remove({ name: user.username, version: user.version,
+    send: (headers) => call(api.deleteUser({ path: { id: user.id }, headers })),
+    done: async () => {
+      if (await own.follow(user.id)) {
+        await list.reload();
+      }
+    },
+    refresh: () => list.reload() });
 }
 
 const list = useListView({
@@ -85,17 +103,7 @@ async function created(user: UserResponse): Promise<void> {
   <DataTable :list="list">
     <template #cell-username="{ row, text }">
       <RouterLink :to="{ name: UsersRoute.USER_EDIT, params: { id: row.id } }">{{ text }}</RouterLink>
-      <span v-if="!row.passwordSet" class="users-list__tag">{{ t('web.users.technical') }}</span>
     </template>
   </DataTable>
   <UserCreateDialog :open="creating" @close="creating = false" @created="created" />
 </template>
-
-<style scoped>
-.users-list__tag {
-  margin-left: var(--app-space-2);
-  font-size: 0.8125rem;
-  font-weight: normal;
-  color: var(--app-text-muted);
-}
-</style>

@@ -5,13 +5,14 @@ import { FormActions, FormStatus, maxLength, required, useForm } from '@/shared/
 import { textKey, useText } from '@/shared/i18n';
 import { UiDialog, UiMultiSelect, UiSelectField, UiTextField } from '@/shared/ui';
 import { useLanguageOptions, useRoles } from './choices';
-import { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH } from '@/shared/account';
+import { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, sameAs } from '@/shared/account';
 import { USERNAME_MAX_LENGTH } from './limits';
+import { nameAtField } from './uniqueName';
 
 /**
  * W24.1: a new user. With a password the user must change it at the first sign-in; without one it is a technical user
  * who works only with access tokens (W24.2). The user name is final once created (D22 d); its rules are the server's
- * (D11), shown at the field.
+ * (D11), shown at the field, a taken name too. The initial password is typed twice.
  */
 defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: []; created: [user: UserResponse] }>();
@@ -26,9 +27,10 @@ interface NewUser {
   language: string;
   roleIds: string[];
   password: string;
+  repeatedPassword: string;
 }
 
-const EMPTY: NewUser = { username: '', displayName: '', email: '', language: '', roleIds: [], password: '' };
+const EMPTY: NewUser = { username: '', displayName: '', email: '', language: '', roleIds: [], password: '', repeatedPassword: '' };
 
 const form = useForm({
   id: 'user-create',
@@ -38,17 +40,18 @@ const form = useForm({
     displayName: [required(), maxLength(DISPLAY_NAME_MAX_LENGTH)],
     email: [maxLength(EMAIL_MAX_LENGTH)],
     roleIds: [required()],
+    repeatedPassword: [required(), sameAs('password')],
   },
   labels: { username: textKey('web.users.username'), roleIds: textKey('web.users.roles') },
   unordered: ['roleIds'],
-  save: (values) => call(api.createUser({ body: {
+  save: (values) => nameAtField('username', call(api.createUser({ body: {
     username: values.username.trim(),
     displayName: values.displayName.trim(),
     roleIds: values.roleIds.map(Number),
     ...(values.email.trim() === '' ? {} : { email: values.email.trim() }),
     ...(values.language === '' ? {} : { language: values.language }),
     ...(values.password === '' ? {} : { password: values.password }),
-  } })),
+  } }))),
 });
 
 onMounted(() => roles.load());
@@ -80,6 +83,8 @@ async function submit(): Promise<void> {
       <UiMultiSelect v-bind="form.bind<readonly string[]>('roleIds')" :label="t('web.users.roles')" :options="roles.options.value" />
       <UiTextField v-bind="form.bind('password')" :label="t('web.users.initialPassword')" type="password"
         :hint="t('web.users.initialPasswordHint')" autocomplete="new-password" />
+      <UiTextField v-if="form.values.password !== ''" v-bind="form.bind('repeatedPassword')"
+        :label="t('web.users.repeatPassword')" type="password" autocomplete="new-password" />
       <FormStatus :form="form" />
       <FormActions :form="form" :save-label="t('web.users.create')" @cancel="close" />
     </form>

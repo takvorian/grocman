@@ -6,7 +6,9 @@ import { jsonResponse, noContent, problemResponse, type FakeServer } from '@/tes
 /**
  * Test support (never part of the build: only spec files import it; used by the users and the profile features): the user administration of the server in memory
  * – users, roles, permissions and access tokens – served by the FakeServer like the real endpoints (paging, versions,
- * NAME_NOT_UNIQUE, LAST_ADMINISTRATOR, field errors).
+ * NAME_NOT_UNIQUE, LAST_ADMINISTRATOR, field errors). A change of the signed-in user (`server.user`, same id) reaches
+ * `/me` as on the server: name and permissions follow, deactivating, deleting and a password set or removed by an
+ * administrator end the session (`/me` answers 401).
  */
 export const ADMIN_ROLE_ID = 1;
 export const HOUSEHOLD_ROLE_ID = 2;
@@ -147,6 +149,19 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
     state.users = state.users.map((entry) => (entry.id === changed.id ? changed : entry));
   };
   const refs = (ids: number[]) => ids.map((id) => ({ id, name: findRole(id)?.name ?? '' }));
+  /** The signed-in user changed: `/me` follows, or the session ends. */
+  const followSignedIn = (changed: UserResponse, endsSession: boolean) => {
+    const me = server.user;
+    if (me === null || me.id !== changed.id) {
+      return;
+    }
+    if (endsSession || !changed.active) {
+      server.user = null;
+      return;
+    }
+    const permissions = [...new Set(changed.roles.flatMap((held) => findRole(held.id)?.permissions ?? []))];
+    server.user = { ...me, displayName: changed.displayName, roles: changed.roles, permissions, version: changed.version };
+  };
 
   server.on('GET', '/api/v1/permissions', () => jsonResponse(PERMISSION_MATRIX));
 
@@ -221,6 +236,7 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
       return lastAdministrator();
     }
     replaceUser(changed);
+    followSignedIn(changed, false);
     return jsonResponse(changed);
   });
   server.on('DELETE', /^\/api\/v1\/users\/(\d+)$/, (request, match) => {
@@ -235,6 +251,7 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
       return lastAdministrator();
     }
     state.users = state.users.filter((entry) => entry.id !== found.id);
+    followSignedIn(found, true);
     return noContent();
   });
   server.on('PUT', /^\/api\/v1\/users\/(\d+)\/password$/, async (request, match) => {
@@ -251,6 +268,7 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
     }
     const changed = { ...found, version: found.version + 1, passwordSet: true, mustChangePassword: true };
     replaceUser(changed);
+    followSignedIn(changed, true);
     return jsonResponse(changed);
   });
   server.on('DELETE', /^\/api\/v1\/users\/(\d+)\/password$/, (request, match) => {
@@ -266,6 +284,7 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
       return lastAdministrator();
     }
     replaceUser(changed);
+    followSignedIn(changed, true);
     return jsonResponse(changed);
   });
 

@@ -10,6 +10,7 @@ import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { UiButton, UiCheckbox, UiMessage, UiMultiSelect, UiPageHeader, UiSelectField, UiTextField } from '@/shared/ui';
 import { useLanguageOptions, useRoles } from './choices';
+import { useOwnAccount } from './ownAccount';
 import { UsersRoute } from './routeNames';
 import UserPasswordDialog from './UserPasswordDialog.vue';
 import UsersNav from './UsersNav.vue';
@@ -18,7 +19,8 @@ import UsersNav from './UsersNav.vue';
  * W24.1: one user – display name, e-mail, language, roles, active – with the password set or removed by the
  * administrator (a user without password is a technical user, W24.1) and the user's access tokens (W24.2). The user
  * name cannot change (D22 d). W24.4: what would leave no administrator who can sign in is refused by the server; its
- * reason is shown and the page stays usable.
+ * reason is shown and the page stays usable. The own account: what would sign oneself out or end the access to this page
+ * is asked first, and after every change the session follows (rights, name in the user menu).
  */
 interface UserForm {
   displayName: string;
@@ -36,6 +38,7 @@ const id = Number(route.params.id);
 const languages = useLanguageOptions();
 const roles = useRoles();
 const deletion = useDeletion();
+const own = useOwnAccount();
 const user = ref<UserResponse>();
 const passwordDialog = ref(false);
 /** Why the last password action was refused (W24.4), shown until the next one. */
@@ -117,8 +120,19 @@ onMounted(async () => {
 });
 
 async function submit(): Promise<void> {
-  if (await form.submit() !== undefined) {
+  const change = { deactivates: user.value?.active === true && !form.values.active,
+    roleIds: form.values.roleIds.map(Number) };
+  if (!(await own.confirmChange(id, change, roles.roles.value))) {
+    return;
+  }
+  if (await form.submit() !== undefined && await own.follow(id)) {
     await router.push({ name: UsersRoute.USERS });
+  }
+}
+
+async function openPasswordDialog(): Promise<void> {
+  if (await own.confirmPasswordChange(id)) {
+    passwordDialog.value = true;
   }
 }
 
@@ -126,16 +140,25 @@ function backToList(): void {
   void router.push({ name: UsersRoute.USERS });
 }
 
-function passwordSet(response: UserResponse): void {
+async function passwordSet(response: UserResponse): Promise<void> {
   passwordDialog.value = false;
   passwordMessage.value = undefined;
   adopt(response);
+  await own.follow(id);
 }
 
-/** The password dialog met a 409: the page shows the current state (the dialog's input is discarded). */
+/**
+ * The password dialog met a 409 (the user changed meanwhile): the page shows the current state. Unsaved input of the
+ * page is discarded only after the usual question (W00.7); kept, it stays on the old version, so its save meets the
+ * conflict too and offers "reload".
+ */
 async function reloadAfterConflict(): Promise<void> {
   passwordDialog.value = false;
-  await load();
+  if (await form.confirmDiscard()) {
+    await load();
+  } else {
+    passwordMessage.value = t('web.users.passwordConflict');
+  }
 }
 
 /** W24.1: the user becomes a technical user; W24.4: refused for the last administrator who can sign in. */
@@ -144,7 +167,7 @@ async function removePassword(): Promise<void> {
   if (current === undefined || passwordBusy.value) {
     return;
   }
-  const confirmed = await confirm({
+  const confirmed = own.isSelf(id) ? await own.confirmPasswordChange(id) : await confirm({
     title: textKey('web.users.removePasswordTitle'), message: textKey('web.users.removePasswordMessage'),
     args: [current.username], confirm: textKey('web.users.removePassword'), cancel: textKey('web.confirm.cancel'),
     destructive: true,
@@ -156,6 +179,7 @@ async function removePassword(): Promise<void> {
   passwordMessage.value = undefined;
   try {
     adopt(await call(api.removeUserPassword({ path: { id }, headers: ifMatch(form.version.value ?? current.version) })));
+    await own.follow(id);
   } catch (error) {
     if (!isApiError(error) || !REFUSALS.includes(error.status)) {
       throw error;
@@ -167,14 +191,19 @@ async function removePassword(): Promise<void> {
   }
 }
 
-function removeUser(): void {
+async function removeUser(): Promise<void> {
   const current = user.value;
-  if (current === undefined) {
+  if (current === undefined || !(await own.confirmDelete(id))) {
     return;
   }
-  void deletion.remove({ name: current.username, version: form.version.value ?? current.version,
+  await deletion.remove({ name: current.username, version: form.version.value ?? current.version,
     send: (headers) => call(api.deleteUser({ path: { id }, headers })),
-    done: () => router.push({ name: UsersRoute.USERS }), refresh: load });
+    done: async () => {
+      if (await own.follow(id)) {
+        await router.push({ name: UsersRoute.USERS });
+      }
+    },
+    refresh: load });
 }
 </script>
 
@@ -217,7 +246,7 @@ function removeUser(): void {
       <UiMessage v-if="passwordMessage !== undefined" :dismiss-label="t('web.list.dismiss')"
         @dismiss="passwordMessage = undefined">{{ passwordMessage }}</UiMessage>
       <div class="user-edit__buttons">
-        <UiButton variant="secondary" :label="t('web.users.setPassword')" @click="passwordDialog = true" />
+        <UiButton variant="secondary" :label="t('web.users.setPassword')" @click="openPasswordDialog" />
         <UiButton v-if="user.passwordSet" variant="secondary" :label="t('web.users.removePassword')"
           :busy="passwordBusy" @click="removePassword" />
       </div>

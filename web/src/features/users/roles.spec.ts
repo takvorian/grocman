@@ -103,13 +103,15 @@ describe('roles (W24.3, Q-SEC-5, Q-SEC-6)', () => {
     expect(server.requestsTo('PATCH', `/api/v1/roles/${ADMIN_ROLE_ID}`)).toHaveLength(0);
   });
 
-  it('W24.3: a new role; a taken name (NAME_NOT_UNIQUE) is said and the input kept', async () => {
+  it('W24.3: a new role; a taken name (NAME_NOT_UNIQUE) stands at the name, the input is kept', async () => {
     const { server, user, router } = await renderRole('new');
     expect(screen.getByRole('heading', { level: 1, name: 'New role' })).toBeInTheDocument();
     await user.type(screen.getByLabelText('Name'), 'guests');
     await user.click(screen.getByRole('checkbox', { name: 'View recipes' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/This name is already used/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true'); // at the field the page knows
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(/This name is already used/);
     await user.clear(screen.getByLabelText('Name'));
     await user.type(screen.getByLabelText('Name'), 'Cooks');
     await user.click(screen.getByRole('checkbox', { name: 'View meal plan' }));

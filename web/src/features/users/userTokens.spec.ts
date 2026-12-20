@@ -32,14 +32,17 @@ afterEach(() => {
 });
 
 describe('access tokens of a user (W24.2, Q-SEC-3)', () => {
-  it('W24.2: lists label, created, last use and expiry; never used, never expiring and expired are said', async () => {
+  it('W24.2: lists label, created, last use and the last valid day; never used, never expiring and expired are said',
+    async () => {
     const { server } = await renderTokens();
     expect(new URL(server.requestsTo('GET', TOKENS_PATH)[0]?.url ?? '').searchParams.get('sort'))
       .toBe('createdAt,desc');
     expect(within(rowOf('Script PC')).getAllByRole('cell').map((cell) => cell.textContent.trim()).slice(0, 3))
       .toEqual(['12/01/2026, 10:00 AM', '12/14/2026, 05:30 PM', 'Never']);
+    // expires 2026-01-01T00:00Z = 01:00 in Berlin: it worked until then, on 1 January
     expect(within(rowOf('Old phone')).getAllByRole('cell').map((cell) => cell.textContent.trim()).slice(1, 3))
-      .toEqual(['Not used yet', '01/01/2026, 01:00 AM (expired)']);
+      .toEqual(['Not used yet', '01/01/2026 (expired)']);
+    expect(within(tokenTable()).getByRole('columnheader', { name: /^Valid until/ })).toBeInTheDocument();
   });
 
   it('Q-SEC-3, W24.2: a new token is shown once – copy, warning – and is gone for good when the dialog closes',
@@ -64,9 +67,12 @@ describe('access tokens of a user (W24.2, Q-SEC-3)', () => {
       // the list shows the new token, but never its value
       await within(tokenTable()).findByRole('rowheader', { name: 'Backup script' });
       expect(tokenTable().textContent).not.toContain(ISSUED_TOKEN);
+      // valid until the end of the day chosen: the list shows that day, not the instant after it
+      expect(within(rowOf('Backup script')).getAllByRole('cell')[2]).toHaveTextContent('06/30/2099');
 
-      await user.click(within(issued).getByRole('button', { name: 'Done' }));
+      await user.keyboard('{Escape}'); // copied: closes without a question
       await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(document.body.textContent).not.toContain(ISSUED_TOKEN);
       expect(JSON.stringify(pinia.state.value)).not.toContain(ISSUED_TOKEN);
       expect(router.currentRoute.value.fullPath).not.toContain(ISSUED_TOKEN);
@@ -78,7 +84,7 @@ describe('access tokens of a user (W24.2, Q-SEC-3)', () => {
       expect(state.tokens.get(3)).toHaveLength(3);
     });
 
-  it('Q-SEC-3: where the browser cannot copy, the token is selected for copying by hand; Escape forgets it',
+  it('Q-SEC-3: where the browser cannot copy, the token is selected by hand; Escape before copying asks first',
     async () => {
       const { user } = await renderTokens();
       await user.click(screen.getByRole('button', { name: 'Create token' }));
@@ -91,9 +97,30 @@ describe('access tokens of a user (W24.2, Q-SEC-3)', () => {
       expect(await within(issued).findByText(/could not be copied/)).toBeInTheDocument();
       expect(within(issued).getByLabelText('Access token “Phone”')).toHaveFocus();
       await user.keyboard('{Escape}');
+      const question = await screen.findByRole('alertdialog', { name: 'Close without copying?' });
+      expect(question).toHaveTextContent('it cannot be shown again');
+      await user.click(within(question).getByRole('button', { name: 'Back to the token' }));
+      expect(within(screen.getByRole('dialog', { name: 'Access token created' })).getByLabelText('Access token “Phone”'))
+        .toHaveValue(ISSUED_TOKEN);
+
+      await user.click(within(screen.getByRole('dialog', { name: 'Access token created' }))
+        .getByRole('button', { name: 'Close dialog' }));
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Close' }));
       await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(document.body.textContent).not.toContain(ISSUED_TOKEN);
     });
+
+  it('Q-SEC-3: "done" closes the token display without a question', async () => {
+    const { user } = await renderTokens();
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New access token' });
+    await user.type(within(dialog).getByLabelText('Label'), 'Phone');
+    await user.click(within(dialog).getByRole('button', { name: 'Create token' }));
+    const issued = await screen.findByRole('dialog', { name: 'Access token created' });
+    await user.click(within(issued).getByRole('button', { name: 'Done' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
 
   it('W24.2: an expiry in the past is refused at the field; the server\'s NOT_IN_FUTURE too', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T12:00:00Z') });
