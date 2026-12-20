@@ -27,6 +27,12 @@ network=grocman-smoke-$suffix
 db=grocman-smoke-db-$suffix
 app=grocman-smoke-app-$suffix
 scratch=$(mktemp -d)
+# With MSYS_NO_PATHCONV a Windows curl needs the Windows form of the scratch folder.
+if command -v cygpath > /dev/null 2>&1; then
+    scratch_native=$(cygpath -m "$scratch")
+else
+    scratch_native=$scratch
+fi
 failures=0
 
 cleanup() {
@@ -68,7 +74,8 @@ wait_healthy() {
 
 # GET a path; writes body and headers to the scratch folder and prints the status code.
 fetch() {
-    curl --silent --show-error --output "$scratch/body" --dump-header "$scratch/headers" --write-out '%{http_code}' \
+    curl --silent --show-error --output "$scratch_native/body" --dump-header "$scratch_native/headers" \
+        --write-out '%{http_code}' \
         "http://127.0.0.1:$port$1"
 }
 
