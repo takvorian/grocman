@@ -283,4 +283,34 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       'Item 16', 'Item 17', 'Item 18', 'Item 19', 'Item 20']));
     expect(listQuery(server).get('page')).toBe('0');
   });
+
+  it('W00.6: a request the server refuses shows its detail once, without repeating', async () => {
+    const { server, user } = await renderDemo(manyItems(), {
+      before: (fake) => fake.on('GET', DEMO_PATH, (request) => (new URL(request.url).searchParams.get('sort')
+        === 'quantity,asc' ? problemResponse(400, 'VALIDATION_FAILED', 'The list cannot be sorted by quantity.')
+        : jsonResponse({ content: [], page: 0, size: 25, totalElements: 0 }))),
+    });
+    const before = server.requestsTo('GET', DEMO_PATH).length;
+    await user.click(within(screen.getByRole('columnheader', { name: 'Quantity' })).getByRole('button'));
+    expect(await screen.findByText('The list cannot be sorted by quantity.')).toBeInTheDocument();
+    await settle();
+    expect(server.requestsTo('GET', DEMO_PATH)).toHaveLength(before + 1);
+  });
+
+  it('Q-UX-2: a remembered state the server refuses falls back to the defaults once and is overwritten', async () => {
+    const { server } = await renderDemo(manyItems(), {
+      before: (fake) => {
+        fake.views.set('demo.items', { version: 0, content: { sort: 'price,asc', filters: { category: 'Fruit' } } });
+        const original = fake.handlerFor('GET', DEMO_PATH);
+        fake.on('GET', DEMO_PATH, (request) => (new URL(request.url).searchParams.get('sort') === 'price,asc'
+          ? problemResponse(400, 'VALIDATION_FAILED', 'Unknown sort field: price.') : original(request)));
+      },
+    });
+    expect(server.requestsTo('GET', DEMO_PATH).map((request) => new URL(request.url).search))
+      .toEqual(['?page=0&size=25&sort=price%2Casc&category=Fruit', '?page=0&size=25&sort=name%2Casc']);
+    expect(rowNames()[0]).toBe('Item 01');
+    expect(screen.queryByText('Unknown sort field: price.')).toBeNull();
+    await vi.waitFor(() => expect(server.views.get('demo.items')).toEqual({ version: 1,
+      content: { sort: 'name,asc' } }), WAIT);
+  });
 });

@@ -13,7 +13,11 @@ export type ColumnType = 'text' | 'number' | 'price' | 'date' | 'dateTime' | 'bo
  */
 export type CellValue = number | string | boolean | null | undefined;
 
-export interface ListColumn<Row> {
+/**
+ * `S` is the union of the sort fields the columns declare: declare columns with `listColumns<Row>()([...])`, and the
+ * list's `defaultSort` and `sortBy` accept only those fields.
+ */
+export interface ListColumn<Row, S extends string = string> {
   /** Stable name of the column: remembered state, cell slot `#cell-<key>`; never changes once released. */
   key: string;
   /** Column head, also the CSV header. */
@@ -21,13 +25,19 @@ export interface ListColumn<Row> {
   value: (row: Row) => CellValue;
   type?: ColumnType;
   /** The server's sort field (`sort=<field>,asc`); without it the column cannot be sorted. */
-  sortField?: string;
+  sortField?: S;
   /** `false`: always shown (the first column, which names the row). Default `true`. */
   hideable?: boolean;
   /** Hidden until the user shows it. Default `false`. */
   hiddenByDefault?: boolean;
   /** `number`: the most decimals shown in the table (the export keeps all). */
   fractionDigits?: number;
+}
+
+/** Declares the columns of a list so that their sort fields are known by type: `listColumns<User>()([...])`. */
+export function listColumns<Row>(): <S extends string>(columns: readonly ListColumn<Row, S>[]) =>
+  readonly ListColumn<Row, S>[] {
+  return (columns) => columns;
 }
 
 /** The formatters a cell needs (`useFormat()`) and the texts of `true` and `false`. */

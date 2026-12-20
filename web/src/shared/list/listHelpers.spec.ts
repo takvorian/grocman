@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { textKey } from '@/shared/i18n';
-import { cellText, type ListColumn } from './columns';
+import { cellText, listColumns, type ListColumn } from './columns';
 import { booleanFilter, choiceFilter, dateRangeFilter, restoreFilterValue, textFilter } from './filters';
 import { pageLocally } from './localPage';
-import type { ListQuery } from './useListView';
+import { useListView, type ListQuery } from './useListView';
 import { decodeView, encodeView } from './viewState';
 
 interface Row {
@@ -78,5 +78,23 @@ describe('list helpers (W00.6, Q-UX-2)', () => {
     expect(encodeView({ columns: {}, filters: {} })).toEqual({});
     expect(decodeView('not an object', { columns: COLUMNS, filters: {}, pageSizes: [25] }))
       .toEqual({ sort: undefined, size: undefined, columns: {}, filters: {} });
+  });
+
+  it('W00.6: a sort field must be one the columns declare (checked by type, never at runtime)', () => {
+    const declared = listColumns<Row>()([
+      { key: 'name', label: textKey('web.list.all'), value: (row) => row.name, sortField: 'name' },
+      { key: 'amount', label: textKey('web.list.all'), value: (row) => row.amount },
+    ]);
+    const options = (sort: 'name') => ({ viewKey: 'test.list', title: textKey('web.list.all'), columns: declared,
+      rowKey: (row: Row) => row.name, load: () => Promise.resolve({ content: [], page: 0, size: 25, totalElements: 0 }),
+      defaultSort: { field: sort, direction: 'asc' as const } });
+    const typeOnly = (): void => {
+      useListView(options('name'));
+      // @ts-expect-error -- `amount` is no sort field of these columns
+      useListView({ ...options('name'), defaultSort: { field: 'amount', direction: 'asc' } }).sortBy('name');
+      // @ts-expect-error -- `price` is no sort field of these columns
+      useListView(options('name')).sortBy('price');
+    };
+    expect(typeOnly).toBeTypeOf('function');
   });
 });

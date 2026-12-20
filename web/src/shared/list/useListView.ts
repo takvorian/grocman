@@ -1,7 +1,8 @@
 import {
   computed, onMounted, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type DeepReadonly, type Ref,
 } from 'vue';
-import { ErrorCode, isApiError } from '@/api';
+import { ErrorCode, isApiError, type ApiError } from '@/api';
+import { developerLog } from '@/shared/composables/developerLog';
 import { dateIn, installationTimeZone } from '@/shared/format';
 import { useText, type TextKey } from '@/shared/i18n';
 import { columnType, type ListColumn } from './columns';
@@ -35,17 +36,17 @@ export interface ListQuery<F extends FilterDefinitions> {
 export type ListLoader<Row, F extends FilterDefinitions> = (query: ListQuery<F>, signal: AbortSignal) =>
   Promise<Page<Row>>;
 
-export interface ListViewOptions<Row, F extends FilterDefinitions> {
+export interface ListViewOptions<Row, F extends FilterDefinitions, S extends string = string> {
   /** `<feature>.<list>`, constant per list (CLAUDE.md): the key of the remembered state. */
   viewKey: string;
   /** The list's title: caption of the table, name of the CSV file. */
   title: TextKey;
-  columns: readonly ListColumn<Row>[];
+  columns: readonly ListColumn<Row, S>[];
   load: ListLoader<Row, F>;
   /** A stable key of a row (its id). */
   rowKey: (row: Row) => string | number;
-  /** The order before the user chooses one; its field must be the `sortField` of a column. */
-  defaultSort?: SortOrder;
+  /** The order before the user chooses one; its field is the `sortField` of a column (checked by type). */
+  defaultSort?: SortOrder<NoInfer<S>>;
   filters?: F;
   /** The label of the search field; without it the list has no search. */
   search?: TextKey;
@@ -63,31 +64,33 @@ export interface ListExport {
   total: number;
 }
 
-export interface ListView<Row, F extends FilterDefinitions> {
-  readonly options: Readonly<ListViewOptions<Row, F>>;
+export interface ListView<Row, F extends FilterDefinitions, S extends string = string> {
+  readonly options: Readonly<ListViewOptions<Row, F, S>>;
   readonly rows: Readonly<Ref<readonly Row[]>>;
   readonly total: Readonly<Ref<number>>;
   readonly page: Readonly<Ref<number>>;
   readonly size: Readonly<Ref<number>>;
   readonly pageCount: ComputedRef<number>;
   readonly pageSizes: readonly number[];
-  readonly sort: Readonly<Ref<SortOrder | undefined>>;
+  readonly sort: Readonly<Ref<SortOrder<S> | undefined>>;
   readonly search: Readonly<Ref<string>>;
   readonly filters: DeepReadonly<FilterValues<F>>;
   /** A filter or the search is set: an empty result is "no match", not "no entries". */
   readonly narrowed: ComputedRef<boolean>;
   readonly filtersSet: ComputedRef<boolean>;
   readonly status: Readonly<Ref<ListStatus>>;
+  /** The server refused the request (4xx): its `detail`, shown instead of the general failure text. */
+  readonly failure: Readonly<Ref<string | undefined>>;
   /** A request is running (the rows shown may be those of the previous state until it answers). */
   readonly loading: Readonly<Ref<boolean>>;
-  readonly visibleColumns: ComputedRef<readonly ListColumn<Row>[]>;
+  readonly visibleColumns: ComputedRef<readonly ListColumn<Row, S>[]>;
   readonly exporting: DeepReadonly<ListExport>;
   /** The remembered state could not be saved (reported once; the list works on). */
   readonly rememberFailed: Readonly<Ref<boolean>>;
   dismissRememberFailure(): void;
   isVisible(key: string): boolean;
   setVisible(key: string, visible: boolean): void;
-  sortBy(field: string): void;
+  sortBy(field: S): void;
   setPage(page: number): void;
   setSize(size: number): void;
   setSearch(text: string): void;
@@ -115,6 +118,16 @@ export function pageParams(query: ListQuery<FilterDefinitions>): { page: number;
   return { page: query.page, size: query.size, sort: query.sort };
 }
 
+/** The server refused the request itself (4xx with a problem), as opposed to an outage or the session ending. */
+function isRefused(error: ApiError): boolean {
+  const SESSION = [ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED, ErrorCode.FORBIDDEN];
+  return error.status >= CLIENT_ERROR_MIN && error.status <= CLIENT_ERROR_MAX && error.detail !== ''
+    && !SESSION.some((code) => error.code === code);
+}
+
+const CLIENT_ERROR_MIN = 400;
+const CLIENT_ERROR_MAX = 499;
+
 function emptyFilters<F extends FilterDefinitions>(filters: F): FilterValues<F> {
   return Object.fromEntries(Object.entries(filters).map(([key, filter]) => [key, copyFilterValue(filter.empty)])) as
     FilterValues<F>;
@@ -125,8 +138,8 @@ function emptyFilters<F extends FilterDefinitions>(filters: F): FilterValues<F> 
  * CSV export – for `<DataTable :list="…">`. Call it in the setup of the page; it restores the remembered state and
  * loads the first page when the page is mounted. Changes are made through the methods, never by writing the state.
  */
-export function useListView<Row, F extends FilterDefinitions = Record<string, never>>(
-  options: ListViewOptions<Row, F>): ListView<Row, F> {
+export function useListView<Row, F extends FilterDefinitions = Record<string, never>, S extends string = string>(
+  options: ListViewOptions<Row, F, S>): ListView<Row, F, S> {
   const { t, locale } = useText();
   const definitions = (options.filters ?? {}) as F;
   const pageSizes = options.pageSizes ?? DEFAULT_PAGE_SIZES;
@@ -135,11 +148,14 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   const total = ref(0);
   const page = ref(0);
   const size = ref(pageSizes[0] ?? DEFAULT_PAGE_SIZES[0]);
-  const sort = ref<SortOrder | undefined>(options.defaultSort);
+  const sort = ref<SortOrder<S> | undefined>(options.defaultSort) as Ref<SortOrder<S> | undefined>;
   const search = ref('');
   const filters = reactive(emptyFilters(definitions)) as FilterValues<F>;
   const columnChoice = ref<Record<string, boolean>>({});
   const status = ref<ListStatus>('starting');
+  const failure = ref<string>();
+  /** The state shown comes from the remembered view and the user has not changed it yet. */
+  let fromMemory = false;
   const loading = ref(false);
   const exporting = reactive<ListExport>({ status: 'idle', fetched: 0, total: 0 });
   const rememberFailed = ref(false);
@@ -203,19 +219,51 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       rows.value = result.content;
       total.value = result.totalElements;
       status.value = 'ready';
+      failure.value = undefined;
     } catch (error) {
       if (current !== sequence || isApiError(error, ErrorCode.ABORTED)) {
         return;
       }
-      status.value = 'error';
       if (!isApiError(error)) {
+        status.value = 'error';
         throw error;
       }
+      await failed(error);
     } finally {
       if (current === sequence) {
         loading.value = false;
       }
     }
+  }
+
+  /**
+   * A refused request (4xx with a problem) shows the server's detail. If it carried a remembered state (a sort field
+   * or filter value the server no longer takes), the list falls back to its defaults once, loads them and overwrites
+   * the remembered view, so the next visit does not fail again.
+   */
+  async function failed(error: ApiError): Promise<void> {
+    if (!isRefused(error)) {
+      status.value = 'error';
+      failure.value = undefined;
+      return;
+    }
+    developerLog(`The list ${options.viewKey} was refused by the server:`, error);
+    if (fromMemory) {
+      fromMemory = false;
+      applyDefaults();
+      remember();
+      await load();
+      return;
+    }
+    status.value = 'error';
+    failure.value = error.detail;
+  }
+
+  function applyDefaults(): void {
+    sort.value = options.defaultSort;
+    size.value = pageSizes[0] ?? DEFAULT_PAGE_SIZES[0];
+    page.value = 0;
+    Object.assign(filters, emptyFilters(definitions));
   }
 
   function remember(): void {
@@ -231,6 +279,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
 
   /** A change of what the list shows: back to the first page, load, remember. */
   function changed(delayMs = 0): void {
+    fromMemory = false;
     page.value = 0;
     remember();
     if (delayMs > 0) {
@@ -245,12 +294,14 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     const remembered = decodeView(await memory.load(), {
       columns: options.columns, filters: definitions, pageSizes,
     });
-    sort.value = remembered.sort ?? options.defaultSort;
+    sort.value = (remembered.sort as SortOrder<S> | undefined) ?? options.defaultSort;
     size.value = remembered.size ?? size.value;
     columnChoice.value = remembered.columns;
     for (const [key, value] of Object.entries(remembered.filters)) {
       (filters as Record<string, unknown>)[key] = value;
     }
+    fromMemory = remembered.sort !== undefined || remembered.size !== undefined
+      || Object.keys(remembered.filters).length > 0;
     await load();
   }
 
@@ -262,7 +313,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     memory.flush();
   });
 
-  function sortBy(field: string): void {
+  function sortBy(field: S): void {
     const direction = sort.value?.field === field && sort.value.direction === 'asc' ? 'desc' : 'asc';
     sort.value = { field, direction };
     changed();
@@ -301,7 +352,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   // Export: every page of the current state, one after the other, cancellable.
   let exportController: AbortController | undefined;
 
-  function cellsOf(row: Row, columns: readonly ListColumn<Row>[], dialect: ReturnType<typeof csvDialect>): string[] {
+  function cellsOf(row: Row, columns: readonly ListColumn<Row, S>[], dialect: ReturnType<typeof csvDialect>): string[] {
     const context = { dialect, timeZone: installationTimeZone.value, yes: t('web.list.yes'), no: t('web.list.no') };
     return columns.map((column) => csvCell(columnType(column), column.value(row), context));
   }
@@ -379,12 +430,13 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     size: readonly(size),
     pageCount,
     pageSizes,
-    sort: readonly(sort),
+    sort: readonly(sort) as Readonly<Ref<SortOrder<S> | undefined>>,
     search: readonly(search),
     filters: readonly(filters) as DeepReadonly<FilterValues<F>>,
     narrowed,
     filtersSet,
     status: readonly(status),
+    failure: readonly(failure),
     loading: readonly(loading),
     visibleColumns,
     exporting: readonly(exporting),
@@ -396,6 +448,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     setVisible,
     sortBy,
     setPage(next) {
+      fromMemory = false;
       page.value = Math.min(Math.max(0, next), pageCount.value - 1);
       void load();
     },
@@ -406,6 +459,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       }
     },
     setSearch(text) {
+      fromMemory = false;
       search.value = text;
       page.value = 0;
       clearTimeout(searchTimer);

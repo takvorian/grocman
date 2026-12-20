@@ -3,7 +3,9 @@
  * renders `<DataTable :list="list">`; see CLAUDE.md, "How to build a list page".
  */
 export { default as DataTable } from './DataTable.vue';
-export { alignsEnd, cellText, columnType, type CellValue, type ColumnType, type ListColumn } from './columns';
+export {
+  alignsEnd, cellText, columnType, listColumns, type CellValue, type ColumnType, type ListColumn,
+} from './columns';
 export {
   booleanFilter, choiceFilter, dateRangeFilter, textFilter, type BooleanFilter, type ChoiceFilter, type DateRange,
   type DateRangeFilter, type FilterDefinitions, type FilterValues, type ListFilter, type TextFilter,

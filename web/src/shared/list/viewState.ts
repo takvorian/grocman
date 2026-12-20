@@ -2,8 +2,8 @@ import type { ListColumn } from './columns';
 import { isEmptyFilterValue, restoreFilterValue, type FilterDefinitions } from './filters';
 
 /** The order of a list: a sort field of the server and the direction. */
-export interface SortOrder {
-  field: string;
+export interface SortOrder<S extends string = string> {
+  field: S;
   direction: 'asc' | 'desc';
 }
 

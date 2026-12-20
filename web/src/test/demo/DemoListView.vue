@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { textKey, useText } from '@/shared/i18n';
 import {
-  booleanFilter, choiceFilter, DataTable, dateRangeFilter, pageParams, textFilter, useListView, type ListColumn,
+  booleanFilter, choiceFilter, DataTable, dateRangeFilter, listColumns, pageParams, textFilter, useListView,
 } from '@/shared/list';
 import { UiButton, UiPageHeader } from '@/shared/ui';
 import DemoCreateDialog from './DemoCreateDialog.vue';
@@ -12,7 +12,7 @@ import { CATEGORIES, demoApi, type DemoItem } from './demoServer';
 const { t } = useText();
 const creating = ref(false);
 
-const columns: ListColumn<DemoItem>[] = [
+const columns = listColumns<DemoItem>()([
   { key: 'name', label: textKey('web.demo.name'), value: (item) => item.name, sortField: 'name', hideable: false },
   { key: 'category', label: textKey('web.demo.category'), value: (item) => item.category, sortField: 'category' },
   { key: 'quantity', label: textKey('web.demo.quantity'), type: 'number', value: (item) => item.quantity,
@@ -23,7 +23,7 @@ const columns: ListColumn<DemoItem>[] = [
   { key: 'updatedAt', label: textKey('web.demo.updatedAt'), type: 'dateTime', value: (item) => item.updatedAt,
     hiddenByDefault: true },
   { key: 'active', label: textKey('web.demo.active'), type: 'boolean', value: (item) => item.active },
-];
+]);
 
 const list = useListView({
   viewKey: 'demo.items',

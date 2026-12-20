@@ -1,4 +1,4 @@
-<script setup lang="ts" generic="Row, F extends FilterDefinitions">
+<script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
 import { computed, useId } from 'vue';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
@@ -20,7 +20,7 @@ import type { ListView } from './useListView';
  * Slots: `cell-<key>` ({ row, value, text }) changes how one column's cells look (the export still writes `value`);
  * `tools` adds buttons next to "columns" and "export".
  */
-const props = defineProps<{ list: ListView<Row, F> }>();
+const props = defineProps<{ list: ListView<Row, F, S> }>();
 defineSlots<{
   [name: `cell-${string}`]: (scope: { row: Row; value: CellValue; text: string }) => unknown;
   tools?: () => unknown;
@@ -41,7 +41,7 @@ const empty = computed(() => status.value === 'ready' && props.list.rows.value.l
 const announcement = computed(() => (status.value === 'ready' && !props.list.loading.value
   ? t('web.list.count', [format.number(props.list.total.value)]) : ''));
 
-function ariaSort(column: ListColumn<Row>): 'ascending' | 'descending' | 'none' | undefined {
+function ariaSort(column: ListColumn<Row, S>): 'ascending' | 'descending' | 'none' | undefined {
   if (column.sortField === undefined) {
     return undefined;
   }
@@ -52,12 +52,12 @@ function ariaSort(column: ListColumn<Row>): 'ascending' | 'descending' | 'none' 
   return sort.direction === 'asc' ? 'ascending' : 'descending';
 }
 
-function sortIcon(column: ListColumn<Row>): IconName {
+function sortIcon(column: ListColumn<Row, S>): IconName {
   const state = ariaSort(column);
   return state === 'ascending' ? 'sortAscending' : state === 'descending' ? 'sortDescending' : 'sortable';
 }
 
-function cellClass(column: ListColumn<Row>): string | undefined {
+function cellClass(column: ListColumn<Row, S>): string | undefined {
   return alignsEnd(column) ? 'data-table__cell--end' : undefined;
 }
 </script>
@@ -116,7 +116,7 @@ function cellClass(column: ListColumn<Row>): string | undefined {
             <td :colspan="columns.length">
               <span v-if="status === 'starting'">{{ t('web.list.loading') }}</span>
               <span v-else-if="status === 'error'" class="data-table__failure">
-                {{ t('web.list.loadFailed') }}
+                {{ list.failure.value ?? t('web.list.loadFailed') }}
                 <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')" @click="list.reload()" />
               </span>
               <span v-else-if="list.narrowed.value" class="data-table__failure">
