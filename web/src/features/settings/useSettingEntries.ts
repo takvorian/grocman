@@ -1,5 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { api, ApiError, call, ErrorCode, isApiError, type SettingChangeRequest, type SettingResponse } from '@/api';
+import { api, call, ErrorCode, isApiError, type ApiError, type SettingChangeRequest, type SettingResponse } from '@/api';
 import { usePreferencesStore } from '@/app/stores/preferences';
 import { developerLog } from '@/shared/composables/developerLog';
 import { confirm } from '@/shared/composables/confirmation';

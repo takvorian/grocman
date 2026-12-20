@@ -33,6 +33,11 @@ export function useSettingDisplay() {
   const { t, locale } = useText();
   const format = useFormat();
 
+  function enumLabel(enumName: string | undefined, value: string): string {
+    const key = enumLabelKey(enumName, value);
+    return t(key);
+  }
+
   function currencyLabel(code: string): string {
     const name = currencyName(locale.value, code);
     return name === code ? code : t('web.settings.currencyOption', [code, name]);
@@ -44,7 +49,7 @@ export function useSettingDisplay() {
     switch (setting.type) {
       case 'ENUM':
       case 'ENUM_SET':
-        return allowed.map((value) => ({ value, label: t(enumLabelKey(setting.enumName, value)) }));
+        return allowed.map((value) => ({ value, label: enumLabel(setting.enumName, value) }));
       case 'TIME_ZONE':
         return withValues(knownTimeZones(), [setting.value, setting.defaultValue, input])
           .map((value) => ({ value, label: value }));
@@ -60,18 +65,18 @@ export function useSettingDisplay() {
   /** A value as text (read-only entries, the default): labelled, formatted, never raw enum values. */
   function text(setting: SettingResponse, value: EditorValue): string {
     if (typeof value === 'boolean') {
-      return t(value ? 'web.settings.yes' : 'web.settings.no');
+      return value ? t('web.settings.yes') : t('web.settings.no');
     }
     if (Array.isArray(value)) {
       return value.length === 0 ? t('web.settings.noneChosen')
-        : value.map((entry) => t(enumLabelKey(setting.enumName, entry))).join(', ');
+        : value.map((entry) => enumLabel(setting.enumName, entry)).join(', ');
     }
     if (value === '') {
       return t('web.settings.empty');
     }
     switch (setting.type) {
       case 'ENUM':
-        return t(enumLabelKey(setting.enumName, value));
+        return enumLabel(setting.enumName, value);
       case 'CURRENCY':
         return currencyLabel(value);
       case 'INTEGER':

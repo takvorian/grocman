@@ -34,7 +34,7 @@ async function startChange(): Promise<void> {
   <div class="secret-field" role="group" :aria-labelledby="`${id}-label`">
     <span :id="`${id}-label`" class="secret-field__label">{{ label }}</span>
     <p :id="statusId" class="secret-field__status">
-      {{ t(stored ? 'web.settings.secret.stored' : 'web.settings.secret.notStored') }}
+      {{ stored ? t('web.settings.secret.stored') : t('web.settings.secret.notStored') }}
     </p>
     <small class="secret-field__help">{{ t(entry.texts.help) }}</small>
     <template v-if="!readonly">
@@ -47,7 +47,7 @@ async function startChange(): Promise<void> {
       </div>
       <div v-else class="secret-field__actions">
         <UiButton variant="secondary" icon="edit" :aria-describedby="statusId"
-          :label="t(stored ? 'web.settings.secret.change' : 'web.settings.secret.enter')" @click="startChange" />
+          :label="stored ? t('web.settings.secret.change') : t('web.settings.secret.enter')" @click="startChange" />
         <UiButton v-if="stored" variant="secondary" icon="delete" :aria-describedby="statusId"
           :label="t('web.settings.secret.delete')" @click="emit('delete')" />
       </div>
