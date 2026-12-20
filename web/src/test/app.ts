@@ -1,5 +1,6 @@
 import { render, type RenderResult } from '@testing-library/vue';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
+import { defineComponent } from 'vue';
 import { createMemoryHistory, type Router } from 'vue-router';
 import { configureApi, type MeResponse } from '@/api';
 import App from '@/App.vue';
@@ -124,4 +125,16 @@ export function clearCookies(): void {
       document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
     }
   }
+}
+
+/** Runs a composable in the setup of a component with the application's texts (`useText`), e.g. `useForm`. */
+export function withSetup<T>(composable: () => T): T {
+  let result: T | undefined;
+  render(defineComponent({
+    setup() {
+      result = composable();
+      return () => null;
+    },
+  }), { global: { plugins: [appI18n] } });
+  return result as T;
 }

@@ -272,9 +272,15 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     formMessage.value = undefined;
   }
 
+  /** Replaces the values (a property the new state lacks is removed, never kept from before). */
   function load(next: T, nextVersion?: number): void {
     loaded.value = copyValues(next);
+    const target = values as Record<string, unknown>;
+    Object.keys(target).filter((key) => !Object.hasOwn(next, key)).forEach((key) => {
+      delete target[key];
+    });
     Object.assign(values, copyValues(next));
+    rowKeys.clear();
     version.value = nextVersion;
     clearMessages();
   }
