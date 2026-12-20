@@ -31,7 +31,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation(libs.springdoc.webmvc.ui)
-    runtimeOnly("org.mariadb.jdbc:mariadb-java-client")
+    // compiled against for MariaDbBinaryUploads, which reads the URL with the driver's own parser
+    implementation("org.mariadb.jdbc:mariadb-java-client")
     runtimeOnly("org.postgresql:postgresql")
     runtimeOnly("com.h2database:h2")
 

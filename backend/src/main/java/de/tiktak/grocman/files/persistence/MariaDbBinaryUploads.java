@@ -1,6 +1,8 @@
 package de.tiktak.grocman.files.persistence;
 
+import java.sql.SQLException;
 import java.util.Arrays;
+import org.mariadb.jdbc.Configuration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.config.BeanPostProcessor;
@@ -25,7 +27,7 @@ public class MariaDbBinaryUploads implements BeanPostProcessor {
     private static final String ENABLED = SERVER_PREPARED_STATEMENTS + "=true";
     private static final char FIRST_OPTION = '?';
     private static final char NEXT_OPTION = '&';
-    private static final String DISABLED = SERVER_PREPARED_STATEMENTS + "=false";
+    private static final char VALUE_SEPARATOR = '=';
     private static final Logger LOG = LoggerFactory.getLogger(MariaDbBinaryUploads.class);
 
     @Override
@@ -33,25 +35,42 @@ public class MariaDbBinaryUploads implements BeanPostProcessor {
         if (bean instanceof DataSourceProperties properties && properties.getUrl() != null) {
             properties.setUrl(withBinaryParameters(properties.getUrl()));
             if (disablesBinaryParameters(properties.getUrl())) {
-                LOG.warn("The MariaDB JDBC URL sets {}=false: uploads of files with many NUL, quote or backslash "
+                LOG.warn("The MariaDB JDBC URL switches {} off: uploads of files with many NUL, quote or backslash "
                         + "bytes can exceed the server's max_allowed_packet and fail", SERVER_PREPARED_STATEMENTS);
             }
         }
         return bean;
     }
 
+    /** Appends the option to a MariaDB URL that does not name it; the driver matches option names in any case. */
     static String withBinaryParameters(String url) {
-        if (!url.startsWith(MARIADB_URL_PREFIX) || url.contains(SERVER_PREPARED_STATEMENTS + "=")) {
+        if (!url.startsWith(MARIADB_URL_PREFIX) || namesTheOption(url)) {
             return url;
         }
         return url + (url.indexOf(FIRST_OPTION) < 0 ? FIRST_OPTION : NEXT_OPTION) + ENABLED;
     }
 
-    /** A MariaDB URL whose options switch server-side prepared statements off explicitly. */
+    /**
+     * A MariaDB URL with which the driver uses client-side prepared statements, judged by the driver's own parser
+     * ({@code false}, {@code FALSE}, {@code 0}, …). A URL the driver cannot read is left to the driver, which reports it
+     * when connecting.
+     */
     static boolean disablesBinaryParameters(String url) {
+        if (!url.startsWith(MARIADB_URL_PREFIX)) {
+            return false;
+        }
+        try {
+            return !Configuration.parse(url).useServerPrepStmts();
+        } catch (SQLException unreadable) {
+            return false;
+        }
+    }
+
+    private static boolean namesTheOption(String url) {
         int options = url.indexOf(FIRST_OPTION);
-        return url.startsWith(MARIADB_URL_PREFIX) && options >= 0
-                && Arrays.stream(url.substring(options + 1).split(String.valueOf(NEXT_OPTION)))
-                        .anyMatch(DISABLED::equals);
+        return options >= 0 && Arrays.stream(url.substring(options + 1).split(String.valueOf(NEXT_OPTION)))
+                .map(option -> option.indexOf(VALUE_SEPARATOR) < 0 ? option
+                        : option.substring(0, option.indexOf(VALUE_SEPARATOR)))
+                .anyMatch(SERVER_PREPARED_STATEMENTS::equalsIgnoreCase);
     }
 }
