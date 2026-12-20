@@ -20,6 +20,9 @@ services:
     build:
       context: ..
       dockerfile: backend/Dockerfile
+      args:
+        # The debug APK if one was built, else none; never a release APK (backend/Dockerfile).
+        APK: optional-debug
     image: grocman:dev
     container_name: grocman-app
     depends_on:

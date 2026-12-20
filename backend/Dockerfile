@@ -5,10 +5,13 @@
 #   (cd web && npm ci && npm run build)                       -> web/dist
 #   (cd android && ./gradlew assembleDebug)                   -> optional: the APK (CI: the signed release APK)
 #   (cd backend && ./gradlew bootJar)                         -> backend/build/libs
-#   docker build -f backend/Dockerfile -t grocman:local .
-# The build context is the repository root; backend/Dockerfile.dockerignore lets only the jar, web/dist and the APK
-# through. Without web/dist or APK the image still builds (with a warning); the backend then answers 404 there.
-# Optional build arguments for CI: VERSION, REVISION (git commit), CREATED (RFC 3339 time), SOURCE (repository URL).
+#   sh scripts/build-image.sh --apk debug grocman:local       (docker build -f backend/Dockerfile ... .)
+# The build context is the repository root; backend/Dockerfile.dockerignore lets only the jar, web/dist and the APKs
+# through. Without web/dist the image still builds (with a warning); the backend then answers 404 there.
+# APK chooses the APK: debug or release (missing: the build fails), none, or optional-debug (the default, for the
+# test stack: the debug APK if one was built, else none). A release APK is never taken unless chosen.
+# Optional build arguments for labels: VERSION, REVISION (git commit), CREATED (RFC 3339 time), SOURCE (repository
+# URL), DOCUMENTATION (URL of the operations guide).
 
 ARG JRE_IMAGE=eclipse-temurin:25-jre-noble
 
@@ -29,7 +32,9 @@ RUN set -eu; \
         echo "$jars" >&2; exit 1; \
     fi; \
     java -Djarmode=tools -jar "$jars" extract --layers --launcher --destination /work/extracted
-# The signed release APK wins over the debug APK; an unsigned release build (app-release-unsigned.apk) never passes.
+# An unsigned release build (app-release-unsigned.apk) never passes. Files 0644, directories 0755, whatever the host's
+# modes are: the application reads them as another user than root, who owns them.
+ARG APK=optional-debug
 RUN set -eu; \
     mkdir -p /work/web /work/download; \
     if [ -f context/web/dist/index.html ]; then \
@@ -37,13 +42,22 @@ RUN set -eu; \
     else \
         echo "WARNING: no web/dist/index.html: the image has no web UI. Run npm run build in web/ first." >&2; \
     fi; \
-    for apk in context/android/app/build/outputs/apk/release/app-release.apk \
-               context/android/app/build/outputs/apk/debug/app-debug.apk; do \
-        if [ -f "$apk" ]; then cp "$apk" /work/download/grocman.apk; echo "APK: $apk"; break; fi; \
-    done; \
-    if [ ! -f /work/download/grocman.apk ]; then \
-        echo "WARNING: no APK in android/app/build/outputs/apk: /download/grocman.apk will answer 404." >&2; \
-    fi
+    outputs=context/android/app/build/outputs/apk; \
+    case "$APK" in \
+        debug|optional-debug) apk=$outputs/debug/app-debug.apk ;; \
+        release) apk=$outputs/release/app-release.apk ;; \
+        none) apk= ;; \
+        *) echo "ERROR: APK must be debug, release, none or optional-debug, not $APK" >&2; exit 1 ;; \
+    esac; \
+    if [ -n "$apk" ] && [ -f "$apk" ]; then \
+        cp "$apk" /work/download/grocman.apk; echo "APK: $apk"; \
+    elif [ "$APK" = debug ] || [ "$APK" = release ]; then \
+        echo "ERROR: APK=$APK, but ${apk#context/} is missing." >&2; exit 1; \
+    else \
+        echo "WARNING: no APK in the image (APK=$APK): /download/grocman.apk will answer 404." >&2; \
+    fi; \
+    find /work/web /work/download -type d -exec chmod 0755 {} +; \
+    find /work/web /work/download -type f -exec chmod 0644 {} +
 
 # --- Stage 2: runtime.
 FROM ${JRE_IMAGE}
@@ -52,11 +66,13 @@ ARG VERSION=dev
 ARG REVISION=
 ARG CREATED=
 ARG SOURCE=
+ARG DOCUMENTATION=
 # The version label overrides the "24.04" inherited from the Ubuntu base image.
 LABEL org.opencontainers.image.title="GrocMan" \
       org.opencontainers.image.description="Household stock management (GMS - Grocery Management System)" \
       org.opencontainers.image.source="${SOURCE}" \
       org.opencontainers.image.url="${SOURCE}" \
+      org.opencontainers.image.documentation="${DOCUMENTATION}" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
