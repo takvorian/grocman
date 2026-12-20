@@ -26,5 +26,5 @@ export function isCalendarDate(value: unknown): value is string {
 /** A range of calendar dates; `''` leaves an end open. Valid when both ends are dates or open and `from` ≤ `to`. */
 export function isDateRange(from: unknown, to: unknown): boolean {
   const end = (value: unknown) => value === '' || isCalendarDate(value);
-  return end(from) && end(to) && (from === '' || to === '' || (from as string) <= (to as string));
+  return end(from) && end(to) && (from === '' || to === '' || (from) <= (to));
 }
