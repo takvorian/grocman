@@ -197,7 +197,7 @@ fi
 status=$(fetch /api/v1/me)
 if [ "$status" = 401 ]; then pass "/api/v1/me needs a sign-in"; else fail "/api/v1/me answered $status"; fi
 
-for path in /api/v1/made-up /API/v1/me; do
+for path in /api/v1/made-up /API/v1/me /%41PI/v1/me /%41ctuator/health; do
     status=$(fetch "$path")
     if { [ "$status" = 401 ] || [ "$status" = 404 ]; } && [ "$(header Content-Type)" = application/problem+json ]; then
         pass "$path answered $status with a problem detail"
