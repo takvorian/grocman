@@ -4,6 +4,7 @@ import de.tiktak.grocman.testing.FakeClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 /** A00.11 / Q-SEC-11: the re-lock after the background time, and the hook that keeps a screen unlocked. */
@@ -24,6 +25,14 @@ class AppLockTest {
         lock.onBackground()
         clock.now += LockDelay.FIVE_MINUTES.millis - 1
         assertFalse(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.FIVE_MINUTES))
+    }
+
+    @Test
+    fun `N3 a background phase that starts while the unlock dialog runs does not count`() = runTest {
+        lock.whilePrompting { lock.onBackground() }
+        assertFalse(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.IMMEDIATELY))
+        lock.onBackground()
+        assertTrue(lock.shouldLockOnReturn(unlockEnabled = true, delay = LockDelay.IMMEDIATELY))
     }
 
     @Test

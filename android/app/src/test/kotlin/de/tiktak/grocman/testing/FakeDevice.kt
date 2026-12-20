@@ -156,10 +156,14 @@ class FakeDeviceAuthenticator(
     var nextOutcome: Answer = Answer.UNLOCK
     val prompts = mutableListOf<UnlockPromptTexts>()
 
+    /** Runs while the dialog is shown, e.g. the app going to the background for the PIN screen (N3). */
+    var whileShown: suspend () -> Unit = {}
+
     override fun availability(): UnlockAvailability = availability
 
     override suspend fun authenticate(cipher: Cipher, texts: UnlockPromptTexts): UnlockOutcome {
         prompts += texts
+        whileShown()
         return when (nextOutcome) {
             Answer.UNLOCK -> UnlockOutcome.Unlocked(cipher)
             Answer.CANCEL -> UnlockOutcome.Cancelled

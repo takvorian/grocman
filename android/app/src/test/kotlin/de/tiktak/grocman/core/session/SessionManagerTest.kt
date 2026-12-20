@@ -483,6 +483,36 @@ class SessionManagerTest {
     }
 
     @Test
+    fun `N3 A00_11 the background phase caused by the PIN screen does not lock again, also with the delay immediately`() = sessionTest { f ->
+        f.signedIn()
+        f.authenticator.whileShown = { f.visibility.background(); settle() }
+        assertTrue(f.session.acceptUnlockOffer())
+        f.visibility.foreground()
+        settle()
+        assertEquals("gms_secret", f.session.bearerToken())
+        f.authenticator.whileShown = {}
+        f.settings.setLockDelay(LockDelay.IMMEDIATELY)
+        settle()
+        f.visibility.background()
+        f.awaitState { it == SessionState.Locked }
+        f.visibility.foreground()
+        settle()
+
+        // The credential screen sends the app to the background; the answer arrives before the return.
+        f.authenticator.whileShown = { f.visibility.background(); settle() }
+        assertEquals(UnlockResult.UNLOCKED, f.session.unlock())
+        f.visibility.foreground()
+        settle()
+
+        assertTrue(f.session.state.value is SessionState.SignedIn)
+        assertEquals("gms_secret", f.session.bearerToken())
+        // A later, real absence locks again as before.
+        f.authenticator.whileShown = {}
+        f.visibility.background()
+        assertEquals(SessionState.Locked, f.awaitState { it == SessionState.Locked })
+    }
+
+    @Test
     fun `H4 A00_11 the token leaves memory once the delay has passed in the background, before the return`() = sessionTest { f ->
         f.signedIn()
         f.session.acceptUnlockOffer()

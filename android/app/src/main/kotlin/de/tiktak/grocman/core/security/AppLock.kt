@@ -18,8 +18,24 @@ class AppLock(private val clock: MonotonicClock) {
     /** Whether a screen currently forbids re-locking. */
     val isKeptUnlocked: Boolean get() = keepUnlockedHolders.get() > 0
 
+    private val runningPrompts = AtomicInteger()
+
+    /**
+     * N3: runs the system unlock dialog. On Android 11+ the device-credential screen may be an activity of its own that
+     * sends the app to the background; that absence is not one the lock counts, or with "immediately" a PIN could never
+     * unlock. A background phase that starts while a dialog runs is ignored for the lock decision.
+     */
+    suspend fun <T> whilePrompting(block: suspend () -> T): T {
+        runningPrompts.incrementAndGet()
+        try {
+            return block()
+        } finally {
+            runningPrompts.decrementAndGet()
+        }
+    }
+
     fun onBackground() {
-        backgroundSince = clock.elapsedMillis()
+        backgroundSince = if (runningPrompts.get() > 0) null else clock.elapsedMillis()
     }
 
     /**

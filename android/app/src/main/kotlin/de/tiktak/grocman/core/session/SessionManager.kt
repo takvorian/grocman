@@ -143,7 +143,7 @@ class SessionManager(
     /** Opens the token with the system dialog (A00.11). */
     suspend fun unlock(): UnlockResult {
         val stored = store.load() ?: return signedOut(SignOutNotice.SessionEnded)
-        return when (val opened = vault.open(stored.token, promptTexts())) {
+        return when (val opened = appLock.whilePrompting { vault.open(stored.token, promptTexts()) }) {
             OpenResult.Cancelled -> UnlockResult.CANCELLED
             is OpenResult.Refused -> UnlockResult.of(opened.problem)
             else -> {
@@ -184,7 +184,7 @@ class SessionManager(
             return false
         }
         val sealed = if (enabled) {
-            (vault.sealWithUnlockKey(current, promptTexts(TextKeys.ANDROID_UNLOCK_SETUP_TITLE)) as? SealResult.Sealed)?.token
+            (appLock.whilePrompting { vault.sealWithUnlockKey(current, promptTexts(TextKeys.ANDROID_UNLOCK_SETUP_TITLE)) } as? SealResult.Sealed)?.token
                 ?: return false
         } else {
             (vault.sealWithDeviceKey(current) as? SealResult.Sealed)?.token ?: return false
