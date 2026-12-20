@@ -1,6 +1,7 @@
 package de.tiktak.grocman.delivery.domain;
 
 import java.util.List;
+import java.util.Locale;
 import org.springframework.http.server.PathContainer;
 import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
@@ -52,9 +53,13 @@ public final class WebDelivery {
     private WebDelivery() {
     }
 
-    /** Whether the path (absolute, decoded, e.g. {@code /api/v1/x}) is one the web UI never answers. */
+    /**
+     * Whether the path (absolute, decoded, e.g. {@code /api/v1/x}) is one the web UI never answers. Case is ignored:
+     * {@code /API/v1/me} is no route of the application either, so a client with a wrongly spelt API path gets a 404
+     * problem detail, never the HTML page.
+     */
     public static boolean isExcluded(String path) {
-        PathContainer container = PathContainer.parsePath(path);
+        PathContainer container = PathContainer.parsePath(path.toLowerCase(Locale.ROOT));
         return EXCLUDED.stream().anyMatch(pattern -> pattern.matches(container));
     }
 

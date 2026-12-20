@@ -223,6 +223,17 @@ class DeliveryIT {
         assertProblem(send(get("/error")), 404, ErrorCodes.NOT_FOUND, "/error");
     }
 
+    @Test // E3 (review 6): a wrongly spelt API, Actuator or download path is a 404 problem detail, never the page
+    void excludedPathsInAnotherCase_areNotFound() throws Exception {
+        for (String path : List.of("/API/v1/me", "/Api/v1/i18n/en", "/ACTUATOR/env", "/Actuator/health",
+                "/DOWNLOAD/grocman.apk", "/V3/api-docs")) {
+            HttpResponse<String> response = send(get(path));
+
+            assertProblem(response, 404, ErrorCodes.NOT_FOUND, path);
+            assertThat(response.body()).as(path).doesNotContain("<div id=\"app\">");
+        }
+    }
+
     @Test // Q-SEC-1: only reading is open; a state-changing request to the web UI is refused
     void writingToTheWebUi_isRefused() throws Exception {
         HttpResponse<String> response = send(HttpRequest.newBuilder(uri("/settings"))

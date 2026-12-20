@@ -16,6 +16,13 @@ class WebDeliveryTest {
         assertThat(WebDelivery.isExcluded(path)).isTrue();
     }
 
+    @ParameterizedTest // E3 (review 6): in any case, so that a wrongly spelt API path never gets the HTML page
+    @ValueSource(strings = {"/API/v1/me", "/Api/v1/x", "/ACTUATOR/env", "/Actuator", "/V3/API-DOCS",
+        "/Swagger-UI.html", "/DOWNLOAD/grocman.apk", "/Error"})
+    void excludedPaths_areRecognisedInAnyCase(String path) {
+        assertThat(WebDelivery.isExcluded(path)).isTrue();
+    }
+
     @ParameterizedTest // E3: routes and files of the web UI, also names that merely start like an excluded prefix
     @ValueSource(strings = {"/", "/index.html", "/assets/index-a1b2.js", "/settings/users/5", "/apis", "/errors",
         "/downloads", "/swagger-uix"})

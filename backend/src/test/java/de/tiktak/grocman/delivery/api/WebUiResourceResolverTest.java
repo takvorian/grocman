@@ -50,6 +50,7 @@ class WebUiResourceResolverTest {
         assertThat(content(resolver.getResource("settings/users/5", location))).isEqualTo(INDEX);
         assertThat(resolver.getResource("missing.js", location)).isNull();
         assertThat(resolver.getResource("api/v1/me", location)).isNull();
+        assertThat(resolver.getResource("API/v1/me", location)).isNull();
     }
 
     @Test // E3 (review 3): a file reached through a link that points out of the directory is never delivered
