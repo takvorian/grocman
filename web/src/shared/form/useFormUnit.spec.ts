@@ -40,4 +40,21 @@ describe('useForm without a page (W00.7)', () => {
     expect(form.dirty.value).toBe(false);
     expect(form.message.value).toBeUndefined();
   });
+
+  it('W00.7: a second submit while the first one runs sends nothing', async () => {
+    setUpApp();
+    let release: ((value: unknown) => void) | undefined;
+    const save = vi.fn(() => new Promise((resolve) => {
+      release = resolve;
+    }));
+    const form = withSetup(() => useForm<Values>({ id: 'f', initial: { name: 'a' }, save }));
+    const first = form.submit();
+    const second = await form.submit();
+    expect(form.busy.value).toBe(true);
+    expect(second).toBeUndefined();
+    release?.('saved');
+    expect(await first).toBe('saved');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(form.busy.value).toBe(false);
+  });
 });
