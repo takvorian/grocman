@@ -152,6 +152,21 @@ describe('keys page (W22)', () => {
     expect(screen.getByText('This key type has no keys yet.')).toBeInTheDocument();
   });
 
+  it('D18 a: when every booking type has a key type, a new one and an empty one say so', async () => {
+    const state = shippedKeys();
+    state.types[0]!.bookingTypes = ['PURCHASE', 'CONSUME', 'STATE_CHANGE', 'INVENTORY', 'PRODUCE', 'REVERSAL'];
+    const { user } = await renderKeys('/keys', { state });
+    const hint = 'Every booking type already belongs to another key type.';
+    await user.click(screen.getByRole('button', { name: 'New key type' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+    expect(within(dialog).getByText(hint)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+    await openType(user, 'Transfer reason');
+    expect(screen.queryByText(hint)).toBeNull();
+    await openType(user, 'Spoilage reason');
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
   it('W22.3, FM-K-4: a key type for products has no booking types', async () => {
     const { user, server } = await renderKeys();
     await user.click(screen.getByRole('button', { name: 'New key type' }));
@@ -410,6 +425,15 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
       expect(await screen.findByText(/This is the last active key of a required key type/)).toBeInTheDocument();
       await vi.waitFor(() => expect(within(keyRow('Dropped')).getByText('#000000')).toBeInTheDocument());
       expect(within(keyRow('Dropped')).queryByText('Inactive')).toBeNull();
+      // deleting it is refused alike; the page shows the newest reason only, not both
+      await chooseKeyAction(user, 'Dropped', 'Delete');
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+      await vi.waitFor(() => expect(screen.getAllByRole('alert')
+        .filter((alert) => /This is the last active key/.test(alert.textContent))).toHaveLength(1));
+      expect(keyNames()).toEqual(['Expired', 'Mould', 'Dropped']);
+      await chooseKeyAction(user, 'Dropped', 'Deactivate');
+      await vi.waitFor(() => expect(screen.getAllByRole('alert')
+        .filter((alert) => /This is the last active key/.test(alert.textContent))).toHaveLength(1));
       await user.click(screen.getByRole('button', { name: 'Close message' }));
       expect(screen.queryByText(/This is the last active key/)).toBeNull();
     });

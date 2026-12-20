@@ -115,6 +115,7 @@ async function change(action: () => Promise<void>): Promise<void> {
   }
   busy.value = true;
   keysMessage.value = undefined;
+  deletion.dismiss();
   try {
     await action();
   } catch (error) {
@@ -148,6 +149,7 @@ function setActive(key: Key, active: boolean): Promise<void> {
 }
 
 function remove(key: Key): void {
+  keysMessage.value = undefined;
   void deletion.remove({ name: key.name, version: key.version, send: (headers) => deleteKey(key, headers),
     done: async () => {
       await reloadKeys();
@@ -237,7 +239,8 @@ async function submit(): Promise<void> {
         <UiTextField v-bind="form.bind('name')" :label="t('web.keys.type.name')" required />
         <template v-if="isBooking">
           <UiMultiSelect v-bind="form.bind<readonly string[]>('bookingTypes')" :label="t('web.keys.type.bookingTypes')"
-            :summary="bookingTypeNames || t('web.keys.type.noBookingTypes')" :options="bookingTypeOptions" />
+            :options="bookingTypeOptions" />
+          <small v-if="bookingTypeOptions.length === 0" class="key-type__hint">{{ t('web.keys.type.noFreeBookingTypes') }}</small>
           <div>
             <UiCheckbox v-bind="form.bind<boolean>('required')" :label="t('web.keys.type.required')"
               :disabled="requiredLocked" />

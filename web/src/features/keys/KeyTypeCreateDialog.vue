@@ -62,6 +62,9 @@ async function submit(): Promise<void> {
       <UiSelectField v-bind="form.bind('usage')" :label="t('web.keys.type.usage')" :options="usageOptions" required />
       <UiMultiSelect v-if="form.values.usage === 'BOOKING'" v-bind="form.bind<readonly string[]>('bookingTypes')"
         :label="t('web.keys.type.bookingTypes')" :options="bookingTypeOptions" />
+      <small v-if="form.values.usage === 'BOOKING' && bookingTypeOptions.length === 0" class="key-type-create__hint">
+        {{ t('web.keys.type.noFreeBookingTypes') }}
+      </small>
       <p class="key-type-create__hint">
         {{ form.values.usage === 'BOOKING' ? t('web.keys.create.bookingHint') : t('web.keys.type.productUsage') }}
       </p>
