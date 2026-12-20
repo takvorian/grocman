@@ -111,8 +111,17 @@ describe('W25.4 export and import', () => {
       await user.upload(within(dialog).getByLabelText('File'), new File(['a=b'], 'texts_DE.json'));
       expect(within(dialog).getByLabelText('Language')).toHaveValue('de');
       expect(within(dialog).queryByText('Please choose the language of the file.')).toBeNull();
+      // a file named otherwise takes back a language that came from a file name
+      for (const name of ['texts_xx.json', 'texts_en.txt', 'my_texts_de.properties']) {
+        await user.upload(within(dialog).getByLabelText('File'), new File(['a=b'], 'texts_de.json'));
+        expect(within(dialog).getByLabelText('Language')).toHaveValue('de');
+        await user.upload(within(dialog).getByLabelText('File'), new File(['a=b'], name));
+        expect(within(dialog).getByLabelText('Language')).toHaveValue('');
+      }
+      // a language picked by hand stays
+      await user.selectOptions(within(dialog).getByLabelText('Language'), 'en');
       await user.upload(within(dialog).getByLabelText('File'), new File(['a=b'], 'texts_xx.json'));
-      expect(within(dialog).getByLabelText('Language')).toHaveValue('de');
+      expect(within(dialog).getByLabelText('Language')).toHaveValue('en');
     });
 
   it('W25.4: a lost answer says that the outcome is unknown, and the table shows the current state', async () => {
@@ -172,7 +181,7 @@ describe('W25.4 export and import', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Import' }));
       expect(await within(dialog).findByText('The file cannot be read.')).toBeInTheDocument();
       expect(within(dialog).getByText('Nothing was imported.')).toBeInTheDocument();
-      const large = new File(['x'], 'big.properties', { type: 'text/plain' });
+      const large = new File(['x'], 'texts_de.properties', { type: 'text/plain' });
       Object.defineProperty(large, 'size', { value: 3 * 1024 * 1024 });
       await user.upload(within(dialog).getByLabelText('File'), large);
       await user.click(within(dialog).getByRole('button', { name: 'Import' }));

@@ -29,6 +29,8 @@ const EXPORT_NAME = /^texts_([^.]+)\.(?:properties|json)$/i;
 const OUTCOME_UNKNOWN = [ErrorCode.NETWORK, ErrorCode.TIMEOUT];
 
 const language = ref('');
+/** The language was taken from a file name (not picked by the user): a file named otherwise takes it back. */
+const languageFromFile = ref(false);
 const languageErrors = ref<FieldMessage[]>([]);
 const file = ref<File | null>(null);
 const fileErrors = ref<FieldMessage[]>([]);
@@ -40,6 +42,7 @@ const refusal = ref<{ message: string; rejected: { key: string; message: string 
 watch(() => props.open, (open) => {
   if (open) {
     language.value = '';
+    languageFromFile.value = false;
     languageErrors.value = [];
     file.value = null;
     fileErrors.value = [];
@@ -48,15 +51,28 @@ watch(() => props.open, (open) => {
   }
 });
 
-/** A file named like an export of an existing language chooses that language. */
+/**
+ * A file named like an export of an existing language chooses that language. A file named otherwise clears a language
+ * that an earlier file chose, so that no file is imported into the language of another one; a language the user
+ * picked stays.
+ */
 watch(file, (chosen) => {
   const code = chosen === null ? undefined : EXPORT_NAME.exec(chosen.name)?.[1];
   const known = props.languages.find((entry) => entry.code.toLowerCase() === code?.toLowerCase());
   if (known !== undefined) {
     language.value = known.code;
+    languageFromFile.value = true;
     languageErrors.value = [];
+  } else if (languageFromFile.value) {
+    language.value = '';
+    languageFromFile.value = false;
   }
 });
+
+function chooseLanguage(code: string): void {
+  language.value = code;
+  languageFromFile.value = false;
+}
 
 function refused(error: ApiError): void {
   const unreadable = error.fieldErrors.find((fieldError) => fieldError.field === CONTENT_FIELD);
@@ -112,8 +128,8 @@ async function upload(): Promise<void> {
 <template>
   <UiDialog :open="open" :title="t('web.texts.importTitle')" :close-label="t('web.dialog.close')" @close="emit('close')">
     <form class="texts-transfer" novalidate @submit.prevent="upload">
-      <UiSelectField id="texts-import-language" v-model="language" :label="t('web.texts.language')" required
-        :placeholder="t('web.texts.chooseLanguage')" :errors="languageErrors"
+      <UiSelectField id="texts-import-language" :model-value="language" :label="t('web.texts.language')" required
+        :placeholder="t('web.texts.chooseLanguage')" :errors="languageErrors" @update:model-value="chooseLanguage"
         :options="languages.map((entry) => ({ value: entry.code, label: t('web.texts.languageColumn', [entry.name, entry.code]) }))" />
       <UiFileField id="texts-import-file" v-model="file" :label="t('web.texts.file')" :accept="ACCEPT"
         :hint="t('web.texts.importHint', [format.number(IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE)])" :errors="fileErrors" />
