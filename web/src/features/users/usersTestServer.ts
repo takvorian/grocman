@@ -93,8 +93,8 @@ function sortRows<T>(rows: T[], url: URL): T[] {
   const [field, direction] = (url.searchParams.get('sort') ?? 'id,asc').split(',');
   const sign = direction === 'desc' ? -1 : 1;
   return [...rows].sort((left, right) => {
-    const a = String((left as Json)[field ?? 'id'] ?? '');
-    const b = String((right as Json)[field ?? 'id'] ?? '');
+    const a = String((left as Record<string, string | number | undefined>)[field ?? 'id'] ?? '');
+    const b = String((right as Record<string, string | number | undefined>)[field ?? 'id'] ?? '');
     return sign * a.localeCompare(b);
   });
 }
@@ -198,8 +198,8 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
     if ('email' in body) {
       if (body.email === null) {
         delete changed.email;
-      } else if (String(body.email).includes('@')) {
-        changed.email = String(body.email);
+      } else if ((body.email as string).includes('@')) {
+        changed.email = body.email as string;
       } else {
         return fieldError('email', 'EMAIL', 'Please enter a valid e-mail address.');
       }
@@ -208,7 +208,7 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
       if (body.language === null) {
         delete changed.language;
       } else {
-        changed.language = String(body.language);
+        changed.language = body.language as string;
       }
     }
     if (typeof body.active === 'boolean') {
