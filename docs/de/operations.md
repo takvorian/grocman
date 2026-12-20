@@ -379,6 +379,24 @@ Repository-Secrets werden ebenfalls verwendet. Das Release funktioniert dann tro
 dessen Workflow-Datei geändert wurde, könnte den Signaturschlüssel lesen; mit der Regel erhalten ihn nur Läufe für
 `main` und `v*`-Tags. Den Signaturschlüssel nie als Repository-Secret speichern.
 
+Wer an die Secrets kommt: Die Regel lässt jeden Lauf für ein Tag `v*` zu, und jeder mit Schreibrecht auf das
+Repository kann ein solches Tag auf jeden Commit setzen, auch auf einen, dessen Workflow-Datei er geändert hat; dieser
+Lauf erhält die Secrets der Umgebung. Für ein Repository mit nur einem Eigentümer genügt die Regel der Umgebung. Mit
+Mitwirkenden zusätzlich die Versions-Tags einschränken oder eine Freigabe verlangen:
+
+- Tag-Ruleset: **Settings > Rules > Rulesets > New ruleset > New tag ruleset**, Name `release-tags`, **Enforcement
+  status** **Active**, **Target tags** **Add target > Include by pattern** `v*`, die Regeln **Restrict creations**,
+  **Restrict updates** und **Restrict deletions**, den Eigentümer in die **Bypass list**, dann **Create**.
+- Erforderliche Prüfer: **Settings > Environments > release**, **Required reviewers** ankreuzen, den Eigentümer
+  hinzufügen, dann **Save protection rules**; jeder Lauf der beiden Release-Jobs wartet dann auf diese Freigabe.
+
+Unabhängig vom Signaturschlüssel kann jeder Workflow auf dem Branch eines Mitwirkenden `packages: write` anfordern und
+ohne die Signatur-Secrets Images in die Pakete des Kontos schieben; so funktioniert das Token von GitHub Actions, nur
+die Wahl der Mitwirkenden verhindert es. Der Versionscode der App ist die Zahl der Commits des gebauten Commits: Ein
+Tag auf einem älteren Commit oder ein umgeschriebenes `main` ergibt einen kleineren Code, und Telefone lehnen ein
+solches APK als Downgrade ab; nur Commits von `main` taggen, die neuer sind als der zuletzt veröffentlichte Build, und
+`main` nie umschreiben.
+
 Die CI dekodiert den Keystore mit `scripts/decode-keystore.sh` in eine temporäre Datei außerhalb des
 Arbeitsverzeichnisses: Zeichen außerhalb des Base64-Alphabets (Zeilenumbrüche, Bytereihenfolge-Markierung) werden
 verworfen, und ein Wert, der sich nicht mit Passwort und Alias als Keystore öffnen lässt, lässt den Job mit einer

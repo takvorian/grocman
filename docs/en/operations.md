@@ -364,6 +364,23 @@ secrets of the same names are used as well. The release still works, but then a 
 file was changed could read the signing key; with the rule only runs for `main` and `v*` tags get it. Never store the
 signing key as a repository secret.
 
+Who can reach the secrets: the rule admits every run for a tag `v*`, and anyone with write access to the repository
+can create such a tag on any commit, also on one whose workflow file they changed; that run gets the environment's
+secrets. For a repository with a single owner the environment rule alone is enough. With collaborators, restrict
+the version tags as well, or require an approval:
+
+- Tag ruleset: **Settings > Rules > Rulesets > New ruleset > New tag ruleset**, name `release-tags`, **Enforcement
+  status** **Active**, **Target tags** **Add target > Include by pattern** `v*`, rules **Restrict creations**,
+  **Restrict updates** and **Restrict deletions**, the owner in the **Bypass list**, then **Create**.
+- Required reviewers: **Settings > Environments > release**, tick **Required reviewers**, add the owner, then **Save
+  protection rules**; every run of the two release jobs then waits for that approval.
+
+Independently of the signing key, any workflow on a collaborator's branch can request `packages: write` and push
+images to the account's packages without the signing secrets; that is how the token of GitHub Actions works, only the
+choice of collaborators prevents it. The app's version code is the number of commits of the built commit: a tag on an
+older commit or a rewritten `main` gives a lower code, and phones refuse such an APK as a downgrade; tag only commits
+of `main` newer than the last published build, and never rewrite `main`.
+
 CI decodes the keystore with `scripts/decode-keystore.sh` into a temporary file outside the workspace: characters
 outside the base64 alphabet (line breaks, byte order mark) are dropped, and a value that does not open as a keystore
 with the password and the alias fails the job with a message that names the secrets, never their content. Gradle
