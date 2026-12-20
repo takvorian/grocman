@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A booking type with what a booking dialog needs (FM-BK-4, API-BASE {@code GET /booking-types}).
  *
- * @param keyType its key type; {@code null} when it has none, i.e. it is free for a key type (W22.3)
+ * @param keyType its key type; absent when it has none, i.e. it is free for a key type (W22.3)
  * @param required a booking of this type must carry a key
  * @param keys the active keys of the key type in sort order
  */

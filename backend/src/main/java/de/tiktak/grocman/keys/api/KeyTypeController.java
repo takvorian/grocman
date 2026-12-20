@@ -69,6 +69,7 @@ public class KeyTypeController {
 
     @PostMapping
     @RequiresPermission(Permission.KEYS_WRITE)
+    @ResponseStatus(HttpStatus.CREATED)
     @Operation(operationId = "createKeyType", summary = "Create a key type",
             description = "409 BOOKING_TYPE_ALREADY_ASSIGNED when a booking type belongs to another key type, "
                     + "409 NAME_NOT_UNIQUE; 400 NOT_FOR_PRODUCT_KEYS for booking types or 'required' on a product "

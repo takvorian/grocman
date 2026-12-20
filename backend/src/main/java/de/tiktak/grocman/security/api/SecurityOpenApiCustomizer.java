@@ -43,6 +43,12 @@ public class SecurityOpenApiCustomizer implements OperationCustomizer, OpenApiCu
     static final String ANY_PERMISSION_EXTENSION = "x-required-any-permission";
     static final String PENDING_PASSWORD_CHANGE_EXTENSION = "x-allowed-during-password-change";
     static final String SESSION_ONLY_EXTENSION = "x-session-only";
+    /**
+     * D15: every write of the user administration ({@code /users}, {@code /roles}) needs a web session, so that a
+     * token cannot raise credentials or rights that outlive its revocation; tokens may read.
+     */
+    static final String SESSION_ONLY_DESCRIPTION = " Needs a web session: 403 SESSION_REQUIRED with an access "
+            + "token (D15).";
     static final String ACCESS_PUBLIC = "public";
     static final String ACCESS_AUTHENTICATED = "authenticated";
     static final String ACCESS_PERMISSION = "permission";

@@ -64,8 +64,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Server code resolves texts only through `common.text.MessageResolver` (the i18n module's `DatabaseMessageResolver`):
   reads come from an in-memory snapshot. A change to texts or languages publishes `i18n.domain.TextsChanged` inside
   its transaction; after the commit the snapshot is marked outdated and the next read outside a transaction reloads
-  it (no second connection; a failed load is retried by the next read). Single instance only: a second instance would
-  not see changes.
+  it (no second connection; a failed load is retried by the next read). A read inside a transaction while the
+  snapshot is outdated reads the texts once through that transaction (its connection) and keeps them bound to that
+  transaction only, never published as the shared snapshot: one extra read per transaction while outdated, and a
+  check inside a transaction (the language of a user) sees a change committed a moment ago. A failed read there
+  resolves with the previous texts but leaves the transaction rollback-only. Single instance only: a second instance
+  would not see changes.
 - Tests that change texts change only keys of the test text files (`src/test/resources/i18n/i18ntest_*.properties`,
   `i18n/test_*.properties`) and restore them afterwards with `i18n.api.TextFixtures`, which restores exactly those keys.
 - Enum values are never shown raw; the client builds the key `common.enum.<EnumName>.<VALUE>`.
@@ -144,9 +148,15 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - API: base `/api/v1`, JSON camelCase. DTOs are records named `…Request` / `…Response`; entities never leave the
   service layer boundary of the API. Mappers are hand-written classes named `…Mapper`.
   Lists return `{ content, page, size, totalElements }`. References are `{ id, name }`.
+  The success status is declared with `@ResponseStatus` (default 200); a `ResponseEntity` builds the same one
+  (`ArchitectureTest`), and the description documents exactly it (`OpenApiContractTest`; 206 added for `Resource`
+  bodies, other answers such as 304 with `@ApiResponse`).
   JSON values must have their JSON type: no string ↔ number ↔ boolean coercion, empty strings and arrays never become
   `null`, no array unwrapping, enums only by exact name, dates only as `YYYY-MM-DD`, instants only as ISO-8601
-  strings; anything else is 400 `INVALID` on the field. In the OpenAPI description every record component is `required` unless annotated with JSpecify's
+  strings; anything else is 400 `INVALID` on the field. A property name twice in one
+  JSON object of a request body is 400 `MALFORMED_REQUEST`. A response never contains a `null` property: an optional
+  property is absent. `null` appears only in PATCH requests, to clear a value (the API `JsonMapper` omits `null`
+  properties and `null` map values). In the OpenAPI description every record component is `required` unless annotated with JSpecify's
   `@Nullable` (`RequiredRecordComponentsConverter`); mark optional fields accordingly.
   External JSON (barcode services, imports) is read with `common.json.ExternalJson` (Jackson's default coercions,
   unknown properties ignored), never with the injected API `JsonMapper`; never declare a second `JsonMapper` bean.
@@ -212,9 +222,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   administered from a web session only, tokens may read (`ArchitectureTest`: every write under `/api/v1/users` and
   `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is
   active, has a password and still has the session generation the session was signed in with
-  (`UserAccountService.findSessionUser`): setting or removing a password by an administrator and deactivating raise
-  it (`UserAccount.endSessions`), lock the user row first and delete the user's pairing codes in the same
-  transaction; `PairingService.create` locks the same row and checks the generation. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
+  (`UserAccountService.findSessionUser`; `WebSessions.start` stores the generation at sign-in). Setting or removing
+  a password by an administrator, deactivating and the own password change raise it: every change that must end a
+  user's sessions calls `UserAccount.endSessions()` inside a transaction that locks the user row first
+  (`UserAccountRepository.findForUpdateById`), then the Administrator role row if needed, never the other way round,
+  and deletes the user's pairing codes in the same transaction; `PairingService.create` locks the same row and checks
+  the generation. The own password change keeps the changing session signed in: it stores the new generation
+  (`WebSessions.renewAfterPasswordChange`). Deleting the session rows afterwards is clean-up only. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
   and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
   QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
   minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser
@@ -260,7 +274,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   drops the file. Clients show `GET /api/v1/files/{id}`. Binary columns: Liquibase `LONGBLOB` with
   `@JdbcTypeCode(SqlTypes.LONG32VARBINARY)` (`bytea` on PostgreSQL, never `@Lob`, which becomes `oid`); on MariaDB
   the application switches the driver to server-side prepared statements (`files.persistence.MariaDbBinaryUploads`),
-  otherwise escaped content can exceed `max_allowed_packet`. `delete(id)` flushes first, so clearing the reference and
+  otherwise escaped content can exceed `max_allowed_packet`; it is the only class that may use a JDBC driver's own
+  classes (`compileOnly`, ArchUnit). `delete(id)` flushes first, so clearing the reference and
   deleting the file in one transaction works.
 - Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
   as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
@@ -322,8 +337,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (keeping the target) and 403 `PASSWORD_CHANGE_REQUIRED` to the password page, once however many requests fail.
   Send `version` in the body (or `ifMatch(version)` for `DELETE`). Show `detail` and field messages as text at the
   field (W00.7). Never import `@/api/generated` or call `fetch` directly. Responses: an optional property is absent,
-  never `null`; `null` appears only in PATCH requests to clear a value (the server still sends `null` for some
-  properties until a backend package fixes it; `stores/language.ts` tolerates it for now).
+  never `null`; `null` appears only in PATCH requests to clear a value.
 - Loading and errors: a view shows its own loading state and handles the `ApiError`s it expects (field errors at the
   field, a message for its own action). Everything else is thrown on: the global handler (`app/errors`) shows one
   translated message in the notice area (`useNoticeStore().show(textKey('…'))` for messages of your own), ignores

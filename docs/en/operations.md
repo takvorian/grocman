@@ -111,7 +111,9 @@ Variables of `deploy/docker-compose.yml`. "Required" variables have no default; 
 The Compose file sets the database connection of the app itself (`GROCMAN_DB_URL`, `GROCMAN_DB_USER`). The app
 always listens on port 8080 inside the container; the port on the host is `GROCMAN_HTTP_PORT`. `GROCMAN_PORT` is
 only for running the jar without Docker. The time zone of the household is a setting in the user interface, not a
-container variable.
+container variable. With MariaDB the app adds `useServerPrepStmts=true` to `GROCMAN_DB_URL`; a URL that sets
+`useServerPrepStmts=false` itself is kept, but then uploads of files with many NUL, quote or backslash bytes can
+exceed the server's `max_allowed_packet` and fail, and the app logs a warning at start.
 
 The test stack `deploy/docker-compose.dev.yml` uses fixed development credentials. Its only variables are
 `GROCMAN_DEV_HTTP_PORT` (default `18080`), `GROCMAN_DEV_ADMINER_PORT` (`18081`), `GROCMAN_DEV_MAILPIT_PORT`

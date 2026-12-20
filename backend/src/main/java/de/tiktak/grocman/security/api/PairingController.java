@@ -12,11 +12,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -72,6 +74,7 @@ public class PairingController {
      */
     @PostMapping("/redeem")
     @PublicEndpoint
+    @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Redeem a pairing code for a personal access token (app)",
             description = "Same answer as POST /auth/tokens: the token is shown only in this answer and does not "
                     + "expire; DELETE /me/tokens/{id} revokes it. The device name is checked first (400, the code "
