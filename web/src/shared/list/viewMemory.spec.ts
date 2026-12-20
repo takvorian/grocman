@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setUpApp } from '@/test/app';
 import { problemResponse, testUser } from '@/test/fakeServer';
 import { createViewMemory, flushViewSaves, VIEW_CONTENT_MAX_LENGTH } from './viewMemory';
@@ -10,6 +10,10 @@ function memory(onFailure = vi.fn()) {
 }
 
 describe('remembered view state (Q-UX-2)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('Q-UX-2: nothing stored is no error; an unchanged state is not sent again', async () => {
     const { server } = setUpApp({ user: testUser() });
     const { view, onFailure } = memory();
@@ -17,10 +21,27 @@ describe('remembered view state (Q-UX-2)', () => {
     view.save({ size: 50 });
     await vi.waitFor(() => expect(server.views.get('test.list')?.content).toEqual({ size: 50 }));
     view.save({ size: 50 });
-    view.flush();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await flushViewSaves(); // sends whatever is pending and waits for it
     expect(server.requestsTo('PUT', PATH)).toHaveLength(1);
     expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  it('Q-UX-2: saves are debounced: changes within the pause send one PUT with the last state', async () => {
+    const { server } = setUpApp({ user: testUser() });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const view = createViewMemory('test.list', { delayMs: 1000, onFailure: vi.fn() });
+    view.save({ size: 25 });
+    vi.advanceTimersByTime(999);
+    view.save({ size: 50 });
+    vi.advanceTimersByTime(999);
+    view.save({ size: 100 });
+    vi.advanceTimersByTime(999);
+    expect(server.requestsTo('PUT', PATH)).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    vi.useRealTimers();
+    await flushViewSaves();
+    expect(server.requestsTo('PUT', PATH)).toHaveLength(1);
+    expect(server.views.get('test.list')?.content).toEqual({ size: 100 });
   });
 
   it('Q-UX-2: a state too large for the server keeps sort, size and columns and drops the filters', async () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { flushViewSaves } from './viewMemory';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, IN_USE_NAME, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import type { ViewStateResponse } from '@/api';
@@ -13,6 +14,14 @@ const WAIT = { timeout: 4000 };
 
 function manyItems(count = 60): DemoItem[] {
   return Array.from({ length: count }, (_, index) => demoItem(index + 1));
+}
+
+/**
+ * A user whose steps never wait for a timer (`delay: null`): the debounce of the search (300 ms) and of the
+ * remembered view (1 s) cannot run out between two steps, however slow the machine is.
+ */
+function steadyUser() {
+  return userEvent.setup({ delay: null });
 }
 
 async function renderDemo(items: DemoItem[] = manyItems(), options: AppOptions = {}) {
@@ -125,7 +134,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     async () => {
       const { server, user } = await renderDemo();
       const before = server.requestsTo('GET', DEMO_PATH).length;
-      await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'item 1');
+      await steadyUser().type(screen.getByRole('searchbox', { name: 'Search items' }), 'item 1');
       await vi.waitFor(() => expect(listQuery(server).get('q')).toBe('item 1'), WAIT);
       // one request after typing six characters, not six
       expect(server.requestsTo('GET', DEMO_PATH).length).toBe(before + 1);
@@ -205,7 +214,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
 
   it('Q-UX-2: sort, page size, columns and filters are stored at the user (debounced, the last state wins)',
     async () => {
-      const { server, user } = await renderDemo();
+      const { server } = await renderDemo();
+      const user = steadyUser();
       await user.click(within(screen.getByRole('columnheader', { name: 'Price' })).getByRole('button'));
       await user.selectOptions(screen.getByRole('combobox', { name: 'Entries per page' }), '100');
       await user.click(screen.getByRole('button', { name: 'Columns' }));
@@ -213,12 +223,13 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       await user.click(screen.getByRole('checkbox', { name: 'Changed' }));
       await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'false');
       await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'item');
-      await vi.waitFor(() => expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(1), WAIT);
-      expect(server.views.get('demo.items')).toEqual({
-        version: 0,
-        content: { sort: 'price,asc', size: 100, columns: { category: false, updatedAt: true },
-          filters: { active: false } },
-      });
+      const last = { sort: 'price,asc', size: 100, columns: { category: false, updatedAt: true },
+        filters: { active: false } };
+      await vi.waitFor(() => expect(server.views.get('demo.items')?.content).toEqual(last), WAIT);
+      await flushViewSaves();
+      // the last state is stored; the steps came faster than the pause, so it took one save (debounce: viewMemory.spec)
+      expect(server.views.get('demo.items')).toEqual({ version: 0, content: last });
+      expect(server.requestsTo('PUT', VIEW_PATH)).toHaveLength(1);
       // neither the search nor the page number is remembered
       expect(JSON.stringify(server.views.get('demo.items'))).not.toContain('item');
     });
