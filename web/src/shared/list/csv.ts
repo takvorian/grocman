@@ -30,7 +30,8 @@ export const CSV_LINE_END = '\r\n';
 export const CSV_MIME_TYPE = 'text/csv;charset=utf-8';
 const COMMA = ',';
 const SEMICOLON = ';';
-const FORMULA_START = /^[=+\-@\t\r]/;
+/** Leading white space does not stop a spreadsheet from reading `  =1+1` as a formula. */
+const FORMULA_START = /^(?:[\t\r]|[\s\u00a0\u3000]*[=+\-@\uff1d\uff0b\uff0d\uff20])/;
 const NEEDS_QUOTES = /["\r\n]/;
 /** Characters not allowed in file names on common systems, and control characters. */
 const FILE_NAME_FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f\u007f]/g;
@@ -40,7 +41,10 @@ export function csvDialect(locale: string): CsvDialect {
   return { decimal, separator: decimal === COMMA ? SEMICOLON : COMMA };
 }
 
-/** A text cell that a spreadsheet would read as formula gets a leading apostrophe. */
+/**
+ * A text cell that a spreadsheet would read as formula gets a leading apostrophe: it starts with tab or CR, or its
+ * first character after white space is `=`, `+`, `-`, `@` (or their full-width forms, which some spreadsheets read too).
+ */
 export function neutraliseFormula(text: string): string {
   return FORMULA_START.test(text) ? `'${text}` : text;
 }

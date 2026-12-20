@@ -75,7 +75,8 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
 </script>
 
 <template>
-  <section class="data-table" :aria-labelledby="captionId">
+  <!-- One landmark per list: the scrolling region below carries the name; this section has none, so it is none. -->
+  <section class="data-table">
     <div class="data-table__toolbar">
       <ListFilters :list="list" :id-prefix="id" />
       <div class="data-table__tools">
@@ -95,7 +96,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
       :dismiss-label="t('web.list.dismiss')" @dismiss="list.dismissRememberFailure()">
       {{ t('web.list.viewNotSaved') }}
     </UiMessage>
-    <p class="visually-hidden" aria-live="polite">{{ announcement }}</p>
+    <p class="visually-hidden" role="status">{{ announcement }}</p>
     <div class="data-table__region" role="region" :aria-labelledby="captionId" tabindex="0">
       <table class="data-table__table" :aria-busy="list.loading.value ? 'true' : 'false'">
         <caption :id="captionId" class="visually-hidden">{{ t(list.options.title) }}</caption>
@@ -137,7 +138,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
             <td :colspan="columnCount">
               <span v-if="status === 'starting'">{{ t('web.list.loading') }}</span>
               <span v-else-if="status === 'error'" class="data-table__failure">
-                {{ list.failure.value ?? t('web.list.loadFailed') }}
+                <span role="alert">{{ list.failure.value ?? t('web.list.loadFailed') }}</span>
                 <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')" @click="list.reload()" />
               </span>
               <span v-else-if="list.narrowed.value" class="data-table__failure">

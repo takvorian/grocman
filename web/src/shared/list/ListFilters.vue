@@ -4,7 +4,7 @@ import { useText } from '@/shared/i18n';
 import { useFormat } from '@/shared/format';
 import { UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextField, type ChoiceOption } from '@/shared/ui';
 import {
-  dateRangeProblem, numberRangeProblem, type BooleanFilter, type DateRange, type FilterDefinitions, type ListFilter,
+  dateRangeProblem, TEXT_FILTER_MAX_LENGTH, numberRangeProblem, type BooleanFilter, type DateRange, type FilterDefinitions, type ListFilter,
   type MultiChoiceFilter, type NumberRange, type NumberRangeFilter,
 } from './filters';
 import type { FieldMessage } from '@/shared/ui';
@@ -14,6 +14,8 @@ import type { ListView } from './useListView';
 const props = defineProps<{ list: ListView<Row, F>; idPrefix: string }>();
 const { t } = useText();
 const format = useFormat();
+/** The search goes to the same kind of API parameter as a text filter. */
+const SEARCH_MAX_LENGTH = TEXT_FILTER_MAX_LENGTH;
 const MIN = 'min';
 const MAX = 'max';
 const TRUE = 'true';
@@ -101,7 +103,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
       type="search"
       :label="t(list.options.search)"
       :model-value="list.search.value"
-      :maxlength="100"
+      :maxlength="SEARCH_MAX_LENGTH"
       @update:model-value="list.setSearch"
     />
     <template v-for="[key, filter] in entries" :key="key">

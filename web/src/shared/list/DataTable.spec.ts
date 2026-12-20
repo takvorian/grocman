@@ -73,9 +73,11 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     const firstRow = screen.getAllByRole('row')[1] as HTMLElement;
     expect(within(firstRow).getAllByRole('cell').map((cell) => cell.textContent.trim()))
       .toEqual(['Fruit', '1.5', '€1.99', '12/02/2026', 'No', '']); // the last cell holds the row's menu button
-    // shown below the table and announced politely after loading
-    expect(screen.getAllByText('Entries: 60').map((element) => element.getAttribute('aria-live')))
-      .toEqual(['polite', null]);
+    // shown below the table and announced politely after loading (a status)
+    expect(screen.getAllByRole('status').some((status) => status.textContent === 'Entries: 60')).toBe(true);
+    expect(screen.getAllByText('Entries: 60')).toHaveLength(2);
+    // one landmark per list: the scrolling region, named after the list
+    expect(screen.getAllByRole('region', { name: 'Demo items' })).toHaveLength(1);
     expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
     expect(screen.getByRole('columnheader', { name: 'Quantity' })).toHaveAttribute('aria-sort', 'none');
@@ -180,7 +182,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     });
     expect(screen.getByText('There are no entries yet.')).toBeInTheDocument();
     await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'zz');
-    expect(await screen.findByText('The list could not be loaded.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('The list could not be loaded.');
     failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('No entries match the search and the filters.')).toBeInTheDocument();

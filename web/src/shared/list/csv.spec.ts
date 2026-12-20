@@ -24,10 +24,11 @@ describe('CSV export format (W00.6)', () => {
   });
 
   it('W00.6: text that a spreadsheet would run as a formula is neutralised', () => {
-    for (const dangerous of ['=1+1', '+1', '-1', '@SUM(A1)', '\tx', '\rx']) {
+    for (const dangerous of ['=1+1', '+1', '-1', '@SUM(A1)', '\tx', '\rx', ' =1+1', '\u00a0 @x', '\n-1', '\uff1d1']) {
       expect(neutraliseFormula(dangerous)).toBe(`'${dangerous}`);
     }
     expect(neutraliseFormula('a=1')).toBe('a=1');
+    expect(neutraliseFormula(' a-1')).toBe(' a-1');
     expect(csvCell('text', '=HYPERLINK("x")', context('en'))).toBe('\'=HYPERLINK("x")');
   });
 
