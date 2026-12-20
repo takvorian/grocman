@@ -120,12 +120,33 @@ export async function callConditional<T>(operation: Promise<Outcome<T>>): Promis
   return settle(operation, true);
 }
 
+/** A file the server answered: its content as it came and the response (`Content-Disposition`, `Content-Type`). */
+export interface TextResult {
+  text: string;
+  response: Response;
+}
+
+/**
+ * Like {@link call} for an operation that answers a file of any text type (W25.4 export: properties or JSON): pass
+ * `parseAs: 'text'` to the operation, so that the content is passed through unchanged and never parsed. A 2xx
+ * without a body is UNEXPECTED_RESPONSE.
+ */
+export async function callForText(operation: Promise<Outcome<unknown>>): Promise<TextResult> {
+  const { data, response } = await settle(operation, false, false);
+  if (typeof data !== 'string') {
+    throw ApiError.unexpected(response.status);
+  }
+  return { text: data, response };
+}
+
 /** The If-Match header with the version of an entity (API-C-6): for DELETE, which has no body for `version`. */
 export function ifMatch(version: number): Record<string, string> {
   return { [IF_MATCH_HEADER]: `"${version}"` };
 }
 
-async function settle<T>(operation: Promise<Outcome<T>>, acceptNotModified: boolean): Promise<ConditionalResult<T>> {
+/** `jsonOnly`: a success must carry JSON (every operation but a file download, see {@link callForText}). */
+async function settle<T>(operation: Promise<Outcome<T>>, acceptNotModified: boolean, jsonOnly = true):
+  Promise<ConditionalResult<T>> {
   const { data, error, response } = await operation;
   if (response === undefined) {
     if (isTimeout(error)) {
@@ -138,7 +159,7 @@ async function settle<T>(operation: Promise<Outcome<T>>, acceptNotModified: bool
   }
   if (response.ok) {
     // The generated client reports a body it could not parse as error, and returns any other body as it came.
-    if (error !== undefined || !hasExpectedBody(response)) {
+    if (error !== undefined || (jsonOnly && !hasExpectedBody(response))) {
       throw ApiError.unexpected(response.status);
     }
     return { data, response };
@@ -148,7 +169,7 @@ async function settle<T>(operation: Promise<Outcome<T>>, acceptNotModified: bool
   throw failure;
 }
 
-/** Every operation of the contract answers JSON, or nothing (204). */
+/** Every operation of the contract answers JSON, or nothing (204); the file export is read with callForText. */
 function hasExpectedBody(response: Response): boolean {
   return response.status === NO_CONTENT_STATUS || response.headers.get('Content-Length') === '0'
     || JSON_CONTENT_TYPE.test(response.headers.get('Content-Type') ?? '');
