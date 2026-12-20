@@ -54,6 +54,12 @@ class TextKeyConsistencyTest {
     }
 
     @Test
+    fun `Q-I18N-8 the app's German texts quote with German quotation marks`() {
+        val straight = BackendTexts.texts("de").filter { (key, text) -> key.startsWith("android.") && text.contains('"') }
+        assertEquals("German texts with straight quotes (use „…“)", emptySet<String>(), straight.keys)
+    }
+
+    @Test
     fun `Q-I18N-5 texts shown before sign-in are delivered anonymously`() {
         val beforeSignIn = listOf("feature/login/", "feature/unlock/")
         val files = BackendTexts.sourceDirectory.walkTopDown().filter { file ->
