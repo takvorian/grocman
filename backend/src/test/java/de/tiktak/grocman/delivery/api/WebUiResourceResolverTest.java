@@ -10,6 +10,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -51,6 +52,19 @@ class WebUiResourceResolverTest {
         assertThat(resolver.getResource("missing.js", location)).isNull();
         assertThat(resolver.getResource("api/v1/me", location)).isNull();
         assertThat(resolver.getResource("API/v1/me", location)).isNull();
+    }
+
+    @Test // E3 (recheck 1): decisions are taken on the path decoded once; undecodable or doubly encoded is not found
+    void encodedPaths_areDecidedOnTheDecodedPath() throws Exception {
+        WebUiResourceResolver resolver = new WebUiResourceResolver(directory, true);
+
+        for (String path : List.of("%41PI/v1/me", "%41ctuator/health", "%44ownload/grocman.apk", "a%70i/v1/me",
+                "%zz", "settings/%2541PI", "%E0%A4%A")) {
+            assertThat(resolver.getResource(path, location)).as(path).isNull();
+        }
+        assertThat(content(resolver.getResource("assets/%61pp.js", location))).isEqualTo("app");
+        assertThat(content(resolver.getResource("settings/%75sers", location))).isEqualTo(INDEX);
+        assertThat(resolver.getResource("missing%2Ejs", location)).isNull();
     }
 
     @Test // E3 (review 3): a file reached through a link that points out of the directory is never delivered

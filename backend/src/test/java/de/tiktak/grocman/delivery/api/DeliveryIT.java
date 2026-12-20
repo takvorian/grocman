@@ -234,6 +234,20 @@ class DeliveryIT {
         }
     }
 
+    @Test // E3 (recheck 1): an encoded spelling of an excluded path is decided on the decoded path: never the page
+    void encodedExcludedPaths_neverGetThePage() throws Exception {
+        for (String path : List.of("/%41PI/v1/me", "/%41ctuator/health", "/%44ownload/grocman.apk")) {
+            HttpResponse<String> response = send(get(path));
+
+            assertProblem(response, 404, ErrorCodes.NOT_FOUND, path);
+            assertThat(response.body()).as(path).doesNotContain("<div id=\"app\">");
+        }
+        HttpResponse<String> api = send(get("/a%70i/v1/me"));
+
+        assertThat(api.statusCode()).isEqualTo(401);
+        assertThat(contentType(api)).isEqualTo(PROBLEM_JSON);
+    }
+
     @Test // Q-SEC-1: only reading is open; a state-changing request to the web UI is refused
     void writingToTheWebUi_isRefused() throws Exception {
         HttpResponse<String> response = send(HttpRequest.newBuilder(uri("/settings"))
