@@ -14,9 +14,9 @@ class WebUiResourcesTest {
 
     @Test // E3: existing and not (yet) existing directories both end with a slash, as resource locations must
     void directoryLocation_isAFileUrlEndingWithASlash() {
-        assertThat(WebUiResources.directoryLocation(directory.toString()))
+        assertThat(WebUiResources.directoryLocation(directory))
                 .startsWith("file:").endsWith("/").isEqualTo(directory.toUri().toString());
-        assertThat(WebUiResources.directoryLocation(directory.resolve("missing").toString()))
+        assertThat(WebUiResources.directoryLocation(directory.resolve("missing")))
                 .startsWith("file:").endsWith("/missing/");
     }
 }

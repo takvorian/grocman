@@ -1,20 +1,19 @@
 package de.tiktak.grocman.delivery.api;
 
-import de.tiktak.grocman.delivery.domain.DeliverySettings;
 import de.tiktak.grocman.delivery.domain.WebDelivery;
+import de.tiktak.grocman.delivery.domain.WebUiDirectory;
 import java.nio.file.Path;
 import java.time.Duration;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.Optional;
 import org.springframework.http.CacheControl;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * E3: the built web UI from {@code GROCMAN_WEB_DIR}, after every controller (resource handlers come last):
+ * E3: the built web UI from {@code GROCMAN_WEB_DIR} ({@link WebUiDirectory}), after every controller (resource
+ * handlers come last):
  * <ul>
  *   <li>{@code /assets/**}: Vite's content-hashed files, cached privately for a year as immutable; a missing one is
  *       404;</li>
@@ -24,13 +23,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  *   <li>{@code /}: forwarded to {@code /index.html} (a resource handler ignores the empty path).</li>
  * </ul>
  * Content types come from the file extension; Spring's resource handling answers conditional requests
- * ({@code Last-Modified}) and byte ranges. Without a configured directory nothing is registered and every such path
- * is 404 through the normal error handling. Who may fetch these paths is decided in the security filter chain.
+ * ({@code Last-Modified}) and byte ranges. Without a usable directory nothing is registered and every such path is 404
+ * through the normal error handling. Who may fetch these paths is decided in the security filter chain.
  */
 @Component
 public class WebUiResources implements WebMvcConfigurer {
 
-    private static final Logger LOG = LoggerFactory.getLogger(WebUiResources.class);
     /**
      * Private: a response may carry a renewed session cookie (security.api.RememberedCookieRenewal) or the CSRF cookie,
      * which a shared cache must never hand to someone else.
@@ -42,42 +40,42 @@ public class WebUiResources implements WebMvcConfigurer {
     private static final String DIRECTORY_SEPARATOR = "/";
     private static final String FORWARD = "forward:";
 
-    private final DeliverySettings settings;
+    private final WebUiDirectory directory;
 
-    public WebUiResources(DeliverySettings settings) {
-        this.settings = settings;
+    public WebUiResources(WebUiDirectory directory) {
+        this.directory = directory;
     }
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        String webDirectory = settings.webDirectory();
-        if (!StringUtils.hasText(webDirectory)) {
-            LOG.info("No web UI configured (GROCMAN_WEB_DIR): only the API is served");
+        Optional<Path> realPath = directory.realPath();
+        if (realPath.isEmpty()) {
             return;
         }
-        String location = directoryLocation(webDirectory);
+        String location = directoryLocation(realPath.get());
         registry.addResourceHandler(ROOT + WebDelivery.ASSETS_DIRECTORY + ALL_BELOW)
                 .addResourceLocations(location + WebDelivery.ASSETS_DIRECTORY + DIRECTORY_SEPARATOR)
                 .setCacheControl(ASSET_CACHE)
-                .resourceChain(false);
+                .resourceChain(false)
+                .addResolver(new WebUiResourceResolver(directory, false));
         // No caching resolver: the fallback answers any route, a cache keyed by path would grow without bound.
         registry.addResourceHandler(ALL_BELOW)
                 .addResourceLocations(location)
                 .setCacheControl(REVALIDATED)
                 .resourceChain(false)
-                .addResolver(new WebUiResourceResolver());
+                .addResolver(new WebUiResourceResolver(directory, true));
     }
 
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
-        if (StringUtils.hasText(settings.webDirectory())) {
+        if (directory.realPath().isPresent()) {
             registry.addViewController(ROOT).setViewName(FORWARD + ROOT + WebDelivery.INDEX_FILE);
         }
     }
 
     /** {@code file:} URL of the directory, ending with a slash as resource locations must. */
-    static String directoryLocation(String directory) {
-        String location = Path.of(directory).toAbsolutePath().normalize().toUri().toString();
+    static String directoryLocation(Path directory) {
+        String location = directory.toUri().toString();
         return location.endsWith(DIRECTORY_SEPARATOR) ? location : location + DIRECTORY_SEPARATOR;
     }
 }
