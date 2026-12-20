@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +53,8 @@ class DeliveryIT {
     private static final String CONTENT_SECURITY_POLICY = "Content-Security-Policy";
     private static final String REFERRER_POLICY = "Referrer-Policy";
     private static final String X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+    private static final String HEAD = "HEAD";
+    private static final String APK_FIXTURE = "delivery/grocman.apk";
     private static final String APK_CONTENT_TYPE = "application/vnd.android.package-archive";
 
     @LocalServerPort
@@ -83,7 +86,7 @@ class DeliveryIT {
     @DynamicPropertySource
     static void deliveredFiles(DynamicPropertyRegistry registry) {
         registry.add("grocman.delivery.web-directory", () -> fixture("delivery/web").toString());
-        registry.add("grocman.delivery.apk-file", () -> fixture("delivery/grocman.apk").toString());
+        registry.add("grocman.delivery.apk-file", () -> fixture(APK_FIXTURE).toString());
     }
 
     // --- Web UI ------------------------------------------------------------------------------------------------
@@ -237,7 +240,7 @@ class DeliveryIT {
 
     @Test // W01.1, Q-SEC-1: the APK is downloaded without sign-in, as attachment with type, length and validators
     void apk_isDownloadedWithoutSignIn() throws Exception {
-        byte[] expected = Files.readAllBytes(fixture("delivery/grocman.apk"));
+        byte[] expected = Files.readAllBytes(fixture(APK_FIXTURE));
 
         HttpResponse<byte[]> response = client.send(get(WebDelivery.APP_DOWNLOAD_PATH).build(),
                 HttpResponse.BodyHandlers.ofByteArray());
@@ -272,13 +275,40 @@ class DeliveryIT {
     @Test // W01.1: HEAD and byte ranges work like for any download
     void headAndRange_areSupported() throws Exception {
         HttpResponse<String> head = send(HttpRequest.newBuilder(uri(WebDelivery.APP_DOWNLOAD_PATH))
-                .method("HEAD", HttpRequest.BodyPublishers.noBody()));
+                .method(HEAD, HttpRequest.BodyPublishers.noBody()));
         HttpResponse<String> range = send(get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, "bytes=0-6"));
 
         assertThat(head.statusCode()).isEqualTo(200);
         assertThat(head.body()).isEmpty();
         assertThat(range.statusCode()).isEqualTo(206);
         assertThat(range.body()).isEqualTo("Fixture");
+    }
+
+    @Test // W01.1 (review 4): a range that cannot be served is 416 with the size and without the file
+    void unsatisfiableRange_isAnsweredWithoutBody() throws Exception {
+        long size = Files.size(fixture(APK_FIXTURE));
+        String tooMany = "bytes=" + String.join(",", Collections.nCopies(101, "0-0"));
+        for (String range : List.of("bytes=" + size + "-", "bytes=99999-100000", "bytes=0-10,20-30,0-" + size,
+                tooMany, "bytes=x-y")) {
+            HttpResponse<String> response = send(get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, range));
+
+            assertThat(response.statusCode()).as(range).isEqualTo(416);
+            assertThat(header(response, HttpHeaders.CONTENT_RANGE)).as(range).isEqualTo("bytes */" + size);
+            assertThat(response.body()).as(range).isEmpty();
+            assertThat(header(response, HttpHeaders.CONTENT_LENGTH)).as(range).isIn(null, "0");
+        }
+    }
+
+    @Test // W01.1 (review 4): preconditions come before the range: an unchanged APK is 304 whatever the range says
+    void unchangedApkWithUnsatisfiableRange_isNotModified() throws Exception {
+        String entityTag = header(send(get(WebDelivery.APP_DOWNLOAD_PATH)), HttpHeaders.ETAG);
+
+        HttpResponse<String> response = send(get(WebDelivery.APP_DOWNLOAD_PATH)
+                .header(HttpHeaders.RANGE, "bytes=99999-").header(HttpHeaders.IF_NONE_MATCH, entityTag));
+
+        assertThat(response.statusCode()).isEqualTo(304);
+        assertThat(response.headers().allValues(HttpHeaders.ETAG)).containsExactly(entityTag);
+        assertThat(header(response, HttpHeaders.CACHE_CONTROL)).isEqualTo(NO_CACHE);
     }
 
     @Test // W01.1: the download is public for signed-in callers too, and only by GET or HEAD
