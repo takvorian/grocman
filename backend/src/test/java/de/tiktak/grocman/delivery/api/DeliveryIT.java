@@ -1,0 +1,308 @@
+package de.tiktak.grocman.delivery.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.delivery.domain.WebDelivery;
+import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestToken;
+import de.tiktak.grocman.testsupport.TestUsers;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * E3, Q-SEC-1, W01.1, Pflichtenheft 3.4: the web UI and the APK as the image delivers them, through a real Tomcat
+ * (forward of {@code /}, compression) with the fixture files in {@code src/test/resources/delivery}. The rules of the
+ * single-page application's fallback, the cache and security headers, and that nothing else is opened.
+ */
+@IntegrationTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+class DeliveryIT {
+
+    private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    private static final String ASSET = "/assets/index-Fixture1.js";
+    private static final String HTML = "text/html";
+    private static final String NO_CACHE = "no-cache";
+    private static final String PROBLEM_JSON = "application/problem+json";
+    private static final String NO_SNIFF = "nosniff";
+    private static final String CONTENT_SECURITY_POLICY = "Content-Security-Policy";
+    private static final String REFERRER_POLICY = "Referrer-Policy";
+    private static final String X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+    private static final String APK_CONTENT_TYPE = "application/vnd.android.package-archive";
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private TestUsers users;
+
+    @Autowired
+    private JsonMapper json;
+
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+
+    @DynamicPropertySource
+    static void deliveredFiles(DynamicPropertyRegistry registry) {
+        registry.add("grocman.delivery.web-directory", () -> fixture("delivery/web").toString());
+        registry.add("grocman.delivery.apk-file", () -> fixture("delivery/grocman.apk").toString());
+    }
+
+    // --- Web UI ------------------------------------------------------------------------------------------------
+
+    @Test // E3, Q-SEC-1: the sign-in page loads without session: "/" is index.html, never cached, with the headers
+    void root_isTheIndexPageForAnonymousCallers() throws Exception {
+        HttpResponse<String> response = send(get("/"));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("<div id=\"app\"></div>");
+        assertThat(contentType(response)).startsWith(HTML);
+        assertThat(header(response, HttpHeaders.CACHE_CONTROL)).isEqualTo(NO_CACHE);
+        assertWebUiHeaders(response);
+    }
+
+    @Test // E3, Q-SEC-2: the page receives the CSRF cookie it needs for the sign-in (same origin)
+    void indexPage_issuesTheCsrfCookie() throws Exception {
+        HttpResponse<String> response = send(get("/"));
+
+        assertThat(response.headers().allValues(HttpHeaders.SET_COOKIE)).anyMatch(cookie -> cookie.startsWith(
+                "XSRF-TOKEN="));
+    }
+
+    @Test // E3: history mode: a route of the single-page application is answered with index.html (deep link, reload)
+    void routeOfTheApplication_isAnsweredWithTheIndexPage() throws Exception {
+        for (String route : List.of("/settings/users/5", "/login", "/index.html", "/stock?view=all")) {
+            HttpResponse<String> response = send(get(route));
+
+            assertThat(response.statusCode()).as(route).isEqualTo(200);
+            assertThat(response.body()).as(route).contains("<div id=\"app\"></div>");
+            assertThat(header(response, HttpHeaders.CACHE_CONTROL)).as(route).isEqualTo(NO_CACHE);
+            assertWebUiHeaders(response);
+        }
+    }
+
+    @Test // E3: hashed assets are cached for a year as immutable, with their content type
+    void asset_isCachedAsImmutable() throws Exception {
+        HttpResponse<String> response = send(get(ASSET));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo(Files.readString(fixture("delivery/web" + ASSET)));
+        assertThat(contentType(response)).startsWith("text/javascript");
+        assertThat(header(response, HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=31536000, public, immutable");
+        assertThat(header(response, HttpHeaders.LAST_MODIFIED)).isNotNull();
+        assertWebUiHeaders(response);
+    }
+
+    @Test // E3: content types of the other files of the build, revalidated on every use
+    void otherFiles_haveTheirContentTypes() throws Exception {
+        assertContentType("/assets/index-Fixture1.css", "text/css");
+        assertContentType("/favicon.svg", "image/svg+xml");
+        assertContentType("/manifest.webmanifest", "application/manifest+json");
+        assertThat(header(send(get("/favicon.svg")), HttpHeaders.CACHE_CONTROL)).isEqualTo(NO_CACHE);
+    }
+
+    @Test // E3: text files are compressed for browsers that accept it
+    void textFiles_areCompressed() throws Exception {
+        HttpResponse<String> response = send(get(ASSET).header(HttpHeaders.ACCEPT_ENCODING, "gzip"));
+
+        assertThat(header(response, HttpHeaders.CONTENT_ENCODING)).isEqualTo("gzip");
+    }
+
+    @Test // E3: an unchanged file is answered with 304
+    void unchangedFile_isNotModified() throws Exception {
+        String lastModified = header(send(get(ASSET)), HttpHeaders.LAST_MODIFIED);
+
+        HttpResponse<String> response = send(get(ASSET).header(HttpHeaders.IF_MODIFIED_SINCE, lastModified));
+
+        assertThat(response.statusCode()).isEqualTo(304);
+        assertThat(response.body()).isEmpty();
+    }
+
+    @Test // E3: a path that looks like a file is never answered with index.html: missing is 404
+    void missingFile_isNotFound() throws Exception {
+        for (String path : List.of("/assets/missing-Fixture2.js", "/assets/no-extension", "/missing.png",
+                "/settings/logo.svg")) {
+            assertProblem(send(get(path)), 404, ErrorCodes.NOT_FOUND, path);
+        }
+    }
+
+    @Test // E3: a file outside the web directory is never delivered
+    void pathOutsideTheDirectory_isRejected() throws Exception {
+        for (String path : List.of("/..%2Fgrocman.apk", "/%2e%2e/grocman.apk", "/assets/../../grocman.apk")) {
+            HttpResponse<String> response = send(get(path));
+
+            assertThat(response.statusCode()).as(path).isBetween(400, 499);
+            assertThat(response.body()).as(path).doesNotContain("Fixture standing in for the APK");
+        }
+    }
+
+    @Test // Q-SEC-1: the web UI opens nothing else: every excluded path stays closed for anonymous callers
+    void excludedPaths_stayClosedForAnonymousCallers() throws Exception {
+        for (String path : List.of("/api", "/api/v1/made-up", "/api/v1/me", "/actuator", "/actuator/env",
+                "/actuator/info", "/v3/api-docs", "/swagger-ui.html", "/swagger-ui/index.html", "/download/other.apk",
+                "/download/")) {
+            HttpResponse<String> response = send(get(path));
+
+            assertThat(response.statusCode()).as(path).isEqualTo(401);
+            assertThat(contentType(response)).as(path).isEqualTo(PROBLEM_JSON);
+        }
+    }
+
+    @Test // E3: an excluded path is never answered with index.html, also for signed-in callers
+    void excludedPaths_neverFallBackToTheIndexPage() throws Exception {
+        TestToken token = users.tokenWithPermissions();
+
+        assertProblem(send(get("/api/v1/made-up").header(HttpHeaders.AUTHORIZATION, bearer(token))), 404,
+                ErrorCodes.NOT_FOUND, "/api/v1/made-up");
+        for (String path : List.of("/actuator/env", "/download/other.apk")) {
+            assertProblem(send(get(path).header(HttpHeaders.AUTHORIZATION, bearer(token))), 403,
+                    ErrorCodes.FORBIDDEN, path);
+        }
+        assertProblem(send(get("/error")), 404, ErrorCodes.NOT_FOUND, "/error");
+    }
+
+    @Test // Q-SEC-1: only reading is open; a state-changing request to the web UI is refused
+    void writingToTheWebUi_isRefused() throws Exception {
+        HttpResponse<String> response = send(HttpRequest.newBuilder(uri("/settings"))
+                .POST(HttpRequest.BodyPublishers.ofString("x")));
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body()).doesNotContain("<div id=\"app\"></div>");
+    }
+
+    @Test // Q-SEC: the API keeps its headers; the web UI's policy is not added to it
+    void apiResponses_keepTheirHeaders() throws Exception {
+        HttpResponse<String> response = send(get("/api/v1/i18n/en?scope=web"));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(header(response, X_CONTENT_TYPE_OPTIONS)).isEqualTo(NO_SNIFF);
+        assertThat(header(response, CONTENT_SECURITY_POLICY)).isNull();
+    }
+
+    // --- APK download ------------------------------------------------------------------------------------------
+
+    @Test // W01.1, Q-SEC-1: the APK is downloaded without sign-in, as attachment with type, length and validators
+    void apk_isDownloadedWithoutSignIn() throws Exception {
+        byte[] expected = Files.readAllBytes(fixture("delivery/grocman.apk"));
+
+        HttpResponse<byte[]> response = client.send(get(WebDelivery.APP_DOWNLOAD_PATH).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo(expected);
+        assertThat(response.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValue(APK_CONTENT_TYPE);
+        assertThat(response.headers().firstValue(HttpHeaders.CONTENT_DISPOSITION))
+                .hasValue("attachment; filename=\"grocman.apk\"");
+        assertThat(response.headers().firstValue(HttpHeaders.CONTENT_LENGTH)).hasValue(
+                Integer.toString(expected.length));
+        assertThat(response.headers().allValues(X_CONTENT_TYPE_OPTIONS)).containsExactly(NO_SNIFF);
+        assertThat(response.headers().firstValue(HttpHeaders.ETAG)).isPresent();
+        assertThat(response.headers().firstValue(HttpHeaders.LAST_MODIFIED)).isPresent();
+        assertThat(response.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValue(NO_CACHE);
+    }
+
+    @Test // W01.1: a repeated download is answered with 304 (ETag and Last-Modified)
+    void repeatedDownload_isNotModified() throws Exception {
+        HttpResponse<String> first = send(get(WebDelivery.APP_DOWNLOAD_PATH));
+
+        HttpResponse<String> byTag = send(get(WebDelivery.APP_DOWNLOAD_PATH)
+                .header(HttpHeaders.IF_NONE_MATCH, header(first, HttpHeaders.ETAG)));
+        HttpResponse<String> byDate = send(get(WebDelivery.APP_DOWNLOAD_PATH)
+                .header(HttpHeaders.IF_MODIFIED_SINCE, header(first, HttpHeaders.LAST_MODIFIED)));
+
+        assertThat(byTag.statusCode()).isEqualTo(304);
+        assertThat(byTag.body()).isEmpty();
+        assertThat(byDate.statusCode()).isEqualTo(304);
+    }
+
+    @Test // W01.1: HEAD and byte ranges work like for any download
+    void headAndRange_areSupported() throws Exception {
+        HttpResponse<String> head = send(HttpRequest.newBuilder(uri(WebDelivery.APP_DOWNLOAD_PATH))
+                .method("HEAD", HttpRequest.BodyPublishers.noBody()));
+        HttpResponse<String> range = send(get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.RANGE, "bytes=0-6"));
+
+        assertThat(head.statusCode()).isEqualTo(200);
+        assertThat(head.body()).isEmpty();
+        assertThat(range.statusCode()).isEqualTo(206);
+        assertThat(range.body()).isEqualTo("Fixture");
+    }
+
+    @Test // W01.1: the download is public for signed-in callers too, and only by GET or HEAD
+    void download_isOpenOnlyForReading() throws Exception {
+        TestToken token = users.tokenWithPermissions();
+
+        assertThat(send(get(WebDelivery.APP_DOWNLOAD_PATH).header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .statusCode()).isEqualTo(200);
+        assertThat(send(HttpRequest.newBuilder(uri(WebDelivery.APP_DOWNLOAD_PATH))
+                .POST(HttpRequest.BodyPublishers.noBody())).statusCode()).isEqualTo(403);
+    }
+
+    // --- Helpers -----------------------------------------------------------------------------------------------
+
+    private void assertWebUiHeaders(HttpResponse<String> response) {
+        assertThat(header(response, CONTENT_SECURITY_POLICY)).isEqualTo(WebDelivery.CONTENT_SECURITY_POLICY);
+        assertThat(header(response, REFERRER_POLICY)).isEqualTo(WebDelivery.REFERRER_POLICY);
+        assertThat(header(response, X_CONTENT_TYPE_OPTIONS)).isEqualTo(NO_SNIFF);
+        assertThat(header(response, "X-Frame-Options")).isEqualTo("DENY");
+    }
+
+    private void assertContentType(String path, String type) throws Exception {
+        HttpResponse<String> response = send(get(path));
+
+        assertThat(response.statusCode()).as(path).isEqualTo(200);
+        assertThat(contentType(response)).as(path).startsWith(type);
+    }
+
+    private void assertProblem(HttpResponse<String> response, int status, String code, String path) {
+        assertThat(response.statusCode()).as(path).isEqualTo(status);
+        assertThat(contentType(response)).as(path).isEqualTo(PROBLEM_JSON);
+        assertThat(json.readTree(response.body()).get("code").asString()).as(path).isEqualTo(code);
+    }
+
+    private HttpRequest.Builder get(String path) {
+        return HttpRequest.newBuilder(uri(path)).timeout(TIMEOUT).GET();
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    private HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private static String bearer(TestToken token) {
+        return "Bearer " + token.token();
+    }
+
+    private static String header(HttpResponse<?> response, String name) {
+        return response.headers().firstValue(name).orElse(null);
+    }
+
+    private static String contentType(HttpResponse<?> response) {
+        return response.headers().firstValue(HttpHeaders.CONTENT_TYPE).orElse("");
+    }
+
+    private static Path fixture(String name) {
+        try {
+            return Path.of(DeliveryIT.class.getClassLoader().getResource(name).toURI());
+        } catch (URISyntaxException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+}

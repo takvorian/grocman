@@ -101,7 +101,8 @@ import org.springframework.web.bind.annotation.RequestMethod;
 class ArchitectureTest {
 
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
-    static final List<String> MODULES = List.of("security", "settings", "i18n", "keys", "files");
+    static final List<String> MODULES = List.of("security", "settings", "i18n", "keys", "files",
+            "delivery");
 
     private static final String ROOT = "de.tiktak.grocman";
     private static final String COMMON = "common";
@@ -512,7 +513,9 @@ class ArchitectureTest {
             ROOT + ".security.api.AuthController#issueToken",
             ROOT + ".security.api.PairingController#redeemPairingCode",
             ROOT + ".i18n.api.TextDeliveryController#texts",
-            ROOT + ".i18n.api.LanguageController#languages");
+            ROOT + ".i18n.api.LanguageController#languages",
+            // W01.1: the APK is installed from the sign-in page, before any sign-in is possible on the phone.
+            ROOT + ".delivery.api.AppDownloadController#download");
 
     /** W01.3: the only endpoints a user may call before the forced password change. */
     private static final Set<String> CALLABLE_DURING_PASSWORD_CHANGE = Set.of(

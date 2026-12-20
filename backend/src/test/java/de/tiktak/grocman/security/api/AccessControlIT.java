@@ -108,14 +108,16 @@ class AccessControlIT {
                 .andExpect(jsonPath("$.code").value(ErrorCodes.CSRF_TOKEN_INVALID));
     }
 
-    @Test // Q-SEC-1: health is open, API documentation needs a signed-in user, other paths are closed
+    @Test // Q-SEC-1, E3: health and the web UI (only reading) are open, API documentation needs a signed-in user,
+    // other paths are closed
     void pathsOutsideTheApi() throws Exception {
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
         mvc.perform(get("/v3/api-docs").with(users.loginWithPermissions())).andExpect(status().isOk());
         mvc.perform(get("/actuator/info").with(users.loginAsAdministrator())).andExpect(status().isForbidden());
-        mvc.perform(get("/index.html")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/index.html").with(users.loginAsAdministrator())).andExpect(status().isForbidden());
+        // This context delivers no web UI (delivery.api.DeliveryIT does): open, but not found.
+        mvc.perform(get("/index.html")).andExpect(status().isNotFound());
+        mvc.perform(put("/index.html").with(users.loginAsAdministrator())).andExpect(status().isForbidden());
     }
 
     @Test // W01.3, Q-SEC-8: while the password change is pending only /me, the password change and sign-out work
