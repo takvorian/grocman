@@ -105,7 +105,7 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
       if (!isApiError(error)) {
         throw error;
       }
-      if (isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
+      if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
         await conflicted(edit);
       } else if (!SESSION_CODES.some((code) => error.code === code)) {
         edit.errors = messagesOf(error);

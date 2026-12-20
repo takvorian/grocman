@@ -1,0 +1,132 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue';
+import { ErrorCode, isApiError, type ApiError, type LanguageDetailsResponse, type TextImportResponse } from '@/api';
+import { useFormat } from '@/shared/format';
+import { useText } from '@/shared/i18n';
+import { UiButton, UiDialog, UiFileField, UiMessage, UiSelectField, type FieldMessage } from '@/shared/ui';
+import { FALLBACK, IMPORT_MAX_BYTES, importTexts } from './textsApi';
+
+/**
+ * W25.4: import a properties or JSON file into one language. The server applies a file all or nothing and has no dry
+ * run: the result (changed, unchanged, skipped, unknown keys) is shown after applying; a file with errors is applied
+ * not at all, and the dialog says so and lists every rejected text with the server's reason. The size is checked
+ * before uploading.
+ */
+const props = defineProps<{ open: boolean; languages: readonly LanguageDetailsResponse[] }>();
+const emit = defineEmits<{ close: []; imported: [] }>();
+const { t } = useText();
+const format = useFormat();
+const ACCEPT = '.properties,.json,text/plain,application/json';
+/** The field error of an unreadable file names `content`, not a key. */
+const CONTENT_FIELD = 'content';
+const BYTES_PER_MEBIBYTE = 1024 * 1024;
+
+const language = ref(FALLBACK);
+const file = ref<File | null>(null);
+const fileErrors = ref<FieldMessage[]>([]);
+const busy = ref(false);
+const result = ref<TextImportResponse>();
+/** Nothing was imported: why, and the rejected texts by key. */
+const refusal = ref<{ message: string; rejected: { key: string; message: string }[] }>();
+
+watch(() => props.open, (open) => {
+  if (open) {
+    file.value = null;
+    fileErrors.value = [];
+    result.value = undefined;
+    refusal.value = undefined;
+  }
+});
+
+function refused(error: ApiError): void {
+  const unreadable = error.fieldErrors.find((fieldError) => fieldError.field === CONTENT_FIELD);
+  if (unreadable !== undefined) {
+    fileErrors.value = [{ code: unreadable.code, message: unreadable.message }];
+    refusal.value = { message: t('web.texts.importNothing'), rejected: [] };
+    return;
+  }
+  refusal.value = {
+    message: error.fieldErrors.length > 0 ? t('web.texts.importRejected', [format.number(error.fieldErrors.length)])
+      : `${t('web.texts.importNothing')} ${error.detail}`,
+    rejected: error.fieldErrors.map((fieldError) => ({ key: fieldError.field, message: fieldError.message })),
+  };
+}
+
+async function upload(): Promise<void> {
+  result.value = undefined;
+  refusal.value = undefined;
+  fileErrors.value = [];
+  if (file.value === null) {
+    fileErrors.value = [{ code: 'REQUIRED', message: t('web.texts.fileRequired') }];
+    return;
+  }
+  if (file.value.size > IMPORT_MAX_BYTES) {
+    fileErrors.value = [{ code: 'TOO_LARGE', message: t('web.texts.fileTooLarge',
+      [format.number(IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE)]) }];
+    return;
+  }
+  busy.value = true;
+  try {
+    result.value = await importTexts(language.value, file.value);
+    emit('imported');
+  } catch (error) {
+    if (!isApiError(error) || isApiError(error, ErrorCode.UNAUTHENTICATED) || isApiError(error, ErrorCode.ABORTED)) {
+      throw error;
+    }
+    refused(error);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <UiDialog :open="open" :title="t('web.texts.importTitle')" :close-label="t('web.dialog.close')" @close="emit('close')">
+    <form class="texts-transfer" novalidate @submit.prevent="upload">
+      <UiSelectField id="texts-import-language" v-model="language" :label="t('web.texts.language')"
+        :options="languages.map((entry) => ({ value: entry.code, label: t('web.texts.languageColumn', [entry.name, entry.code]) }))" />
+      <UiFileField id="texts-import-file" v-model="file" :label="t('web.texts.file')" :accept="ACCEPT"
+        :hint="t('web.texts.importHint', [format.number(IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE)])" :errors="fileErrors" />
+      <UiMessage v-if="result !== undefined" tone="info">
+        <span class="texts-transfer__result">
+          <span>{{ t('web.texts.importDone') }}</span>
+          <span>{{ t('web.texts.importChanged', [format.number(result.changed)]) }}</span>
+          <span>{{ t('web.texts.importUnchanged', [format.number(result.unchanged)]) }}</span>
+          <span>{{ t('web.texts.importSkipped', [format.number(result.skipped)]) }}</span>
+          <span>{{ t('web.texts.importUnknown', [format.number(result.unknownKeys)]) }}</span>
+        </span>
+      </UiMessage>
+      <UiMessage v-if="refusal !== undefined">
+        <span class="texts-transfer__result">
+          <span>{{ refusal.message }}</span>
+          <ul v-if="refusal.rejected.length > 0" class="texts-transfer__rejected">
+            <li v-for="entry in refusal.rejected" :key="entry.key">
+              {{ t('web.texts.importRejectedEntry', [entry.key, entry.message]) }}
+            </li>
+          </ul>
+        </span>
+      </UiMessage>
+      <div class="texts-transfer__actions">
+        <UiButton variant="secondary" :label="result === undefined ? t('web.form.cancel') : t('web.dialog.close')"
+          @click="emit('close')" />
+        <UiButton type="submit" icon="upload" :label="t('web.texts.importStart')" :busy="busy" />
+      </div>
+    </form>
+  </UiDialog>
+</template>
+
+<style>
+.texts-transfer__result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+}
+
+.texts-transfer__rejected {
+  max-height: 12rem;
+  margin: 0;
+  padding-left: var(--app-space-4);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+</style>
