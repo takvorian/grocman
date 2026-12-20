@@ -312,4 +312,34 @@ describe('form building block (W00.7)', () => {
     await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
     expect(await lastPatch(server)).toEqual({ lines: [{ amount: 1 }, { amount: 2 }, { amount: 3 }], version: 0 });
   });
+
+  it('W00.7: another record under the same page is loaded anew; with changes the user is asked first', async () => {
+    const items = [demoItem(7, { name: 'Butter' }), demoItem(8, { name: 'Bread' })];
+    const app = await renderApp('/demo/7', { user: testUser(), features: [...FEATURES, demoFeature],
+      before: (server) => installDemoServer(server, items) });
+    const user = userEvent.setup();
+    await vi.waitFor(() => expect(field('Name')).toHaveValue('Butter'));
+    await app.router.push('/demo/8');
+    await vi.waitFor(() => expect(field('Name')).toHaveValue('Bread'));
+    await user.type(field('Name'), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(items[1]?.name).toBe('Bread!'));
+    expect(items[0]?.name).toBe('Butter');
+    await app.router.push('/demo/7');
+    await vi.waitFor(() => expect(field('Name')).toHaveValue('Butter'));
+    await user.type(field('Name'), '?');
+    void app.router.push('/demo/8');
+    await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await settle();
+    expect(app.router.currentRoute.value.path).toBe('/demo/7');
+    expect(field('Name')).toHaveValue('Butter?');
+  });
+
+  it('W00.7: a change of the query only keeps the page and its input', async () => {
+    const { user, router } = await renderEdit();
+    await user.type(field('Name'), '!');
+    await router.replace({ path: '/demo/7', query: { tab: 'more' } });
+    await settle();
+    expect(field('Name')).toHaveValue('Butter!');
+  });
 });

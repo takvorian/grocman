@@ -73,7 +73,10 @@ function skipToContent(): void {
       <AppHeader :navigation-id="DRAWER_ID" :navigation-open="drawerOpen" @open-navigation="drawerOpen = true" />
       <main :id="MAIN_ID" ref="main" class="app-shell__content" tabindex="-1">
         <NoAccessView v-if="!permitted" />
-        <RouterView v-else />
+        <!-- W00.7: a page belongs to its path: /users/5 → /users/6 mounts the page anew (the query does not). -->
+        <RouterView v-else v-slot="{ Component, route: shown }">
+          <component :is="Component" :key="shown.path" />
+        </RouterView>
       </main>
     </div>
   </div>

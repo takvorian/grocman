@@ -51,7 +51,10 @@ export async function confirmLeave(): Promise<boolean> {
   return !hasUnsavedChanges() || confirmDiscard();
 }
 
-/** The router guard: asks before a route change leaves unsaved changes behind (not on the way to sign-in). */
+/**
+ * The router guard: asks before a route change leaves unsaved changes behind (not on the way to sign-in, and not
+ * when only the query or hash changes: the shell keeps the page, and its input, for the same path).
+ */
 export function guardUnsavedChanges(router: Router): void {
-  router.beforeEach((to) => (to.meta.bare === true ? true : confirmLeave()));
+  router.beforeEach((to, from) => (to.meta.bare === true || to.path === from.path ? true : confirmLeave()));
 }
