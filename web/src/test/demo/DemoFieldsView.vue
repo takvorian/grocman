@@ -2,7 +2,7 @@
 import { FormActions, FormStatus, useForm } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import {
-  UiCheckbox, UiDateField, UiDecimalField, UiSelectField, UiTextArea, UiTextField,
+  UiCheckbox, UiDateField, UiDecimalField, UiMultiSelect, UiSelectField, UiTextArea, UiTextField,
 } from '@/shared/ui';
 import { CATEGORIES, demoApi } from './demoServer';
 
@@ -10,7 +10,8 @@ import { CATEGORIES, demoApi } from './demoServer';
 const { t } = useText();
 const form = useForm({
   id: 'demo-fields',
-  initial: { text: '', note: '', category: '', active: false, quantity: '', bestBefore: '' },
+  initial: { text: '', note: '', category: '', active: false, quantity: '', bestBefore: '',
+    categories: [] as string[] },
   save: (values) => demoApi.checkFields(values),
 });
 const categories = CATEGORIES.map((category) => ({ value: category, label: category }));
@@ -24,6 +25,8 @@ const categories = CATEGORIES.map((category) => ({ value: category, label: categ
     <UiCheckbox v-bind="form.bind<boolean>('active')" :label="t('web.demo.active')" />
     <UiDecimalField v-bind="form.bind('quantity')" :label="t('web.demo.quantity')" :fraction-digits="4" />
     <UiDateField v-bind="form.bind('bestBefore')" :label="t('web.demo.bestBefore')" />
+    <UiMultiSelect v-bind="form.bind<readonly string[]>('categories')" :label="t('web.demo.categories')"
+      :options="categories" />
     <FormStatus :form="form" />
     <FormActions :form="form" />
   </form>

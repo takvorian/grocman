@@ -15,6 +15,7 @@ export { default as UiDrawer } from './UiDrawer.vue';
 export { default as UiIcon } from './UiIcon.vue';
 export { default as UiMenuButton } from './UiMenuButton.vue';
 export { default as UiMessage, type MessageTone } from './UiMessage.vue';
+export { default as UiMultiSelect } from './UiMultiSelect.vue';
 export { default as UiPageHeader } from './UiPageHeader.vue';
 export { default as UiSegmented } from './UiSegmented.vue';
 export { default as UiSelect } from './UiSelect.vue';
