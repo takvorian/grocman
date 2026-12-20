@@ -136,5 +136,15 @@ export const useLanguageStore = defineStore('language', () => {
     };
   }
 
-  return { languages, current, adoptUser, forgetUser, loadLanguages, prepare, start };
+  /**
+   * W25.5: after texts or languages were changed in this browser, reloads the active languages and the texts shown,
+   * so the switcher and every page show the new state without a reload. If the current language is no longer active
+   * (deactivated or deleted), the installation's default language is shown; the choice stored at the user stays.
+   */
+  async function refresh(): Promise<void> {
+    await loadLanguages();
+    await show(isActive(current.value) ? current.value : defaultLanguage.value, signedIn.value);
+  }
+
+  return { languages, current, adoptUser, forgetUser, loadLanguages, prepare, refresh, start };
 });
