@@ -1,9 +1,12 @@
 # Local tools, caches and SDKs of the development machine
 .tools/
 
-# Gradle / build output
+# Gradle / build output: anchored to the Gradle projects, so that a source package named `build` or `out` is not
+# swallowed (H9)
 .gradle/
-build/
+/backend/build/
+/android/build/
+/android/*/build/
 !gradle/wrapper/gradle-wrapper.jar
 .kotlin/
 
@@ -18,7 +21,9 @@ test-results/
 .idea/
 *.iml
 .vscode/
-out/
+/backend/out/
+/android/out/
+/android/*/out/
 
 # Android
 local.properties
@@ -31,6 +36,7 @@ deploy/.env
 
 # Signing key: never commit (public repository)
 *.jks
+*.keystore
 *.jks.bak
 keystore.properties
 

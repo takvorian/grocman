@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Q-QA-6: Lint warnings are errors (see build.gradle.kts). Only checks that do not judge the code are switched off. -->
+<lint>
+    <!-- Versions are raised deliberately and checked against the official sources (Planung/Umsetzungsstand.md 2.3);
+         these checks would fail an unchanged build whenever a library publishes a new version. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="MissingTranslation" severity="error" />
+    <!-- Lint checks generated sources so that it sees the generated texts (MissingTranslation). Room's generated DAO
+         code calls Room's own library-internal API, which is correct there; the check stays on for all other code. -->
+    <issue id="RestrictedApi">
+        <ignore path="build/generated/ksp/**" />
+    </issue>
+</lint>
