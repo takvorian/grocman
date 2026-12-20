@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   decimalToInput, fractionDigitsOf, integerDigitsOf, parseDecimalInput, plainDecimal,
 } from './decimalInput';
+import { isCalendarDate, isDateRange } from './calendarDate';
 import { compareText, decimalSeparator, formatPrice, groupSeparator, isoDateTimeIn } from './formatters';
 
 describe('decimal input in the user\'s language (W00.7, Q-I18N-6)', () => {
@@ -49,5 +50,16 @@ describe('decimal input in the user\'s language (W00.7, Q-I18N-6)', () => {
     expect(compareText('de', 'Äpfel', 'Birnen')).toBeLessThan(0);
     expect(compareText('en', 'item 2', 'item 10')).toBeLessThan(0);
     expect(isoDateTimeIn('Europe/Berlin', new Date('2026-12-18T23:30:00Z'))).toBe('2026-12-19 00:30');
+  });
+
+  it('W00.6: calendar dates are real dates between 1900-01-01 and 9999-12-31; a range has from ≤ to', () => {
+    expect(['2026-02-28', '2024-02-29', '1900-01-01', '9999-12-31'].every(isCalendarDate)).toBe(true);
+    expect(['2026-02-29', '2026-02-30', '2026-04-31', '2026-13-01', '2026-00-10', '0000-99-99', '1899-12-31',
+      '2026-1-01', ' 2026-01-01', '', null, 20260101].some(isCalendarDate)).toBe(false);
+    expect(isDateRange('2026-01-01', '2026-01-01')).toBe(true);
+    expect(isDateRange('', '2026-01-01')).toBe(true);
+    expect(isDateRange('2026-01-02', '2026-01-01')).toBe(false);
+    expect(isDateRange('2026-02-30', '')).toBe(false);
+    expect(isDateRange(undefined, '')).toBe(false);
   });
 });

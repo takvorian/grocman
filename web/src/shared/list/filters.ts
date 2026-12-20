@@ -1,3 +1,4 @@
+import { isCalendarDate, isDateRange } from '@/shared/format';
 import type { TextKey } from '@/shared/i18n';
 import type { ChoiceOption } from '@/shared/ui';
 
@@ -45,7 +46,6 @@ export type FilterValues<F extends FilterDefinitions> = { [K in keyof F]: Filter
 
 /** Upper length of a text filter by default (the API's search parameters take 100 characters). */
 export const TEXT_FILTER_MAX_LENGTH = 100;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function textFilter(label: TextKey, maxLength = TEXT_FILTER_MAX_LENGTH): TextFilter {
   return { kind: 'text', label, empty: '', maxLength };
@@ -77,8 +77,27 @@ export function copyFilterValue<V>(value: V): V {
   return (typeof value === 'object' && value !== null ? { ...value } : value);
 }
 
-function isDateOrOpen(value: unknown): value is string {
-  return typeof value === 'string' && (value === '' || ISO_DATE.test(value));
+/**
+ * The value the list sends and remembers: a date range with an invalid end (no calendar date, outside 1900–9999) or
+ * with `from` after `to` sends nothing (the control shows why); every other kind as it is.
+ */
+export function effectiveFilterValue(filter: ListFilter, value: unknown): unknown {
+  if (filter.kind !== 'dateRange') {
+    return value;
+  }
+  const range = value as DateRange;
+  return isDateRange(range.from, range.to) ? range : filter.empty;
+}
+
+/** Why a date range sends nothing, for its control: `from`/`to` is no date, or `from` is after `to`. */
+export function dateRangeProblem(range: DateRange): 'from' | 'to' | 'order' | undefined {
+  if (range.from !== '' && !isCalendarDate(range.from)) {
+    return 'from';
+  }
+  if (range.to !== '' && !isCalendarDate(range.to)) {
+    return 'to';
+  }
+  return isDateRange(range.from, range.to) ? undefined : 'order';
 }
 
 /**
@@ -98,8 +117,8 @@ export function restoreFilterValue(filter: ListFilter, stored: unknown): unknown
       return typeof stored === 'boolean' ? stored : undefined;
     case 'dateRange': {
       const range = stored as Partial<DateRange> | null;
-      return typeof range === 'object' && range !== null && isDateOrOpen(range.from) && isDateOrOpen(range.to)
-        ? { from: range.from, to: range.to } : undefined;
+      return typeof range === 'object' && range !== null && isDateRange(range.from, range.to)
+        ? { from: range.from as string, to: range.to as string } : undefined;
     }
   }
 }

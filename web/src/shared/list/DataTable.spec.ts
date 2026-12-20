@@ -234,7 +234,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
         unknown: true,
       } }),
     });
-    expect(Object.fromEntries(listQuery(server))).toEqual({ page: '0', size: '25', sort: 'name,asc', note: 'kept' });
+    await vi.waitFor(() => expect(Object.fromEntries(listQuery(server)))
+      .toEqual({ page: '0', size: '25', sort: 'name,asc', note: 'kept' }));
     expect(columnHeads()).toEqual(['Name', 'Quantity', 'Price', 'Best before', 'Active']);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -312,5 +313,61 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(screen.queryByText('Unknown sort field: price.')).toBeNull();
     await vi.waitFor(() => expect(server.views.get('demo.items')).toEqual({ version: 1,
       content: { sort: 'name,asc' } }), WAIT);
+  });
+
+  it.each([
+    ['no calendar date', { from: '2026-02-30', to: '' }],
+    ['out of range', { from: '0000-99-99', to: '' }],
+    ['before 1900', { from: '1899-12-31', to: '' }],
+    ['reversed', { from: '2026-12-10', to: '2026-12-01' }],
+  ])('Q-UX-2: a remembered date range that is %s is dropped, never sent', async (_case, range) => {
+    const { server } = await renderDemo(manyItems(), {
+      before: (fake) => fake.views.set('demo.items', { version: 0, content: { filters: { bestBefore: range } } }),
+    });
+    expect(server.requestsTo('GET', DEMO_PATH).map((request) => new URL(request.url).search))
+      .toEqual(['?page=0&size=25&sort=name%2Casc']);
+    expect(screen.getByLabelText('From')).toHaveValue('');
+  });
+
+  it('W00.6: a typed range whose start is after its end says so and sends no dates', async () => {
+    const { server, user } = await renderDemo();
+    await user.type(screen.getByLabelText('From'), '2026-12-10');
+    await vi.waitFor(() => expect(listQuery(server).get('from')).toBe('2026-12-10'));
+    await user.type(screen.getByLabelText('To'), '2026-12-01');
+    expect(await screen.findByText('The start must not be after the end.')).toBeInTheDocument();
+    expect(screen.getByLabelText('To')).toHaveAttribute('aria-invalid', 'true');
+    await vi.waitFor(() => expect(listQuery(server).has('from')).toBe(false));
+    expect(listQuery(server).has('to')).toBe(false);
+  });
+
+  it('Q-UX-2: a remembered choice the loaded options do not know is dropped; the list loads again without it',
+    async () => {
+      let releaseCategories: (() => void) | undefined;
+      const { server } = await renderDemo(manyItems(), {
+        before: (fake) => {
+          fake.views.set('demo.items', { version: 0, content: { filters: { category: 'Vegetables' } } });
+          fake.on('GET', '/api/v1/demo/categories', async () => {
+            await new Promise<void>((resolve) => {
+              releaseCategories = resolve;
+            });
+            return jsonResponse(['Dairy', 'Fruit']);
+          });
+        },
+      });
+      expect(listQuery(server).get('category')).toBe('Vegetables');
+      releaseCategories?.();
+      await vi.waitFor(() => expect(listQuery(server).has('category')).toBe(false));
+      expect(server.requestsTo('GET', DEMO_PATH)).toHaveLength(2);
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('');
+      await vi.waitFor(() => expect(server.views.get('demo.items')?.content).toEqual({ sort: 'name,asc' }), WAIT);
+    });
+
+  it('Q-UX-2: a remembered choice that the options know is kept', async () => {
+    const { server } = await renderDemo(manyItems(), {
+      before: (fake) => fake.views.set('demo.items', { version: 0, content: { filters: { category: 'Fruit' } } }),
+    });
+    await settle();
+    expect(server.requestsTo('GET', DEMO_PATH)).toHaveLength(1);
+    expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('Fruit');
   });
 });

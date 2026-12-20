@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { textKey, useText } from '@/shared/i18n';
 import {
   booleanFilter, choiceFilter, DataTable, dateRangeFilter, listColumns, pageParams, textFilter, useListView,
 } from '@/shared/list';
 import { UiButton, UiPageHeader } from '@/shared/ui';
 import DemoCreateDialog from './DemoCreateDialog.vue';
-import { CATEGORIES, demoApi, type DemoItem } from './demoServer';
+import { demoApi, type DemoItem } from './demoServer';
 
 /** A list page as CLAUDE.md describes it ("How to build a list page"), on the test-only demo resource. */
 const { t } = useText();
 const creating = ref(false);
+/** Loaded from the server, like the choices of a real list (key types, units). */
+const categories = ref<string[]>([]);
+onMounted(async () => {
+  categories.value = await demoApi.categories();
+});
 
 const columns = listColumns<DemoItem>()([
   { key: 'name', label: textKey('web.demo.name'), value: (item) => item.name, sortField: 'name', hideable: false },
@@ -34,7 +39,7 @@ const list = useListView({
   defaultSort: { field: 'name', direction: 'asc' },
   filters: {
     category: choiceFilter(textKey('web.demo.category'),
-      () => CATEGORIES.map((category) => ({ value: category, label: category }))),
+      () => categories.value.map((category) => ({ value: category, label: category }))),
     active: booleanFilter(textKey('web.demo.active'),
       { yes: textKey('web.demo.activeYes'), no: textKey('web.demo.activeNo') }),
     bestBefore: dateRangeFilter(textKey('web.demo.bestBefore')),

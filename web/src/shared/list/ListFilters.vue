@@ -2,7 +2,8 @@
 import { computed } from 'vue';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiSelectField, UiTextField, type ChoiceOption } from '@/shared/ui';
-import type { BooleanFilter, DateRange, FilterDefinitions, ListFilter } from './filters';
+import { dateRangeProblem, type BooleanFilter, type DateRange, type FilterDefinitions, type ListFilter } from './filters';
+import type { FieldMessage } from '@/shared/ui';
 import type { ListView } from './useListView';
 
 /** W00.6, Q-UX-2: the search field and the filter controls a list declares, with "reset filters". */
@@ -45,6 +46,15 @@ function setRangeEnd(key: string, end: keyof DateRange, date: string): void {
 
 function rangeEnd(key: string, end: keyof DateRange): string {
   return (valueOf(key) as DateRange)[end];
+}
+
+/** Why a typed date range is not applied, at the field it concerns (the order at `to`). */
+function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
+  const problem = dateRangeProblem(valueOf(key) as DateRange);
+  if (problem === end) {
+    return [{ code: 'INVALID_DATE', message: t('web.list.invalidDate') }];
+  }
+  return problem === 'order' && end === TO ? [{ code: 'RANGE_ORDER', message: t('web.list.rangeOrder') }] : [];
 }
 </script>
 
@@ -95,6 +105,7 @@ function rangeEnd(key: string, end: keyof DateRange): string {
           :label="t('web.list.from')"
           :model-value="rangeEnd(key, FROM)"
           :max="rangeEnd(key, TO) || undefined"
+          :errors="rangeErrors(key, FROM)"
           @update:model-value="setRangeEnd(key, FROM, $event)"
         />
         <UiTextField
@@ -103,6 +114,7 @@ function rangeEnd(key: string, end: keyof DateRange): string {
           :label="t('web.list.to')"
           :model-value="rangeEnd(key, TO)"
           :min="rangeEnd(key, FROM) || undefined"
+          :errors="rangeErrors(key, TO)"
           @update:model-value="setRangeEnd(key, TO, $event)"
         />
       </fieldset>

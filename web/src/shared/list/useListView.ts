@@ -1,5 +1,6 @@
 import {
-  computed, onMounted, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type DeepReadonly, type Ref,
+  computed, onMounted, onScopeDispose, reactive, readonly, ref, shallowRef, watch, type ComputedRef, type DeepReadonly,
+  type Ref,
 } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { developerLog } from '@/shared/composables/developerLog';
@@ -8,7 +9,8 @@ import { useText, type TextKey } from '@/shared/i18n';
 import { columnType, type ListColumn } from './columns';
 import { csvCell, csvDialect, csvDocument, CSV_MIME_TYPE, downloadText, exportFileName } from './csv';
 import {
-  copyFilterValue, isEmptyFilterValue, type FilterDefinitions, type FilterValues,
+  copyFilterValue, effectiveFilterValue, isEmptyFilterValue, type ChoiceFilter, type FilterDefinitions,
+  type FilterValues,
 } from './filters';
 import { createViewMemory } from './viewMemory';
 import { decodeView, encodeSort, encodeView, type SortOrder } from './viewState';
@@ -187,8 +189,8 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       size: size.value,
       sort: sort.value === undefined ? [] : [encodeSort(sort.value)],
       search: search.value.trim(),
-      filters: Object.fromEntries(Object.keys(definitions).map((key) => [key, copyFilterValue(filters[key])])) as
-        FilterValues<F>,
+      filters: Object.fromEntries(Object.entries(definitions)
+        .map(([key, filter]) => [key, copyFilterValue(effectiveFilterValue(filter, filters[key]))])) as FilterValues<F>,
     };
   }
 
@@ -272,8 +274,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       size: size.value === pageSizes[0] ? undefined : size.value,
       columns: { ...columnChoice.value },
       filters: Object.fromEntries(Object.entries(definitions)
-        .filter(([key, filter]) => !isEmptyFilterValue(filter, filters[key]))
-        .map(([key]) => [key, filters[key]])),
+        .map(([key, filter]) => [key, filter, effectiveFilterValue(filter, filters[key])] as const)
+        .filter(([, filter, value]) => !isEmptyFilterValue(filter, value))
+        .map(([key, , value]) => [key, value])),
     }));
   }
 
@@ -304,6 +307,33 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       || Object.keys(remembered.filters).length > 0;
     await load();
   }
+
+  /**
+   * Q-UX-2: a remembered choice is kept while its options are still loading; once they are there, an unknown value is
+   * dropped, and the list loads again if that value was sent.
+   */
+  function dropUnknownChoices(): void {
+    const unknown = Object.entries(definitions).filter((entry): entry is [string, ChoiceFilter] => {
+      const [key, filter] = entry;
+      if (filter.kind !== 'choice' || filters[key] === '') {
+        return false;
+      }
+      const choices = filter.options();
+      return choices.length > 0 && !choices.some((option) => option.value === filters[key]);
+    });
+    if (unknown.length === 0) {
+      return;
+    }
+    unknown.forEach(([key]) => {
+      (filters as Record<string, unknown>)[key] = '';
+    });
+    if (status.value !== 'starting' || loading.value) {
+      changed();
+    }
+  }
+
+  watch(() => Object.values(definitions).map((filter) => (filter.kind === 'choice' ? filter.options() : [])),
+    dropUnknownChoices);
 
   onMounted(() => void start());
   onScopeDispose(() => {

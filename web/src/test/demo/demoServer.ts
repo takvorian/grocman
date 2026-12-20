@@ -25,6 +25,7 @@ export interface DemoItem {
 
 export const DEMO_PATH = '/api/v1/demo/items';
 export const DEMO_FIELDS_PATH = '/api/v1/demo/fields';
+export const DEMO_CATEGORIES_PATH = '/api/v1/demo/categories';
 export const CATEGORIES = ['Dairy', 'Fruit', 'Bakery'] as const;
 /** Field the server reports although no form shows it (goes to the form's message). */
 export const UNSHOWN_FIELD_TRIGGER = 'server-only';
@@ -79,6 +80,7 @@ export type DemoChange = Partial<Omit<DemoItem, 'id' | 'version' | 'updatedAt'>>
 export const demoApi = {
   list: (query: DemoQuery, signal?: AbortSignal) =>
     call(client.get<{ 200: Page<DemoItem> }>({ url: DEMO_PATH, query: { ...query }, signal })),
+  categories: () => call(client.get<{ 200: string[] }>({ url: DEMO_CATEGORIES_PATH })),
   get: (id: number) => call(client.get<{ 200: DemoItem }>({ url: `${DEMO_PATH}/${id}` })),
   patch: (id: number, body: DemoChange) => call(client.patch<{ 200: DemoItem }>({
     url: `${DEMO_PATH}/${id}`, body, headers: { 'Content-Type': 'application/json' },
@@ -154,6 +156,7 @@ export function installDemoServer(server: FakeServer, items: DemoItem[]): DemoIt
     const all = sorted(filtered(items, params), params);
     return jsonResponse({ content: all.slice(page * size, (page + 1) * size), page, size, totalElements: all.length });
   });
+  server.on('GET', DEMO_CATEGORIES_PATH, () => jsonResponse([...CATEGORIES]));
   const ITEM = /^\/api\/v1\/demo\/items\/(\d+)$/;
   server.on('GET', ITEM, (_request, match) => {
     const item = byId(match);
