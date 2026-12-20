@@ -41,6 +41,8 @@ public final class WebDelivery {
             + "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
     /** The web UI links nowhere else: no address of a page leaves the browser. */
     public static final String REFERRER_POLICY = "no-referrer";
+    /** A page opened from elsewhere gets no handle on the web UI's window, nor the other way round. */
+    public static final String CROSS_ORIGIN_OPENER_POLICY = "same-origin";
 
     private static final List<PathPattern> EXCLUDED = EXCLUDED_PATTERNS.stream()
             .map(PathPatternParser.defaultInstance::parse).toList();

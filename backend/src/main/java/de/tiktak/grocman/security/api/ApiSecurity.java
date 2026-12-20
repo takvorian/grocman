@@ -62,6 +62,7 @@ public class ApiSecurity {
     private static final String API = "/api/**";
     private static final String CONTENT_SECURITY_POLICY = "Content-Security-Policy";
     private static final String REFERRER_POLICY = "Referrer-Policy";
+    private static final String CROSS_ORIGIN_OPENER_POLICY = "Cross-Origin-Opener-Policy";
     private static final String ERROR_PAGE = "/error";
     private static final String[] HEALTH = {"/actuator/health/**"};
     private static final String[] API_DOCUMENTATION = {"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"};
@@ -191,11 +192,12 @@ public class ApiSecurity {
         return request -> HttpMethod.GET.matches(request.getMethod()) || HttpMethod.HEAD.matches(request.getMethod());
     }
 
-    /** Content security policy and referrer policy of the web UI's pages and files (E3). */
+    /** Content security, referrer and cross-origin opener policy of the web UI's pages and files (E3). */
     private static DelegatingRequestMatcherHeaderWriter webUiHeaders() {
         return new DelegatingRequestMatcherHeaderWriter(WEB_UI, new StaticHeadersWriter(List.of(
                 new Header(CONTENT_SECURITY_POLICY, WebDelivery.CONTENT_SECURITY_POLICY),
-                new Header(REFERRER_POLICY, WebDelivery.REFERRER_POLICY))));
+                new Header(REFERRER_POLICY, WebDelivery.REFERRER_POLICY),
+                new Header(CROSS_ORIGIN_OPENER_POLICY, WebDelivery.CROSS_ORIGIN_OPENER_POLICY))));
     }
 
     /** Signed in and not obliged to change the password first (W01.3). */

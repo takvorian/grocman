@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * E3, Q-SEC-1, W01.1, Pflichtenheft 3.4: the web UI and the APK as the image delivers them, through a real Tomcat
- * (forward of {@code /}, compression) with the fixture files in {@code src/test/resources/delivery}. The rules of the
+ * (no forward of {@code /}, compression) with the fixture files in {@code src/test/resources/delivery}. The rules of the
  * single-page application's fallback, the cache and security headers, and that nothing else is opened.
  */
 @IntegrationTest(webEnvironment = WebEnvironment.RANDOM_PORT)
@@ -53,6 +53,7 @@ class DeliveryIT {
     private static final String CONTENT_SECURITY_POLICY = "Content-Security-Policy";
     private static final String REFERRER_POLICY = "Referrer-Policy";
     private static final String X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+    private static final String CROSS_ORIGIN_OPENER_POLICY = "Cross-Origin-Opener-Policy";
     private static final String HEAD = "HEAD";
     private static final String APK_FIXTURE = "delivery/grocman.apk";
     private static final String APK_CONTENT_TYPE = "application/vnd.android.package-archive";
@@ -100,6 +101,26 @@ class DeliveryIT {
         assertThat(contentType(response)).startsWith(HTML);
         assertThat(header(response, HttpHeaders.CACHE_CONTROL)).isEqualTo(NO_CACHE);
         assertWebUiHeaders(response);
+    }
+
+    @Test // E3 (review 5): "/" has exactly the headers of every other page: GET, HEAD and 304 alike
+    void root_hasTheHeadersOfTheFallbackForGetHeadAndNotModified() throws Exception {
+        HttpResponse<String> root = send(get("/"));
+        HttpResponse<String> route = send(get("/settings"));
+        HttpResponse<String> head = send(HttpRequest.newBuilder(uri("/")).method(HEAD,
+                HttpRequest.BodyPublishers.noBody()));
+        HttpResponse<String> notModified = send(get("/").header(HttpHeaders.IF_MODIFIED_SINCE,
+                header(root, HttpHeaders.LAST_MODIFIED)));
+
+        assertThat(contentType(root)).isEqualTo(contentType(route));
+        assertThat(header(root, HttpHeaders.CONTENT_LANGUAGE)).isEqualTo(header(route, HttpHeaders.CONTENT_LANGUAGE));
+        assertThat(head.statusCode()).isEqualTo(200);
+        assertThat(head.body()).isEmpty();
+        assertThat(notModified.statusCode()).isEqualTo(304);
+        for (HttpResponse<String> response : List.of(head, notModified)) {
+            assertWebUiHeaders(response);
+            assertThat(header(response, HttpHeaders.CACHE_CONTROL)).isEqualTo(NO_CACHE);
+        }
     }
 
     @Test // E3, Q-SEC-2: the page receives the CSRF cookie it needs for the sign-in (same origin)
@@ -328,6 +349,7 @@ class DeliveryIT {
         assertThat(header(response, REFERRER_POLICY)).isEqualTo(WebDelivery.REFERRER_POLICY);
         assertThat(header(response, X_CONTENT_TYPE_OPTIONS)).isEqualTo(NO_SNIFF);
         assertThat(header(response, "X-Frame-Options")).isEqualTo("DENY");
+        assertThat(header(response, CROSS_ORIGIN_OPENER_POLICY)).isEqualTo(WebDelivery.CROSS_ORIGIN_OPENER_POLICY);
     }
 
     private void assertContentType(String path, String type) throws Exception {
