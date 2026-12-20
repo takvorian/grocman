@@ -18,6 +18,7 @@ import ellipsis from '@openvue/openicons/raw-svg/ellipsis-v.svg?url&no-inline';
 import filterSlash from '@openvue/openicons/raw-svg/filter-slash.svg?url&no-inline';
 import history from '@openvue/openicons/raw-svg/history.svg?url';
 import home from '@openvue/openicons/raw-svg/home.svg?url';
+import language from '@openvue/openicons/raw-svg/language.svg?url&no-inline';
 import moon from '@openvue/openicons/raw-svg/moon.svg?url';
 import pencil from '@openvue/openicons/raw-svg/pencil.svg?url&no-inline';
 import plus from '@openvue/openicons/raw-svg/plus.svg?url&no-inline';
@@ -31,6 +32,8 @@ import sun from '@openvue/openicons/raw-svg/sun.svg?url';
 import table from '@openvue/openicons/raw-svg/table.svg?url&no-inline';
 import times from '@openvue/openicons/raw-svg/times.svg?url';
 import trash from '@openvue/openicons/raw-svg/trash.svg?url&no-inline';
+import undo from '@openvue/openicons/raw-svg/undo.svg?url&no-inline';
+import upload from '@openvue/openicons/raw-svg/upload.svg?url&no-inline';
 import user from '@openvue/openicons/raw-svg/user.svg?url';
 
 /**
@@ -65,6 +68,9 @@ export const ICONS = {
   delete: trash,
   reload: refresh,
   download,
+  upload,
+  undo,
+  languages: language,
   columns: table,
   resetFilters: filterSlash,
   sortable: sortAlt,
