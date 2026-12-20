@@ -1,5 +1,5 @@
 import {
-  computed, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type Ref,
+  computed, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type Ref, type VNode,
 } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
@@ -39,13 +39,31 @@ export interface FormOptions<T extends object, R> {
   reload?: () => Promise<void>;
 }
 
-/** The properties a field component takes: `<UiTextField v-bind="form.bind('name')" :label="…" />`. */
+/**
+ * The properties a field component takes: `<UiTextField v-bind="form.bind('name')" :label="…" />`. The vnode hooks
+ * tell the form which fields are on the page: an error of a field that is not shown goes to the form's message.
+ */
 export interface FieldBinding<V = unknown> {
   id: string;
   modelValue: V;
   'onUpdate:modelValue': (value: V) => void;
   onBlur: () => void;
   errors: readonly FieldMessage[];
+  onVnodeMounted: (vnode: VNode) => void;
+  onVnodeUpdated: (vnode: VNode) => void;
+  onVnodeUnmounted: (vnode: VNode) => void;
+}
+
+/**
+ * W00.7: the rows of an array field (`lines`): add, remove and move them through here, so that the errors of each row
+ * move with it. `key(index)` is a stable key for `v-for` (a row keeps it when others are removed or moved).
+ */
+export interface FormRows<Item> {
+  readonly items: readonly Item[];
+  key(index: number): number;
+  add(item: Item): void;
+  remove(index: number): void;
+  move(from: number, to: number): void;
 }
 
 /** The message of the whole form: errors without a field, failures, a conflict. */
@@ -63,8 +81,10 @@ export interface Form<T extends object, R> {
   /** A save is running: the save button shows it, and another submit is ignored. */
   readonly busy: Readonly<Ref<boolean>>;
   readonly message: ComputedRef<FormMessage | undefined>;
-  /** The binding of a field for the field components of the UI kit (registers the field for errors). */
+  /** The binding of a field for the field components of the UI kit (the field counts as shown while mounted). */
   bind<V = string>(path: string): FieldBinding<V>;
+  /** The rows of an array field; call it once in setup: `const lines = form.rows<Line>('lines')`. */
+  rows<Item>(path: string): FormRows<Item>;
   idOf(path: string): string;
   errorsOf(path: string): readonly FieldMessage[];
   set(path: string, value: unknown): void;
@@ -87,6 +107,16 @@ type ServerErrors = Map<string, FieldMessage[]>;
 
 /** Answers that the application handles itself: cancelled, the session ended or needs a password change. */
 const SESSION_CODES = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
+
+/** The row index and the rest of a path inside an array field: `lines[2].amount` in `lines` → 2, `.amount`. */
+function rowOf(arrayPath: string, path: string): { index: number; rest: string } | undefined {
+  const prefix = `${arrayPath}[`;
+  if (!path.startsWith(prefix)) {
+    return undefined;
+  }
+  const match = /^(\d+)\](.*)$/.exec(path.substring(prefix.length));
+  return match === null ? undefined : { index: Number(match[1]), rest: match[2] ?? '' };
+}
 
 function changedFields<T extends object>(values: T, loaded: T, unordered: ReadonlySet<string>): Partial<T> {
   return Object.fromEntries(Object.entries(values)
@@ -112,8 +142,15 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   const serverErrors = reactive<ServerErrors>(new Map());
   /** A form-level message: a text key (own) or a text of the server (`detail`, plain text). */
   const formMessage = shallowRef<{ key?: TextKey; args?: readonly TextArgument[]; text?: string; conflict: boolean }>();
-  /** Fields shown by the page; server errors of other fields go to the form's message. */
-  const shownFields = new Set<string>();
+  /** Fields on the page now (mounted field component → its path); errors of other fields go to the form's message. */
+  const mountedFields = new Map<object, string>();
+  /** Stable `v-for` keys of the rows of each array field. */
+  const rowKeys = new Map<string, number[]>();
+  let nextRowKey = 0;
+
+  function isShown(path: string): boolean {
+    return [...mountedFields.values()].includes(path);
+  }
 
   const dirty = computed(() => !sameValues(values, loaded.value, unordered));
   onScopeDispose(trackUnsavedChanges(() => dirty.value));
@@ -148,8 +185,11 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     }
   }
 
+  function register(vnode: VNode, path: string): void {
+    mountedFields.set(vnode.component ?? vnode.el as object, path);
+  }
+
   function bind<V = string>(path: string): FieldBinding<V> {
-    shownFields.add(path);
     return {
       id: idOf(path),
       modelValue: valueAt(values, path) as V,
@@ -158,6 +198,71 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
         validate(path);
       },
       errors: errorsOf(path),
+      onVnodeMounted: (vnode) => register(vnode, path),
+      onVnodeUpdated: (vnode) => register(vnode, path),
+      onVnodeUnmounted: (vnode) => {
+        mountedFields.delete(vnode.component ?? vnode.el as object);
+      },
+    };
+  }
+
+  /** Moves the messages of the rows of `arrayPath` to their new index (`undefined`: the row is gone). */
+  function moveMessages(arrayPath: string, newIndex: (old: number) => number | undefined): void {
+    for (const map of [clientErrors, serverErrors] as Map<string, unknown>[]) {
+      const moved: [string, unknown][] = [];
+      for (const [path, message] of [...map.entries()]) {
+        const row = rowOf(arrayPath, path);
+        if (row !== undefined) {
+          map.delete(path);
+          const target = newIndex(row.index);
+          if (target !== undefined) {
+            moved.push([`${arrayPath}[${target}]${row.rest}`, message]);
+          }
+        }
+      }
+      moved.forEach(([path, message]) => map.set(path, message));
+    }
+  }
+
+  function keysOf(path: string): number[] {
+    const length = (valueAt(values, path) as unknown[] | undefined)?.length ?? 0;
+    let keys = rowKeys.get(path);
+    if (keys === undefined || keys.length !== length) {
+      keys = Array.from({ length }, () => (nextRowKey += 1));
+      rowKeys.set(path, keys);
+    }
+    return keys;
+  }
+
+  function rows<Item>(path: string): FormRows<Item> {
+    const list = (): Item[] => valueAt(values, path) as Item[];
+    return {
+      get items() {
+        return list();
+      },
+      key: (index) => keysOf(path)[index] ?? -1,
+      add(item) {
+        const keys = keysOf(path);
+        list().push(item);
+        keys.push((nextRowKey += 1));
+      },
+      remove(index) {
+        const keys = keysOf(path);
+        list().splice(index, 1);
+        keys.splice(index, 1);
+        moveMessages(path, (old) => (old === index ? undefined : old > index ? old - 1 : old));
+      },
+      move(from, to) {
+        const keys = keysOf(path);
+        const order = list().map((_, index) => index);
+        const [item] = list().splice(from, 1);
+        const [key] = keys.splice(from, 1);
+        const [moved] = order.splice(from, 1);
+        list().splice(to, 0, item as Item);
+        keys.splice(to, 0, key as number);
+        order.splice(to, 0, moved as number);
+        moveMessages(path, (old) => order.indexOf(old));
+      },
     };
   }
 
@@ -174,11 +279,17 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     clearMessages();
   }
 
-  /** Every field with rules (array rules for each element) and every shown field. */
+  /** Every field with rules (array rules for each existing element) and every shown field. */
   function validateAll(): string[] {
-    const paths = new Set([...shownFields,
+    clientErrors.clear();
+    const paths = new Set([...mountedFields.values(),
       ...Object.keys(options.rules ?? {}).flatMap((rulePath) => expandRulePath(values, rulePath))]);
     return [...paths].filter((path) => !validate(path));
+  }
+
+  /** The texts of client errors of fields that are not on the page (the form's message names them). */
+  function hiddenErrorTexts(paths: readonly string[]): string[] {
+    return paths.filter((path) => !isShown(path)).flatMap((path) => errorsOf(path).map((error) => error.message));
   }
 
   /** The invalid field that comes first on the page gets the focus. */
@@ -198,7 +309,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       const messages = serverErrors.get(fieldError.field) ?? [];
       serverErrors.set(fieldError.field, [...messages, { code: fieldError.code, message: fieldError.message }]);
     }
-    const unshown = error.fieldErrors.filter((fieldError) => !shownFields.has(fieldError.field));
+    const unshown = error.fieldErrors.filter((fieldError) => !isShown(fieldError.field));
     if (error.code === ErrorCode.NETWORK) {
       formMessage.value = { key: textKey('web.form.unreachable'), conflict: false };
     } else if (error.fieldErrors.length === 0 || unshown.length > 0) {
@@ -207,7 +318,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     } else {
       formMessage.value = { key: textKey('web.form.invalid'), conflict: false };
     }
-    focusFirst(error.fieldErrors.map((fieldError) => fieldError.field).filter((field) => shownFields.has(field)));
+    focusFirst(error.fieldErrors.map((fieldError) => fieldError.field).filter(isShown));
   }
 
   async function submit(): Promise<R | undefined> {
@@ -217,8 +328,10 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     formMessage.value = undefined;
     const invalid = validateAll();
     if (invalid.length > 0) {
-      formMessage.value = { key: textKey('web.form.invalid'), conflict: false };
-      focusFirst(invalid);
+      const hidden = hiddenErrorTexts(invalid);
+      formMessage.value = hidden.length > 0 ? { text: hidden.join(' '), conflict: false }
+        : { key: textKey('web.form.invalid'), conflict: false };
+      focusFirst(invalid.filter(isShown));
       return undefined;
     }
     busy.value = true;
@@ -260,6 +373,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     busy: readonly(busy),
     message,
     bind,
+    rows,
     idOf,
     errorsOf,
     set,

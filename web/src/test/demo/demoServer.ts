@@ -46,7 +46,8 @@ export const DEMO_TEXTS = {
     'web.demo.bestBefore': 'Best before', 'web.demo.updatedAt': 'Changed', 'web.demo.active': 'Active',
     'web.demo.activeYes': 'Active only', 'web.demo.activeNo': 'Inactive only', 'web.demo.note': 'Note',
     'web.demo.new': 'New item', 'web.demo.edit': 'Edit item', 'web.demo.amount': 'Amount {0}',
-    'web.demo.delete': 'Delete',
+    'web.demo.delete': 'Delete', 'web.demo.lines': 'Amounts', 'web.demo.addLine': 'Add amount',
+    'web.demo.removeLine': 'Remove amount {0}', 'web.demo.moveUp': 'Move amount {0} up',
   },
   de: {
     'web.demo.title': 'Demo-Einträge', 'web.demo.search': 'Einträge suchen', 'web.demo.name': 'Name',
@@ -54,7 +55,8 @@ export const DEMO_TEXTS = {
     'web.demo.bestBefore': 'Mindestens haltbar bis', 'web.demo.updatedAt': 'Geändert', 'web.demo.active': 'Aktiv',
     'web.demo.activeYes': 'Nur aktive', 'web.demo.activeNo': 'Nur inaktive', 'web.demo.note': 'Notiz',
     'web.demo.new': 'Neuer Eintrag', 'web.demo.edit': 'Eintrag bearbeiten', 'web.demo.amount': 'Menge {0}',
-    'web.demo.delete': 'Löschen',
+    'web.demo.delete': 'Löschen', 'web.demo.lines': 'Mengen', 'web.demo.addLine': 'Menge hinzufügen',
+    'web.demo.removeLine': 'Menge {0} entfernen', 'web.demo.moveUp': 'Menge {0} nach oben',
   },
 };
 

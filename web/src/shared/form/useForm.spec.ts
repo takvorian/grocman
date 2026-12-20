@@ -7,7 +7,7 @@ import { demoFeature } from '@/test/demo/demoFeature';
 import {
   DEMO_PATH, demoItem, installDemoServer, TAKEN_NAME, UNSHOWN_FIELD_TRIGGER, type DemoItem,
 } from '@/test/demo/demoServer';
-import { jsonResponse, testUser } from '@/test/fakeServer';
+import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
 
 const ITEM_PATH = `${DEMO_PATH}/7`;
 
@@ -257,4 +257,59 @@ describe('form building block (W00.7)', () => {
       await vi.waitFor(() => expect(screen.getAllByRole('rowheader').map((cell) => cell.textContent.trim()))
         .toContain('Bread'));
     });
+
+  it('W00.7: a removed row is no longer checked: removing an empty required row lets the form save', async () => {
+    const { user, server } = await renderEdit();
+    await user.clear(field('Amount 2'));
+    await user.click(screen.getByRole('button', { name: 'Remove amount 2' }));
+    expect(screen.queryByRole('textbox', { name: 'Amount 2' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+    expect(await lastPatch(server)).toEqual({ lines: [{ amount: 1 }], version: 0 });
+  });
+
+  it('W00.7: errors move with their row when a row before them is removed', async () => {
+    const { user } = await renderEdit();
+    await user.clear(field('Amount 2'));
+    await user.tab();
+    expect(field('Amount 2')).toHaveAccessibleDescription('Please fill in this field.');
+    await user.click(screen.getByRole('button', { name: 'Remove amount 1' }));
+    expect(screen.queryByRole('textbox', { name: 'Amount 2' })).toBeNull();
+    expect(field('Amount 1')).toHaveValue('');
+    expect(field('Amount 1')).toHaveAccessibleDescription('Please fill in this field.');
+  });
+
+  it('W00.7: errors move with their row when rows are reordered', async () => {
+    const { user } = await renderEdit();
+    await user.clear(field('Amount 2'));
+    await user.type(field('Amount 2'), 'x');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Move amount 2 up' }));
+    expect(field('Amount 1')).toHaveValue('x');
+    expect(field('Amount 1')).toHaveAccessibleDescription('Please enter a number, for example 1,234.5.');
+    expect(field('Amount 2')).toHaveValue('1');
+    expect(field('Amount 2')).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('W00.7: a server error of a field that is no longer on the page is the form\'s message', async () => {
+    const { user, server } = await renderEdit();
+    await user.click(screen.getByRole('button', { name: 'Remove amount 2' }));
+    server.on('PATCH', ITEM_PATH, () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.',
+      { errors: [{ field: 'lines[1].amount', code: 'MIN', message: 'Must not be negative.' }] }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Must not be negative.')).toBeInTheDocument();
+    expect(screen.queryByText('Please correct the marked fields.')).toBeNull();
+  });
+
+  it('W00.7: a new row is checked like the others', async () => {
+    const { user, server } = await renderEdit();
+    await user.click(screen.getByRole('button', { name: 'Add amount' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(field('Amount 3')).toHaveFocus();
+    expect(field('Amount 3')).toHaveAccessibleDescription('Please fill in this field.');
+    await user.type(field('Amount 3'), '3');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+    expect(await lastPatch(server)).toEqual({ lines: [{ amount: 1 }, { amount: 2 }, { amount: 3 }], version: 0 });
+  });
 });

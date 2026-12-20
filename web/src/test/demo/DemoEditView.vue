@@ -6,7 +6,7 @@ import {
 } from '@/shared/form';
 import { decimalToInput, parseDecimalInput } from '@/shared/format';
 import { useText } from '@/shared/i18n';
-import { UiCheckbox, UiPageHeader, UiSelectField, UiTextArea, UiTextField } from '@/shared/ui';
+import { UiButton, UiCheckbox, UiPageHeader, UiSelectField, UiTextArea, UiTextField } from '@/shared/ui';
 import { CATEGORIES, demoApi, type DemoChange, type DemoItem } from './demoServer';
 
 /** An edit page as CLAUDE.md describes it ("How to build an edit page"), on the test-only demo resource. */
@@ -73,6 +73,7 @@ const form = useForm({
   reload: load,
 });
 
+const lines = form.rows<{ amount: string }>('lines');
 const categories = CATEGORIES.map((category) => ({ value: category, label: category }));
 
 onMounted(load);
@@ -93,8 +94,18 @@ async function submit(): Promise<void> {
     <UiSelectField v-bind="form.bind('category')" :label="t('web.demo.category')" :options="categories" />
     <UiTextField v-bind="form.bind('bestBefore')" type="date" :label="t('web.demo.bestBefore')" />
     <UiCheckbox v-bind="form.bind<boolean>('active')" :label="t('web.demo.active')" />
-    <UiTextField v-for="(_line, index) in form.values.lines" :key="index"
-      v-bind="form.bind(`lines[${index}].amount`)" :label="t('web.demo.amount', [index + 1])" inputmode="decimal" />
+    <fieldset class="demo-edit__lines">
+      <legend>{{ t('web.demo.lines') }}</legend>
+      <div v-for="(_line, index) in lines.items" :key="lines.key(index)" class="demo-edit__line">
+        <UiTextField v-bind="form.bind(`lines[${index}].amount`)" :label="t('web.demo.amount', [index + 1])"
+          inputmode="decimal" />
+        <UiButton variant="quiet" icon="delete" :aria-label="t('web.demo.removeLine', [index + 1])"
+          @click="lines.remove(index)" />
+        <UiButton v-if="index > 0" variant="quiet" :label="t('web.demo.moveUp', [index + 1])"
+          @click="lines.move(index, index - 1)" />
+      </div>
+      <UiButton variant="secondary" icon="add" :label="t('web.demo.addLine')" @click="lines.add({ amount: '' })" />
+    </fieldset>
     <FormStatus :form="form" />
     <FormActions :form="form" @cancel="backToList" />
   </form>
