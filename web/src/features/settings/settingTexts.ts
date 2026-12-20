@@ -10,7 +10,8 @@ export interface SettingText {
  * FM-SET: the texts of the settings, by setting key. Fixed rule (checked by a test against the backend's declared
  * settings): the setting `<group>.<name>` has the texts `web.settings.<group>.<name>.label` and `.help` in
  * `web-settings_*.properties`. Keys stay literals here so that the key-consistency test sees them; a setting missing
- * from this table is not shown (no raw key on the page) and fails `settingTexts.spec.ts`.
+ * from this table is not shown (no raw key on the page) and fails `settingTexts.spec.ts`. The order of the table is the
+ * order on the page.
  */
 export const SETTING_TEXTS: Readonly<Record<string, SettingText>> = {
   'general.timeZone': {

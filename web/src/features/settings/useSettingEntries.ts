@@ -95,8 +95,13 @@ export function useSettingEntries(options: SettingEntriesOptions) {
       errors: [] };
   }
 
+  /** The settings of the page in the order of the texts table (the order of FM-SET), not the server's (by key). */
+  const order = Object.keys(options.texts);
+
   function withTexts(settings: readonly SettingResponse[]): { setting: SettingResponse; texts: SettingText }[] {
-    return settings.filter(options.include).flatMap((setting) => {
+    const sorted = settings.filter(options.include)
+      .toSorted((left, right) => order.indexOf(left.key) - order.indexOf(right.key));
+    return sorted.flatMap((setting) => {
       const texts = options.texts[setting.key];
       if (texts === undefined) {
         developerLog('Setting without texts (settingTexts.ts), not shown:', setting.key);

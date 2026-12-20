@@ -60,6 +60,10 @@ afterEach(() => {
 describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
   it('FM-SET: the general settings with label, value, help and default; enums by their labels', async () => {
     await openGeneral({ settings: { 'general.timeZone': STORED_ZONE } });
+    // FM-SET order, not the server's order by key
+    expect(within(screen.getByRole('main')).getAllByRole('combobox').map((element) => element.id)).toEqual([
+      'setting-general-timeZone', 'setting-general-currency', 'setting-general-weekStart',
+      'setting-general-colorScheme']);
     expect(field('Time zone')).toHaveValue('Europe/Berlin');
     expect(field('Currency')).toHaveValue('EUR');
     expect(field('First day of the week')).toHaveDisplayValue('Saturday');

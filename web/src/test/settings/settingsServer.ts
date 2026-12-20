@@ -35,7 +35,9 @@ export function generalSettings(overrides: Record<string, Partial<SettingRespons
     };
     return { ...rest, defaultValue: value, ...enums[setting.key] };
   });
-  return base.map((setting) => ({ ...setting, ...overrides[setting.key] }));
+  // ordered by key, as the server sends them
+  return base.map((setting) => ({ ...setting, ...overrides[setting.key] }))
+    .toSorted((left, right) => left.key.localeCompare(right.key));
 }
 
 export const SYSTEM_INFO: SystemInfoResponse = {
