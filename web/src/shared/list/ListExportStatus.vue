@@ -23,6 +23,10 @@ const format = useFormat();
       @dismiss="list.cancelExport()">
       {{ t('web.list.exportTooMany', [format.number(list.exporting.total), format.number(EXPORT_ROW_LIMIT)]) }}
     </UiMessage>
+    <UiMessage v-else-if="list.exporting.status === 'incomplete'" tone="info" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="list.cancelExport()">
+      {{ t('web.list.exportIncomplete', [format.number(list.exporting.fetched), format.number(list.exporting.total)]) }}
+    </UiMessage>
     <UiMessage v-else-if="list.exporting.status === 'failed'" :dismiss-label="t('web.list.dismiss')"
       @dismiss="list.cancelExport()">
       {{ t('web.list.exportFailed') }}

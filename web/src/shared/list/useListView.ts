@@ -54,7 +54,8 @@ export interface ListViewOptions<Row, F extends FilterDefinitions> {
 }
 
 export type ListStatus = 'starting' | 'ready' | 'error';
-export type ExportStatus = 'idle' | 'running' | 'tooMany' | 'failed';
+/** `incomplete`: the file was offered, but the list changed while it was fetched (rows missing or the total moved). */
+export type ExportStatus = 'idle' | 'running' | 'tooMany' | 'failed' | 'incomplete';
 
 export interface ListExport {
   status: ExportStatus;
@@ -305,20 +306,30 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     return columns.map((column) => csvCell(columnType(column), column.value(row), context));
   }
 
-  async function fetchAll(signal: AbortSignal): Promise<Row[] | undefined> {
+  interface Fetched {
+    rows: Row[];
+    /** `totalElements` of the first and of the last page: different when entries came or went meanwhile. */
+    firstTotal: number;
+    lastTotal: number;
+  }
+
+  /** Every page of one fixed query (taken when the export started, so later changes of the list do not mix in). */
+  async function fetchAll(base: ListQuery<F>, signal: AbortSignal): Promise<Fetched | undefined> {
     const collected = new Map<string | number, Row>();
+    let firstTotal: number | undefined;
     for (let index = 0; ; index += 1) {
-      const result = await options.load({ ...query(), page: index, size: MAX_PAGE_SIZE }, signal);
+      const result = await options.load({ ...base, page: index, size: MAX_PAGE_SIZE }, signal);
       if (result.totalElements > EXPORT_ROW_LIMIT) {
         exporting.total = result.totalElements;
         return undefined;
       }
+      firstTotal ??= result.totalElements;
       exporting.total = result.totalElements;
       // Entries that moved to the next page while fetching would come twice: the key keeps one.
       result.content.forEach((row) => collected.set(options.rowKey(row), row));
       exporting.fetched = collected.size;
       if (result.content.length < MAX_PAGE_SIZE || (index + 1) * MAX_PAGE_SIZE >= result.totalElements) {
-        return [...collected.values()];
+        return { rows: [...collected.values()], firstTotal, lastTotal: result.totalElements };
       }
     }
   }
@@ -329,23 +340,26 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
     const own = new AbortController();
     exportController = own;
+    const base = query();
+    const columns = visibleColumns.value;
     Object.assign(exporting, { status: 'running', fetched: 0, total: total.value });
     try {
-      const all = await fetchAll(own.signal);
+      const fetched = await fetchAll(base, own.signal);
       if (own.signal.aborted) {
         return;
       }
-      if (all === undefined) {
+      if (fetched === undefined) {
         exporting.status = 'tooMany';
         return;
       }
-      const columns = visibleColumns.value;
       const dialect = csvDialect(locale.value);
       const text = csvDocument(columns.map((column) => t(column.label)),
-        all.map((row) => cellsOf(row, columns, dialect)), dialect);
+        fetched.rows.map((row) => cellsOf(row, columns, dialect)), dialect);
       downloadText(exportFileName(t(options.title), dateIn(installationTimeZone.value, new Date())), text,
         CSV_MIME_TYPE);
-      exporting.status = 'idle';
+      const complete = fetched.rows.length === fetched.lastTotal && fetched.firstTotal === fetched.lastTotal;
+      Object.assign(exporting, { status: complete ? 'idle' : 'incomplete', fetched: fetched.rows.length,
+        total: fetched.lastTotal });
     } catch (error) {
       if (own.signal.aborted) {
         return;

@@ -5,7 +5,7 @@ import { FEATURES } from '@/app/features/registry';
 import { renderApp, type AppOptions } from '@/test/app';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
-import { jsonResponse, testUser } from '@/test/fakeServer';
+import { jsonResponse, testUser, type FakeServer } from '@/test/fakeServer';
 
 /** A data set that breaks every naive CSV writer. */
 function trickyItems(): DemoItem[] {
@@ -161,5 +161,89 @@ describe('CSV export (W00.6)', () => {
     release?.();
     expect(downloads).toEqual([]);
     expect(server.requestsTo('GET', DEMO_PATH).at(-1)?.signal.aborted).toBe(true);
+  });
+
+  it('W00.6: the export keeps the filter it started with, even when the user changes the list meanwhile', async () => {
+    let release: (() => void) | undefined;
+    const items = Array.from({ length: 700 }, (_, index) => demoItem(index + 1, { category: 'Fruit' }));
+    const { user, server } = await renderDemo(items);
+    const original = server.handlerFor('GET', DEMO_PATH);
+    server.on('GET', DEMO_PATH, async (request) => {
+      const params = new URL(request.url).searchParams;
+      if (params.get('size') === '500' && params.get('page') === '0') {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return original(request);
+    });
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await vi.waitFor(() => expect(release).toBeDefined());
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Fruit');
+    release?.();
+    await exported();
+    const exportPages = server.requestsTo('GET', DEMO_PATH).map((request) => new URL(request.url).searchParams)
+      .filter((params) => params.get('size') === '500');
+    expect(exportPages.map((params) => [params.get('page'), params.get('category')])).toEqual([['0', null], ['1', null]]);
+  });
+
+  /** Answers the export's pages from two fixed lists (what the server had at each request). */
+  function exportPages(server: FakeServer, pages: { content: DemoItem[]; total: number }[]): void {
+    const original = server.handlerFor('GET', DEMO_PATH);
+    server.on('GET', DEMO_PATH, (request) => {
+      const params = new URL(request.url).searchParams;
+      const page = pages[Number(params.get('page'))];
+      return params.get('size') === '500' && page !== undefined
+        ? jsonResponse({ content: page.content, page: Number(params.get('page')), size: 500, totalElements: page.total })
+        : original(request);
+    });
+  }
+
+  const range = (from: number, to: number): DemoItem[] => Array.from({ length: to - from + 1 },
+    (_, index) => demoItem(from + index, { name: `N${from + index}` }));
+
+  it('W00.6: a row that moved to the next page while exporting is written once', async () => {
+    const { user, server } = await renderDemo(trickyItems());
+    exportPages(server, [{ content: range(1, 500), total: 900 }, { content: range(500, 900), total: 900 }]);
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    const lines = new TextDecoder().decode((await exported()).bytes).split('\r\n');
+    expect(lines).toHaveLength(900 + 2);
+    expect(lines.filter((line) => line.startsWith('N500,'))).toHaveLength(1);
+    expect(screen.queryByText(/during the export/)).toBeNull();
+  });
+
+  it('W00.6: rows missing because the list changed during the export are reported; the file is still offered',
+    async () => {
+      const { user, server } = await renderDemo(trickyItems());
+      exportPages(server, [{ content: range(1, 500), total: 900 }, { content: range(502, 900), total: 900 }]);
+      await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+      await exported();
+      expect(await screen.findByText('The file contains 899 entries, but the list now has 900: entries were added, '
+        + 'changed or deleted during the export. Export again for a complete file.')).toBeInTheDocument();
+    });
+
+  it('W00.6: a total that changed between the pages is reported even when the count fits', async () => {
+    const { user, server } = await renderDemo(trickyItems());
+    exportPages(server, [{ content: range(1, 500), total: 900 }, { content: range(502, 900), total: 899 }]);
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await exported();
+    expect(await screen.findByText(/The file contains 899 entries, but the list now has 899/)).toBeInTheDocument();
+  });
+
+  it('W00.6: a failure in the middle of the export says so and offers no file', async () => {
+    const { user, server } = await renderDemo(trickyItems());
+    const original = server.handlerFor('GET', DEMO_PATH);
+    server.on('GET', DEMO_PATH, (request) => {
+      const params = new URL(request.url).searchParams;
+      if (params.get('size') === '500' && params.get('page') === '1') {
+        return Promise.reject(new TypeError('offline'));
+      }
+      return params.get('size') === '500'
+        ? jsonResponse({ content: range(1, 500), page: 0, size: 500, totalElements: 900 }) : original(request);
+    });
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    expect(await screen.findByText('The export failed. Please try again.')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(downloads).toEqual([]);
   });
 });

@@ -107,6 +107,20 @@ export class FakeServer {
     return this;
   }
 
+  /** The answer a request gets now (before a later `on` replaces it), to wrap it: `const original = …`. */
+  handlerFor(method: string, path: string): (request: Request) => Response | Promise<Response> {
+    const routes = [...this.routes].reverse();
+    return (request) => {
+      for (const route of routes) {
+        const match = route.pattern.exec(path);
+        if (route.method === method && match !== null) {
+          return route.handler(request, match);
+        }
+      }
+      return problemResponse(404, 'NOT_FOUND', 'Not found');
+    };
+  }
+
   /** Requests to a path, in order. */
   requestsTo(method: string, path: string): Request[] {
     return this.requests.filter((request) => request.method === method && new URL(request.url).pathname === path);
