@@ -18,10 +18,10 @@ GrocMan ist in Entwicklung. Der laufende Meilenstein ist **M0 (Fundament)**.
 
 | Teil | Stand |
 |---|---|
-| Backend | Grundgerüst: Verwaltung des Datenbankschemas (Liquibase), Health-Check, Systeminformationen, OpenAPI-Beschreibung. Anmeldung, Benutzer und Rollen folgen innerhalb von M0. |
-| Docker-Image und Compose-Stacks | Vorhanden (dieses README, [Betriebshandbuch](docs/de/operations.md)). |
-| Weboberfläche | Geplant (Meilenstein M0). |
-| Android-App | Geplant (Meilenstein M0). |
+| Backend | Fundament: Anmeldung, Benutzer, Rollen, Zugriffstoken, Texte, Einstellungen, Schlüssel, Dateiablage, OpenAPI-Beschreibung; liefert die Weboberfläche und das APK aus. |
+| Docker-Image, Compose-Stacks und CI | Vorhanden: ein Image mit Backend, Weboberfläche und APK, von GitHub Actions nach GHCR veröffentlicht (dieses README, [Betriebshandbuch](docs/de/operations.md)). |
+| Weboberfläche | Rahmen mit Anmeldung, Passwortwechsel, Navigation und Sprachwechsel (Meilenstein M0). |
+| Android-App | Rahmen mit Anmeldung, Entsperren und Navigation (Meilenstein M0). |
 | Funktionen (Bestand, Einkauf, Rezepte, …) | Geplant (Meilensteine M1 bis M9). |
 
 ## Aufbau des Repositorys
@@ -29,20 +29,21 @@ GrocMan ist in Entwicklung. Der laufende Meilenstein ist **M0 (Fundament)**.
 | Verzeichnis | Inhalt |
 |---|---|
 | `backend/` | Spring-Boot-Anwendung (Gradle), `Dockerfile` des Images |
-| `web/` | Vue-Anwendung (geplant) |
-| `android/` | Android-App (geplant) |
+| `web/` | Vue-Anwendung |
+| `android/` | Android-App |
 | `deploy/` | `docker-compose.yml` (Betrieb), `docker-compose.dev.yml` (Test-Stack), `.env.example`, `backup/` (Sicherungs-Image) |
 | `docs/` | Dokumentation auf Englisch (`docs/en`) und Deutsch (`docs/de`) |
 | `schema/` | JSON-Schemas für Rezept und Wochenplan (geplant) |
-| `scripts/` | Hilfsskripte; `check-docs.sh` prüft die Dokumentation |
+| `scripts/` | Hilfsskripte: `check-docs.sh` prüft die Dokumentation, `build-image.sh` und `smoke-test-image.sh` bauen und prüfen das Image |
+| `.github/` | GitHub-Actions-Workflow `ci.yml` |
 | `Planung/` | Pflichtenheft (deutsch) |
 
 ## Entwicklung
 
 ### Voraussetzungen
 
-- JDK 25
-- Docker mit Docker Compose (für die Integrationstests und den Test-Stack)
+- JDK 25 (Backend), Node 24 (Weboberfläche), JDK 21 und das Android SDK (App)
+- Docker mit Docker Compose (für die Integrationstests, das Image und den Test-Stack)
 
 ### Backend
 
@@ -58,16 +59,19 @@ Im Verzeichnis `backend/` ausführen:
 ### Test-Stack
 
 Der Test-Stack startet die App mit MariaDB, Adminer (Datenbankoberfläche) und Mailpit (fängt alle Mails ab). Er
-verwendet feste Entwicklungs-Zugangsdaten und ein eigenes Volume und Netz.
+verwendet feste Entwicklungs-Zugangsdaten und ein eigenes Volume und Netz. Das Image entsteht aus der
+Weboberfläche, dem APK (freiwillig; ohne es antwortet der Download mit 404) und dem JAR:
 
 ```sh
+(cd web && npm ci && npm run build)
+(cd android && ./gradlew assembleDebug)
 (cd backend && ./gradlew bootJar)
 docker compose -f deploy/docker-compose.dev.yml up -d --build
 ```
 
 | Dienst | Adresse |
 |---|---|
-| App | http://localhost:18080 (Health: `/actuator/health`, API-Beschreibung: `/swagger-ui`) |
+| App | http://localhost:18080 (Weboberfläche; Anmeldung als `admin` / `admin-dev`; Health: `/actuator/health`, API-Beschreibung: `/swagger-ui`, APK: `/download/grocman.apk`) |
 | Adminer | http://localhost:18081 (Server `db`, Benutzer `grocman`, Passwort `grocman-dev`, Datenbank `grocman`) |
 | Mailpit | http://localhost:18025 |
 
@@ -77,15 +81,20 @@ Betriebs-Stack verwenden dieselben Containernamen und können nicht gleichzeitig
 
 ### Images
 
-Beide Images werden im Wurzelverzeichnis des Repositorys gebaut; der letzte Befehl führt die Tests von Zeitplan,
-Aufbewahrung und Wartezeiten der Sicherung im Sicherungs-Image aus (ohne Datenbank):
+Beide Images werden im Wurzelverzeichnis des Repositorys gebaut, nach den drei Builds des Test-Stacks oben. Der
+Smoke-Test startet das Image mit einer Datenbank; der letzte Befehl führt die Tests von Zeitplan, Aufbewahrung und
+Wartezeiten der Sicherung im Sicherungs-Image aus (ohne Datenbank):
 
 ```sh
-(cd backend && ./gradlew bootJar)
-docker build -t grocman:local backend
+sh scripts/build-image.sh grocman:local
+bash scripts/smoke-test-image.sh grocman:local android/app/build/outputs/apk/debug/app-debug.apk
 docker build -t grocman-backup:local deploy/backup
 bash deploy/backup/test.sh
 ```
+
+GitHub Actions führen dieselben Befehle bei jedem Push und Pull Request aus und veröffentlichen beide Images für
+`main` und Versions-Tags; siehe [Images und CI](docs/de/operations.md#images-und-ci), auch zum Signaturschlüssel
+der App.
 
 ### Prüfung der Dokumentation
 
@@ -95,7 +104,7 @@ und je Abschnitt dieselben Überschriften, Code-Stellen, Zahlen, Links, Tabellen
 ## Betrieb auf openmediavault
 
 GrocMan läuft als Docker-Compose-Stack mit drei Containern: `grocman-app`, `grocman-db` (MariaDB) und
-`grocman-backup` (tägliche Datenbanksicherung, eigenes Image `ghcr.io/takvorian/grocman-backup`). Das [Betriebshandbuch](docs/de/operations.md) beschreibt alle
+`grocman-backup` (tägliche Datenbanksicherung, eigenes Image `ghcr.io/<owner>/grocman-backup`). Das [Betriebshandbuch](docs/de/operations.md) beschreibt alle
 Variablen, Sicherung, Wiederherstellung und Update im Einzelnen.
 
 1. Das Plugin **openmediavault-compose** installieren und unter **Dienste > Compose > Einstellungen** einen
@@ -104,18 +113,17 @@ Variablen, Sicherung, Wiederherstellung und Update im Einzelnen.
 3. Den Inhalt von [`deploy/docker-compose.yml`](deploy/docker-compose.yml) unverändert in das Feld **Datei**
    einfügen.
 4. Den Betriebsteil von [`deploy/.env.example`](deploy/.env.example) in das Feld **Umgebung** einfügen und die leeren
-   Pflichtwerte ausfüllen, zum Beispiel erzeugt mit `openssl rand -hex 32` (nur Buchstaben und Ziffern). Für den
+   Pflichtwerte ausfüllen, zum Beispiel erzeugt mit `openssl rand -hex 32` (nur Buchstaben und Ziffern), sowie
+   `GROCMAN_IMAGE_OWNER` (das GitHub-Konto, das die Images veröffentlicht). Für den
    allerersten Start auch `GROCMAN_ADMIN_PASSWORD` setzen; ohne diesen Wert startet die Anwendung nicht, solange es
    keinen Benutzer gibt. Ist Port 8080 auf dem Server schon belegt, `GROCMAN_HTTP_PORT` auf einen freien Port setzen.
 5. Speichern, die Datei auswählen und **Up** drücken. Der erste Start legt die Datenbank und die erste Sicherung an.
-6. `http://<server>:8080/actuator/health` aufrufen (oder den Port aus `GROCMAN_HTTP_PORT`), z. B.
-   `http://nas.example.org:8080/actuator/health`; die Antwort lautet `{"groups":["liveness","readiness"],"status":"UP"}`.
-   Die Weboberfläche kommt später in Meilenstein M0; bis dahin antwortet `/` mit 404, während `/api/v1/system/info`
-   und `/swagger-ui` funktionieren.
+6. `http://<server>:8080/` aufrufen (oder den Port aus `GROCMAN_HTTP_PORT`), z. B. `http://nas.example.org:8080/`:
+   Die Anmeldeseite erscheint, mit dem Link zur App (`/download/grocman.apk`). Der Health-Check
+   `/actuator/health` antwortet `{"groups":["liveness","readiness"],"status":"UP"}`.
 7. Erste Anmeldung: Benutzer `GROCMAN_ADMIN_USERNAME` (Standard `admin`) mit dem Passwort `GROCMAN_ADMIN_PASSWORD`
    (mindestens 8 Zeichen, höchstens 72 Bytes, nicht gleich dem Benutzernamen). Danach muss sofort ein neues Passwort
-   gewählt werden; anschließend `GROCMAN_ADMIN_PASSWORD` aus der Umgebung entfernen. Die Anmeldung kommt innerhalb
-   von Meilenstein M0.
+   gewählt werden; anschließend `GROCMAN_ADMIN_PASSWORD` aus der Umgebung entfernen.
 
 **Update:** eine Sicherung sofort erstellen (`docker exec grocman-backup backup now`), dann die Datei auswählen und
 **Pull** (lädt beide Images) und **Up** drücken. Wer auf einer festen Version bleiben will, setzt `GROCMAN_VERSION` auf diese Version.
