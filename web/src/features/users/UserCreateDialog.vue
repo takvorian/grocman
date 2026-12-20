@@ -5,7 +5,7 @@ import { FormActions, FormStatus, maxLength, required, useForm } from '@/shared/
 import { textKey, useText } from '@/shared/i18n';
 import { UiDialog, UiMultiSelect, UiSelectField, UiTextField } from '@/shared/ui';
 import { useLanguageOptions, useRoles } from './choices';
-import { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, USERNAME_MAX_LENGTH } from './limits';
+import { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, USERNAME_MAX_LENGTH } from '@/shared/account';
 
 /**
  * W24.1: a new user. With a password the user must change it at the first sign-in; without one it is a technical user
@@ -50,7 +50,7 @@ const form = useForm({
   } })),
 });
 
-onMounted(roles.load);
+onMounted(() => roles.load());
 
 async function close(): Promise<void> {
   if (await form.confirmDiscard()) {
@@ -76,7 +76,7 @@ async function submit(): Promise<void> {
       <UiTextField v-bind="form.bind('email')" :label="t('web.users.email')" type="email" autocomplete="off" />
       <UiSelectField v-bind="form.bind('language')" :label="t('web.users.language')" :options="languages"
         :placeholder="t('web.users.defaultLanguage')" />
-      <UiMultiSelect v-bind="form.bind<string[]>('roleIds')" :label="t('web.users.roles')" :options="roles.options.value" />
+      <UiMultiSelect v-bind="form.bind<readonly string[]>('roleIds')" :label="t('web.users.roles')" :options="roles.options.value" />
       <UiTextField v-bind="form.bind('password')" :label="t('web.users.initialPassword')" type="password"
         :hint="t('web.users.initialPasswordHint')" autocomplete="new-password" />
       <FormStatus :form="form" />

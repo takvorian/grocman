@@ -11,9 +11,11 @@ const PERMISSION_KINDS = ['READ', 'BOOK', 'REVERSE', 'WRITE', 'ADMIN'] as const 
 
 type MissingArea = Exclude<PermissionAreaResponse['area'], (typeof PERMISSION_AREAS)[number]>;
 type MissingKind = Exclude<PermissionEntryResponse['kind'], (typeof PERMISSION_KINDS)[number]>;
-/** The type check fails when the contract gains an area or a kind that is not listed here. */
-const everyAreaAndKindListed: [MissingArea | MissingKind] extends [never] ? true : never = true;
-void everyAreaAndKindListed;
+/** The type checks fail when the contract gains an area or a kind that is not listed here. */
+const everyAreaListed: [MissingArea] extends [never] ? true : never = true;
+const everyKindListed: [MissingKind] extends [never] ? true : never = true;
+void everyAreaListed;
+void everyKindListed;
 
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
