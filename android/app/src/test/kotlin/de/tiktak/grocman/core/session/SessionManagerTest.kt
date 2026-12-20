@@ -25,6 +25,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import org.junit.Test
 
 /** A01.1, A01.2, A00.11, Q-SEC-3, Q-SEC-11, W01.3: the session of the app. */
@@ -331,18 +334,28 @@ class SessionManagerTest {
     }
 
     @Test
-    fun `F1 Q-I18N-3 A00_5 after unlocking the server texts are reloaded signed in`() = sessionTest { f ->
-        f.signedIn()
-        f.session.acceptUnlockOffer()
-        val next = f.restarted(backgroundScope)
-        f.server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, ServerJson.texts("android.nav.start" to "Changed"), mapOf("ETag" to "\"v2\"")), always = true)
-        next.session.start()
-        assertEquals(SessionState.Locked, next.session.state.value)
+    fun `F1 Q-I18N-3 A00_5 after unlocking the server texts are reloaded signed in`() = runTest(UnconfinedTestDispatcher()) {
+        // The first process signs in, caches the signed-in texts and ends: nothing of it keeps running.
+        val firstProcess = CoroutineScope(coroutineContext + Job())
+        val first = SessionFixture(firstProcess)
+        first.signedIn()
+        first.session.acceptUnlockOffer()
+        first.cache.replace(TextBundleEntity("en", first.address.value, "\"v1\"", true), mapOf("android.nav.start" to "Cached"))
+        firstProcess.cancel()
+        first.restarted(backgroundScope).use { next ->
+            next.server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, ServerJson.texts("android.nav.start" to "Changed"), mapOf("ETag" to "\"v2\"")), always = true)
+            next.session.start()
+            assertEquals(SessionState.Locked, next.session.state.value)
+            settle()
+            assertEquals("Cached", next.texts.texts.value[TextKeys.ANDROID_NAV_START])
+            val before = next.server.requestsTo("GET", "/api/v1/i18n/en").size
 
-        next.session.unlock()
+            next.session.unlock()
 
-        awaitCondition { next.texts.texts.value[TextKeys.ANDROID_NAV_START] == "Changed" }
-        assertTrue(f.server.requestsTo("GET", "/api/v1/i18n/en").last().headers["Authorization"] == "Bearer gms_secret")
+            awaitCondition { next.texts.texts.value[TextKeys.ANDROID_NAV_START] == "Changed" }
+            val reload = next.server.requestsTo("GET", "/api/v1/i18n/en").drop(before)
+            assertTrue(reload.any { it.headers["Authorization"] == "Bearer gms_secret" })
+        }
     }
 
     @Test
