@@ -13,10 +13,16 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.text.MessageResolver;
 import de.tiktak.grocman.i18n.api.TextFixtures;
 import de.tiktak.grocman.security.domain.Permission;
+import de.tiktak.grocman.security.domain.RoleService;
+import de.tiktak.grocman.security.domain.SystemRole;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestUsers;
+import de.tiktak.grocman.testsupport.TestUsers.CreatedUser;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +43,7 @@ class ProfileLanguageActivationIT {
 
     private static final String ME = "/api/v1/me";
     private static final String LANGUAGES = "/api/v1/i18n/languages";
+    private static final String USERS = "/api/v1/users";
     /** Created by these tests only; removed after each. */
     private static final String LANGUAGE = "xp";
     private static final RequestPostProcessor ADMIN = TestUsers.withPermissions(Permission.SETTINGS_ADMIN);
@@ -51,6 +58,8 @@ class ProfileLanguageActivationIT {
     private JsonMapper json;
     @Autowired
     private MessageResolver messages;
+    @Autowired
+    private RoleService roles;
 
     @AfterEach
     void restore() {
@@ -82,6 +91,55 @@ class ProfileLanguageActivationIT {
         updateLanguage(session, version).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED))
                 .andExpect(jsonPath("$.errors[*].code").value(hasItem(ErrorCodes.FIELD_LANGUAGE_NOT_SUPPORTED)));
+    }
+
+    @Test // W24.2, W25.3: the user administration accepts a language activated a moment ago, on create and change
+    void userAdministration_acceptsALanguageActivatedAMomentAgo() throws Exception {
+        TestSession admin = users.loginWithPermissions(Permission.USER_ADMIN);
+        long householdRole = roles.systemRoleId(SystemRole.HOUSEHOLD);
+        long languageVersion = createLanguage(false);
+        setActive(languageVersion, true).andExpect(status().isOk());
+
+        String created = mvc.perform(post(USERS).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("username", "lang-" + UUID.randomUUID(),
+                                "displayName", "Language", "language", LANGUAGE, "roleIds", List.of(householdRole)))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.language").value(LANGUAGE))
+                .andReturn().getResponse().getContentAsString();
+        long userId = json.readTree(created).get("id").asLong();
+        setActive(languageVersion + 1, false).andExpect(status().isOk());
+        setActive(languageVersion + 2, true).andExpect(status().isOk());
+
+        mvc.perform(patch(USERS + "/" + userId).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"language\":\"" + LANGUAGE + "\",\"displayName\":\"Renamed\",\"version\":"
+                                + json.readTree(created).get("version").asLong() + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.language").value(LANGUAGE));
+    }
+
+    @Test // W24.2, W25.3: the user administration refuses a language deactivated a moment ago
+    void userAdministration_refusesALanguageDeactivatedAMomentAgo() throws Exception {
+        TestSession admin = users.loginWithPermissions(Permission.USER_ADMIN);
+        CreatedUser user = users.createUser(false);
+        long languageVersion = createLanguage(true);
+        assertThat(messages.supportedLocales()).contains(Locale.forLanguageTag(LANGUAGE));
+
+        setActive(languageVersion, false).andExpect(status().isOk());
+
+        mvc.perform(patch(USERS + "/" + user.id()).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"language\":\"" + LANGUAGE + "\",\"version\":" + userVersion(admin, user.id())
+                                + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].code").value(hasItem(ErrorCodes.FIELD_LANGUAGE_NOT_SUPPORTED)));
+        mvc.perform(post(USERS).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("username", "lang-" + UUID.randomUUID(),
+                                "displayName", "Language", "language", LANGUAGE,
+                                "roleIds", List.of(roles.systemRoleId(SystemRole.HOUSEHOLD))))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].code").value(hasItem(ErrorCodes.FIELD_LANGUAGE_NOT_SUPPORTED)));
+    }
+
+    private long userVersion(TestSession admin, long userId) throws Exception {
+        return json.readTree(mvc.perform(get(USERS + "/" + userId).with(admin)).andReturn().getResponse()
+                .getContentAsString()).get("version").asLong();
     }
 
     private long createLanguage(boolean active) throws Exception {

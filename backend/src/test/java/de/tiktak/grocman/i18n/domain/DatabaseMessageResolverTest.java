@@ -60,8 +60,8 @@ class DatabaseMessageResolverTest {
         verify(loader, times(3)).load();
     }
 
-    @Test // W25.5: a failed read inside a transaction keeps the previous texts; the next read tries again
-    void failedReadInsideATransaction_keepsThePreviousTexts() {
+    @Test // W25.5: a failed read inside a transaction resolves with the previous texts; the next read tries again
+    void failedReadInsideATransaction_resolvesWithThePreviousTexts() {
         when(loader.load()).thenReturn(snapshot("Old"))
                 .thenThrow(new DataAccessResourceFailureException("database unavailable"))
                 .thenReturn(snapshot("New"));
@@ -81,6 +81,21 @@ class DatabaseMessageResolverTest {
         inTransaction(() -> assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("Old"));
 
         verify(loader, times(1)).load();
+    }
+
+    @Test // W25.5: without transaction synchronisation the texts read are used once and nothing stays bound
+    void outdatedInATransactionWithoutSynchronisation_bindsNothing() {
+        when(loader.load()).thenReturn(snapshot("Old"), snapshot("Inside"), snapshot("Again"));
+        resolver.afterPropertiesSet();
+        resolver.onTextsChanged(new TextsChanged());
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("Inside");
+            assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
+            assertThat(resolver.resolve(KEY, Locale.ENGLISH)).isEqualTo("Again");
+        } finally {
+            TransactionSynchronizationManager.clear();
+        }
     }
 
     /** Runs the action as if inside a transaction and completes it afterwards, like the transaction manager. */

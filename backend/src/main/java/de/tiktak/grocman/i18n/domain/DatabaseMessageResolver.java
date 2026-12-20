@@ -31,7 +31,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * had started, so a request right after a committed change always sees it (read your own write). A read inside a
  * transaction while the snapshot is outdated reads the texts through that transaction once and keeps them for it, so
  * a check inside a transaction (such as the language of a profile change) sees a change committed a moment ago too;
- * it does not replace the shared snapshot. A load that fails is logged and retried by the next read, so a failure
+ * it does not replace the shared snapshot (a failed read there resolves with the previous texts, but the
+ * caller's transaction is then rolled back). A load that fails is logged and retried by the next read, so a failure
  * never leaves outdated texts for good.
  *
  * <p>The start-up sync ({@link ShippedTextSynchronizer}) runs when this bean is initialised: after Liquibase (the
@@ -115,7 +116,11 @@ public class DatabaseMessageResolver implements MessageResolver, InitializingBea
     /**
      * Outdated inside a transaction: the texts are read once through the caller's transaction (its connection, no
      * second one) and kept for the rest of it. They are not published as the current snapshot: they show what that
-     * transaction sees, which may predate a later commit. A failed read keeps the previous snapshot.
+     * transaction sees, which may predate a later commit. Without transaction synchronisation they are used for this
+     * read only; the synchronisation is registered before the snapshot is bound, so nothing stays bound to a pooled
+     * thread. A failed read resolves with the previous snapshot, so an error message is never masked, but it does not
+     * save the request: the failed read marks the caller's transaction rollback-only (on PostgreSQL the failed
+     * statement aborts it as well), so that transaction fails at its commit.
      */
     private TextSnapshot transactionSnapshot(TextSnapshot previous) {
         if (TransactionSynchronizationManager.getResource(this) instanceof TextSnapshot bound) {
@@ -125,16 +130,19 @@ public class DatabaseMessageResolver implements MessageResolver, InitializingBea
         try {
             loaded = loader.load();
         } catch (RuntimeException e) {
-            LOG.warn("Reading the texts inside a transaction failed; the previous texts stay in use", e);
+            LOG.warn("Reading the texts inside a transaction failed; this read uses the previous texts, the "
+                    + "transaction is rolled back", e);
             return previous;
         }
-        TransactionSynchronizationManager.bindResource(this, loaded);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                TransactionSynchronizationManager.unbindResourceIfPossible(DatabaseMessageResolver.this);
-            }
-        });
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    TransactionSynchronizationManager.unbindResourceIfPossible(DatabaseMessageResolver.this);
+                }
+            });
+            TransactionSynchronizationManager.bindResource(this, loaded);
+        }
         return loaded;
     }
 
