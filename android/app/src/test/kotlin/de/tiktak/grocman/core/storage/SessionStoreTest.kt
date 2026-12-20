@@ -75,6 +75,16 @@ class SessionStoreTest {
     }
 
     @Test
+    fun `N6 only the newest lost tokens are remembered`() = runTest(UnconfinedTestDispatcher()) {
+        val store = SessionStore(InMemoryDataStore())
+        val orphans = (1L..MAX_ORPHANED_TOKENS + 5L).map { OrphanedToken("https://grocman.example.org", 7, it) }
+
+        orphans.forEach { store.clear(it) }
+
+        assertEquals(orphans.takeLast(MAX_ORPHANED_TOKENS).toSet(), store.orphanedTokens())
+    }
+
+    @Test
     fun `H6 an orphan entry that cannot be read is ignored`() {
         assertNull(OrphanedToken.decode("42"))
         assertNull(OrphanedToken.decode("x 7 https://grocman.example.org"))

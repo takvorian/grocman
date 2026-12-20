@@ -47,9 +47,16 @@ class SessionStore(private val store: DataStore<Preferences>) {
     suspend fun saveUser(user: UserProfile) =
         store.edit { it[USER] = ApiJson.json.encodeToString(UserProfile.serializer(), user) }
 
-    /** Forgets the session; [orphan] is remembered for a later revocation when the token could not be revoked. */
+    /**
+     * Forgets the session; [orphan] is remembered for a later revocation when the token could not be revoked. At most
+     * [MAX_ORPHANED_TOKENS] are kept, the newest (N6): an older one is forgotten by the device and stays valid on the
+     * server until it is revoked in the web or expires there.
+     */
     suspend fun clear(orphan: OrphanedToken? = null) = store.edit { preferences ->
-        val orphans = preferences[ORPHANED_TOKENS].orEmpty() + listOfNotNull(orphan?.encoded())
+        val orphans = (preferences[ORPHANED_TOKENS].orEmpty().toList() + listOfNotNull(orphan?.encoded()))
+            .distinct()
+            .takeLast(MAX_ORPHANED_TOKENS)
+            .toSet()
         preferences.clear()
         if (orphans.isNotEmpty()) {
             preferences[ORPHANED_TOKENS] = orphans
@@ -100,6 +107,9 @@ class SessionStore(private val store: DataStore<Preferences>) {
 
 /** A stored session: encrypted token, its id and name on the server, the last known user. */
 class StoredSession(val token: SealedToken, val tokenId: Long, val tokenName: String, val user: UserProfile?)
+
+/** N6: tokens of other users or servers remembered for revocation; the newest stay. */
+const val MAX_ORPHANED_TOKENS = 20
 
 /**
  * A token that still exists on the server but no longer on the device (H6): revoked only when user [userId] signs in
