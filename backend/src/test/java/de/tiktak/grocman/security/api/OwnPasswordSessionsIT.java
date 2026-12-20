@@ -1,11 +1,15 @@
 package de.tiktak.grocman.security.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import de.tiktak.grocman.security.domain.PairingService;
+import de.tiktak.grocman.security.domain.SessionEndedException;
+import de.tiktak.grocman.security.domain.UserAccountService;
 import de.tiktak.grocman.security.persistence.PairingCodeRepository;
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -17,12 +21,16 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Q-SEC, D15, D22: the own password change raises the session generation. Every other web session of the user ends
@@ -36,6 +44,9 @@ class OwnPasswordSessionsIT {
     private static final String PAIRING = "/api/v1/auth/pairing";
     private static final String NEW_PASSWORD = "a-new-long-password";
     private static final int RACES = 10;
+    private static final long WAIT_SECONDS = 30;
+    /** Long enough for the change to hash and reach the lock, short of H2's lock timeout of two seconds. */
+    private static final long HOLD_MILLIS = 1500;
 
     @Autowired
     private MockMvc mvc;
@@ -45,6 +56,12 @@ class OwnPasswordSessionsIT {
     private UserAccountRepository userRepository;
     @Autowired
     private PairingCodeRepository pairingCodes;
+    @Autowired
+    private PairingService pairing;
+    @Autowired
+    private UserAccountService accounts;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Test // D22: other sessions 401 at once, the changing one continues with the new generation; tokens stay (D15)
     void ownPasswordChange_endsOtherSessionsOnly() throws Exception {
@@ -86,6 +103,54 @@ class OwnPasswordSessionsIT {
             }
             assertThat(pairingCodes.findAll()).noneMatch(code -> code.getUserAccountId() == user.id());
             mvc.perform(get(ME).with(other)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test // D22: after the change, a pairing request with the old generation is refused, although its session row exists
+    void pairingWithTheOldGeneration_isRefusedAfterTheChange() throws Exception {
+        CreatedUser user = users.createUser(false);
+        TestSession changing = users.login(user.username(), TestUsers.PASSWORD, false);
+        int oldGeneration = userRepository.findById(user.id()).orElseThrow().getSessionGeneration();
+
+        change(changing).andExpect(status().isNoContent());
+
+        assertThatThrownBy(() -> pairing.create(user.id(), oldGeneration)).isInstanceOf(SessionEndedException.class);
+        assertThat(pairingCodes.findAll()).noneMatch(code -> code.getUserAccountId() == user.id());
+    }
+
+    @Test // D22, A01.1: the change waits for the user-row lock of a pairing in progress and then deletes its code
+    void passwordChangeWaitingForAPairingInProgress_deletesItsCode() throws Exception {
+        CreatedUser user = users.createUser(false);
+        int generation = userRepository.findById(user.id()).orElseThrow().getSessionGeneration();
+        CountDownLatch pairingHoldsTheLock = new CountDownLatch(1);
+        CountDownLatch releasePairing = new CountDownLatch(1);
+        TransactionTemplate readCommitted = new TransactionTemplate(transactionManager);
+        readCommitted.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> pairingInProgress = executor.submit(() -> readCommitted.executeWithoutResult(status -> {
+                pairing.create(user.id(), generation);
+                pairingHoldsTheLock.countDown();
+                awaitQuietly(releasePairing);
+            }));
+            assertThat(pairingHoldsTheLock.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+            Future<?> passwordChange = executor.submit(
+                    () -> accounts.changeOwnPassword(user.id(), TestUsers.PASSWORD, NEW_PASSWORD));
+            Thread.sleep(HOLD_MILLIS); // the change hashes, then waits for the lock (well below the lock timeouts)
+            releasePairing.countDown();
+            pairingInProgress.get(WAIT_SECONDS, TimeUnit.SECONDS);
+            passwordChange.get(WAIT_SECONDS, TimeUnit.SECONDS);
+        }
+
+        assertThat(pairingCodes.findAll()).as("the code of the pairing that held the lock")
+                .noneMatch(code -> code.getUserAccountId() == user.id());
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
         }
     }
 
