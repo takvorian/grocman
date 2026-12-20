@@ -64,8 +64,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Server code resolves texts only through `common.text.MessageResolver` (the i18n module's `DatabaseMessageResolver`):
   reads come from an in-memory snapshot. A change to texts or languages publishes `i18n.domain.TextsChanged` inside
   its transaction; after the commit the snapshot is marked outdated and the next read outside a transaction reloads
-  it (no second connection; a failed load is retried by the next read). Single instance only: a second instance would
-  not see changes.
+  it (no second connection; a failed load is retried by the next read). A read inside a transaction while the
+  snapshot is outdated reads the texts once through that transaction (its connection) and keeps them bound to that
+  transaction only, never published as the shared snapshot: one extra read per transaction while outdated, and a
+  check inside a transaction (the language of a user) sees a change committed a moment ago. A failed read there
+  resolves with the previous texts but leaves the transaction rollback-only. Single instance only: a second instance
+  would not see changes.
 - Tests that change texts change only keys of the test text files (`src/test/resources/i18n/i18ntest_*.properties`,
   `i18n/test_*.properties`) and restore them afterwards with `i18n.api.TextFixtures`, which restores exactly those keys.
 - Enum values are never shown raw; the client builds the key `common.enum.<EnumName>.<VALUE>`.
@@ -144,9 +148,15 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - API: base `/api/v1`, JSON camelCase. DTOs are records named `…Request` / `…Response`; entities never leave the
   service layer boundary of the API. Mappers are hand-written classes named `…Mapper`.
   Lists return `{ content, page, size, totalElements }`. References are `{ id, name }`.
+  The success status is declared with `@ResponseStatus` (default 200); a `ResponseEntity` builds the same one
+  (`ArchitectureTest`), and the description documents exactly it (`OpenApiContractTest`; 206 added for `Resource`
+  bodies, other answers such as 304 with `@ApiResponse`).
   JSON values must have their JSON type: no string ↔ number ↔ boolean coercion, empty strings and arrays never become
   `null`, no array unwrapping, enums only by exact name, dates only as `YYYY-MM-DD`, instants only as ISO-8601
-  strings; anything else is 400 `INVALID` on the field. In the OpenAPI description every record component is `required` unless annotated with JSpecify's
+  strings; anything else is 400 `INVALID` on the field. A property name twice in one
+  JSON object of a request body is 400 `MALFORMED_REQUEST`. A response never contains a `null` property: an optional
+  property is absent. `null` appears only in PATCH requests, to clear a value (the API `JsonMapper` omits `null`
+  properties and `null` map values). In the OpenAPI description every record component is `required` unless annotated with JSpecify's
   `@Nullable` (`RequiredRecordComponentsConverter`); mark optional fields accordingly.
   External JSON (barcode services, imports) is read with `common.json.ExternalJson` (Jackson's default coercions,
   unknown properties ignored), never with the injected API `JsonMapper`; never declare a second `JsonMapper` bean.
@@ -212,9 +222,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   administered from a web session only, tokens may read (`ArchitectureTest`: every write under `/api/v1/users` and
   `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is
   active, has a password and still has the session generation the session was signed in with
-  (`UserAccountService.findSessionUser`): setting or removing a password by an administrator and deactivating raise
-  it (`UserAccount.endSessions`), lock the user row first and delete the user's pairing codes in the same
-  transaction; `PairingService.create` locks the same row and checks the generation. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
+  (`UserAccountService.findSessionUser`; `WebSessions.start` stores the generation at sign-in). Setting or removing
+  a password by an administrator, deactivating and the own password change raise it: every change that must end a
+  user's sessions calls `UserAccount.endSessions()` inside a transaction that locks the user row first
+  (`UserAccountRepository.findForUpdateById`), then the Administrator role row if needed, never the other way round,
+  and deletes the user's pairing codes in the same transaction; `PairingService.create` locks the same row and checks
+  the generation. The own password change keeps the changing session signed in: it stores the new generation
+  (`WebSessions.renewAfterPasswordChange`). Deleting the session rows afterwards is clean-up only. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
   and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
   QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
   minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser
@@ -260,7 +274,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   drops the file. Clients show `GET /api/v1/files/{id}`. Binary columns: Liquibase `LONGBLOB` with
   `@JdbcTypeCode(SqlTypes.LONG32VARBINARY)` (`bytea` on PostgreSQL, never `@Lob`, which becomes `oid`); on MariaDB
   the application switches the driver to server-side prepared statements (`files.persistence.MariaDbBinaryUploads`),
-  otherwise escaped content can exceed `max_allowed_packet`. `delete(id)` flushes first, so clearing the reference and
+  otherwise escaped content can exceed `max_allowed_packet`; it is the only class that may use a JDBC driver's own
+  classes (`compileOnly`, ArchUnit). `delete(id)` flushes first, so clearing the reference and
   deleting the file in one transaction works.
 - Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
   as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
@@ -322,8 +337,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (keeping the target) and 403 `PASSWORD_CHANGE_REQUIRED` to the password page, once however many requests fail.
   Send `version` in the body (or `ifMatch(version)` for `DELETE`). Show `detail` and field messages as text at the
   field (W00.7). Never import `@/api/generated` or call `fetch` directly. Responses: an optional property is absent,
-  never `null`; `null` appears only in PATCH requests to clear a value (the server still sends `null` for some
-  properties until a backend package fixes it; `stores/language.ts` tolerates it for now).
+  never `null`; `null` appears only in PATCH requests to clear a value.
 - Loading and errors: a view shows its own loading state and handles the `ApiError`s it expects (field errors at the
   field, a message for its own action). Everything else is thrown on: the global handler (`app/errors`) shows one
   translated message in the notice area (`useNoticeStore().show(textKey('…'))` for messages of your own), ignores
@@ -444,12 +458,120 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 ## Android conventions
 
-- Single activity, Compose, Hilt, Retrofit + kotlinx.serialization, Room, WorkManager, DataStore.
-- Layout: `de.tiktak.grocman.core.*` (network, storage, security, i18n, ui) and `de.tiktak.grocman.feature.<name>`.
-- Default texts in `values/` and `values-de/` are generated from the backend property files (`android.*`, `common.*`);
-  server texts override them at runtime (Q-I18N-4). No literal text in composables.
-- ViewModels, repositories and business logic are covered ≥ 90 % (Kover); Compose screens are tested with Compose UI
-  tests for the main flows.
+- Single activity (`MainActivity`, a `FragmentActivity` for `BiometricPrompt`), Compose, Material 3, Hilt, Navigation
+  Compose with type-safe routes, Retrofit + kotlinx.serialization, Room, DataStore; WorkManager is added by the first
+  package that schedules work. `minSdk` 26; sources in `src/main/kotlin`, tests in `src/test/kotlin`. No Google Play
+  services, analytics, crash reporting or cloud calls; the only server is the user's own.
+- Layout: `de.tiktak.grocman.core.*` — `network` (API layer), `storage` (DataStore, Room), `security` (keystore,
+  unlock, lock logic), `session`, `i18n`, `navigation`, `shell`, `device`, `di`, `ui` (theme, components) — and
+  `de.tiktak.grocman.feature.<name>` with the view model in the package and the composables in `<package>.ui`. Logic
+  never lives in composables.
+- A feature plugs in through `core.navigation.AppFeature` (`entry`, `startRoute`, `register(graph: FeatureGraph)`) and
+  registers itself with Hilt (`@Provides @IntoSet fun feature(): AppFeature` in a `@Module` of its `ui` package). The
+  navigation table is `TopLevelDestination` (Start · Cooking · Stock · Shopping · More, A00.2) plus `MoreEntry`, each
+  with text key, icon and required permission; an entry is shown only when a feature fills it and the user holds the
+  permission (A00.8). Screens are added only with `graph.screen<Route> { … }` (the graph builder and the navigation
+  controller are private to `FeatureGraph`; features move only through `graph.navigator`, see below): it guards
+  every screen with the permission of the feature's entry, the same rule as the bar and "More"
+  (`Navigation.isPermitted`), so a forbidden destination shows "no access" also when opened by `navigate()` or a deep
+  link, and a permission removed at the next `/me` refresh closes the open screen. Routes are `@Serializable` objects
+  or classes. Deep links use the scheme `DeepLinks.SCHEME`
+  (`grocman:`) and are declared with the screen (`graph.screen<Route>(deepLinks = listOf(navDeepLink { uriPattern =
+  "grocman:p:{number}" }))`); the first feature with a link adds the intent filter to `MainActivity` in the manifest.
+  Every link reaches the shell only through `core.shell.PendingLink`: `MainActivity` offers the link it was started
+  with once (`onCreate` without saved state) and every link from `onNewIntent` (the activity is `singleTop`); the
+  shell's navigation controller is built without the activity, so it never reads the activity's intent itself; the
+  shell takes the link with `navController.handleDeepLink`, guarded like every other way in. While locked the latest
+  link waits for the unlock, while signed out it is dropped (also the launch link, also after recreating). A link
+  waiting while locked is lost when the process ends or the activity is recreated. Still to do by the first feature
+  with a link: pass `handleDeepLink` a copy of the intent without the task flags (`FLAG_ACTIVITY_NEW_TASK` makes
+  Navigation restart the task and lose the back stack), keep the waiting link across recreation, and test both.
+- Navigation API (L2): `Navigator.navigate(route, NavigationOptions(popUpTo = PopUpTo(Route::class, inclusive),
+  singleTop))`, `replace(route)` (the new screen takes the place of the current one; Back leads to the one before),
+  `back()`, and `backWithResult(ResultKey<T>("feature.name"), value)`, which stores the value in the saved state of
+  the screen below and goes back; that screen reads it with `entry.results().latest(key)` (a `StateFlow`) and calls
+  `consume(key)` once it used it. Results survive locking and recreating; their type must fit a `Bundle`. The
+  navigation controller never leaves `FeatureGraph`.
+- Session scope (A01.2, A01.6): view models of the signed-in shell (`viewModel()` / `hiltViewModel()` in a screen)
+  belong to the session: `core.shell.SessionViewModels` clears them and cancels their scopes when the session ends
+  (sign-out, 401, invalid key, also while locked), so the next user gets new instances. Keep nothing of a user in
+  singletons; data that must survive the end of a session registers a `SessionEndListener`.
+- A screen that must not re-lock while shown calls `KeepUnlockedWhileShown()` (A00.11). The test feature
+  `testing.TestCookingFeature` shows all of this (permission guard, link, top-bar action, keep unlocked, a result,
+  `replace`, a session view model, a one-shot event).
+- API: DTOs and Retrofit interfaces are generated at build time from `backend/openapi/openapi.json` (openapi-generator,
+  `kotlin`/`jvm-retrofit2`, package `core.network.generated`, not committed). Features never call them directly:
+  they use a service in `core` or their own repository that runs every call through `ApiCaller`
+  (`call`, `callWithoutContent`, `callForResponse`), which returns `ApiResult` with one error type `ApiError`
+  (`Problem(status, code, detail, fieldErrors, retryAfterSeconds)`, `NoConnection`, `ServerUnavailable` for 502–504
+  without problem details, i.e. a proxy whose server is down, `InvalidResponse`; `ApiErrorMessages.general` turns any
+  of them into a message), reports 401
+  and 403 `PASSWORD_CHANGE_REQUIRED` to the session and never retries. `ApiClients.forServer(address)` builds the
+  interfaces; bearer token and `Accept-Language` are added by the client. JSON is `ApiJson.json`. Never log requests,
+  answers, tokens or passwords. A header the contract does not show (such as `If-None-Match`) gets a small hand-written
+  Retrofit interface in `core.network` (`TextsApi`) and is reported as a contract gap.
+- Session: `core.session.SessionManager` owns sign-in, token, unlock, re-lock and sign-out; screens follow its
+  `SessionState`. Data that must survive a lost token registers a `SessionEndListener` (`@IntoSet`, A01.2). The token
+  is stored only encrypted (`TokenVault`, keystore AES-GCM); the password never.
+- Device functions sit behind interfaces in `core.device` and `core.security` (`MonotonicClock`, `AppVisibility`,
+  `DeviceInfo`, `KeyStoreGateway`, `DeviceAuthenticator`), bound in `core.di.DeviceModule`; their thin Android
+  implementations are annotated `@DeviceAdapter`. Tests replace the module with `testing.FakeDeviceModule` (D7).
+- Texts: no literal user-facing text in Kotlin. Keys are referenced only as `TextKeys.<CONSTANT>` (generated from the
+  backend property files: a key that exists in no file does not compile) and resolved with `text(key, args…)` in
+  composables or `Texts[key]` elsewhere; view models hand out `UiMessage` (key + arguments, resolved when drawn).
+  New app texts go into `backend/src/main/resources/i18n/android-app_{en,de}.properties` (`android.<area>.<element>`);
+  texts shown before sign-in must be `android.login.*` or `common.app.*`. The default texts `values/` and
+  `values-de/` are generated at build time (`grocman.texts` plugin in `android/build-logic`, escaped so that every
+  text comes out literally) and not committed. Lookup: server text of the chosen language → built-in of that
+  language → server English → built-in English → key. Placeholders `{n}` are replaced by `Placeholders.fill`, never
+  by `String.format` or resource formatting. The language is chosen in the app (`SessionManager.chooseLanguage`),
+  never taken from a configuration change. Numbers, amounts and dates are formatted only with `core.i18n.Formats`
+  (`formats()` in composables). `TextKeyConsistencyTest`, `TextResourceEscapingTest` and `NoLiteralTextTest` guard this.
+- Top bar: the shell owns it; a screen declares title, back arrow and its actions with
+  `TopBar(text(key), onBack = …, actions = listOf(TopBarAction(label, icon) { … }))` (the scanner icon of A00.4 and the
+  notification bell come in this way). A screen without the call has no bar.
+- Errors: view models turn an `ApiError` into what the user reads only with `core.network.ApiErrorMessages`
+  (`general(error)`, `fields(error)` for form fields); never map codes or statuses by hand in a feature.
+- Server enums are never shown raw: label them with `enumKey(EnumLabels.X, value)` (`common.enum.<EnumName>.<VALUE>`);
+  a new enum is added to `EnumLabels.all`, and `TextKeyConsistencyTest` then fails for any value without a text.
+- Time and money: dates, times and prices use the installation's time zone and currency from the server's settings,
+  never the device's zone or locale currency (Q-NF-5); `Formats` only formats.
+- PATCH: generated request models leave out `null` properties (absent = unchanged). A property that must be cleared
+  (JSON `null`) needs a hand-written request DTO with an explicit `JsonNull` for it; never send the generated model
+  for a clear.
+- Network: plain HTTP is allowed for home networks (the sign-in screen warns), and https trusts the system and the
+  user-installed certificate authorities (`res/xml/network_security_config.xml`, D23). Redirects between https and
+  http are not followed; OkHttp drops the bearer token on a redirect to another host. Main code writes no log output
+  at all (`NoSecretLoggingTest`), and own types carrying a token or password hide it in `toString`.
+- Locking (A00.11): with unlocking on, the plain token leaves memory in the background, at once with "immediately",
+  otherwise when the lock delay has passed (timer on the app scope, the check on return as safety net). While locked
+  the shell is not composed at all, so none of its windows (dialogs, menus, sheets) or back handlers exist; its state
+  lives in a `SaveableStateHolder`, so the back stack and everything kept with `rememberSaveable` survive unlocking
+  (keep screen state that must survive in `rememberSaveable` or a view model). Back on the lock screen moves the app
+  to the background. A system unlock dialog runs inside `AppLock.whilePrompting`: the background phase it causes
+  (PIN screen on Android 11+) never counts for the lock. Every unlock and key decision lives in `UnlockPolicy` and `TokenVault`, not in
+  the `@DeviceAdapter` classes.
+- Effects and events (A00.11): every effect of a screen runs again after each unlock and after recreating the
+  activity (the shell is composed anew). Loads and one-shot actions therefore belong in the view model (start them in
+  `init` or on a user action), never in `LaunchedEffect(Unit)`. A one-shot event for the screen (a short message, "go
+  on to the next screen") is sent with `core.event.EventQueue.send` and handled with `ConsumeEvents(queue) { … }`
+  (`core.ui`), which consumes it, so it never repeats. Settings, More and the test feature follow this. The one
+  deliberate exception is the lock screen outside the shell: it opens the system dialog each time it appears
+  (`LaunchedEffect(Unit)`), and its view model ignores a second request while a dialog runs.
+- Room: schemas are exported to `app/schemas` and committed. Once a database version has been merged to `main`, a
+  change needs a new version, a `Migration` and a migration test (`MigrationTestHelper`) per version; destructive
+  migration is never used. Version 1 is not yet on `main` and was changed in place.
+- UI: components of `core.ui.components` (`ScreenColumn`, `PrimaryButton`, `LabeledTextField`, `ChoiceGroup`, …);
+  touch targets ≥ 48 dp (`TouchTarget`), every icon button with a content description, portrait and landscape.
+- Tests (JVM, `./gradlew check`): view models, repositories and logic with plain JUnit and the fakes of
+  `src/test/kotlin/…/testing` (`SessionFixture` wires the whole session layer against `FakeServer`, a MockWebServer
+  that answers like the backend); wait for asynchronous results with `eventually { … }`, never with a virtual
+  timeout. JVM tests use `testing.InMemoryDataStore` (the file-based DataStore cannot replace its file on a Windows
+  JVM); the Robolectric UI tests use the real one. `FakeClock.sleep` wakes when the test moves the clock. Compose UI tests run on Robolectric with Hilt (`@HiltAndroidTest`, `@Config(application =
+  HiltTestApplication::class)`, `AppDriver` drives the real app). Kover enforces ≥ 90 % lines (Q-QA-2) on everything
+  except composables and the `ui` packages, generated code, Hilt modules, the entry points and `@DeviceAdapter`
+  classes; never add other exclusions. Compiler warnings and Lint warnings fail the build; `MissingTranslation` is an
+  error.
 
 ## Build and test
 
@@ -460,7 +582,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 |---|---|---|
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
 | Web | in `web/`: `npm ci`, `npm run check` (generated client up to date, dependency licences, lint, type check, tests with coverage, build to `web/dist`, bundle check), `npm run dev` (proxies `/api` to `GROCMAN_BACKEND_URL`, default `http://localhost:8080`), `npm test`, `npm run generate:api` | Node 24; tests run in `Europe/Berlin` |
-| Android | _to be added in M0_ | JDK 21 |
+| Android | in `android/`: `./gradlew check` (compile with warnings as errors, Lint, unit + Robolectric/Compose UI tests, Kover ≥ 90 %, build-logic tests), `./gradlew assembleDebug` (APK in `app/build/outputs/apk/debug/`), `./gradlew :app:testDebugUnitTest --tests '*SessionManagerTest'` (one class), `./gradlew :app:contractSmokeTest -PgrocmanServer=http://localhost:<port>` (API layer against a backend started with profile `dev`; changes the password of `admin`) | JDK 21; Android SDK with platform 37.2 and build-tools 37.0.0 (`ANDROID_HOME` or `local.properties`, not in git); release signing only from the environment (`GROCMAN_KEYSTORE_FILE`, `GROCMAN_KEYSTORE_PASSWORD`, `GROCMAN_KEY_ALIAS`, `GROCMAN_KEY_PASSWORD`; `GROCMAN_VERSION_CODE`, `GROCMAN_VERSION_NAME`) |
 | Stack | images: in `backend/`: `./gradlew bootJar` then `docker build -t grocman:local .`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after `bootJar`), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh` | `deploy/docker-compose.dev.yml`: app http://localhost:18080, Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 
 ## Git

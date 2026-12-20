@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -53,10 +54,10 @@ class ProfileUpdateIT {
 
         update(session, "{\"email\":null,\"version\":" + (version + 1) + "}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.displayName").value("Anna B."))
-                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(absent("$", "email"))
                 .andExpect(jsonPath("$.language").value("de"));
         update(session, "{\"language\":null,\"version\":" + (version + 2) + "}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.language").doesNotExist());
+                .andExpect(absent("$", "language"));
         mvc.perform(get(ME).with(session)).andExpect(jsonPath("$.displayName").value("Anna B."))
                 .andExpect(jsonPath("$.version").value(version + 3));
     }

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.common.error;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -266,7 +267,7 @@ class ErrorHandlingIT {
     void malformedJson_isMalformedRequest() throws Exception {
         postItem("{\"name\":", "en").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST))
-                .andExpect(jsonPath("$.errors").doesNotExist());
+                .andExpect(absent("$", "errors"));
         postItem("[]", "en").andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST));
     }
 

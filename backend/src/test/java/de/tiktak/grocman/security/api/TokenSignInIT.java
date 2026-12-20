@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -86,8 +87,8 @@ class TokenSignInIT {
                 .andExpect(jsonPath("$.accessToken.name").value(DEVICE))
                 .andExpect(jsonPath("$.accessToken.createdAt").exists())
                 .andExpect(jsonPath("$.accessToken.current").value(false))
-                .andExpect(jsonPath("$.accessToken.expiresAt").doesNotExist())
-                .andExpect(jsonPath("$.accessToken.lastUsedAt").doesNotExist())
+                .andExpect(absent("$.accessToken", "expiresAt"))
+                .andExpect(absent("$.accessToken", "lastUsedAt"))
                 .andExpect(jsonPath("$.user.id").value(user.id()))
                 .andExpect(jsonPath("$.user.mustChangePassword").value(false))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))

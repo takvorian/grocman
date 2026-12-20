@@ -1,5 +1,6 @@
 package de.tiktak.grocman.settings.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -67,8 +68,8 @@ class MySettingsIT {
                 .andExpect(jsonPath("$[1].type").value("ENUM"))
                 .andExpect(jsonPath("$[1].enumName").value("ColorScheme"))
                 .andExpect(jsonPath("$[1].allowedValues[*]").value(contains("LIGHT", "DARK", "SYSTEM")))
-                .andExpect(jsonPath("$[1].value").isEmpty())
-                .andExpect(jsonPath("$[1].defaultValue").isEmpty())
+                .andExpect(absent("$[1]", "value"))
+                .andExpect(absent("$[1]", "defaultValue"))
                 .andExpect(jsonPath("$[0].defaultValue").value(5));
     }
 
@@ -83,7 +84,7 @@ class MySettingsIT {
                 .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].version").value(contains(0)));
 
         mvc.perform(get(MY_SETTINGS).with(ben))
-                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].value").value(contains((Object) null)));
+                .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].value").doesNotExist());
         assertThat(settings.colorScheme(anna.userId())).isEqualTo(ColorScheme.DARK);
         assertThat(settings.colorScheme(ben.userId())).isEqualTo(ColorScheme.SYSTEM);
         assertThat(settings.userValue(TestSettings.USER_NUMBER, ben.userId())).contains(5L);
@@ -120,7 +121,7 @@ class MySettingsIT {
         putView(user, "recreated", "{\"content\":{\"a\":1},\"version\":null}").andExpect(jsonPath("$.version").value(0));
         mvc.perform(delete(VIEWS + "recreated").with(user).header(HttpHeaders.IF_MATCH, "\"0\""))
                 .andExpect(status().isNoContent());
-        mvc.perform(get(VIEWS + "recreated").with(user)).andExpect(status().isNotFound());
+        expectNotStored(user, "recreated");
         putView(user, "recreated", "{\"content\":{\"b\":2},\"version\":0}").andExpect(status().isConflict());
         putView(user, "recreated", "{\"content\":{\"b\":2},\"version\":null}")
                 .andExpect(status().isOk())
@@ -145,7 +146,7 @@ class MySettingsIT {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("content"))
                     .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_NOT_STORABLE));
-            mvc.perform(get(VIEWS + "surrogate").with(user)).andExpect(status().isNotFound());
+            expectNotStored(user, "surrogate");
         }
         putView(user, "surrogate", "{\"content\":{\"t\":\"\\ud83c\\udf45 Tomate\"},\"version\":null}")
                 .andExpect(status().isOk());
@@ -168,9 +169,10 @@ class MySettingsIT {
 
         putView(user, "exact", "{\"content\":{\"a\":1,\"a\":2},\"version\":0}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST)); // API-C-1: unreadable JSON
         putView(user, "exact", "{\"content\":{\"o\":{\"x\":1,\"x\":1}},\"version\":0}")
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.MALFORMED_REQUEST));
     }
 
     @Test // FM-SET: own settings never reach global ones; errors as for global settings
@@ -225,9 +227,7 @@ class MySettingsIT {
                 .andExpect(status().isConflict());
         mvc.perform(delete(VIEWS + "stock.list").with(user).header(HttpHeaders.IF_MATCH, "\"2\""))
                 .andExpect(status().isNoContent());
-        mvc.perform(get(VIEWS + "stock.list").with(user))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NOT_FOUND));
+        expectNotStored(user, "stock.list");
         mvc.perform(delete(VIEWS + "stock.list").with(user).header(HttpHeaders.IF_MATCH, "2"))
                 .andExpect(status().isNotFound());
     }
@@ -238,7 +238,7 @@ class MySettingsIT {
         TestSession ben = users.loginWithPermissions();
         putView(anna, "shopping", "{\"content\":{\"a\":1},\"version\":null}").andExpect(status().isOk());
 
-        mvc.perform(get(VIEWS + "shopping").with(ben)).andExpect(status().isNotFound());
+        expectNotStored(ben, "shopping");
         putView(ben, "shopping", "{\"content\":{\"b\":2},\"version\":null}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(0));
@@ -254,6 +254,8 @@ class MySettingsIT {
             putView(user, badKey, "{\"content\":{},\"version\":null}")
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("viewKey"))
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_VIEW_KEY_INVALID));
+            mvc.perform(get(VIEWS + badKey).with(user)).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_VIEW_KEY_INVALID));
         }
         // an encoded slash never reaches the controller: the firewall refuses it
@@ -340,6 +342,15 @@ class MySettingsIT {
     private ResultActions putMine(RequestPostProcessor user, String entry) throws Exception {
         return mvc.perform(put(MY_SETTINGS).with(user).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"settings\":[" + entry + "]}"));
+    }
+
+    /** W-views: nothing stored (never, or forgotten) is a normal answer: 200 without content and version. */
+    private void expectNotStored(RequestPostProcessor user, String viewKey) throws Exception {
+        mvc.perform(get(VIEWS + viewKey).with(user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewKey").value(viewKey))
+                .andExpect(absent("$", "content"))
+                .andExpect(absent("$", "version"));
     }
 
     private ResultActions putView(RequestPostProcessor user, String viewKey, String body) throws Exception {

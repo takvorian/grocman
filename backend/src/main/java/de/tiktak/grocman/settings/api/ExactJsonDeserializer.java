@@ -12,8 +12,8 @@ import tools.jackson.databind.util.AccessPattern;
 
 /**
  * Reads a free JSON value exactly: every number as {@code BigInteger} or {@code BigDecimal} from its text (never
- * through {@code double}, so {@code 1e400} stays {@code 1E+400} and {@code 0.10000000000000000000001} keeps its digits),
- * and a repeated property name in an object is refused (400 {@code INVALID}) instead of the last one winning. JSON
+ * through {@code double}, so {@code 1e400} stays {@code 1E+400} and {@code 0.10000000000000000000001} keeps its digits).
+ * A repeated property name never gets here: the API mapper's parser refuses it (400 {@code MALFORMED_REQUEST}). JSON
  * {@code null} becomes a {@code NullNode}, a missing property {@code null}, so that callers can tell the two apart.
  */
 class ExactJsonDeserializer extends ValueDeserializer<JsonNode> {
@@ -42,9 +42,6 @@ class ExactJsonDeserializer extends ValueDeserializer<JsonNode> {
         ObjectNode object = nodes.objectNode();
         while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
             String name = parser.currentName();
-            if (object.has(name)) {
-                context.reportInputMismatch(this, "Repeated property name in object");
-            }
             parser.nextToken();
             object.set(name, read(parser, context, nodes));
         }

@@ -362,7 +362,7 @@ export type SettingResponse = {
     /**
      * Same JSON type as value
      */
-    defaultValue?: string | number | number | boolean | Array<unknown> | null;
+    defaultValue?: string | number | number | boolean | Array<unknown>;
     enumName?: string;
     key: string;
     secret: boolean;
@@ -371,9 +371,9 @@ export type SettingResponse = {
     /**
      * JSON type depends on type: string, integer, number, boolean or array of strings
      */
-    value?: string | number | number | boolean | Array<unknown> | null;
+    value?: string | number | number | boolean | Array<unknown>;
     /**
-     * Version of the setting's row, null only when it was never changed; kept across resets; send it back unchanged
+     * Version of the setting's row, absent only when it was never changed; kept across resets; send it back unchanged
      */
     version?: number;
 };
@@ -497,12 +497,15 @@ export type ViewStateRequest = {
 
 export type ViewStateResponse = {
     /**
-     * The JSON object as stored
+     * The JSON object as stored; absent when nothing is stored
      */
-    content: {
+    content?: {
         [key: string]: unknown;
     };
-    version: number;
+    /**
+     * Absent when nothing is stored: then PUT sends no version
+     */
+    version?: number;
     viewKey: string;
 };
 
@@ -599,9 +602,9 @@ export type RedeemPairingCodeError = RedeemPairingCodeErrors[keyof RedeemPairing
 
 export type RedeemPairingCodeResponses = {
     /**
-     * OK
+     * Created
      */
-    200: TokenSignInResponse;
+    201: TokenSignInResponse;
 };
 
 export type RedeemPairingCodeResponse = RedeemPairingCodeResponses[keyof RedeemPairingCodeResponses];
@@ -698,6 +701,10 @@ export type DownloadData = {
 
 export type DownloadErrors = {
     /**
+     * No requested range lies in the content; Content-Range names its size; no body
+     */
+    416: unknown;
+    /**
      * Error as RFC 9457 problem details (API-C-5).
      */
     default: Problem;
@@ -710,6 +717,10 @@ export type DownloadResponses = {
      * The content
      */
     200: Blob | File;
+    /**
+     * The requested byte ranges (Range header): one range with Content-Range, several as multipart/byteranges
+     */
+    206: Blob | File;
 };
 
 export type DownloadResponse = DownloadResponses[keyof DownloadResponses];
@@ -1156,7 +1167,7 @@ export type TextsError = TextsErrors[keyof TextsErrors];
 
 export type TextsResponses = {
     /**
-     * OK
+     * The texts, key → text
      */
     200: {
         [key: string]: string;
@@ -1225,9 +1236,9 @@ export type CreateKeyTypeError = CreateKeyTypeErrors[keyof CreateKeyTypeErrors];
 
 export type CreateKeyTypeResponses = {
     /**
-     * OK
+     * Created
      */
-    200: KeyTypeResponse;
+    201: KeyTypeResponse;
 };
 
 export type CreateKeyTypeResponse = CreateKeyTypeResponses[keyof CreateKeyTypeResponses];
@@ -1384,9 +1395,9 @@ export type CreateKeyError = CreateKeyErrors[keyof CreateKeyErrors];
 
 export type CreateKeyResponses = {
     /**
-     * OK
+     * Created
      */
-    200: KeyResponse;
+    201: KeyResponse;
 };
 
 export type CreateKeyResponse = CreateKeyResponses[keyof CreateKeyResponses];
@@ -1754,10 +1765,12 @@ export type DeleteViewError = DeleteViewErrors[keyof DeleteViewErrors];
 
 export type DeleteViewResponses = {
     /**
-     * OK
+     * No Content
      */
-    200: unknown;
+    204: void;
 };
+
+export type DeleteViewResponse = DeleteViewResponses[keyof DeleteViewResponses];
 
 export type GetViewData = {
     body?: never;

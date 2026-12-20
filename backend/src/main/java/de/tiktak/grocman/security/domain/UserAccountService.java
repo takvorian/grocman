@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -224,9 +225,12 @@ public class UserAccountService {
     /**
      * Changes the own password (API-AUTH {@code PUT /me/password}, W01.3) and clears the forced change. A wrong
      * current password counts as failed sign-in (Q-SEC-4). The user's access tokens stay valid (Q-SEC-3): they are
-     * listed and revoked one by one, so that a password change does not sign out every device. Open pairing codes
-     * (A01.1) are deleted in the same transaction as the new password.
+     * listed and revoked one by one, so that a password change does not sign out every device. Every web session of
+     * the user ends ({@link UserAccount#endSessions()}, D15, D22); open pairing codes (A01.1) are deleted in the same
+     * transaction, which locks the user row first (the lock order of the administrator paths and
+     * {@link PairingService#create}).
      *
+     * @return the new session generation: the session that made the change stores it and stays signed in
      * @throws ValidationException 400: current password wrong ({@code WRONG_PASSWORD}), new password breaks
      *     {@link PasswordPolicy} or equals the current one
      * @throws LoginLockedException 429 while the sign-in is locked
@@ -235,7 +239,7 @@ public class UserAccountService {
     // No transaction around the check: CredentialService records the attempt in a transaction of its own (Q-SEC-4).
     // The user is read once; the password is checked against that state and the change saved with its version, so of
     // parallel changes exactly one wins and the others fail with an optimistic lock (409 CONCURRENT_MODIFICATION).
-    public void changeOwnPassword(long userId, String currentPassword, String newPassword) {
+    public int changeOwnPassword(long userId, String currentPassword, String newPassword) {
         UserAccount user = users.findById(userId).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
         try {
             credentials.verifyPassword(user, currentPassword);
@@ -251,9 +255,13 @@ public class UserAccountService {
             throw new ValidationException(violations);
         }
         user.setPassword(encoder.encode(newPassword), false);
-        transactions.executeWithoutResult(status -> {
-            users.save(user);
+        Integer generation = transactions.execute(status -> {
+            users.findForUpdateById(userId).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
+            UserAccount saved = users.save(user); // the version read before the check: a change meanwhile is a 409
+            saved.endSessions();
             pairingCodes.deleteByUserAccountId(userId);
+            return saved.getSessionGeneration();
         });
+        return Objects.requireNonNull(generation);
     }
 }

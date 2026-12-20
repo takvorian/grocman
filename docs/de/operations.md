@@ -113,7 +113,10 @@ Variablen von `deploy/docker-compose.yml`. Pflichtvariablen haben keinen Standar
 Die Datenbankverbindung der App (`GROCMAN_DB_URL`, `GROCMAN_DB_USER`) setzt die Compose-Datei selbst. Die App hört im
 Container immer auf Port 8080; der Port auf dem Server ist `GROCMAN_HTTP_PORT`. `GROCMAN_PORT` ist nur für den
 Betrieb des JAR ohne Docker gedacht. Die Zeitzone des Haushalts ist eine Einstellung in der Oberfläche, keine
-Containervariable.
+Containervariable. Bei MariaDB hängt die App `useServerPrepStmts=true` an `GROCMAN_DB_URL` an; eine URL, die selbst
+`useServerPrepStmts=false` setzt, bleibt so, dann können aber Uploads von Dateien mit vielen NUL-, Anführungszeichen-
+oder Backslash-Bytes das `max_allowed_packet` des Servers überschreiten und scheitern, und die App meldet beim Start
+eine Warnung.
 
 Der Test-Stack `deploy/docker-compose.dev.yml` verwendet feste Entwicklungs-Zugangsdaten. Seine einzigen Variablen
 sind `GROCMAN_DEV_HTTP_PORT` (Standard `18080`), `GROCMAN_DEV_ADMINER_PORT` (`18081`), `GROCMAN_DEV_MAILPIT_PORT`

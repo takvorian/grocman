@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
@@ -121,7 +122,7 @@ class UsersIT {
                 .andExpect(jsonPath("$.active").value(true))
                 .andExpect(jsonPath("$.passwordSet").value(true))
                 .andExpect(jsonPath("$.mustChangePassword").value(true))
-                .andExpect(jsonPath("$.lastLoginAt").doesNotExist())
+                .andExpect(absent("$", "lastLoginAt"))
                 .andReturn().getResponse();
         long id = id(response);
         assertThat(response.getHeader(HttpHeaders.LOCATION)).isEqualTo(USERS + "/" + id);
@@ -247,8 +248,8 @@ class UsersIT {
         mvc.perform(patch(USERS + "/" + user.id()).with(admin).header(HttpHeaders.IF_MATCH, "\"" + (version + 1) + "\"")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"email\":null,\"language\":null}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").doesNotExist())
-                .andExpect(jsonPath("$.language").doesNotExist())
+                .andExpect(absent("$", "email"))
+                .andExpect(absent("$", "language"))
                 .andExpect(jsonPath("$.displayName").value("Renamed"));
 
         update(user.id(), Map.of("displayName", "Stale", "version", version)).andExpect(status().isConflict())

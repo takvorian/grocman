@@ -1,5 +1,6 @@
 package de.tiktak.grocman.i18n.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -100,7 +101,7 @@ class LanguageIT {
         create("xc", false);
         mvc.perform(get(LANGUAGES).param("size", "500"))
                 .andExpect(jsonPath("$.content[*].code", not(hasItem("xc"))))
-                .andExpect(jsonPath("$.content[0].version").doesNotExist());
+                .andExpect(absent("$.content[0]", "version"));
         mvc.perform(get(LANGUAGES + "/maintenance").with(ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[?(@.code == 'xc')].active").value(false))

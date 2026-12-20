@@ -9,6 +9,8 @@ import jakarta.validation.constraints.NotNull;
 import java.lang.reflect.AnnotatedParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JavaType;
@@ -21,6 +23,8 @@ import tools.jackson.databind.JavaType;
  *       means unchanged. It is nullable ({@code null} clears the value) unless the value type or the component is
  *       {@link NotNull}. The constraints on the value type ({@code Patch<@Size(max = 254) String>}) appear like those of a
  *       plain component.</li>
+ *   <li>A property of a {@code *Response} record never has the type {@code null}: an optional property is absent, not
+ *       {@code null} (the API mapper omits {@code null}); it is simply not required.</li>
  * </ul>
  */
 @Component
@@ -28,6 +32,7 @@ public class RequiredRecordComponentsConverter implements ModelConverter {
 
     private static final String REF_PREFIX = "#/components/schemas/";
     private static final String NULL_TYPE = "null";
+    private static final String RESPONSE_SUFFIX = "Response";
 
     private final ConstraintSchemas constraints = new ConstraintSchemas();
 
@@ -76,6 +81,9 @@ public class RequiredRecordComponentsConverter implements ModelConverter {
                 }
                 continue;
             }
+            if (isResponse(record)) {
+                withoutNullType(property);
+            }
             boolean nullable = component.isAnnotationPresent(Nullable.class)
                     || component.getAnnotatedType().isAnnotationPresent(Nullable.class);
             if (!nullable && (model.getRequired() == null || !model.getRequired().contains(component.getName()))) {
@@ -112,6 +120,20 @@ public class RequiredRecordComponentsConverter implements ModelConverter {
         boolean onValueType = component.getAnnotatedType() instanceof AnnotatedParameterizedType parameterized
                 && parameterized.getAnnotatedActualTypeArguments()[0].isAnnotationPresent(NotNull.class);
         return onComponent || onValueType;
+    }
+
+    /** A response record (API-C): its optional properties are absent, never {@code null}. */
+    private static boolean isResponse(Class<?> record) {
+        return record.getSimpleName().endsWith(RESPONSE_SUFFIX);
+    }
+
+    /** A response property never has the type {@code null}, even when an annotation lists it among its types. */
+    private static void withoutNullType(Schema<?> property) {
+        if (property.getTypes() != null && property.getTypes().contains(NULL_TYPE)) {
+            Set<String> types = new LinkedHashSet<>(property.getTypes());
+            types.remove(NULL_TYPE);
+            property.setTypes(types);
+        }
     }
 
     /** OpenAPI 3.1: a typed schema gets the additional type {@code null}; a reference becomes "reference or null". */

@@ -70,7 +70,7 @@ public class MeController {
                     + "error WRONG_PASSWORD and counts as failed sign-in (Q-SEC-4).")
     public void changePassword(@Valid @RequestBody PasswordChangeRequest request, HttpServletRequest httpRequest) {
         long userId = currentUser.require().id();
-        accounts.changeOwnPassword(userId, request.currentPassword(), request.newPassword());
-        webSessions.renewAfterPasswordChange(httpRequest, userId);
+        int generation = accounts.changeOwnPassword(userId, request.currentPassword(), request.newPassword());
+        webSessions.renewAfterPasswordChange(httpRequest, userId, generation);
     }
 }

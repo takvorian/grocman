@@ -988,7 +988,7 @@
           },
           "defaultValue" : {
             "description" : "Same JSON type as value",
-            "type" : [ "string", "integer", "number", "boolean", "array", "null" ]
+            "type" : [ "string", "integer", "number", "boolean", "array" ]
           },
           "enumName" : {
             "type" : "string"
@@ -1008,10 +1008,10 @@
           },
           "value" : {
             "description" : "JSON type depends on type: string, integer, number, boolean or array of strings",
-            "type" : [ "string", "integer", "number", "boolean", "array", "null" ]
+            "type" : [ "string", "integer", "number", "boolean", "array" ]
           },
           "version" : {
-            "description" : "Version of the setting's row, null only when it was never changed; kept across resets; send it back unchanged",
+            "description" : "Version of the setting's row, absent only when it was never changed; kept across resets; send it back unchanged",
             "format" : "int64",
             "type" : "integer"
           }
@@ -1378,10 +1378,11 @@
       "ViewStateResponse" : {
         "properties" : {
           "content" : {
-            "description" : "The JSON object as stored",
+            "description" : "The JSON object as stored; absent when nothing is stored",
             "type" : "object"
           },
           "version" : {
+            "description" : "Absent when nothing is stored: then PUT sends no version",
             "format" : "int64",
             "type" : "integer"
           },
@@ -1389,7 +1390,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "content", "version", "viewKey" ],
+        "required" : [ "viewKey" ],
         "type" : "object"
       }
     },
@@ -1549,7 +1550,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -1557,7 +1558,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "default" : {
             "content" : {
@@ -1744,6 +1745,23 @@
               }
             },
             "description" : "The content"
+          },
+          "206" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The requested byte ranges (Range header): one range with Content-Range, several as multipart/byteranges"
+          },
+          "304" : {
+            "description" : "Not modified: If-None-Match matches the ETag; no body"
+          },
+          "416" : {
+            "description" : "No requested range lies in the content; Content-Range names its size; no body"
           },
           "default" : {
             "content" : {
@@ -2568,7 +2586,10 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "The texts, key → text"
+          },
+          "304" : {
+            "description" : "Not modified: If-None-Match matches the ETag; no body"
           },
           "default" : {
             "content" : {
@@ -2687,7 +2708,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -2695,7 +2716,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "default" : {
             "content" : {
@@ -2988,7 +3009,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -2996,7 +3017,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Created"
           },
           "default" : {
             "content" : {
@@ -3658,8 +3679,8 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "No Content"
           },
           "default" : {
             "content" : {
@@ -3683,6 +3704,7 @@
         "x-access" : "authenticated"
       },
       "get" : {
+        "description" : "Without content and version when nothing is stored (never, or forgotten): then PUT sends no version. 400 for an invalid view key.",
         "operationId" : "getView",
         "parameters" : [ {
           "in" : "path",
@@ -3719,7 +3741,7 @@
         }, {
           "bearerToken" : [ ]
         } ],
-        "summary" : "Remembered filters and columns of a view; 404 when nothing is stored",
+        "summary" : "Remembered filters and columns of a view",
         "tags" : [ "settings" ],
         "x-access" : "authenticated"
       },

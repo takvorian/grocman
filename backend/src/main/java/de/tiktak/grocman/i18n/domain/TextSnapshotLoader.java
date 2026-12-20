@@ -22,8 +22,9 @@ public class TextSnapshotLoader {
     }
 
     /**
-     * Reads the committed state. Called outside any transaction ({@link DatabaseMessageResolver} makes sure of it), so
-     * it needs only the one connection of its own read-only transaction.
+     * Reads the committed state. For the shared snapshot it is called outside any transaction, in a read-only
+     * transaction of its own; inside a caller's transaction it joins that one ({@link DatabaseMessageResolver}), so it
+     * never needs a second connection.
      */
     @Transactional(readOnly = true)
     public TextSnapshot load() {

@@ -3,7 +3,9 @@ package de.tiktak.grocman.security.api;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import de.tiktak.grocman.security.domain.UserAccountService;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,18 +29,22 @@ public class WebSessions {
     private static final String USER_ATTRIBUTE = FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME;
     /** The user's session generation at sign-in ({@code UserAccount#endSessions}); absent counts as 0. */
     private static final String GENERATION_ATTRIBUTE = "grocman.sessionGeneration";
+    /** When the session cookie was last written ({@link RememberedCookieRenewal}). */
+    private static final String COOKIE_WRITTEN_ATTRIBUTE = "grocman.cookieWrittenAt";
 
     private final FindByIndexNameSessionRepository<?> sessions;
     private final SessionSettings settings;
     private final CsrfTokens csrfTokens;
     private final UserAccountService accounts;
+    private final Clock clock;
 
     public WebSessions(FindByIndexNameSessionRepository<?> sessions, SessionSettings settings, CsrfTokens csrfTokens,
-            UserAccountService accounts) {
+            UserAccountService accounts, Clock clock) {
         this.sessions = sessions;
         this.settings = settings;
         this.csrfTokens = csrfTokens;
         this.accounts = accounts;
+        this.clock = clock;
     }
 
     /**
@@ -74,14 +80,20 @@ public class WebSessions {
         csrfTokens.renew(request, response);
     }
 
-    /** After a password change: ends all other sessions of the user and gives the current one a new id. */
-    public void renewAfterPasswordChange(HttpServletRequest request, long userId) {
+    /**
+     * After a password change: ends all other sessions of the user (clean-up; they are already rejected through their
+     * generation) and gives the current one a new id and the new generation, so that it stays signed in.
+     *
+     * @param generation the user's session generation after the change
+     */
+    public void renewAfterPasswordChange(HttpServletRequest request, long userId, int generation) {
         HttpSession current = request.getSession(false);
         String currentId = current == null ? null : current.getId();
         sessions.findByPrincipalName(principalName(userId)).keySet().stream()
                 .filter(id -> !id.equals(currentId))
                 .forEach(sessions::deleteById);
         if (current != null) {
+            current.setAttribute(GENERATION_ATTRIBUTE, generation);
             request.changeSessionId();
             keepCookiePersistence(request, current);
         }
@@ -114,9 +126,26 @@ public class WebSessions {
 
     /** A "stay signed in" session keeps its persistent cookie when the cookie is rewritten for a new session id. */
     private void keepCookiePersistence(HttpServletRequest request, HttpSession session) {
-        if (session.getMaxInactiveInterval() >= settings.rememberMeIdleTimeout().toSeconds()) {
+        if (isRemembered(session)) {
             request.setAttribute(REMEMBER_ME_ATTRIBUTE, Boolean.TRUE);
         }
+        cookieWritten(session);
+    }
+
+    /** A session started with "stay signed in": its idle timeout is the remember-me one. */
+    boolean isRemembered(HttpSession session) {
+        return session.getMaxInactiveInterval() >= settings.rememberMeIdleTimeout().toSeconds();
+    }
+
+    /** When the session's cookie was last written; empty when not known (a session from before this attribute). */
+    static Optional<Instant> cookieWrittenAt(HttpSession session) {
+        return session.getAttribute(COOKIE_WRITTEN_ATTRIBUTE) instanceof Instant writtenAt ? Optional.of(writtenAt)
+                : Optional.empty();
+    }
+
+    /** Records that the session's cookie is written in this response. */
+    void cookieWritten(HttpSession session) {
+        session.setAttribute(COOKIE_WRITTEN_ATTRIBUTE, clock.instant());
     }
 
     private static String principalName(long userId) {

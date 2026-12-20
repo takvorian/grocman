@@ -1,5 +1,6 @@
 package de.tiktak.grocman.i18n.api;
 
+import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
@@ -110,7 +111,7 @@ class TextMaintenanceIT {
         list(Map.of("scope", "web", "area", "i18nTest", "language", TEST_LANGUAGE, "missing", "true"))
                 .andExpect(jsonPath("$.content[*].key", contains(CHILL, ITEMS)))
                 .andExpect(jsonPath("$.content[0].texts[0].status").value("MISSING"))
-                .andExpect(jsonPath("$.content[0].texts[0].text").doesNotExist());
+                .andExpect(absent("$.content[0].texts[0]", "text"));
         list(Map.of("scope", "web", "area", "i18nTest", "language", "de", "modified", "true"))
                 .andExpect(jsonPath("$.content[*].key", contains(CHILL)))
                 .andExpect(jsonPath("$.content[0].texts[0].status").value("MODIFIED"))
@@ -153,7 +154,7 @@ class TextMaintenanceIT {
         save(entry(ITEMS, TEST_LANGUAGE, "{1}: {0}", null)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.texts[0].status").value("MODIFIED"))
                 .andExpect(jsonPath("$.texts[0].version").value(0))
-                .andExpect(jsonPath("$.texts[0].defaultText").doesNotExist());
+                .andExpect(absent("$.texts[0]", "defaultText"));
         assertThat(messages.resolve(ITEMS, Locale.forLanguageTag(TEST_LANGUAGE), 3, "box")).isEqualTo("box: 3");
     }
 
