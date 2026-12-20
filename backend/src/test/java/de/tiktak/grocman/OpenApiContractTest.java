@@ -8,11 +8,25 @@ import de.tiktak.grocman.testsupport.TestUsers;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.ResolvableType;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -26,6 +40,12 @@ class OpenApiContractTest {
 
     static final String UPDATE_PROPERTY = "grocman.openapi.update";
     private static final String REQUEST_SUFFIX = "Request";
+    private static final String APPLICATION_PACKAGE = "de.tiktak.grocman";
+    private static final String SUCCESS_CLASS = "2";
+    /** No content, not modified, range not satisfiable (the latter answered without problem details). */
+    private static final List<String> WITHOUT_BODY = List.of("204", "304", "416");
+    /** Guards against a rule that silently checks nothing (fewer handlers found than the application has). */
+    private static final int MINIMUM_OPERATIONS = 50;
     private static final Path CONTRACT = Path.of("openapi", "openapi.json");
     private static final JsonMapper PRINTER = JsonMapper.builder()
             .enable(SerializationFeature.INDENT_OUTPUT)
@@ -34,6 +54,9 @@ class OpenApiContractTest {
 
     @Autowired
     private MockMvc mvc;
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping handlers;
 
     @Test
     void committedContract_matchesTheCode() throws Exception {
@@ -60,24 +83,53 @@ class OpenApiContractTest {
         assertThat(admittingNull).isEmpty();
     }
 
-    @Test // API-C-12: the documented success status is the one the controller answers with (pinned where they differed)
-    void documentedSuccessStatus_matchesTheAnswer() throws Exception {
+    /**
+     * API-C-12: every operation documents exactly the success status its handler declares (@ResponseStatus on the
+     * method or class, else 200; ArchitectureTest checks that a built ResponseEntity agrees), plus 206 where the
+     * handler answers with a Resource, whose byte ranges Spring MVC serves. A documented 204 has no content.
+     */
+    @Test
+    void documentedSuccessStatus_isTheDeclaredOne() throws Exception {
         JsonNode paths = PRINTER.readTree(mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).path("paths");
-        Map<String, String> expected = Map.of(
-                "/api/v1/me/views/{viewKey} delete", "204",
-                "/api/v1/key-types post", "201",
-                "/api/v1/key-types/{keyTypeId}/keys post", "201",
-                "/api/v1/auth/pairing/redeem post", "201");
-
-        expected.forEach((operation, status) -> {
-            String[] pathAndMethod = operation.split(" ");
-            JsonNode responses = paths.path(pathAndMethod[0]).path(pathAndMethod[1]).path("responses");
-            assertThat(responses.properties().stream().map(Map.Entry::getKey).filter(code -> code.startsWith("2")))
-                    .as(operation).containsExactly(status);
+        List<String> checked = new ArrayList<>();
+        handlers.getHandlerMethods().forEach((mapping, handler) -> {
+            if (!handler.getBeanType().getPackageName().startsWith(APPLICATION_PACKAGE)) {
+                return;
+            }
+            Set<String> expected = expectedSuccessStatuses(handler);
+            for (String path : mapping.getPatternValues()) {
+                for (RequestMethod method : mapping.getMethodsCondition().getMethods()) {
+                    String operation = method.name().toLowerCase(Locale.ROOT) + " " + path;
+                    JsonNode responses = paths.path(path).path(method.name().toLowerCase(Locale.ROOT))
+                            .path("responses");
+                    assertThat(responses.isObject()).as("%s is documented", operation).isTrue();
+                    assertThat(responses.propertyNames().stream().filter(code -> code.startsWith(SUCCESS_CLASS)))
+                            .as(operation).containsExactlyInAnyOrderElementsOf(expected);
+                    for (String withoutBody : WITHOUT_BODY) {
+                        assertThat(responses.path(withoutBody).has("content"))
+                                .as("%s: %s has no content", operation, withoutBody).isFalse();
+                    }
+                    checked.add(operation);
+                }
+            }
         });
-        assertThat(paths.path("/api/v1/me/views/{viewKey}").path("delete").path("responses").path("204")
-                .has("content")).as("204 has no content").isFalse();
+        assertThat(checked).as("operations checked").hasSizeGreaterThan(MINIMUM_OPERATIONS);
+    }
+
+    private static Set<String> expectedSuccessStatuses(HandlerMethod handler) {
+        ResponseStatus annotated = handler.getMethodAnnotation(ResponseStatus.class);
+        if (annotated == null) {
+            annotated = AnnotatedElementUtils.findMergedAnnotation(handler.getBeanType(), ResponseStatus.class);
+        }
+        HttpStatus declared = annotated == null ? HttpStatus.OK : annotated.code();
+        Set<String> expected = new HashSet<>(Set.of(Integer.toString(declared.value())));
+        ResolvableType body = ResolvableType.forMethodReturnType(handler.getMethod()).as(ResponseEntity.class)
+                .getGeneric(0);
+        if (Resource.class.isAssignableFrom(body.toClass())) {
+            expected.add(Integer.toString(HttpStatus.PARTIAL_CONTENT.value()));
+        }
+        return expected;
     }
 
     private static boolean admitsNull(JsonNode schema) {

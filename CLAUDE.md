@@ -148,6 +148,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - API: base `/api/v1`, JSON camelCase. DTOs are records named `…Request` / `…Response`; entities never leave the
   service layer boundary of the API. Mappers are hand-written classes named `…Mapper`.
   Lists return `{ content, page, size, totalElements }`. References are `{ id, name }`.
+  The success status is declared with `@ResponseStatus` (default 200); a `ResponseEntity` builds the same one
+  (`ArchitectureTest`), and the description documents exactly it (`OpenApiContractTest`; 206 added for `Resource`
+  bodies, other answers such as 304 with `@ApiResponse`).
   JSON values must have their JSON type: no string ↔ number ↔ boolean coercion, empty strings and arrays never become
   `null`, no array unwrapping, enums only by exact name, dates only as `YYYY-MM-DD`, instants only as ISO-8601
   strings; anything else is 400 `INVALID` on the field. A property name twice in one

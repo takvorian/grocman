@@ -13,6 +13,7 @@ import archfixture.SystemTimeUser;
 import archfixture.api.CustomErrorController;
 import archfixture.api.EndpointAccess;
 import archfixture.api.InvalidRequests;
+import archfixture.api.ResponseStatuses;
 import archfixture.api.SessionOnlyEndpoints;
 import archfixture.api.UserAdministrationEndpoints;
 import archfixture.api.TransactionalController;
@@ -79,6 +80,8 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -92,9 +95,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 /**
  * Architecture rules of the modular monolith (Pflichtenheft 2.3/3.2, CLAUDE.md "Backend conventions").
@@ -227,6 +233,66 @@ class ArchitectureTest {
     @Test
     void timeRule_detectsEveryWayToReadTheSystemTime() {
         assertThat(violations(NO_SYSTEM_TIME, SystemTimeUser.class)).isEqualTo(6);
+    }
+
+    // --- Success status (API-C-12) ------------------------------------------------------------------------------
+
+    /** The success status of each ResponseEntity factory method; ok() and status(HttpStatus.X) are read as well. */
+    private static final Map<String, HttpStatus> SUCCESS_FACTORIES = Map.of(
+            "ok", HttpStatus.OK, "created", HttpStatus.CREATED, "accepted", HttpStatus.ACCEPTED,
+            "noContent", HttpStatus.NO_CONTENT);
+
+    /**
+     * A method that builds a ResponseEntity with a success status builds the status it declares (@ResponseStatus on the
+     * method or its class, else 200), which is the one the OpenAPI description documents. Read are the factory
+     * methods of ResponseEntity and the HttpStatus constants the method reads; not seen are statuses given as numbers,
+     * through HttpStatus.valueOf or HttpStatusCode, or passed in from elsewhere.
+     */
+    private static final ArchRule SUCCESS_STATUS_AS_DECLARED = methods()
+            .should(new ArchCondition<JavaMethod>("build only the success status they declare") {
+                @Override
+                public void check(JavaMethod method, ConditionEvents events) {
+                    HttpStatus declared = declaredStatus(method);
+                    builtSuccessStatuses(method).stream().filter(built -> built != declared).forEach(built ->
+                            events.add(SimpleConditionEvent.violated(method, method.getFullName() + " builds "
+                                    + built + " but declares " + declared)));
+                }
+            }).allowEmptyShould(true);
+
+    private static HttpStatus declaredStatus(JavaMethod method) {
+        ResponseStatus status = AnnotatedElementUtils.findMergedAnnotation(method.reflect(), ResponseStatus.class);
+        if (status == null) {
+            status = AnnotatedElementUtils.findMergedAnnotation(method.getOwner().reflect(), ResponseStatus.class);
+        }
+        return status == null ? HttpStatus.OK : status.code();
+    }
+
+    private static Set<HttpStatus> builtSuccessStatuses(JavaMethod method) {
+        Set<HttpStatus> built = new HashSet<>();
+        method.getMethodCallsFromSelf().stream()
+                .filter(call -> call.getTargetOwner().isEquivalentTo(ResponseEntity.class))
+                .map(call -> SUCCESS_FACTORIES.get(call.getName())).filter(Objects::nonNull).forEach(built::add);
+        boolean buildsEntity = method.getMethodCallsFromSelf().stream()
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(ResponseEntity.class))
+                || method.getConstructorCallsFromSelf().stream()
+                        .anyMatch(call -> call.getTargetOwner().isEquivalentTo(ResponseEntity.class));
+        if (buildsEntity) {
+            method.getFieldAccesses().stream()
+                    .filter(access -> access.getTargetOwner().isEquivalentTo(HttpStatus.class))
+                    .map(access -> HttpStatus.valueOf(access.getName()))
+                    .filter(HttpStatus::is2xxSuccessful).forEach(built::add);
+        }
+        return built;
+    }
+
+    @Test
+    void responseEntities_buildTheDeclaredSuccessStatus() {
+        SUCCESS_STATUS_AS_DECLARED.check(CLASSES);
+    }
+
+    @Test
+    void successStatusRule_detectsEveryMismatch() {
+        assertThat(violations(SUCCESS_STATUS_AS_DECLARED, ResponseStatuses.class)).isEqualTo(4);
     }
 
     // --- JDBC drivers --------------------------------------------------------------------------------------------

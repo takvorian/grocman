@@ -1746,6 +1746,23 @@
             },
             "description" : "The content"
           },
+          "206" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The requested byte ranges (Range header): one range with Content-Range, several as multipart/byteranges"
+          },
+          "304" : {
+            "description" : "Not modified: If-None-Match matches the ETag; no body"
+          },
+          "416" : {
+            "description" : "No requested range lies in the content; Content-Range names its size; no body"
+          },
           "default" : {
             "content" : {
               "application/problem+json" : {
@@ -2569,7 +2586,10 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "The texts, key → text"
+          },
+          "304" : {
+            "description" : "Not modified: If-None-Match matches the ETag; no body"
           },
           "default" : {
             "content" : {
