@@ -38,7 +38,7 @@ object MoreFeature : AppFeature {
     override val startRoute: Any = MoreRoute
 
     override fun register(graph: FeatureGraph) {
-        graph.screen<MoreRoute> { MoreScreen(onOpen = { graph.navController.navigate(it.startRoute) }) }
+        graph.screen<MoreRoute> { MoreScreen(onOpen = { graph.navigator.navigate(it.startRoute) }) }
     }
 }
 

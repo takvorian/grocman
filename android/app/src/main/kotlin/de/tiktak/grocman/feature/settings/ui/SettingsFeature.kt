@@ -63,7 +63,7 @@ object SettingsFeature : AppFeature {
     override val startRoute: Any = SettingsRoute
 
     override fun register(graph: FeatureGraph) {
-        graph.screen<SettingsRoute> { SettingsScreen(onBack = { graph.navController.popBackStack() }) }
+        graph.screen<SettingsRoute> { SettingsScreen(onBack = { graph.navigator.back() }) }
     }
 }
 

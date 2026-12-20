@@ -62,7 +62,7 @@ object TestCookingFeature : AppFeature {
             val number = entry.toRoute<TestCookingRoute>().number
             Column {
                 Text(text(TopLevelDestination.COOKING.label) + " " + number, Modifier.testTag(SCREEN_TAG))
-                Button(onClick = { graph.navController.navigate(TestCookingNoteRoute) }, Modifier.testTag(OPEN_NOTE_TAG)) {
+                Button(onClick = { graph.navigator.navigate(TestCookingNoteRoute) }, Modifier.testTag(OPEN_NOTE_TAG)) {
                     Text(number.toString())
                 }
             }
