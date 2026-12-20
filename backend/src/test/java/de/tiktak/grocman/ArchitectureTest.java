@@ -87,9 +87,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -605,18 +605,35 @@ class ArchitectureTest {
                 }
             });
 
-    /** A handler method other than {@code GET} of a controller mapped under {@link #USER_ADMINISTRATION_PATHS}. */
+    /**
+     * A handler method other than {@code GET} whose combined path (class-level prefix, if any, plus the method's own
+     * path) lies under {@link #USER_ADMINISTRATION_PATHS}.
+     */
     private static boolean isUserAdministrationWrite(JavaMethod method) {
-        RequestMapping mapping = method.getOwner().isAnnotatedWith(RequestMapping.class)
-                ? method.getOwner().getAnnotationOfType(RequestMapping.class) : null;
-        boolean underUserAdministration = mapping != null
-                && Stream.concat(Arrays.stream(mapping.value()), Arrays.stream(mapping.path()))
-                        .anyMatch(path -> USER_ADMINISTRATION_PATHS.stream().anyMatch(
-                                prefix -> path.equals(prefix) || path.startsWith(prefix + "/")));
-        boolean read = method.isAnnotatedWith(GetMapping.class) || method.isAnnotatedWith(RequestMapping.class)
-                && Arrays.asList(method.getAnnotationOfType(RequestMapping.class).method())
-                        .equals(List.of(RequestMethod.GET));
-        return underUserAdministration && !read;
+        RequestMapping methodMapping = AnnotatedElementUtils.findMergedAnnotation(method.reflect(),
+                RequestMapping.class);
+        if (methodMapping == null) {
+            return false;
+        }
+        boolean read = Arrays.asList(methodMapping.method()).equals(List.of(RequestMethod.GET));
+        return !read && combinedPaths(method.getOwner().reflect(), methodMapping).stream()
+                .anyMatch(path -> USER_ADMINISTRATION_PATHS.stream().anyMatch(
+                        prefix -> path.equals(prefix) || path.startsWith(prefix + "/")));
+    }
+
+    /** Every path a handler method is mapped to: each class-level path combined with each path of the method. */
+    private static List<String> combinedPaths(Class<?> controller, RequestMapping methodMapping) {
+        RequestMapping classMapping = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
+        List<String> prefixes = classMapping == null ? List.of("") : pathsOf(classMapping);
+        List<String> paths = pathsOf(methodMapping);
+        return prefixes.stream().flatMap(prefix -> paths.stream().map(path -> prefix + path)).toList();
+    }
+
+    /** The paths of a mapping, each with a leading slash; the empty path when none is given. */
+    private static List<String> pathsOf(RequestMapping mapping) {
+        List<String> paths = Stream.concat(Arrays.stream(mapping.value()), Arrays.stream(mapping.path())).distinct()
+                .map(path -> path.isEmpty() || path.startsWith("/") ? path : "/" + path).toList();
+        return paths.isEmpty() ? List.of("") : paths;
     }
 
     @Test // Q-SEC-3, D15
@@ -633,6 +650,12 @@ class ArchitectureTest {
     void sessionOnlyRule_detectsUserAdministrationWritesOpenToTokens() {
         assertThat(violations(SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST, UserAdministrationEndpoints.class))
                 .isEqualTo(2);
+    }
+
+    @Test // D15, D22: the path under the user administration may sit on the method, alone or after a class prefix
+    void sessionOnlyRule_judgesTheCombinedPath() {
+        assertThat(violations(SESSION_ONLY_EXACTLY_ON_THE_ALLOW_LIST, UserAdministrationEndpoints.PathOnTheMethod.class,
+                UserAdministrationEndpoints.PrefixAndMethodPath.class)).isEqualTo(2);
     }
 
     // --- Configuration classes (Q-QA-2 coverage exclusion, L8) --------------------------------------------------
