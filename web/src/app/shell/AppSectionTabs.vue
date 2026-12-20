@@ -68,6 +68,16 @@ watch(() => located.value?.tab.route, revealSelected);
   list-style: none;
   overflow-x: auto;
   scrollbar-width: thin;
+  /*
+   * More tabs beyond an edge: a shade at that edge (CSS only). The covers scroll with the tabs (`local`) and hide the
+   * shades (fixed at the edges, `scroll`) while the list is scrolled to that end or not scrollable at all.
+   */
+  --section-tabs-shade: color-mix(in srgb, var(--app-text) 30%, transparent);
+  background:
+    linear-gradient(to right, var(--app-background) 40%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--app-background) 40%, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to right, var(--section-tabs-shade), transparent) left / 1rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--section-tabs-shade), transparent) right / 1rem 100% no-repeat scroll;
 }
 
 .section-tabs__item {

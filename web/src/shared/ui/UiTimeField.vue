@@ -34,8 +34,7 @@ const describedBy = computed(() => [props.hint === undefined ? undefined : hintI
       v-bind="passed"
       :id="props.id"
       v-model="value"
-      class="ui-native-input"
-      style="max-width: 10rem"
+      class="ui-native-input ui-time-input"
       :class="{ 'ui-native-input--invalid': invalid }"
       type="time"
       step="60"
@@ -50,3 +49,9 @@ const describedBy = computed(() => [props.hint === undefined ? undefined : hintI
   </div>
 </template>
 
+<style scoped>
+/* A time of day needs no full width. */
+.ui-time-input {
+  max-width: 10rem;
+}
+</style>
