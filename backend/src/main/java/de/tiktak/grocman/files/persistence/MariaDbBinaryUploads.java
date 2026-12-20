@@ -1,5 +1,8 @@
 package de.tiktak.grocman.files.persistence;
 
+import java.util.Arrays;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 
@@ -12,6 +15,8 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
  * {@code NUL ' " \} as two bytes each: a file of 10 MiB made of such bytes becomes a packet of up to 20 MiB, beyond the
  * server's default {@code max_allowed_packet} of 16 MiB, and the upload fails. In the binary protocol the content is
  * sent as it is (10 MiB plus a few bytes). Other databases are left alone; H2 refuses unknown connection settings.
+ * An operator's URL that switches the option off explicitly is kept, with one WARN at start (without the URL, which
+ * may carry credentials).
  */
 public class MariaDbBinaryUploads implements BeanPostProcessor {
 
@@ -20,11 +25,17 @@ public class MariaDbBinaryUploads implements BeanPostProcessor {
     private static final String ENABLED = SERVER_PREPARED_STATEMENTS + "=true";
     private static final char FIRST_OPTION = '?';
     private static final char NEXT_OPTION = '&';
+    private static final String DISABLED = SERVER_PREPARED_STATEMENTS + "=false";
+    private static final Logger LOG = LoggerFactory.getLogger(MariaDbBinaryUploads.class);
 
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) {
         if (bean instanceof DataSourceProperties properties && properties.getUrl() != null) {
             properties.setUrl(withBinaryParameters(properties.getUrl()));
+            if (disablesBinaryParameters(properties.getUrl())) {
+                LOG.warn("The MariaDB JDBC URL sets {}=false: uploads of files with many NUL, quote or backslash "
+                        + "bytes can exceed the server's max_allowed_packet and fail", SERVER_PREPARED_STATEMENTS);
+            }
         }
         return bean;
     }
@@ -34,5 +45,13 @@ public class MariaDbBinaryUploads implements BeanPostProcessor {
             return url;
         }
         return url + (url.indexOf(FIRST_OPTION) < 0 ? FIRST_OPTION : NEXT_OPTION) + ENABLED;
+    }
+
+    /** A MariaDB URL whose options switch server-side prepared statements off explicitly. */
+    static boolean disablesBinaryParameters(String url) {
+        int options = url.indexOf(FIRST_OPTION);
+        return url.startsWith(MARIADB_URL_PREFIX) && options >= 0
+                && Arrays.stream(url.substring(options + 1).split(String.valueOf(NEXT_OPTION)))
+                        .anyMatch(DISABLED::equals);
     }
 }
