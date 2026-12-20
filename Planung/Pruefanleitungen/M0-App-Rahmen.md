@@ -69,12 +69,19 @@ Jeder Schritt nennt das erwartete Ergebnis. Abweichungen mit Gerät, Android-Ver
    Entsperren erscheinen die Einstellungen mit der Rückfrage wieder; abgemeldet wurde nicht.
 2. Gesperrt die Zurück-Taste bzw. Zurück-Geste. **Erwartet:** Die App geht in den Hintergrund; nach dem Entsperren
    ist dieselbe Seite offen wie vorher.
-3. Gesperrt einen `grocman:`-Link öffnen (später: Etikett scannen). **Erwartet:** Erst nach dem Entsperren öffnet sich
-   die Seite des Links; abgemeldet wird ein Link verworfen.
+3. Dasselbe auf einem Gerät mit **Android 8, 9 oder 10** (dort beendet Zurück sonst die Aktivität). **Erwartet:**
+   Ebenso: die App geht in den Hintergrund, beim Zurückkehren Sperrbildschirm, nach dem Entsperren dieselbe Seite mit
+   derselben Eingabe; die App startet nicht neu auf „Start“.
+4. Link (in M0 noch ohne Wirkung; die volle Prüfung kommt mit der ersten Funktion mit Link, z. B. Etikett scannen):
+   `adb shell am start -a android.intent.action.VIEW -d grocman:p:1 -n de.tiktak.grocman/.MainActivity`, einmal
+   angemeldet, einmal gesperrt, einmal abgemeldet. **Erwartet heute:** Es öffnet sich keine andere Seite, die App
+   zeigt „Start“ (bzw. Sperr- oder Anmeldebildschirm), kein Absturz; nach dem Abmelden und erneuten Anmelden öffnet
+   sich nichts nachträglich. **Später:** Gesperrt öffnet sich die Seite erst nach dem Entsperren, abgemeldet wird der
+   Link verworfen.
 
-4. Sperrdialog offen, Gerät drehen. **Erwartet:** Dialog bleibt oder erscheint neu, keine doppelte Anfrage, kein
+5. Sperrdialog offen, Gerät drehen. **Erwartet:** Dialog bleibt oder erscheint neu, keine doppelte Anfrage, kein
    Absturz.
-5. Sperrdialog offen, App in den Hintergrund und zurück. **Erwartet:** Weiterhin gesperrt, Dialog erneut möglich.
+6. Sperrdialog offen, App in den Hintergrund und zurück. **Erwartet:** Weiterhin gesperrt, Dialog erneut möglich.
 
 ## 6. Schlüssel ungültig
 
@@ -110,6 +117,9 @@ Jeder Schritt nennt das erwartete Ergebnis. Abweichungen mit Gerät, Android-Ver
    ältere bleiben auf dem Server gültig, bis sie im Web unter „Tokens“ widerrufen werden.
 3. Im Web das Token des Geräts widerrufen, in der App z. B. die Sprache ändern. **Erwartet:** Zurück zur Anmeldung
    mit „Sitzung beendet“.
+4. Auf einer Unterseite etwas eingeben (z. B. Einstellungen offen), abmelden, mit einem **anderen Benutzer**
+   anmelden. **Erwartet:** Startseite mit dem Namen des neuen Benutzers; nichts aus der vorigen Sitzung erscheint
+   (keine Unterseite, keine Eingabe, keine Meldung, keine Rechte des vorigen Benutzers in der Navigation).
 
 ## 10. Prozessende
 
@@ -124,6 +134,9 @@ Jeder Schritt nennt das erwartete Ergebnis. Abweichungen mit Gerät, Android-Ver
    installiert ist. **Erwartet:** Verständliche Fehlermeldung, keine Anmeldung.
 3. Dasselbe CA-Zertifikat unter Android-Einstellungen → Sicherheit → „Zertifikat installieren“ (CA) installieren.
    **Erwartet:** Anmeldung klappt ohne Hinweis.
+4. Einen Server (oder Proxy), der `https://…` auf `http://…` umleitet. **Erwartet:** Die App folgt der Umleitung
+   nicht; die Anmeldung schlägt mit einer Fehlermeldung (mit Statuscode 301/302/307/308) fehl, Passwort und Token
+   gehen nicht unverschlüsselt hinaus.
 
 ## 12. Sicherung und Gerätewechsel
 

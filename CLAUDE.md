@@ -377,23 +377,39 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   navigation table is `TopLevelDestination` (Start · Cooking · Stock · Shopping · More, A00.2) plus `MoreEntry`, each
   with text key, icon and required permission; an entry is shown only when a feature fills it and the user holds the
   permission (A00.8). Screens are added only with `graph.screen<Route> { … }` (the graph builder and the navigation
-  controller are private to `FeatureGraph`; features move with `graph.navigator.navigate(route)` / `back()`): it guards
+  controller are private to `FeatureGraph`; features move only through `graph.navigator`, see below): it guards
   every screen with the permission of the feature's entry, the same rule as the bar and "More"
   (`Navigation.isPermitted`), so a forbidden destination shows "no access" also when opened by `navigate()` or a deep
   link, and a permission removed at the next `/me` refresh closes the open screen. Routes are `@Serializable` objects
   or classes. Deep links use the scheme `DeepLinks.SCHEME`
   (`grocman:`) and are declared with the screen (`graph.screen<Route>(deepLinks = listOf(navDeepLink { uriPattern =
-  "grocman:p:{number}" }))`); the first feature with a link adds the intent filter to `MainActivity` in the manifest
-  (the activity is `singleTop`; links that arrive while it runs go through `onNewIntent` → `PendingLink` →
-  `navController.handleDeepLink`, guarded like every other way in; while locked the latest link waits for the unlock,
-  while signed out it is dropped). A screen that must
-  not re-lock while shown calls `KeepUnlockedWhileShown()` (A00.11). The test feature `testing.TestCookingFeature`
-  shows all of this.
+  "grocman:p:{number}" }))`); the first feature with a link adds the intent filter to `MainActivity` in the manifest.
+  Every link reaches the shell only through `core.shell.PendingLink`: `MainActivity` offers the link it was started
+  with once (`onCreate` without saved state) and every link from `onNewIntent` (the activity is `singleTop`); the
+  shell's navigation controller is built without the activity, so it never reads the activity's intent itself; the
+  shell takes the link with `navController.handleDeepLink`, guarded like every other way in. While locked the latest
+  link waits for the unlock, while signed out it is dropped (also the launch link, also after recreating). A link
+  waiting while locked is lost when the process ends.
+- Navigation API (L2): `Navigator.navigate(route, NavigationOptions(popUpTo = PopUpTo(Route::class, inclusive),
+  singleTop))`, `replace(route)` (the new screen takes the place of the current one; Back leads to the one before),
+  `back()`, and `backWithResult(ResultKey<T>("feature.name"), value)`, which stores the value in the saved state of
+  the screen below and goes back; that screen reads it with `entry.results().latest(key)` (a `StateFlow`) and calls
+  `consume(key)` once it used it. Results survive locking and recreating; their type must fit a `Bundle`. The
+  navigation controller never leaves `FeatureGraph`.
+- Session scope (A01.2, A01.6): view models of the signed-in shell (`viewModel()` / `hiltViewModel()` in a screen)
+  belong to the session: `core.shell.SessionViewModels` clears them and cancels their scopes when the session ends
+  (sign-out, 401, invalid key, also while locked), so the next user gets new instances. Keep nothing of a user in
+  singletons; data that must survive the end of a session registers a `SessionEndListener`.
+- A screen that must not re-lock while shown calls `KeepUnlockedWhileShown()` (A00.11). The test feature
+  `testing.TestCookingFeature` shows all of this (permission guard, link, top-bar action, keep unlocked, a result,
+  `replace`, a session view model, a one-shot event).
 - API: DTOs and Retrofit interfaces are generated at build time from `backend/openapi/openapi.json` (openapi-generator,
   `kotlin`/`jvm-retrofit2`, package `core.network.generated`, not committed). Features never call them directly:
   they use a service in `core` or their own repository that runs every call through `ApiCaller`
   (`call`, `callWithoutContent`, `callForResponse`), which returns `ApiResult` with one error type `ApiError`
-  (`Problem(status, code, detail, fieldErrors, retryAfterSeconds)`, `NoConnection`, `InvalidResponse`), reports 401
+  (`Problem(status, code, detail, fieldErrors, retryAfterSeconds)`, `NoConnection`, `ServerUnavailable` for 502–504
+  without problem details, i.e. a proxy whose server is down, `InvalidResponse`; `ApiErrorMessages.general` turns any
+  of them into a message), reports 401
   and 403 `PASSWORD_CHANGE_REQUIRED` to the session and never retries. `ApiClients.forServer(address)` builds the
   interfaces; bearer token and `Accept-Language` are added by the client. JSON is `ApiJson.json`. Never log requests,
   answers, tokens or passwords. A header the contract does not show (such as `If-None-Match`) gets a small hand-written
