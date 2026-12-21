@@ -24,6 +24,17 @@ export function problemResponse(status: number, code: string, detail: string,
     { status, headers: { ...extra.headers, 'Content-Type': 'application/problem+json' } });
 }
 
+/**
+ * The request as tests read it later: a clone, so that its body can still be read after the handler read the
+ * original's, but with the `signal` of the request the client sent, which it keeps alive. In Node a request follows
+ * the abort of the signal it was made with (and a clone its parent's) only through a weak reference to its own abort
+ * controller: once nothing holds the sent request, a garbage collection between recording and aborting leaves the
+ * recorded `signal.aborted` at `false` although the application aborted.
+ */
+function recorded(request: Request): Request {
+  return Object.defineProperty(request.clone(), 'signal', { get: () => request.signal });
+}
+
 export function noContent(): Response {
   return new Response(null, { status: 204 });
 }
@@ -90,7 +101,7 @@ export class FakeServer {
   }
 
   readonly fetch = async (request: Request): Promise<Response> => {
-    this.requests.push(request.clone());
+    this.requests.push(recorded(request));
     const url = new URL(request.url);
     for (const route of [...this.routes].reverse()) {
       const match = route.pattern.exec(url.pathname);
