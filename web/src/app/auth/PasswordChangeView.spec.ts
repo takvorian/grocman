@@ -152,8 +152,40 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
 
     expect(await screen.findByText('The password is wrong.')).toBeInTheDocument();
     expect(screen.getByText('The password must have at least 8 characters.')).toBeInTheDocument();
-    expect(screen.getByLabelText('New password')).toHaveAttribute('aria-describedby', 'password-new-errors');
+    expect(screen.getByLabelText('New password')).toHaveAttribute('aria-describedby',
+      'password-new-hint password-new-errors');
     expect(screen.queryByText('Invalid input.')).not.toBeInTheDocument();
+  });
+
+  it('W01.3, W00.7: an empty form sends nothing; each empty field says so and the first one gets the focus',
+    async () => {
+      const { server } = await renderApp('/password', { user: PENDING });
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Change password' }));
+      for (const label of ['Current password', 'New password', 'Repeat the new password']) {
+        expect(screen.getByLabelText(label)).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByLabelText(label)).toHaveAccessibleDescription(expect.stringContaining(
+          'Please fill in this field.'));
+      }
+      expect(screen.getByLabelText('Current password')).toHaveFocus();
+      expect(server.requestsTo('PUT', '/api/v1/me/password')).toHaveLength(0);
+
+      await user.type(screen.getByLabelText('Current password'), 'development');
+      await user.click(screen.getByRole('button', { name: 'Change password' }));
+      expect(screen.getByLabelText('Current password')).not.toHaveAttribute('aria-invalid');
+      expect(screen.getByLabelText('New password')).toHaveFocus();
+      expect(screen.queryByText('The two new passwords differ.')).toBeNull();
+      expect(server.requestsTo('PUT', '/api/v1/me/password')).toHaveLength(0);
+    });
+
+  it('W01.3, D13: the rules of the server are shown at the new password before anything is typed', async () => {
+    await renderApp('/password', { user: PENDING });
+    expect(screen.getByLabelText('New password')).toHaveAccessibleDescription('At least 8 characters and at most 72 '
+      + 'bytes (special characters count as several bytes); not your user name and not your current password.');
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
+    expect(await screen.findByLabelText('Neues Passwort')).toHaveAccessibleDescription('Mindestens 8 Zeichen und '
+      + 'höchstens 72 Byte (Sonderzeichen zählen als mehrere Byte); nicht Ihr Benutzername und nicht Ihr bisheriges '
+      + 'Passwort.');
   });
 
   it('other failures are reported above the button', async () => {

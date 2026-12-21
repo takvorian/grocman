@@ -232,6 +232,19 @@ describe('profile (W23.5)', () => {
       expect(within(password).getByLabelText('New password')).toHaveValue('');
     });
 
+  it('W23.5, W00.7, D13: an empty password form sends nothing; the rules are the hint of the new password',
+    async () => {
+      const { server, user } = await renderProfile();
+      const password = section('Password');
+      expect(within(password).getByLabelText('New password')).toHaveAccessibleDescription('At least 8 characters and '
+        + 'at most 72 bytes (special characters count as several bytes); not your user name and not your current '
+        + 'password.');
+      await user.click(within(password).getByRole('button', { name: 'Change password' }));
+      expect(within(password).getAllByText('Please fill in this field.')).toHaveLength(3);
+      expect(within(password).getByLabelText('Current password')).toHaveFocus();
+      expect(server.requestsTo('PUT', '/api/v1/me/password')).toHaveLength(0);
+    });
+
   it('W23.5, D13: the password rules of the server stand at the new password', async () => {
     const { user } = await renderProfile();
     const password = section('Password');

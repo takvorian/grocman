@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { api, call, ErrorCode, isApiError, type UserResponse } from '@/api';
-import { sameAs } from '@/shared/account';
+import { sameAs, usePasswordRules } from '@/shared/account';
 import { FormActions, FormStatus, required, useForm } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import { UiDialog, UiTextField } from '@/shared/ui';
@@ -14,6 +14,7 @@ import { UiDialog, UiTextField } from '@/shared/ui';
 const props = defineProps<{ open: boolean; userId: number; username: string; version: number }>();
 const emit = defineEmits<{ close: []; saved: [user: UserResponse]; outdated: []; gone: [] }>();
 const { t } = useText();
+const rules = usePasswordRules('ofUser');
 
 const EMPTY = { password: '', repeatedPassword: '' };
 
@@ -61,7 +62,7 @@ async function submit(): Promise<void> {
     @close="close">
     <form class="password-dialog" novalidate @submit.prevent="submit">
       <p class="password-dialog__intro">{{ t('web.users.setPasswordIntro') }}</p>
-      <UiTextField v-bind="form.bind('password')" :label="t('web.users.newPassword')" type="password"
+      <UiTextField v-bind="form.bind('password')" :label="t('web.users.newPassword')" type="password" :hint="rules"
         autocomplete="new-password" />
       <UiTextField v-bind="form.bind('repeatedPassword')" :label="t('web.password.repeat')" type="password"
         autocomplete="new-password" />
