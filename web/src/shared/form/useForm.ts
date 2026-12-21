@@ -97,6 +97,13 @@ export interface Form<T extends object, R> {
   touch(path: string): void;
   /** Takes a loaded entity as the state to edit (not dirty), clearing every message. */
   load(values: T, version?: number): void;
+  /**
+   * A newer state of the same entity arrived while the user edits (the session user after a language switch, a
+   * password set beside the form): it becomes the loaded state and version. A field the user changed keeps the input
+   * and its messages; the others take the new value (their messages are checked again). A conflict message goes (the
+   * version is current now); other messages of the form stay.
+   */
+  rebase(values: T, version?: number): void;
   /** Back to the loaded state. */
   reset(): void;
   /** Checks every field, focuses the first invalid one, saves; the result, or `undefined` when it did not save. */
@@ -292,6 +299,30 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     clearMessages();
   }
 
+  /** Drops the messages inside a field (`lines[2].amount` of `lines`): its value is replaced as a whole. */
+  function forgetNestedMessages(field: string): void {
+    for (const map of [clientErrors, serverErrors] as Map<string, unknown>[]) {
+      [...map.keys()].filter((path) => path.startsWith(`${field}[`) || path.startsWith(`${field}.`))
+        .forEach((path) => map.delete(path));
+    }
+  }
+
+  function rebase(next: T, nextVersion?: number): void {
+    const before = loaded.value as Record<string, unknown>;
+    const target = values as Record<string, unknown>;
+    loaded.value = copyValues(next);
+    for (const [key, value] of Object.entries(copyValues(next))) {
+      if (sameValues(target[key], before[key], unordered, key)) {
+        forgetNestedMessages(key);
+        set(key, value);
+      }
+    }
+    version.value = nextVersion;
+    if (formMessage.value?.conflict === true) {
+      formMessage.value = undefined; // the version is current now: "reload" is no longer needed
+    }
+  }
+
   /**
    * Every field on the page. A field the page does not show (a conditional field that is hidden) is not checked: the
    * user could not correct it; the server stays the judge, and its errors of such fields go to the form's message.
@@ -405,6 +436,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       validate(path);
     },
     load,
+    rebase,
     reset: () => load(loaded.value, version.value),
     submit,
     async confirmDiscard() {

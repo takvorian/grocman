@@ -4,7 +4,9 @@
  */
 export { default as FormActions } from './FormActions.vue';
 export { default as FormStatus } from './FormStatus.vue';
+export { default as RecordUnavailable } from './RecordUnavailable.vue';
 export { patchBody } from './patch';
+export { useRoutedRecord, type RecordState, type RoutedRecord, type RoutedRecordOptions } from './routedRecord';
 export { confirmDiscard, confirmLeave, guardUnsavedChanges, hasUnsavedChanges, trackUnsavedChanges } from './unsavedChanges';
 export {
   useForm, type FieldBinding, type Form, type FormMessage, type FormOptions, type FormState, type SaveContext,

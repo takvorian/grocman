@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useSessionStore } from '@/app/stores/session';
-import { sameAs } from '@/shared/account';
+import { sameAs, usePasswordRules } from '@/shared/account';
 import { FormActions, FormStatus, required, useForm } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import { UiMessage, UiTextField } from '@/shared/ui';
 
 /**
  * W23.5: changing the own password – current password, the new one twice – with the rules and texts of the forced
- * change (W01.3): the rules are the server's (D13), a wrong current password is its field error. Afterwards the server
+ * change (W01.3): the rules are the server's (D13), shown as the hint of the new password; a wrong current password is
+ * its field error. Afterwards the server
  * ends the user's other web sessions; access tokens stay valid (D15). The message says both.
  */
 interface PasswordValues {
@@ -22,6 +23,7 @@ const EMPTY: PasswordValues = { currentPassword: '', newPassword: '', repeatedPa
 const { t } = useText();
 const session = useSessionStore();
 const changed = ref(false);
+const rules = usePasswordRules('own');
 
 const form = useForm({
   id: 'profile-password',
@@ -52,7 +54,7 @@ function reset(): void {
     <form class="password-form__fields" novalidate @submit.prevent="submit">
       <UiTextField v-bind="form.bind('currentPassword')" :label="t('web.password.current')" type="password"
         autocomplete="current-password" />
-      <UiTextField v-bind="form.bind('newPassword')" :label="t('web.password.new')" type="password"
+      <UiTextField v-bind="form.bind('newPassword')" :label="t('web.password.new')" type="password" :hint="rules"
         autocomplete="new-password" />
       <UiTextField v-bind="form.bind('repeatedPassword')" :label="t('web.password.repeat')" type="password"
         autocomplete="new-password" />

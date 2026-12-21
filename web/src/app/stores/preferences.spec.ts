@@ -184,6 +184,32 @@ describe('colour scheme between users of one browser (Q-UX-6)', () => {
       expect(window.localStorage.getItem(COLOR_SCHEME_STORAGE_KEY)).toBe('light');
     });
 
+  it.each([
+    [null, false, null],
+    ['light', false, 'light'],
+    ['dark', true, 'dark'],
+  ])('Q-UX-6: the next user with a pending password change never sees the previous user\'s scheme (browser: %s)',
+    async (browserChoice, expectedDark, kept) => {
+      const { user, server } = await start('/', { user: testUser({ username: 'user01' }),
+        ...(browserChoice === null ? {} : { browserChoice }),
+        before: (fake) => {
+          fake.userColorScheme = { value: browserChoice === 'dark' ? 'LIGHT' : 'DARK', version: 0 };
+        } });
+      expect(dark()).toBe(browserChoice !== 'dark');
+      await signOut(user);
+      server.on('POST', '/api/v1/auth/login', () => {
+        server.user = testUser({ username: 'family', mustChangePassword: true });
+        return jsonResponse(server.user);
+      });
+      await user.type(await screen.findByLabelText('User name'), 'family');
+      await user.type(screen.getByLabelText('Password'), 'secret');
+      await user.click(screen.getByRole('button', { name: 'Sign in' }));
+      expect(await screen.findByRole('heading', { name: 'Choose a new password' })).toBeInTheDocument();
+      expect(dark()).toBe(expectedDark);
+      expect(window.localStorage.getItem(COLOR_SCHEME_STORAGE_KEY)).toBe(kept);
+      expect(server.requestsTo('GET', MY_SETTINGS)).toHaveLength(1); // only the first user's start
+    });
+
   it('Q-UX-6: two quick choices end with the later one on the server (saves one after the other)', async () => {
     let releaseFirst: (() => void) | undefined;
     const { server, user } = await start('/', { user: testUser() });

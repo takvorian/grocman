@@ -66,6 +66,14 @@ describe('wrappers of the UI kit (D10, N9)', () => {
     unmount();
   });
 
+  it('W00.7, W25.1: a check box reads its hint (why it cannot be changed) and its errors with it', () => {
+    const box = render(UiCheckbox, { props: { id: 'box', label: 'Active', modelValue: true, disabled: true,
+      hint: 'Always active.', errors: [{ code: 'X', message: 'Wrong' }] }, global: KIT });
+    expect(box.getByRole('checkbox', { name: 'Active' })).toHaveAccessibleDescription('Always active. Wrong');
+    expect(box.getByRole('checkbox', { name: 'Active' })).toBeDisabled();
+    box.unmount();
+  });
+
   it('W00.7, W25.4: text area and file field read their hint and errors with the field', async () => {
     const area = render(UiTextArea, { props: { id: 'area', label: 'Text', modelValue: '', hint: 'Placeholders: {0}',
       errors: [{ code: 'X', message: 'Wrong' }] }, global: KIT });

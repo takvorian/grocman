@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp, type AppOptions } from '@/test/app';
 import { testUser, withPermissions } from '@/test/fakeServer';
+import { DIALOG_ACTIONS_CLASS } from '@/shared/ui';
 import {
   ADMIN_ROLE_ID, ADMIN_USER_ID, defaultState, INVALID_USERNAME, installUsersServer, SHORT_PASSWORD, user as listedUser,
   type UsersState,
@@ -102,9 +103,13 @@ describe('users (W24.1)', () => {
     const { server, user, router, state } = await renderUserList();
     await user.click(screen.getByRole('button', { name: 'New user' }));
     const dialog = await screen.findByRole('dialog', { name: 'New user' });
+    // W00.7: the actions stay visible while the content of the dialog scrolls
+    expect(within(dialog).getByRole('button', { name: 'Create user' }).parentElement).toHaveClass(DIALOG_ACTIONS_CLASS);
     await user.click(within(dialog).getByRole('button', { name: 'Create user' }));
     expect(within(dialog).getAllByText('Please fill in this field.')).toHaveLength(3);
     expect(server.requestsTo('POST', '/api/v1/users')).toHaveLength(0);
+    expect(within(dialog).getByLabelText('Initial password')).toHaveAccessibleDescription(expect.stringMatching(
+      /must change it at the first sign-in\..* At least 8 characters and at most 72 bytes .*; not the user name\.$/));
 
     await user.type(within(dialog).getByLabelText('User name'), INVALID_USERNAME);
     await user.type(within(dialog).getByLabelText('Display name'), 'Robin Example');
@@ -234,6 +239,18 @@ describe('users (W24.1)', () => {
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove password' }));
     expect(await screen.findByText(/Technical user without a password/)).toBeInTheDocument();
     expect(server.requestsTo('DELETE', '/api/v1/users/2/password')[0]?.headers.get('If-Match')).toBe('"1"');
+  });
+
+  it('W24.1, W00.7, D13: the password dialog names the rules and sends nothing while a field is empty', async () => {
+    const { server, user } = await renderUser(2);
+    await user.click(screen.getByRole('button', { name: 'Set password' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set the password of “family”' });
+    expect(within(dialog).getByLabelText('New password')).toHaveAccessibleDescription('At least 8 characters and at '
+      + 'most 72 bytes – letters such as ä, ö, ü and emoji count as more than one byte; not the user name.');
+    await user.click(within(dialog).getByRole('button', { name: 'Set password' }));
+    expect(within(dialog).getAllByText('Please fill in this field.')).toHaveLength(2);
+    expect(within(dialog).getByLabelText('New password')).toHaveFocus();
+    expect(server.requestsTo('PUT', '/api/v1/users/2/password')).toHaveLength(0);
   });
 
   it('W24.1: a password set while the form has unsaved input keeps the input and saves with the new version',

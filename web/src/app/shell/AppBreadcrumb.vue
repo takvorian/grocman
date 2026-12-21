@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { breadcrumbKeys } from '@/app/navigation/access';
+import { shownBreadcrumbKeys } from '@/app/navigation/access';
 import { useText } from '@/shared/i18n';
 
 /** W00.1: the path to the current page; on narrow screens only its last part, shortened if needed (H2). */
 const { t } = useText();
 const route = useRoute();
-const keys = computed(() => breadcrumbKeys(route));
+const keys = computed(() => shownBreadcrumbKeys(route));
 </script>
 
 <template>

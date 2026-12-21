@@ -5,7 +5,9 @@ import { api, call, ErrorCode, ifMatch, isApiError, type UserResponse } from '@/
 import { AccessTokens, DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, type TokenSource } from '@/shared/account';
 import { confirm } from '@/shared/composables/confirmation';
 import { useDeletion } from '@/shared/composables/deletion';
-import { FormActions, FormStatus, maxLength, patchBody, required, useForm, type FormState } from '@/shared/form';
+import {
+  FormActions, FormStatus, maxLength, patchBody, RecordUnavailable, required, useForm, useRoutedRecord, type FormState,
+} from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { UiButton, UiCheckbox, UiMessage, UiMultiSelect, UiPageHeader, UiSelectField, UiTextField } from '@/shared/ui';
@@ -20,7 +22,9 @@ import UsersNav from './UsersNav.vue';
  * administrator (a user without password is a technical user, W24.1) and the user's access tokens (W24.2). The user
  * name cannot change (D22 d). W24.4: what would leave no administrator who can sign in is refused by the server; its
  * reason is shown and the page stays usable. The own account: what would sign oneself out or end the access to this page
- * is asked first, and after every change the session follows (rights, name in the user menu).
+ * is asked first, and after every change the session follows (rights, name in the user menu). A user that does not exist
+ * (any more) – a stale link, or deleted meanwhile – shows `RecordUnavailable` (W00.7), whichever request found out;
+ * so does a user that could not be loaded, with "try again".
  */
 interface UserForm {
   displayName: string;
@@ -64,9 +68,20 @@ function toForm(response: UserResponse): FormState<UserForm> {
   };
 }
 
+const record = useRoutedRecord({
+  reload: load,
+  onGone: () => {
+    passwordDialog.value = false;
+    form.reset();
+  },
+});
+
 async function load(): Promise<void> {
-  const state = toForm(await call(api.getUser({ path: { id } })));
-  form.load(state.values, state.version);
+  const response = await record.load(() => call(api.getUser({ path: { id } })));
+  if (response !== undefined) {
+    const state = toForm(response);
+    form.load(state.values, state.version);
+  }
 }
 
 const form = useForm({
@@ -80,11 +95,11 @@ const form = useForm({
   unordered: ['roleIds'],
   save: (_values, { version, changes }) => {
     const { roleIds, ...rest } = changes;
-    return call(api.updateUser({ path: { id }, body: {
+    return record.guard(() => call(api.updateUser({ path: { id }, body: {
       ...patchBody(rest, ['email', 'language']),
       ...(roleIds === undefined ? {} : { roleIds: roleIds.map(Number) }),
       version,
-    } }));
+    } })));
   },
   saved: toForm,
   reload: load,
@@ -92,16 +107,11 @@ const form = useForm({
 
 /**
  * A password action changed the user (new version, password state) but none of the fields: the form takes the new
- * state and keeps the user's unsaved input on top of it.
+ * state and keeps the user's unsaved input and its messages on top of it.
  */
 function adopt(response: UserResponse): void {
-  const input = { ...form.values, roleIds: [...form.values.roleIds] };
-  const wasDirty = form.dirty.value;
   const state = toForm(response);
-  form.load(state.values, state.version);
-  if (wasDirty) {
-    (Object.keys(input) as (keyof UserForm)[]).forEach((key) => form.set(key, input[key]));
-  }
+  form.rebase(state.values, state.version);
 }
 
 const tokens: TokenSource = {
@@ -178,8 +188,12 @@ async function removePassword(): Promise<void> {
   passwordBusy.value = true;
   passwordMessage.value = undefined;
   try {
-    adopt(await call(api.removeUserPassword({ path: { id }, headers: ifMatch(form.version.value ?? current.version) })));
-    await own.follow(id);
+    const response = await record.run(() => call(api.removeUserPassword({ path: { id },
+      headers: ifMatch(form.version.value ?? current.version) })));
+    if (response !== undefined) {
+      adopt(response);
+      await own.follow(id);
+    }
   } catch (error) {
     if (!isApiError(error) || !REFUSALS.includes(error.status)) {
       throw error;
@@ -208,55 +222,59 @@ async function removeUser(): Promise<void> {
 </script>
 
 <template>
-  <UiPageHeader :title="user === undefined ? t('web.users.edit') : t('web.users.editTitle', [user.username])">
-    <template #actions>
-      <UiButton v-if="user !== undefined" variant="danger" icon="delete" :label="t('web.users.delete')"
-        :disabled="deletion.busy.value" @click="removeUser" />
-    </template>
-  </UiPageHeader>
-  <UsersNav />
-  <UiMessage v-if="deletion.message.value !== undefined" :dismiss-label="t('web.list.dismiss')"
-    @dismiss="deletion.dismiss()">
-    {{ deletion.message.value }}
-  </UiMessage>
-  <p v-if="user === undefined">{{ t('web.users.loading') }}</p>
-  <div v-else class="user-edit">
-    <form class="user-edit__form" novalidate @submit.prevent="submit">
-      <dl class="user-edit__facts">
-        <dt>{{ t('web.users.username') }}</dt>
-        <dd>{{ user.username }}</dd>
-        <dt>{{ t('web.users.lastLoginAt') }}</dt>
-        <dd>{{ lastLogin }}</dd>
-      </dl>
-      <UiTextField v-bind="form.bind('displayName')" :label="t('web.users.displayName')" autocomplete="off" />
-      <UiTextField v-bind="form.bind('email')" :label="t('web.users.email')" type="email" autocomplete="off" />
-      <UiSelectField v-bind="form.bind('language')" :label="t('web.users.language')" :options="languages"
-        :placeholder="t('web.users.defaultLanguage')" />
-      <UiMultiSelect v-bind="form.bind<readonly string[]>('roleIds')" :label="t('web.users.roles')" :options="roles.options.value" />
-      <UiCheckbox v-bind="form.bind<boolean>('active')" :label="t('web.users.active')" />
-      <FormStatus :form="form" />
-      <FormActions :form="form" @cancel="backToList" />
-    </form>
+  <RecordUnavailable v-if="record.unavailable.value" :record="record" :to="{ name: UsersRoute.USERS }" />
+  <template v-else>
+    <UiPageHeader :title="user === undefined ? t('web.users.edit') : t('web.users.editTitle', [user.username])">
+      <template #actions>
+        <UiButton v-if="user !== undefined" variant="danger" icon="delete" :label="t('web.users.delete')"
+          :disabled="deletion.busy.value" @click="removeUser" />
+      </template>
+    </UiPageHeader>
+    <UsersNav />
+    <UiMessage v-if="deletion.message.value !== undefined" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="deletion.dismiss()">
+      {{ deletion.message.value }}
+    </UiMessage>
+    <p v-if="user === undefined">{{ t('web.users.loading') }}</p>
+    <div v-else class="user-edit">
+      <form class="user-edit__form" novalidate @submit.prevent="submit">
+        <dl class="user-edit__facts">
+          <dt>{{ t('web.users.username') }}</dt>
+          <dd>{{ user.username }}</dd>
+          <dt>{{ t('web.users.lastLoginAt') }}</dt>
+          <dd>{{ lastLogin }}</dd>
+        </dl>
+        <UiTextField v-bind="form.bind('displayName')" :label="t('web.users.displayName')" autocomplete="off" />
+        <UiTextField v-bind="form.bind('email')" :label="t('web.users.email')" type="email" autocomplete="off" />
+        <UiSelectField v-bind="form.bind('language')" :label="t('web.users.language')" :options="languages"
+          :placeholder="t('web.users.defaultLanguage')" />
+        <UiMultiSelect v-bind="form.bind<readonly string[]>('roleIds')" :label="t('web.users.roles')" :options="roles.options.value" />
+        <UiCheckbox v-bind="form.bind<boolean>('active')" :label="t('web.users.active')" />
+        <FormStatus :form="form" />
+        <FormActions :form="form" @cancel="backToList" />
+      </form>
 
-    <section class="user-edit__password" aria-labelledby="user-password-title">
-      <h2 id="user-password-title" class="user-edit__title">{{ t('web.users.password') }}</h2>
-      <p v-if="!user.passwordSet">{{ t('web.users.technicalExplained') }}</p>
-      <p v-else-if="user.mustChangePassword">{{ t('web.users.passwordPending') }}</p>
-      <p v-else>{{ t('web.users.passwordIsSet') }}</p>
-      <UiMessage v-if="passwordMessage !== undefined" :dismiss-label="t('web.list.dismiss')"
-        @dismiss="passwordMessage = undefined">{{ passwordMessage }}</UiMessage>
-      <div class="user-edit__buttons">
-        <UiButton variant="secondary" :label="t('web.users.setPassword')" @click="openPasswordDialog" />
-        <UiButton v-if="user.passwordSet" variant="secondary" :label="t('web.users.removePassword')"
-          :busy="passwordBusy" @click="removePassword" />
-      </div>
-    </section>
+      <section class="user-edit__password" aria-labelledby="user-password-title">
+        <h2 id="user-password-title" class="user-edit__title">{{ t('web.users.password') }}</h2>
+        <p v-if="!user.passwordSet">{{ t('web.users.technicalExplained') }}</p>
+        <p v-else-if="user.mustChangePassword">{{ t('web.users.passwordPending') }}</p>
+        <p v-else>{{ t('web.users.passwordIsSet') }}</p>
+        <UiMessage v-if="passwordMessage !== undefined" :dismiss-label="t('web.list.dismiss')"
+          @dismiss="passwordMessage = undefined">{{ passwordMessage }}</UiMessage>
+        <div class="user-edit__buttons">
+          <UiButton variant="secondary" :label="t('web.users.setPassword')" @click="openPasswordDialog" />
+          <UiButton v-if="user.passwordSet" variant="secondary" :label="t('web.users.removePassword')"
+            :busy="passwordBusy" @click="removePassword" />
+        </div>
+      </section>
 
-    <AccessTokens :source="tokens" :view-key="TOKENS_VIEW" />
+      <AccessTokens :source="tokens" :view-key="TOKENS_VIEW" />
 
-    <UserPasswordDialog :open="passwordDialog" :user-id="id" :username="user.username"
-      :version="form.version.value ?? user.version" @close="passwordDialog = false" @saved="passwordSet" @outdated="reloadAfterConflict" />
-  </div>
+      <UserPasswordDialog :open="passwordDialog" :user-id="id" :username="user.username"
+        :version="form.version.value ?? user.version" @close="passwordDialog = false" @saved="passwordSet"
+        @outdated="reloadAfterConflict" @gone="record.markGone()" />
+    </div>
+  </template>
 </template>
 
 <style scoped>

@@ -46,6 +46,34 @@ describe('remembered view state (Q-UX-2)', () => {
     expect(server.views.get('test.list')?.content).toEqual({ size: 100 });
   });
 
+  it('Q-UX-2: closing or reloading the tab sends a pending save at once, as keepalive request', async () => {
+    const { server } = setUpApp({ user: testUser() });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const view = createViewMemory('test.list', { delayMs: 1000, onFailure: vi.fn() });
+    view.save({ size: 100 });
+    vi.advanceTimersByTime(10);
+    window.dispatchEvent(new Event('pagehide'));
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(server.requestsTo('PUT', PATH)).toHaveLength(1));
+    expect(server.requestsTo('PUT', PATH)[0]?.keepalive).toBe(true);
+    expect(server.views.get('test.list')?.content).toEqual({ size: 100 });
+    window.dispatchEvent(new Event('pageshow'));
+  });
+
+  it('Q-UX-2: a page restored from the back/forward cache reports a failed save again', async () => {
+    const { server } = setUpApp({ user: testUser(),
+      before: (fake) => fake.on('PUT', PATH, () => problemResponse(500, 'INTERNAL', 'Boom')) });
+    const { view, onFailure } = memory();
+    view.save({ size: 25 });
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', PATH)).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 10)); // the failed answer arrived
+    expect(onFailure).not.toHaveBeenCalled(); // leaving: nothing to report
+    window.dispatchEvent(new Event('pageshow'));
+    view.save({ size: 50 });
+    await vi.waitFor(() => expect(onFailure).toHaveBeenCalledOnce());
+  });
+
   it('Q-UX-2: a state too large for the server keeps sort, size and columns and drops the filters', async () => {
     const { server } = setUpApp({ user: testUser() });
     const { view } = memory();

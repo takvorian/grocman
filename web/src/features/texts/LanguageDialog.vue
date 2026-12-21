@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { api, call, type LanguageDetailsResponse } from '@/api';
 import { FormActions, FormStatus, maxLength, pattern, required, useForm } from '@/shared/form';
-import { textKey, useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { UiCheckbox, UiDialog, UiTextField } from '@/shared/ui';
+import { FALLBACK } from './textsApi';
 
 /**
  * W25.3: add a language (code, name, active) or change one (name, active, default language). The code is checked as
  * the server checks it (a language with an optional region, `pt-BR`, `es-419`); every refusal of the server (an
- * existing code, deactivating English or the default language) is shown in the form with the server's reason.
+ * existing code, deactivating English or the default language) is shown in the form with the server's reason. What
+ * the server would refuse is not offered (W25.1): English and the default language stay active, the default language
+ * changes only by making another one the default, and only an active language can become it; the check box says why.
  */
 const props = defineProps<{ open: boolean; language?: LanguageDetailsResponse }>();
 const emit = defineEmits<{ close: []; saved: [language: LanguageDetailsResponse] }>();
@@ -50,7 +53,26 @@ const form = useForm<LanguageForm, LanguageDetailsResponse>({
   },
 });
 
+/** The language as loaded (also after "reload") is the default language. */
+const loadedDefault = ref(false);
+
+/** Why "active" cannot be changed now, if it cannot (backend `LanguageService.update`). */
+const activeLock = computed<TextKey | undefined>(() => {
+  if (props.language?.code === FALLBACK) {
+    return textKey('web.languages.fallbackActive');
+  }
+  return form.values.defaultLanguage ? textKey('web.languages.defaultActive') : undefined;
+});
+/** Why "default language" cannot be changed now, if it cannot. */
+const defaultLock = computed<TextKey | undefined>(() => {
+  if (loadedDefault.value) {
+    return textKey('web.languages.defaultStays');
+  }
+  return form.values.active ? undefined : textKey('web.languages.defaultNeedsActive');
+});
+
 function loadLanguage(language: LanguageDetailsResponse | undefined): void {
+  loadedDefault.value = language?.defaultLanguage === true;
   form.load(language === undefined ? EMPTY : { code: language.code, name: language.name, active: language.active,
     defaultLanguage: language.defaultLanguage }, language?.version);
 }
@@ -82,9 +104,11 @@ async function submit(): Promise<void> {
       <UiTextField v-if="language === undefined" v-bind="form.bind('code')" :label="t('web.languages.code')"
         :hint="t('web.languages.codeHint')" :maxlength="CODE_MAX_LENGTH" autocapitalize="none" :spellcheck="false" />
       <UiTextField v-bind="form.bind('name')" :label="t('web.languages.name')" :maxlength="NAME_MAX_LENGTH" />
-      <UiCheckbox v-bind="form.bind<boolean>('active')" :label="t('web.languages.active')" />
+      <UiCheckbox v-bind="form.bind<boolean>('active')" :label="t('web.languages.active')"
+        :disabled="activeLock !== undefined" :hint="activeLock === undefined ? undefined : t(activeLock)" />
       <UiCheckbox v-if="language !== undefined" v-bind="form.bind<boolean>('defaultLanguage')"
-        :label="t('web.languages.defaultLanguage')" />
+        :label="t('web.languages.defaultLanguage')" :disabled="defaultLock !== undefined"
+        :hint="defaultLock === undefined ? undefined : t(defaultLock)" />
       <FormStatus :form="form" />
       <FormActions :form="form" @cancel="close" />
     </form>

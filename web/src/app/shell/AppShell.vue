@@ -163,6 +163,8 @@ function keepFocus(): void {
 
 .app-shell__content {
   padding: var(--app-space-5);
+  /* W00: the end of the page can be scrolled clear of the notices at the bottom. */
+  padding-bottom: calc(var(--app-space-5) + var(--app-notice-area-height, 0px));
   outline: none;
 }
 
@@ -177,12 +179,14 @@ function keepFocus(): void {
 
   .app-shell__content {
     padding: var(--app-space-4);
+    padding-bottom: calc(var(--app-space-4) + var(--app-notice-area-height, 0px));
   }
 }
 
 @media (max-width: 479px) {
   .app-shell__content {
     padding: var(--app-space-3);
+    padding-bottom: calc(var(--app-space-3) + var(--app-notice-area-height, 0px));
   }
 }
 </style>

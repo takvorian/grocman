@@ -1,22 +1,25 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { REDIRECT_QUERY, safeRedirect, ShellRoute } from '@/app/router/names';
 import LanguageSwitcher from '@/app/shell/LanguageSwitcher.vue';
 import { useSessionStore } from '@/app/stores/session';
 import BarePage from '@/app/views/BarePage.vue';
+import { usePasswordRules } from '@/shared/account';
 import { useText } from '@/shared/i18n';
 import { AppLogo, UiButton, UiMessage, UiTextField, type FieldMessage } from '@/shared/ui';
 
 /**
  * W01.3, Q-SEC-8: the forced password change at first sign-in. The router keeps the user here until the password is
- * changed; the only other way out is signing out. The password rules are the server's (D13): its field errors are
- * shown at the fields.
+ * changed; the only other way out is signing out. The password rules are the server's (D13): they are the hint of the
+ * new password, its field errors are shown at the fields. W00.7: an empty field is said at the field (the first one
+ * gets the focus) and nothing is sent.
  */
 const CURRENT_FIELD = 'currentPassword';
 const NEW_FIELD = 'newPassword';
 const REPEAT_MISMATCH = 'REPEAT_MISMATCH';
+const REQUIRED = 'REQUIRED';
 
 const { t } = useText();
 const route = useRoute();
@@ -29,12 +32,40 @@ const repeatedPassword = ref('');
 const busy = ref(false);
 const failure = ref<ApiError | null>(null);
 const repeatMismatch = ref(false);
+const rules = usePasswordRules('own');
 
-const currentErrors = computed(() => failure.value?.errorsOf(CURRENT_FIELD) ?? []);
-const newErrors = computed(() => failure.value?.errorsOf(NEW_FIELD) ?? []);
+/** The fields in page order, with their element ids: an empty one is named at the field. */
+const FIELDS = [
+  { id: 'password-current', value: currentPassword },
+  { id: 'password-new', value: newPassword },
+  { id: 'password-repeat', value: repeatedPassword },
+] as const;
+type FieldId = (typeof FIELDS)[number]['id'];
+const empty = ref<FieldId[]>([]);
+FIELDS.forEach((field) => watch(field.value, () => {
+  empty.value = empty.value.filter((id) => id !== field.id);
+}));
+
+function requiredErrors(id: FieldId): FieldMessage[] {
+  return empty.value.includes(id) ? [{ code: REQUIRED, message: t('web.form.required') }] : [];
+}
+
+const currentErrors = computed(() => [...requiredErrors('password-current'),
+  ...failure.value?.errorsOf(CURRENT_FIELD) ?? []]);
+const newErrors = computed(() => [...requiredErrors('password-new'), ...failure.value?.errorsOf(NEW_FIELD) ?? []]);
 const repeatErrors = computed<FieldMessage[]>(() => (repeatMismatch.value
   ? [{ code: REPEAT_MISMATCH, message: t('web.password.mismatch') }]
-  : []));
+  : requiredErrors('password-repeat')));
+
+/** Names the empty fields and focuses the first; `true` when every field is filled in. */
+function allFilledIn(): boolean {
+  empty.value = FIELDS.filter((field) => field.value.value === '').map((field) => field.id);
+  const [first] = empty.value;
+  if (first !== undefined) {
+    document.getElementById(first)?.focus();
+  }
+  return first === undefined;
+}
 /** A problem that is not about one field (e.g. lost connection); field errors stand at their fields. */
 const generalMessage = computed(() => {
   const error = failure.value;
@@ -46,6 +77,10 @@ const generalMessage = computed(() => {
 
 async function submit(): Promise<void> {
   failure.value = null;
+  repeatMismatch.value = false;
+  if (!allFilledIn()) {
+    return;
+  }
   repeatMismatch.value = newPassword.value !== repeatedPassword.value;
   if (repeatMismatch.value) {
     return;
@@ -89,7 +124,7 @@ async function signOut(): Promise<void> {
         type="password" autocomplete="current-password" required
       />
       <UiTextField
-        id="password-new" v-model="newPassword" :label="t('web.password.new')" :errors="newErrors"
+        id="password-new" v-model="newPassword" :label="t('web.password.new')" :errors="newErrors" :hint="rules"
         type="password" autocomplete="new-password" required
       />
       <UiTextField

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { ErrorCode, isApiError, type ApiError, type LanguageDetailsResponse, type TextImportResponse } from '@/api';
+import { confirm } from '@/shared/composables/confirmation';
 import { useFormat } from '@/shared/format';
-import { useText } from '@/shared/i18n';
-import { UiButton, UiDialog, UiFileField, UiMessage, UiSelectField, type FieldMessage } from '@/shared/ui';
+import { textKey, useText } from '@/shared/i18n';
+import { DIALOG_ACTIONS_CLASS, UiButton, UiDialog, UiFileField, UiMessage, UiSelectField, type FieldMessage } from '@/shared/ui';
 import { IMPORT_MAX_BYTES, importTexts } from './textsApi';
 
 /**
@@ -11,7 +12,8 @@ import { IMPORT_MAX_BYTES, importTexts } from './textsApi';
  * run: the result (changed, unchanged, skipped, unknown keys) is shown after applying; a file with errors is applied
  * not at all, and the dialog says so and lists every rejected text with the server's reason. The size is checked
  * before uploading. The language is never assumed: a file named like an export (`texts_de.json`) of an existing
- * language chooses it, otherwise the user must. The dialog says that the import overwrites (D19). When the answer is
+ * language chooses it, otherwise the user must; a file named for another existing language than the one chosen is
+ * imported only after a question (default "cancel"). The dialog says that the import overwrites (D19). When the answer is
  * lost (network, timeout) the file may have been applied: the dialog says that the outcome is unknown, and the page
  * reloads its table and texts.
  */
@@ -56,9 +58,14 @@ watch(() => props.open, (open) => {
  * that an earlier file chose, so that no file is imported into the language of another one; a language the user
  * picked stays.
  */
-watch(file, (chosen) => {
+/** The existing language a file is named for (`texts_de.json`), if any. */
+function languageOf(chosen: File | null): LanguageDetailsResponse | undefined {
   const code = chosen === null ? undefined : EXPORT_NAME.exec(chosen.name)?.[1];
-  const known = props.languages.find((entry) => entry.code.toLowerCase() === code?.toLowerCase());
+  return props.languages.find((entry) => entry.code.toLowerCase() === code?.toLowerCase());
+}
+
+watch(file, (chosen) => {
+  const known = languageOf(chosen);
   if (known !== undefined) {
     language.value = known.code;
     languageFromFile.value = true;
@@ -74,6 +81,23 @@ function chooseLanguage(code: string): void {
   languageFromFile.value = false;
 }
 
+/** W25.4: the file is named for another existing language than the one chosen: import it anyway? */
+function confirmLanguage(chosen: File): Promise<boolean> {
+  const named = languageOf(chosen);
+  const target = props.languages.find((entry) => entry.code === language.value);
+  if (named === undefined || target === undefined || named.code === target.code) {
+    return Promise.resolve(true);
+  }
+  return confirm({ title: textKey('web.texts.importOtherLanguageTitle'), message: textKey('web.texts.importOtherLanguage'),
+    args: [named.name, target.name], confirm: textKey('web.texts.importAnyway'), cancel: textKey('web.confirm.cancel'),
+    destructive: true });
+}
+
+/** How many texts were rejected: one has a sentence of its own. */
+function rejectedMessage(count: number): string {
+  return count === 1 ? t('web.texts.importRejectedOne') : t('web.texts.importRejected', [format.number(count)]);
+}
+
 function refused(error: ApiError): void {
   const unreadable = error.fieldErrors.find((fieldError) => fieldError.field === CONTENT_FIELD);
   if (unreadable !== undefined) {
@@ -82,7 +106,7 @@ function refused(error: ApiError): void {
     return;
   }
   refusal.value = {
-    message: error.fieldErrors.length > 0 ? t('web.texts.importRejected', [format.number(error.fieldErrors.length)])
+    message: error.fieldErrors.length > 0 ? rejectedMessage(error.fieldErrors.length)
       : `${t('web.texts.importNothing')} ${error.detail}`,
     rejected: error.fieldErrors.map((fieldError) => ({ key: fieldError.field, message: fieldError.message })),
   };
@@ -103,6 +127,9 @@ async function upload(): Promise<void> {
   if (file.value.size > IMPORT_MAX_BYTES) {
     fileErrors.value = [{ code: 'TOO_LARGE', message: t('web.texts.fileTooLarge',
       [format.number(IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE)]) }];
+    return;
+  }
+  if (!(await confirmLanguage(file.value))) {
     return;
   }
   busy.value = true;
@@ -153,7 +180,7 @@ async function upload(): Promise<void> {
           </ul>
         </span>
       </UiMessage>
-      <div class="texts-transfer__actions">
+      <div :class="['texts-transfer__actions', DIALOG_ACTIONS_CLASS]">
         <UiButton variant="secondary" :label="result === undefined ? t('web.form.cancel') : t('web.texts.importClose')"
           @click="emit('close')" />
         <UiButton type="submit" icon="upload" :label="t('web.texts.importStart')" :busy="busy" />

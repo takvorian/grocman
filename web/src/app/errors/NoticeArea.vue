@@ -1,39 +1,90 @@
 <script setup lang="ts">
+import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useNoticeStore } from '@/app/stores/notices';
 import { useText } from '@/shared/i18n';
-import { UiMessage } from '@/shared/ui';
+import { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, returnFocusToModal, UiMessage } from '@/shared/ui';
 
-/** H6, F2: the messages of the whole application, above every page until dismissed. */
+/**
+ * H6, F2: the messages of the whole application, at the bottom of the viewport until dismissed; each one is a live
+ * region with its own dismiss button and never takes the focus. W00: they cover no control: the header is at the
+ * top, popups lie above them, and the panels of drawer and dialogs and the end of the page leave their height free
+ * (`NOTICE_AREA_HEIGHT`, kept up to date while they change); the masks of drawer and dialogs lie below them (`LAYER`).
+ * A modal leaves them usable (`OUTSIDE_MODALS`): a notice that appears meanwhile is announced and can be dismissed,
+ * and dismissing it puts the focus back into the modal.
+ */
 const { t } = useText();
 const notices = useNoticeStore();
+const area = ref<HTMLElement | null>(null);
+let observer: ResizeObserver | undefined;
+
+function reserve(height: number): void {
+  document.documentElement.style.setProperty(NOTICE_AREA_HEIGHT, `${Math.ceil(height)}px`);
+}
+
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined' && area.value !== null) {
+    const observed = area.value;
+    observer = new ResizeObserver(() => reserve(observed.getBoundingClientRect().height));
+    observer.observe(observed);
+  }
+});
+/** Dismissing removes the focused button: the focus goes back into an open modal (else it stays as before). */
+async function dismiss(id: number): Promise<void> {
+  const hadFocus = area.value?.contains(document.activeElement) ?? false;
+  notices.dismiss(id);
+  if (hadFocus) {
+    await nextTick();
+    returnFocusToModal();
+  }
+}
+
+onUnmounted(() => {
+  observer?.disconnect();
+  document.documentElement.style.removeProperty(NOTICE_AREA_HEIGHT);
+});
 </script>
 
 <template>
-  <div class="notice-area">
-    <UiMessage
-      v-for="notice in notices.notices"
-      :key="notice.id"
-      tone="error"
-      :dismiss-label="t('web.login.system.dismiss')"
-      @dismiss="notices.dismiss(notice.id)"
-    >
-      {{ t(notice.key) }}
-    </UiMessage>
-  </div>
+  <Teleport to="body">
+    <div ref="area" class="notice-area" :style="{ zIndex: LAYER.notices }" v-bind="{ [OUTSIDE_MODALS]: '' }">
+      <div v-if="notices.notices.length > 0" class="notice-area__list">
+        <div v-for="notice in notices.notices" :key="notice.id" class="notice-area__item">
+          <UiMessage
+            tone="error"
+            :dismiss-label="t('web.login.system.dismiss')"
+            @dismiss="dismiss(notice.id)"
+          >
+            {{ t(notice.key) }}
+          </UiMessage>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .notice-area {
   position: fixed;
-  inset: var(--app-space-3) var(--app-space-3) auto auto;
-  z-index: 1100;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.notice-area__item {
+  /* the message's tint is translucent: an opaque ground keeps it readable above the page and a modal's mask */
+  background: var(--app-surface);
+  border-radius: var(--app-radius);
+}
+
+.notice-area__list {
   display: flex;
   flex-direction: column;
   gap: var(--app-space-2);
-  width: min(26rem, calc(100vw - 2 * var(--app-space-3)));
-}
-
-.notice-area:empty {
-  display: none;
+  width: min(30rem, 100%);
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: var(--app-space-3);
+  pointer-events: auto;
 }
 </style>

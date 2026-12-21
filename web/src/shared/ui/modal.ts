@@ -1,4 +1,5 @@
 import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue';
+import { OUTSIDE_MODALS } from './layers';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), '
   + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -23,6 +24,41 @@ function unlockScroll(): void {
   }
 }
 
+/** The open modals, the topmost last, with the element inside that had the focus last. */
+interface OpenModal {
+  panel: Ref<HTMLElement | null>;
+  lastFocus: HTMLElement | null;
+}
+
+const openStack: OpenModal[] = [];
+let trackingFocus = false;
+
+function trackFocus(): void {
+  if (!trackingFocus) {
+    trackingFocus = true;
+    document.addEventListener('focusin', (event) => {
+      const top = openStack.at(-1);
+      if (top !== undefined && event.target instanceof HTMLElement && top.panel.value?.contains(event.target)) {
+        top.lastFocus = event.target;
+      }
+    });
+  }
+}
+
+/**
+ * Puts the focus back into the topmost open modal – on the element inside that had it last, else on the panel – after
+ * something outside it that stays usable (a notice, `OUTSIDE_MODALS`) took it and went away. Without a modal: false.
+ */
+export function returnFocusToModal(): boolean {
+  const top = openStack.at(-1);
+  if (top === undefined) {
+    return false;
+  }
+  const target = top.lastFocus?.isConnected === true ? top.lastFocus : top.panel.value;
+  target?.focus();
+  return true;
+}
+
 export interface ModalOptions {
   /** Whether the modal is shown. */
   open: () => boolean;
@@ -39,13 +75,26 @@ export interface ModalOptions {
 
 /**
  * The behaviour of a modal of the UI kit (D10, H4): focus moves into it and stays there (Tab wraps), the page behind
- * is inert, Escape closes it, and on closing the focus returns to the element that opened it. Returns the keydown
+ * is inert (except the notices, `OUTSIDE_MODALS`), Escape closes it, and on closing the focus returns to the element that opened it. Returns the keydown
  * handler for the panel.
  */
 export function useModal(options: ModalOptions): (event: KeyboardEvent) => void {
   let opener: HTMLElement | null = null;
   let madeInert: Element[] = [];
   let locked = false;
+  const entry: OpenModal = { panel: options.panel, lastFocus: null };
+
+  function register(open: boolean): void {
+    const index = openStack.indexOf(entry);
+    if (index >= 0) {
+      openStack.splice(index, 1);
+    }
+    if (open) {
+      trackFocus();
+      entry.lastFocus = null;
+      openStack.push(entry);
+    }
+  }
 
   function lock(next: boolean): void {
     if (next !== locked) {
@@ -63,7 +112,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
       return;
     }
     madeInert = [...document.body.children].filter((element) => element !== options.root.value
-      && !element.hasAttribute(INERT));
+      && !element.hasAttribute(INERT) && !element.hasAttribute(OUTSIDE_MODALS));
     madeInert.forEach((element) => element.setAttribute(INERT, ''));
   }
 
@@ -81,6 +130,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
 
   async function opened(): Promise<void> {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    register(true);
     lock(true);
     await nextTick();
     setBackgroundInert(true);
@@ -92,6 +142,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
       void opened();
       return;
     }
+    register(false);
     lock(false);
     setBackgroundInert(false);
     returnFocus();
@@ -102,6 +153,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
   }
 
   onBeforeUnmount(() => {
+    register(false);
     lock(false);
     if (options.open()) {
       setBackgroundInert(false);

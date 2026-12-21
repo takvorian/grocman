@@ -1,5 +1,6 @@
 import type { RouteLocationNormalized } from 'vue-router';
 import type { Permission } from '@/api';
+import { pageStateTitle } from '@/shared/composables/pageState';
 import type { TextKey } from '@/shared/i18n';
 import { isGroup, NAVIGATION, type NavigationGroup, type NavigationItem, type NavigationPage } from './navigation';
 import { locateTab, TABBED_SECTIONS, type TabbedSection } from './sectionTabs';
@@ -80,4 +81,14 @@ export function breadcrumbKeys(route: RouteLocationNormalized, items: readonly N
     return [...(section === undefined ? [] : [section]), tab.tab.key, ...(tab.exact ? [] : ownTitle)];
   }
   return ownTitle;
+}
+
+/**
+ * W00.1, W00.7: the breadcrumb shown: the route's path, whose last entry the state of the page replaces when it shows
+ * one in place of its content ("not found", `showPageState`).
+ */
+export function shownBreadcrumbKeys(route: RouteLocationNormalized): TextKey[] {
+  const keys = breadcrumbKeys(route);
+  const state = pageStateTitle().value;
+  return state === undefined ? keys : [...keys.slice(0, -1), state];
 }

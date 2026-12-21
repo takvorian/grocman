@@ -2,7 +2,8 @@
 import { onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
-  calendarDate, decimal, FormActions, FormStatus, maxLength, patchBody, required, useForm, type FormState,
+  calendarDate, decimal, FormActions, FormStatus, maxLength, patchBody, RecordUnavailable, required, useForm, useRoutedRecord,
+  type FormState,
 } from '@/shared/form';
 import { fromApiNumber, toApiNumber } from '@/shared/format';
 import { useText } from '@/shared/i18n';
@@ -11,7 +12,10 @@ import {
 } from '@/shared/ui';
 import { CATEGORIES, demoApi, type DemoChange, type DemoItem } from './demoServer';
 
-/** An edit page as CLAUDE.md describes it ("How to build an edit page"), on the test-only demo resource. */
+/**
+ * An edit page as CLAUDE.md describes it ("How to build an edit page"), on the test-only demo resource; an item that
+ * does not exist (any more) or could not be loaded shows `RecordUnavailable`.
+ */
 interface DemoForm {
   name: string;
   note: string;
@@ -55,9 +59,14 @@ function toChange(changes: Partial<DemoForm>): DemoChange {
   };
 }
 
+const record = useRoutedRecord({ reload: load, onGone: () => form.reset() });
+
 async function load(): Promise<void> {
-  const state = toForm(await demoApi.get(id));
-  form.load(state.values, state.version);
+  const item = await record.load(() => demoApi.get(id));
+  if (item !== undefined) {
+    const state = toForm(item);
+    form.load(state.values, state.version);
+  }
 }
 
 const EMPTY: DemoForm = { name: '', note: '', quantity: '', category: '', bestBefore: '', active: false, lines: [] };
@@ -74,7 +83,7 @@ const form = useForm({
     bestBefore: [calendarDate()],
     'lines[].amount': [required(), AMOUNT],
   },
-  save: (_values, { version, changes }) => demoApi.patch(id, { ...toChange(changes), version }),
+  save: (_values, { version, changes }) => record.guard(() => demoApi.patch(id, { ...toChange(changes), version })),
   saved: toForm,
   reload: load,
 });
@@ -92,27 +101,30 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <UiPageHeader :title="t('web.demo.edit')" />
-  <form class="demo-edit" novalidate @submit.prevent="submit">
-    <UiTextField v-bind="form.bind('name')" :label="t('web.demo.name')" />
-    <UiTextArea v-bind="form.bind('note')" :label="t('web.demo.note')" />
-    <UiDecimalField v-bind="form.bind('quantity')" :label="t('web.demo.quantity')" :fraction-digits="4" :min="0" />
-    <UiSelectField v-bind="form.bind('category')" :label="t('web.demo.category')" :options="categories" />
-    <UiDateField v-bind="form.bind('bestBefore')" :label="t('web.demo.bestBefore')" />
-    <UiCheckbox v-bind="form.bind<boolean>('active')" :label="t('web.demo.active')" />
-    <fieldset class="demo-edit__lines">
-      <legend>{{ t('web.demo.lines') }}</legend>
-      <div v-for="(_line, index) in lines.items" :key="lines.key(index)" class="demo-edit__line">
-        <UiDecimalField v-bind="form.bind(`lines[${index}].amount`)" :label="t('web.demo.amount', [index + 1])"
-          :fraction-digits="4" />
-        <UiButton variant="quiet" icon="delete" :aria-label="t('web.demo.removeLine', [index + 1])"
-          @click="lines.remove(index)" />
-        <UiButton v-if="index > 0" variant="quiet" :label="t('web.demo.moveUp', [index + 1])"
-          @click="lines.move(index, index - 1)" />
-      </div>
-      <UiButton variant="secondary" icon="add" :label="t('web.demo.addLine')" @click="lines.add({ amount: '' })" />
-    </fieldset>
-    <FormStatus :form="form" />
-    <FormActions :form="form" @cancel="backToList" />
-  </form>
+  <RecordUnavailable v-if="record.unavailable.value" :record="record" :to="{ name: 'demoList' }" />
+  <template v-else>
+    <UiPageHeader :title="t('web.demo.edit')" />
+    <form class="demo-edit" novalidate @submit.prevent="submit">
+      <UiTextField v-bind="form.bind('name')" :label="t('web.demo.name')" />
+      <UiTextArea v-bind="form.bind('note')" :label="t('web.demo.note')" />
+      <UiDecimalField v-bind="form.bind('quantity')" :label="t('web.demo.quantity')" :fraction-digits="4" :min="0" />
+      <UiSelectField v-bind="form.bind('category')" :label="t('web.demo.category')" :options="categories" />
+      <UiDateField v-bind="form.bind('bestBefore')" :label="t('web.demo.bestBefore')" />
+      <UiCheckbox v-bind="form.bind<boolean>('active')" :label="t('web.demo.active')" />
+      <fieldset class="demo-edit__lines">
+        <legend>{{ t('web.demo.lines') }}</legend>
+        <div v-for="(_line, index) in lines.items" :key="lines.key(index)" class="demo-edit__line">
+          <UiDecimalField v-bind="form.bind(`lines[${index}].amount`)" :label="t('web.demo.amount', [index + 1])"
+            :fraction-digits="4" />
+          <UiButton variant="quiet" icon="delete" :aria-label="t('web.demo.removeLine', [index + 1])"
+            @click="lines.remove(index)" />
+          <UiButton v-if="index > 0" variant="quiet" :label="t('web.demo.moveUp', [index + 1])"
+            @click="lines.move(index, index - 1)" />
+        </div>
+        <UiButton variant="secondary" icon="add" :label="t('web.demo.addLine')" @click="lines.add({ amount: '' })" />
+      </fieldset>
+      <FormStatus :form="form" />
+      <FormActions :form="form" @cancel="backToList" />
+    </form>
+  </template>
 </template>
