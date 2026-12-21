@@ -1,4 +1,6 @@
-import { PERMISSIONS, type PermissionAreaResponse, type PermissionEntryResponse } from '@/api';
+import {
+  PERMISSIONS, type PermissionAreaResponse, type PermissionEntryResponse, type TextResponse,
+} from '@/api';
 import type { TextKey } from './textKey';
 
 /** The areas of the permission matrix (W24.3, D22 e), in the order of `GET /permissions`. */
@@ -17,6 +19,12 @@ const everyKindListed: [MissingKind] extends [never] ? true : never = true;
 void everyAreaListed;
 void everyKindListed;
 
+/** W25.2: the status of a text in a language; the type check fails when the contract gains or loses one. */
+const TEXT_STATUSES = ['DEFAULT', 'MODIFIED', 'MISSING'] as const satisfies readonly TextResponse['status'][];
+type MissingTextStatus = Exclude<TextResponse['status'], (typeof TEXT_STATUSES)[number]>;
+const everyTextStatusListed: [MissingTextStatus] extends [never] ? true : never = true;
+void everyTextStatusListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -30,6 +38,7 @@ export const DECLARED_ENUMS = {
   ColorScheme: ['LIGHT', 'DARK', 'SYSTEM'],
   PermissionArea: PERMISSION_AREAS,
   PermissionKind: PERMISSION_KINDS,
+  TextStatus: TEXT_STATUSES,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

@@ -1,5 +1,5 @@
 import type { Decimal } from '@/shared/format';
-import type { TextKey } from '@/shared/i18n';
+import type { TextArgument, TextKey } from '@/shared/i18n';
 
 /**
  * W00.6: how a column shows its value. The list formats it in the user's language (`useFormat()`) and writes it to the
@@ -22,6 +22,8 @@ export interface ListColumn<Row, S extends string = string> {
   key: string;
   /** Column head, also the CSV header. */
   label: TextKey;
+  /** Fills `{n}` of `label`, for columns known only at run time (one column per language: "{0} ({1})"). */
+  labelArgs?: readonly TextArgument[];
   value: (row: Row) => CellValue;
   type?: ColumnType;
   /** The server's sort field (`sort=<field>,asc`); without it the column cannot be sorted. */

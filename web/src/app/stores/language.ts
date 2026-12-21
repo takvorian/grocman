@@ -61,9 +61,12 @@ export const useLanguageStore = defineStore('language', () => {
     return code !== undefined && code !== null && languages.value.some((language) => language.code === code);
   }
 
+  async function fetchLanguages(): Promise<LanguageResponse[]> {
+    return (await call(api.languages({ query: { size: ALL_LANGUAGES, sort: ['code,asc'] } }))).content;
+  }
+
   async function loadLanguages(): Promise<void> {
-    const page = await call(api.languages({ query: { size: ALL_LANGUAGES, sort: ['code,asc'] } }));
-    languages.value = page.content;
+    languages.value = await fetchLanguages();
   }
 
   async function fetchTexts(code: string, withSignIn: boolean): Promise<Texts> {
@@ -136,5 +139,29 @@ export const useLanguageStore = defineStore('language', () => {
     };
   }
 
-  return { languages, current, adoptUser, forgetUser, loadLanguages, prepare, start };
+  /** Counts the refreshes, so that only the latest one shows its result. */
+  let refreshes = 0;
+
+  /**
+   * W25.5: after texts or languages were changed in this browser, reloads the texts shown – and with
+   * `{ languages: true }` (the default) the active languages first – so the switcher and every page show the new state
+   * without a reload. If the current language is no longer active (deactivated or deleted), the installation's default
+   * language is shown; the choice stored at the user stays. When refreshes overlap (two quick saves), only the latest
+   * one is applied: an earlier answer arriving late never shows older texts.
+   */
+  async function refresh(options: { languages?: boolean } = {}): Promise<void> {
+    const mine = ++refreshes;
+    const active = options.languages === false ? languages.value : await fetchLanguages();
+    const withSignIn = signedIn.value;
+    const isStillActive = active.some((language) => language.code === current.value);
+    const code = isStillActive ? current.value
+      : active.find((language) => language.defaultLanguage)?.code ?? FALLBACK_LANGUAGE;
+    const texts = await fetchTexts(code, withSignIn);
+    if (mine === refreshes) {
+      languages.value = active;
+      apply(code, texts, withSignIn);
+    }
+  }
+
+  return { languages, current, adoptUser, forgetUser, loadLanguages, prepare, refresh, start };
 });
