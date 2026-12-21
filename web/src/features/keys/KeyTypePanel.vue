@@ -334,7 +334,7 @@ async function submit(): Promise<void> {
 
       <div class="key-type__keys-head">
         <h3>{{ t('web.keys.keys.heading') }}</h3>
-        <UiButton v-if="canWrite" variant="secondary" icon="add" :label="t('web.keys.keys.add')"
+        <UiButton v-if="canWrite" variant="secondary" icon="add" :label="t('web.keys.keys.add')" :disabled="busy"
           @click="editing = {}" />
       </div>
       <UiMessage v-if="keysMessage !== undefined" :dismiss-label="t('web.list.dismiss')"

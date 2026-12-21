@@ -718,6 +718,21 @@ describe('order failures and running changes (W22.2, W00.7)', () => {
     expect(keyNames()).toEqual(['Mould', 'Expired', 'Dropped']);
   });
 
+  it('W00.7: while the order is saved "New key" is disabled, so a new key cannot overtake the order', async () => {
+    const order = holdAnswers('PUT', `${KEYS_PATH}/3/keys/order`);
+    const { user } = await renderType('Spoilage reason', { before: order.before });
+    const add = screen.getByRole('button', { name: 'New key' });
+    expect(add).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Move “Mould” up' }));
+    await vi.waitFor(() => expect(add).toBeDisabled());
+    await user.click(add);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    order.open();
+    await vi.waitFor(() => expect(add).toBeEnabled());
+    expect(keyNames()).toEqual(['Mould', 'Expired', 'Dropped']);
+    expect(screen.queryByText(/changed by someone else/)).toBeNull();
+  });
+
   it('W00.7: while a key is saved or deleted the order cannot be moved and the other menus are disabled',
     async () => {
       const save = holdAnswers('PUT', `${KEYS_PATH}/3/keys/32`);
