@@ -86,6 +86,11 @@ function announcement(): string {
   return document.querySelector('[aria-live="assertive"]')?.textContent ?? '';
 }
 
+/** M1-W0 (3): an announcement is set a moment after the region was emptied (see shared/ui/announcer.ts). */
+async function expectAnnounced(text: string): Promise<void> {
+  await vi.waitFor(() => expect(announcement()).toBe(text));
+}
+
 describe('keys page (W22)', () => {
   it('W22.1: key types with what they are used for, the number of keys and whether a key is required', async () => {
     await renderKeys();
@@ -598,12 +603,12 @@ describe('order of the keys (W22.2)', () => {
       const { user, server } = await renderType('Spoilage reason');
       screen.getByRole('button', { name: 'Move “Dropped”' }).focus();
       await user.keyboard(' ');
-      expect(announcement()).toBe('“Dropped” picked up, position 3 of 3.');
+      await expectAnnounced('“Dropped” picked up, position 3 of 3.');
       await user.keyboard('{ArrowUp}{ArrowUp}');
-      expect(announcement()).toBe('“Dropped”, position 1 of 3.');
+      await expectAnnounced('“Dropped”, position 1 of 3.');
       await user.keyboard(' ');
       expect(keyNames()).toEqual(['Dropped', 'Expired', 'Mould']);
-      expect(announcement()).toBe('“Dropped” put down at position 1 of 3.');
+      await expectAnnounced('“Dropped” put down at position 1 of 3.');
       await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)).toHaveLength(1));
       expect(await bodyOf(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)[0])).toEqual({
         keys: [{ id: 33, version: 0 }, { id: 31, version: 0 }, { id: 32, version: 0 }],
