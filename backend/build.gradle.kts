@@ -31,7 +31,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation(libs.springdoc.webmvc.ui)
-    // compiled against in one place only (files.persistence.MariaDbBinaryUploads reads the URL with the driver's own
+    // compiled against in one place only (file.persistence.MariaDbBinaryUploads reads the URL with the driver's own
     // parser, ArchitectureTest), shipped like the other drivers
     compileOnly("org.mariadb.jdbc:mariadb-java-client")
     runtimeOnly("org.mariadb.jdbc:mariadb-java-client")

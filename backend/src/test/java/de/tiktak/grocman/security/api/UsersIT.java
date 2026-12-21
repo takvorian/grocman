@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.common.api.Patch;
 import de.tiktak.grocman.common.error.ErrorCodes;
-import de.tiktak.grocman.files.domain.SampleFiles;
+import de.tiktak.grocman.file.domain.SampleFiles;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.ProfileChanges;
 import de.tiktak.grocman.security.domain.Role;
@@ -29,7 +29,7 @@ import de.tiktak.grocman.security.persistence.AccessTokenRepository;
 import de.tiktak.grocman.security.persistence.LoginStateRepository;
 import de.tiktak.grocman.security.persistence.PairingCodeRepository;
 import de.tiktak.grocman.security.persistence.RoleRepository;
-import de.tiktak.grocman.settings.persistence.SettingRepository;
+import de.tiktak.grocman.setting.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestToken;

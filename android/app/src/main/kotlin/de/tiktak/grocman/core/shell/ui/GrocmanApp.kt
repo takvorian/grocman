@@ -18,8 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.session.SessionNotice
-import de.tiktak.grocman.core.ui.components.MessageCard
-import de.tiktak.grocman.core.ui.components.MessageKind
+import de.tiktak.grocman.core.ui.component.MessageCard
+import de.tiktak.grocman.core.ui.component.MessageKind
 import de.tiktak.grocman.core.ui.text
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle

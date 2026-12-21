@@ -11,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.json.ExternalJson;
-import de.tiktak.grocman.files.domain.SampleFiles;
+import de.tiktak.grocman.file.domain.SampleFiles;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestItemController;

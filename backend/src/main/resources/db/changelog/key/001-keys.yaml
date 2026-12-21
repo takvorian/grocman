@@ -1,0 +1,194 @@
+# Key types, their booking types and keys (FM-K-1 to FM-K-4, FM-BK-4, W22).
+# usage, system and default are reserved words in some databases: the columns are key_usage, is_system, is_default.
+databaseChangeLog:
+  - changeSet:
+      id: key-001-1
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: key_type_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: key_type
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # As entered (trimmed); shown in the user interface.
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_key_type_normalized_name
+              # KeyUsage: BOOKING or PRODUCT; fixed after creation.
+              - column:
+                  name: key_usage
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              # Shipped and not deletable (FM-K-2).
+              - column:
+                  name: is_system
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # Bookings of the assigned booking types must carry a key (FM-BK-4).
+              - column:
+                  name: required
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # ShippedKeyType the row was created from; null for key types created by users. Its existence marks
+              # the first installation as done (key.domain.KeysBootstrap).
+              - column:
+                  name: shipped_key
+                  type: VARCHAR(30)
+                  constraints:
+                    unique: true
+                    uniqueConstraintName: uk_key_type_shipped_key
+        - createTable:
+            tableName: key_type_booking_type
+            columns:
+              - column:
+                  name: key_type_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_key_type_booking_type_key_type
+                    references: key_type(id)
+              # BookingType; unique: a booking type has at most one key type (FM-BK-4).
+              - column:
+                  name: booking_type
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_key_type_booking_type
+        - addPrimaryKey:
+            tableName: key_type_booking_type
+            columnNames: key_type_id, booking_type
+            constraintName: pk_key_type_booking_type
+  - changeSet:
+      id: key-001-2
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: booking_key_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: booking_key
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: key_type_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_booking_key_key_type
+                    references: key_type(id)
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Unique per key type ignoring case and accents (uk_booking_key_name).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              # #RRGGBB in upper case.
+              - column:
+                  name: color
+                  type: VARCHAR(7)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sort_order
+                  type: INT
+                  constraints:
+                    nullable: false
+              # At most one default per key type (FM-K-3), kept under the lock of the key type.
+              - column:
+                  name: is_default
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # Stable code of a shipped key (ShippedKey.code), null for keys created by users. Lets
+              # later modules find e.g. "initial stock" after renames and in any installation language (FM-P-6).
+              - column:
+                  name: shipped_key
+                  type: VARCHAR(30)
+        - addUniqueConstraint:
+            tableName: booking_key
+            columnNames: key_type_id, normalized_name
+            constraintName: uk_booking_key_name
+        - addUniqueConstraint:
+            tableName: booking_key
+            columnNames: key_type_id, shipped_key
+            constraintName: uk_booking_key_shipped_key

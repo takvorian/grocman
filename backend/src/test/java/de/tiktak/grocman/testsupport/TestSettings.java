@@ -1,8 +1,8 @@
 package de.tiktak.grocman.testsupport;
 
 import de.tiktak.grocman.security.domain.Permission;
-import de.tiktak.grocman.settings.domain.SettingCodecs;
-import de.tiktak.grocman.settings.domain.SettingDefinition;
+import de.tiktak.grocman.setting.domain.SettingCodecs;
+import de.tiktak.grocman.setting.domain.SettingDefinition;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
