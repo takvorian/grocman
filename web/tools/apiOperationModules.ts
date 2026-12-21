@@ -20,16 +20,42 @@ interface SdkModule {
   operations: Map<string, string>;
 }
 
-function exportedConstant(statement: ts.Statement): string | undefined {
+function exportedConstant(statement: ts.Statement): ts.VariableDeclaration | undefined {
   if (!ts.isVariableStatement(statement)
     || !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
     return undefined;
   }
+  const isConst = (statement.declarationList.flags & ts.NodeFlags.Const) !== 0;
   const [declaration, ...more] = statement.declarationList.declarations;
-  if (declaration === undefined || more.length > 0 || !ts.isIdentifier(declaration.name)) {
+  if (!isConst || declaration === undefined || more.length > 0 || !ts.isIdentifier(declaration.name)) {
     throw new Error(`sdk.gen.ts: unexpected export ${statement.getText().slice(0, 80)}`);
   }
-  return declaration.name.text;
+  return declaration;
+}
+
+/** The names a node refers to, leaving out property names (`options.client`, `{ url: … }`). */
+function referencedNames(node: ts.Node, names = new Set<string>()): Set<string> {
+  const parent = node.parent as ts.Node | undefined;
+  const isPropertyName = parent !== undefined
+    && ((ts.isPropertyAccessExpression(parent) && parent.name === node)
+      || (ts.isPropertyAssignment(parent) && parent.name === node));
+  if (ts.isIdentifier(node) && !isPropertyName) {
+    names.add(node.text);
+  }
+  ts.forEachChild(node, (child) => {
+    referencedNames(child, names);
+  });
+  return names;
+}
+
+function requireIndependentOperations(declarations: Map<string, ts.VariableDeclaration>): void {
+  for (const [name, declaration] of declarations) {
+    const others = [...referencedNames(declaration.initializer ?? declaration)]
+      .filter((reference) => reference !== name && declarations.has(reference));
+    if (others.length > 0) {
+      throw new Error(`sdk.gen.ts: operation ${name} refers to ${others.join(', ')}`);
+    }
+  }
 }
 
 function isTypeOnly(statement: ts.Statement): boolean {
@@ -41,11 +67,14 @@ export function splitSdk(code: string): SdkModule {
   const source = ts.createSourceFile('sdk.gen.ts', code, ts.ScriptTarget.Latest, true);
   const shared: string[] = [];
   const operations = new Map<string, string>();
+  const declarations = new Map<string, ts.VariableDeclaration>();
   for (const statement of source.statements) {
     const text = code.slice(statement.getFullStart(), statement.getEnd());
-    const name = exportedConstant(statement);
-    if (name !== undefined) {
+    const declaration = exportedConstant(statement);
+    if (declaration !== undefined) {
+      const name = (declaration.name as ts.Identifier).text;
       operations.set(name, text);
+      declarations.set(name, declaration);
     } else if (ts.isImportDeclaration(statement) || isTypeOnly(statement)) {
       shared.push(text);
     } else {
@@ -56,6 +85,7 @@ export function splitSdk(code: string): SdkModule {
   if (operations.size === 0) {
     throw new Error('sdk.gen.ts: no operations found');
   }
+  requireIndependentOperations(declarations);
   return { shared: shared.join('\n'), operations };
 }
 
@@ -77,11 +107,21 @@ export function operationModule(sdk: SdkModule, name: string): string {
   }).outputText;
 }
 
+/** The pieces carry no source maps, so the build must not ask for any (see the comment at the top). */
+export function requireNoSourceMaps(sourcemap: boolean | 'inline' | 'hidden'): void {
+  if (sourcemap !== false) {
+    throw new Error('grocman:api-operation-modules writes no source maps; switch build.sourcemap off or add them');
+  }
+}
+
 export function apiOperationModules(): Plugin {
   return {
     name: 'grocman:api-operation-modules',
     apply: 'build',
     enforce: 'pre',
+    configResolved(config) {
+      requireNoSourceMaps(config.build.sourcemap);
+    },
     async load(id) {
       const [file, name] = id.split(OPERATION_QUERY);
       if (name === undefined || file === undefined || !SDK_MODULE.test(file)) {
