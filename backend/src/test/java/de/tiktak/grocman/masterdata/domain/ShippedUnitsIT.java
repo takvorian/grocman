@@ -14,33 +14,21 @@ import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The shipped units in the shared test database (installation language English), the resolution over them and the
- * database constraints of units, conversions and container types on H2, MariaDB and PostgreSQL.
+ * database constraints of units, conversions and container types on H2, MariaDB and PostgreSQL. No test here deletes
+ * or re-creates shipped units: other tests reference them; the first installation is {@code UnitsFirstStartIT}.
  */
 @IntegrationTest
 @MasterDataUsageCounters
 class ShippedUnitsIT {
-
-    private static final int PARALLEL_STARTS = 8;
-    private static final int INSTALLATION_ROUNDS = 3;
 
     @Autowired
     private UnitRepository units;
@@ -66,14 +54,11 @@ class ShippedUnitsIT {
     @Autowired
     private MessageResolver messages;
 
-    @Autowired
-    private PlatformTransactionManager transactionManager;
-
     @Test // FM-U-7, Q-I18N-7: every shipped unit with its global conversions in the installation language (en)
     @Transactional(readOnly = true)
     void shippedData_isCompleteInTheInstallationLanguage() {
-        assertShippedDataComplete();
-        assertThat(shipped().get(ShippedUnit.TABLESPOON).getAbbreviation()).isEqualTo("tbsp");
+        ShippedUnitsCheck.assertComplete(units, conversions, shippedData, messages);
+        assertThat(units.findByShippedUnit(ShippedUnit.TABLESPOON).orElseThrow().getAbbreviation()).isEqualTo("tbsp");
     }
 
     @Test // FM-U-7: the shipped conversions resolve; bulb ↔ clove is not global
@@ -107,19 +92,6 @@ class ShippedUnitsIT {
 
         assertThat(units.count()).isEqualTo(unitCount);
         assertThat(conversions.count()).isEqualTo(conversionCount);
-    }
-
-    @Test // Q-I18N-7, FM-U-7: instances installing at the same time create the shipped data exactly once
-    void concurrentFirstInstallation_createsTheDataOnce() throws Exception {
-        try {
-            for (int round = 0; round < INSTALLATION_ROUNDS; round++) {
-                removeShippedData();
-                parallelInitialize();
-                transactions().executeWithoutResult(status -> assertShippedDataComplete());
-            }
-        } finally {
-            bootstrap.initialize(); // never leave the shared database without its shipped data
-        }
     }
 
     @Test // D11: the database refuses equal unit names and abbreviations ignoring case and accents
@@ -162,35 +134,6 @@ class ShippedUnitsIT {
                         UnitConstraints.isViolated(rejected, UnitConstraints.CONTAINER_TYPE_NAME)).isTrue());
     }
 
-    private void assertShippedDataComplete() {
-        Map<ShippedUnit, Unit> shipped = shipped();
-        assertThat(shipped).hasSize(ShippedUnit.values().length);
-        shipped.forEach((code, unit) -> {
-            assertThat(unit.getName()).isEqualTo(messages.resolve(code.nameKey(), Locale.ENGLISH));
-            assertThat(unit.getNamePlural()).isEqualTo(messages.resolve(code.pluralKey(), Locale.ENGLISH));
-            assertThat(unit.getAbbreviation()).isEqualTo(messages.resolve(code.abbreviationKey(), Locale.ENGLISH));
-            assertThat(unit.getKind()).isEqualTo(code.kind());
-            assertThat(unit.getDecimals()).isEqualTo(code.decimals());
-            assertThat(unit.isActive()).isTrue();
-            assertThat(unit.getDescription()).isEmpty();
-            assertThat(unit.getCreatedBy()).as("created by the system").isNull();
-        });
-        Set<Long> shippedIds = shipped.values().stream().map(Unit::getId).collect(Collectors.toSet());
-        List<UnitConversion> globalConversions = conversions.findByScopeTypeAndScopeOwnerId(ConversionScope.GLOBAL,
-                UnitConversion.GLOBAL_OWNER).stream()
-                .filter(conversion -> shippedIds.contains(conversion.getFromUnit().getId())).toList();
-        assertThat(globalConversions).hasSize(ShippedConversion.values().length);
-        for (ShippedConversion conversion : ShippedConversion.values()) {
-            assertThat(globalConversions).anySatisfy(stored -> {
-                assertThat(stored.getFromUnit().getId()).isEqualTo(shipped.get(conversion.from()).getId());
-                assertThat(stored.getToUnit().getId()).isEqualTo(shipped.get(conversion.to()).getId());
-                assertThat(stored.getFactor()).isEqualByComparingTo(conversion.factor());
-                assertThat(stored.getNote()).isEmpty();
-            });
-        }
-        assertThat(shippedData.existsByDataSet(ShippedDataSet.UNITS)).isTrue();
-    }
-
     private BigDecimal resolve(String amount, ShippedUnit from, ShippedUnit to) {
         return resolver.resolve(new BigDecimal(amount), id(from), id(to), ConversionContext.global()).result();
     }
@@ -199,43 +142,6 @@ class ShippedUnitsIT {
         return units.findByShippedUnit(shipped).orElseThrow().getId();
     }
 
-    private Map<ShippedUnit, Unit> shipped() {
-        return units.findAll().stream().filter(unit -> unit.getShippedUnit().isPresent())
-                .collect(Collectors.toMap(unit -> unit.getShippedUnit().orElseThrow(), Function.identity()));
-    }
-
-    /** Deletes the shipped units with their conversions and the marker, as if the database were new. */
-    private void removeShippedData() {
-        transactions().executeWithoutResult(status -> {
-            Set<Long> shippedIds = shipped().values().stream().map(Unit::getId).collect(Collectors.toSet());
-            conversions.deleteAll(conversions.findAll().stream()
-                    .filter(conversion -> shippedIds.contains(conversion.getLowUnitId())
-                            || shippedIds.contains(conversion.getHighUnitId())).toList());
-            conversions.flush();
-            units.deleteAll(shipped().values());
-            shippedData.deleteAll();
-        });
-    }
-
-    private void parallelInitialize() throws Exception {
-        CountDownLatch start = new CountDownLatch(1);
-        try (ExecutorService executor = Executors.newFixedThreadPool(PARALLEL_STARTS)) {
-            List<Future<?>> starts = IntStream.range(0, PARALLEL_STARTS).<Future<?>>mapToObj(index ->
-                    executor.submit(() -> {
-                        start.await();
-                        bootstrap.initialize();
-                        return null;
-                    })).toList();
-            start.countDown();
-            for (Future<?> finished : starts) {
-                finished.get();
-            }
-        }
-    }
-
-    private TransactionTemplate transactions() {
-        return new TransactionTemplate(transactionManager);
-    }
 
     private static UnitDraft draft(String name, String abbreviation) {
         return new UnitDraft(name, name, abbreviation, UnitKind.COUNT, 0, null, true);
