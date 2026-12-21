@@ -89,14 +89,14 @@ async function save(user: ReturnType<typeof userEvent.setup>): Promise<void> {
 }
 
 describe('setting fields (FM-SET)', () => {
-  it('W00.7: leaving while the settings are being saved waits for the answer; a refused save then asks', async () => {
+  it('W00.7: leaving while the settings are being saved waits for the answer; a refused save (400) then asks', async () => {
     for (const refused of [false, true]) {
       const { user, server, router, view } = await open();
       const original = server.handlerFor('PUT', '/api/v1/settings');
       let answer: () => void = () => undefined;
       server.on('PUT', '/api/v1/settings', (request) => new Promise<Response>((resolve) => {
-        answer = () => resolve(refused ? problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Refused.')
-          : original(request));
+        answer = () => resolve(refused ? problemResponse(400, 'VALIDATION_FAILED', 'Invalid.', {
+          errors: [{ field: 'settings[0].value', code: 'INVALID', message: 'Invalid.' }] }) : original(request));
       }));
       await user.type(screen.getByRole('textbox', { name: 'Greeting' }), '!');
       await user.click(screen.getByRole('button', { name: 'Save' }));
