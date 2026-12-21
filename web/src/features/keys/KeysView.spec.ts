@@ -497,6 +497,16 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
       expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
     });
 
+  it('D18 d: the only active key of a type that is not required can still be deactivated and deleted', async () => {
+    const state = shippedKeys();
+    state.keys.find((entry) => entry.id === 12)!.active = false; // Purchase kind: only "Weekly shopping" active
+    const { user } = await renderType('Purchase kind', { state });
+    expect(screen.queryByText(/is the only active key/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Actions for Weekly shopping' }));
+    expect(await screen.findByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+  });
+
   it('D18 d: when someone else deactivated the other keys meanwhile, the server\'s 422 is shown and the list reloads',
     async () => {
       const { user, state } = await renderType('Spoilage reason');
