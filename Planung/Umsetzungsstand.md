@@ -44,8 +44,10 @@ Zuletzt geändert: 20.12.2026
   Worktrees) auf die noreply-Adresse gesetzt; die Historie von `m0` (476 Commits) in der getrennten Kopie
   `.tools/push-clone` umgeschrieben (`git filter-branch --env-filter`, nur Autor- und Committer-Adresse) und geprüft:
   alle 952 Adressen noreply, Namen, Daten, Betreffzeilen und Bäume aller Commits unverändert, `main` dort auf `m0`
-  vorgespult. **Noch zu tun:** Push von `main` aus dieser Kopie, sobald der Auftraggeber die Umgebung `release` und
-  die vier Secrets angelegt hat; die Branches im Arbeitsverzeichnis (`m0`, `m1`, Paket-Branches) mit demselben Filter
+  vorgespult. **Gepusht am 21.12.2026 abends:** Umgebung `release` (Regeln Branch `main`, Tag `v*`) und die vier
+  Umgebungs-Secrets hat der Auftraggeber angelegt (geprüft, keine Repository-Secrets); `main` = umgeschriebener Stand von
+  `m0` (`11a6b22`) aus dieser Kopie nach GitHub gepusht; erster CI-Lauf 50895354653 gestartet. **Noch zu tun:** CI zum
+  Laufen bringen; GHCR-Pakete öffentlich schalten (Auftraggeber); die Branches im Arbeitsverzeichnis (`m0`, `m1`, Paket-Branches) mit demselben Filter
   umschreiben, sobald keine Subagenten laufen (ergibt für `m0` dieselben Hashes; vor jedem weiteren Push prüfen), bis
   dahin nichts davon pushen.
 - **Als Nächstes:** M1; an dessen Anfang die Sammelpakete M0-W6 (Web) und M0-B10 (Backend) aus den Reviews.
@@ -144,7 +146,7 @@ Zwischenablage-Logik.
 
 | Nr. | Meilenstein | Status | Branch | Abschluss-Review | Push |
 |---|---|---|---|---|---|
-| M0 | Fundament | lokal abgeschlossen (21.12.2026); CI auf GitHub und Praxistests offen | `m0` | 21.12.2026, Abschnitt 1 | wartet auf Freigabe |
+| M0 | Fundament | lokal abgeschlossen (21.12.2026); CI auf GitHub und Praxistests offen | `m0` | 21.12.2026, Abschnitt 1 | 21.12.2026: `main` `11a6b22` (umgeschriebene Historie) |
 | M1 | Stammdaten | in Arbeit (seit 21.12.2026) | `m1` (ab `m0` `87f3779`) | – | – |
 | M2 | Bestand | offen | | | |
 | M3 | Grocy-Import | offen | | | |
