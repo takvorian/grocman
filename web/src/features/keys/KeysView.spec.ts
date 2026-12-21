@@ -810,6 +810,7 @@ describe('permissions of the keys page (Q-SEC-7, D3)', () => {
     expect(screen.queryByRole('button', { name: 'New key type' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New key' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull(); // no empty column either
     expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
@@ -905,11 +906,13 @@ describe('permission changing while the page is open (Q-SEC-7)', () => {
       server.user = WRITER;
       await session.refresh();
       expect(await screen.findByRole('button', { name: 'Actions for Tags' })).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Actions for Dropped' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'New key type' })).toBeInTheDocument();
       server.user = withPermissions('STOCK_READ');
       await session.refresh();
       await vi.waitFor(() => expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull());
+      expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'New key type' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'New key' })).toBeNull();
       expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull();

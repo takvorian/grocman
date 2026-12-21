@@ -65,6 +65,11 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
    * Entries as for `UiMenuButton`; an empty list shows no button in that row.
    */
   rowActions?(row: Row): readonly MenuEntry[];
+  /**
+   * Whether the column of `rowActions` is there (default: yes); read reactively, so that it comes and goes with a
+   * permission gained or lost while the page is open.
+   */
+  showRowActions?(): boolean;
   /** A stable key of a row (its id). */
   rowKey: (row: Row) => string | number;
   /** The order before the user chooses one; its field is the `sortField` of a column (checked by type). */

@@ -516,6 +516,20 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/demo/2'));
   });
 
+  it('W00.6: showRowActions takes the column of row actions away and brings it back while the page is open',
+    async () => {
+      const { router } = await renderDemo();
+      expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+      await router.push({ query: { actions: 'off' } });
+      await vi.waitFor(() => expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull());
+      expect(screen.queryByRole('button', { name: /^Actions for / })).toBeNull();
+      expect(screen.getAllByRole('row')[1]?.querySelectorAll('th, td')).toHaveLength(
+        screen.getAllByRole('columnheader').length);
+      await router.push({ query: {} });
+      expect(await screen.findByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Actions for Item 02' })).toBeInTheDocument();
+    });
+
   it('W00.7: delete asks with the name, sends If-Match with the version and reloads the list', async () => {
     const { user, server } = await renderDemo(manyItems(3));
     await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));

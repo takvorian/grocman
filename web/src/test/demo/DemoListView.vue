@@ -68,6 +68,8 @@ const list = useListView({
   /** The group comes from the address (a sub-list of a parent record would take its id the same way). */
   context: () => ({ group: typeof route.query.group === 'string' ? route.query.group : undefined }),
   rowActions: actions,
+  /** Test support: `?actions=off` stands for a permission the user lost while the page is open. */
+  showRowActions: () => route.query.actions !== 'off',
   load: (query, signal) => demoApi.list({
     ...pageParams(query),
     q: query.search || undefined,

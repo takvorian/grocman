@@ -88,6 +88,7 @@ const types = useListView({
   columns,
   rowKey: (type) => type.id,
   rowActions: actions,
+  showRowActions: () => canWrite.value,
   load: async (query, signal) => pageLocally(await loadKeyTypes(signal, listHeaders(query)), query, { columns },
     locale.value),
 });
