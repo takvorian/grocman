@@ -2677,6 +2677,14 @@
             "enum" : [ "web", "android" ],
             "type" : "string"
           }
+        }, {
+          "description" : "The ETag of the texts the client holds: 304 when they are still current.",
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
         } ],
         "responses" : {
           "200" : {
@@ -2690,10 +2698,42 @@
                 }
               }
             },
-            "description" : "The texts, key → text"
+            "description" : "The texts, key → text",
+            "headers" : {
+              "Content-Language" : {
+                "description" : "The language served, e.g. de for a request for de-AT.",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "ETag" : {
+                "description" : "Strong entity tag of the delivered texts (it differs with and without sign-in); send it as If-None-Match.",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           },
           "304" : {
-            "description" : "Not modified: If-None-Match matches the ETag; no body"
+            "description" : "Not modified: If-None-Match matches the ETag; no body",
+            "headers" : {
+              "Content-Language" : {
+                "description" : "The language served, e.g. de for a request for de-AT.",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "ETag" : {
+                "description" : "Strong entity tag of the delivered texts (it differs with and without sign-in); send it as If-None-Match.",
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           },
           "default" : {
             "content" : {

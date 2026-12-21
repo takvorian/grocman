@@ -1195,6 +1195,12 @@ export type ResetTextsResponse = ResetTextsResponses[keyof ResetTextsResponses];
 
 export type TextsData = {
     body?: never;
+    headers?: {
+        /**
+         * The ETag of the texts the client holds: 304 when they are still current.
+         */
+        'If-None-Match'?: string | null;
+    };
     path: {
         /**
          * Language code such as de or pt-BR.
