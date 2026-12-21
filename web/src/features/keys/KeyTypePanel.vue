@@ -6,7 +6,7 @@ import { FormActions, FormStatus, maxLength, required, useForm, type FormState }
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import {
-  moveItem, UiButton, UiCheckbox, UiColorMarker, UiIcon, UiMenuButton, UiMessage, UiMultiSelect, UiOrderableList,
+  moveItem, UiBadge, UiButton, UiCheckbox, UiColorMarker, UiIcon, UiMenuButton, UiMessage, UiMultiSelect, UiOrderableList,
   UiTextField, type MenuEntry, type OrderableTexts,
 } from '@/shared/ui';
 import { useBookingTypeOptions } from './bookingTypeChoice';
@@ -15,6 +15,7 @@ import {
   deleteKey, isConflict, keyChange, loadKeys, loadKeyType, reorderKeys, updateKey, updateKeyType,
   type BookingType, type Key, type KeyType,
 } from './keysApi';
+import { waitForSavesBeforeLeaving } from './savesInFlight';
 import { KEY_TYPE_NAME_MAX_LENGTH } from './limits';
 
 /**
@@ -87,6 +88,8 @@ const form = useForm({
   },
   reload: loadType,
 });
+
+waitForSavesBeforeLeaving(form.busy);
 
 const isBooking = computed(() => keyType.value?.usage === 'BOOKING');
 const bookingTypeOptions = useBookingTypeOptions(() => props.bookingTypes, props.typeId);
@@ -314,10 +317,10 @@ async function submit(): Promise<void> {
           <div class="key-row">
             <UiColorMarker class="key-row__marker" :color="item.color" :label="item.name" />
             <span class="key-row__color">{{ item.color }}</span>
-            <span v-if="item.isDefault" class="key-row__flag">
+            <UiBadge v-if="item.isDefault" tone="accent" class="key-row__flag">
               <UiIcon name="defaultChoice" /> {{ t('web.keys.keys.default') }}
-            </span>
-            <span v-if="!item.active" class="key-row__flag">{{ t('web.keys.keys.inactive') }}</span>
+            </UiBadge>
+            <UiBadge v-if="!item.active" tone="muted">{{ t('web.keys.keys.inactive') }}</UiBadge>
             <span v-if="isBooking" class="key-row__count">
               {{ t('web.keys.keys.bookings', [format.number(item.usageCount)]) }}
             </span>
@@ -416,8 +419,6 @@ async function submit(): Promise<void> {
   display: inline-flex;
   align-items: center;
   gap: var(--app-space-1);
-  font-size: 0.8125rem;
-  font-weight: 600;
 }
 
 .key-row__count {

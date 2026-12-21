@@ -4,6 +4,7 @@ import { FormActions, FormStatus, maxLength, pattern, required, useForm, type Va
 import { textKey, useText } from '@/shared/i18n';
 import { HEX_COLOR, UiCheckbox, UiColorField, UiColorMarker, UiDialog, UiTextField } from '@/shared/ui';
 import { createKey, updateKey, type Key } from './keysApi';
+import { waitForSavesBeforeLeaving } from './savesInFlight';
 import { KEY_NAME_MAX_LENGTH, NEW_KEY_COLOR } from './limits';
 
 /**
@@ -56,6 +57,8 @@ const form = useForm({
     }
   },
 });
+
+waitForSavesBeforeLeaving(form.busy);
 
 function valuesOf(key: Key): KeyForm {
   return { name: key.name, color: key.color, active: key.active, isDefault: key.isDefault };

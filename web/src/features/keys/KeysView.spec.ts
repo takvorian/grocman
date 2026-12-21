@@ -64,6 +64,24 @@ function bodyOf(request: Request | undefined): Promise<unknown> {
   return request === undefined ? Promise.resolve(undefined) : request.clone().json();
 }
 
+/** Holds the answers of `method path` until `open()` (a save under way). */
+function holdAnswers(method: string, path: string): { before: AppOptions['before']; open: () => void } {
+  let open: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return {
+    open: () => open(),
+    before: (server) => {
+      const original = server.handlerFor(method, path);
+      server.on(method, path, async (request) => {
+        await gate;
+        return original(request);
+      });
+    },
+  };
+}
+
 function announcement(): string {
   return document.querySelector('[aria-live="assertive"]')?.textContent ?? '';
 }
@@ -254,6 +272,38 @@ describe('keys page (W22)', () => {
     question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
     await user.click(within(question).getByRole('button', { name: 'Discard changes' }));
     await screen.findByRole('heading', { name: 'Key type “Tags”' });
+  });
+
+  it('W00.7: leaving while the key type is being saved waits for the answer: no question after a successful save',
+    async () => {
+      const save = holdAnswers('PUT', `${KEYS_PATH}/1`);
+      const { user, router, server } = await renderType('Purchase kind', { before: save.before });
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), ' 2');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/1`)).toHaveLength(1));
+      await user.click(screen.getByRole('link', { name: 'Tags' }));
+      await settle();
+      expect(router.currentRoute.value.query).toEqual({ type: '1' }); // waits for the save
+      save.open();
+      await screen.findByRole('heading', { name: 'Key type “Tags”' });
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+  it('W00.7: leaving while a key is being saved in its dialog waits for the answer too', async () => {
+    const save = holdAnswers('PUT', `${KEYS_PATH}/3/keys/32`);
+    const { user, router, server } = await renderType('Spoilage reason', { before: save.before });
+    await chooseKeyAction(user, 'Mould', 'Edit');
+    const dialog = await screen.findByRole('dialog', { name: 'Edit key “Mould”' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'y');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/32`)).toHaveLength(1));
+    const leaving = router.push('/');
+    await settle();
+    expect(router.currentRoute.value.path).toBe('/keys');
+    save.open();
+    await leaving;
+    expect(router.currentRoute.value.path).toBe('/');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('W22.3, FM-K-2: shipped key types have no delete action; others are deleted after the question', async () => {
@@ -648,30 +698,12 @@ describe('order failures and running changes (W22.2, W00.7)', () => {
     consoleError.mockRestore();
   });
 
-  /** Holds the answers of `method path` until `open()`. */
-  function gated(method: string, path: string): { before: AppOptions['before']; open: () => void } {
-    let open: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => {
-      open = resolve;
-    });
-    return {
-      open: () => open(),
-      before: (server) => {
-        const original = server.handlerFor(method, path);
-        server.on(method, path, async (request) => {
-          await gate;
-          return original(request);
-        });
-      },
-    };
-  }
-
   function keyMenus(): HTMLElement[] {
     return within(keyList()).getAllByRole('button', { name: /^Actions for / });
   }
 
   it('W00.7: while the order is saved the key menus are disabled, so no action is dropped unseen', async () => {
-    const order = gated('PUT', `${KEYS_PATH}/3/keys/order`);
+    const order = holdAnswers('PUT', `${KEYS_PATH}/3/keys/order`);
     const { user } = await renderType('Spoilage reason', { before: order.before });
     keyMenus().forEach((menu) => expect(menu).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Move “Mould” up' }));
@@ -683,8 +715,8 @@ describe('order failures and running changes (W22.2, W00.7)', () => {
 
   it('W00.7: while a key is saved or deleted the order cannot be moved and the other menus are disabled',
     async () => {
-      const save = gated('PUT', `${KEYS_PATH}/3/keys/32`);
-      const removal = gated('DELETE', `${KEYS_PATH}/3/keys/33`);
+      const save = holdAnswers('PUT', `${KEYS_PATH}/3/keys/32`);
+      const removal = holdAnswers('DELETE', `${KEYS_PATH}/3/keys/33`);
       const { user, server } = await renderType('Spoilage reason', {
         before: (fake) => {
           save.before?.(fake);
@@ -709,7 +741,7 @@ describe('order failures and running changes (W22.2, W00.7)', () => {
 
   it('W22.2: a move reaching the page while a change runs is refused by the page too (not only by the list)',
     async () => {
-      const save = gated('PUT', `${KEYS_PATH}/3/keys/32`);
+      const save = holdAnswers('PUT', `${KEYS_PATH}/3/keys/32`);
       const { user, server } = await renderType('Spoilage reason', { before: save.before });
       await chooseKeyAction(user, 'Mould', 'Make default');
       // the list itself refuses moves while busy; here its event reaches the page anyway
