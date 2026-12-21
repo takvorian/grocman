@@ -110,7 +110,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 class ArchitectureTest {
 
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
-    static final List<String> MODULES = List.of("security", "settings", "i18n", "key", "files",
+    static final List<String> MODULES = List.of("security", "setting", "i18n", "key", "files",
             "delivery");
 
     private static final String ROOT = "de.tiktak.grocman";
@@ -404,7 +404,7 @@ class ArchitectureTest {
     // --- Native SQL (CLAUDE.md "JPQL/Criteria only", H-b) -------------------------------------------------------
 
     /** The one class allowed to open a JDBC connection: it reads {@code DatabaseMetaData}, never SQL. */
-    private static final String DATABASE_INFO_READER = ROOT + ".settings.persistence.DatabaseInfoReader";
+    private static final String DATABASE_INFO_READER = ROOT + ".setting.persistence.DatabaseInfoReader";
 
     private static final ArchRule NO_JDBC_SQL = noClasses()
             .should().dependOnClassesThat().resideInAPackage("org.springframework.jdbc.core..")

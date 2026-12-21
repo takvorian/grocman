@@ -29,7 +29,7 @@ import de.tiktak.grocman.security.persistence.AccessTokenRepository;
 import de.tiktak.grocman.security.persistence.LoginStateRepository;
 import de.tiktak.grocman.security.persistence.PairingCodeRepository;
 import de.tiktak.grocman.security.persistence.RoleRepository;
-import de.tiktak.grocman.settings.persistence.SettingRepository;
+import de.tiktak.grocman.setting.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestToken;
