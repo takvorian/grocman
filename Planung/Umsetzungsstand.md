@@ -39,6 +39,15 @@ Zuletzt geändert: 20.12.2026
   GitHub-noreply-Adresse umgeschrieben wird; Signaturschlüssel und vier Secrets in der GitHub-Umgebung `release`
   (`docs/de/operations.md`, „Signaturschlüssel der App"); nach dem Push beide GHCR-Pakete öffentlich schalten.
   Praxistests: `Planung/Pruefanleitungen/M0-App-Rahmen.md`, `Planung/Pruefanleitungen/M0-Web.md`.
+- **Entscheidung des Auftraggebers (21.12.2026 abends):** Repository anlegen, Commits mit der GitHub-noreply-Adresse.
+  Erledigt: `takvorian/grocman` öffentlich und leer angelegt; `user.email` dieses Repositorys (lokal, gilt für alle
+  Worktrees) auf die noreply-Adresse gesetzt; die Historie von `m0` (476 Commits) in der getrennten Kopie
+  `.tools/push-clone` umgeschrieben (`git filter-branch --env-filter`, nur Autor- und Committer-Adresse) und geprüft:
+  alle 952 Adressen noreply, Namen, Daten, Betreffzeilen und Bäume aller Commits unverändert, `main` dort auf `m0`
+  vorgespult. **Noch zu tun:** Push von `main` aus dieser Kopie, sobald der Auftraggeber die Umgebung `release` und
+  die vier Secrets angelegt hat; die Branches im Arbeitsverzeichnis (`m0`, `m1`, Paket-Branches) mit demselben Filter
+  umschreiben, sobald keine Subagenten laufen (ergibt für `m0` dieselben Hashes; vor jedem weiteren Push prüfen), bis
+  dahin nichts davon pushen.
 - **Als Nächstes:** M1; an dessen Anfang die Sammelpakete M0-W6 (Web) und M0-B10 (Backend) aus den Reviews.
 - Test-Stack (läuft, Endstand): http://localhost:18080, `admin` / `Admin-M0-final1`, `tester1` / `Tester1-new02`.
 
