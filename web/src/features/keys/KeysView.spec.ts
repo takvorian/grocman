@@ -823,9 +823,9 @@ describe('key types and keys deleted by someone else while the page is open (W22
         await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'y');
         return () => user.click(within(dialog).getByRole('button', { name: 'Save' }));
       },
-      async (user: ReturnType<typeof userEvent.setup>) => () => user.click(
-        screen.getByRole('button', { name: 'Move “Mould” up' })),
-      async (user: ReturnType<typeof userEvent.setup>) => () => chooseKeyAction(user, 'Mould', 'Make default'),
+      (user: ReturnType<typeof userEvent.setup>) => Promise.resolve(() => user.click(
+        screen.getByRole('button', { name: 'Move “Mould” up' }))),
+      (user: ReturnType<typeof userEvent.setup>) => Promise.resolve(() => chooseKeyAction(user, 'Mould', 'Make default')),
       async (user: ReturnType<typeof userEvent.setup>) => {
         await chooseKeyAction(user, 'Dropped', 'Delete');
         const question = await screen.findByRole('alertdialog');
