@@ -30,6 +30,14 @@ public class ConflictException extends GrocmanException {
         return new ConflictException(List.of(new FieldViolation(field, code)), code);
     }
 
+    /**
+     * A conflict of several entries of one request, e.g. {@code CONCURRENT_MODIFICATION} on {@code settings[2].version}:
+     * the problem lists each of them in {@code errors}.
+     */
+    public static ConflictException onFields(String code, List<FieldViolation> fieldViolations) {
+        return new ConflictException(fieldViolations, code);
+    }
+
     @Override
     public List<FieldViolation> getFieldViolations() {
         return fieldViolations;

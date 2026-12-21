@@ -367,6 +367,10 @@ export type SettingChangeRequest = {
 export type SettingResponse = {
     allowedValues?: Array<string>;
     /**
+     * Whether the signed-in user may change it: holds the setting's permission (global settings), always true for the own settings. A change without it is 403.
+     */
+    changeable: boolean;
+    /**
      * Same JSON type as value
      */
     defaultValue?: string | number | number | boolean | Array<unknown>;

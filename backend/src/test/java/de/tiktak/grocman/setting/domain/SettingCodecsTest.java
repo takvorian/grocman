@@ -175,6 +175,22 @@ class SettingCodecsTest {
         assertInvalid(zone, BigInteger.TWO, ErrorCodes.FIELD_INVALID);
     }
 
+    @Test // M1-B0 (9), Q-NF-5: the zones and currencies to choose from are exactly the accepted ones, sorted
+    void timeZoneAndCurrency_offerExactlyTheAcceptedValues() {
+        SettingCodec<ZoneId> zone = SettingCodecs.timeZone();
+        SettingCodec<Currency> currency = SettingCodecs.currency();
+
+        assertThat(zone.allowedValues()).isSorted().contains("UTC", "Europe/Berlin").doesNotContain("Etc/UTC", "CET")
+                .allSatisfy(value -> assertThat(zone.canonicalize(value)).isEqualTo(value));
+        assertThat(currency.allowedValues()).isSorted().contains("EUR", "JPY").doesNotContain("XXX", "XAU")
+                .allSatisfy(value -> assertThat(currency.canonicalize(value)).isEqualTo(value));
+        assertThat(ZoneId.getAvailableZoneIds().stream().filter(id -> !zone.allowedValues().contains(id)))
+                .allSatisfy(id -> assertInvalid(zone, id, ErrorCodes.FIELD_TIME_ZONE_INVALID));
+        assertThat(Currency.getAvailableCurrencies().stream().map(Currency::getCurrencyCode)
+                .filter(code -> !currency.allowedValues().contains(code)))
+                .allSatisfy(code -> assertInvalid(currency, code, ErrorCodes.FIELD_CURRENCY_INVALID));
+    }
+
     @Test // Q-NF-5
     void currency_isAnUpperCaseIsoCode() {
         SettingCodec<Currency> currency = SettingCodecs.currency();

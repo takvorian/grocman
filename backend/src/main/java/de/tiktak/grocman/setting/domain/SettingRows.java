@@ -20,10 +20,14 @@ final class SettingRows {
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} otherwise
      */
     static void verifyVersion(@Nullable Setting row, @Nullable Long clientVersion) {
-        boolean matches = row == null ? clientVersion == null : row.getVersion().equals(clientVersion);
-        if (!matches) {
+        if (!versionMatches(row, clientVersion)) {
             throw new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION);
         }
+    }
+
+    /** Whether the client's version is the row's: {@code null} when it saw no row, else the row's version. */
+    static boolean versionMatches(@Nullable Setting row, @Nullable Long clientVersion) {
+        return row == null ? clientVersion == null : row.getVersion().equals(clientVersion);
     }
 
     /**

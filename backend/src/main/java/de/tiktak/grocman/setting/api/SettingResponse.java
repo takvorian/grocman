@@ -13,7 +13,8 @@ import org.jspecify.annotations.Nullable;
  * @param value the stored value; absent when none is stored (the default applies), always absent for
  *     secrets
  * @param defaultValue the default; absent when there is none
- * @param allowedValues the values to choose from (CHOICE, ENUM, ENUM_SET); absent otherwise
+ * @param allowedValues the values to choose from (CHOICE, ENUM, ENUM_SET, and sorted the time zones of TIME_ZONE and
+ *     the currency codes of CURRENCY); absent otherwise
  * @param enumName for ENUM and ENUM_SET: labels are {@code common.enum.<enumName>.<VALUE>}
  * @param secret the value is a secret: written only, never returned (Q-SEC-9)
  * @param stored a valid value is stored (for secrets: one that can be decrypted)
@@ -32,5 +33,7 @@ public record SettingResponse(
         boolean secret,
         boolean stored,
         @Schema(description = "Version of the setting's row, absent only when it was never changed; "
-                + "kept across resets; send it back unchanged") @Nullable Long version) {
+                + "kept across resets; send it back unchanged") @Nullable Long version,
+        @Schema(description = "Whether the signed-in user may change it: holds the setting's permission (global "
+                + "settings), always true for the own settings. A change without it is 403.") boolean changeable) {
 }

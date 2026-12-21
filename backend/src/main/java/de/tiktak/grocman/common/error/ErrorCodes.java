@@ -98,6 +98,11 @@ public final class ErrorCodes {
     /** Field: the list cannot be sorted by field {0}. */
     public static final String FIELD_NOT_SORTABLE = "NOT_SORTABLE";
 
+    /**
+     * Field: this entry was changed by someone else since the client read it; named in the {@code errors} of the 409
+     * {@link #CONCURRENT_MODIFICATION} of a request that changes several records at once ({@code PUT /settings}).
+     */
+    public static final String FIELD_CONCURRENT_MODIFICATION = CONCURRENT_MODIFICATION;
     /** Field: the name contains a control, invisible, private-use or unassigned character ({@code UniqueNames}). */
     public static final String FIELD_NAME_INVALID_CHARACTER = "NAME_INVALID_CHARACTER";
     /**

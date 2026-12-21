@@ -1014,6 +1014,10 @@
             },
             "type" : "array"
           },
+          "changeable" : {
+            "description" : "Whether the signed-in user may change it: holds the setting's permission (global settings), always true for the own settings. A change without it is 403.",
+            "type" : "boolean"
+          },
           "defaultValue" : {
             "description" : "Same JSON type as value",
             "type" : [ "string", "integer", "number", "boolean", "array" ]
@@ -1044,7 +1048,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "key", "secret", "stored", "type" ],
+        "required" : [ "changeable", "key", "secret", "stored", "type" ],
         "type" : "object"
       },
       "SettingsUpdateRequest" : {

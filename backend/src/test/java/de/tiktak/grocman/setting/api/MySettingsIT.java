@@ -70,6 +70,7 @@ class MySettingsIT {
                 .andExpect(jsonPath("$[1].type").value("ENUM"))
                 .andExpect(jsonPath("$[1].enumName").value("ColorScheme"))
                 .andExpect(jsonPath("$[1].allowedValues[*]").value(contains("LIGHT", "DARK", "SYSTEM")))
+                .andExpect(jsonPath("$[*].changeable").value(contains(true, true))) // M1-B0 (9): own settings
                 .andExpect(absent("$[1]", "value"))
                 .andExpect(absent("$[1]", "defaultValue"))
                 .andExpect(jsonPath("$[0].defaultValue").value(5));

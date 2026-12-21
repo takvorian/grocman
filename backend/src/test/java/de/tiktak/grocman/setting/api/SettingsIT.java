@@ -3,7 +3,10 @@ package de.tiktak.grocman.setting.api;
 import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -99,7 +102,12 @@ class SettingsIT {
                 .andExpect(jsonPath("$[2].defaultValue").value("Europe/Berlin"))
                 .andExpect(jsonPath("$[2].stored").value(false))
                 .andExpect(absent("$[2]", "version"))
-                .andExpect(absent("$[2]", "allowedValues"))
+                // M1-B0 (9): time zones and currencies to choose from, sorted, like the other choice types
+                .andExpect(jsonPath("$[2].allowedValues").value(hasItems("Europe/Berlin", "UTC", "America/New_York")))
+                .andExpect(jsonPath("$[2].allowedValues").value(not(hasItem("Etc/GMT+1"))))
+                .andExpect(jsonPath("$[1].allowedValues").value(hasItems("EUR", "CHF", "USD")))
+                .andExpect(jsonPath("$[1].allowedValues").value(not(hasItem("XXX"))))
+                .andExpect(jsonPath("$[*].changeable").value(everyItem(is(false)))) // M1-B0 (9)
                 .andExpect(jsonPath("$[1].defaultValue").value("EUR"))
                 .andExpect(jsonPath("$[3].type").value("ENUM"))
                 .andExpect(jsonPath("$[3].enumName").value("DayOfWeek"))
@@ -123,6 +131,16 @@ class SettingsIT {
                 .andExpect(jsonPath("$[*].key").value(not(hasItem("user.colorScheme"))))
                 .andExpect(jsonPath("$[?(@.key == 'test.apiKey')].secret").value(contains(true)))
                 .andExpect(jsonPath("$[?(@.key == 'test.apiKey')].type").value(contains("SECRET")));
+    }
+
+    @Test // M1-B0 (9), W23.1: each entry says whether the signed-in user may change it
+    void entries_sayWhetherTheUserMayChangeThem() throws Exception {
+        mvc.perform(get(SETTINGS).with(ADMIN))
+                .andExpect(jsonPath("$[?(@.key == 'general.currency')].changeable").value(contains(true)))
+                .andExpect(jsonPath("$[?(@.key == 'test.masterdataLimit')].changeable").value(contains(false)));
+        mvc.perform(get(SETTINGS).with(MASTERDATA_USER))
+                .andExpect(jsonPath("$[?(@.key == 'general.currency')].changeable").value(contains(false)))
+                .andExpect(jsonPath("$[?(@.key == 'test.masterdataLimit')].changeable").value(contains(true)));
     }
 
     @Test // a setting with another permission is visible to the users holding it
@@ -248,11 +266,17 @@ class SettingsIT {
         assertThat(repository.findByOwnerIdAndSettingKey(0L, "general.currency")).isEmpty();
     }
 
-    @Test // Q-NF-3: a conflict in the second entry rolls back the first
+    @Test // Q-NF-3: a conflict in the second entry rolls back the first; M1-B0 (9): the conflicts are named
     void conflictInOneEntry_changesNothing() throws Exception {
-        putSettings(ADMIN, entry("general.currency", "\"CHF\"", null), entry("test.integer", "5", 7L))
+        putSettings(ADMIN, entry("general.currency", "\"CHF\"", null), entry("test.integer", "5", 7L),
+                entry("general.weekStart", "\"MONDAY\"", 2L))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION))
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[0].field").value("settings[1].version"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_CONCURRENT_MODIFICATION))
+                .andExpect(jsonPath("$.errors[0].message").isNotEmpty())
+                .andExpect(jsonPath("$.errors[1].field").value("settings[2].version"));
 
         assertThat(repository.findByOwnerIdAndSettingKey(0L, "general.currency")).isEmpty();
         assertThat(settings.currency()).isEqualTo(Currency.getInstance("EUR"));
