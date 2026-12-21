@@ -447,8 +447,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
   `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
   holds the remembered views).
-- How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({ reload, onGone })`
-  (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`, `record.run(…)` for other
+- How to build an edit page: load the resource in `onMounted` from the route parameter through
+  `useRoutedRecord({ reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`, `record.run(…)` for other
   actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record :to>` in place of the
   page: a 404 (or a 400 for the id while loading) is "not found", any other failure "could not be loaded" with "try
   again", never an endless loading text or a global error; breadcrumb and document title follow
