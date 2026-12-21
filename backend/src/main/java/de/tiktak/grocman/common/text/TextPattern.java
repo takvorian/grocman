@@ -17,9 +17,47 @@ public final class TextPattern {
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(0|[1-9]\\d{0,8})}");
     private static final Pattern BRACE = Pattern.compile("[{}]");
+    /**
+     * Default-ignorable letters and marks that render as nothing: combining grapheme joiner, Hangul fillers,
+     * Khmer inherent vowels.
+     */
+    private static final Set<Integer> INVISIBLE_FILLERS = Set.of(0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164,
+            0xFFA0);
+    private static final int VARIATION_SELECTORS_START = 0xFE00;
+    private static final int VARIATION_SELECTORS_END = 0xFE0F;
+    private static final int VARIATION_SELECTORS_SUPPLEMENT_START = 0xE0100;
+    private static final int VARIATION_SELECTORS_SUPPLEMENT_END = 0xE01EF;
+    private static final int MONGOLIAN_SELECTORS_START = 0x180B;
+    private static final int MONGOLIAN_SELECTORS_END = 0x180F;
 
     private TextPattern() {
     }
+
+    /**
+     * Whether {@code text} shows nothing: it is empty or consists only of white space (also non-breaking and other
+     * space separators), control and format characters (zero-width space U+200B, joiners, bidirectional marks, the
+     * byte order mark, tag characters …) and the default-ignorable fillers and selectors (Hangul fillers, variation
+     * selectors, the combining grapheme joiner). Texts are never blank (Q-I18N), so such a text is refused like an
+     * empty one.
+     */
+    public static boolean isBlank(String text) {
+        return text.codePoints().allMatch(TextPattern::isInvisible);
+    }
+
+    private static boolean isInvisible(int codePoint) {
+        return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)
+                || switch (Character.getType(codePoint)) {
+                    case Character.CONTROL, Character.FORMAT -> true;
+                    default -> INVISIBLE_FILLERS.contains(codePoint) || isVariationSelector(codePoint);
+                };
+    }
+
+    private static boolean isVariationSelector(int codePoint) {
+        return codePoint >= VARIATION_SELECTORS_START && codePoint <= VARIATION_SELECTORS_END
+                || codePoint >= VARIATION_SELECTORS_SUPPLEMENT_START && codePoint <= VARIATION_SELECTORS_SUPPLEMENT_END
+                || codePoint >= MONGOLIAN_SELECTORS_START && codePoint <= MONGOLIAN_SELECTORS_END;
+    }
+
 
     /** Whether every brace of {@code text} is part of a placeholder. */
     public static boolean isValid(String text) {

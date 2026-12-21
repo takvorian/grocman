@@ -22,6 +22,20 @@ class TextPatternTest {
         assertThat(TextPattern.isValid(text)).isFalse();
     }
 
+    @ParameterizedTest // M1-B0 (5), Q-I18N: texts are never blank, also not when only invisible characters remain
+    @ValueSource(strings = {"", " ", "\t\n", "\u00A0", "\u2003\u3000", "\u200B", "\u200B\u200C\u200D", "\u2060",
+        "\uFEFF", "\u200E\u200F", "\u202A\u202C", "\u00AD", "\u0007", "\u034F", "\u3164", "\uFFA0", "\uFE0F",
+        "\u180E", "\uDB40\uDC20", "\uDB40\uDD00", " \u200B\u00A0 "})
+    void blankTexts(String text) {
+        assertThat(TextPattern.isBlank(text)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a", " a ", "\u200Bx", ".", "{0}", "\u00E4", "\u0301", "\uD83D\uDE00", "\u2800x"})
+    void visibleTexts(String text) {
+        assertThat(TextPattern.isBlank(text)).isFalse();
+    }
+
     @Test
     void placeholders_areTheIndexes() {
         assertThat(TextPattern.placeholders("{1} and {0} and {1}")).containsExactly(0, 1);

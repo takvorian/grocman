@@ -211,6 +211,11 @@ class TextMaintenanceIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("texts[0].text"))
                 .andExpect(jsonPath("$.errors[0].code").value("NOT_BLANK"));
+        // M1-B0 (5): nothing but invisible characters is blank too, with the same code
+        save(entry(PLAIN, "de", "\u200B\u00A0\u2060", version(PLAIN, "de")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("texts[0].text"))
+                .andExpect(jsonPath("$.errors[0].code").value("NOT_BLANK"));
         save(entry(PLAIN, "de", "x".repeat(4001), version(PLAIN, "de")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value("SIZE"));

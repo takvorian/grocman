@@ -82,7 +82,7 @@ class TextKeyConsistencyTest {
         List<String> problems = new ArrayList<>();
         FILES.forEach((module, languages) -> languages.forEach((language, texts) -> texts.forEach((key, text) -> {
             String english = languages.get(ENGLISH).get(key);
-            if (text.isBlank() || !TextPattern.isValid(text) || text.length() > UiText.CONTENT_MAX_LENGTH
+            if (TextPattern.isBlank(text) || !TextPattern.isValid(text) || text.length() > UiText.CONTENT_MAX_LENGTH
                     || english != null && !TextPattern.placeholders(text).equals(TextPattern.placeholders(english))) {
                 problems.add(module + "_" + language + ": " + key);
             }

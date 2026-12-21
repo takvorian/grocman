@@ -186,6 +186,11 @@ class TextTransferIT {
                 .andExpect(jsonPath("$.errors.length()").value(1))
                 .andExpect(jsonPath("$.errors[0].field").value("web.i18nTest.plain"))
                 .andExpect(jsonPath("$.errors[0].code").value("NOT_BLANK"));
+        // M1-B0 (5): nothing but invisible characters (zero-width space, word joiner) is blank too
+        importFile("de", "properties", "web.i18nTest.plain=\u200B\u2060\n".getBytes(StandardCharsets.UTF_8))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("web.i18nTest.plain"))
+                .andExpect(jsonPath("$.errors[0].code").value("NOT_BLANK"));
         assertThat(messages.resolve("web.i18nTest.plain", Locale.GERMAN)).isEqualTo("Einfacher Text");
     }
 
