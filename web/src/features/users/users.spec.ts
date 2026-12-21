@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp, type AppOptions } from '@/test/app';
 import { testUser, withPermissions } from '@/test/fakeServer';
+import { DIALOG_ACTIONS_CLASS } from '@/shared/ui';
 import {
   ADMIN_ROLE_ID, ADMIN_USER_ID, defaultState, INVALID_USERNAME, installUsersServer, SHORT_PASSWORD, user as listedUser,
   type UsersState,
@@ -102,6 +103,8 @@ describe('users (W24.1)', () => {
     const { server, user, router, state } = await renderUserList();
     await user.click(screen.getByRole('button', { name: 'New user' }));
     const dialog = await screen.findByRole('dialog', { name: 'New user' });
+    // W00.7: the actions stay visible while the content of the dialog scrolls
+    expect(within(dialog).getByRole('button', { name: 'Create user' }).parentElement).toHaveClass(DIALOG_ACTIONS_CLASS);
     await user.click(within(dialog).getByRole('button', { name: 'Create user' }));
     expect(within(dialog).getAllByText('Please fill in this field.')).toHaveLength(3);
     expect(server.requestsTo('POST', '/api/v1/users')).toHaveLength(0);

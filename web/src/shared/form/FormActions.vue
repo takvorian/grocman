@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T extends object, R">
 import { useText } from '@/shared/i18n';
-import { UiButton } from '@/shared/ui';
+import { DIALOG_ACTIONS_CLASS, UiButton } from '@/shared/ui';
 import type { Form } from './useForm';
 
 /**
@@ -15,7 +15,7 @@ const { t } = useText();
 </script>
 
 <template>
-  <div class="form-actions">
+  <div :class="['form-actions', DIALOG_ACTIONS_CLASS]">
     <UiButton variant="secondary" :label="cancelLabel ?? t('web.form.cancel')" @click="emit('cancel')" />
     <UiButton type="submit" :label="saveLabel ?? t('web.form.save')" :busy="form.busy.value" />
   </div>

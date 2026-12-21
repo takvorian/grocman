@@ -3,7 +3,7 @@ import { ref, watch } from 'vue';
 import { isApiError, type LanguageDetailsResponse } from '@/api';
 import { useText } from '@/shared/i18n';
 import { downloadText } from '@/shared/list/csv';
-import { UiButton, UiDialog, UiMessage, UiSelectField } from '@/shared/ui';
+import { DIALOG_ACTIONS_CLASS, UiButton, UiDialog, UiMessage, UiSelectField } from '@/shared/ui';
 import { exportTexts, FALLBACK, TRANSFER_FORMATS, type TransferFormat } from './textsApi';
 
 /**
@@ -53,7 +53,7 @@ async function download(): Promise<void> {
         @update:model-value="format = $event as TransferFormat" />
       <p class="texts-transfer__hint">{{ t('web.texts.exportHint') }}</p>
       <UiMessage v-if="failure !== undefined">{{ failure }}</UiMessage>
-      <div class="texts-transfer__actions">
+      <div :class="['texts-transfer__actions', DIALOG_ACTIONS_CLASS]">
         <UiButton variant="secondary" :label="t('web.form.cancel')" @click="emit('close')" />
         <UiButton type="submit" icon="download" :label="t('web.texts.download')" :busy="busy" />
       </div>

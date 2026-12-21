@@ -4,7 +4,7 @@ import { ErrorCode, isApiError, type ApiError, type LanguageDetailsResponse, typ
 import { confirm } from '@/shared/composables/confirmation';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
-import { UiButton, UiDialog, UiFileField, UiMessage, UiSelectField, type FieldMessage } from '@/shared/ui';
+import { DIALOG_ACTIONS_CLASS, UiButton, UiDialog, UiFileField, UiMessage, UiSelectField, type FieldMessage } from '@/shared/ui';
 import { IMPORT_MAX_BYTES, importTexts } from './textsApi';
 
 /**
@@ -180,7 +180,7 @@ async function upload(): Promise<void> {
           </ul>
         </span>
       </UiMessage>
-      <div class="texts-transfer__actions">
+      <div :class="['texts-transfer__actions', DIALOG_ACTIONS_CLASS]">
         <UiButton variant="secondary" :label="result === undefined ? t('web.form.cancel') : t('web.texts.importClose')"
           @click="emit('close')" />
         <UiButton type="submit" icon="upload" :label="t('web.texts.importStart')" :busy="busy" />
