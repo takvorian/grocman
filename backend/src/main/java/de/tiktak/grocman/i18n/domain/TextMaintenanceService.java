@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -82,6 +83,26 @@ public class TextMaintenanceService {
         int from = (int) Math.min(pageable.getOffset(), rows.size());
         int to = Math.min(from + pageable.getPageSize(), rows.size());
         return new PageImpl<>(rows.subList(from, to), pageable, rows.size());
+    }
+
+    /**
+     * The areas of the text keys (W25.1 filter, M1-B0 (8)) with the number of keys in each, by scope and area: the
+     * keys of the table, i.e. those with an English text.
+     */
+    @Transactional(readOnly = true)
+    public List<TextArea> areas() {
+        Map<KeyScope, Map<String, Long>> counts = new TreeMap<>();
+        for (String key : new TextTable(texts.findAllWithLanguage()).keys()) {
+            scopeOf(key).ifPresent(scope -> counts.computeIfAbsent(scope, unused -> new TreeMap<>())
+                    .merge(KeyScope.areaOf(key), 1L, Long::sum));
+        }
+        return counts.entrySet().stream().flatMap(scope -> scope.getValue().entrySet().stream()
+                .map(area -> new TextArea(scope.getKey(), area.getKey(), area.getValue()))).toList();
+    }
+
+    private static Optional<KeyScope> scopeOf(String key) {
+        int end = key.indexOf('.');
+        return end < 0 ? Optional.empty() : KeyScope.fromParameter(key.substring(0, end));
     }
 
     private static Optional<KeyScope> parseScope(String scope) {

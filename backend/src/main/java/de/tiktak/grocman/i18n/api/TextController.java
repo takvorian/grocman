@@ -95,6 +95,15 @@ public class TextController {
         return PageResponse.of(maintenance.list(filter, Paging.toPageable(query)), mapper::toResponse);
     }
 
+    @GetMapping("/areas")
+    @RequiresPermission(Permission.SETTINGS_ADMIN)
+    @Operation(summary = "The areas of the text keys with their number of keys (W25.1)",
+            description = "Every scope.area that has keys, sorted by scope and area; the values the filters scope and "
+                    + "area of the text list take. Not paged: there are a few dozen.")
+    public List<TextAreaResponse> listTextAreas() {
+        return maintenance.areas().stream().map(mapper::toResponse).toList();
+    }
+
     @PatchMapping
     @RequiresPermission(Permission.SETTINGS_ADMIN)
     @Operation(summary = "Save several texts, all or nothing (W25.1, Q-I18N-5)",

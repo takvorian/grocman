@@ -1067,6 +1067,26 @@
         "required" : [ "databaseProduct", "databaseVersion", "defaultTimeZone", "serverTime", "version" ],
         "type" : "object"
       },
+      "TextAreaResponse" : {
+        "properties" : {
+          "area" : {
+            "description" : "Second key segment, as in the area filter.",
+            "type" : "string"
+          },
+          "keyCount" : {
+            "description" : "Number of keys in the area.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "scope" : {
+            "description" : "Key scope, as in the scope filter.",
+            "enum" : [ "web", "android", "server", "common" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "area", "keyCount", "scope" ],
+        "type" : "object"
+      },
       "TextChangeRequest" : {
         "properties" : {
           "key" : {
@@ -2406,6 +2426,46 @@
           "bearerToken" : [ ]
         } ],
         "summary" : "Save several texts, all or nothing (W25.1, Q-I18N-5)",
+        "tags" : [ "i18n" ],
+        "x-access" : "permission",
+        "x-required-permission" : "SETTINGS_ADMIN"
+      }
+    },
+    "/api/v1/i18n/texts/areas" : {
+      "get" : {
+        "description" : "Every scope.area that has keys, sorted by scope and area; the values the filters scope and area of the text list take. Not paged: there are a few dozen.",
+        "operationId" : "listTextAreas",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TextAreaResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The areas of the text keys with their number of keys (W25.1)",
         "tags" : [ "i18n" ],
         "x-access" : "permission",
         "x-required-permission" : "SETTINGS_ADMIN"

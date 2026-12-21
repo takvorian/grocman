@@ -20,6 +20,7 @@ import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -100,6 +101,30 @@ class TextMaintenanceIT {
                 .andExpect(jsonPath("$.errors[0].field").value("scope"));
         list(Map.of("language", "zz")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_LANGUAGE_UNKNOWN));
+    }
+
+    @Test // M1-B0 (8), W25.1: the areas the filters take, with their number of keys, sorted by scope and area
+    void areas_withTheirNumberOfKeys() throws Exception {
+        JsonNode areas = json.readTree(mvc.perform(get(TEXTS + "/areas").with(ADMIN)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        List<String> names = new ArrayList<>();
+        Map<String, Long> counts = new HashMap<>();
+        for (JsonNode area : areas) {
+            String name = area.get("scope").asString() + "." + area.get("area").asString();
+            names.add(name);
+            counts.put(name, area.get("keyCount").asLong());
+        }
+        List<String> scopeOrder = List.of("web", "android", "server", "common");
+        assertThat(names).doesNotHaveDuplicates()
+                .contains("web.login", "android.i18nTest", "server.error", "common.enum")
+                .isSortedAccordingTo(Comparator.comparing((String name) -> scopeOrder.indexOf(name.split("\\.")[0]))
+                        .thenComparing(name -> name.split("\\.")[1]));
+        assertThat(counts).containsEntry("web.i18nTest", 3L).containsEntry("common.i18nTest", 1L)
+                .containsEntry("android.i18nTest", 1L).containsEntry("server.i18nTest", 1L);
+
+        long serverErrors = json.readTree(list(Map.of("scope", "server", "area", "error", "size", "1"))
+                .andReturn().getResponse().getContentAsString()).get("totalElements").asLong();
+        assertThat(counts).containsEntry("server.error", serverErrors);
     }
 
     @Test // W25.1, W25.2: "only missing" and "only modified" per shown language; status missing
@@ -290,6 +315,8 @@ class TextMaintenanceIT {
     void maintenance_needsSettingsAdmin() throws Exception {
         mvc.perform(get(TEXTS)).andExpect(status().isUnauthorized());
         mvc.perform(get(TEXTS).with(TestUsers.withPermissions(Permission.USER_ADMIN))).andExpect(status().isForbidden());
+        mvc.perform(get(TEXTS + "/areas").with(TestUsers.withPermissions(Permission.USER_ADMIN)))
+                .andExpect(status().isForbidden());
         RequestPostProcessor reader = TestUsers.withPermissions(Permission.STOCK_READ);
         mvc.perform(patch(TEXTS).with(reader).contentType(MediaType.APPLICATION_JSON)
                 .content(body(Map.of("texts", List.of(entry(PLAIN, "de", "x", "0")))))).andExpect(status().isForbidden());

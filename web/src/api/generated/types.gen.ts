@@ -393,6 +393,21 @@ export type SystemInfoResponse = {
     version: string;
 };
 
+export type TextAreaResponse = {
+    /**
+     * Second key segment, as in the area filter.
+     */
+    area: string;
+    /**
+     * Number of keys in the area.
+     */
+    keyCount: number;
+    /**
+     * Key scope, as in the scope filter.
+     */
+    scope: 'web' | 'android' | 'server' | 'common';
+};
+
 export type TextChangeRequest = {
     key: string;
     language: string;
@@ -1057,6 +1072,31 @@ export type SaveTextsResponses = {
 };
 
 export type SaveTextsResponse = SaveTextsResponses[keyof SaveTextsResponses];
+
+export type ListTextAreasData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/i18n/texts/areas';
+};
+
+export type ListTextAreasErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListTextAreasError = ListTextAreasErrors[keyof ListTextAreasErrors];
+
+export type ListTextAreasResponses = {
+    /**
+     * OK
+     */
+    200: Array<TextAreaResponse>;
+};
+
+export type ListTextAreasResponse = ListTextAreasResponses[keyof ListTextAreasResponses];
 
 export type ExportTextsData = {
     body?: never;
