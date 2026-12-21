@@ -1,5 +1,7 @@
 package de.tiktak.grocman.i18n.api;
 
+import de.tiktak.grocman.i18n.domain.Language;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 /**
@@ -9,5 +11,6 @@ import jakarta.validation.constraints.NotNull;
  * @param name name of the language, at most 100 characters
  * @param active offered to users at once
  */
-public record LanguageCreateRequest(@NotNull String code, @NotNull String name, @NotNull Boolean active) {
+public record LanguageCreateRequest(@NotNull String code,
+        @Schema(maxLength = Language.NAME_MAX_LENGTH) @NotNull String name, @NotNull Boolean active) {
 }

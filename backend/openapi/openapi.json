@@ -8,6 +8,7 @@
             "type" : "string"
           },
           "name" : {
+            "maxLength" : 100,
             "type" : "string"
           }
         },
@@ -150,6 +151,7 @@
             "type" : "boolean"
           },
           "name" : {
+            "maxLength" : 100,
             "type" : "string"
           }
         },
@@ -231,6 +233,7 @@
             "uniqueItems" : true
           },
           "name" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "required" : {
@@ -293,6 +296,7 @@
             "uniqueItems" : true
           },
           "name" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "required" : {
@@ -319,6 +323,7 @@
             "type" : "boolean"
           },
           "name" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "version" : {
@@ -338,6 +343,7 @@
             "type" : "string"
           },
           "name" : {
+            "maxLength" : 100,
             "type" : "string"
           }
         },
@@ -414,6 +420,7 @@
             "type" : "boolean"
           },
           "name" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "version" : {
@@ -742,6 +749,7 @@
             "type" : "string"
           },
           "deviceName" : {
+            "maxLength" : 100,
             "type" : "string"
           }
         },
@@ -754,6 +762,9 @@
             "type" : "string"
           },
           "newPassword" : {
+            "description" : "At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).",
+            "maxLength" : 72,
+            "minLength" : 8,
             "type" : "string"
           }
         },
@@ -852,6 +863,7 @@
       "ProfileUpdateRequest" : {
         "properties" : {
           "displayName" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "email" : {
@@ -888,6 +900,7 @@
       "RoleRequest" : {
         "properties" : {
           "name" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "permissions" : {
@@ -942,6 +955,7 @@
       "RoleUpdateRequest" : {
         "properties" : {
           "name" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "permissions" : {
@@ -1204,6 +1218,7 @@
       "TokenSignInRequest" : {
         "properties" : {
           "deviceName" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "password" : {
@@ -1236,6 +1251,7 @@
       "UserCreateRequest" : {
         "properties" : {
           "displayName" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "email" : {
@@ -1250,6 +1266,9 @@
             "type" : "string"
           },
           "password" : {
+            "description" : "At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).",
+            "maxLength" : 72,
+            "minLength" : 8,
             "type" : "string"
           },
           "roleIds" : {
@@ -1272,6 +1291,9 @@
       "UserPasswordRequest" : {
         "properties" : {
           "password" : {
+            "description" : "At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).",
+            "maxLength" : 72,
+            "minLength" : 8,
             "type" : "string"
           },
           "version" : {
@@ -1333,6 +1355,7 @@
             "type" : "boolean"
           },
           "displayName" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "email" : {

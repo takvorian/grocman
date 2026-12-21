@@ -259,6 +259,9 @@ export type PairingRedeemRequest = {
 
 export type PasswordChangeRequest = {
     currentPassword: string;
+    /**
+     * At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).
+     */
     newPassword: string;
 };
 
@@ -452,12 +455,18 @@ export type UserCreateRequest = {
     displayName: string;
     email?: string;
     language?: string;
+    /**
+     * At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).
+     */
     password?: string;
     roleIds: Array<number>;
     username: string;
 };
 
 export type UserPasswordRequest = {
+    /**
+     * At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).
+     */
     password: string;
     version?: number;
 };

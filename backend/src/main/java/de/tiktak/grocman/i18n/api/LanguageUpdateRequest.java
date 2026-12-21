@@ -1,5 +1,7 @@
 package de.tiktak.grocman.i18n.api;
 
+import de.tiktak.grocman.i18n.domain.Language;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.Nullable;
 
@@ -10,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  * @param defaultLanguage {@code true} makes this the default language (the previous one loses the flag);
  *     {@code false} on the current default language is refused
  */
-public record LanguageUpdateRequest(@Nullable Long version, @NotNull String name, @NotNull Boolean active,
+public record LanguageUpdateRequest(@Nullable Long version,
+        @Schema(maxLength = Language.NAME_MAX_LENGTH) @NotNull String name, @NotNull Boolean active,
         @NotNull Boolean defaultLanguage) {
 }

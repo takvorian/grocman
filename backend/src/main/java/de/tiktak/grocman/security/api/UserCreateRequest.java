@@ -1,7 +1,9 @@
 package de.tiktak.grocman.security.api;
 
 import de.tiktak.grocman.common.validation.StorableText;
+import de.tiktak.grocman.security.domain.PasswordPolicy;
 import de.tiktak.grocman.security.domain.UserAccount;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -23,11 +25,12 @@ import org.jspecify.annotations.Nullable;
  */
 public record UserCreateRequest(
         @NotNull @Size(max = LoginRequest.USERNAME_MAX_LENGTH) String username,
-        @NotNull String displayName,
+        @Schema(maxLength = UserAccount.DISPLAY_NAME_MAX_LENGTH) @NotNull String displayName,
         @Nullable @Email @Size(max = UserAccount.EMAIL_MAX_LENGTH) @StorableText String email,
         @Nullable @Size(max = UserAccount.LANGUAGE_MAX_LENGTH) String language,
         @NotNull @NotEmpty List<@NotNull Long> roleIds,
-        @Nullable String password) {
+        @Schema(minLength = PasswordPolicy.MIN_LENGTH, maxLength = PasswordPolicy.MAX_BYTES,
+                description = PasswordChangeRequest.NEW_PASSWORD_RULES) @Nullable String password) {
 
     /** Never prints the password (logs, exception messages). */
     @Override

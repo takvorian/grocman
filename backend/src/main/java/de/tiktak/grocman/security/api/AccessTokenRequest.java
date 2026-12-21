@@ -1,5 +1,7 @@
 package de.tiktak.grocman.security.api;
 
+import de.tiktak.grocman.security.domain.AccessToken;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -10,5 +12,6 @@ import org.jspecify.annotations.Nullable;
  * @param name name of the token (free text, at most 100 characters)
  * @param expiresAt end of validity, in the future; absent or {@code null} for a token that does not expire
  */
-public record AccessTokenRequest(@NotNull String name, @Nullable Instant expiresAt) {
+public record AccessTokenRequest(@Schema(maxLength = AccessToken.NAME_MAX_LENGTH) @NotNull String name,
+        @Nullable Instant expiresAt) {
 }
