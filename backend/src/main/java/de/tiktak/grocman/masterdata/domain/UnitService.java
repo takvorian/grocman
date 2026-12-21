@@ -1,0 +1,161 @@
+package de.tiktak.grocman.masterdata.domain;
+
+import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.error.ConflictException;
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.common.text.UniqueNames;
+import de.tiktak.grocman.masterdata.persistence.UnitRepository;
+import de.tiktak.grocman.masterdata.persistence.UnitSpecifications;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Units of measurement (FM-U, W07.1, W07.4). Name and abbreviation are each unique ignoring case and accents; a unit
+ * in use (conversions, container types and every module reporting through {@link UnitUsageCounter}) is only
+ * deactivated, never deleted.
+ */
+@Service
+public class UnitService {
+
+    /** Fields of {@link UnitDraft}, as named in the requests. */
+    public static final String NAME_FIELD = "name";
+    public static final String NAME_PLURAL_FIELD = "namePlural";
+    public static final String ABBREVIATION_FIELD = "abbreviation";
+
+    /** Sorting by name or abbreviation sorts by their comparison keys (same order on every database). */
+    private static final Map<String, String> SORT_ALIASES = Map.of(NAME_FIELD, "normalizedName", ABBREVIATION_FIELD,
+            "normalizedAbbreviation");
+
+    private final UnitRepository units;
+    private final UnitUsages usages;
+
+    UnitService(UnitRepository units, UnitUsages usages) {
+        this.units = units;
+        this.usages = usages;
+    }
+
+    /** One page of units matching the filter, each with its use count. */
+    @Transactional(readOnly = true)
+    public Page<UnitView> list(UnitFilter filter, Pageable pageable) {
+        Page<Unit> page = units.findAll(UnitSpecifications.matching(filter),
+                SortAliases.replace(pageable, SORT_ALIASES));
+        Map<Long, Long> uses = usages.count(page.getContent().stream().map(Unit::getId).toList());
+        return page.map(unit -> UnitView.of(unit, uses.get(unit.getId())));
+    }
+
+    /** @throws NotFoundException 404 when the unit does not exist */
+    @Transactional(readOnly = true)
+    public UnitView get(long id) {
+        return view(find(id));
+    }
+
+    /**
+     * Finds a shipped unit again, whatever it is called now, e.g. {@link ShippedUnit#GRAM} for the tare weight or the
+     * nutrition reference (FM-CT-1, FM-NU-2).
+     *
+     * @return the unit, also when inactive; empty when the user deleted it
+     */
+    @Transactional(readOnly = true)
+    public Optional<UnitView> findShipped(ShippedUnit shipped) {
+        return units.findByShippedUnit(shipped).map(this::view);
+    }
+
+    /**
+     * Creates a unit (W07.1).
+     *
+     * @throws ValidationException 400 for an invalid name, plural or abbreviation
+     * @throws ConflictException 409 {@code NAME_NOT_UNIQUE}, {@code ABBREVIATION_NOT_UNIQUE}
+     */
+    @Transactional
+    public UnitView create(UnitDraft draft) {
+        validate(draft);
+        if (units.existsByNormalizedName(UniqueNames.comparisonKey(draft.name()))) {
+            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+        }
+        if (units.existsByNormalizedAbbreviation(UniqueNames.comparisonKey(draft.abbreviation()))) {
+            throw new ConflictException(ErrorCodes.ABBREVIATION_NOT_UNIQUE);
+        }
+        return view(saveAndFlush(new Unit(draft)));
+    }
+
+    /**
+     * Replaces every field of a unit (W07.1). Deactivating is how a unit in use is retired.
+     *
+     * @throws NotFoundException 404 when the unit does not exist
+     * @throws ValidationException 400 as for {@link #create}
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version, {@code NAME_NOT_UNIQUE},
+     *     {@code ABBREVIATION_NOT_UNIQUE}
+     */
+    @Transactional
+    public UnitView update(long id, long version, UnitDraft draft) {
+        Unit unit = find(id);
+        OptimisticLocking.verify(version, unit);
+        validate(draft);
+        if (units.existsByNormalizedNameAndIdNot(UniqueNames.comparisonKey(draft.name()), id)) {
+            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+        }
+        if (units.existsByNormalizedAbbreviationAndIdNot(UniqueNames.comparisonKey(draft.abbreviation()), id)) {
+            throw new ConflictException(ErrorCodes.ABBREVIATION_NOT_UNIQUE);
+        }
+        unit.apply(draft);
+        return view(saveAndFlush(unit));
+    }
+
+    /**
+     * Deletes a unit that is not used (W07.4).
+     *
+     * @throws NotFoundException 404 when the unit does not exist
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version, {@code UNIT_IN_USE} when
+     *     something uses it, also when a use was added concurrently: deactivate it instead
+     */
+    @Transactional
+    public void delete(long id, long version) {
+        Unit unit = find(id);
+        OptimisticLocking.verify(version, unit);
+        if (usages.count(id) > 0) {
+            throw new ConflictException(ErrorCodes.UNIT_IN_USE);
+        }
+        try {
+            units.delete(unit);
+            units.flush();
+        } catch (DataIntegrityViolationException concurrentUse) {
+            throw new ConflictException(ErrorCodes.UNIT_IN_USE);
+        }
+    }
+
+    private static void validate(UnitDraft draft) {
+        UniqueNames.requireValidName(NAME_FIELD, draft.name(), Unit.NAME_MAX_LENGTH);
+        UniqueNames.requireValidFreeName(NAME_PLURAL_FIELD, draft.namePlural(), Unit.NAME_MAX_LENGTH);
+        UniqueNames.requireValidName(ABBREVIATION_FIELD, draft.abbreviation(), Unit.ABBREVIATION_MAX_LENGTH);
+    }
+
+    /** Saves; a race that only the database's unique constraints catch gets the code of the check before it. */
+    private Unit saveAndFlush(Unit unit) {
+        try {
+            return units.saveAndFlush(unit);
+        } catch (DataIntegrityViolationException rejected) {
+            if (UnitConstraints.isViolated(rejected, UnitConstraints.UNIT_NAME)) {
+                throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            }
+            if (UnitConstraints.isViolated(rejected, UnitConstraints.UNIT_ABBREVIATION)) {
+                throw new ConflictException(ErrorCodes.ABBREVIATION_NOT_UNIQUE);
+            }
+            throw rejected;
+        }
+    }
+
+    private Unit find(long id) {
+        return units.findById(id).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
+    }
+
+    private UnitView view(Unit unit) {
+        return UnitView.of(unit, usages.count(unit.getId()));
+    }
+}

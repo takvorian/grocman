@@ -1,0 +1,196 @@
+package de.tiktak.grocman.masterdata.domain;
+
+import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.error.ConflictException;
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.common.text.UniqueNames;
+import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
+import de.tiktak.grocman.masterdata.persistence.UnitRepository;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Container types (FM-CT-1, W08.4): unique names, empty weight in grams, optional capacity, order by drag and drop. A
+ * container type in use (reported through {@link ContainerTypeUsageCounter}) is only deactivated, never deleted.
+ */
+@Service
+public class ContainerTypeService {
+
+    /** Fields of {@link ContainerTypeDraft}, as named in the requests. */
+    public static final String NAME_FIELD = "name";
+    public static final String CAPACITY_AMOUNT_FIELD = "capacityAmount";
+    public static final String CAPACITY_UNIT_FIELD = "capacityUnitId";
+    /** Field of the reorder request naming the container types in their new order. */
+    public static final String ORDER_FIELD = "containerTypes";
+
+    private static final Map<String, String> SORT_ALIASES = Map.of(NAME_FIELD, "normalizedName");
+
+    private final ContainerTypeRepository containerTypes;
+    private final UnitRepository units;
+    private final ContainerTypeUsages usages;
+
+    ContainerTypeService(ContainerTypeRepository containerTypes, UnitRepository units, ContainerTypeUsages usages) {
+        this.containerTypes = containerTypes;
+        this.units = units;
+        this.usages = usages;
+    }
+
+    /** One page of container types, each with its use count. */
+    @Transactional(readOnly = true)
+    public Page<ContainerTypeView> list(ContainerTypeFilter filter, Pageable pageable) {
+        Pageable sorted = SortAliases.replace(pageable, SORT_ALIASES);
+        Page<ContainerType> page = filter.active() == null ? containerTypes.findAll(sorted)
+                : containerTypes.findByActive(filter.active(), sorted);
+        Map<Long, Long> uses = usages.count(page.getContent().stream().map(ContainerType::getId).toList());
+        return page.map(type -> ContainerTypeView.of(type, uses.get(type.getId())));
+    }
+
+    /** @throws NotFoundException 404 when the container type does not exist */
+    @Transactional(readOnly = true)
+    public ContainerTypeView get(long id) {
+        return view(find(id));
+    }
+
+    /**
+     * Adds a container type at the end of the order (W08.4).
+     *
+     * @throws ValidationException 400 for an invalid name, {@code CAPACITY_INCOMPLETE}, {@code UNIT_UNKNOWN}
+     * @throws ConflictException 409 {@code NAME_NOT_UNIQUE}
+     */
+    @Transactional
+    public ContainerTypeView create(ContainerTypeDraft draft) {
+        Unit capacityUnit = validate(draft);
+        if (containerTypes.existsByNormalizedName(UniqueNames.comparisonKey(draft.name()))) {
+            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+        }
+        ContainerType type = new ContainerType(containerTypes.maxSortOrder() + 1);
+        type.change(draft, capacityUnit);
+        return view(saveAndFlush(type));
+    }
+
+    /**
+     * Replaces every field of a container type but its position (W08.4). A changed tare weight applies to new
+     * assignments; stock entries keep their own tare (FM-CT-2).
+     *
+     * @throws NotFoundException 404 when the container type does not exist
+     * @throws ValidationException 400 as for {@link #create}
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version, {@code NAME_NOT_UNIQUE}
+     */
+    @Transactional
+    public ContainerTypeView update(long id, long version, ContainerTypeDraft draft) {
+        ContainerType type = find(id);
+        OptimisticLocking.verify(version, type);
+        Unit capacityUnit = validate(draft);
+        if (containerTypes.existsByNormalizedNameAndIdNot(UniqueNames.comparisonKey(draft.name()), id)) {
+            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+        }
+        type.change(draft, capacityUnit);
+        return view(saveAndFlush(type));
+    }
+
+    /**
+     * Deletes a container type that is not used (FM-CT-1).
+     *
+     * @throws NotFoundException 404 when the container type does not exist
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version, {@code CONTAINER_TYPE_IN_USE}
+     *     when something uses it, also when a use was added concurrently: deactivate it instead
+     */
+    @Transactional
+    public void delete(long id, long version) {
+        ContainerType type = find(id);
+        OptimisticLocking.verify(version, type);
+        if (usages.count(id) > 0) {
+            throw new ConflictException(ErrorCodes.CONTAINER_TYPE_IN_USE);
+        }
+        try {
+            containerTypes.delete(type);
+            containerTypes.flush();
+        } catch (DataIntegrityViolationException concurrentUse) {
+            throw new ConflictException(ErrorCodes.CONTAINER_TYPE_IN_USE);
+        }
+    }
+
+    /**
+     * Sets the order of all container types at once (W08.4, drag to reorder): position i of the list becomes sort
+     * order i + 1.
+     *
+     * @param order every container type exactly once, with the version the client read
+     * @return all container types in the new order
+     * @throws ValidationException 400 {@code DUPLICATE} on {@code containerTypes} when the list names one twice
+     * @throws ConflictException 409 {@code CONTAINER_TYPE_ORDER_MISMATCH} when the list does not name exactly the
+     *     current container types, {@code CONCURRENT_MODIFICATION} when one was changed since it was read
+     */
+    @Transactional
+    public List<ContainerTypeView> reorder(List<ContainerTypeVersion> order) {
+        Map<Long, ContainerType> current = containerTypes.findAllByOrderBySortOrderAscIdAsc().stream()
+                .collect(Collectors.toMap(ContainerType::getId, Function.identity()));
+        Set<Long> requested = new HashSet<>();
+        order.forEach(entry -> requested.add(entry.id()));
+        if (requested.size() != order.size()) {
+            throw new ValidationException(new FieldViolation(ORDER_FIELD, ErrorCodes.FIELD_DUPLICATE));
+        }
+        if (!requested.equals(current.keySet())) {
+            throw new ConflictException(ErrorCodes.CONTAINER_TYPE_ORDER_MISMATCH);
+        }
+        for (int position = 0; position < order.size(); position++) {
+            ContainerType type = current.get(order.get(position).id());
+            OptimisticLocking.verify(order.get(position).version(), type);
+            type.setSortOrder(position + 1);
+        }
+        containerTypes.flush();
+        Map<Long, Long> uses = usages.count(current.keySet());
+        return order.stream().map(entry -> current.get(entry.id()))
+                .map(type -> ContainerTypeView.of(type, uses.get(type.getId()))).toList();
+    }
+
+    /** @return the capacity unit, {@code null} without capacity */
+    private @Nullable Unit validate(ContainerTypeDraft draft) {
+        UniqueNames.requireValidName(NAME_FIELD, draft.name(), ContainerType.NAME_MAX_LENGTH);
+        if (draft.capacityAmount() == null && draft.capacityUnitId() == null) {
+            return null;
+        }
+        if (draft.capacityAmount() == null) {
+            throw new ValidationException(new FieldViolation(CAPACITY_AMOUNT_FIELD,
+                    ErrorCodes.FIELD_CAPACITY_INCOMPLETE));
+        }
+        if (draft.capacityUnitId() == null) {
+            throw new ValidationException(new FieldViolation(CAPACITY_UNIT_FIELD,
+                    ErrorCodes.FIELD_CAPACITY_INCOMPLETE));
+        }
+        return units.findById(draft.capacityUnitId()).orElseThrow(() -> new ValidationException(
+                new FieldViolation(CAPACITY_UNIT_FIELD, ErrorCodes.FIELD_UNIT_UNKNOWN)));
+    }
+
+    /** Saves; a race that only the database's unique constraint catches gets the code of the check before it. */
+    private ContainerType saveAndFlush(ContainerType type) {
+        try {
+            return containerTypes.saveAndFlush(type);
+        } catch (DataIntegrityViolationException rejected) {
+            if (UnitConstraints.isViolated(rejected, UnitConstraints.CONTAINER_TYPE_NAME)) {
+                throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            }
+            throw rejected;
+        }
+    }
+
+    private ContainerType find(long id) {
+        return containerTypes.findById(id).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
+    }
+
+    private ContainerTypeView view(ContainerType type) {
+        return ContainerTypeView.of(type, usages.count(type.getId()));
+    }
+}

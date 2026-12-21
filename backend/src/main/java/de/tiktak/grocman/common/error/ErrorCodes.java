@@ -178,6 +178,28 @@ public final class ErrorCodes {
     /** Field: the content of the file is not one of the allowed types {0}. */
     public static final String FIELD_FILE_TYPE_NOT_ALLOWED = "FILE_TYPE_NOT_ALLOWED";
 
+    // --- units, conversions, container types (FM-U, FM-CT, W07, W08.4) ---------------------------------------------
+    /** 409: the abbreviation is already used by another unit, ignoring case and accents. */
+    public static final String ABBREVIATION_NOT_UNIQUE = "ABBREVIATION_NOT_UNIQUE";
+    /** 409: the unit is used (conversions, container types, products, stock …): deactivate it instead. */
+    public static final String UNIT_IN_USE = "UNIT_IN_USE";
+    /** 409: this scope already has a conversion between the two units, in one direction or the other (FM-U-1). */
+    public static final String CONVERSION_EXISTS = "CONVERSION_EXISTS";
+    /** 422: no chain of conversions leads from unit {0} to unit {1} (FM-U-4). */
+    public static final String CONVERSION_NOT_FOUND = "CONVERSION_NOT_FOUND";
+    /** 422: the amount converted from unit {0} to unit {1} is too large or too small to be stored. */
+    public static final String CONVERSION_OUT_OF_RANGE = "CONVERSION_OUT_OF_RANGE";
+    /** 409: the container type is used by stock entries or products: deactivate it instead (FM-CT-1). */
+    public static final String CONTAINER_TYPE_IN_USE = "CONTAINER_TYPE_IN_USE";
+    /** 409: the new order does not list exactly the current container types (W08.4). */
+    public static final String CONTAINER_TYPE_ORDER_MISMATCH = "CONTAINER_TYPE_ORDER_MISMATCH";
+    /** Field: no unit has this id. */
+    public static final String FIELD_UNIT_UNKNOWN = "UNIT_UNKNOWN";
+    /** Field: a conversion connects two different units. */
+    public static final String FIELD_SAME_UNIT = "SAME_UNIT";
+    /** Field: a capacity needs both an amount and a unit. */
+    public static final String FIELD_CAPACITY_INCOMPLETE = "CAPACITY_INCOMPLETE";
+
     private ErrorCodes() {
     }
 
