@@ -5,6 +5,8 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.masterdata.persistence.ProductGroupRepository;
 import de.tiktak.grocman.masterdata.persistence.RecordFilters;
 import de.tiktak.grocman.masterdata.persistence.StoreProductGroupOrderRepository;
+import de.tiktak.grocman.masterdata.persistence.StoreRepository;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -23,12 +25,14 @@ public class ProductGroupService {
 
     private final ProductGroupRepository groups;
     private final StoreProductGroupOrderRepository groupOrders;
+    private final StoreRepository stores;
     private final RecordUses uses;
 
     ProductGroupService(ProductGroupRepository groups, StoreProductGroupOrderRepository groupOrders,
-            RecordUses uses) {
+            StoreRepository stores, RecordUses uses) {
         this.groups = groups;
         this.groupOrders = groupOrders;
+        this.stores = stores;
         this.uses = uses;
     }
 
@@ -84,6 +88,8 @@ public class ProductGroupService {
 
     /**
      * Deletes a product group that no product uses, with its positions in the stores' own orders, in one transaction.
+     * Like every change of a store's order, it first locks the stores whose order it changes (in the order of their
+     * ids), so that all such transactions lock in one order: store rows, then order rows, then the group.
      *
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product group does not exist
      * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}, or
@@ -94,9 +100,13 @@ public class ProductGroupService {
         ProductGroup group = NamedRecords.find(groups, id);
         OptimisticLocking.verify(version, group);
         NamedRecords.requireUnused(uses.count(RecordKind.PRODUCT_GROUP, id), ErrorCodes.PRODUCT_GROUP_IN_USE);
+        List<Long> storeIds = groupOrders.findByProductGroupId(id).stream()
+                .map(position -> position.getStore().getId()).distinct().toList();
+        if (!storeIds.isEmpty()) {
+            stores.findLockedByIdIn(storeIds);
+        }
         groupOrders.deleteAll(groupOrders.findByProductGroupId(id));
-        groups.delete(group);
-        groups.flush();
+        NamedRecords.deleteAndFlush(groups, group, ErrorCodes.PRODUCT_GROUP_IN_USE);
     }
 
     private ProductGroupView view(ProductGroup group) {

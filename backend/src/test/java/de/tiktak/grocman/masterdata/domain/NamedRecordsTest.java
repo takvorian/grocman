@@ -3,13 +3,16 @@ package de.tiktak.grocman.masterdata.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.masterdata.persistence.StateRepository;
 import java.sql.SQLException;
+import java.util.List;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -37,6 +40,29 @@ class NamedRecordsTest {
         when(repository.saveAndFlush(any())).thenThrow(other);
 
         assertThatThrownBy(() -> NamedRecords.saveAndFlush(repository, state, NAME_CONSTRAINT)).isSameAs(other);
+    }
+
+    // FM-L-1, FM-L-2, FM-L-3, FM-ST-1: a foreign key that stops a deletion the counts missed gives the record's code
+    @Test
+    void refusedDeletion_isTheRecordsInUseCode() {
+        for (String code : List.of(ErrorCodes.LOCATION_IN_USE, ErrorCodes.STORE_IN_USE, ErrorCodes.PRODUCT_GROUP_IN_USE,
+                ErrorCodes.STATE_IN_USE, ErrorCodes.ACTION_IN_USE)) {
+            StateRepository refusing = mock(StateRepository.class);
+            doThrow(rejected("fk_action_default_state")).when(refusing).flush();
+
+            assertThatThrownBy(() -> NamedRecords.deleteAndFlush(refusing, state, code))
+                    .isInstanceOfSatisfying(ConflictException.class,
+                            conflict -> assertThat(conflict.getCode()).isEqualTo(code));
+            verify(refusing).delete(state);
+        }
+    }
+
+    @Test
+    void acceptedDeletion_isFlushed() {
+        NamedRecords.deleteAndFlush(repository, state, ErrorCodes.STATE_IN_USE);
+
+        verify(repository).delete(state);
+        verify(repository).flush();
     }
 
     private static DataIntegrityViolationException rejected(String constraint) {

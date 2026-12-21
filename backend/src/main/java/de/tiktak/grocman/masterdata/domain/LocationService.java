@@ -100,8 +100,7 @@ public class LocationService {
         Location location = NamedRecords.find(locations, id);
         OptimisticLocking.verify(version, location);
         NamedRecords.requireUnused(uses.count(RecordKind.LOCATION, id), ErrorCodes.LOCATION_IN_USE);
-        locations.delete(location);
-        locations.flush();
+        NamedRecords.deleteAndFlush(locations, location, ErrorCodes.LOCATION_IN_USE);
     }
 
     /**

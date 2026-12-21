@@ -2,6 +2,8 @@ package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.file.domain.FileMetadata;
 import de.tiktak.grocman.file.domain.FileService;
@@ -99,6 +101,7 @@ public class StoreService {
 
     /**
      * Deletes a store that nothing uses, with its own product group order (FM-L-3) and its logo, in one transaction.
+     * It locks the store first, like a save of the store's order, so a save waits and then finds the store gone (404).
      *
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the store does not exist
      * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}, or
@@ -106,13 +109,12 @@ public class StoreService {
      */
     @Transactional
     public void delete(long id, long version) {
-        Store store = NamedRecords.find(stores, id);
+        Store store = stores.findLockedById(id).orElseThrow(NamedRecords::notFound);
         OptimisticLocking.verify(version, store);
         NamedRecords.requireUnused(uses.count(RecordKind.STORE, id), ErrorCodes.STORE_IN_USE);
         Long logo = store.getLogoFileId();
         groupOrders.deleteAll(groupOrders.findByStoreId(id));
-        stores.delete(store);
-        stores.flush();
+        NamedRecords.deleteAndFlush(stores, store, ErrorCodes.STORE_IN_USE);
         if (logo != null) {
             files.delete(logo);
         }
@@ -174,12 +176,20 @@ public class StoreService {
         return view(saved);
     }
 
-    /** FM-L-4: the receipt text is matched against a receipt header: character rules of names, no invisible marks. */
+    /**
+     * FM-L-4: the receipt text is matched line by line against a receipt's header, so it is a single line: no line
+     * breaks or tabs ({@code TEXT_NOT_SINGLE_LINE}), otherwise the character rules of names.
+     */
     private static void validate(StoreDraft draft) {
         String receiptText = draft.receiptText();
-        if (receiptText != null && !UniqueNames.displayName(receiptText).isEmpty()) {
-            UniqueNames.requireValidFreeName(RECEIPT_TEXT_FIELD, receiptText, Store.RECEIPT_TEXT_MAX_LENGTH);
+        if (receiptText == null || UniqueNames.displayName(receiptText).isEmpty()) {
+            return;
         }
+        if (!Store.isSingleLine(UniqueNames.displayName(receiptText))) {
+            throw new ValidationException(
+                    new FieldViolation(RECEIPT_TEXT_FIELD, ErrorCodes.FIELD_TEXT_NOT_SINGLE_LINE));
+        }
+        UniqueNames.requireValidFreeName(RECEIPT_TEXT_FIELD, receiptText, Store.RECEIPT_TEXT_MAX_LENGTH);
     }
 
     private StoreView view(Store store) {

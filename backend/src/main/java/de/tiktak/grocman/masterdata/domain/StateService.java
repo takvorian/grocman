@@ -86,8 +86,7 @@ public class StateService {
         State state = NamedRecords.find(states, id);
         OptimisticLocking.verify(version, state);
         NamedRecords.requireUnused(uses.count(RecordKind.STATE, id), ErrorCodes.STATE_IN_USE);
-        states.delete(state);
-        states.flush();
+        NamedRecords.deleteAndFlush(states, state, ErrorCodes.STATE_IN_USE);
     }
 
     private StateView view(State state) {

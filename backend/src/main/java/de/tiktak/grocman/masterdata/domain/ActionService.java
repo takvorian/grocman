@@ -99,8 +99,7 @@ public class ActionService {
         Action action = NamedRecords.find(actions, id);
         OptimisticLocking.verify(version, action);
         NamedRecords.requireUnused(uses.count(RecordKind.ACTION, id), ErrorCodes.ACTION_IN_USE);
-        actions.delete(action);
-        actions.flush();
+        NamedRecords.deleteAndFlush(actions, action, ErrorCodes.ACTION_IN_USE);
     }
 
     /** The proposed state: it must exist and, unless it is the current one, be active. */

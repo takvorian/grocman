@@ -52,6 +52,22 @@ final class NamedRecords {
         }
     }
 
+    /**
+     * Deletes and flushes; a use that the counts missed (a record referencing this one was saved meanwhile, or a module
+     * reports no count for a reference) is stopped by a foreign key and gets the record's own code too.
+     *
+     * @throws ConflictException 409 {@code inUseCode} when the database refuses the deletion
+     */
+    static <T extends NamedRecord> void deleteAndFlush(NamedRecordRepository<T> repository, T entity,
+            String inUseCode) {
+        try {
+            repository.delete(entity);
+            repository.flush();
+        } catch (DataIntegrityViolationException referenced) {
+            throw new ConflictException(inUseCode);
+        }
+    }
+
     /** @throws NotFoundException 404 when there is no such record */
     static <T extends NamedRecord> T find(NamedRecordRepository<T> repository, long id) {
         return repository.findById(id).orElseThrow(NamedRecords::notFound);
