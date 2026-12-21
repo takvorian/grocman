@@ -1,15 +1,12 @@
 package de.tiktak.grocman.keys.domain;
 
+import de.tiktak.grocman.common.domain.StartupAttempts;
 import de.tiktak.grocman.common.text.InstallationLanguage;
 import de.tiktak.grocman.keys.persistence.BookingKeyRepository;
 import de.tiktak.grocman.keys.persistence.KeyTypeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.ConcurrencyFailureException;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Shipped key types and keys (FM-K-2, FM-K-4, Q-I18N-7), run at every start.
@@ -19,8 +16,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * be deleted and therefore prove that the installation happened, so renamed types keep their names and a deleted
  * "product tags" type does not come back at the next start.
  *
- * <p>Two instances starting at once on an empty database both try to create the data; the unique constraints let only
- * one transaction commit. The other one fails, retries once, finds the data and changes nothing.
+ * <p>Instances starting at once on an empty database all try to create the data; the unique constraints let only one
+ * transaction commit. The others repeat their attempt ({@link StartupAttempts}), find the data and change nothing.
  */
 @Service
 public class KeysBootstrap {
@@ -30,24 +27,23 @@ public class KeysBootstrap {
     private final KeyTypeRepository keyTypes;
     private final BookingKeyRepository keys;
     private final InstallationLanguage installationLanguage;
-    private final TransactionTemplate transactions;
+    private final StartupAttempts attempts;
 
     KeysBootstrap(KeyTypeRepository keyTypes, BookingKeyRepository keys, InstallationLanguage installationLanguage,
-            PlatformTransactionManager transactionManager) {
+            StartupAttempts attempts) {
         this.keyTypes = keyTypes;
         this.keys = keys;
         this.installationLanguage = installationLanguage;
-        this.transactions = new TransactionTemplate(transactionManager);
+        this.attempts = attempts;
     }
 
-    /** Creates the shipped data at the first installation; retries once when a concurrent start created it. */
+    /**
+     * Creates the shipped data at the first installation.
+     *
+     * @throws IllegalStateException when the data is neither there nor could be created (see {@link StartupAttempts})
+     */
     public void initialize() {
-        try {
-            transactions.executeWithoutResult(status -> createOnFirstInstallation());
-        } catch (DataIntegrityViolationException | ConcurrencyFailureException concurrentStart) {
-            LOG.info("Another instance created the shipped key types at the same time; checking again");
-            transactions.executeWithoutResult(status -> createOnFirstInstallation());
-        }
+        attempts.run("the shipped key types", this::createOnFirstInstallation);
     }
 
     private void createOnFirstInstallation() {

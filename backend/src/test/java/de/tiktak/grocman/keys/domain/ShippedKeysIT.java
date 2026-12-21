@@ -51,8 +51,9 @@ class ShippedKeysIT {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    private static final int PARALLEL_STARTS = 4;
-    private static final int INSTALLATION_ROUNDS = 3;
+    /** Eight starters lose races in turn; with the former single retry this failed in every run on MariaDB. */
+    private static final int PARALLEL_STARTS = 8;
+    private static final int INSTALLATION_ROUNDS = 5;
 
     @Test // FM-K-2, FM-K-4, Q-I18N-7: every shipped key type with its keys in the installation language (en)
     @Transactional(readOnly = true)
@@ -128,7 +129,7 @@ class ShippedKeysIT {
         assertThat(keys.count()).isEqualTo(keyCount);
     }
 
-    @Test // L1, Q-I18N-7: instances installing at the same time create the shipped data exactly once
+    @Test // L1, Q-I18N-7, FM-K-2: instances installing at the same time create the shipped data exactly once
     void concurrentFirstInstallation_createsTheDataOnce() throws Exception {
         try {
             for (int round = 0; round < INSTALLATION_ROUNDS; round++) {

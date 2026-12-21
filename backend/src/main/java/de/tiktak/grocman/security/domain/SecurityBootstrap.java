@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.domain;
 
+import de.tiktak.grocman.common.domain.StartupAttempts;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.InstallationLanguage;
@@ -11,7 +12,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * First start (runs at every start, changes only what is missing):
@@ -22,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       a valid password the start fails; a password is never generated or logged. Once a user exists, both
  *       variables are ignored.</li>
  * </ul>
+ * Instances starting at once on an empty database are separated by the unique constraints of roles and user names;
+ * a loser repeats its attempt ({@link StartupAttempts}) and then finds what the winner created.
  */
 @Service
 public class SecurityBootstrap {
@@ -36,21 +38,29 @@ public class SecurityBootstrap {
     private final InstallationLanguage installationLanguage;
     private final String adminUsername;
     private final String adminPassword;
+    private final StartupAttempts attempts;
 
     SecurityBootstrap(RoleRepository roles, UserAccountRepository users, UserAccountService accounts,
             InstallationLanguage installationLanguage, @Value("${grocman.admin.username}") String adminUsername,
-            @Value("${grocman.admin.password}") String adminPassword) {
+            @Value("${grocman.admin.password}") String adminPassword, StartupAttempts attempts) {
         this.roles = roles;
         this.users = users;
         this.accounts = accounts;
         this.installationLanguage = installationLanguage;
         this.adminUsername = adminUsername;
         this.adminPassword = adminPassword;
+        this.attempts = attempts;
     }
 
-    /** @throws IllegalStateException when the administrator must be created but cannot be */
-    @Transactional
+    /**
+     * @throws IllegalStateException when the administrator must be created but cannot be, or when roles and
+     *     administrator are neither there nor could be created (see {@link StartupAttempts})
+     */
     public void initialize() {
+        attempts.run("the shipped roles and the first administrator", this::createMissing);
+    }
+
+    private void createMissing() {
         createMissingShippedRoles();
         if (users.count() == 0) {
             createAdministrator();
