@@ -46,6 +46,19 @@ describe('remembered view state (Q-UX-2)', () => {
     expect(server.views.get('test.list')?.content).toEqual({ size: 100 });
   });
 
+  it('Q-UX-2: closing or reloading the tab sends a pending save at once, as keepalive request', async () => {
+    const { server } = setUpApp({ user: testUser() });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const view = createViewMemory('test.list', { delayMs: 1000, onFailure: vi.fn() });
+    view.save({ size: 100 });
+    vi.advanceTimersByTime(10);
+    window.dispatchEvent(new Event('pagehide'));
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(server.requestsTo('PUT', PATH)).toHaveLength(1));
+    expect(server.requestsTo('PUT', PATH)[0]?.keepalive).toBe(true);
+    expect(server.views.get('test.list')?.content).toEqual({ size: 100 });
+  });
+
   it('Q-UX-2: a state too large for the server keeps sort, size and columns and drops the filters', async () => {
     const { server } = setUpApp({ user: testUser() });
     const { view } = memory();

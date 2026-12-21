@@ -4,7 +4,8 @@ import { api, call, ErrorCode, isApiError } from '@/api';
  * Q-UX-2: the remembered state of one list at the user (`GET`/`PUT /api/v1/me/views/{viewKey}`). Saving is debounced
  * and never blocks the list: changes in quick succession end in one request, the last state wins, a 409 (saved in
  * another tab meanwhile) is resolved by reading the current version and saving again. A failure is reported once
- * through `onFailure`; the list keeps working with its state in memory.
+ * through `onFailure`; the list keeps working with its state in memory. Closing or reloading the tab (`pagehide`)
+ * sends a pending save at once, as a `keepalive` request the browser still delivers after the page is gone.
  */
 export interface ViewMemory {
   /** The stored content, or `undefined` when nothing is stored (404) or it cannot be read now. */
@@ -29,6 +30,19 @@ const SILENT = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD
 
 /** Memories with a save not yet answered: sign-out sends them first (`flushViewSaves`). */
 const unsettled = new Set<{ settle(): Promise<void> }>();
+let listeningForPageHide = false;
+
+/** The page goes away (tab closed, reloaded, left): a change of the last moments is not lost to the debounce. */
+function listenForPageHide(): void {
+  if (!listeningForPageHide) {
+    listeningForPageHide = true;
+    window.addEventListener('pagehide', () => {
+      unsettled.forEach((memory) => {
+        void memory.settle();
+      });
+    });
+  }
+}
 
 /**
  * Q-UX-2: sends every pending view save now and waits for the answers, at most `maxWaitMs` (a hanging server must not
@@ -49,6 +63,7 @@ export async function flushViewSaves(maxWaitMs = Number.POSITIVE_INFINITY): Prom
 }
 
 export function createViewMemory(viewKey: string, options: ViewMemoryOptions): ViewMemory {
+  listenForPageHide();
   /** The stored version; `undefined` = nothing stored. */
   let version: number | undefined;
   let lastSaved: string | undefined;
@@ -73,7 +88,8 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
     for (let attempt = 1; ; attempt += 1) {
       try {
         const body = version === undefined ? { content } : { content, version };
-        version = (await call(api.putView({ path: { viewKey }, body }))).version;
+        // keepalive: a save sent while the page goes away still arrives (`pagehide`).
+        version = (await call(api.putView({ path: { viewKey }, body, keepalive: true }))).version;
         return;
       } catch (error) {
         if (!isApiError(error, ErrorCode.CONCURRENT_MODIFICATION) || attempt >= CONFLICT_ATTEMPTS) {
