@@ -6,7 +6,7 @@ import { defineFeature } from '@/app/features/feature';
 import { installationCurrency, installationTimeZone, installationWeekStart, useFormat } from '@/shared/format';
 import { reportedMissingKeys } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
-import { withPermissions, type FakeServer } from '@/test/fakeServer';
+import { problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import {
   generalSettings, installSettingsServer, type SettingsServer, type ValueCheck,
 } from '@/test/settings/settingsServer';
@@ -244,6 +244,21 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
     expect(await screen.findByText('The settings were changed by someone else meanwhile. Please save again.'))
       .toBeInTheDocument();
     expect(field('Currency')).toHaveValue('NOK');
+    await save(user);
+    expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
+  });
+
+  it('M1-W0 (9) FM-SET: a refusal by a business rule (422) shows the server\'s reason; the input stays', async () => {
+    const { user, server } = await openGeneral();
+    const original = server.handlerFor('PUT', '/api/v1/settings');
+    server.on('PUT', '/api/v1/settings', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED',
+      'The currency cannot change while prices are open.'));
+    await typeInto(user, 'Currency', 'NOK');
+    await save(user);
+    expect(await screen.findByText('The settings were not saved: The currency cannot change while prices are open.'))
+      .toBeInTheDocument();
+    expect(field('Currency')).toHaveValue('NOK');
+    server.on('PUT', '/api/v1/settings', original);
     await save(user);
     expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
   });

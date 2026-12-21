@@ -42,7 +42,7 @@ function submit(): void {
     </fieldset>
     <div class="setting-entries__status" aria-live="polite">
       <UiMessage v-if="settings.message.value !== undefined" :tone="settings.message.value.tone">
-        {{ t(settings.message.value.key) }}
+        {{ t(settings.message.value.key, settings.message.value.args) }}
       </UiMessage>
     </div>
     <div v-if="changeable" class="setting-entries__actions">

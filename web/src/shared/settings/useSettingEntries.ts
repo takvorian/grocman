@@ -4,7 +4,7 @@ import { developerLog } from '@/shared/composables/developerLog';
 import { confirm } from '@/shared/composables/confirmation';
 import { trackUnsavedChanges } from '@/shared/form';
 import { useFormat } from '@/shared/format';
-import { textKey, useText, type TextKey } from '@/shared/i18n';
+import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
 import { knowsValues } from './settingDisplay';
 import type { SettingText, SettingTexts } from './settingTexts';
@@ -44,6 +44,7 @@ interface MutableEntry {
 export interface SettingsMessage {
   tone: 'error' | 'info';
   key: TextKey;
+  args?: readonly TextArgument[];
 }
 
 export interface SettingEntriesOptions {
@@ -294,6 +295,9 @@ export function useSettingEntries(options: SettingEntriesOptions) {
         await resolveConflict(sent);
       } else if (isApiError(error) && error.status === BAD_REQUEST) {
         showFieldErrors(error, sent);
+      } else if (isApiError(error) && error.status === UNPROCESSABLE) {
+        // M1-W0 (9): a business rule refused the change; the server says which (plain text, shown literally)
+        message.value = { tone: 'error', key: textKey('web.settings.refused'), args: [error.detail] };
       } else {
         throw error;
       }
@@ -342,5 +346,6 @@ export function useSettingEntries(options: SettingEntriesOptions) {
 }
 
 const BAD_REQUEST = 400;
+const UNPROCESSABLE = 422;
 
 export type SettingEntries = ReturnType<typeof useSettingEntries>;
