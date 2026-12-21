@@ -6,6 +6,7 @@ import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n
 import type { FieldMessage } from '@/shared/ui';
 import { copyValues, sameValues } from './equality';
 import { rulePathOf, setValueAt, valueAt } from './paths';
+import { afterPointerInteraction, watchPointerPresses } from './pointerInteraction';
 import { confirmDiscard, trackUnsavedChanges } from './unsavedChanges';
 import type { FormRules, ValidationMessage } from './validators';
 
@@ -93,7 +94,7 @@ export interface Form<T extends object, R> {
   idOf(path: string): string;
   errorsOf(path: string): readonly FieldMessage[];
   set(path: string, value: unknown): void;
-  /** The field was left: check it. */
+  /** The field was left: check it (after the click when a pointer press left it, M1-W0 (2)). */
   touch(path: string): void;
   /** Takes a loaded entity as the state to edit (not dirty), clearing every message. */
   load(values: T, version?: number): void;
@@ -164,6 +165,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     return [...mountedFields.values()].includes(path);
   }
 
+  watchPointerPresses();
   const dirty = computed(() => !sameValues(values, loaded.value, unordered));
   /** The save running now (`submit`), so that leaving waits for its answer before it asks (W00.7). */
   let saving: Promise<unknown> | undefined;
@@ -199,6 +201,13 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     }
   }
 
+  /** M1-W0 (2): checked once a press that left the field has become a click, so a message cannot move its target. */
+  function touch(path: string): void {
+    afterPointerInteraction(() => {
+      validate(path);
+    });
+  }
+
   function register(vnode: VNode, path: string): void {
     mountedFields.set(vnode.component ?? vnode.el as object, path);
   }
@@ -208,9 +217,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       id: idOf(path),
       modelValue: valueAt(values, path) as V,
       'onUpdate:modelValue': (value: V) => set(path, value),
-      onBlur: () => {
-        validate(path);
-      },
+      onBlur: () => touch(path),
       errors: errorsOf(path),
       onVnodeMounted: (vnode) => register(vnode, path),
       onVnodeUpdated: (vnode) => register(vnode, path),
@@ -432,9 +439,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     idOf,
     errorsOf,
     set,
-    touch: (path) => {
-      validate(path);
-    },
+    touch,
     load,
     rebase,
     reset: () => load(loaded.value, version.value),

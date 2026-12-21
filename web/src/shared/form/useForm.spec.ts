@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { demoFeature } from '@/test/demo/demoFeature';
@@ -8,6 +9,7 @@ import {
   DEMO_PATH, demoItem, installDemoServer, TAKEN_NAME, UNSHOWN_FIELD_TRIGGER, type DemoItem,
 } from '@/test/demo/demoServer';
 import { api, call } from '@/api';
+import { RELEASE_WITHOUT_CLICK_MS } from './pointerInteraction';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
 
 const ITEM_PATH = `${DEMO_PATH}/7`;
@@ -56,6 +58,75 @@ describe('form building block (W00.7)', () => {
       await user.type(field('Name'), 'B');
       expect(screen.queryByText('Please fill in this field.')).toBeNull();
       expect(field('Name')).not.toHaveAttribute('aria-invalid');
+    });
+
+  /** Whether the message was on the page when the element got its click (the click lands before anything moves). */
+  function messageAtClick(element: HTMLElement, message: string): { shown: boolean | undefined } {
+    const seen: { shown: boolean | undefined } = { shown: undefined };
+    element.addEventListener('click', () => {
+      seen.shown = screen.queryByText(message) !== null;
+    });
+    return seen;
+  }
+
+  it('M1-W0 (2) W00.7: leaving a field by pressing the mouse elsewhere shows its message only after the click',
+    async () => {
+      const { user } = await renderEdit();
+      await user.clear(field('Name'));
+      const active = screen.getByRole('checkbox', { name: 'Active' });
+      const atClick = messageAtClick(active, 'Please fill in this field.');
+      await user.pointer({ keys: '[MouseLeft>]', target: active });
+      expect(field('Name')).not.toHaveFocus();
+      await settle();
+      expect(screen.queryByText('Please fill in this field.')).toBeNull(); // the press has not become a click yet
+      await user.pointer({ keys: '[/MouseLeft]', target: active });
+      expect(atClick.shown).toBe(false);
+      expect(active).toBeChecked(); // the click reached the check box
+      expect(await screen.findByText('Please fill in this field.')).toBeInTheDocument();
+    });
+
+  it('M1-W0 (2) W00.7: a tap behaves the same; a press that ends without a click shows the message a moment later',
+    async () => {
+      const { user } = await renderEdit();
+      await user.clear(field('Name'));
+      const active = screen.getByRole('checkbox', { name: 'Active' });
+      const atClick = messageAtClick(active, 'Please fill in this field.');
+      await user.pointer([{ keys: '[TouchA>]', target: active }, { keys: '[/TouchA]', target: active }]);
+      expect(atClick.shown).toBe(false);
+      expect(await screen.findByText('Please fill in this field.')).toBeInTheDocument();
+
+      await user.type(field('Name'), 'B');
+      await user.clear(field('Name'));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        field('Name').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        field('Name').blur(); // e.g. the window lost the focus during a drag
+        field('Name').dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        vi.advanceTimersByTime(RELEASE_WITHOUT_CLICK_MS - 1);
+        await nextTick();
+        expect(screen.queryByText('Please fill in this field.')).toBeNull();
+        vi.advanceTimersByTime(1);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(await screen.findByText('Please fill in this field.')).toBeInTheDocument();
+    });
+
+  it('M1-W0 (2) W00.7: pressing "Save" after leaving a field saves with one click and shows nothing before it',
+    async () => {
+      const { user, server } = await renderEdit();
+      await user.clear(field('Note'));
+      await user.type(field('Note'), 'new');
+      await user.clear(field('Name'));
+      const save = screen.getByRole('button', { name: 'Save' });
+      const atClick = messageAtClick(save, 'Please fill in this field.');
+      await user.click(save);
+      expect(atClick.shown).toBe(false);
+      expect(field('Name')).toHaveFocus(); // the save ran on this click: it checked the form and focused the field
+      expect(screen.getByText('Please correct the marked fields.')).toBeInTheDocument();
+      await user.type(field('Name'), 'Milk');
+      await user.click(save);
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
     });
 
   it('W00.7: on save every field is checked and the first invalid one gets the focus; nothing is sent',
