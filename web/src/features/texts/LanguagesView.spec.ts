@@ -93,14 +93,23 @@ describe('W25.3 languages', () => {
     expect(within(row('en')).queryByText('Default')).toBeNull();
   });
 
-  it('W25.3: deactivating English is refused with the server\'s reason; an edit of the name is saved', async () => {
+  it('W25.1, W25.3: English and the default language offer no "delete"; "active" cannot be unticked, the reason is '
+    + 'shown; an edit of the name is saved', async () => {
     const { user, backend, language } = await renderLanguages();
+    await user.click(within(row('en')).getByRole('button', { name: 'Actions for en' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Make default language' })).toBeNull();
+    await user.keyboard('{Escape}');
     await chooseAction(user, 'en', 'Edit');
     const dialog = await screen.findByRole('dialog', { name: 'Edit English' });
-    await user.click(within(dialog).getByLabelText('Active'));
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await within(dialog).findByText('English is the fallback and stays active.')).toBeInTheDocument();
-    await user.click(within(dialog).getByLabelText('Active'));
+    const active = within(dialog).getByRole('checkbox', { name: 'Active' });
+    expect(active).toBeDisabled();
+    expect(active).toHaveAccessibleDescription('English is the fallback language and always stays active.');
+    const fallbackDefault = within(dialog).getByRole('checkbox', { name: 'Default language' });
+    expect(fallbackDefault).toBeDisabled();
+    expect(fallbackDefault).toHaveAccessibleDescription(
+      'To change the default language, make another language the default language.');
     await user.clear(within(dialog).getByLabelText('Name'));
     await user.type(within(dialog).getByLabelText('Name'), 'English (UK)');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -148,17 +157,57 @@ describe('W25.3 languages', () => {
     expect(deleted?.headers.get('If-Match')).toBe('"2"');
   });
 
-  it('W25.3: making an inactive language the default is refused with the server\'s reason, which can be dismissed',
-    async () => {
-      const { user } = await renderLanguages({}, (backend) => {
-        backend.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, version: 0 });
+  it('W25.1, W25.3: an inactive language is not offered as default; deactivated meanwhile, the server\'s reason is '
+    + 'shown and can be dismissed', async () => {
+      const { user, backend } = await renderLanguages({}, (languages) => {
+        languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, version: 0 });
       });
-      await chooseAction(user, 'fr', 'Make default language');
-      expect(await screen.findByText('The default language must stay active.')).toBeInTheDocument();
+      await user.click(within(row('fr')).getByRole('button', { name: 'Actions for fr' }));
+      expect(await screen.findByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Make default language' })).toBeNull();
+      await user.keyboard('{Escape}');
+      Object.assign(backend.languages[1] ?? {}, { active: false, version: 5 }); // German, deactivated in another tab
+      await chooseAction(user, 'de', 'Make default language');
+      expect(await screen.findByText('Changed meanwhile.')).toBeInTheDocument();
       expect(within(row('en')).getByText('Default')).toBeInTheDocument();
+      await vi.waitFor(() => expect(within(row('de')).getByText('Inactive')).toBeInTheDocument(), WAIT);
       await user.click(screen.getByRole('button', { name: 'Close message' }));
-      expect(screen.queryByText('The default language must stay active.')).toBeNull();
+      expect(screen.queryByText('Changed meanwhile.')).toBeNull();
     });
+
+  it('W25.1: "active" and "default language" of another language exclude what the server refuses; a refusal of a '
+    + 'change made meanwhile stays at the form', async () => {
+    const { user, backend } = await renderLanguages({}, (languages) => {
+      languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, version: 0 });
+    });
+    await chooseAction(user, 'fr', 'Edit');
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Français' });
+    const active = within(dialog).getByRole('checkbox', { name: 'Active' });
+    const isDefault = within(dialog).getByRole('checkbox', { name: 'Default language' });
+    expect(isDefault).toBeDisabled();
+    expect(isDefault).toHaveAccessibleDescription('Only an active language can be the default language.');
+    await user.click(active);
+    expect(isDefault).toBeEnabled();
+    await user.click(isDefault);
+    expect(active).toBeDisabled();
+    expect(active).toHaveAccessibleDescription('The default language always stays active.');
+    await user.click(isDefault);
+    expect(active).toBeEnabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+
+    await chooseAction(user, 'de', 'Edit');
+    const german = await screen.findByRole('dialog', { name: 'Edit Deutsch' });
+    Object.assign(backend.languages[1] ?? {}, { defaultLanguage: true, version: 3 }); // made the default elsewhere
+    Object.assign(backend.languages[0] ?? {}, { defaultLanguage: false });
+    await user.click(within(german).getByRole('checkbox', { name: 'Active' }));
+    await user.click(within(german).getByRole('button', { name: 'Save' }));
+    await user.click(await within(german).findByRole('button', { name: 'Reload' }));
+    await vi.waitFor(() => expect(within(german).getByRole('checkbox', { name: 'Active' })).toBeDisabled());
+    expect(within(german).getByRole('checkbox', { name: 'Active' })).toBeChecked();
+    expect(within(german).getByRole('checkbox', { name: 'Default language' })).toBeChecked();
+    expect(within(german).getByRole('checkbox', { name: 'Default language' })).toBeDisabled();
+  });
 
   it('W25.3: a language changed meanwhile – "Reload" shows the current state in the dialog', async () => {
     const { user, backend } = await renderLanguages();

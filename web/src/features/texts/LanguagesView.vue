@@ -13,8 +13,9 @@ import { FALLBACK, languageProgress } from './textsApi';
 
 /**
  * W25.3: the languages with code, name, active, default and translation progress; add, change (name, active, default
- * language) and delete. What the server refuses (deleting or deactivating English or the default language, deleting
- * a shipped language) is shown with its reason. After every change the language switcher and the texts follow
+ * language) and delete. What the server always refuses is not offered (W25.1): no "delete" for English and the
+ * default language, no "make default" for an inactive language; what it refuses otherwise (deleting a shipped
+ * language, which the client cannot tell, or a change meanwhile) is shown with its reason. After every change the language switcher and the texts follow
  * (language store `refresh`, W25.5).
  */
 const { t } = useText();
@@ -76,13 +77,14 @@ function actions(language: LanguageDetailsResponse): MenuEntry[] {
       select: () => {
         dialog.value = language;
       } },
-    ...(language.defaultLanguage ? [] : [{ kind: 'action' as const, id: 'default',
+    ...(language.defaultLanguage || !language.active ? [] : [{ kind: 'action' as const, id: 'default',
       label: t('web.languages.makeDefault'), icon: 'check' as const, select: () => void makeDefault(language) }]),
-    { kind: 'action', id: 'delete', label: t('web.languages.delete'), icon: 'delete',
+    ...(language.code === FALLBACK || language.defaultLanguage ? [] : [{ kind: 'action' as const, id: 'delete',
+      label: t('web.languages.delete'), icon: 'delete' as const,
       select: () => void deletion.remove({ name: language.name, version: language.version,
         question: deleteQuestion(language),
         send: (headers) => call(api.deleteLanguage({ path: { code: language.code }, headers })),
-        done: changed, refresh: changed }) },
+        done: changed, refresh: changed }) }]),
   ];
 }
 
