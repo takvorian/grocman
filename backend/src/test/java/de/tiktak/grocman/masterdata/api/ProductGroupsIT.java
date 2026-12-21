@@ -179,16 +179,15 @@ class ProductGroupsIT {
         assertThat(api.getJson(path).get("own").asBoolean()).isTrue();
     }
 
-    @Test // FM-L-3: unknown, repeated and missing groups are field errors; nothing is saved
-    void invalidOrders_areFieldErrors() throws Exception {
+    @Test // FM-L-3: a list that no longer matches the groups is 409 ORDER_MISMATCH, a repeated group 400; nothing saved
+    void invalidOrders_areRefused() throws Exception {
         createGroup();
         long store = createStore();
         for (String path : List.of(GROUP_ORDER, GROUP_ORDER + "?storeId=" + store)) {
             List<Map<String, Object>> entries = entries(api.getJson(path));
             api.putJson(path, body("productGroups", entries.subList(1, entries.size())), WRITER)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.errors[0].field").value("productGroups"))
-                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_ORDER_INCOMPLETE));
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.ORDER_MISMATCH));
             List<Map<String, Object>> twice = new ArrayList<>(entries);
             twice.add(entries.getFirst());
             api.putJson(path, body("productGroups", twice), WRITER)
@@ -197,10 +196,8 @@ class ProductGroupsIT {
             List<Map<String, Object>> unknown = new ArrayList<>(entries);
             unknown.set(0, body("id", -3L));
             api.putJson(path, body("productGroups", unknown), WRITER)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.errors[0].field").value("productGroups[0].id"))
-                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_UNKNOWN_ID))
-                    .andExpect(jsonPath("$.errors[1].code").value(ErrorCodes.FIELD_ORDER_INCOMPLETE));
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.ORDER_MISMATCH));
             api.putJson(path, body("productGroups", List.of(body("version", 1L))), WRITER)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("productGroups[0].id"));
@@ -239,6 +236,21 @@ class ProductGroupsIT {
         withoutVersion.set(0, body("id", withoutVersion.getFirst().get("id")));
         api.putJson(GROUP_ORDER, body("productGroups", withoutVersion), WRITER)
                 .andExpect(status().isConflict());
+    }
+
+    @Test // FM-L-3: the default order's entry version is the group's: a rename between loading and saving conflicts
+    void renameBetweenLoadingAndSavingTheDefaultOrder_isAConflict() throws Exception {
+        JsonNode group = createGroup();
+        createGroup();
+        List<Map<String, Object>> loaded = entries(api.getJson(GROUP_ORDER));
+        api.expect(api.putJson(PRODUCT_GROUPS + "/" + group.get("id").asLong(), withVersion(group(
+                group.get("name").asString() + " renamed", true), group.get("version").asLong()), WRITER), 200);
+
+        api.putJson(GROUP_ORDER, body("productGroups", loaded.reversed()), WRITER)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+        api.expect(api.putJson(GROUP_ORDER, body("productGroups", entries(api.getJson(GROUP_ORDER)).reversed()),
+                WRITER), 200);
     }
 
     @Test // FM-L-3: parallel first saves of a store's order: one wins, the others get 409, the order stays whole

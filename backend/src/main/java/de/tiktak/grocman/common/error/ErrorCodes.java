@@ -78,6 +78,11 @@ public final class ErrorCodes {
     public static final String KEY_TYPE_IN_USE = "KEY_TYPE_IN_USE";
     /** 409: the key is used by bookings or products: deactivate it instead (FM-K-3). */
     public static final String KEY_IN_USE = "KEY_IN_USE";
+    /**
+     * 409: a new order sent as complete list does not name exactly the current records (one was added or deleted
+     * meanwhile); the client reloads. For every order list but the key module's, which has {@link #KEY_ORDER_MISMATCH}.
+     */
+    public static final String ORDER_MISMATCH = "ORDER_MISMATCH";
     /** 409: the new order does not list exactly the current keys of the key type (W22.2). */
     public static final String KEY_ORDER_MISMATCH = "KEY_ORDER_MISMATCH";
     /** 422: a required key type needs an active key, otherwise no booking of its types is possible (FM-BK-4). */
@@ -191,8 +196,8 @@ public final class ErrorCodes {
     public static final String ACTION_IN_USE = "ACTION_IN_USE";
     /** Field: no record with this id exists. */
     public static final String FIELD_UNKNOWN_ID = "UNKNOWN_ID";
-    /** Field: a new order must name every record exactly once; some are missing (added meanwhile). */
-    public static final String FIELD_ORDER_INCOMPLETE = "ORDER_INCOMPLETE";
+    /** Field: a text that is compared line by line (a receipt text, FM-L-4) contains a line break or tab. */
+    public static final String FIELD_TEXT_NOT_SINGLE_LINE = "TEXT_NOT_SINGLE_LINE";
     /** Field: the referenced record is inactive and cannot be chosen any more. */
     public static final String FIELD_REFERENCE_INACTIVE = "REFERENCE_INACTIVE";
     /** Field: the picture cannot be read (damaged, or an unsupported variant of its format). */

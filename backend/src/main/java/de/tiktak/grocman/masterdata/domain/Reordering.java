@@ -26,26 +26,19 @@ final class Reordering {
      * The list must name every current record exactly once.
      *
      * @param field the list's field in the request
-     * @throws ValidationException 400 with every violation: {@code DUPLICATE} on {@code field} for a record named
-     *     twice, {@code UNKNOWN_ID} on {@code field[i].id} for an id that is not a current record (deleted meanwhile),
-     *     {@code ORDER_INCOMPLETE} on {@code field} when current records are missing (created meanwhile)
+     * @throws ValidationException 400 {@code DUPLICATE} on {@code field} when a record is named twice
+     * @throws ConflictException 409 {@code ORDER_MISMATCH} when the list names a record that no longer exists or
+     *     misses one created meanwhile: only reloading helps
      */
     static void requireEveryOnce(String field, List<RecordVersion> order, Set<Long> current) {
-        List<FieldViolation> violations = new ArrayList<>();
         Set<Long> named = new HashSet<>();
-        for (int index = 0; index < order.size(); index++) {
-            long id = order.get(index).id();
-            if (!named.add(id)) {
-                violations.add(new FieldViolation(field, ErrorCodes.FIELD_DUPLICATE));
-            } else if (!current.contains(id)) {
-                violations.add(new FieldViolation(field + "[" + index + "].id", ErrorCodes.FIELD_UNKNOWN_ID));
+        for (RecordVersion entry : order) {
+            if (!named.add(entry.id())) {
+                throw new ValidationException(new FieldViolation(field, ErrorCodes.FIELD_DUPLICATE));
             }
         }
-        if (!named.containsAll(current)) {
-            violations.add(new FieldViolation(field, ErrorCodes.FIELD_ORDER_INCOMPLETE));
-        }
-        if (!violations.isEmpty()) {
-            throw new ValidationException(violations.stream().distinct().toList());
+        if (!named.equals(current)) {
+            throw new ConflictException(ErrorCodes.ORDER_MISMATCH);
         }
     }
 
@@ -54,7 +47,8 @@ final class Reordering {
      *
      * @return the records in the new order
      * @throws ValidationException 400 as {@link #requireEveryOnce}
-     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when a record changed since it was read
+     * @throws ConflictException 409 as {@link #requireEveryOnce}, or {@code CONCURRENT_MODIFICATION} when a record
+     *     changed since it was read
      */
     static <T extends OrderedRecord> List<T> apply(String field, List<RecordVersion> order, Map<Long, T> records) {
         requireEveryOnce(field, order, records.keySet());

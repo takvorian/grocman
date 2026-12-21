@@ -121,6 +121,24 @@ class StoresIT {
                 .andExpect(jsonPath("$.errors[0].field").value("receiptText"));
     }
 
+    @Test // FM-L-4: the receipt text is one line: line breaks and tabs are refused, inner spaces collapsed
+    void receiptText_isASingleLine() throws Exception {
+        for (String text : new String[] {"REWE\nMarkt", "REWE\r\nMarkt", "REWE\tMarkt", "REWE\u000BMarkt",
+                "REWE\fMarkt", "REWE\u2028Markt", "REWE\u2029Markt"}) {
+            api.postJson(STORES, store(unique("Lines"), "#000000", text), WRITER)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("receiptText"))
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_NOT_SINGLE_LINE));
+        }
+        JsonNode created = api.expect(api.postJson(STORES, store(unique("Spaces"), "#000000",
+                " \nREWE   Markt\u00A0\u2003GmbH \n"), WRITER), 201);
+        assertThat(created.get("receiptText").asString()).isEqualTo("REWE Markt GmbH");
+        api.putJson(STORES + "/" + created.get("id").asLong(), withVersion(store(created.get("name").asString(),
+                        "#000000", "Edeka\nCenter"), 0), WRITER)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_NOT_SINGLE_LINE));
+    }
+
     @Test // D11: store names are unique ignoring case and accents
     void nameVariants_areConflicts() throws Exception {
         String name = unique("Édeka");
@@ -175,8 +193,8 @@ class StoresIT {
         assertThat(content.get(0).get("sortOrder").asInt()).isEqualTo(1);
 
         api.putJson(STORES + "/order", body("stores", entries.subList(1, entries.size())), WRITER)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_ORDER_INCOMPLETE));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.ORDER_MISMATCH));
         api.putJson(STORES + "/order", body("stores", entries), READER).andExpect(status().isForbidden());
     }
 

@@ -251,21 +251,21 @@ class LocationsIT {
         List<JsonNode> all = api.list(LOCATIONS + "?size=500");
         List<Map<String, Object>> entries = new ArrayList<>(all.stream().map(MasterDataClient::entry).toList());
 
+        // a location created meanwhile: only reloading helps (409 like the key order)
         api.putJson(LOCATIONS + "/order", body("locations", entries.subList(1, entries.size())), WRITER)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("locations"))
-                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_ORDER_INCOMPLETE));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.ORDER_MISMATCH));
         List<Map<String, Object>> duplicate = new ArrayList<>(entries);
         duplicate.add(entries.getFirst());
         api.putJson(LOCATIONS + "/order", body("locations", duplicate), WRITER)
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("locations"))
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_DUPLICATE));
         List<Map<String, Object>> unknown = new ArrayList<>(entries);
         unknown.add(body("id", -5L, "version", 0L));
         api.putJson(LOCATIONS + "/order", body("locations", unknown), WRITER)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("locations[" + entries.size() + "].id"))
-                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_UNKNOWN_ID));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.ORDER_MISMATCH));
         List<Map<String, Object>> stale = new ArrayList<>(entries);
         stale.set(0, withVersion(entries.getFirst(), 99));
         api.putJson(LOCATIONS + "/order", body("locations", stale), WRITER)

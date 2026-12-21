@@ -103,10 +103,13 @@ public class ProductGroupController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "saveProductGroupOrder", summary = "Save the default order or a store's own order",
             description = "The list names every product group exactly once with the version of its entry in GET "
-                    + "/product-groups/order (absent where that had none). 400 VALIDATION_FAILED with DUPLICATE, "
-                    + "UNKNOWN_ID (deleted meanwhile) or ORDER_INCOMPLETE (created meanwhile); 409 "
-                    + "CONCURRENT_MODIFICATION when the order was saved or reset meanwhile; 404 for an unknown store. "
-                    + "Returns the order now in force.")
+                    + "/product-groups/order (absent where that had none). For the default order (without storeId) "
+                    + "that version is the product group's own version: a rename and a reorder of the same group "
+                    + "conflict, and the later one gets 409. For a store's own order it is the version of the "
+                    + "group's position there. 400 VALIDATION_FAILED with DUPLICATE or a missing id; 409 "
+                    + "ORDER_MISMATCH when a group was created or deleted meanwhile (reload), 409 "
+                    + "CONCURRENT_MODIFICATION when the order or a group changed or the order was reset meanwhile; "
+                    + "404 for an unknown store. Returns the order now in force.")
     public ProductGroupOrderResponse saveOrder(
             @Parameter(description = STORE_PARAMETER) @RequestParam(required = false) @Nullable Long storeId,
             @Valid @RequestBody ProductGroupOrderRequest request) {
@@ -117,7 +120,9 @@ public class ProductGroupController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(operationId = "resetProductGroupOrder", summary = "Reset a store to the default order",
-            description = "Deletes the store's own order; needs no version. 404 for an unknown store.")
+            description = "Deletes the store's own order. Takes no version on purpose: resetting is the explicit wish "
+                    + "to discard the own order, whatever it holds now, and the store is locked meanwhile. 404 for "
+                    + "an unknown store.")
     public void resetOrder(@Parameter(description = "The store.") @RequestParam long storeId) {
         orders.reset(storeId);
     }

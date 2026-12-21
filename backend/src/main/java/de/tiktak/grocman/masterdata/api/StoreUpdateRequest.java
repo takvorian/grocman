@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
  * Body of {@code PUT /api/v1/stores/{id}} (W10.1); the logo has its own endpoint and stays.
  *
  * @param color {@code #RRGGBB}, stored in upper case
- * @param receiptText text identifying the store on receipts (FM-L-4); blank is none
+ * @param receiptText text identifying the store on receipts (FM-L-4), one line, as when creating; blank is none
  * @param active {@code false} retires a store in use
  * @param version the version read; alternatively as {@code If-Match} header (API-C-6)
  */

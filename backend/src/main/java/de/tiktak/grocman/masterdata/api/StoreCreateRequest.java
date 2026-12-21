@@ -15,8 +15,8 @@ import org.jspecify.annotations.Nullable;
  * @param name unique ignoring case and accents, at most 100 characters
  * @param description optional; blank is stored as none
  * @param color {@code #RRGGBB}, stored in upper case; the background when there is no logo (FM-L-2)
- * @param receiptText text in the header of a receipt that identifies the store (FM-L-4), with the character rules of
- *     names; blank is none, and then the name counts
+ * @param receiptText text in the header of a receipt that identifies the store (FM-L-4): one line (no line breaks or
+ *     tabs, 400 {@code TEXT_NOT_SINGLE_LINE}), inner spaces stored collapsed; blank is none, and then the name counts
  */
 public record StoreCreateRequest(@NotNull String name,
         @Nullable @Size(max = OrderedRecord.DESCRIPTION_MAX_LENGTH) @StorableText String description,

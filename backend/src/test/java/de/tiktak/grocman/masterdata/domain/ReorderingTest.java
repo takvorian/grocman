@@ -21,15 +21,22 @@ class ReorderingTest {
         Reordering.requireEveryOnce(FIELD, List.of(entry(2), entry(1)), Set.of(1L, 2L));
     }
 
-    @Test
-    void everyViolation_isReportedOnce() {
-        List<RecordVersion> order = List.of(entry(1), entry(1), entry(1), entry(9));
-
-        assertThatThrownBy(() -> Reordering.requireEveryOnce(FIELD, order, Set.of(1L, 2L)))
+    @Test // a record named twice is the client's mistake: 400 on the list
+    void duplicate_isAFieldError() {
+        assertThatThrownBy(() -> Reordering.requireEveryOnce(FIELD, List.of(entry(1), entry(9), entry(1)),
+                Set.of(1L, 2L)))
                 .isInstanceOfSatisfying(ValidationException.class, rejected -> assertThat(rejected.getViolations())
-                        .containsExactly(new FieldViolation(FIELD, ErrorCodes.FIELD_DUPLICATE),
-                                new FieldViolation(FIELD + "[3].id", ErrorCodes.FIELD_UNKNOWN_ID),
-                                new FieldViolation(FIELD, ErrorCodes.FIELD_ORDER_INCOMPLETE)));
+                        .containsExactly(new FieldViolation(FIELD, ErrorCodes.FIELD_DUPLICATE)));
+    }
+
+    @Test // a record missing (created meanwhile) or unknown (deleted meanwhile): only reloading helps
+    void mismatch_isAConflict() {
+        for (List<RecordVersion> order : List.of(List.of(entry(1)), List.of(entry(1), entry(2), entry(9)),
+                List.of(entry(1), entry(9)))) {
+            assertThatThrownBy(() -> Reordering.requireEveryOnce(FIELD, order, Set.of(1L, 2L)))
+                    .isInstanceOfSatisfying(ConflictException.class,
+                            conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.ORDER_MISMATCH));
+        }
     }
 
     @Test // API-C-6: an entry without version cannot match a record
