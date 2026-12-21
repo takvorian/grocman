@@ -10,9 +10,10 @@ import UiIcon from './UiIcon.vue';
 
 /**
  * A button that opens a menu (D10): arrow keys move in the menu, Escape and choosing an entry close it and return the
- * focus to the button. `label` is the button's accessible name; the default slot is its visible content.
+ * focus to the button. `label` is the button's accessible name; the default slot is its visible content. `disabled`
+ * blocks the menu visibly while its actions cannot run (a save of the same records is under way).
  */
-const props = defineProps<{ id: string; label: string; entries: readonly MenuEntry[] }>();
+const props = defineProps<{ id: string; label: string; entries: readonly MenuEntry[]; disabled?: boolean }>();
 /** Loaded with the first menu button, not with the application (bundle size). */
 const Menu = defineAsyncComponent(() => import('openvue/menu'));
 const menu = ref<InstanceType<typeof MenuComponent> | null>(null);
@@ -62,6 +63,7 @@ const passed = usePassedAttributes();
       class="ui-menu-button__button"
       text
       :aria-label="label"
+      :disabled="disabled"
       aria-haspopup="menu"
       :aria-expanded="open ? 'true' : 'false'"
       :aria-controls="open ? id : undefined"
