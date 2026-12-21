@@ -76,6 +76,8 @@ public class ContainerTypeService {
         if (containerTypes.existsByNormalizedName(UniqueNames.comparisonKey(draft.name()))) {
             throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
         }
+        // Two concurrent creations may get the same position; no lock is needed: every order (the list, the order
+        // endpoint) breaks the tie by id, so the order stays deterministic, and the next reorder renumbers them.
         ContainerType type = new ContainerType(containerTypes.maxSortOrder() + 1);
         type.change(draft, capacityUnit);
         return view(saveAndFlush(type));
@@ -130,7 +132,7 @@ public class ContainerTypeService {
      * @param order every container type exactly once, with the version the client read
      * @return all container types in the new order
      * @throws ValidationException 400 {@code DUPLICATE} on {@code containerTypes} when the list names one twice
-     * @throws ConflictException 409 {@code CONTAINER_TYPE_ORDER_MISMATCH} when the list does not name exactly the
+     * @throws ConflictException 409 {@code ORDER_MISMATCH} when the list does not name exactly the
      *     current container types, {@code CONCURRENT_MODIFICATION} when one was changed since it was read
      */
     @Transactional
@@ -143,7 +145,7 @@ public class ContainerTypeService {
             throw new ValidationException(new FieldViolation(ORDER_FIELD, ErrorCodes.FIELD_DUPLICATE));
         }
         if (!requested.equals(current.keySet())) {
-            throw new ConflictException(ErrorCodes.CONTAINER_TYPE_ORDER_MISMATCH);
+            throw new ConflictException(ErrorCodes.ORDER_MISMATCH);
         }
         for (int position = 0; position < order.size(); position++) {
             ContainerType type = current.get(order.get(position).id());

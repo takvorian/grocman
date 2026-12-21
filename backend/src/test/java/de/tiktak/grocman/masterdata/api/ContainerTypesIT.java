@@ -14,8 +14,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.masterdata.domain.ContainerType;
 import de.tiktak.grocman.masterdata.domain.MasterDataUsageCounters;
 import de.tiktak.grocman.masterdata.domain.TestContainerTypeUsageCounter;
+import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -44,6 +47,12 @@ class ContainerTypesIT {
 
     @Autowired
     private TestContainerTypeUsageCounter usageCounter;
+
+    @Autowired
+    private ContainerTypeRepository containerTypeRepository;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private UnitApi api;
 
@@ -143,6 +152,21 @@ class ContainerTypesIT {
         assertThat(last.get("sortOrder").asInt()).isEqualTo(all.size() + 1);
     }
 
+    @Test // W08.4: container types created at the same moment can share a position; the id orders them
+    void equalPositions_areOrderedById() throws Exception {
+        long first = api.createContainerType(containerType(unique("Twin "), "1")).get("id").asLong();
+        long second = api.createContainerType(containerType(unique("Twin "), "1")).get("id").asLong();
+        transactions.executeWithoutResult(status -> {
+            ContainerType later = containerTypeRepository.findById(second).orElseThrow();
+            later.setSortOrder(containerTypeRepository.findById(first).orElseThrow().getSortOrder());
+        });
+
+        List<Long> order = ids(api.getJson(CONTAINER_TYPES + "?size=500"));
+        assertThat(order.indexOf(second)).isEqualTo(order.indexOf(first) + 1);
+        assertThat(api.getJson(CONTAINER_TYPES + "/" + second).get("sortOrder").asInt())
+                .isEqualTo(api.getJson(CONTAINER_TYPES + "/" + first).get("sortOrder").asInt());
+    }
+
     @Test // W08.4: a list that does not name exactly the current container types is refused, so is a stale version
     void reorder_refusesMismatchesDuplicatesAndStaleVersions() throws Exception {
         api.createContainerType(containerType(unique("A "), "1"));
@@ -151,7 +175,7 @@ class ContainerTypesIT {
 
         api.putJson(path, order(all.subList(1, all.size())), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.CONTAINER_TYPE_ORDER_MISMATCH));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.ORDER_MISMATCH));
         List<JsonNode> duplicated = new ArrayList<>(all);
         duplicated.add(all.getFirst());
         api.putJson(path, order(duplicated), WRITER)

@@ -55,7 +55,8 @@ public class ContainerTypeController {
     @GetMapping
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "listContainerTypes", summary = "Container types, active or not, with their use count",
-            description = "Without sort parameter in their order (sortOrder).")
+            description = "Without sort parameter in their order (sortOrder); equal positions (two container types "
+                    + "created at the same moment) by id, like every sort.")
     public PageResponse<ContainerTypeResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Only active or only inactive container types.")
             @RequestParam(required = false) @Nullable Boolean active) {
@@ -88,7 +89,7 @@ public class ContainerTypeController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "reorderContainerTypes", summary = "Set the order of all container types",
             description = "400 DUPLICATE on containerTypes when the list names one twice, "
-                    + "409 CONTAINER_TYPE_ORDER_MISMATCH when the list does not name exactly the current container "
+                    + "409 ORDER_MISMATCH when the list does not name exactly the current container "
                     + "types, 409 CONCURRENT_MODIFICATION when one was changed since it was read. Returns all "
                     + "container types in the new order.")
     public PageResponse<ContainerTypeResponse> reorder(@Valid @RequestBody ContainerTypeOrderRequest request) {

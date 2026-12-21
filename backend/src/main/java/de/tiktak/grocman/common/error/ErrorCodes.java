@@ -191,12 +191,14 @@ public final class ErrorCodes {
     public static final String CONVERSION_OUT_OF_RANGE = "CONVERSION_OUT_OF_RANGE";
     /** 409: the container type is used by stock entries or products: deactivate it instead (FM-CT-1). */
     public static final String CONTAINER_TYPE_IN_USE = "CONTAINER_TYPE_IN_USE";
-    /** 409: the new order does not list exactly the current container types (W08.4). */
-    public static final String CONTAINER_TYPE_ORDER_MISMATCH = "CONTAINER_TYPE_ORDER_MISMATCH";
-    /** Field: no unit has this id. */
+    /** 409: a new order does not list exactly the current records (every order list, e.g. container types W08.4). */
+    public static final String ORDER_MISMATCH = "ORDER_MISMATCH";
+    /** Field: no unit has this id or abbreviation (API-C-9). */
     public static final String FIELD_UNIT_UNKNOWN = "UNIT_UNKNOWN";
     /** Field: a conversion connects two different units. */
     public static final String FIELD_SAME_UNIT = "SAME_UNIT";
+    /** Field: an abbreviation of digits only would be read as a unit id (API-C-9). */
+    public static final String FIELD_ABBREVIATION_NUMERIC = "ABBREVIATION_NUMERIC";
     /** Field: a capacity needs both an amount and a unit. */
     public static final String FIELD_CAPACITY_INCOMPLETE = "CAPACITY_INCOMPLETE";
 
