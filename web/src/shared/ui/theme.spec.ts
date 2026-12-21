@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readSource } from '@/test/sources';
@@ -14,9 +15,16 @@ const OPENVUE = resolve(process.cwd(), 'node_modules/openvue');
 const AURA = resolve(process.cwd(), 'node_modules/@openvue/themes/aura');
 const COMPONENT_IMPORT = /(?:from\s+|import\(\s*)['"]openvue\/([a-z]+)['"]/g;
 
+const UI_KIT = resolve(process.cwd(), 'src/shared/ui');
+
+/** Every source file below `directory` (sub-folders too) as a path relative to it, without the tests. */
+function sourceFiles(directory: string): string[] {
+  return readdirSync(directory, { recursive: true }).map((file) => String(file).replaceAll('\\', '/'))
+    .filter((file) => /\.(ts|vue)$/.test(file) && !file.endsWith('.spec.ts'));
+}
+
 function uiKitFiles(): string[] {
-  return readdirSync(resolve(process.cwd(), 'src/shared/ui')).filter((file) => /\.(ts|vue)$/.test(file)
-    && !file.endsWith('.spec.ts')).map((file) => `shared/ui/${file}`);
+  return sourceFiles(UI_KIT).map((file) => `shared/ui/${file}`);
 }
 
 function importedComponents(code: string): string[] {
@@ -44,5 +52,18 @@ describe('theme preset (M1-W0 (1), D10)', () => {
     expect(direct).toContain('select'); // the dynamic import of UiSelect is found
     expect(Object.keys(COMPONENT_TOKENS).sort()).toEqual(themed);
     expect(GrocmanPreset).toMatchObject({ components: COMPONENT_TOKENS });
+  });
+
+  it('M1-W0 (1) finds the components of the UI kit in sub-folders too', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ui-kit-'));
+    try {
+      mkdirSync(join(directory, 'field', 'date'), { recursive: true });
+      for (const file of ['UiA.vue', 'field/date/UiB.vue', 'field/b.ts', 'field/b.spec.ts', 'tokens.css']) {
+        writeFileSync(join(directory, file), '');
+      }
+      expect(sourceFiles(directory).sort()).toEqual(['UiA.vue', 'field/b.ts', 'field/date/UiB.vue']);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
