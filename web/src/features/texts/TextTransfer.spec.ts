@@ -166,11 +166,48 @@ describe('W25.4 export and import', () => {
     await user.upload(within(dialog).getByLabelText('File'), file);
     await user.click(within(dialog).getByRole('button', { name: 'Import' }));
     expect(await within(dialog).findByText(
-      'Nothing was imported: 1 texts were rejected. Correct them in the file and import it again.')).toBeInTheDocument();
+      'Nothing was imported: one text was rejected. Correct it in the file and import it again.')).toBeInTheDocument();
     expect(within(dialog).getByText('web.list.count: Placeholders must be: 0')).toBeInTheDocument();
     expect(server.requestsTo('POST', `${TEXTS_PATH}/import`)[0]?.headers.get('Content-Type')).toBe('application/json');
     expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Bestand');
+
+    server.on('POST', `${TEXTS_PATH}/import`, () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', {
+      errors: [{ field: 'web.list.count', code: 'PLACEHOLDERS', message: 'Placeholders must be: 0' },
+        { field: 'web.list.pageOf', code: 'PLACEHOLDERS', message: 'Placeholders must be: 0, 1' }] }));
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect(await within(dialog).findByText(
+      'Nothing was imported: 2 texts were rejected. Correct them in the file and import it again.')).toBeInTheDocument();
   });
+
+  it('W25.4: a file named for another language than the one chosen is imported only after asking; "cancel" first',
+    async () => {
+      const { server, user, backend } = await renderTexts();
+      await user.click(screen.getByRole('button', { name: 'Import' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Import texts' });
+      await user.upload(within(dialog).getByLabelText('File'), new File(['web.nav.stock=Stock (EN)\n'], 'texts_en.properties'));
+      expect(within(dialog).getByLabelText('Language')).toHaveValue('en');
+      await user.selectOptions(within(dialog).getByLabelText('Language'), 'de');
+      await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+      let question = await screen.findByRole('alertdialog', { name: 'Import into another language?' });
+      expect(within(question).getByText('The file name says English, but you chose Deutsch. Import the file into '
+        + 'Deutsch anyway?')).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(server.requestsTo('POST', `${TEXTS_PATH}/import`)).toHaveLength(0);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+      question = await screen.findByRole('alertdialog', { name: 'Import into another language?' });
+      await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+      expect(server.requestsTo('POST', `${TEXTS_PATH}/import`)).toHaveLength(0);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+      question = await screen.findByRole('alertdialog', { name: 'Import into another language?' });
+      await user.click(within(question).getByRole('button', { name: 'Import anyway' }));
+      expect(await within(dialog).findByText('The file has been imported.')).toBeInTheDocument();
+      expect(new URL(server.requestsTo('POST', `${TEXTS_PATH}/import`)[0]?.url ?? '').searchParams.get('language'))
+        .toBe('de');
+      expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Stock (EN)');
+    });
 
   it('W25.4: an unreadable file is named at the file field; a too large one is not sent; a file is required',
     async () => {
