@@ -29,17 +29,24 @@ const CONFLICT_ATTEMPTS = 2;
 const SILENT = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
 
 /** Memories with a save not yet answered: sign-out sends them first (`flushViewSaves`). */
-const unsettled = new Set<{ settle(): Promise<void> }>();
+const unsettled = new Set<{ settle(): Promise<void>; flush(): void }>();
 let listeningForPageHide = false;
+/**
+ * The page is hidden (`pagehide`): failures are not reported, the user is leaving. A page restored from the
+ * back/forward cache (`pageshow`) reports them again.
+ */
+let pageHidden = false;
 
 /** The page goes away (tab closed, reloaded, left): a change of the last moments is not lost to the debounce. */
 function listenForPageHide(): void {
   if (!listeningForPageHide) {
     listeningForPageHide = true;
     window.addEventListener('pagehide', () => {
-      unsettled.forEach((memory) => {
-        void memory.settle();
-      });
+      pageHidden = true;
+      unsettled.forEach((memory) => memory.flush());
+    });
+    window.addEventListener('pageshow', () => {
+      pageHidden = false;
     });
   }
 }
@@ -78,6 +85,7 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
       flush();
       await queue;
     },
+    flush: () => flush(),
   };
 
   async function readVersion(): Promise<void> {
@@ -101,7 +109,7 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
   }
 
   function report(error: unknown): void {
-    if (reported || leaving || SILENT.some((code) => isApiError(error, code))) {
+    if (reported || leaving || pageHidden || SILENT.some((code) => isApiError(error, code))) {
       return;
     }
     reported = true;
