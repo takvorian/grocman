@@ -18,6 +18,36 @@ export type AccessTokenResponse = {
     name: string;
 };
 
+export type ActionCreateRequest = {
+    active: boolean;
+    defaultStateId?: number;
+    icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    name: string;
+};
+
+export type ActionResponse = {
+    active: boolean;
+    defaultState?: Ref;
+    icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    id: number;
+    name: string;
+    usage: ActionUsageResponse;
+    version: number;
+};
+
+export type ActionUpdateRequest = {
+    active: boolean;
+    defaultStateId?: number;
+    icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    name: string;
+    version?: number;
+};
+
+export type ActionUsageResponse = {
+    total: number;
+    transitions: number;
+};
+
 export type BookingTypeKeyResponse = {
     color: string;
     id: number;
@@ -159,6 +189,43 @@ export type LanguageUpdateRequest = {
     version?: number;
 };
 
+export type LocationCreateRequest = {
+    active: boolean;
+    description?: string;
+    name: string;
+    type: 'NORMAL' | 'COOLING' | 'FREEZER';
+};
+
+export type LocationOrderRequest = {
+    locations: Array<RecordOrderEntry>;
+};
+
+export type LocationResponse = {
+    active: boolean;
+    description?: string;
+    id: number;
+    name: string;
+    sortOrder: number;
+    type: 'NORMAL' | 'COOLING' | 'FREEZER';
+    usage: LocationUsageResponse;
+    version: number;
+};
+
+export type LocationUpdateRequest = {
+    active: boolean;
+    description?: string;
+    name: string;
+    type: 'NORMAL' | 'COOLING' | 'FREEZER';
+    version?: number;
+};
+
+export type LocationUsageResponse = {
+    consumeLocationForProducts: number;
+    defaultLocationForProducts: number;
+    stockEntries: number;
+    total: number;
+};
+
 export type LoginRequest = {
     password: string;
     rememberMe?: boolean;
@@ -179,6 +246,13 @@ export type MeResponse = {
 
 export type PageResponseAccessTokenResponse = {
     content: Array<AccessTokenResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseActionResponse = {
+    content: Array<ActionResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -226,8 +300,36 @@ export type PageResponseLanguageResponse = {
     totalElements: number;
 };
 
+export type PageResponseLocationResponse = {
+    content: Array<LocationResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseProductGroupResponse = {
+    content: Array<ProductGroupResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseRoleResponse = {
     content: Array<RoleResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseStateResponse = {
+    content: Array<StateResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseStoreResponse = {
+    content: Array<StoreResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -311,11 +413,65 @@ export type Problem = {
     type: string;
 };
 
+export type ProductGroupCreateRequest = {
+    active: boolean;
+    description?: string;
+    name: string;
+};
+
+export type ProductGroupOrderEntry = {
+    id: number;
+    version?: number;
+};
+
+export type ProductGroupOrderRequest = {
+    productGroups: Array<ProductGroupOrderEntry>;
+};
+
+export type ProductGroupOrderResponse = {
+    own: boolean;
+    productGroups: Array<ProductGroupPositionResponse>;
+    store?: Ref;
+};
+
+export type ProductGroupPositionResponse = {
+    position: number;
+    productGroup: ProductGroupResponse;
+    version?: number;
+};
+
+export type ProductGroupResponse = {
+    active: boolean;
+    description?: string;
+    id: number;
+    name: string;
+    sortOrder: number;
+    usage: ProductGroupUsageResponse;
+    version: number;
+};
+
+export type ProductGroupUpdateRequest = {
+    active: boolean;
+    description?: string;
+    name: string;
+    version?: number;
+};
+
+export type ProductGroupUsageResponse = {
+    products: number;
+    total: number;
+};
+
 export type ProfileUpdateRequest = {
     displayName?: string;
     email?: string | null;
     language?: string | null;
     version?: number;
+};
+
+export type RecordOrderEntry = {
+    id: number;
+    version: number;
 };
 
 export type Ref = {
@@ -380,6 +536,74 @@ export type SettingResponse = {
 
 export type SettingsUpdateRequest = {
     settings: Array<SettingChangeRequest>;
+};
+
+export type StateCreateRequest = {
+    active: boolean;
+    color: string;
+    name: string;
+};
+
+export type StateResponse = {
+    active: boolean;
+    color: string;
+    id: number;
+    name: string;
+    usage: StateUsageResponse;
+    version: number;
+};
+
+export type StateUpdateRequest = {
+    active: boolean;
+    color: string;
+    name: string;
+    version?: number;
+};
+
+export type StateUsageResponse = {
+    actions: number;
+    stockEntries: number;
+    total: number;
+    transitions: number;
+};
+
+export type StoreCreateRequest = {
+    active: boolean;
+    color: string;
+    description?: string;
+    name: string;
+    receiptText?: string;
+};
+
+export type StoreOrderRequest = {
+    stores: Array<RecordOrderEntry>;
+};
+
+export type StoreResponse = {
+    active: boolean;
+    color: string;
+    description?: string;
+    id: number;
+    logoFileId?: number;
+    name: string;
+    receiptText?: string;
+    sortOrder: number;
+    usage: StoreUsageResponse;
+    version: number;
+};
+
+export type StoreUpdateRequest = {
+    active: boolean;
+    color: string;
+    description?: string;
+    name: string;
+    receiptText?: string;
+    version?: number;
+};
+
+export type StoreUsageResponse = {
+    products: number;
+    total: number;
 };
 
 export type SystemInfoResponse = {
@@ -508,6 +732,169 @@ export type ViewStateResponse = {
     version?: number;
     viewKey: string;
 };
+
+export type ListActionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) actions.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/actions';
+};
+
+export type ListActionsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListActionsError = ListActionsErrors[keyof ListActionsErrors];
+
+export type ListActionsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseActionResponse;
+};
+
+export type ListActionsResponse = ListActionsResponses[keyof ListActionsResponses];
+
+export type CreateActionData = {
+    body: ActionCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/actions';
+};
+
+export type CreateActionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateActionError = CreateActionErrors[keyof CreateActionErrors];
+
+export type CreateActionResponses = {
+    /**
+     * Created
+     */
+    201: ActionResponse;
+};
+
+export type CreateActionResponse = CreateActionResponses[keyof CreateActionResponses];
+
+export type DeleteActionData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/actions/{id}';
+};
+
+export type DeleteActionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteActionError = DeleteActionErrors[keyof DeleteActionErrors];
+
+export type DeleteActionResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteActionResponse = DeleteActionResponses[keyof DeleteActionResponses];
+
+export type GetActionData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/actions/{id}';
+};
+
+export type GetActionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetActionError = GetActionErrors[keyof GetActionErrors];
+
+export type GetActionResponses = {
+    /**
+     * OK
+     */
+    200: ActionResponse;
+};
+
+export type GetActionResponse = GetActionResponses[keyof GetActionResponses];
+
+export type UpdateActionData = {
+    body: ActionUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/actions/{id}';
+};
+
+export type UpdateActionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateActionError = UpdateActionErrors[keyof UpdateActionErrors];
+
+export type UpdateActionResponses = {
+    /**
+     * OK
+     */
+    200: ActionResponse;
+};
+
+export type UpdateActionResponse = UpdateActionResponses[keyof UpdateActionResponses];
 
 export type LoginData = {
     body: LoginRequest;
@@ -1524,6 +1911,198 @@ export type UpdateKeyResponses = {
 
 export type UpdateKeyResponse = UpdateKeyResponses[keyof UpdateKeyResponses];
 
+export type ListLocationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) locations.
+         */
+        active?: boolean | null;
+        /**
+         * Only locations of this type.
+         */
+        type?: 'NORMAL' | 'COOLING' | 'FREEZER';
+    };
+    url: '/api/v1/locations';
+};
+
+export type ListLocationsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListLocationsError = ListLocationsErrors[keyof ListLocationsErrors];
+
+export type ListLocationsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLocationResponse;
+};
+
+export type ListLocationsResponse = ListLocationsResponses[keyof ListLocationsResponses];
+
+export type CreateLocationData = {
+    body: LocationCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/locations';
+};
+
+export type CreateLocationErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateLocationError = CreateLocationErrors[keyof CreateLocationErrors];
+
+export type CreateLocationResponses = {
+    /**
+     * Created
+     */
+    201: LocationResponse;
+};
+
+export type CreateLocationResponse = CreateLocationResponses[keyof CreateLocationResponses];
+
+export type ReorderLocationsData = {
+    body: LocationOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/locations/order';
+};
+
+export type ReorderLocationsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReorderLocationsError = ReorderLocationsErrors[keyof ReorderLocationsErrors];
+
+export type ReorderLocationsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLocationResponse;
+};
+
+export type ReorderLocationsResponse = ReorderLocationsResponses[keyof ReorderLocationsResponses];
+
+export type DeleteLocationData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/locations/{id}';
+};
+
+export type DeleteLocationErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteLocationError = DeleteLocationErrors[keyof DeleteLocationErrors];
+
+export type DeleteLocationResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteLocationResponse = DeleteLocationResponses[keyof DeleteLocationResponses];
+
+export type GetLocationData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/locations/{id}';
+};
+
+export type GetLocationErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetLocationError = GetLocationErrors[keyof GetLocationErrors];
+
+export type GetLocationResponses = {
+    /**
+     * OK
+     */
+    200: LocationResponse;
+};
+
+export type GetLocationResponse = GetLocationResponses[keyof GetLocationResponses];
+
+export type UpdateLocationData = {
+    body: LocationUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/locations/{id}';
+};
+
+export type UpdateLocationErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateLocationError = UpdateLocationErrors[keyof UpdateLocationErrors];
+
+export type UpdateLocationResponses = {
+    /**
+     * OK
+     */
+    200: LocationResponse;
+};
+
+export type UpdateLocationResponse = UpdateLocationResponses[keyof UpdateLocationResponses];
+
 export type MeData = {
     body?: never;
     path?: never;
@@ -1854,6 +2433,259 @@ export type ListPermissionsResponses = {
 
 export type ListPermissionsResponse = ListPermissionsResponses[keyof ListPermissionsResponses];
 
+export type ListProductGroupsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) product groups.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/product-groups';
+};
+
+export type ListProductGroupsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListProductGroupsError = ListProductGroupsErrors[keyof ListProductGroupsErrors];
+
+export type ListProductGroupsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseProductGroupResponse;
+};
+
+export type ListProductGroupsResponse = ListProductGroupsResponses[keyof ListProductGroupsResponses];
+
+export type CreateProductGroupData = {
+    body: ProductGroupCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/product-groups';
+};
+
+export type CreateProductGroupErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateProductGroupError = CreateProductGroupErrors[keyof CreateProductGroupErrors];
+
+export type CreateProductGroupResponses = {
+    /**
+     * Created
+     */
+    201: ProductGroupResponse;
+};
+
+export type CreateProductGroupResponse = CreateProductGroupResponses[keyof CreateProductGroupResponses];
+
+export type ResetProductGroupOrderData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The store.
+         */
+        storeId: number;
+    };
+    url: '/api/v1/product-groups/order';
+};
+
+export type ResetProductGroupOrderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ResetProductGroupOrderError = ResetProductGroupOrderErrors[keyof ResetProductGroupOrderErrors];
+
+export type ResetProductGroupOrderResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ResetProductGroupOrderResponse = ResetProductGroupOrderResponses[keyof ResetProductGroupOrderResponses];
+
+export type GetProductGroupOrderData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The store; without it the default order.
+         */
+        storeId?: number | null;
+    };
+    url: '/api/v1/product-groups/order';
+};
+
+export type GetProductGroupOrderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductGroupOrderError = GetProductGroupOrderErrors[keyof GetProductGroupOrderErrors];
+
+export type GetProductGroupOrderResponses = {
+    /**
+     * OK
+     */
+    200: ProductGroupOrderResponse;
+};
+
+export type GetProductGroupOrderResponse = GetProductGroupOrderResponses[keyof GetProductGroupOrderResponses];
+
+export type SaveProductGroupOrderData = {
+    body: ProductGroupOrderRequest;
+    path?: never;
+    query?: {
+        /**
+         * The store; without it the default order.
+         */
+        storeId?: number | null;
+    };
+    url: '/api/v1/product-groups/order';
+};
+
+export type SaveProductGroupOrderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type SaveProductGroupOrderError = SaveProductGroupOrderErrors[keyof SaveProductGroupOrderErrors];
+
+export type SaveProductGroupOrderResponses = {
+    /**
+     * OK
+     */
+    200: ProductGroupOrderResponse;
+};
+
+export type SaveProductGroupOrderResponse = SaveProductGroupOrderResponses[keyof SaveProductGroupOrderResponses];
+
+export type DeleteProductGroupData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/product-groups/{id}';
+};
+
+export type DeleteProductGroupErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteProductGroupError = DeleteProductGroupErrors[keyof DeleteProductGroupErrors];
+
+export type DeleteProductGroupResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteProductGroupResponse = DeleteProductGroupResponses[keyof DeleteProductGroupResponses];
+
+export type GetProductGroupData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/product-groups/{id}';
+};
+
+export type GetProductGroupErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductGroupError = GetProductGroupErrors[keyof GetProductGroupErrors];
+
+export type GetProductGroupResponses = {
+    /**
+     * OK
+     */
+    200: ProductGroupResponse;
+};
+
+export type GetProductGroupResponse = GetProductGroupResponses[keyof GetProductGroupResponses];
+
+export type UpdateProductGroupData = {
+    body: ProductGroupUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/product-groups/{id}';
+};
+
+export type UpdateProductGroupErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateProductGroupError = UpdateProductGroupErrors[keyof UpdateProductGroupErrors];
+
+export type UpdateProductGroupResponses = {
+    /**
+     * OK
+     */
+    200: ProductGroupResponse;
+};
+
+export type UpdateProductGroupResponse = UpdateProductGroupResponses[keyof UpdateProductGroupResponses];
+
 export type ListRolesData = {
     body?: never;
     path?: never;
@@ -2053,6 +2885,429 @@ export type ChangeSettingsResponses = {
 };
 
 export type ChangeSettingsResponse = ChangeSettingsResponses[keyof ChangeSettingsResponses];
+
+export type ListStatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) states.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/states';
+};
+
+export type ListStatesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListStatesError = ListStatesErrors[keyof ListStatesErrors];
+
+export type ListStatesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseStateResponse;
+};
+
+export type ListStatesResponse = ListStatesResponses[keyof ListStatesResponses];
+
+export type CreateStateData = {
+    body: StateCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/states';
+};
+
+export type CreateStateErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateStateError = CreateStateErrors[keyof CreateStateErrors];
+
+export type CreateStateResponses = {
+    /**
+     * Created
+     */
+    201: StateResponse;
+};
+
+export type CreateStateResponse = CreateStateResponses[keyof CreateStateResponses];
+
+export type DeleteStateData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/states/{id}';
+};
+
+export type DeleteStateErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteStateError = DeleteStateErrors[keyof DeleteStateErrors];
+
+export type DeleteStateResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteStateResponse = DeleteStateResponses[keyof DeleteStateResponses];
+
+export type GetStateData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{id}';
+};
+
+export type GetStateErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetStateError = GetStateErrors[keyof GetStateErrors];
+
+export type GetStateResponses = {
+    /**
+     * OK
+     */
+    200: StateResponse;
+};
+
+export type GetStateResponse = GetStateResponses[keyof GetStateResponses];
+
+export type UpdateStateData = {
+    body: StateUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{id}';
+};
+
+export type UpdateStateErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateStateError = UpdateStateErrors[keyof UpdateStateErrors];
+
+export type UpdateStateResponses = {
+    /**
+     * OK
+     */
+    200: StateResponse;
+};
+
+export type UpdateStateResponse = UpdateStateResponses[keyof UpdateStateResponses];
+
+export type ListStoresData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) stores.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/stores';
+};
+
+export type ListStoresErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListStoresError = ListStoresErrors[keyof ListStoresErrors];
+
+export type ListStoresResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseStoreResponse;
+};
+
+export type ListStoresResponse = ListStoresResponses[keyof ListStoresResponses];
+
+export type CreateStoreData = {
+    body: StoreCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/stores';
+};
+
+export type CreateStoreErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateStoreError = CreateStoreErrors[keyof CreateStoreErrors];
+
+export type CreateStoreResponses = {
+    /**
+     * Created
+     */
+    201: StoreResponse;
+};
+
+export type CreateStoreResponse = CreateStoreResponses[keyof CreateStoreResponses];
+
+export type ReorderStoresData = {
+    body: StoreOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/stores/order';
+};
+
+export type ReorderStoresErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReorderStoresError = ReorderStoresErrors[keyof ReorderStoresErrors];
+
+export type ReorderStoresResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseStoreResponse;
+};
+
+export type ReorderStoresResponse = ReorderStoresResponses[keyof ReorderStoresResponses];
+
+export type DeleteStoreData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/stores/{id}';
+};
+
+export type DeleteStoreErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteStoreError = DeleteStoreErrors[keyof DeleteStoreErrors];
+
+export type DeleteStoreResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteStoreResponse = DeleteStoreResponses[keyof DeleteStoreResponses];
+
+export type GetStoreData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/stores/{id}';
+};
+
+export type GetStoreErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetStoreError = GetStoreErrors[keyof GetStoreErrors];
+
+export type GetStoreResponses = {
+    /**
+     * OK
+     */
+    200: StoreResponse;
+};
+
+export type GetStoreResponse = GetStoreResponses[keyof GetStoreResponses];
+
+export type UpdateStoreData = {
+    body: StoreUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/stores/{id}';
+};
+
+export type UpdateStoreErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateStoreError = UpdateStoreErrors[keyof UpdateStoreErrors];
+
+export type UpdateStoreResponses = {
+    /**
+     * OK
+     */
+    200: StoreResponse;
+};
+
+export type UpdateStoreResponse = UpdateStoreResponses[keyof UpdateStoreResponses];
+
+export type RemoveStoreLogoData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/stores/{id}/logo';
+};
+
+export type RemoveStoreLogoErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RemoveStoreLogoError = RemoveStoreLogoErrors[keyof RemoveStoreLogoErrors];
+
+export type RemoveStoreLogoResponses = {
+    /**
+     * OK
+     */
+    200: StoreResponse;
+};
+
+export type RemoveStoreLogoResponse = RemoveStoreLogoResponses[keyof RemoveStoreLogoResponses];
+
+export type ReplaceStoreLogoData = {
+    body?: {
+        file: Blob | File;
+    };
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/stores/{id}/logo';
+};
+
+export type ReplaceStoreLogoErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReplaceStoreLogoError = ReplaceStoreLogoErrors[keyof ReplaceStoreLogoErrors];
+
+export type ReplaceStoreLogoResponses = {
+    /**
+     * OK
+     */
+    200: StoreResponse;
+};
+
+export type ReplaceStoreLogoResponse = ReplaceStoreLogoResponses[keyof ReplaceStoreLogoResponses];
 
 export type GetSystemInfoData = {
     body?: never;
