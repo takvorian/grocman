@@ -30,6 +30,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - **No user-facing text in code.** Texts live in the database (`ui_text`); the shipped defaults are the property files in
   `backend/src/main/resources/i18n/`. English is the fallback, German the translation. Every key exists in both.
 - Package and application id: `de.tiktak.grocman`. Java in `src/main/java`, Kotlin in `src/main/kotlin` / `src/test/kotlin`.
+- Package names are singular (`key`, `setting`, `file`, `component`), sub-packages too. The names of REST resources
+  (`/api/v1/settings`), text-key areas (`web.settings.…`) and web folders (`features/users`) are not packages.
 - No native SQL, no database-specific functions. JPQL/Criteria only. Schema only through Liquibase with abstract types.
 - Coverage thresholds are enforced by the build (Q-QA-2) and are never lowered. Exclusions only as listed in Q-QA-2.
   Never weaken a test, comment out a check or add an exclusion to get green; report "not done" instead.
@@ -76,8 +78,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 ## Backend conventions
 
-- Modular monolith. Modules are packages under `de.tiktak.grocman`: `common`, `security`, `i18n`, `settings`, `files`,
-  `keys`, `masterdata`, `labels`, `stock`, `inventory`, `shopping`, `recipe`, `mealplan`, `cooking`, `notification`,
+- Modular monolith. Modules are packages under `de.tiktak.grocman`: `common`, `security`, `i18n`, `setting`, `file`,
+  `key`, `masterdata`, `label`, `stock`, `inventory`, `shopping`, `recipe`, `mealplan`, `cooking`, `notification`,
   `barcode`, `importing`, `delivery`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and `persistence`
   (repositories), optionally `config` (`*Config` classes with nothing but `@Bean` methods: no helpers of any
   visibility, no nested classes, no fields except `static final` constants, no declared constructor; dependencies
@@ -141,7 +143,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - JPQL/Criteria only, enforced by ArchUnit: no `JdbcTemplate`, `NamedParameterJdbcTemplate`, `JdbcClient` or JDBC
   statements, no native or stored-procedure queries and no `Session#doWork`, no `@Query(nativeQuery = true)`,
   `@NativeQuery`, `@NamedNativeQuery` or Hibernate SQL annotations (`@Formula`, `@Subselect`, `@SQLRestriction`, …).
-  Only `settings.persistence.DatabaseInfoReader` opens a JDBC connection, and only to read its `DatabaseMetaData`.
+  Only `setting.persistence.DatabaseInfoReader` opens a JDBC connection, and only to read its `DatabaseMetaData`.
 - Liquibase: master `db/changelog/db.changelog-master.yaml` includes one file per change,
   `db/changelog/<module>/<nnn>-<name>.yaml`; changeSet id `<module>-<nnn>-<n>`, author `grocman`. Abstract types only.
   A changeSet that has been merged to `main` is never edited; add a new one.
@@ -251,13 +253,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
   a 500): save an entity with the version it was checked against instead of
   reloading it.
-- Settings (FM-SET): a module declares each setting as a `@Bean` of `settings.domain.SettingDefinition` in its
+- Settings (FM-SET): a module declares each setting as a `@Bean` of `setting.domain.SettingDefinition` in its
   `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
   `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
   camelCase, group `view` is reserved; value types from `SettingCodecs` (text, integer, decimal, boolean, choice, enum,
   enum set, time of day, time zone, currency). Values are canonical strings in table `setting`; a value never changed
   needs no row. A reset keeps the row with value `null`, so its version keeps counting; rows disappear only with
-  their user. Read them through `settings.domain.SettingsService` (`timeZone()`, `currency()`,
+  their user. Read them through `setting.domain.SettingsService` (`timeZone()`, `currency()`,
   `weekStart()`, `value(definition)`, `userValue(definition, userId)`, `secret(definition)`): an in-memory snapshot
   replaced after each committed change, so reading costs no query (single instance). Never use a constant time zone
   or currency: `SettingsService.timeZone()` / `currency()` (Q-NF-5). Changes go only through
@@ -270,11 +272,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Files (E6, API-C-10): binary content lives in table `stored_file` and is uploaded with `POST /api/v1/files`
   (multipart part `file`, at most `FileService.MAX_SIZE_BYTES` = 10 MiB, else 413; JPEG, PNG, WebP, GIF, PDF, audio
   MP4/Ogg/WebM/MP3/WAV recognised from the content, never SVG or HTML). Other records keep the file id (foreign key to
-  `stored_file`); read metadata with `files.domain.FileService.metadata(id)` / `exists(id)`, never load the content
+  `stored_file`); read metadata with `file.domain.FileService.metadata(id)` / `exists(id)`, never load the content
   for metadata, store imported content with `store(name, bytes)`, and call `delete(id)` when the referencing record
   drops the file. Clients show `GET /api/v1/files/{id}`. Binary columns: Liquibase `LONGBLOB` with
   `@JdbcTypeCode(SqlTypes.LONG32VARBINARY)` (`bytea` on PostgreSQL, never `@Lob`, which becomes `oid`); on MariaDB
-  the application switches the driver to server-side prepared statements (`files.persistence.MariaDbBinaryUploads`),
+  the application switches the driver to server-side prepared statements (`file.persistence.MariaDbBinaryUploads`),
   otherwise escaped content can exceed `max_allowed_packet`; it is the only class that may use a JDBC driver's own
   classes (`compileOnly`, ArchUnit). `delete(id)` flushes first, so clearing the reference and
   deleting the file in one transaction works.
@@ -295,13 +297,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `shipped_key` exists; shipped rows that cannot be deleted prove it), so renamed or deleted shipped data never comes
   back. Instances starting at once are separated by unique constraints; a loser repeats its attempt in a new
   transaction, with growing random pauses, at most `common.domain.StartupAttempts.MAX_ATTEMPTS` times, then the start
-  fails with an ERROR (`keys.domain.KeysBootstrap`, `security.domain.SecurityBootstrap`). Shipped names are texts
+  fails with an ERROR (`key.domain.KeysBootstrap`, `security.domain.SecurityBootstrap`). Shipped names are texts
   `common.<…>` in `i18n/<module>_*.properties`.
-- Keys (`keys`): booking types are the enum `keys.domain.BookingType`; a booking dialog reads
+- Keys (`key`): booking types are the enum `key.domain.BookingType`; a booking dialog reads
   `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
-  bookings) declares a bean implementing `keys.domain.KeyUsageCounter`: the keys module then refuses to delete used
+  bookings) declares a bean implementing `key.domain.KeyUsageCounter`: the key module then refuses to delete used
   keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well.
-  A shipped key is found again, whatever it is called now, through the enum `keys.domain.ShippedKey` (the bootstrap's
+  A shipped key is found again, whatever it is called now, through the enum `key.domain.ShippedKey` (the bootstrap's
   source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
   FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
@@ -582,7 +584,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Room: schemas are exported to `app/schemas` and committed. Once a database version has been merged to `main`, a
   change needs a new version, a `Migration` and a migration test (`MigrationTestHelper`) per version; destructive
   migration is never used. Version 1 is not yet on `main` and was changed in place.
-- UI: components of `core.ui.components` (`ScreenColumn`, `PrimaryButton`, `LabeledTextField`, `ChoiceGroup`, …);
+- UI: components of `core.ui.component` (`ScreenColumn`, `PrimaryButton`, `LabeledTextField`, `ChoiceGroup`, …);
   touch targets ≥ 48 dp (`TouchTarget`), every icon button with a content description, portrait and landscape.
 - Tests (JVM, `./gradlew check`): view models, repositories and logic with plain JUnit and the fakes of
   `src/test/kotlin/…/testing` (`SessionFixture` wires the whole session layer against `FakeServer`, a MockWebServer
