@@ -159,8 +159,19 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   const busy = ref(false);
   const clientErrors = reactive<ClientErrors>(new Map());
   const serverErrors = reactive<ServerErrors>(new Map());
-  /** A form-level message: a text key (own) or a text of the server (`detail`, plain text). */
-  const formMessage = shallowRef<{ key?: TextKey; args?: readonly TextArgument[]; text?: string; conflict: boolean }>();
+  /**
+   * A form-level message: a text key (own) or a text of the server (`detail`, plain text) in the language it was
+   * written in.
+   */
+  const formMessage = shallowRef<{
+    key?: TextKey; args?: readonly TextArgument[]; text?: string; language?: string; conflict: boolean;
+  }>();
+  /**
+   * M1-W0 (6), Q-I18N-3: the language of the server's field messages (the language the save was sent in). The web
+   * has no texts for the server's codes, so after a language switch a field keeps its mark with a translated
+   * "please check" instead of a text in the old language (switching back shows the server's text again).
+   */
+  const serverLanguage = ref<string>();
   /** Fields on the page now (mounted field component → its path); errors of other fields go to the form's message. */
   const mountedFields = new Map<object, string>();
   /** Stable `v-for` keys of the rows of each array field. */
@@ -198,7 +209,15 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   function errorsOf(path: string): readonly FieldMessage[] {
     const client = clientErrors.get(path);
     const own = client === undefined ? [] : [{ code: client.code, message: t(client.key, client.args) }];
-    return [...own, ...(serverErrors.get(path) ?? [])];
+    return [...own, ...serverMessagesOf(path)];
+  }
+
+  function serverMessagesOf(path: string): readonly FieldMessage[] {
+    const messages = serverErrors.get(path) ?? [];
+    if (serverLanguage.value === locale.value) {
+      return messages;
+    }
+    return messages.slice(0, 1).map(({ code }) => ({ code, message: t('web.form.checkEntry') }));
   }
 
   function set(path: string, value: unknown): void {
@@ -361,7 +380,8 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     elements[0]?.focus();
   }
 
-  function showFailure(error: ApiError): void {
+  function showFailure(error: ApiError, language: string): void {
+    serverLanguage.value = language;
     if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
       formMessage.value = { key: textKey('web.form.conflict'), conflict: true };
       return;
@@ -376,7 +396,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     } else if (error.fieldErrors.length === 0 || unshown.length > 0) {
       const texts = error.fieldErrors.length === 0 ? [error.detail]
         : unshown.map((fieldError) => named(fieldError.field, fieldError.message));
-      formMessage.value = { text: texts.join(' '), conflict: false };
+      formMessage.value = { text: texts.join(' '), language, conflict: false };
     } else {
       formMessage.value = { key: textKey('web.form.invalid'), conflict: false };
     }
@@ -408,6 +428,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     busy.value = true;
     serverErrors.clear();
     const submitted = copyValues<T>(values);
+    const language = locale.value;
     try {
       const result = await options.save(submitted, {
         version: version.value, changes: changedFields(submitted, loaded.value, unordered),
@@ -420,7 +441,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
         throw error;
       }
       if (!SESSION_CODES.some((code) => isApiError(error, code))) {
-        showFailure(error);
+        showFailure(error, language);
       }
       return undefined;
     } finally {
@@ -433,8 +454,12 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     if (current === undefined) {
       return undefined;
     }
-    return { text: current.key === undefined ? current.text ?? '' : t(current.key, current.args),
-      conflict: current.conflict };
+    if (current.key !== undefined) {
+      return { text: t(current.key, current.args), conflict: current.conflict };
+    }
+    // M1-W0 (6): the server's text in another language than the page's now: the reason comes again with a new save
+    const text = current.language === locale.value ? current.text ?? '' : t('web.form.saveAgain');
+    return { text, conflict: current.conflict };
   });
 
   return {

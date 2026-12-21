@@ -219,6 +219,21 @@ describe('form building block (W00.7)', () => {
     expect(field('Note')).toHaveValue(`${UNSHOWN_FIELD_TRIGGER}x`);
   });
 
+  it('M1-W0 (6) Q-I18N-3: after a language switch the server\'s reason is replaced by "save again"',
+    async () => {
+      const { user, server } = await renderEdit();
+      server.on('PATCH', ITEM_PATH, () => problemResponse(422, 'RULE', 'Not possible now.'));
+      await user.type(field('Note'), 'x');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Not possible now.')).toBeInTheDocument();
+      server.on('PATCH', '/api/v1/me', async (request) => jsonResponse({ ...server.user,
+        language: (await request.json() as { language: string }).language, version: 1 }));
+      await user.click(screen.getByRole('radio', { name: 'Deutsch' }));
+      expect(await screen.findByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte speichern '
+        + 'Sie erneut, um sie zu sehen.')).toBeInTheDocument();
+      expect(screen.queryByText('Not possible now.')).toBeNull();
+    });
+
   it('W00.7: 409 says that someone else changed it; "reload" shows the current state, never overwrites', async () => {
     const { user, server, items } = await renderEdit();
     Object.assign(items[0] as DemoItem, { name: 'Butter (changed elsewhere)', version: 4 });
