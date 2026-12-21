@@ -3,7 +3,11 @@ import { useNoticeStore } from '@/app/stores/notices';
 import { useText } from '@/shared/i18n';
 import { UiMessage } from '@/shared/ui';
 
-/** H6, F2: the messages of the whole application, above every page until dismissed. */
+/**
+ * H6, F2: the messages of the whole application, above every page until dismissed. W00: placed below the header's
+ * height, so that it never covers the header's controls (language switch, user menu); each message is a live region
+ * with its own dismiss button and never takes the focus.
+ */
 const { t } = useText();
 const notices = useNoticeStore();
 </script>
@@ -25,7 +29,7 @@ const notices = useNoticeStore();
 <style scoped>
 .notice-area {
   position: fixed;
-  inset: var(--app-space-3) var(--app-space-3) auto auto;
+  inset: calc(var(--app-header-height) + var(--app-space-3)) var(--app-space-3) auto auto;
   z-index: 1100;
   display: flex;
   flex-direction: column;
