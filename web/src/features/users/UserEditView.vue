@@ -6,7 +6,8 @@ import { AccessTokens, DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, type TokenSour
 import { confirm } from '@/shared/composables/confirmation';
 import { useDeletion } from '@/shared/composables/deletion';
 import {
-  FormActions, FormStatus, maxLength, patchBody, RecordUnavailable, required, useForm, useRoutedRecord, type FormState,
+  FormActions, FormStatus, maxLength, navigateAfterSave, patchBody, RecordUnavailable, required, useForm,
+  useRoutedRecord, type FormState,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -136,7 +137,7 @@ async function submit(): Promise<void> {
     return;
   }
   if (await form.submit() !== undefined && await own.follow(id)) {
-    await router.push({ name: UsersRoute.USERS });
+    await navigateAfterSave(form, router, { name: UsersRoute.USERS });
   }
 }
 

@@ -6,7 +6,8 @@ import { ROLE_NAME_MAX_LENGTH } from './limits';
 import { nameAtField } from './uniqueName';
 import { useDeletion } from '@/shared/composables/deletion';
 import {
-  FormActions, FormStatus, maxLength, RecordUnavailable, required, useForm, useRoutedRecord, type FormState,
+  FormActions, FormStatus, maxLength, navigateAfterSave, RecordUnavailable, required, useForm, useRoutedRecord,
+  type FormState,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -96,7 +97,7 @@ function backToList(): void {
 
 async function submit(): Promise<void> {
   if (await form.submit() !== undefined) {
-    backToList();
+    await navigateAfterSave(form, router, { name: UsersRoute.ROLES });
   }
 }
 

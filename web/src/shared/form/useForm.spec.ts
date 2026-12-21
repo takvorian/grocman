@@ -271,7 +271,7 @@ describe('form building block (W00.7)', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
   });
 
-  it('W00.7: leaving while a save is under way waits for its answer: after success it leaves without a question',
+  it('M1-W0 (4) W00.7: leaving while a save is under way waits for its answer; then the clicked link wins',
     async () => {
       const { user, router, server, items } = await renderEdit();
       const held = holdSave(server);
@@ -282,10 +282,62 @@ describe('form building block (W00.7)', () => {
       await settle();
       expect(router.currentRoute.value.name).toBe('demoEdit');
       held.answer(jsonResponse({ ...items[0], name: 'Butter!', version: 1 }));
-      // the page leaves: the demo page's own navigation after saving overtakes the link
-      await vi.waitFor(() => expect(router.currentRoute.value.name).not.toBe('demoEdit'));
+      // the user's own navigation wins over the page's way back to the list after saving
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+      await settle();
+      expect(router.currentRoute.value.name).toBe('home');
       expect(screen.queryByRole('alertdialog')).toBeNull();
     });
+
+  it('M1-W0 (4) W00.7: without a click during the save the page goes on to the list as before', async () => {
+    const { user, router, server, items } = await renderEdit();
+    const held = holdSave(server);
+    await user.type(field('Name'), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+    held.answer(jsonResponse({ ...items[0], name: 'Butter!', version: 1 }));
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('demoList'));
+  });
+
+  it('M1-W0 (5) W00.7: while leaving waits for the save the page says so; a second click replaces the first',
+    async () => {
+      const { user, router, server, items } = await renderEdit();
+      const held = holdSave(server);
+      await user.type(field('Name'), '!');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+      const waiting = 'Saving. The page changes once the save is finished.';
+      expect(screen.queryByText(waiting)).toBeNull();
+      await user.click(screen.getByRole('link', { name: 'Start' }));
+      expect(await screen.findByText(waiting)).toBeInTheDocument();
+      expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
+      await user.click(screen.getByRole('link', { name: 'Keys' }));
+      await settle();
+      expect(screen.getAllByText(waiting)).toHaveLength(1);
+      held.answer(jsonResponse({ ...items[0], name: 'Butter!', version: 1 }));
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('keys'));
+      await settle();
+      expect(router.currentRoute.value.name).toBe('keys');
+      expect(screen.queryByText(waiting)).toBeNull();
+      expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy');
+    });
+
+  it('M1-W0 (5) W00.7: two clicks during a save that is refused ask once, for the last click', async () => {
+    const { user, router, server } = await renderEdit();
+    const held = holdSave(server);
+    await user.type(field('Name'), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+    await user.click(screen.getByRole('link', { name: 'Keys' }));
+    await user.click(screen.getByRole('link', { name: 'Start' }));
+    held.answer(problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Refused.'));
+    const question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+    await user.click(within(question).getByRole('button', { name: 'Discard changes' }));
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+    await settle();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(router.currentRoute.value.name).toBe('home');
+  });
 
   it.each([
     ['422', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Refused.')],

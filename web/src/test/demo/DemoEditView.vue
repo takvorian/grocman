@@ -2,8 +2,8 @@
 import { onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
-  calendarDate, decimal, FormActions, FormStatus, maxLength, patchBody, RecordUnavailable, required, useForm, useRoutedRecord,
-  type FormState,
+  calendarDate, decimal, FormActions, FormStatus, maxLength, navigateAfterSave, patchBody, RecordUnavailable, required,
+  useForm, useRoutedRecord, type FormState,
 } from '@/shared/form';
 import { fromApiNumber, toApiNumber } from '@/shared/format';
 import { useText } from '@/shared/i18n';
@@ -95,7 +95,7 @@ onMounted(load);
 
 async function submit(): Promise<void> {
   if (await form.submit() !== undefined) {
-    await router.push({ name: 'demoList' });
+    await navigateAfterSave(form, router, { name: 'demoList' });
   }
 }
 </script>

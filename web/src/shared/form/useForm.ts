@@ -7,7 +7,7 @@ import type { FieldMessage } from '@/shared/ui';
 import { copyValues, sameValues } from './equality';
 import { rulePathOf, setValueAt, valueAt } from './paths';
 import { afterPointerInteraction, watchPointerPresses } from './pointerInteraction';
-import { confirmDiscard, trackUnsavedChanges } from './unsavedChanges';
+import { confirmDiscard, leaveRequestCount, trackUnsavedChanges } from './unsavedChanges';
 import type { FormRules, ValidationMessage } from './validators';
 
 /** What `save` gets besides the values: the version the form was loaded with and the changed fields. */
@@ -109,6 +109,12 @@ export interface Form<T extends object, R> {
   reset(): void;
   /** Checks every field, focuses the first invalid one, saves; the result, or `undefined` when it did not save. */
   submit(): Promise<R | undefined>;
+  /**
+   * M1-W0 (4): whether the user asked to leave (a link, Back, signing out) since the last `submit` began. Leaving
+   * waits for the save, so the page's own way on after saving (to the list) would overtake the user's choice: use
+   * `navigateAfterSave`, which asks this.
+   */
+  leaveRequested(): boolean;
   /** Closing a dialog: asks when there are changes; on "discard" the values go back to the loaded state. */
   confirmDiscard(): Promise<boolean>;
   /** The "reload" of the conflict message. */
@@ -169,7 +175,9 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   const dirty = computed(() => !sameValues(values, loaded.value, unordered));
   /** The save running now (`submit`), so that leaving waits for its answer before it asks (W00.7). */
   let saving: Promise<unknown> | undefined;
-  onScopeDispose(trackUnsavedChanges(() => dirty.value, () => saving ?? Promise.resolve()));
+  onScopeDispose(trackUnsavedChanges(() => dirty.value, () => saving));
+  /** The requests to leave before the last save began (M1-W0 (4)). */
+  let leaveRequestsAtSave: number | undefined;
 
   function idOf(path: string): string {
     return `${options.id}-${path.replace(/[[\].]+/g, '-').replace(/-$/, '')}`;
@@ -379,6 +387,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     if (busy.value) {
       return undefined;
     }
+    leaveRequestsAtSave = leaveRequestCount();
     const running = attemptSave();
     saving = running.catch(() => undefined);
     try {
@@ -444,6 +453,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     rebase,
     reset: () => load(loaded.value, version.value),
     submit,
+    leaveRequested: () => leaveRequestsAtSave !== undefined && leaveRequestCount() !== leaveRequestsAtSave,
     async confirmDiscard() {
       if (!dirty.value) {
         return true;
