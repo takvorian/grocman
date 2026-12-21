@@ -611,6 +611,8 @@ describe('order of the keys (W22.2)', () => {
 
   it('W22.2: pointer – dragging a key by its handle sends the new order', async () => {
     const { server } = await renderType('Spoilage reason');
+    // jsdom lays nothing out: the list and its rows get the boxes a browser would give them
+    keyList().getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 120 });
     within(keyList()).getAllByRole('listitem').forEach((item, index) => {
       item.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: index * 40, width: 400, height: 40 });
     });

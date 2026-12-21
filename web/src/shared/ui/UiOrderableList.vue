@@ -8,9 +8,13 @@ import UiIcon from './UiIcon.vue';
  * An ordered list whose items the user rearranges (W22.2 "Reihenfolge per Ziehen"; later shopping lists and recipe
  * steps). Three ways, each complete on its own:
  * - pointer (mouse, pen, touch): drag the handle; the list shows the new order while dragging, the item lands where
- *   the pointer is let go; Escape or a cancelled pointer puts it back;
+ *   the pointer is let go; Escape or a cancelled pointer puts it back. Only a release over the list counts: up to one
+ *   row (the list's height divided by its items) above or below it and `SIDE_MARGIN` beside it; while the pointer is
+ *   farther away the list shows the original order and a release there cancels the move (announced);
  * - keyboard: Space or Enter on the handle picks the item up, the arrow keys (Home, End) carry it, Space or Enter puts
- *   it down, Escape or leaving the handle cancels; every step is announced;
+ *   it down, Escape or leaving the handle cancels; every step is announced. Leaving by Tab (Shift+Tab) puts the item
+ *   back and the focus on the control after (before) its handle at its own place, as if Tab had been pressed there;
+ *   the focus never falls back to the page;
  * - the buttons "move up" and "move down" next to it, for users whose screen reader keeps the arrow keys.
  * The component never reorders `items` itself: it emits `move(from, to)` once per completed move (indexes before the
  * move) and the page changes the order (optimistically, `moveItem`), saves it and puts it back if the server refuses.
@@ -47,8 +51,11 @@ interface PointerDrag {
    * targets stay put while the preview moves the items, and follow the list when the page scrolls.
    */
   middles: number[];
-  /** The last vertical position of the pointer in the window, to find the target again after scrolling. */
+  /** The last position of the pointer in the window, to find the target again after scrolling. */
+  clientX: number;
   clientY: number;
+  /** The pointer is too far away from the list: a release there cancels the move. */
+  outside: boolean;
 }
 interface Carrying {
   /** The carried item, as it was picked up (for the announcements, also when `items` change). */
@@ -158,8 +165,12 @@ function keyTarget(key: string, to: number): number | undefined {
   return targets[key];
 }
 
+/** Set by Tab (Shift+Tab) on the handle of a carried item: the direction the focus is leaving in. */
+let leavingForward: boolean | undefined;
+
 function onHandleKey(event: KeyboardEvent, item: Item): void {
   const current = carrying.value;
+  leavingForward = event.key === 'Tab' ? !event.shiftKey : undefined;
   if (event.key === ' ' || event.key === 'Enter') {
     event.preventDefault();
     if (current === undefined && !locked.value) {
@@ -184,15 +195,51 @@ function onHandleKey(event: KeyboardEvent, item: Item): void {
   }
 }
 
+/** Everything Tab can reach, in document order (what the browser follows without positive `tabindex`). */
+const TABBABLE = 'a[href], button, input, select, textarea, [tabindex]';
+
+function tabbables(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(TABBABLE))
+    .filter((element) => element.tabIndex >= 0 && !element.matches(':disabled') && element.closest('[inert]') === null);
+}
+
+function handleOf(item: Item): HTMLElement | undefined {
+  const key = keyText(item);
+  return Array.from(list.value?.querySelectorAll<HTMLElement>('[data-orderable-part="handle"]') ?? [])
+    .find((handle) => handle.dataset.orderableKey === key);
+}
+
+/**
+ * After a keyboard move was left by Tab: the rows are back in their order, which may have taken the focus from the
+ * control Tab reached. The focus goes where Tab would have gone from the handle at the item's own place: the next
+ * control (`forward`) or the previous one; the handle itself if there is none.
+ */
+async function focusBesideHandle(item: Item, forward: boolean): Promise<void> {
+  await nextTick();
+  const handle = handleOf(item);
+  if (handle === undefined) {
+    return;
+  }
+  const reachable = tabbables();
+  const at = reachable.indexOf(handle);
+  (reachable[forward ? at + 1 : at - 1] ?? handle).focus();
+}
+
 /** Leaving the handle (Tab, a click elsewhere) cancels a keyboard move; refocusing after a step is not leaving. */
 function onHandleBlur(): void {
+  const forward = leavingForward;
+  leavingForward = undefined;
   setTimeout(() => {
     const current = carrying.value;
     const active = document.activeElement;
     const onHandle = active instanceof HTMLElement && active.dataset.orderablePart === 'handle'
       && active.dataset.orderableKey === String(carriedKey.value);
-    if (current !== undefined && current.pointer === undefined && !onHandle) {
-      cancel(false);
+    if (current === undefined || current.pointer !== undefined || onHandle) {
+      return;
+    }
+    cancel(false);
+    if (forward !== undefined) {
+      void focusBesideHandle(current.item, forward); // left by Tab; a click elsewhere keeps its focus
     }
   }, 0);
 }
@@ -211,15 +258,29 @@ function itemMiddles(): number[] {
 
 const PRIMARY_BUTTON = 0;
 const NO_BUTTONS = 0;
+/** How far beside the list (px) a release still counts. */
+const SIDE_MARGIN = 16;
 
-/** Carries the dragged item to where the pointer (window position `clientY`) is over the list now. */
-function followPointer(clientY: number): void {
+/** Whether a pointer at (`clientX`, `clientY`) is near enough to the list for a release to count (see above). */
+function nearList(clientX: number, clientY: number): boolean {
+  const box = list.value?.getBoundingClientRect();
+  if (box === undefined) {
+    return false;
+  }
+  const row = props.items.length === 0 ? 0 : box.height / props.items.length;
+  return clientY >= box.top - row && clientY <= box.bottom + row
+    && clientX >= box.left - SIDE_MARGIN && clientX <= box.right + SIDE_MARGIN;
+}
+
+/** Carries the dragged item to where the pointer (window position) is over the list now; far away: back home. */
+function followPointer(clientX: number, clientY: number): void {
   const current = carrying.value;
   if (current?.pointer === undefined) {
     return;
   }
-  const to = dropIndex(current.pointer.middles, current.from, clientY - listTop());
-  carrying.value = { ...current, to, pointer: { ...current.pointer, clientY } };
+  const outside = !nearList(clientX, clientY);
+  const to = outside ? current.from : dropIndex(current.pointer.middles, current.from, clientY - listTop());
+  carrying.value = { ...current, to, pointer: { ...current.pointer, clientX, clientY, outside } };
 }
 
 // While a pointer drags, its events are followed on the window: the dragged element may be moved in the document,
@@ -232,14 +293,14 @@ function onPointerMove(event: PointerEvent): void {
     cancel(true); // released where the page did not see it (outside the window)
     return;
   }
-  followPointer(event.clientY);
+  followPointer(event.clientX, event.clientY);
 }
 
 /** Scrolling (wheel, keys, any scrolling container) moves the list under a pointer that stays still. */
 function onScroll(): void {
   const pointer = carrying.value?.pointer;
   if (pointer !== undefined) {
-    followPointer(pointer.clientY);
+    followPointer(pointer.clientX, pointer.clientY);
   }
 }
 
@@ -250,7 +311,13 @@ function onWindowBlur(): void {
 }
 
 function onPointerUp(event: PointerEvent): void {
-  if (carrying.value?.pointer?.id === event.pointerId) {
+  if (carrying.value?.pointer?.id !== event.pointerId) {
+    return;
+  }
+  followPointer(event.clientX, event.clientY);
+  if (carrying.value.pointer.outside) {
+    cancel(true);
+  } else {
     drop();
   }
 }
@@ -291,7 +358,8 @@ function onPointerDown(event: PointerEvent, item: Item): void {
   }
   event.preventDefault(); // no text selection, no scrolling on touch
   (event.currentTarget as HTMLElement).focus();
-  pickUp(item, { id: event.pointerId, middles: itemMiddles(), clientY: event.clientY });
+  pickUp(item, { id: event.pointerId, middles: itemMiddles(), clientX: event.clientX, clientY: event.clientY,
+    outside: false });
   startListening();
 }
 

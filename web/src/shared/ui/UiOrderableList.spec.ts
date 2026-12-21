@@ -71,9 +71,15 @@ function rawAnnouncement(): string {
   return document.querySelector('[aria-live="assertive"]')?.textContent ?? '';
 }
 
-/** jsdom lays nothing out: each item gets a box of ROW_HEIGHT one below the other. */
+const LIST_WIDTH = 300;
+
+/** jsdom lays nothing out: each item gets a box of ROW_HEIGHT one below the other, the list the box around them. */
 function layOut(): void {
-  within(screen.getByRole('list', { name: 'Keys' })).getAllByRole('listitem').forEach((item, index) => {
+  const list = screen.getByRole('list', { name: 'Keys' });
+  const rows = within(list).getAllByRole('listitem');
+  list.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: LIST_WIDTH,
+    height: rows.length * ROW_HEIGHT });
+  rows.forEach((item, index) => {
     item.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: index * ROW_HEIGHT, width: 300, height: ROW_HEIGHT });
   });
 }
@@ -252,7 +258,7 @@ describe('orderable list (W22.2, shared)', () => {
     await fireEvent.pointerDown(screen.getByRole('button', { name: 'Move Alpha' }),
       { pointerId: 4, button: 0, clientY: 10 });
     await fireEvent.pointerMove(window, { pointerId: 4, buttons: 1, clientY: 1.6 * ROW_HEIGHT });
-    await fireEvent.pointerUp(window, { pointerId: 4 });
+    await fireEvent.pointerUp(window, { pointerId: 4, clientY: 1.6 * ROW_HEIGHT });
     expect(moves).toEqual([[0, 1]]);
     expect(listeners.left()).toEqual([]);
     await fireEvent.pointerMove(window, { pointerId: 4, buttons: 1, clientY: 3 * ROW_HEIGHT });
@@ -276,7 +282,7 @@ describe('orderable list (W22.2, shared)', () => {
       expect(shownOrder()).toEqual(['Beta', 'Alpha', 'Gamma']);
       expect(handle).toHaveAttribute('aria-pressed', 'true');
       expect(moves).toEqual([]);
-      await fireEvent.pointerUp(window, { pointerId: 1 });
+      await fireEvent.pointerUp(window, { pointerId: 1, clientY: 1.6 * ROW_HEIGHT });
       expect(moves).toEqual([[0, 1]]);
     });
 
@@ -343,7 +349,7 @@ describe('orderable list (W22.2, shared)', () => {
     // a move after scrolling measures from where the list is now
     await fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientY: -0.5 * ROW_HEIGHT });
     expect(shownOrder()).toEqual(['Beta', 'Alpha', 'Gamma']);
-    await fireEvent.pointerUp(window, { pointerId: 1 });
+    await fireEvent.pointerUp(window, { pointerId: 1, clientY: -0.5 * ROW_HEIGHT });
     expect(moves).toEqual([[0, 1]]);
   });
 
@@ -379,6 +385,80 @@ describe('orderable list (W22.2, shared)', () => {
     await settleDom();
     expect(announcement()).toBe('Gamma picked up, position 2 of 2.');
     expect(moves).toEqual([]);
+  });
+
+  it.each([
+    ['down', 'Tab', '{ArrowDown}', 'Move Beta up'],
+    ['up', 'Tab', '{ArrowUp}', 'Move Beta up'],
+    ['down', 'Shift+Tab', '{ArrowDown}', 'Move Alpha down'],
+    ['up', 'Shift+Tab', '{ArrowUp}', 'Move Alpha down'],
+  ])('W22.2: carried %s, %s cancels the move and focuses the control beside the handle at its own place',
+    async (_direction, _key, arrow, focused) => {
+      const { user, moves } = renderList();
+      screen.getByRole('button', { name: 'Move Beta' }).focus();
+      await user.keyboard(` ${arrow}`);
+      await user.tab({ shift: _key === 'Shift+Tab' });
+      await vi.waitFor(() => expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']));
+      await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: focused })));
+      expect(announcement()).toBe('Beta cancelled, position 2 of 3.');
+      expect(moves).toEqual([]);
+    });
+
+  it('W22.2: Shift+Tab with nothing before the handle leaves the focus on the handle, never on the page', async () => {
+    const { user } = renderList();
+    screen.getByRole('button', { name: 'Move Alpha' }).focus();
+    await user.keyboard(' {ArrowDown}');
+    await user.tab({ shift: true });
+    await vi.waitFor(() => expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']));
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Move Alpha' })));
+  });
+
+  it('W22.2: pointer – a release near the list counts (one row above or below), farther away it cancels', async () => {
+    const { moves } = renderList();
+    layOut();
+    const below = 3 * ROW_HEIGHT + 0.5 * ROW_HEIGHT;
+    await fireEvent.pointerDown(screen.getByRole('button', { name: 'Move Alpha' }),
+      { pointerId: 1, button: 0, clientY: 10 });
+    await fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientY: below });
+    expect(shownOrder()).toEqual(['Beta', 'Gamma', 'Alpha']);
+    await fireEvent.pointerUp(window, { pointerId: 1, clientY: below });
+    expect(moves).toEqual([[0, 2]]);
+
+    await fireEvent.pointerDown(screen.getByRole('button', { name: 'Move Alpha' }),
+      { pointerId: 2, button: 0, clientY: 2.5 * ROW_HEIGHT });
+    await fireEvent.pointerUp(window, { pointerId: 2, clientY: -0.5 * ROW_HEIGHT });
+    expect(moves).toEqual([[0, 2], [2, 0]]);
+  });
+
+  it.each([
+    ['far below', { clientX: 10, clientY: 5 * ROW_HEIGHT }],
+    ['far above', { clientX: 10, clientY: -2 * ROW_HEIGHT }],
+    ['beside it', { clientX: LIST_WIDTH + 40, clientY: ROW_HEIGHT }],
+  ])('W22.2: pointer – %s the list the preview shows the original order and a release cancels', async (_where,
+    position) => {
+    const { moves } = renderList();
+    layOut();
+    await fireEvent.pointerDown(screen.getByRole('button', { name: 'Move Alpha' }),
+      { pointerId: 1, button: 0, clientY: 10 });
+    await fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientY: 2.6 * ROW_HEIGHT });
+    expect(shownOrder()).toEqual(['Beta', 'Gamma', 'Alpha']);
+    await fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, ...position });
+    expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']);
+    await fireEvent.pointerUp(window, { pointerId: 1, ...position });
+    expect(moves).toEqual([]);
+    expect(announcement()).toBe('Alpha cancelled, position 1 of 3.');
+  });
+
+  it('W22.2: pointer – coming back to the list after leaving it carries the item again', async () => {
+    const { moves } = renderList();
+    layOut();
+    await fireEvent.pointerDown(screen.getByRole('button', { name: 'Move Alpha' }),
+      { pointerId: 1, button: 0, clientY: 10 });
+    await fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 10, clientY: 6 * ROW_HEIGHT });
+    await fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 10, clientY: 1.6 * ROW_HEIGHT });
+    expect(shownOrder()).toEqual(['Beta', 'Alpha', 'Gamma']);
+    await fireEvent.pointerUp(window, { pointerId: 1, clientX: 10, clientY: 1.6 * ROW_HEIGHT });
+    expect(moves).toEqual([[0, 1]]);
   });
 
   it('moveItem and dropIndex: copy with one item moved; the target counts the other middles above the pointer', () => {
