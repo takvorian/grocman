@@ -1,4 +1,5 @@
 import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue';
+import { OUTSIDE_MODALS } from './layers';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), '
   + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -39,7 +40,7 @@ export interface ModalOptions {
 
 /**
  * The behaviour of a modal of the UI kit (D10, H4): focus moves into it and stays there (Tab wraps), the page behind
- * is inert, Escape closes it, and on closing the focus returns to the element that opened it. Returns the keydown
+ * is inert (except the notices, `OUTSIDE_MODALS`), Escape closes it, and on closing the focus returns to the element that opened it. Returns the keydown
  * handler for the panel.
  */
 export function useModal(options: ModalOptions): (event: KeyboardEvent) => void {
@@ -63,7 +64,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
       return;
     }
     madeInert = [...document.body.children].filter((element) => element !== options.root.value
-      && !element.hasAttribute(INERT));
+      && !element.hasAttribute(INERT) && !element.hasAttribute(OUTSIDE_MODALS));
     madeInert.forEach((element) => element.setAttribute(INERT, ''));
   }
 

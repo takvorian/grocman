@@ -2,6 +2,7 @@
 import { computed, ref, useId } from 'vue';
 import { useModal } from './modal';
 import { usePassedAttributes } from './passedAttributes';
+import { LAYER } from './layers';
 import UiButton from './UiButton.vue';
 
 /**
@@ -39,7 +40,7 @@ const onKeydown = useModal({ open: () => props.open, root, panel, initialFocus, 
 
 <template>
   <Teleport to="body">
-    <div v-if="open" ref="root" class="ui-dialog">
+    <div v-if="open" ref="root" class="ui-dialog" :style="{ zIndex: LAYER.dialog }">
       <div class="ui-dialog__mask"></div>
       <div
         ref="panel"
@@ -67,8 +68,7 @@ const onKeydown = useModal({ open: () => props.open, root, panel, initialFocus, 
 <style>
 .ui-dialog {
   position: fixed;
-  inset: 0;
-  z-index: 1050;
+  inset: 0 0 var(--app-notice-area-height, 0px);
   display: grid;
   place-items: center;
   padding: var(--app-space-4);
@@ -84,7 +84,7 @@ const onKeydown = useModal({ open: () => props.open, root, panel, initialFocus, 
   position: relative;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 2 * var(--app-space-4));
+  max-height: calc(100vh - 2 * var(--app-space-4) - var(--app-notice-area-height, 0px));
   width: 100%;
   background: var(--app-surface);
   color: var(--app-text);

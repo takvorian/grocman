@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePassedAttributes } from './passedAttributes';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { LAYER } from './layers';
 import { useModal } from './modal';
 
 /**
@@ -42,7 +43,7 @@ const passed = usePassedAttributes();
 
 <template>
   <Teleport to="body">
-    <div v-if="open" ref="root" class="ui-drawer">
+    <div v-if="open" ref="root" class="ui-drawer" :style="{ zIndex: LAYER.drawer }">
       <div class="ui-drawer__mask" @click="emit('close')"></div>
       <div
         :id="id"
@@ -65,7 +66,6 @@ const passed = usePassedAttributes();
 .ui-drawer {
   position: fixed;
   inset: 0;
-  z-index: 1000;
 }
 
 .ui-drawer__mask {
