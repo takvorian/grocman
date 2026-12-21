@@ -1,6 +1,6 @@
-package de.tiktak.grocman.files.api;
+package de.tiktak.grocman.file.api;
 
-import de.tiktak.grocman.files.domain.FileMetadata;
+import de.tiktak.grocman.file.domain.FileMetadata;
 import org.springframework.stereotype.Component;
 
 /** Maps {@link FileMetadata} to its response. */

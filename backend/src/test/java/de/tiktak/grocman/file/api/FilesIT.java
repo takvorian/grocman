@@ -1,4 +1,4 @@
-package de.tiktak.grocman.files.api;
+package de.tiktak.grocman.file.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -12,11 +12,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
-import de.tiktak.grocman.files.domain.FileMetadata;
-import de.tiktak.grocman.files.domain.FileService;
-import de.tiktak.grocman.files.domain.SampleFiles;
-import de.tiktak.grocman.files.domain.StoredFile;
-import de.tiktak.grocman.files.persistence.StoredFileRepository;
+import de.tiktak.grocman.file.domain.FileMetadata;
+import de.tiktak.grocman.file.domain.FileService;
+import de.tiktak.grocman.file.domain.SampleFiles;
+import de.tiktak.grocman.file.domain.StoredFile;
+import de.tiktak.grocman.file.persistence.StoredFileRepository;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestFileHolder;

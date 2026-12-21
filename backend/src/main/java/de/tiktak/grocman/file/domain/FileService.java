@@ -1,11 +1,11 @@
-package de.tiktak.grocman.files.domain;
+package de.tiktak.grocman.file.domain;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
-import de.tiktak.grocman.files.persistence.StoredFileRepository;
+import de.tiktak.grocman.file.persistence.StoredFileRepository;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FileService {
 
-    /** Largest file in bytes: 10 MiB. Also the multipart limit of the upload ({@code files.config.FilesConfig}). */
+    /** Largest file in bytes: 10 MiB. Also the multipart limit of the upload ({@code file.config.FilesConfig}). */
     public static final int MAX_SIZE_BYTES = 10 * 1024 * 1024;
     /** Field of the file in the upload request and in field errors. */
     public static final String FILE_FIELD = "file";

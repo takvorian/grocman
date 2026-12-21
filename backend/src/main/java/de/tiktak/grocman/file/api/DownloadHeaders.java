@@ -1,7 +1,7 @@
-package de.tiktak.grocman.files.api;
+package de.tiktak.grocman.file.api;
 
-import de.tiktak.grocman.files.domain.FileMetadata;
-import de.tiktak.grocman.files.domain.FileType;
+import de.tiktak.grocman.file.domain.FileMetadata;
+import de.tiktak.grocman.file.domain.FileType;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.springframework.http.CacheControl;

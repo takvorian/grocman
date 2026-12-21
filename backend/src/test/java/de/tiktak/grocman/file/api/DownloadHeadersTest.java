@@ -1,8 +1,8 @@
-package de.tiktak.grocman.files.api;
+package de.tiktak.grocman.file.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tiktak.grocman.files.domain.FileMetadata;
+import de.tiktak.grocman.file.domain.FileMetadata;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;

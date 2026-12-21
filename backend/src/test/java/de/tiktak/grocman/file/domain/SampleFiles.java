@@ -1,4 +1,4 @@
-package de.tiktak.grocman.files.domain;
+package de.tiktak.grocman.file.domain;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;

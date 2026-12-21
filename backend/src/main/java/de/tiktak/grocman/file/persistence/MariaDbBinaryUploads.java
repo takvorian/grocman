@@ -1,4 +1,4 @@
-package de.tiktak.grocman.files.persistence;
+package de.tiktak.grocman.file.persistence;
 
 import java.sql.SQLException;
 import java.util.Arrays;

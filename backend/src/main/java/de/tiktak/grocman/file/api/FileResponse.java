@@ -1,4 +1,4 @@
-package de.tiktak.grocman.files.api;
+package de.tiktak.grocman.file.api;
 
 /**
  * Metadata of a stored file (API-C-10).

@@ -1,4 +1,4 @@
-package de.tiktak.grocman.files.domain;
+package de.tiktak.grocman.file.domain;
 
 /**
  * What is known about a stored file without its content (API-C-10).

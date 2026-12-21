@@ -1,7 +1,7 @@
-package de.tiktak.grocman.files.api;
+package de.tiktak.grocman.file.api;
 
-import de.tiktak.grocman.files.domain.FileMetadata;
-import de.tiktak.grocman.files.domain.FileService;
+import de.tiktak.grocman.file.domain.FileMetadata;
+import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
@@ -31,7 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Files (API-C-10, E6): upload, download with cache headers, metadata. No list and no delete: the module that refers
- * to a file deletes it through {@code files.domain.FileService}.
+ * to a file deletes it through {@code file.domain.FileService}.
  */
 @RestController
 @RequestMapping(FileController.PATH)

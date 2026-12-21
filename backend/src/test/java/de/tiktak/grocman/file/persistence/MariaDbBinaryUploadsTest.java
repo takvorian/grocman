@@ -1,4 +1,4 @@
-package de.tiktak.grocman.files.persistence;
+package de.tiktak.grocman.file.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

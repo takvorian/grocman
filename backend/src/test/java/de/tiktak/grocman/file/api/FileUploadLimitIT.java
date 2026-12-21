@@ -1,4 +1,4 @@
-package de.tiktak.grocman.files.api;
+package de.tiktak.grocman.file.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -7,8 +7,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
-import de.tiktak.grocman.files.domain.FileService;
-import de.tiktak.grocman.files.domain.SampleFiles;
+import de.tiktak.grocman.file.domain.FileService;
+import de.tiktak.grocman.file.domain.SampleFiles;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestSession;

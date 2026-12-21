@@ -1,7 +1,7 @@
-package de.tiktak.grocman.files.config;
+package de.tiktak.grocman.file.config;
 
-import de.tiktak.grocman.files.domain.FileService;
-import de.tiktak.grocman.files.persistence.MariaDbBinaryUploads;
+import de.tiktak.grocman.file.domain.FileService;
+import de.tiktak.grocman.file.persistence.MariaDbBinaryUploads;
 import jakarta.servlet.MultipartConfigElement;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

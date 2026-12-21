@@ -1,4 +1,4 @@
-package de.tiktak.grocman.files.domain;
+package de.tiktak.grocman.file.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

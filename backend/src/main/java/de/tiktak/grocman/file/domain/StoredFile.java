@@ -1,4 +1,4 @@
-package de.tiktak.grocman.files.domain;
+package de.tiktak.grocman.file.domain;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
 import jakarta.persistence.Column;

@@ -110,7 +110,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 class ArchitectureTest {
 
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
-    static final List<String> MODULES = List.of("security", "setting", "i18n", "key", "files",
+    static final List<String> MODULES = List.of("security", "setting", "i18n", "key", "file",
             "delivery");
 
     private static final String ROOT = "de.tiktak.grocman";
@@ -298,7 +298,7 @@ class ArchitectureTest {
 
     // --- JDBC drivers --------------------------------------------------------------------------------------------
 
-    private static final String BINARY_UPLOADS = ROOT + ".files.persistence.MariaDbBinaryUploads";
+    private static final String BINARY_UPLOADS = ROOT + ".file.persistence.MariaDbBinaryUploads";
 
     private static final ArchRule DRIVERS_ONLY_WHERE_ALLOWED = CompositeArchRule
             .of(noClasses().that().doNotHaveFullyQualifiedName(BINARY_UPLOADS)
