@@ -371,7 +371,7 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
 
   it('W00.7: a key changed by someone else meanwhile is not overwritten; "reload" shows the current state',
     async () => {
-      const { user, state } = await renderType('Spoilage reason');
+      const { user, state, server } = await renderType('Spoilage reason');
       await chooseKeyAction(user, 'Mould', 'Edit');
       const dialog = await screen.findByRole('dialog', { name: 'Edit key “Mould”' });
       Object.assign(state.keys.find((entry) => entry.id === 32)!, { name: 'Mildew', version: 3 });
@@ -381,6 +381,15 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Reload' }));
       await vi.waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Mildew'));
       expect(keyNames()).toEqual(['Expired', 'Mildew', 'Dropped']);
+      // saving again sends the reloaded version and succeeds
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' spots');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit key “Mould”' })).toBeNull());
+      const saves = server.requestsTo('PUT', `${KEYS_PATH}/3/keys/32`);
+      expect(saves).toHaveLength(2);
+      expect(await bodyOf(saves[1])).toEqual({ name: 'Mildew spots', color: '#6B8E23', active: true, isDefault: false,
+        version: 3 });
+      await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Mildew spots', 'Dropped']));
     });
 
   it('FM-K-3: making a key the default takes it from the previous one (all keys are read again)', async () => {
