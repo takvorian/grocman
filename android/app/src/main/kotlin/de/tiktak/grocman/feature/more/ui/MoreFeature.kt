@@ -23,9 +23,9 @@ import de.tiktak.grocman.core.navigation.NavigationEntry
 import de.tiktak.grocman.core.navigation.TopLevelDestination
 import de.tiktak.grocman.core.shell.ui.LocalFeatures
 import de.tiktak.grocman.core.shell.ui.LocalUser
-import de.tiktak.grocman.core.ui.components.ScreenColumn
-import de.tiktak.grocman.core.ui.components.ScreenTitle
-import de.tiktak.grocman.core.ui.components.TouchTarget
+import de.tiktak.grocman.core.ui.component.ScreenColumn
+import de.tiktak.grocman.core.ui.component.ScreenTitle
+import de.tiktak.grocman.core.ui.component.TouchTarget
 import de.tiktak.grocman.core.ui.text
 import kotlinx.serialization.Serializable
 

@@ -1,4 +1,4 @@
-package de.tiktak.grocman.core.ui.components
+package de.tiktak.grocman.core.ui.component
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn

@@ -1,4 +1,4 @@
-package de.tiktak.grocman.feature.settings
+package de.tiktak.grocman.feature.setting
 
 import de.tiktak.grocman.testing.settle
 import de.tiktak.grocman.testing.eventually

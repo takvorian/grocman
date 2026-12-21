@@ -7,9 +7,9 @@ import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.navigation.Navigation
 import de.tiktak.grocman.core.navigation.NavigationEntry
 import de.tiktak.grocman.core.shell.ui.LocalUser
-import de.tiktak.grocman.core.ui.components.MessageCard
-import de.tiktak.grocman.core.ui.components.MessageKind
-import de.tiktak.grocman.core.ui.components.ScreenColumn
+import de.tiktak.grocman.core.ui.component.MessageCard
+import de.tiktak.grocman.core.ui.component.MessageKind
+import de.tiktak.grocman.core.ui.component.ScreenColumn
 import de.tiktak.grocman.core.ui.text
 
 /** Test tag of the "no access" screen. */

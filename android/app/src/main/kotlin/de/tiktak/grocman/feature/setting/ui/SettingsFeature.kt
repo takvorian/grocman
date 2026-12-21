@@ -1,4 +1,4 @@
-package de.tiktak.grocman.feature.settings.ui
+package de.tiktak.grocman.feature.setting.ui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,18 +35,18 @@ import de.tiktak.grocman.core.navigation.NavigationEntry
 import de.tiktak.grocman.core.security.LockDelay
 import de.tiktak.grocman.core.shell.ui.LocalUser
 import de.tiktak.grocman.core.storage.ColorSchemeChoice
-import de.tiktak.grocman.core.ui.components.ChoiceGroup
-import de.tiktak.grocman.core.ui.components.MessageCard
-import de.tiktak.grocman.core.ui.components.MessageKind
-import de.tiktak.grocman.core.ui.components.PrimaryButton
-import de.tiktak.grocman.core.ui.components.ScreenColumn
-import de.tiktak.grocman.core.ui.components.TouchTarget
+import de.tiktak.grocman.core.ui.component.ChoiceGroup
+import de.tiktak.grocman.core.ui.component.MessageCard
+import de.tiktak.grocman.core.ui.component.MessageKind
+import de.tiktak.grocman.core.ui.component.PrimaryButton
+import de.tiktak.grocman.core.ui.component.ScreenColumn
+import de.tiktak.grocman.core.ui.component.TouchTarget
 import de.tiktak.grocman.core.ui.formats
 import de.tiktak.grocman.core.ui.resolve
 import de.tiktak.grocman.core.ui.text
 import de.tiktak.grocman.feature.login.ui.LanguageField
-import de.tiktak.grocman.feature.settings.SettingsUiState
-import de.tiktak.grocman.feature.settings.SettingsViewModel
+import de.tiktak.grocman.feature.setting.SettingsUiState
+import de.tiktak.grocman.feature.setting.SettingsViewModel
 import kotlinx.serialization.Serializable
 
 @Serializable

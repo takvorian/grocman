@@ -21,7 +21,7 @@ gradlePlugin {
     plugins {
         register("grocmanTexts") {
             id = "grocman.texts"
-            implementationClass = "de.tiktak.grocman.buildlogic.texts.TextResourcesPlugin"
+            implementationClass = "de.tiktak.grocman.buildlogic.text.TextResourcesPlugin"
         }
         register("grocmanApiClient") {
             id = "grocman.api-client"

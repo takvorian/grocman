@@ -1,4 +1,4 @@
-package de.tiktak.grocman.buildlogic.texts
+package de.tiktak.grocman.buildlogic.text
 
 /**
  * Writes a text as the content of an Android `<string>` element so that `getString` returns it unchanged (D20: texts

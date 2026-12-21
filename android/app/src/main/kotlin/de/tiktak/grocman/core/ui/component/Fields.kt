@@ -1,4 +1,4 @@
-package de.tiktak.grocman.core.ui.components
+package de.tiktak.grocman.core.ui.component
 
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.fillMaxWidth

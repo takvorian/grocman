@@ -1,4 +1,4 @@
-package de.tiktak.grocman.buildlogic.texts
+package de.tiktak.grocman.buildlogic.text
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

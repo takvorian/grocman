@@ -1,4 +1,4 @@
-package de.tiktak.grocman.buildlogic.texts
+package de.tiktak.grocman.buildlogic.text
 
 /** Names derived from a text key (`android.login.serverAddress`): Android resource name and Kotlin constant. */
 object TextKeyNames {

@@ -1,4 +1,4 @@
-package de.tiktak.grocman.buildlogic.texts
+package de.tiktak.grocman.buildlogic.text
 
 import com.android.build.api.variant.AndroidComponentsExtension
 import org.gradle.api.Plugin

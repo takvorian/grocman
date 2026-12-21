@@ -21,7 +21,7 @@ import de.tiktak.grocman.core.security.AppLock
 import de.tiktak.grocman.core.security.LockDelay
 import de.tiktak.grocman.core.storage.ColorSchemeChoice
 import de.tiktak.grocman.core.storage.DeviceSettingsRepository
-import de.tiktak.grocman.feature.settings.ui.SettingsTags
+import de.tiktak.grocman.feature.setting.ui.SettingsTags
 import de.tiktak.grocman.testing.AppDriver
 import de.tiktak.grocman.testing.FakeAppVisibility
 import de.tiktak.grocman.testing.FakeClock

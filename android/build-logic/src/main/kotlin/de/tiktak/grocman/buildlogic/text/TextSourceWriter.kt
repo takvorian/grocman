@@ -1,4 +1,4 @@
-package de.tiktak.grocman.buildlogic.texts
+package de.tiktak.grocman.buildlogic.text
 
 /** Writes the generated `strings` resources and Kotlin sources of the texts. */
 class TextSourceWriter(private val kotlinPackage: String, private val keyTypePackage: String, private val rPackage: String) {

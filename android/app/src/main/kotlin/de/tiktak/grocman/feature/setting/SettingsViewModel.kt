@@ -1,4 +1,4 @@
-package de.tiktak.grocman.feature.settings
+package de.tiktak.grocman.feature.setting
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
