@@ -90,5 +90,22 @@ export function keyChange(key: Key, change: Partial<KeyUpdateRequest>): KeyUpdat
 /** Answers that say someone else changed the keys meanwhile: the page shows the current state again. */
 export function isConflict(error: unknown): boolean {
   return error instanceof ApiError && (error.code === ErrorCode.CONCURRENT_MODIFICATION
-    || error.code === KEY_ORDER_MISMATCH || error.code === ErrorCode.NOT_FOUND);
+    || error.code === KEY_ORDER_MISMATCH);
+}
+
+/** The key type or the key named by the request does not exist (any more): someone else deleted it. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.code === ErrorCode.NOT_FOUND;
+}
+
+/** Runs `request`; a 404 also calls `gone` before the error goes on (the form still shows its own message). */
+export async function noticingNotFound<T>(request: () => Promise<T>, gone: () => void): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    if (isNotFound(error)) {
+      gone();
+    }
+    throw error;
+  }
 }

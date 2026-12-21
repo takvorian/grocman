@@ -12,7 +12,8 @@ import {
 import { useBookingTypeOptions } from './bookingTypeChoice';
 import KeyDialog from './KeyDialog.vue';
 import {
-  deleteKey, isConflict, keyChange, loadKeys, loadKeyType, reorderKeys, updateKey, updateKeyType,
+  deleteKey, isConflict, isNotFound, keyChange, loadKeys, loadKeyType, noticingNotFound, reorderKeys, updateKey,
+  updateKeyType,
   type BookingType, type Key, type KeyType,
 } from './keysApi';
 import { waitForSavesBeforeLeaving } from './savesInFlight';
@@ -61,15 +62,43 @@ async function loadType(): Promise<void> {
     const state = toForm(type);
     form.load(state.values, state.version);
   } catch (error) {
-    if (isApiError(error) && error.status === NOT_FOUND) {
-      status.value = 'gone';
+    if (isNotFound(error)) {
+      typeGone();
       return;
     }
     throw error;
   }
 }
 
-const NOT_FOUND = 404;
+/** W22.1: the key type no longer exists (someone else deleted it): say so, close its dialog, read the list again. */
+function typeGone(): void {
+  if (status.value === 'gone') {
+    return;
+  }
+  status.value = 'gone';
+  editing.value = undefined;
+  form.reset();
+  emit('changed');
+}
+
+/**
+ * A request of this type answered 404: either the type is gone or the key it named. The type is read once more to
+ * tell which; a key that is gone is said above the keys, which are read again.
+ */
+async function afterNotFound(): Promise<void> {
+  editing.value = undefined;
+  try {
+    await loadKeyType(props.typeId);
+  } catch (error) {
+    if (isNotFound(error)) {
+      typeGone();
+      return;
+    }
+    throw error;
+  }
+  keysMessage.value = t('web.keys.keys.gone');
+  await reloadKeys();
+}
 
 const form = useForm({
   id: 'key-type',
@@ -77,10 +106,10 @@ const form = useForm({
   rules: { name: [required(), maxLength(KEY_TYPE_NAME_MAX_LENGTH)] },
   labels: { bookingTypes: textKey('web.keys.type.bookingTypes'), required: textKey('web.keys.type.required') },
   unordered: ['bookingTypes'],
-  save: (values, { version }) => updateKeyType(props.typeId, {
+  save: (values, { version }) => noticingNotFound(() => updateKeyType(props.typeId, {
     name: values.name.trim(), bookingTypes: isBooking.value ? values.bookingTypes : [],
     required: isBooking.value && values.required, version,
-  }),
+  }), typeGone),
   saved: (type) => {
     keyType.value = type;
     emit('changed');
@@ -105,7 +134,14 @@ const bookingTypeNames = computed(() => (keyType.value?.bookingTypes ?? [])
   .map((bookingType) => t(enumKey('BookingType', bookingType))).join(', '));
 
 async function reloadKeys(): Promise<void> {
-  keys.value = await loadKeys(props.typeId);
+  try {
+    keys.value = await loadKeys(props.typeId);
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw error;
+    }
+    typeGone();
+  }
 }
 
 onMounted(async () => {
@@ -132,6 +168,10 @@ async function change(action: () => Promise<void>): Promise<void> {
   } catch (error) {
     if (!isApiError(error) || error.status < BAD_REQUEST || error.status >= SERVER_ERROR) {
       throw error;
+    }
+    if (isNotFound(error)) {
+      await afterNotFound();
+      return;
     }
     keysMessage.value = isConflict(error) ? t('web.keys.keys.conflict') : error.detail;
     await reloadKeys();
@@ -338,7 +378,8 @@ async function submit(): Promise<void> {
       <p class="key-type__hint">{{ t('web.keys.keys.deleteHint') }}</p>
     </template>
     <KeyDialog v-if="canWrite" :open="editing !== undefined" :key-type-id="typeId" :key-to-edit="editing?.key"
-      :refresh="() => currentKey(editing?.key?.id ?? 0)" @close="closeKeyDialog" @saved="keySaved" />
+      :refresh="() => currentKey(editing?.key?.id ?? 0)" @close="closeKeyDialog" @saved="keySaved"
+      @not-found="afterNotFound" />
   </section>
 </template>
 

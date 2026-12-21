@@ -106,7 +106,7 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
   })));
   server.on('GET', /^\/api\/v1\/key-types\/(\d+)$/, (_request, match) => {
     const type = typeOf(Number(match[1]));
-    return type === undefined ? problemResponse(404, 'NOT_FOUND', 'Not found.') : jsonResponse(withCount(type));
+    return type === undefined ? problemResponse(404, 'NOT_FOUND', 'The requested resource does not exist.') : jsonResponse(withCount(type));
   });
   server.on('POST', KEYS_PATH, async (request) => {
     const body = await request.json() as KeyTypeCreateRequest;
@@ -126,7 +126,7 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     const type = typeOf(Number(match[1]));
     const body = await request.json() as KeyTypeUpdateRequest;
     if (type === undefined) {
-      return problemResponse(404, 'NOT_FOUND', 'Not found.');
+      return problemResponse(404, 'NOT_FOUND', 'The requested resource does not exist.');
     }
     if (body.version !== type.version) {
       return CHANGED();
@@ -149,7 +149,7 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
   server.on('DELETE', /^\/api\/v1\/key-types\/(\d+)$/, (request, match) => {
     const type = typeOf(Number(match[1]));
     if (type === undefined) {
-      return problemResponse(404, 'NOT_FOUND', 'Not found.');
+      return problemResponse(404, 'NOT_FOUND', 'The requested resource does not exist.');
     }
     if (versionOf(request) !== type.version) {
       return CHANGED();
@@ -166,12 +166,13 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     return noContent();
   });
 
-  server.on('GET', /^\/api\/v1\/key-types\/(\d+)\/keys$/, (_request, match) => page(keysOf(Number(match[1]))));
+  server.on('GET', /^\/api\/v1\/key-types\/(\d+)\/keys$/, (_request, match) => (typeOf(Number(match[1])) === undefined
+    ? problemResponse(404, 'NOT_FOUND', 'The requested resource does not exist.') : page(keysOf(Number(match[1])))));
   server.on('POST', /^\/api\/v1\/key-types\/(\d+)\/keys$/, async (request, match) => {
     const type = typeOf(Number(match[1]));
     const body = await request.json() as KeyCreateRequest;
     if (type === undefined) {
-      return problemResponse(404, 'NOT_FOUND', 'Not found.');
+      return problemResponse(404, 'NOT_FOUND', 'The requested resource does not exist.');
     }
     if (body.isDefault && !body.active) {
       return DEFAULT_INACTIVE();
@@ -191,6 +192,9 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
   server.on('PUT', /^\/api\/v1\/key-types\/(\d+)\/keys\/order$/, async (request, match) => {
     const typeId = Number(match[1]);
     const body = await request.json() as KeyOrderRequest;
+    if (typeOf(typeId) === undefined) {
+      return problemResponse(404, 'NOT_FOUND', 'The requested resource does not exist.');
+    }
     const current = keysOf(typeId);
     if (body.keys.length !== current.length || !current.every((entry) => body.keys.some((named) => named.id === entry.id))) {
       return problemResponse(409, 'KEY_ORDER_MISMATCH', 'The keys of this key type have changed in the meantime. '
@@ -213,7 +217,7 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     const entry = state.keys.find((candidate) => candidate.id === Number(match[2]));
     const body = await request.json() as KeyUpdateRequest;
     if (type === undefined || entry === undefined) {
-      return problemResponse(404, 'NOT_FOUND', 'Not found.');
+      return problemResponse(404, 'NOT_FOUND', 'The requested resource does not exist.');
     }
     if (body.version !== entry.version) {
       return CHANGED();
@@ -239,7 +243,7 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     const type = typeOf(Number(match[1]));
     const entry = state.keys.find((candidate) => candidate.id === Number(match[2]));
     if (type === undefined || entry === undefined) {
-      return problemResponse(404, 'NOT_FOUND', 'Not found.');
+      return problemResponse(404, 'NOT_FOUND', 'The requested resource does not exist.');
     }
     if (versionOf(request) !== entry.version) {
       return CHANGED();

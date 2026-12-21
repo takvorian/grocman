@@ -3,7 +3,7 @@ import { computed, watch } from 'vue';
 import { FormActions, FormStatus, maxLength, pattern, required, useForm, type Validator } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import { HEX_COLOR, UiCheckbox, UiColorField, UiColorMarker, UiDialog, UiTextField } from '@/shared/ui';
-import { createKey, updateKey, type Key } from './keysApi';
+import { createKey, noticingNotFound, updateKey, type Key } from './keysApi';
 import { waitForSavesBeforeLeaving } from './savesInFlight';
 import { KEY_NAME_MAX_LENGTH, NEW_KEY_COLOR } from './limits';
 
@@ -19,7 +19,8 @@ const props = defineProps<{
   /** After a 409: the key as it is now (the page reloads the keys); `undefined` when it is gone. */
   refresh: () => Promise<Key | undefined>;
 }>();
-const emit = defineEmits<{ close: []; saved: [key: Key] }>();
+/** `notFound`: the key or its type is gone (404); the page finds out which and closes the dialog. */
+const emit = defineEmits<{ close: []; saved: [key: Key]; notFound: [] }>();
 const { t } = useText();
 
 interface KeyForm {
@@ -45,8 +46,9 @@ const form = useForm({
   },
   save: (values, { version }) => {
     const body = { ...values, name: values.name.trim() };
-    return props.keyToEdit === undefined ? createKey(props.keyTypeId, body)
-      : updateKey(props.keyToEdit, { ...body, version });
+    const edited = props.keyToEdit;
+    return noticingNotFound(() => (edited === undefined ? createKey(props.keyTypeId, body)
+      : updateKey(edited, { ...body, version })), () => emit('notFound'));
   },
   reload: async () => {
     const current = await props.refresh();

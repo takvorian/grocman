@@ -792,6 +792,83 @@ describe('permissions of the keys page (Q-SEC-7, D3)', () => {
   });
 });
 
+describe('key types and keys deleted by someone else while the page is open (W22.1, W22.2)', () => {
+  function deleteType(state: KeysState, id: number): void {
+    state.types = state.types.filter((type) => type.id !== id);
+    state.keys = state.keys.filter((entry) => entry.keyType.id !== id);
+  }
+
+  async function expectTypeGone(): Promise<void> {
+    expect(await screen.findByText('This key type no longer exists.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'Spoilage reason' })).toBeNull());
+    expect(screen.queryByRole('list', { name: /^Keys of “/ })).toBeNull();
+  }
+
+  it('W22.1: creating a key in a deleted type closes the dialog and says the type is gone', async () => {
+    const { user, state } = await renderType('Spoilage reason');
+    await user.click(screen.getByRole('button', { name: 'New key' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Burnt');
+    deleteType(state, 3);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await expectTypeGone();
+  });
+
+  it('W22.1: saving or deleting a key of a deleted type, its order or the type itself says the type is gone', async () => {
+    for (const act of [
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await chooseKeyAction(user, 'Mould', 'Edit');
+        const dialog = await screen.findByRole('dialog', { name: 'Edit key “Mould”' });
+        await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'y');
+        return () => user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      },
+      async (user: ReturnType<typeof userEvent.setup>) => () => user.click(
+        screen.getByRole('button', { name: 'Move “Mould” up' })),
+      async (user: ReturnType<typeof userEvent.setup>) => () => chooseKeyAction(user, 'Mould', 'Make default'),
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await chooseKeyAction(user, 'Dropped', 'Delete');
+        const question = await screen.findByRole('alertdialog');
+        return () => user.click(within(question).getByRole('button', { name: 'Delete' }));
+      },
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.type(screen.getByRole('textbox', { name: 'Name' }), '!');
+        return () => user.click(screen.getByRole('button', { name: 'Save' }));
+      },
+    ]) {
+      const { user, state, view } = await renderType('Spoilage reason');
+      const send = await act(user);
+      deleteType(state, 3);
+      await send();
+      await expectTypeGone();
+      view.unmount();
+    }
+  });
+
+  it('W22.2: a key deleted by someone else: its dialog closes, the page says so and shows the current keys',
+    async () => {
+      const { user, state } = await renderType('Spoilage reason');
+      await chooseKeyAction(user, 'Dropped', 'Edit');
+      const dialog = await screen.findByRole('dialog', { name: 'Edit key “Dropped”' });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), '!');
+      state.keys = state.keys.filter((entry) => entry.id !== 33);
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('This key no longer exists: someone else deleted it. The list shows the current '
+        + 'keys.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Mould']));
+      expect(screen.queryByText('This key type no longer exists.')).toBeNull();
+    });
+
+  it('W22.2: a row action on a key deleted meanwhile says so and shows the current keys', async () => {
+    const { user, state } = await renderType('Spoilage reason');
+    state.keys = state.keys.filter((entry) => entry.id !== 32);
+    await chooseKeyAction(user, 'Mould', 'Make default');
+    expect(await screen.findByText(/This key no longer exists/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Dropped']));
+  });
+});
+
 describe('permission changing while the page is open (Q-SEC-7)', () => {
   it('Q-SEC-7: KEYS_WRITE gained or lost at the next refresh of the user brings the actions or takes them away',
     async () => {
