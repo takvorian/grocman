@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
@@ -26,6 +27,45 @@ public final class TestImages {
     /** An opaque picture: red left half, blue right half. */
     public static byte[] jpeg(int width, int height) {
         return write(halves(width, height, BufferedImage.TYPE_INT_RGB, Color.RED, Color.BLUE), "jpeg");
+    }
+
+    /** An opaque JPEG with four quadrants: red top left, green top right, blue bottom left, white bottom right. */
+    public static byte[] quadrantJpeg(int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        Color[][] colors = {{Color.RED, Color.GREEN}, {Color.BLUE, Color.WHITE}};
+        for (int row = 0; row < 2; row++) {
+            for (int column = 0; column < 2; column++) {
+                graphics.setColor(colors[row][column]);
+                graphics.fillRect(column * width / 2, row * height / 2, width / 2, height / 2);
+            }
+        }
+        graphics.dispose();
+        return write(image, "jpeg");
+    }
+
+    /**
+     * {@code jpeg} as a phone writes it: its JFIF segment replaced by an EXIF segment whose first directory holds the
+     * orientation tag (big-endian TIFF when {@code bigEndian}, else little-endian).
+     */
+    public static byte[] withOrientation(byte[] jpeg, int orientation, boolean bigEndian) {
+        ByteBuffer tiff = ByteBuffer.allocate(26).order(bigEndian ? ByteOrder.BIG_ENDIAN : ByteOrder.LITTLE_ENDIAN);
+        tiff.put(bigEndian ? (byte) 'M' : (byte) 'I').put(bigEndian ? (byte) 'M' : (byte) 'I').putShort((short) 42)
+                .putInt(8).putShort((short) 1)
+                .putShort((short) 0x0112).putShort((short) 3).putInt(1).putShort((short) orientation)
+                .putShort((short) 0).putInt(0);
+        return withExif(jpeg, tiff.array());
+    }
+
+    /** {@code jpeg} with its JFIF segment replaced by an APP1 segment of "Exif\0\0" and {@code tiff}. */
+    public static byte[] withExif(byte[] jpeg, byte[] tiff) {
+        byte[] exif = {'E', 'x', 'i', 'f', 0, 0};
+        int app0Length = ((jpeg[4] & 0xFF) << 8) | (jpeg[5] & 0xFF);
+        int rest = 2 + 2 + app0Length;
+        ByteBuffer result = ByteBuffer.allocate(jpeg.length - rest + 2 + 4 + exif.length + tiff.length);
+        result.put(jpeg, 0, 2).put((byte) 0xFF).put((byte) 0xE1).putShort((short) (2 + exif.length + tiff.length))
+                .put(exif).put(tiff).put(jpeg, rest, jpeg.length - rest);
+        return result.array();
     }
 
     /** A PNG with a fully transparent left half and an opaque green right half. */

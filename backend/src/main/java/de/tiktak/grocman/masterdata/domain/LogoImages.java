@@ -39,6 +39,8 @@ import org.springframework.stereotype.Component;
  *   <li>Decompression bombs: the pixel size is read from the header and refused beyond {@value #MAX_SOURCE_EDGE} px
  *       per side or {@value #MAX_SOURCE_PIXELS} pixels before anything is decoded; large pictures are decoded with
  *       subsampling, so memory stays small whatever the upload.</li>
+ *   <li>A JPEG's EXIF orientation (how phones store upright photos) is applied before scaling
+ *       ({@link ExifOrientation}); the logo shows the photo as it was taken, and the size limit applies to it.</li>
  *   <li>A damaged picture is a 400 {@code IMAGE_UNREADABLE} on the field {@code file}, never a 500; the decoder's
  *       warnings (a truncated JPEG) count as damage.</li>
  * </ul>
@@ -75,9 +77,17 @@ public class LogoImages {
         if (upload.length == 0) {
             throw invalidFile(ErrorCodes.FIELD_FILE_EMPTY);
         }
-        String format = FileType.detect(upload).map(READABLE::get)
+        FileType type = FileType.detect(upload).filter(READABLE::containsKey)
                 .orElseThrow(() -> invalidFile(ErrorCodes.FIELD_FILE_TYPE_NOT_ALLOWED, ACCEPTED_TYPES));
-        return encode(scale(decode(upload, format)));
+        int orientation = type == FileType.JPEG ? ExifOrientation.of(upload) : ExifOrientation.NORMAL;
+        return encode(scale(upright(decode(upload, READABLE.get(type)), orientation)));
+    }
+
+    /** The picture turned upright (EXIF orientation of photos), so that the size limit applies to what is shown. */
+    private static Decoded upright(Decoded decoded, int orientation) {
+        BufferedImage image = ExifOrientation.upright(decoded.image(), orientation);
+        return ExifOrientation.swapsEdges(orientation) ? new Decoded(image, decoded.height(), decoded.width())
+                : new Decoded(image, decoded.width(), decoded.height());
     }
 
     /** The picture as decoded (possibly subsampled) and the size of the original. */
