@@ -169,6 +169,7 @@ export type LoginRequest = {
 };
 
 export type MeResponse = {
+    colorScheme: 'LIGHT' | 'DARK' | 'SYSTEM';
     displayName: string;
     email?: string;
     id: number;

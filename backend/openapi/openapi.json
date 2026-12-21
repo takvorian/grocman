@@ -460,6 +460,10 @@
       },
       "MeResponse" : {
         "properties" : {
+          "colorScheme" : {
+            "enum" : [ "LIGHT", "DARK", "SYSTEM" ],
+            "type" : "string"
+          },
           "displayName" : {
             "type" : "string"
           },
@@ -497,7 +501,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "displayName", "id", "mustChangePassword", "permissions", "roles", "username", "version" ],
+        "required" : [ "colorScheme", "displayName", "id", "mustChangePassword", "permissions", "roles", "username", "version" ],
         "type" : "object"
       },
       "PageResponseAccessTokenResponse" : {

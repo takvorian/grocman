@@ -47,7 +47,7 @@ export const LANGUAGES: LanguageResponse[] = [
 export function testUser(overrides: Partial<MeResponse> = {}): MeResponse {
   return {
     id: 1, version: 0, username: 'alex', displayName: 'Alex Example', roles: [], permissions: [],
-    mustChangePassword: false, ...overrides,
+    mustChangePassword: false, colorScheme: 'SYSTEM', ...overrides,
   };
 }
 
