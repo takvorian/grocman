@@ -103,16 +103,11 @@ const form = useForm({
 
 /**
  * A password action changed the user (new version, password state) but none of the fields: the form takes the new
- * state and keeps the user's unsaved input on top of it.
+ * state and keeps the user's unsaved input and its messages on top of it.
  */
 function adopt(response: UserResponse): void {
-  const input = { ...form.values, roleIds: [...form.values.roleIds] };
-  const wasDirty = form.dirty.value;
   const state = toForm(response);
-  form.load(state.values, state.version);
-  if (wasDirty) {
-    (Object.keys(input) as (keyof UserForm)[]).forEach((key) => form.set(key, input[key]));
-  }
+  form.rebase(state.values, state.version);
 }
 
 const tokens: TokenSource = {

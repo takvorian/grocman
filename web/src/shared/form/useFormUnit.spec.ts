@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError, ErrorCode } from '@/api';
 import { setUpApp, withSetup } from '@/test/app';
 import { useForm } from './useForm';
+import { required } from './validators';
 
 interface Values {
   name: string;
@@ -21,6 +22,30 @@ describe('useForm without a page (W00.7)', () => {
     expect(form.values).toEqual({ name: 'a' });
     expect(form.dirty.value).toBe(false);
   });
+
+  it('W00.7, Q-I18N-3: rebase takes a newer state; changed fields keep input and messages, the others follow',
+    async () => {
+      setUpApp();
+      const save = vi.fn().mockRejectedValue(new ApiError(400, ErrorCode.VALIDATION_FAILED, 'Invalid.', [
+        { field: 'lines[0].amount', code: 'AMOUNT', message: 'Too much.' }]));
+      const form = withSetup(() => useForm<{ name: string; note: string; lines: { amount: string }[] }>({
+        id: 'f', initial: { name: '', note: '', lines: [] }, rules: { name: [required()] }, save }));
+      form.load({ name: 'a', note: 'x', lines: [{ amount: '1' }] }, 1);
+      await form.submit(); // no field on a page: only the server judges
+      expect(form.errorsOf('lines[0].amount')).toHaveLength(1);
+      form.set('name', '');
+      form.touch('name');
+      expect(form.errorsOf('name')).toHaveLength(1);
+
+      form.rebase({ name: 'a', note: 'y', lines: [{ amount: '2' }] }, 2);
+      expect(form.values).toEqual({ name: '', note: 'y', lines: [{ amount: '2' }] });
+      expect(form.errorsOf('name')).toHaveLength(1);
+      expect(form.errorsOf('lines[0].amount')).toHaveLength(0);
+      expect(form.version.value).toBe(2);
+      expect(form.dirty.value).toBe(true);
+      form.set('name', 'a');
+      expect(form.dirty.value).toBe(false);
+    });
 
   it('W00.7: the reload after a 409 shows the current state, also when a property disappeared', async () => {
     setUpApp();

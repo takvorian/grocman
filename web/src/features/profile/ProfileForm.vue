@@ -10,7 +10,8 @@ import { UiMessage, UiTextField } from '@/shared/ui';
 /**
  * W23.5: the own display name and e-mail (`PATCH /me`), saved with the version the form was loaded with. The user also
  * changes without this form (the language switch on this page, a refresh of the session): the form then takes the
- * newer version only if the user's display name and e-mail are still the ones it was loaded with, keeping any input;
+ * newer version only if the user's display name and e-mail are still the ones it was loaded with, keeping any input
+ * and its messages (a language switch translates them, Q-I18N-3);
  * otherwise someone changed them meanwhile (another tab), and a dirty form keeps its version, so its save is a conflict
  * (409, "reload") instead of overwriting that change.
  */
@@ -80,10 +81,9 @@ watch(() => session.user, (user) => {
   if (!form.dirty.value) {
     show(user);
   } else if (sameAsLoaded(toForm(user).values)) {
-    const input = { ...form.values };
-    show(user);
-    form.set('displayName', input.displayName);
-    form.set('email', input.email);
+    const state = toForm(user);
+    loadedValues = state.values;
+    form.rebase(state.values, state.version);
   }
 });
 

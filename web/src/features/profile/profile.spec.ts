@@ -127,6 +127,41 @@ describe('profile (W23.5)', () => {
         .toEqual({ displayName: 'Alex Example!', version: 4 });
     });
 
+  it('Q-I18N-3, W00.3: a language switch keeps input, dirty state and visible messages of both forms, translated',
+    async () => {
+      const { server, user } = await renderProfile();
+      const personal = section('Personal data');
+      await user.clear(within(personal).getByLabelText('Display name'));
+      await user.type(within(personal).getByLabelText('E-mail'), '-more');
+      await user.tab();
+      await user.click(within(personal).getByRole('button', { name: 'Save' })); // client rule: nothing is sent
+      expect(within(personal).getByText('Please fill in this field.')).toBeInTheDocument();
+      const password = section('Password');
+      await user.type(within(password).getByLabelText('New password'), 'a-new-password');
+      await user.click(within(password).getByLabelText('Current password'));
+      await user.tab();
+      expect(within(password).getByText('Please fill in this field.')).toBeInTheDocument();
+
+      await user.click(within(section('Language and display')).getByRole('radio', { name: 'Deutsch' }));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Profil' })).toBeInTheDocument();
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', '/api/v1/me')).toHaveLength(1));
+      const translatedPersonal = section('Persönliche Daten');
+      const name = within(translatedPersonal).getByLabelText('Anzeigename');
+      expect(name).toHaveValue('');
+      expect(name).toHaveAccessibleDescription('Bitte füllen Sie dieses Feld aus.');
+      expect(within(translatedPersonal).getByLabelText('E-Mail')).toHaveValue('alex@example.org-more');
+      const translatedPassword = section('Passwort');
+      expect(within(translatedPassword).getByLabelText('Neues Passwort')).toHaveValue('a-new-password');
+      expect(within(translatedPassword).getByLabelText('Bisheriges Passwort'))
+        .toHaveAccessibleDescription('Bitte füllen Sie dieses Feld aus.');
+
+      await user.type(name, 'Alex');
+      await user.click(within(translatedPersonal).getByRole('button', { name: 'Speichern' }));
+      expect(await within(translatedPersonal).findByText('Ihre Daten wurden gespeichert.')).toBeInTheDocument();
+      expect(await server.requestsTo('PATCH', '/api/v1/me')[1]?.json())
+        .toEqual({ displayName: 'Alex', email: 'alex@example.org-more', version: 4 });
+    });
+
   it('W23.5: a change from another tab is a conflict; "reload" shows it', async () => {
     const { server, user } = await renderProfile();
     server.user = { ...ME, displayName: 'Renamed elsewhere', version: 7 };
