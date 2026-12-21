@@ -46,8 +46,13 @@ Zuletzt geändert: 20.12.2026
   alle 952 Adressen noreply, Namen, Daten, Betreffzeilen und Bäume aller Commits unverändert, `main` dort auf `m0`
   vorgespult. **Gepusht am 21.12.2026 abends:** Umgebung `release` (Regeln Branch `main`, Tag `v*`) und die vier
   Umgebungs-Secrets hat der Auftraggeber angelegt (geprüft, keine Repository-Secrets); `main` = umgeschriebener Stand von
-  `m0` (`11a6b22`) aus dieser Kopie nach GitHub gepusht; erster CI-Lauf 50895354653 gestartet. **Noch zu tun:** CI zum
-  Laufen bringen; GHCR-Pakete öffentlich schalten (Auftraggeber); die Branches im Arbeitsverzeichnis (`m0`, `m1`, Paket-Branches) mit demselben Filter
+  `m0` (`11a6b22`) aus dieser Kopie nach GitHub gepusht; erster CI-Lauf 50895354653: Backend, Web, Doku, Sicherungs-Image grün, beide App-Jobs rot (`android/gradlew` in Git nicht
+  ausführbar). Korrektur `3506f78` auf `main` (nur in der Push-Kopie und auf GitHub; **lokal noch nachzuziehen** in `m1`:
+  `git update-index --chmod=+x android/gradlew`). Zweiter Lauf 50897229514: alle Prüf-Jobs, signiertes Release-APK und
+  komplettes Image mit Rauchtest grün; „Publish images" beim ersten Versuch „unknown blob" (GHCR beim ersten Upload eines
+  neuen Pakets), beim Wiederholen des Jobs grün. **CI auf GitHub läuft damit (21.12.2026).** Beide Images
+  (`ghcr.io/takvorian/grocman`, `…/grocman-backup`, Tags `latest` und `3506f78`) lassen sich ohne Anmeldung ziehen (geprüft:
+  anonymer Manifest-Abruf 200), ein Freischalten durch den Auftraggeber war nicht nötig. **Noch zu tun:** die Branches im Arbeitsverzeichnis (`m0`, `m1`, Paket-Branches) mit demselben Filter
   umschreiben, sobald keine Subagenten laufen (ergibt für `m0` dieselben Hashes; vor jedem weiteren Push prüfen), bis
   dahin nichts davon pushen.
 - **Als Nächstes:** M1; an dessen Anfang die Sammelpakete M0-W6 (Web) und M0-B10 (Backend) aus den Reviews.
