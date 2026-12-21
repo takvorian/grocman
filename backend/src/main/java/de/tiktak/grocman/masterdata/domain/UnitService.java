@@ -3,13 +3,17 @@ package de.tiktak.grocman.masterdata.domain;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitSpecifications;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -32,6 +36,9 @@ public class UnitService {
     /** Sorting by name or abbreviation sorts by their comparison keys (same order on every database). */
     private static final Map<String, String> SORT_ALIASES = Map.of(NAME_FIELD, "normalizedName", ABBREVIATION_FIELD,
             "normalizedAbbreviation");
+
+    /** A reference of only these digits is an id (API-C-9); an abbreviation may therefore never look like one. */
+    private static final Pattern ID_REFERENCE = Pattern.compile("[0-9]+");
 
     private final UnitRepository units;
     private final UnitUsages usages;
@@ -65,6 +72,42 @@ public class UnitService {
     @Transactional(readOnly = true)
     public Optional<UnitView> findShipped(ShippedUnit shipped) {
         return units.findByShippedUnit(shipped).map(this::view);
+    }
+
+    /**
+     * Finds the unit a request names by id or abbreviation (API-C-9); for every amount another module receives. An
+     * inactive unit is found as well: whether it may be used is the caller's decision ({@link UnitSummary#active}).
+     *
+     * @throws ValidationException 400 {@code UNIT_UNKNOWN} on the reference's field when no unit matches,
+     *     {@code REQUIRED} when the value is blank
+     */
+    @Transactional(readOnly = true)
+    public UnitSummary requireReferenced(UnitReference reference) {
+        return requireReferenced(List.of(reference)).getFirst();
+    }
+
+    /**
+     * Finds several referenced units at once, reporting every unknown one.
+     *
+     * @return the units in the order of the references
+     * @throws ValidationException as {@link #requireReferenced(UnitReference)}, with one error per failed reference
+     */
+    @Transactional(readOnly = true)
+    public List<UnitSummary> requireReferenced(List<UnitReference> references) {
+        List<UnitSummary> found = new ArrayList<>();
+        List<FieldViolation> violations = new ArrayList<>();
+        for (UnitReference reference : references) {
+            if (reference.value().isBlank()) {
+                violations.add(new FieldViolation(reference.field(), ErrorCodes.FIELD_REQUIRED));
+                continue;
+            }
+            referenced(reference.value()).map(UnitSummary::of).ifPresentOrElse(found::add,
+                    () -> violations.add(new FieldViolation(reference.field(), ErrorCodes.FIELD_UNIT_UNKNOWN)));
+        }
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+        return found;
     }
 
     /**
@@ -134,6 +177,22 @@ public class UnitService {
         UniqueNames.requireValidName(NAME_FIELD, draft.name(), Unit.NAME_MAX_LENGTH);
         UniqueNames.requireValidFreeName(NAME_PLURAL_FIELD, draft.namePlural(), Unit.NAME_MAX_LENGTH);
         UniqueNames.requireValidName(ABBREVIATION_FIELD, draft.abbreviation(), Unit.ABBREVIATION_MAX_LENGTH);
+        if (ID_REFERENCE.matcher(UniqueNames.comparisonKey(draft.abbreviation())).matches()) {
+            throw new ValidationException(new FieldViolation(ABBREVIATION_FIELD,
+                    ErrorCodes.FIELD_ABBREVIATION_NUMERIC));
+        }
+    }
+
+    /** By id when the value consists only of digits, otherwise by the comparison key of the abbreviation. */
+    private Optional<Unit> referenced(String value) {
+        if (ID_REFERENCE.matcher(value).matches()) {
+            try {
+                return units.findById(Long.parseLong(value));
+            } catch (NumberFormatException tooLarge) {
+                return Optional.empty();
+            }
+        }
+        return units.findByNormalizedAbbreviation(UniqueNames.comparisonKey(value));
     }
 
     /** Saves; a race that only the database's unique constraints catch gets the code of the check before it. */

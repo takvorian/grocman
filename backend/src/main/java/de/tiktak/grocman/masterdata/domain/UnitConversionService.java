@@ -11,6 +11,7 @@ import de.tiktak.grocman.masterdata.persistence.UnitConversionSpecifications;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -29,6 +30,14 @@ public class UnitConversionService {
     public static final String FROM_UNIT_FIELD = "fromUnitId";
     public static final String TO_UNIT_FIELD = "toUnitId";
 
+    /** Sort properties of the list naming a unit (W07.3). */
+    public static final String FROM_UNIT_SORT = "fromUnit";
+    public static final String TO_UNIT_SORT = "toUnit";
+
+    /** Sorting by a unit sorts by the comparison key of its name, like the unit list. */
+    private static final Map<String, String> SORT_ALIASES = Map.of(FROM_UNIT_SORT, "fromUnit.normalizedName",
+            TO_UNIT_SORT, "toUnit.normalizedName");
+
     private final UnitConversionRepository conversions;
     private final UnitRepository units;
 
@@ -37,10 +46,11 @@ public class UnitConversionService {
         this.units = units;
     }
 
-    /** One page of conversions matching the filter. */
+    /** One page of conversions matching the filter; sortable by {@value #FROM_UNIT_SORT}/{@value #TO_UNIT_SORT}. */
     @Transactional(readOnly = true)
     public Page<ConversionView> list(ConversionFilter filter, Pageable pageable) {
-        return conversions.findAll(UnitConversionSpecifications.matching(filter), pageable).map(ConversionView::of);
+        return conversions.findAll(UnitConversionSpecifications.matching(filter),
+                SortAliases.replace(pageable, SORT_ALIASES)).map(ConversionView::of);
     }
 
     /** @throws NotFoundException 404 when the conversion does not exist */

@@ -260,6 +260,59 @@ class UnitConversionsIT {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test // API-C-9: from and to name a unit by id (digits only) or by abbreviation, ignoring case and accents
+    void resolve_acceptsIdsAndAbbreviations() throws Exception {
+        String suffix = UnitApi.unique("");
+        Map<String, Object> spoon = unit("Spoon " + suffix, "Lö" + suffix);
+        spoon.put("active", false);
+        JsonNode from = api.createUnit(spoon);
+        JsonNode to = api.createUnit(unit("Drop " + suffix, "dr" + suffix));
+        api.createConversion(from.get("id").asLong(), to.get("id").asLong(), "20");
+        String fromId = Long.toString(from.get("id").asLong());
+        String toId = Long.toString(to.get("id").asLong());
+
+        for (String[] reference : List.of(new String[] {"Lö" + suffix, "dr" + suffix},
+                new String[] {"LO" + suffix.toUpperCase(), "DR" + suffix},
+                new String[] {fromId, "dr" + suffix},
+                new String[] {"lö" + suffix, toId})) {
+            JsonNode result = api.read(mvc.perform(get(RESOLVE).param("amount", "2").param("from", reference[0])
+                    .param("to", reference[1]).with(READER)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.fromUnit.id").value(from.get("id").asLong())) // inactive: found
+                    .andExpect(jsonPath("$.toUnit.id").value(to.get("id").asLong())));
+            assertThat(result.get("result").decimalValue()).isEqualByComparingTo("40");
+        }
+        mvc.perform(get(RESOLVE).param("amount", "1").param("from", "nothing" + suffix).param("to", " ")
+                .with(READER))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[0].field").value("from"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_UNIT_UNKNOWN))
+                .andExpect(jsonPath("$.errors[1].field").value("to"))
+                .andExpect(jsonPath("$.errors[1].code").value(ErrorCodes.FIELD_REQUIRED));
+        mvc.perform(get(RESOLVE).param("amount", "1").param("from", "99999999999999999999999")
+                .param("to", "dr" + suffix).with(READER))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_UNIT_UNKNOWN));
+    }
+
+    @Test // W07.3: the list sorts by the names of the from and the to unit, ignoring case and accents
+    void list_sortsByUnitNames() throws Exception {
+        String suffix = UnitApi.unique("");
+        long anchor = api.createUnit(unit("Mitte " + suffix, "mi" + suffix)).get("id").asLong();
+        long apfel = api.createUnit(unit("Äpfel " + suffix, "ap" + suffix)).get("id").asLong();
+        long birne = api.createUnit(unit("birne " + suffix, "bi" + suffix)).get("id").asLong();
+        long zitrone = api.createUnit(unit("Zitrone " + suffix, "zi" + suffix)).get("id").asLong();
+        long fromZitrone = api.createConversion(zitrone, anchor, "1").get("id").asLong();
+        long fromApfel = api.createConversion(apfel, anchor, "2").get("id").asLong();
+        long toBirne = api.createConversion(anchor, birne, "3").get("id").asLong();
+        String list = CONVERSIONS + "?unitId=" + anchor;
+
+        assertThat(ids(api.getJson(list + "&sort=fromUnit"))).containsExactly(fromApfel, toBirne, fromZitrone);
+        assertThat(ids(api.getJson(list + "&sort=fromUnit,desc"))).containsExactly(fromZitrone, toBirne, fromApfel);
+        assertThat(ids(api.getJson(list + "&sort=toUnit,desc&sort=fromUnit")))
+                .containsExactly(fromApfel, fromZitrone, toBirne);
+    }
+
     @Test // Q-NF-2, API-C-6: stale versions are refused
     void optimisticLocking() throws Exception {
         long a = api.createUnitId();

@@ -18,4 +18,6 @@ public interface UnitRepository extends JpaRepository<Unit, Long>, JpaSpecificat
 
     /** The unit created as {@code shipped} (unique by {@code uk_unit_shipped_unit}). */
     Optional<Unit> findByShippedUnit(ShippedUnit shipped);
+
+    Optional<Unit> findByNormalizedAbbreviation(String normalizedAbbreviation);
 }

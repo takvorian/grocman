@@ -109,6 +109,15 @@ class UnitsIT {
         assertFieldError(with("description", "a\u0000b"), "description", ErrorCodes.FIELD_TEXT_NOT_STORABLE);
     }
 
+    @Test // API-C-9: a number names a unit by its id, so an abbreviation is never digits only
+    void numericAbbreviation_isRefused() throws Exception {
+        for (String abbreviation : List.of("42", " 007 ", "\uFF14\uFF12")) {
+            assertFieldError(with("abbreviation", abbreviation), "abbreviation",
+                    ErrorCodes.FIELD_ABBREVIATION_NUMERIC);
+        }
+        api.postJson(UNITS, with("abbreviation", unique("4")), WRITER).andExpect(status().isCreated());
+    }
+
     @Test // D11, W07.1: name and abbreviation are each unique ignoring case and accents
     void nameAndAbbreviation_areUnique() throws Exception {
         String suffix = unique("");

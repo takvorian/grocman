@@ -11,6 +11,9 @@ import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
 import de.tiktak.grocman.masterdata.domain.UnitConversionResolver;
 import de.tiktak.grocman.masterdata.domain.UnitConversionService;
+import de.tiktak.grocman.masterdata.domain.UnitReference;
+import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,6 +22,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
@@ -47,23 +51,27 @@ import org.springframework.web.bind.annotation.RestController;
 public class UnitConversionController {
 
     static final String PATH = "/api/v1/unit-conversions";
-    private static final Set<String> SORTABLE = Set.of("id", "factor");
+    private static final Set<String> SORTABLE = Set.of("id", "factor", UnitConversionService.FROM_UNIT_SORT,
+            UnitConversionService.TO_UNIT_SORT);
 
     private final UnitConversionService conversions;
     private final UnitConversionResolver resolver;
+    private final UnitService units;
     private final UnitConversionMapper mapper;
 
     public UnitConversionController(UnitConversionService conversions, UnitConversionResolver resolver,
-            UnitConversionMapper mapper) {
+            UnitService units, UnitConversionMapper mapper) {
         this.conversions = conversions;
         this.resolver = resolver;
+        this.units = units;
         this.mapper = mapper;
     }
 
     @GetMapping
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "listUnitConversions", summary = "Unit conversions of every scope",
-            description = "Without sort parameter in creation order.")
+            description = "Without sort parameter in creation order; fromUnit and toUnit sort by the unit's name "
+                    + "ignoring case and accents (W07.3).")
     public PageResponse<ConversionResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Only conversions with this unit on either side (W07.2).")
             @RequestParam(required = false) @Nullable Long unitId,
@@ -77,15 +85,23 @@ public class UnitConversionController {
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "resolveUnitConversion", summary = "Convert an amount with its calculation path",
             description = "FM-U-3: per pair of units the most specific conversion counts, then the shortest chain is "
-                    + "used; the result is rounded once, half up, to four decimal places. 400 UNIT_UNKNOWN on from "
-                    + "or to; 422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), "
-                    + "422 CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.")
+                    + "used; the result is rounded once, half up, to four decimal places. A unit is named by its id "
+                    + "or its abbreviation (API-C-9; that is why abbreviations are unique ignoring case and accents, "
+                    + "and never digits only). 400 UNIT_UNKNOWN on from or to; 422 CONVERSION_NOT_FOUND when no "
+                    + "chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the "
+                    + "result cannot be stored as an amount.")
     public ConversionResolutionResponse resolve(
             @Parameter(description = "The amount in the unit from; at most 11 digits before and 4 after the decimal "
                     + "point.") @RequestParam @Amount BigDecimal amount,
-            @Parameter(description = "Id of the unit of the amount.") @RequestParam long from,
-            @Parameter(description = "Id of the unit to convert to.") @RequestParam long to) {
-        return mapper.toResponse(resolver.resolve(amount, from, to, ConversionContext.global()));
+            @Parameter(description = "The unit of the amount: its id (digits only) or its abbreviation.")
+            @RequestParam String from,
+            @Parameter(description = "The unit to convert to: its id (digits only) or its abbreviation.")
+            @RequestParam String to) {
+        List<UnitSummary> named = units.requireReferenced(List.of(
+                new UnitReference(UnitConversionResolver.FROM_FIELD, from),
+                new UnitReference(UnitConversionResolver.TO_FIELD, to)));
+        return mapper.toResponse(resolver.resolve(amount, named.get(0).id(), named.get(1).id(),
+                ConversionContext.global()));
     }
 
     @GetMapping("/{id}")
