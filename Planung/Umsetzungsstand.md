@@ -135,8 +135,8 @@ Zwischenablage-Logik.
 
 | Nr. | Meilenstein | Status | Branch | Abschluss-Review | Push |
 |---|---|---|---|---|---|
-| M0 | Fundament | in Arbeit | `m0` | – | – |
-| M1 | Stammdaten | offen | | | |
+| M0 | Fundament | lokal abgeschlossen (21.12.2026); CI auf GitHub und Praxistests offen | `m0` | 21.12.2026, Abschnitt 1 | wartet auf Freigabe |
+| M1 | Stammdaten | in Arbeit (seit 21.12.2026) | `m1` (ab `m0` `87f3779`) | – | – |
 | M2 | Bestand | offen | | | |
 | M3 | Grocy-Import | offen | | | |
 | M4 | Inventur | offen | | | |
@@ -180,6 +180,19 @@ B2; W2–W5 nach W1; I1a sofort (berührt nur `deploy/`, `docs/`, README), I1b n
 | M0-I1c | Sicherung als eigenes Image `grocman-backup` (Skript `deploy/backup/backup.sh` statt 180 Zeilen in der Compose-Datei), wiederholbarer Test der Zeitplanlogik | Pflichtenheft 3.4 | erledigt | `m0-i1c-backup-image` (in `m0`) | 19.12.2026 | 1 Review-Runde (keine Fehler/Lücken, 6 Hinweise behoben). Eigene Prüfung: Image gebaut, `deploy/backup/test.sh` 102 bestanden, Doku-Prüfung grün, Compose-Datei 100 Zeilen ohne Skript. Nachgeholt am 19.12.: Datenbank und Sicherungsdienst mit dem endgültigen Image gestartet (beide healthy, erste Sicherung beim Start, `backup now`, Dateien nur für root lesbar, kein anonymes Volume; Datenbank gestoppt → `BACKUP FAILED`, `backup health` meldet Fehler; Stoppen 1,2 s). | Auf Wunsch des Auftraggebers (18.12.2026: „Eigenes Image ist ok"); Verhalten unverändert |
 | M0-I1b | Betrieb II: GitHub-Workflows (Test, Web-Build, signiertes APK, beide Images (`grocman`, `grocman-backup`) nach GHCR), Auslieferung der Web-Oberfläche durch das Backend (statische Dateien, Rückfall auf `index.html`, Freigabe in der Filterkette) und Einbettung von Web und APK in das Image | E1, E3, Pflichtenheft 3.4, Q-SEC-1, W01.1 | erledigt | `m0-i1b-ci-delivery` | 20.12.2026 | ab `m0` `d1f2b73`; CI erst nach dem ersten Push prüfbar; Ende-zu-Ende-Tests (Q-QA-5) folgen ab M1 mit den ersten Fachabläufen, Anmeldung und Sprachwechsel im Meilenstein-Review |
 | M0-R | Meilenstein-Review: Build von Grund auf, Stack starten, Anmeldung Web/App, Sprachwechsel, Schwellen, Image | „Fertig, wenn" M0 | erledigt (lokal); CI auf GitHub offen bis zum ersten Push | `m0` | 21.12.2026 | siehe Abschnitt 1, „Stand 21.12.2026 abends" |
+
+## 4a. M1 Stammdaten – Arbeitspakete
+
+„Fertig, wenn" (Pflichtenheft 6): Ein Lebensmittel lässt sich per Barcode mit Nährwerten anlegen, die Umrechnung
+Barcode → Lebensmittel → global ist getestet, ein Etikettenbogen wird als PDF maßhaltig erzeugt.
+
+Am Anfang stehen die beiden Sammelpakete aus den Reviews von M0 (bisher als M0-B10 und M0-W6 vorgemerkt). Die
+fachlichen Pakete von M1 werden nach dem Lesen von W04–W10, W27 und API geschnitten und hier ergänzt.
+
+| Paket | Inhalt | Kennungen | Status | Branch | Datum | Besonderheiten |
+|---|---|---|---|---|---|---|
+| M1-B0 | Backend-Nachträge aus den Reviews von M0 (vormals M0-B10): (1) Rollenfilter für `GET /users`; (2) `maxLength`/`minLength` im Vertrag für Anzeigename, Rollenname, Tokenname und die Passwortfelder (Grenzen aus `PasswordPolicy`); (3) sortierbare Felder jeder Liste im Vertrag; (4) `NAME_NOT_UNIQUE` als Feldfehler am Namen; (5) Texte aus nur unsichtbaren Zeichen (U+200B u. ä.) ablehnen; (6) 409 statt 400, wenn ein Text inzwischen angelegt wurde bzw. bei PATCH ohne Version, einheitlich; (7) Körper des Textimports im Vertrag typisiert; (8) Endpunkt für die Textbereiche (Filter in W25); (9) `SettingResponse`: wer ändern darf, `allowedValues` für Zeitzone und Währung; 409/422 von `PUT /settings` nennen Eintrag und Grund; (10) `serverTime` in gespeicherter Genauigkeit; (11) `KeyTypeResponse` mit Verwendungszahl; (12) Test, der ENUM-Einstellungen an `DECLARED_ENUMS` bindet; (13) `/swagger-ui.html` angemeldet 404; (14) eigenes Farbschema bzw. Installationsstandard für Benutzer mit ausstehendem Passwortwechsel lesbar; (15) `LanguageResponse` sagt, ob eine Sprache mitgeliefert ist; (16) `If-None-Match`/`ETag` der Texte im Vertrag (die App hat dafür eine handgeschriebene Schnittstelle); (17) Einstellung für „Hinweise" (W23.5) – nur, soweit ohne das Modul `notification` sinnvoll, sonst begründet nach M7 verschieben | Q-SEC, Q-I18N, FM-SET, W23–W25, API-C | in Arbeit | `m1-b0-backend-followups` | 21.12.2026 | |
+| M1-W0 | Web-Nachträge aus den Reviews von M0 (vormals M0-W6), Teil ohne Vertragsänderung: (1) Startdatei verkleinern (519 kB: Sammelmodule `@/shared/ui`, `@/shared/form` und das eine `sdk.gen.ts` liegen in der Startdatei); (2) Prüfung beim Verlassen eines Feldes verschiebt das Layout und verschluckt den nächsten Klick; (3) Ansagen für Screenreader zuverlässig (leeren und setzen statt geschütztem Leerzeichen); (4) Navigation der Seite nach dem Speichern überholt einen währenddessen geklickten Link; (5) Rückmeldung, während das Verlassen auf ein laufendes Speichern wartet; (6) Feldmeldung des Servers bleibt nach Sprachwechsel in der alten Sprache; (7) Textimport: Dateiname überschreibt eine zuvor gewählte Sprache ohne Rückfrage; (8) überlange Kennung in der Adresse wird gerundet angefragt; (9) 422 von `PUT /settings` zeigt den Grund. Der Teil, der den neuen Vertrag aus M1-B0 braucht (Rollenfilter, Bereichsfilter, `allowedValues`, mitgelieferte Sprachen, Farbschema beim Passwortwechsel), folgt als M1-W0b | W00.3–W00.7, W23–W25, Q-UX-6 | in Arbeit | `m1-w0-web-followups` | 21.12.2026 | Vereinheitlichung von Zellbearbeitung/sortierbarer Liste/Einstellungsfeldern kommt mit ihrem zweiten Benutzer (W06 Massenpflege) |
 
 ## 5. Wartet auf Praxistest
 
