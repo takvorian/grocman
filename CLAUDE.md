@@ -366,7 +366,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `UiTextField`, `UiIcon` with the names in `icons.ts`, …), never `openvue`, `@openvue/*`, their types, props, slots or
   CSS classes (`p-…`, `oi-…`); ESLint and `boundary.spec.ts` check it. A component is wrapped when first needed, with
   small typed props, events and slots; keep wrappers thin. Design tokens: `src/shared/ui/theme.ts` and `tokens.css`
-  (light and dark).
+  (light and dark). Stacking: every layer above the page takes its z-index from `LAYER`
+  (`src/shared/ui/layers.ts`: drawer < dialog < notices < popups; OpenVue gets the same numbers); inside the page only
+  numbers below `PAGE_LAYER_LIMIT`, checked by `layers.spec.ts`. An own popup sets `zIndex: LAYER.popups`. The global
+  notices stand at the bottom of the viewport; modal panels and the end of the page keep their strip free
+  (`--app-notice-area-height`), so a notice never covers a control. Form actions inside a dialog carry
+  `DIALOG_ACTIONS_CLASS` (they stay visible while the content scrolls).
 - No literal text in templates or scripts: `const { t } = useText()` from `@/shared/i18n` (never vue-i18n or `$t`),
   `t('web.…', [arg])` with a literal key; a key in a table is `textKey('web.…')`, an enum label
   `enumKey('Permission', value)` (new enums in `src/shared/i18n/dynamicKeys.ts`); ESLint and the types reject
@@ -431,7 +436,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   form's message (`<FormStatus :form>`). `save(values, { version, changes })` returns the saved resource, `saved`
   turns it into `{ values, version }`. Dirty tracking is deep (`null`, absent and `''` are the same empty text). A
   PATCH body is `patchBody(changes, clearableFields)` plus `version`. 409 `CONCURRENT_MODIFICATION` offers "Reload",
-  which calls `reload` and discards the input. `form.busy` blocks a second save. While a form is dirty, leaving the
+  which calls `reload` and discards the input. `form.busy` blocks a second save. A newer state of the record that arrives while
+  the user edits (the session user after a language switch, a password set beside the form) goes through
+  `form.rebase(values, version)`, never `form.load` followed by `set`: changed fields keep input and messages. While a form is dirty, leaving the
   route, reloading the tab and signing out ask first; an ended session and the sign-in and password pages never ask. A
   form in a dialog closes through `if (await form.confirmDiscard()) emit('close')`. Leaving waits for a running save
   before it asks (`useForm` and the setting entries register it); own `trackUnsavedChanges` callers with saves pass a
@@ -440,7 +447,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
   `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
   holds the remembered views).
-- How to build an edit page: load the resource in `onMounted` from the route parameter, `form.load(values, version)`,
+- How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({ reload, onGone })`
+  (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`, `record.run(…)` for other
+  actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record :to>` in place of the
+  page: a 404 (or a 400 for the id while loading) is "not found", any other failure "could not be loaded" with "try
+  again", never an endless loading text or a global error; breadcrumb and document title follow
+  (`showPageState`). Then `form.load(values, version)`,
   fields bound with `form.bind`, `<FormStatus :form>` and `<FormActions :form @cancel>` at the end, `form.submit()` in
   the submit handler (the saved resource or `undefined`), then navigate. A routed page belongs to its path: `/x/7` →
   `/x/8` creates it anew (a dirty form asks first, the focus moves to its `h1`), a change of the query keeps it, so a
