@@ -757,6 +757,26 @@ describe('permissions of the keys page (Q-SEC-7, D3)', () => {
   });
 });
 
+describe('permission changing while the page is open (Q-SEC-7)', () => {
+  it('Q-SEC-7: KEYS_WRITE gained or lost at the next refresh of the user brings the actions or takes them away',
+    async () => {
+      const { server, session } = await renderType('Spoilage reason', { permissions: ['STOCK_READ'] });
+      await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Mould', 'Dropped']));
+      expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
+      server.user = WRITER;
+      await session.refresh();
+      expect(await screen.findByRole('button', { name: 'Actions for Tags' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Actions for Dropped' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'New key type' })).toBeInTheDocument();
+      server.user = withPermissions('STOCK_READ');
+      await session.refresh();
+      await vi.waitFor(() => expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull());
+      expect(screen.queryByRole('button', { name: 'New key type' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'New key' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Move/ })).toBeNull();
+    });
+});
+
 /** jsdom has no PointerEvent: a mouse event with a pointer id, as browsers send for mouse, pen and touch. */
 class MouseEventWithPointer extends MouseEvent {
   readonly pointerId: number;

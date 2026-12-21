@@ -64,7 +64,10 @@ function forget(id: number): void {
   }
 }
 
-/** W22.3, FM-K-2: shipped key types cannot be deleted, so they have no delete action. */
+/**
+ * W22.3, FM-K-2: shipped key types cannot be deleted, so they have no delete action. Q-SEC-7: read per row, so the
+ * actions follow a permission gained or lost at the next refresh of the user.
+ */
 function actions(type: KeyType): MenuEntry[] {
   if (!canWrite.value || type.system) {
     return [];
@@ -84,7 +87,7 @@ const types = useListView({
   title: textKey('web.keys.types.title'),
   columns,
   rowKey: (type) => type.id,
-  rowActions: canWrite.value ? actions : undefined,
+  rowActions: actions,
   load: async (query, signal) => pageLocally(await loadKeyTypes(signal, listHeaders(query)), query, { columns },
     locale.value),
 });
