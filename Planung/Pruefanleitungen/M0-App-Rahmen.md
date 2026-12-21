@@ -24,7 +24,7 @@ Jeder Schritt nennt das erwartete Ergebnis. Abweichungen mit Gerät, Android-Ver
    ungültig“, kein Verbindungsversuch.
 4. Falsches Passwort. **Erwartet:** Meldung verrät nicht, ob Name oder Passwort falsch war.
 5. Fünfmal falsch. **Erwartet:** Sperrmeldung mit Wartezeit in Minuten.
-6. Mit `admin` / `development` anmelden (Profil `dev`). **Erwartet:** Zuerst der Passwortwechsel, danach geht es
+6. Mit `admin` anmelden (Teststack: Passwort `admin-dev`; Backend mit Profil `dev`: `development`). **Erwartet:** Zuerst der Passwortwechsel, danach geht es
    weiter; im Web-Profil steht ein Token mit Hersteller und Modell des Geräts.
 
 ## 2. Biometrie-Angebot
