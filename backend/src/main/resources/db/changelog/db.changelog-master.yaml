@@ -21,3 +21,5 @@ databaseChangeLog:
       file: db/changelog/security/004-pairing-code.yaml
   - include:
       file: db/changelog/security/005-session-generation.yaml
+  - include:
+      file: db/changelog/masterdata/002-places.yaml

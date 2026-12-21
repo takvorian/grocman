@@ -1,0 +1,74 @@
+package de.tiktak.grocman.masterdata.domain;
+
+import de.tiktak.grocman.common.error.ConflictException;
+import de.tiktak.grocman.common.error.DatabaseConstraints;
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.common.text.UniqueNames;
+import de.tiktak.grocman.masterdata.persistence.NamedRecordRepository;
+import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataIntegrityViolationException;
+
+/** What the services of {@link NamedRecord}s share: name rules, lookup, saving with the name's unique constraint. */
+final class NamedRecords {
+
+    /** Field of the name, as named in the requests. */
+    static final String NAME_FIELD = "name";
+
+    private NamedRecords() {
+    }
+
+    /**
+     * Validates the name and checks that no other record of the repository has it (ignoring case and accents, D11).
+     *
+     * @param ownId the record being changed, {@code null} for a new one
+     * @throws de.tiktak.grocman.common.error.ValidationException 400 for an invalid name ({@link UniqueNames})
+     * @throws ConflictException 409 {@code NAME_NOT_UNIQUE}
+     */
+    static void requireValidUniqueName(NamedRecordRepository<?> repository, String name, @Nullable Long ownId) {
+        UniqueNames.requireValidName(NAME_FIELD, name, NamedRecord.NAME_MAX_LENGTH);
+        String key = UniqueNames.comparisonKey(name);
+        boolean taken = ownId == null ? repository.existsByNormalizedName(key)
+                : repository.existsByNormalizedNameAndIdNot(key, ownId);
+        if (taken) {
+            throw nameNotUnique();
+        }
+    }
+
+    /**
+     * Saves; a race that only the unique constraint of the name catches gets the code of the check before it.
+     *
+     * @param nameConstraint name of the unique constraint on {@code normalized_name}
+     */
+    static <T extends NamedRecord> T saveAndFlush(NamedRecordRepository<T> repository, T entity,
+            String nameConstraint) {
+        try {
+            return repository.saveAndFlush(entity);
+        } catch (DataIntegrityViolationException rejected) {
+            if (DatabaseConstraints.isViolated(rejected, nameConstraint)) {
+                throw nameNotUnique();
+            }
+            throw rejected;
+        }
+    }
+
+    /** @throws NotFoundException 404 when there is no such record */
+    static <T extends NamedRecord> T find(NamedRecordRepository<T> repository, long id) {
+        return repository.findById(id).orElseThrow(NamedRecords::notFound);
+    }
+
+    /** @throws ConflictException 409 {@code inUseCode} when the record is used anywhere: deactivate it instead */
+    static void requireUnused(UseCounts uses, String inUseCode) {
+        if (uses.total() > 0) {
+            throw new ConflictException(inUseCode);
+        }
+    }
+
+    static NotFoundException notFound() {
+        return new NotFoundException(ErrorCodes.NOT_FOUND);
+    }
+
+    private static ConflictException nameNotUnique() {
+        return new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+    }
+}

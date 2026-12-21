@@ -178,6 +178,28 @@ public final class ErrorCodes {
     /** Field: the content of the file is not one of the allowed types {0}. */
     public static final String FIELD_FILE_TYPE_NOT_ALLOWED = "FILE_TYPE_NOT_ALLOWED";
 
+    // --- master data: locations, stores, product groups, states, actions (FM-L, FM-ST, W08-W10) ----------------
+    /** 409: the location is used by stock or products: deactivate it instead (FM conventions, W08.3). */
+    public static final String LOCATION_IN_USE = "LOCATION_IN_USE";
+    /** 409: the store is used by products, stock, prices or receipts: deactivate it instead. */
+    public static final String STORE_IN_USE = "STORE_IN_USE";
+    /** 409: the product group is used by products: deactivate it instead (W10.2). */
+    public static final String PRODUCT_GROUP_IN_USE = "PRODUCT_GROUP_IN_USE";
+    /** 409: the state is used by stock, actions or transitions: deactivate it instead (FM-ST-1). */
+    public static final String STATE_IN_USE = "STATE_IN_USE";
+    /** 409: the action is used by transitions: deactivate it instead (FM-ST-1). */
+    public static final String ACTION_IN_USE = "ACTION_IN_USE";
+    /** Field: no record with this id exists. */
+    public static final String FIELD_UNKNOWN_ID = "UNKNOWN_ID";
+    /** Field: a new order must name every record exactly once; some are missing (added meanwhile). */
+    public static final String FIELD_ORDER_INCOMPLETE = "ORDER_INCOMPLETE";
+    /** Field: the referenced record is inactive and cannot be chosen any more. */
+    public static final String FIELD_REFERENCE_INACTIVE = "REFERENCE_INACTIVE";
+    /** Field: the picture cannot be read (damaged, or an unsupported variant of its format). */
+    public static final String FIELD_IMAGE_UNREADABLE = "IMAGE_UNREADABLE";
+    /** Field: the picture has more than {0} pixels on one side or more than {1} pixels in all. */
+    public static final String FIELD_IMAGE_TOO_LARGE = "IMAGE_TOO_LARGE";
+
     private ErrorCodes() {
     }
 
