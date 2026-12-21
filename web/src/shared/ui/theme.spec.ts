@@ -1,0 +1,48 @@
+// @vitest-environment node
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { readSource } from '@/test/sources';
+import { COMPONENT_TOKENS, GrocmanPreset } from './theme';
+
+/**
+ * M1-W0 (1), D10: the preset carries the Aura tokens of exactly the OpenVue components the UI kit uses, directly or
+ * through another component (Select uses VirtualScroller, Button uses Badge, …). A missing entry would leave a
+ * component without its tokens; the whole Aura preset would put the tokens of every component into the entry chunk.
+ */
+const OPENVUE = resolve(process.cwd(), 'node_modules/openvue');
+const AURA = resolve(process.cwd(), 'node_modules/@openvue/themes/aura');
+const COMPONENT_IMPORT = /(?:from\s+|import\(\s*)['"]openvue\/([a-z]+)['"]/g;
+
+function uiKitFiles(): string[] {
+  return readdirSync(resolve(process.cwd(), 'src/shared/ui')).filter((file) => /\.(ts|vue)$/.test(file)
+    && !file.endsWith('.spec.ts')).map((file) => `shared/ui/${file}`);
+}
+
+function importedComponents(code: string): string[] {
+  return [...code.matchAll(COMPONENT_IMPORT)].map((match) => match[1] as string);
+}
+
+function withUsedComponents(roots: readonly string[]): Set<string> {
+  const seen = new Set<string>();
+  const pending = [...roots];
+  while (pending.length > 0) {
+    const component = pending.pop() as string;
+    const module = join(OPENVUE, component, 'index.mjs');
+    if (!seen.has(component) && existsSync(module)) {
+      seen.add(component);
+      pending.push(...importedComponents(readFileSync(module, 'utf8')));
+    }
+  }
+  return seen;
+}
+
+describe('theme preset (M1-W0 (1), D10)', () => {
+  it('M1-W0 (1) holds the tokens of every OpenVue component the UI kit uses, and of no other', () => {
+    const direct = uiKitFiles().flatMap((file) => importedComponents(readSource(file)));
+    const themed = [...withUsedComponents(direct)].filter((component) => existsSync(join(AURA, component))).sort();
+    expect(direct).toContain('select'); // the dynamic import of UiSelect is found
+    expect(Object.keys(COMPONENT_TOKENS).sort()).toEqual(themed);
+    expect(GrocmanPreset).toMatchObject({ components: COMPONENT_TOKENS });
+  });
+});
