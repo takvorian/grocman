@@ -293,8 +293,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Shipped master data (Q-I18N-7) is created by a `*Bootstrap` in the module's `domain`, started from its `*Config`
   as `SmartInitializingSingleton`. "First installation" is read from the data itself (keys: no key type with a
   `shipped_key` exists; shipped rows that cannot be deleted prove it), so renamed or deleted shipped data never comes
-  back. Two instances starting at once are separated by unique constraints; the loser retries once
-  (`keys.domain.KeysBootstrap`). Shipped names are texts `common.<…>` in `i18n/<module>_*.properties`.
+  back. Instances starting at once are separated by unique constraints; a loser repeats its attempt in a new
+  transaction, with growing random pauses, at most `common.domain.StartupAttempts.MAX_ATTEMPTS` times, then the start
+  fails with an ERROR (`keys.domain.KeysBootstrap`, `security.domain.SecurityBootstrap`). Shipped names are texts `common.<…>` in `i18n/<module>_*.properties`.
 - Keys (`keys`): booking types are the enum `keys.domain.BookingType`; a booking dialog reads
   `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
   bookings) declares a bean implementing `keys.domain.KeyUsageCounter`: the keys module then refuses to delete used
