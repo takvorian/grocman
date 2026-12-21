@@ -4,9 +4,12 @@
  * reference link inside Vue are text constants, never loaded) and the start-up budget (M1-W0 (1)): the JavaScript
  * loaded before the first page (the entry chunk of index.html and the chunks it imports statically) holds only what
  * the shell, the sign-in and the password pages need; the features bring their own components and API operations
- * in chunks of their own. Measured after M1-W0: 386 kB. The budget leaves about 10 % for the shell to grow
- * (notifications, scanner); a feature's code landing in the entry exceeds it at once (the whole UI kit, the Aura
- * tokens of all components or all API operations each cost 25-90 kB). Raise it only for code the start really needs.
+ * in chunks of their own. Measured after M1-W0: 386.7 kB. The budget leaves about 10 % for the shell to grow
+ * (notifications, scanner). Measured against it (M1-W0 rework): the whole UI kit in the entry (no `sideEffects`
+ * in package.json) gives 447.7 kB, the Aura tokens of all components 459.1 kB, so each fails at once; all API
+ * operations in the entry (the SDK not split) give only 396.1 kB (+9.4 kB today, growing with the API) and stay
+ * within it: that split is guarded by the tests of tools/apiOperationModules.ts, not by the budget. Raise the budget
+ * only for code the start really needs.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
