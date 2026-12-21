@@ -47,6 +47,24 @@ describe('useForm without a page (W00.7)', () => {
       expect(form.dirty.value).toBe(false);
     });
 
+  it('W00.7: a rebase to the current version removes a conflict message; other form messages stay', async () => {
+    setUpApp();
+    const save = vi.fn().mockRejectedValueOnce(conflict())
+      .mockRejectedValueOnce(new ApiError(422, 'RULE', 'Not allowed.'));
+    const form = withSetup(() => useForm<Values>({ id: 'f', initial: { name: '' }, save }));
+    form.load({ name: 'a' }, 1);
+    form.set('name', 'b');
+    await form.submit();
+    expect(form.message.value?.conflict).toBe(true);
+    form.rebase({ name: 'a' }, 2);
+    expect(form.message.value).toBeUndefined();
+    expect(form.values.name).toBe('b');
+    await form.submit();
+    expect(form.message.value?.text).toBe('Not allowed.');
+    form.rebase({ name: 'a' }, 3);
+    expect(form.message.value?.text).toBe('Not allowed.');
+  });
+
   it('W00.7: the reload after a 409 shows the current state, also when a property disappeared', async () => {
     setUpApp();
     const save = vi.fn().mockRejectedValue(conflict());

@@ -100,7 +100,8 @@ export interface Form<T extends object, R> {
   /**
    * A newer state of the same entity arrived while the user edits (the session user after a language switch, a
    * password set beside the form): it becomes the loaded state and version. A field the user changed keeps the input
-   * and its messages; the others take the new value (their messages are checked again).
+   * and its messages; the others take the new value (their messages are checked again). A conflict message goes (the
+   * version is current now); other messages of the form stay.
    */
   rebase(values: T, version?: number): void;
   /** Back to the loaded state. */
@@ -317,6 +318,9 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       }
     }
     version.value = nextVersion;
+    if (formMessage.value?.conflict === true) {
+      formMessage.value = undefined; // the version is current now: "reload" is no longer needed
+    }
   }
 
   /**
