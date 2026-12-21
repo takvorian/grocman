@@ -209,7 +209,7 @@ public class UserAccountService {
             throw new ValidationException(violations);
         }
         if (users.findByNormalizedUsername(Usernames.normalize(data.username())).isPresent()) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw ConflictException.onField(USERNAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
         }
         UserAccount user = new UserAccount(data.username(), data.displayName(), userRoles);
         user.setEmail(data.email());

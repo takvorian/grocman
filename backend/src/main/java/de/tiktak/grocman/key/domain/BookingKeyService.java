@@ -77,7 +77,7 @@ public class BookingKeyService {
         KeyType type = lockKeyType(keyTypeId);
         validate(draft);
         if (keys.existsByKeyTypeIdAndNormalizedName(keyTypeId, UniqueNames.comparisonKey(draft.name()))) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
         }
         BookingKey key = new BookingKey(type, draft.name(), draft.color(), keys.maxSortOrder(keyTypeId) + 1);
         if (draft.defaultKey()) {
@@ -109,7 +109,7 @@ public class BookingKeyService {
         }
         if (keys.existsByKeyTypeIdAndNormalizedNameAndIdNot(keyTypeId, UniqueNames.comparisonKey(draft.name()),
                 keyId)) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
         }
         if (draft.defaultKey() && !key.isDefaultKey()) {
             clearDefault(keyTypeId);

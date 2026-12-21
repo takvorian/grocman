@@ -190,7 +190,9 @@ class UsersIT {
         create(Map.of("username", "RENE" + name.substring(4), "displayName", "Rene", "roleIds",
                 List.of(householdRole)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("username")) // M1-B0 (4)
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
     }
 
     @Test // W24.1: an unknown user is 404

@@ -89,7 +89,7 @@ public class LanguageService {
                 new FieldViolation(CODE_FIELD, ErrorCodes.FIELD_LANGUAGE_CODE_INVALID)));
         UniqueNames.requireValidName(NAME_FIELD, name, Language.NAME_MAX_LENGTH);
         if (languages.existsByCode(canonical)) {
-            throw new ConflictException(ErrorCodes.LANGUAGE_EXISTS);
+            throw ConflictException.onField(CODE_FIELD, ErrorCodes.FIELD_LANGUAGE_EXISTS);
         }
         Language language = saveNew(new Language(canonical, name, active));
         events.publishEvent(new TextsChanged());
@@ -104,7 +104,7 @@ public class LanguageService {
         try {
             return languages.saveAndFlush(language);
         } catch (DataIntegrityViolationException concurrentCreation) {
-            throw new ConflictException(ErrorCodes.LANGUAGE_EXISTS);
+            throw ConflictException.onField(CODE_FIELD, ErrorCodes.FIELD_LANGUAGE_EXISTS);
         }
     }
 

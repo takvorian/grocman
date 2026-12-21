@@ -46,13 +46,26 @@ public class ProblemResponseFactory {
 
     /** 400 {@code VALIDATION_FAILED} listing the invalid fields (may be empty). */
     public ResponseEntity<ProblemResponse> validation(List<FieldViolation> violations, String instance) {
+        return problem(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_FAILED, List.of(), fieldErrors(violations),
+                instance, HttpHeaders.EMPTY);
+    }
+
+    /**
+     * The problem of an expected error ({@link GrocmanException}); the fields it names become {@code errors}, absent
+     * when it names none.
+     */
+    public ResponseEntity<ProblemResponse> problem(GrocmanException exception, String instance) {
+        List<FieldViolation> violations = exception.getFieldViolations();
+        return problem(exception.getStatus(), exception.getCode(), exception.getArgs(),
+                violations.isEmpty() ? null : fieldErrors(violations), instance, exception.getHeaders());
+    }
+
+    private List<ProblemResponse.FieldErrorResponse> fieldErrors(List<FieldViolation> violations) {
         Locale locale = LocaleContextHolder.getLocale();
-        List<ProblemResponse.FieldErrorResponse> errors = violations.stream()
+        return violations.stream()
                 .map(violation -> new ProblemResponse.FieldErrorResponse(violation.field(), violation.code(),
                         fieldMessage(violation, locale)))
                 .toList();
-        return problem(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_FAILED, List.of(), errors, instance,
-                HttpHeaders.EMPTY);
     }
 
     public ResponseEntity<ProblemResponse> problem(HttpStatusCode status, String code, List<Object> args,

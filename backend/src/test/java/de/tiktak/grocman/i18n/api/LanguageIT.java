@@ -115,7 +115,9 @@ class LanguageIT {
         mvc.perform(post(LANGUAGES).with(ADMIN).contentType(MediaType.APPLICATION_JSON)
                         .content(body(Map.of("code", "DE", "name", "Deutsch", "active", true))))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.LANGUAGE_EXISTS));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.LANGUAGE_EXISTS))
+                .andExpect(jsonPath("$.errors[0].field").value("code")) // M1-B0 (4)
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_LANGUAGE_EXISTS));
     }
 
     @Test // W25.3, API-C-5

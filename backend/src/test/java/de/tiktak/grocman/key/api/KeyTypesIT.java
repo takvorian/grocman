@@ -320,13 +320,17 @@ class KeyTypesIT {
         for (String variant : variants) {
             api.postJson(KEY_TYPES, keyType(variant, "PRODUCT", false), WRITER)
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                    .andExpect(jsonPath("$.errors[0].field").value("name")) // M1-B0 (4)
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         }
         JsonNode other = api.createKeyType(keyType("Gast" + suffix, "BOOKING", false));
         api.putJson(KEY_TYPES + "/" + other.get("id").asLong(),
                         update(keyType("GÄSTE" + suffix, "BOOKING", false), 0), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name")) // M1-B0 (4)
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         api.postJson(KEY_TYPES, keyType("  ", "BOOKING", false), WRITER)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("name"))

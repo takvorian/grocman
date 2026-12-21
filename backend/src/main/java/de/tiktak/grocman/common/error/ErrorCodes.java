@@ -100,6 +100,11 @@ public final class ErrorCodes {
 
     /** Field: the name contains a control, invisible, private-use or unassigned character ({@code UniqueNames}). */
     public static final String FIELD_NAME_INVALID_CHARACTER = "NAME_INVALID_CHARACTER";
+    /**
+     * Field: the name is already used, ignoring case and accents; named in the {@code errors} of the 409
+     * {@link #NAME_NOT_UNIQUE}, with the same code.
+     */
+    public static final String FIELD_NAME_NOT_UNIQUE = NAME_NOT_UNIQUE;
     /** Field: the name is too long for its column or its comparison key ({@code UniqueNames}). */
     public static final String FIELD_NAME_TOO_LONG = "NAME_TOO_LONG";
     /** Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, ł, Cyrillic: no), digits and . _ - @. */
@@ -119,6 +124,8 @@ public final class ErrorCodes {
     /** Field: the language is not one of the languages texts exist in. */
     public static final String FIELD_LANGUAGE_NOT_SUPPORTED = "LANGUAGE_NOT_SUPPORTED";
 
+    /** Field: a language with this code exists already; in the {@code errors} of the 409 {@link #LANGUAGE_EXISTS}. */
+    public static final String FIELD_LANGUAGE_EXISTS = LANGUAGE_EXISTS;
     /** Field: not a language code with optional region such as {@code de} or {@code pt-BR} (W25.3). */
     public static final String FIELD_LANGUAGE_CODE_INVALID = "LANGUAGE_CODE_INVALID";
     /** Field: no language has this code. */

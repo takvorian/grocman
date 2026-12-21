@@ -84,7 +84,7 @@ public class KeyTypeService {
             throw new BusinessRuleException(ErrorCodes.REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY);
         }
         if (keyTypes.existsByNormalizedName(UniqueNames.comparisonKey(draft.name()))) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
         }
         requireFree(bookingTypes, NO_ID);
         KeyType type = new KeyType(draft.name(), draft.usage());
@@ -113,7 +113,7 @@ public class KeyTypeService {
             throw new BusinessRuleException(ErrorCodes.REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY);
         }
         if (keyTypes.existsByNormalizedNameAndIdNot(UniqueNames.comparisonKey(change.name()), id)) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
         }
         requireFree(bookingTypes, id);
         type.rename(change.name());
@@ -186,7 +186,7 @@ public class KeyTypeService {
                 throw new ConflictException(ErrorCodes.BOOKING_TYPE_ALREADY_ASSIGNED);
             }
             if (UniqueConstraints.isViolated(rejected, UniqueConstraints.KEY_TYPE_NAME)) {
-                throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+                throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
             }
             throw rejected;
         }

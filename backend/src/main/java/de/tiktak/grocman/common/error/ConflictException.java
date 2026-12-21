@@ -1,6 +1,7 @@
 package de.tiktak.grocman.common.error;
 
 import java.io.Serial;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 
 /** 409: conflict with the current state (version, uniqueness, business state). */
@@ -9,7 +10,28 @@ public class ConflictException extends GrocmanException {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    private final transient List<FieldViolation> fieldViolations;
+
     public ConflictException(String code, Object... args) {
+        this(List.of(), code, args);
+    }
+
+    private ConflictException(List<FieldViolation> fieldViolations, String code, Object... args) {
         super(HttpStatus.CONFLICT, code, args);
+        this.fieldViolations = List.copyOf(fieldViolations);
+    }
+
+    /**
+     * A conflict caused by the value of one field, e.g. {@code NAME_NOT_UNIQUE} on {@code name}: status and code stay
+     * those of the conflict, and the problem lists the field with the same code in {@code errors}, so that a form can
+     * show the message at the field. The field's text is {@code server.validation.<code>}.
+     */
+    public static ConflictException onField(String field, String code) {
+        return new ConflictException(List.of(new FieldViolation(field, code)), code);
+    }
+
+    @Override
+    public List<FieldViolation> getFieldViolations() {
+        return fieldViolations;
     }
 }

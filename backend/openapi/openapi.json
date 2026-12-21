@@ -84,7 +84,7 @@
         "type" : "object"
       },
       "FieldError" : {
-        "description" : "One invalid field of a VALIDATION_FAILED problem.",
+        "description" : "One invalid field of a VALIDATION_FAILED problem, or the field that caused a conflict.",
         "properties" : {
           "code" : {
             "description" : "Stable field error code, e.g. NOT_BLANK.",
@@ -822,7 +822,7 @@
             "type" : "string"
           },
           "errors" : {
-            "description" : "Invalid fields; only for VALIDATION_FAILED.",
+            "description" : "Invalid fields: for VALIDATION_FAILED, and for a conflict caused by the value of a field (e.g. NAME_NOT_UNIQUE on name, with the same code).",
             "items" : {
               "$ref" : "#/components/schemas/FieldError"
             },

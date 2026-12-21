@@ -66,8 +66,10 @@ function versionOf(request: Request): number | undefined {
   return header === null ? undefined : Number(header.replaceAll('"', ''));
 }
 
-const NOT_UNIQUE = (): Response => problemResponse(409, 'NAME_NOT_UNIQUE',
-  'This name is already used (capitalisation and accents are ignored).');
+const TAKEN = 'This name is already used (capitalisation and accents are ignored).';
+/** As the server: 409 with the code, and the name as the field that caused it (M1-B0). */
+const NOT_UNIQUE = (): Response => problemResponse(409, 'NAME_NOT_UNIQUE', TAKEN,
+  { errors: [{ field: 'name', code: 'NAME_NOT_UNIQUE', message: TAKEN }] });
 const CHANGED = (): Response => problemResponse(409, 'CONCURRENT_MODIFICATION',
   'The data was changed in the meantime. Please reload it.');
 /** The field error as the server words it: its shipped English text. */

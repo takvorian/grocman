@@ -33,7 +33,7 @@ export type BookingTypeResponse = {
 };
 
 /**
- * One invalid field of a VALIDATION_FAILED problem.
+ * One invalid field of a VALIDATION_FAILED problem, or the field that caused a conflict.
  */
 export type FieldError = {
     /**
@@ -290,7 +290,7 @@ export type Problem = {
      */
     detail: string;
     /**
-     * Invalid fields; only for VALIDATION_FAILED.
+     * Invalid fields: for VALIDATION_FAILED, and for a conflict caused by the value of a field (e.g. NAME_NOT_UNIQUE on name, with the same code).
      */
     errors?: Array<FieldError>;
     /**

@@ -10,6 +10,7 @@ import { jsonResponse, noContent, problemResponse, type FakeServer } from '@/tes
  * `/me` as on the server: name and permissions follow, deactivating, deleting and a password set or removed by an
  * administrator end the session (`/me` answers 401).
  */
+
 export const ADMIN_ROLE_ID = 1;
 export const HOUSEHOLD_ROLE_ID = 2;
 export const ADMIN_USER_ID = 1;
@@ -19,6 +20,14 @@ export const SHORT_PASSWORD = 'short';
 export const INVALID_USERNAME = 'no spaces';
 /** The token value the server shows once. */
 export const ISSUED_TOKEN = 'gms_example-token-value';
+
+const TAKEN = 'This name is already used (capitalisation and accents are ignored).';
+
+/** As the server: 409 `NAME_NOT_UNIQUE`, naming the field that caused it (M1-B0). */
+function nameTaken(field: string): Response {
+  return problemResponse(409, 'NAME_NOT_UNIQUE', TAKEN,
+    { errors: [{ field, code: 'NAME_NOT_UNIQUE', message: TAKEN }] });
+}
 
 export const PERMISSION_MATRIX: PermissionsResponse = {
   kinds: ['READ', 'BOOK', 'REVERSE', 'WRITE', 'ADMIN'],
@@ -179,7 +188,7 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
       return fieldError('username', 'USERNAME_INVALID', 'The user name must have 3 to 50 characters.');
     }
     if (state.users.some((entry) => entry.username.toLowerCase() === username.toLowerCase())) {
-      return problemResponse(409, 'NAME_NOT_UNIQUE', 'This name is already used (capitalisation and accents are ignored).');
+      return nameTaken('username');
     }
     if (body.password === SHORT_PASSWORD) {
       return fieldError('password', 'PASSWORD_TOO_SHORT', 'The password must have at least 8 characters.');
@@ -298,7 +307,7 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
   server.on('POST', '/api/v1/roles', async (request) => {
     const body = await bodyOf(request);
     if (state.roles.some((entry) => entry.name.toLowerCase() === String(body.name).toLowerCase())) {
-      return problemResponse(409, 'NAME_NOT_UNIQUE', 'This name is already used (capitalisation and accents are ignored).');
+      return nameTaken('name');
     }
     nextId += 1;
     const created = role(nextId, String(body.name), body.permissions as Permission[]);
@@ -319,7 +328,7 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
     }
     if (typeof body.name === 'string' && state.roles.some((entry) => entry.id !== found.id
       && entry.name.toLowerCase() === String(body.name).toLowerCase())) {
-      return problemResponse(409, 'NAME_NOT_UNIQUE', 'This name is already used (capitalisation and accents are ignored).');
+      return nameTaken('name');
     }
     const changed: RoleResponse = { ...found, version: found.version + 1,
       ...(typeof body.name === 'string' ? { name: body.name } : {}),

@@ -58,7 +58,7 @@ public class RoleService {
     public long createRole(String name, Set<Permission> permissions) {
         UniqueNames.requireValidName(NAME_FIELD, name, Role.NAME_MAX_LENGTH);
         if (roles.existsByNormalizedName(UniqueNames.comparisonKey(name))) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
         }
         return roles.saveAndFlush(new Role(name, permissions)).getId();
     }
@@ -136,7 +136,7 @@ public class RoleService {
         boolean taken = roles.findByNormalizedName(UniqueNames.comparisonKey(name))
                 .filter(other -> !other.getId().equals(role.getId())).isPresent();
         if (taken) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
         }
         role.rename(name);
     }
