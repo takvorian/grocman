@@ -110,7 +110,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 class ArchitectureTest {
 
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
-    static final List<String> MODULES = List.of("security", "settings", "i18n", "keys", "files",
+    static final List<String> MODULES = List.of("security", "settings", "i18n", "key", "files",
             "delivery");
 
     private static final String ROOT = "de.tiktak.grocman";
