@@ -1,14 +1,28 @@
 import { computed, readonly, ref, type ComputedRef, type Ref } from 'vue';
 import { ErrorCode, isApiError } from '@/api';
 
-/** The record of an edit page: being loaded, shown, or gone (it does not exist, or someone else deleted it). */
-export type RecordState = 'loading' | 'ready' | 'gone';
+/**
+ * The record of an edit page: being loaded, shown, gone (it does not exist, or someone else deleted it) or failed
+ * (it could not be loaded: no permission, server or connection failure).
+ */
+export type RecordState = 'loading' | 'ready' | 'gone' | 'failed';
+
+export interface RoutedRecordOptions {
+  /** Loads the record again, as the page does at start ("try again" after a failure). */
+  reload: () => Promise<void>;
+  /** Runs once, when the record becomes gone: reset the form, so that leaving does not ask about lost input. */
+  onGone?: () => void;
+}
 
 export interface RoutedRecord {
   readonly state: Readonly<Ref<RecordState>>;
-  /** The record does not exist (any more): the page shows `<RecordGone>` instead of its form. */
   readonly gone: ComputedRef<boolean>;
-  /** Loads the record: `ready` once answered; a 404 `NOT_FOUND` makes it gone and resolves to `undefined`. */
+  /** The page shows `<RecordUnavailable>` in place of its content: the record is gone or could not be loaded. */
+  readonly unavailable: ComputedRef<boolean>;
+  /**
+   * Loads the record: `ready` once answered. A 404 `NOT_FOUND`, or a 400 (an id the server does not accept), makes it
+   * gone; any other failure of the server or the connection makes it failed. Resolves to `undefined` then.
+   */
   load<T>(request: () => Promise<T>): Promise<T | undefined>;
   /** Another request about the record (an action); a 404 `NOT_FOUND` makes it gone and resolves to `undefined`. */
   run<T>(request: () => Promise<T>): Promise<T | undefined>;
@@ -16,22 +30,28 @@ export interface RoutedRecord {
   guard<T>(request: () => Promise<T>): Promise<T>;
   /** Another part of the page learnt that the record is gone (a dialog's request answered 404). */
   markGone(): void;
+  /** "Try again" after a failed load. */
+  retry(): Promise<void>;
 }
 
+/** Answers the application handles itself (cancelled, the session ended or needs a new password): thrown on. */
+const SESSION_CODES = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
+const BAD_REQUEST = 400;
+
 /**
- * W00.7: the routed record of an edit page (`/settings/users/7`). A record that does not exist – a stale link, or
- * deleted by someone else while the page is open – is no error: every request about it goes through here, and a 404
- * `NOT_FOUND` turns the page into `<RecordGone>` (heading, one sentence, the way back) instead of a page that keeps
- * loading or a form that cannot save. Every other failure is thrown on as before. `onGone` runs once, when it becomes
- * gone (reset the form, so that leaving does not ask about changes that can no longer be saved).
+ * W00.7: the routed record of an edit page (`/settings/users/7`). A record that does not exist – a stale link, an id
+ * the server rejects, or deleted by someone else while the page is open – is no error: every request about it goes
+ * through here, and a 404 `NOT_FOUND` turns the page into `<RecordUnavailable>` (heading, one sentence, the way back)
+ * instead of a page that keeps loading or a form that cannot save. Loading never stays open: a failure says so in
+ * place of the page, with "try again". The failures of actions other than a 404 are thrown on as before.
  */
-export function useRoutedRecord(onGone?: () => void): RoutedRecord {
+export function useRoutedRecord(options: RoutedRecordOptions): RoutedRecord {
   const state = ref<RecordState>('loading');
 
   function markGone(): void {
     if (state.value !== 'gone') {
       state.value = 'gone';
-      onGone?.();
+      options.onGone?.();
     }
   }
 
@@ -58,12 +78,32 @@ export function useRoutedRecord(onGone?: () => void): RoutedRecord {
   }
 
   async function load<T>(request: () => Promise<T>): Promise<T | undefined> {
-    const result = await run(request);
-    if (state.value !== 'gone') {
+    try {
+      const result = await request();
       state.value = 'ready';
+      return result;
+    } catch (error) {
+      if (!isApiError(error) || SESSION_CODES.some((code) => isApiError(error, code))) {
+        throw error;
+      }
+      if (error.code === ErrorCode.NOT_FOUND || error.status === BAD_REQUEST) {
+        markGone();
+      } else {
+        state.value = 'failed';
+      }
+      return undefined;
     }
-    return result;
   }
 
-  return { state: readonly(state), gone: computed(() => state.value === 'gone'), load, run, guard, markGone };
+  async function retry(): Promise<void> {
+    state.value = 'loading';
+    await options.reload();
+  }
+
+  return {
+    state: readonly(state),
+    gone: computed(() => state.value === 'gone'),
+    unavailable: computed(() => state.value === 'gone' || state.value === 'failed'),
+    load, run, guard, markGone, retry,
+  };
 }

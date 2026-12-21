@@ -6,7 +6,7 @@ import { AccessTokens, DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, type TokenSour
 import { confirm } from '@/shared/composables/confirmation';
 import { useDeletion } from '@/shared/composables/deletion';
 import {
-  FormActions, FormStatus, maxLength, patchBody, RecordGone, required, useForm, useRoutedRecord, type FormState,
+  FormActions, FormStatus, maxLength, patchBody, RecordUnavailable, required, useForm, useRoutedRecord, type FormState,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -23,7 +23,8 @@ import UsersNav from './UsersNav.vue';
  * name cannot change (D22 d). W24.4: what would leave no administrator who can sign in is refused by the server; its
  * reason is shown and the page stays usable. The own account: what would sign oneself out or end the access to this page
  * is asked first, and after every change the session follows (rights, name in the user menu). A user that does not exist
- * (any more) – a stale link, or deleted meanwhile – shows `RecordGone` (W00.7), whichever request found out.
+ * (any more) – a stale link, or deleted meanwhile – shows `RecordUnavailable` (W00.7), whichever request found out;
+ * so does a user that could not be loaded, with "try again".
  */
 interface UserForm {
   displayName: string;
@@ -67,9 +68,12 @@ function toForm(response: UserResponse): FormState<UserForm> {
   };
 }
 
-const record = useRoutedRecord(() => {
-  passwordDialog.value = false;
-  form.reset();
+const record = useRoutedRecord({
+  reload: load,
+  onGone: () => {
+    passwordDialog.value = false;
+    form.reset();
+  },
 });
 
 async function load(): Promise<void> {
@@ -218,7 +222,7 @@ async function removeUser(): Promise<void> {
 </script>
 
 <template>
-  <RecordGone v-if="record.gone.value" :to="{ name: UsersRoute.USERS }" />
+  <RecordUnavailable v-if="record.unavailable.value" :record="record" :to="{ name: UsersRoute.USERS }" />
   <template v-else>
     <UiPageHeader :title="user === undefined ? t('web.users.edit') : t('web.users.editTitle', [user.username])">
       <template #actions>

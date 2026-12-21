@@ -3,9 +3,12 @@ import { useRoute, type RouteLocationNormalized } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
 import { useStartupStore } from '@/app/stores/startup';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
-import { breadcrumbKeys, routePermitted } from './access';
+import { routePermitted, shownBreadcrumbKeys } from './access';
 
-/** H5: the title of the page shown: the same key as the end of the breadcrumb, or the state the page is in. */
+/**
+ * H5: the title of the page shown: the same key as the end of the breadcrumb (also when the page shows a state such as
+ * "not found" in place of its content), or the state the application is in.
+ */
 export function pageTitleKey(route: RouteLocationNormalized, permitted: boolean, startupFailed: boolean):
   TextKey | undefined {
   if (startupFailed) {
@@ -14,7 +17,7 @@ export function pageTitleKey(route: RouteLocationNormalized, permitted: boolean,
   if (!permitted) {
     return textKey('web.noAccess.title');
   }
-  return breadcrumbKeys(route).at(-1);
+  return shownBreadcrumbKeys(route).at(-1);
 }
 
 /** H5: keeps the document title at `<page> – GrocMan`, in the current language. */

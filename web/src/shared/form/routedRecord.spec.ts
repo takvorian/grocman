@@ -56,19 +56,33 @@ describe('routed record of an edit page (W00.7)', () => {
       expect(screen.queryByRole('dialog')).toBeNull(); // no question about unsaved changes
     });
 
-  it('W00.7: other failures are thrown on as before, and gone is reported once', async () => {
-    const onGone = vi.fn();
-    const record = withSetup(() => useRoutedRecord(onGone));
-    await expect(record.load(() => Promise.reject(new ApiError(500, 'INTERNAL_ERROR', 'Boom.'))))
-      .rejects.toMatchObject({ status: 500 });
-    expect(record.state.value).toBe('loading');
-    expect(await record.load(() => Promise.resolve(1))).toBe(1);
-    expect(record.state.value).toBe('ready');
-    const notFound = new ApiError(404, ErrorCode.NOT_FOUND, 'Not found.');
-    await expect(record.guard(() => Promise.reject(notFound))).rejects.toBe(notFound);
-    expect(await record.run(() => Promise.reject(notFound))).toBeUndefined();
-    record.markGone();
-    expect(record.gone.value).toBe(true);
-    expect(onGone).toHaveBeenCalledOnce();
-  });
+  it('W00.7: loading ends in gone (404, 400) or failed (other answers); session answers and bugs are thrown on',
+    async () => {
+      const onGone = vi.fn();
+      const reload = vi.fn(() => Promise.resolve());
+      const record = withSetup(() => useRoutedRecord({ reload, onGone }));
+      expect(await record.load(() => Promise.reject(new ApiError(500, 'INTERNAL_ERROR', 'Boom.')))).toBeUndefined();
+      expect(record.state.value).toBe('failed');
+      expect(record.unavailable.value).toBe(true);
+      await record.retry();
+      expect(reload).toHaveBeenCalledOnce();
+      expect(record.state.value).toBe('loading');
+      const signedOut = new ApiError(401, ErrorCode.UNAUTHENTICATED, 'Sign in.');
+      await expect(record.load(() => Promise.reject(signedOut))).rejects.toBe(signedOut);
+      await expect(record.load(() => Promise.reject(new TypeError('bug')))).rejects.toThrow('bug');
+      expect(await record.load(() => Promise.resolve(1))).toBe(1);
+      expect(record.state.value).toBe('ready');
+      expect(record.unavailable.value).toBe(false);
+      const notFound = new ApiError(404, ErrorCode.NOT_FOUND, 'Not found.');
+      await expect(record.guard(() => Promise.reject(notFound))).rejects.toBe(notFound);
+      expect(record.gone.value).toBe(true);
+      expect(await record.run(() => Promise.reject(notFound))).toBeUndefined();
+      const other = new ApiError(409, ErrorCode.CONCURRENT_MODIFICATION, 'Changed.');
+      await expect(record.run(() => Promise.reject(other))).rejects.toBe(other);
+      record.markGone();
+      expect(onGone).toHaveBeenCalledOnce();
+      const invalid = withSetup(() => useRoutedRecord({ reload }));
+      await invalid.load(() => Promise.reject(new ApiError(400, ErrorCode.VALIDATION_FAILED, 'Invalid.')));
+      expect(invalid.state.value).toBe('gone');
+    });
 });

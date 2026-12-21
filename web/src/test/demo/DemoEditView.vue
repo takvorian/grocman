@@ -2,7 +2,7 @@
 import { onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
-  calendarDate, decimal, FormActions, FormStatus, maxLength, patchBody, RecordGone, required, useForm, useRoutedRecord,
+  calendarDate, decimal, FormActions, FormStatus, maxLength, patchBody, RecordUnavailable, required, useForm, useRoutedRecord,
   type FormState,
 } from '@/shared/form';
 import { fromApiNumber, toApiNumber } from '@/shared/format';
@@ -14,7 +14,7 @@ import { CATEGORIES, demoApi, type DemoChange, type DemoItem } from './demoServe
 
 /**
  * An edit page as CLAUDE.md describes it ("How to build an edit page"), on the test-only demo resource; an item that
- * does not exist (any more) shows `RecordGone`.
+ * does not exist (any more) or could not be loaded shows `RecordUnavailable`.
  */
 interface DemoForm {
   name: string;
@@ -59,7 +59,7 @@ function toChange(changes: Partial<DemoForm>): DemoChange {
   };
 }
 
-const record = useRoutedRecord(() => form.reset());
+const record = useRoutedRecord({ reload: load, onGone: () => form.reset() });
 
 async function load(): Promise<void> {
   const item = await record.load(() => demoApi.get(id));
@@ -101,7 +101,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <RecordGone v-if="record.gone.value" :to="{ name: 'demoList' }" />
+  <RecordUnavailable v-if="record.unavailable.value" :record="record" :to="{ name: 'demoList' }" />
   <template v-else>
     <UiPageHeader :title="t('web.demo.edit')" />
     <form class="demo-edit" novalidate @submit.prevent="submit">

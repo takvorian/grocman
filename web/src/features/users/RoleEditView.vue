@@ -6,7 +6,7 @@ import { ROLE_NAME_MAX_LENGTH } from './limits';
 import { nameAtField } from './uniqueName';
 import { useDeletion } from '@/shared/composables/deletion';
 import {
-  FormActions, FormStatus, maxLength, RecordGone, required, useForm, useRoutedRecord, type FormState,
+  FormActions, FormStatus, maxLength, RecordUnavailable, required, useForm, useRoutedRecord, type FormState,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -19,7 +19,8 @@ import UsersNav from './UsersNav.vue';
  * W24.3: a role – its name and its permissions as a matrix (Q-SEC-5, D22 e). Shipped roles (Q-SEC-6) are marked; the
  * administrator role always has every permission and is shown read-only (D22 c), the other shipped roles can be
  * renamed and changed but not deleted. A change takes effect with the next request of every user holding the role.
- * Without an id in the address the page creates a role. A role that does not exist (any more) shows `RecordGone` (W00.7).
+ * Without an id in the address the page creates a role. A role that does not exist (any more), or a page whose role or
+ * permissions could not be loaded, shows `RecordUnavailable` (W00.7).
  */
 interface RoleForm {
   name: string;
@@ -43,13 +44,19 @@ function toForm(response: RoleResponse): FormState<RoleForm> {
   return { values: { name: response.name, permissions: [...response.permissions] }, version: response.version };
 }
 
-const record = useRoutedRecord(() => form.reset());
+const record = useRoutedRecord({ reload: load, onGone: () => form.reset() });
 
+/** The permission matrix (once) and the role, if the page edits one. */
 async function load(): Promise<void> {
-  if (id === undefined) {
+  const loaded = await record.load(() => Promise.all([
+    matrix.value ?? call(api.listPermissions()),
+    id === undefined ? undefined : call(api.getRole({ path: { id } })),
+  ]));
+  if (loaded === undefined) {
     return;
   }
-  const response = await record.load(() => call(api.getRole({ path: { id } })));
+  const [permissions, response] = loaded;
+  matrix.value = permissions;
   if (response !== undefined) {
     const state = toForm(response);
     form.load(state.values, state.version);
@@ -81,10 +88,7 @@ const title = computed(() => {
 });
 const ready = computed(() => matrix.value !== undefined && (id === undefined || role.value !== undefined));
 
-onMounted(async () => {
-  const [permissions] = await Promise.all([call(api.listPermissions()), load()]);
-  matrix.value = permissions;
-});
+onMounted(load);
 
 function backToList(): void {
   void router.push({ name: UsersRoute.ROLES });
@@ -108,7 +112,7 @@ function removeRole(): void {
 </script>
 
 <template>
-  <RecordGone v-if="record.gone.value" :to="{ name: UsersRoute.ROLES }" />
+  <RecordUnavailable v-if="record.unavailable.value" :record="record" :to="{ name: UsersRoute.ROLES }" />
   <template v-else>
     <UiPageHeader :title="title">
       <template #actions>
