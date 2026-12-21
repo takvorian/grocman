@@ -130,6 +130,23 @@ describe('W25.3 languages', () => {
     expect(within(row('de')).getByText('Inactive')).toBeInTheDocument();
   });
 
+  it('W25.1: with German as default language neither German nor English (still the fallback) offers "delete"',
+    async () => {
+      const { user } = await renderLanguages({ storedLanguage: 'en' }, (backend) => {
+        Object.assign(backend.languages[0] ?? {}, { defaultLanguage: false });
+        Object.assign(backend.languages[1] ?? {}, { defaultLanguage: true });
+      });
+      for (const code of ['de', 'en']) {
+        await user.click(within(row(code)).getByRole('button', { name: new RegExp(`^Actions for ${code}`) }));
+        expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+        await user.keyboard('{Escape}');
+        await vi.waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull());
+      }
+      await user.click(within(row('en')).getByRole('button', { name: 'Actions for en' }));
+      expect(await screen.findByRole('menuitem', { name: 'Make default language' })).toBeInTheDocument();
+    });
+
   it('W25.3: a shipped language cannot be deleted – the server\'s reason is shown', async () => {
     const { user, backend } = await renderLanguages();
     await chooseAction(user, 'de', 'Delete');
