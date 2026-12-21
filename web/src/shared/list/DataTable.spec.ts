@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { flushViewSaves } from './viewMemory';
+import { LAYER } from '@/shared/ui';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, IN_USE_NAME, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import type { ViewStateResponse } from '@/api';
@@ -35,6 +36,17 @@ async function renderDemo(items: DemoItem[] = manyItems(), options: AppOptions =
   await screen.findByRole('table');
   await vi.waitFor(() => expect(screen.queryByText(/^(Loading entries|Einträge werden geladen)/)).toBeNull());
   return { ...app, user: userEvent.setup() };
+}
+
+/** The z-index of the layer an element lies in (its own or that of the nearest ancestor that sets one inline). */
+function layerOf(element: Element): number {
+  for (let current: Element | null = element; current !== null; current = current.parentElement) {
+    const value = (current as HTMLElement).style.zIndex;
+    if (value !== '') {
+      return Number(value);
+    }
+  }
+  return 0;
 }
 
 /** The query of the n-th request (0-based; -1 = the last) of the list. */
@@ -210,6 +222,33 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Columns' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: 'Columns' })).toHaveFocus();
+  });
+
+  it('W00.6: the panel of columns starts at the button where ending there would leave the viewport', async () => {
+    const { user } = await renderDemo();
+    const rect = vi.spyOn(HTMLFieldSetElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(-120, 300, 224, 200));
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    const panel = screen.getByRole('checkbox', { name: 'Price' }).closest('fieldset');
+    expect(panel).toHaveClass('list-columns__panel--start');
+    rect.mockReturnValue(new DOMRect(400, 300, 224, 200));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    expect(panel).not.toHaveClass('list-columns__panel--start');
+  });
+
+  it('W00: the popups of a list (columns, multi-choice filter, row menu) lie above the notices', async () => {
+    const { user } = await renderDemo();
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    const columns = screen.getByRole('checkbox', { name: 'Price' });
+    expect(layerOf(columns)).toBe(LAYER.popups);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByText('Categories: All'));
+    expect(layerOf(within(screen.getByRole('group', { name: 'Categories' })).getByRole('checkbox', { name: 'Fruit' })))
+      .toBe(LAYER.popups);
+    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
+    expect(layerOf(await screen.findByRole('menuitem', { name: 'Edit item' }))).toBeGreaterThan(LAYER.notices);
+    expect(LAYER.popups).toBeGreaterThan(LAYER.notices);
   });
 
   it('Q-UX-2: sort, page size, columns and filters are stored at the user (debounced, the last state wins)',

@@ -68,10 +68,12 @@ const onKeydown = useModal({ open: () => props.open, root, panel, initialFocus, 
 <style>
 .ui-dialog {
   position: fixed;
-  inset: 0 0 var(--app-notice-area-height, 0px);
+  inset: 0;
   display: grid;
   place-items: center;
   padding: var(--app-space-4);
+  /* the panel keeps clear of the notices, which lie above the mask */
+  padding-bottom: calc(var(--app-space-4) + var(--app-notice-area-height, 0px));
 }
 
 .ui-dialog__mask {
@@ -123,6 +125,15 @@ const onKeydown = useModal({ open: () => props.open, root, panel, initialFocus, 
 .ui-dialog__body {
   overflow-y: auto;
   padding: var(--app-space-2) var(--app-space-5) var(--app-space-4);
+}
+
+/* DIALOG_ACTIONS_CLASS: the actions of a form in the content stay visible at the bottom while the content scrolls. */
+.ui-dialog__body .ui-dialog-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--app-space-4));
+  margin-bottom: calc(-1 * var(--app-space-4));
+  padding: var(--app-space-3) 0 var(--app-space-4);
+  background: var(--app-surface);
 }
 
 .ui-dialog__footer {

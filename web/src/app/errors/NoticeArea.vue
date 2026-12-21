@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useNoticeStore } from '@/app/stores/notices';
 import { useText } from '@/shared/i18n';
-import { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, UiMessage } from '@/shared/ui';
+import { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, returnFocusToModal, UiMessage } from '@/shared/ui';
 
 /**
  * H6, F2: the messages of the whole application, at the bottom of the viewport until dismissed; each one is a live
  * region with its own dismiss button and never takes the focus. W00: they cover no control: the header is at the
- * top, the drawer, the UI kit's popups and dialogs lie above them (`LAYER`), and dialogs and the end of the page leave
- * their height free (`NOTICE_AREA_HEIGHT`, kept up to date while they change). A dialog leaves them usable
- * (`OUTSIDE_MODALS`): a notice that appears meanwhile is announced and can be dismissed.
+ * top, popups lie above them, and the panels of drawer and dialogs and the end of the page leave their height free
+ * (`NOTICE_AREA_HEIGHT`, kept up to date while they change); the masks of drawer and dialogs lie below them (`LAYER`).
+ * A modal leaves them usable (`OUTSIDE_MODALS`): a notice that appears meanwhile is announced and can be dismissed,
+ * and dismissing it puts the focus back into the modal.
  */
 const { t } = useText();
 const notices = useNoticeStore();
@@ -27,6 +28,16 @@ onMounted(() => {
     observer.observe(observed);
   }
 });
+/** Dismissing removes the focused button: the focus goes back into an open modal (else it stays as before). */
+async function dismiss(id: number): Promise<void> {
+  const hadFocus = area.value?.contains(document.activeElement) ?? false;
+  notices.dismiss(id);
+  if (hadFocus) {
+    await nextTick();
+    returnFocusToModal();
+  }
+}
+
 onUnmounted(() => {
   observer?.disconnect();
   document.documentElement.style.removeProperty(NOTICE_AREA_HEIGHT);
@@ -37,15 +48,15 @@ onUnmounted(() => {
   <Teleport to="body">
     <div ref="area" class="notice-area" :style="{ zIndex: LAYER.notices }" v-bind="{ [OUTSIDE_MODALS]: '' }">
       <div v-if="notices.notices.length > 0" class="notice-area__list">
-        <UiMessage
-          v-for="notice in notices.notices"
-          :key="notice.id"
-          tone="error"
-          :dismiss-label="t('web.login.system.dismiss')"
-          @dismiss="notices.dismiss(notice.id)"
-        >
-          {{ t(notice.key) }}
-        </UiMessage>
+        <div v-for="notice in notices.notices" :key="notice.id" class="notice-area__item">
+          <UiMessage
+            tone="error"
+            :dismiss-label="t('web.login.system.dismiss')"
+            @dismiss="dismiss(notice.id)"
+          >
+            {{ t(notice.key) }}
+          </UiMessage>
+        </div>
       </div>
     </div>
   </Teleport>
@@ -58,6 +69,12 @@ onUnmounted(() => {
   display: flex;
   justify-content: flex-end;
   pointer-events: none;
+}
+
+.notice-area__item {
+  /* the message's tint is translucent: an opaque ground keeps it readable above the page and a modal's mask */
+  background: var(--app-surface);
+  border-radius: var(--app-radius);
 }
 
 .notice-area__list {

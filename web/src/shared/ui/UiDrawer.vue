@@ -76,7 +76,8 @@ const passed = usePassedAttributes();
 
 .ui-drawer__panel {
   position: absolute;
-  inset: 0 auto 0 0;
+  /* the panel keeps clear of the notices, which lie above the mask (LAYER) */
+  inset: 0 auto var(--app-notice-area-height, 0px) 0;
   width: min(var(--app-nav-width), 85vw);
   overflow-y: auto;
   background: var(--app-nav-background);

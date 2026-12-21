@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue';
 import type { ChoiceOption } from './choice';
+import { LAYER } from './layers';
 import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
 import { usePassedAttributes } from './passedAttributes';
 
@@ -8,7 +9,8 @@ import { usePassedAttributes } from './passedAttributes';
  * Several values of a few options (W00.7 roles of a user, W00.6 a multi-choice filter): a group of the browser's own
  * check boxes under a legend, which every screen reader and keyboard handles. The value is the chosen values in the
  * order of the options. `id` is the first check box's (the form focuses it); `blur` comes when the focus leaves the
- * group. `summary` folds the group into a disclosure that shows it (for list toolbars: "Category: 2 chosen").
+ * group. `summary` folds the group into a disclosure that shows it (for list toolbars: "Category: 2 chosen"); the
+ * unfolded group is then a popup (`LAYER.popups`), placed by its user.
  */
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(defineProps<{
@@ -51,7 +53,8 @@ function focusLeft(event: FocusEvent): void {
   <div ref="group" class="ui-multi-select" v-bind="passed" @focusout="focusLeft">
     <component :is="props.summary === undefined ? 'div' : 'details'" class="ui-multi-select__frame">
       <summary v-if="props.summary !== undefined" class="ui-multi-select__summary">{{ props.summary }}</summary>
-      <fieldset class="ui-multi-select__group" :disabled="props.disabled">
+      <fieldset class="ui-multi-select__group" :disabled="props.disabled"
+        :style="props.summary === undefined ? undefined : { zIndex: LAYER.popups }">
         <legend>{{ props.label }}</legend>
         <label v-for="(option, index) in props.options" :key="option.value" class="ui-multi-select__option">
           <input :id="optionId(index)" type="checkbox" :checked="value.includes(option.value)"

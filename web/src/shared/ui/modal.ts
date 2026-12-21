@@ -24,6 +24,41 @@ function unlockScroll(): void {
   }
 }
 
+/** The open modals, the topmost last, with the element inside that had the focus last. */
+interface OpenModal {
+  panel: Ref<HTMLElement | null>;
+  lastFocus: HTMLElement | null;
+}
+
+const openStack: OpenModal[] = [];
+let trackingFocus = false;
+
+function trackFocus(): void {
+  if (!trackingFocus) {
+    trackingFocus = true;
+    document.addEventListener('focusin', (event) => {
+      const top = openStack.at(-1);
+      if (top !== undefined && event.target instanceof HTMLElement && top.panel.value?.contains(event.target)) {
+        top.lastFocus = event.target;
+      }
+    });
+  }
+}
+
+/**
+ * Puts the focus back into the topmost open modal – on the element inside that had it last, else on the panel – after
+ * something outside it that stays usable (a notice, `OUTSIDE_MODALS`) took it and went away. Without a modal: false.
+ */
+export function returnFocusToModal(): boolean {
+  const top = openStack.at(-1);
+  if (top === undefined) {
+    return false;
+  }
+  const target = top.lastFocus?.isConnected === true ? top.lastFocus : top.panel.value;
+  target?.focus();
+  return true;
+}
+
 export interface ModalOptions {
   /** Whether the modal is shown. */
   open: () => boolean;
@@ -47,6 +82,19 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
   let opener: HTMLElement | null = null;
   let madeInert: Element[] = [];
   let locked = false;
+  const entry: OpenModal = { panel: options.panel, lastFocus: null };
+
+  function register(open: boolean): void {
+    const index = openStack.indexOf(entry);
+    if (index >= 0) {
+      openStack.splice(index, 1);
+    }
+    if (open) {
+      trackFocus();
+      entry.lastFocus = null;
+      openStack.push(entry);
+    }
+  }
 
   function lock(next: boolean): void {
     if (next !== locked) {
@@ -82,6 +130,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
 
   async function opened(): Promise<void> {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    register(true);
     lock(true);
     await nextTick();
     setBackgroundInert(true);
@@ -93,6 +142,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
       void opened();
       return;
     }
+    register(false);
     lock(false);
     setBackgroundInert(false);
     returnFocus();
@@ -103,6 +153,7 @@ export function useModal(options: ModalOptions): (event: KeyboardEvent) => void 
   }
 
   onBeforeUnmount(() => {
+    register(false);
     lock(false);
     if (options.open()) {
       setBackgroundInert(false);

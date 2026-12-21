@@ -9,7 +9,7 @@ import { GrocmanPreset } from './theme';
 export function installUiKit(app: App): void {
   app.use(OpenVue, {
     ripple: false,
-    zIndex: { modal: 1100, overlay: LAYER.popups, menu: LAYER.popups, tooltip: 1100 },
+    zIndex: { modal: LAYER.dialog, overlay: LAYER.popups, menu: LAYER.popups, tooltip: LAYER.popups },
     theme: {
       preset: GrocmanPreset,
       options: { darkModeSelector: `.${DARK_SCHEME_CLASS}`, cssLayer: false },

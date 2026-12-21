@@ -234,7 +234,6 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
 
 .list-filters__multi details[open] > fieldset {
   position: absolute;
-  z-index: 3;
   min-width: 100%;
   max-height: 20rem;
   overflow-y: auto;

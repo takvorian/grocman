@@ -37,7 +37,7 @@ describe('placement of the notices (W00, H6)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('W00: a notice is outside the header and below the user menu, the drawer and dialogs', async () => {
+  it('W00: a notice is outside the header, below the user menu and above the mask of the drawer', async () => {
     const { notice, user } = await withNotice();
     const header = document.querySelector('.app-header');
     expect(header).not.toBeNull();
@@ -51,19 +51,35 @@ describe('placement of the notices (W00, H6)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open navigation' }));
     const drawer = await screen.findByRole('dialog');
-    expect(zIndexOf(drawer)).toBeGreaterThan(zIndexOf(notice));
+    expect(zIndexOf(drawer)).toBe(LAYER.drawer);
+    expect(zIndexOf(notice)).toBeGreaterThan(zIndexOf(drawer)); // its panel keeps clear of the notices' strip
   });
 
-  it('W00: a dialog opened while a notice is shown lies above it and leaves it announced and dismissable', async () => {
+  it('W00: with a dialog open a notice lies above its mask, is announced and dismissable; the focus goes back', async () => {
     const { app, notice, user } = await withNotice();
-    void confirm({ title: textKey('web.record.gone.title'), message: textKey('web.record.gone.text'),
+    const answer = confirm({ title: textKey('web.record.gone.title'), message: textKey('web.record.gone.text'),
       confirm: textKey('web.record.gone.back'), cancel: textKey('web.confirm.cancel') });
-    expect(zIndexOf(await screen.findByRole('alertdialog'))).toBeGreaterThan(zIndexOf(notice));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(zIndexOf(dialog)).toBe(LAYER.dialog);
+    expect(zIndexOf(notice)).toBeGreaterThan(zIndexOf(dialog)); // the panel keeps clear of the notices' strip
     expect(notice.closest('[inert]')).toBeNull();
     expect(document.querySelector('.app-header')?.closest('[inert]')).not.toBeNull(); // the page behind is inert
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    await vi.waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+    cancel.focus();
     await user.click(screen.getByRole('button', { name: 'Close message' }));
     expect(app.notices.notices).toEqual([]);
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await vi.waitFor(() => expect(cancel).toHaveFocus()); // W00.7: back where it was, not on the page's body
+    await user.keyboard('{Escape}');
+    expect(await answer).toBe(false);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('W00: dismissing a notice without a modal leaves the focus alone', async () => {
+    const { app, user } = await withNotice();
+    await user.click(screen.getByRole('button', { name: 'Close message' }));
+    expect(app.notices.notices).toEqual([]);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('W00: the height of the notices is reserved for dialogs and the end of the page, and freed again', async () => {

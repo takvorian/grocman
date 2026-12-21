@@ -5,7 +5,8 @@
  * shared building block); keep the wrappers thin.
  */
 export { default as AppLogo } from './AppLogo.vue';
-export { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS } from './layers';
+export { DIALOG_ACTIONS_CLASS, LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, PAGE_LAYER_LIMIT } from './layers';
+export { returnFocusToModal } from './modal';
 export { default as FieldErrors, type FieldMessage } from './FieldErrors.vue';
 export { default as UiBadge, type BadgeTone } from './UiBadge.vue';
 export { default as UiButton, type ButtonVariant } from './UiButton.vue';
