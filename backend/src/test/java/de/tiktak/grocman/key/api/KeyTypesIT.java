@@ -351,6 +351,27 @@ class KeyTypesIT {
         api.getAs(path, READER).andExpect(status().isOk()).andExpect(jsonPath("$.system").value(true));
     }
 
+    @Test // M1-B0 (11), W22.2, FM-K-3: a key type shows the uses of its keys, in the list and alone
+    void keyType_showsTheUsesOfItsKeys() throws Exception {
+        long id = api.createKeyType().get("id").asLong();
+        String path = KEY_TYPES + "/" + id;
+        api.getAs(path, READER).andExpect(jsonPath("$.keyCount").value(0)).andExpect(jsonPath("$.usageCount").value(0));
+        long first = api.createKey(id, key(unique("First"), "#AABBCC", false, true)).get("id").asLong();
+        long second = api.createKey(id, key(unique("Second"), "#AABBCD", false, false)).get("id").asLong();
+        api.createKey(id, key(unique("Unused"), "#AABBCE", false, true));
+        usageCounter.use(first, 2);
+        usageCounter.use(second, 3);
+        try {
+            api.getAs(path, READER).andExpect(jsonPath("$.keyCount").value(3))
+                    .andExpect(jsonPath("$.usageCount").value(5));
+            api.getAs(KEY_TYPES + "?size=500", READER)
+                    .andExpect(jsonPath("$.content[?(@.id == " + id + ")].usageCount").value(5));
+        } finally {
+            usageCounter.use(first, 0);
+            usageCounter.use(second, 0);
+        }
+    }
+
     @Test // FM-K-3: a key type with a used key cannot be deleted; without uses it can
     void keyTypeWithUsedKey_cannotBeDeleted() throws Exception {
         long id = api.createKeyType().get("id").asLong();

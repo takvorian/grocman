@@ -23,7 +23,7 @@ type BookingType = BookingTypeResponse['bookingType'];
 
 function keyType(id: number, name: string, extra: Partial<KeyTypeResponse> = {}): KeyTypeResponse {
   return { id, version: 0, name, usage: 'BOOKING', system: true, required: false, bookingTypes: [], keyCount: 0,
-    ...extra };
+    usageCount: 0, ...extra };
 }
 
 function key(type: KeyTypeResponse, id: number, name: string, color: string, extra: Partial<KeyResponse> = {}):
@@ -85,7 +85,8 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
   const typeOf = (id: number) => state.types.find((type) => type.id === id);
   const keysOf = (typeId: number) => state.keys.filter((entry) => entry.keyType.id === typeId)
     .sort((left, right) => left.sortOrder - right.sortOrder);
-  const withCount = (type: KeyTypeResponse): KeyTypeResponse => ({ ...type, keyCount: keysOf(type.id).length });
+  const withCount = (type: KeyTypeResponse): KeyTypeResponse => ({ ...type, keyCount: keysOf(type.id).length,
+    usageCount: keysOf(type.id).reduce((sum, entry) => sum + entry.usageCount, 0) });
   const owner = (bookingType: BookingType, except: number) => state.types
     .find((type) => type.id !== except && type.bookingTypes.includes(bookingType));
   const nameTaken = (name: string, except: number) => state.types

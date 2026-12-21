@@ -53,11 +53,11 @@ public class KeyTypeService {
     public Page<KeyTypeView> list(@Nullable KeyUsage usage, Pageable pageable) {
         Page<KeyType> page = usage == null ? keyTypes.findAll(pageable) : keyTypes.findByUsage(usage, pageable);
         List<Long> ids = page.getContent().stream().map(KeyType::getId).toList();
-        Map<Long, Long> keyCounts = keyCounts(ids);
+        Map<Long, KeyCounts> counts = counts(ids);
         Map<Long, Set<BookingType>> bookingTypes = bookingTypesOf(ids);
         return page.map(type -> KeyTypeView.of(type,
                 bookingTypes.getOrDefault(type.getId(), EnumSet.noneOf(BookingType.class)),
-                keyCounts.getOrDefault(type.getId(), 0L)));
+                counts.getOrDefault(type.getId(), KeyCounts.NONE)));
     }
 
     /** @throws NotFoundException 404 when the key type does not exist */
@@ -193,15 +193,18 @@ public class KeyTypeService {
     }
 
     private KeyTypeView view(KeyType type) {
-        return KeyTypeView.of(type, keyCounts(List.of(type.getId())).getOrDefault(type.getId(), 0L));
+        return KeyTypeView.of(type, counts(List.of(type.getId())).getOrDefault(type.getId(), KeyCounts.NONE));
     }
 
-    private Map<Long, Long> keyCounts(List<Long> keyTypeIds) {
+    /** Keys and their uses per key type (W22.1, FM-K-3); key types without keys are absent. */
+    private Map<Long, KeyCounts> counts(List<Long> keyTypeIds) {
         if (keyTypeIds.isEmpty()) {
             return Map.of();
         }
-        return keys.countByKeyTypes(keyTypeIds).stream()
-                .collect(Collectors.toMap(KeyCount::keyTypeId, KeyCount::count));
+        List<KeyOfType> ofTypes = keys.findKeysOfTypes(keyTypeIds);
+        Map<Long, Long> uses = usages.count(ofTypes.stream().map(KeyOfType::keyId).toList());
+        return ofTypes.stream().collect(Collectors.toMap(KeyOfType::keyTypeId,
+                key -> new KeyCounts(1, uses.get(key.keyId())), KeyCounts::plus));
     }
 
     /** H9: changes of key type definitions are serialised; see {@link KeyTypeRepository#lockAllInIdOrder()}. */

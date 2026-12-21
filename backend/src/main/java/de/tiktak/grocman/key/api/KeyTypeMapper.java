@@ -11,7 +11,7 @@ public class KeyTypeMapper {
 
     public KeyTypeResponse toResponse(KeyTypeView view) {
         return new KeyTypeResponse(view.id(), view.version(), view.name(), view.usage(), view.system(),
-                view.required(), view.bookingTypes().stream().sorted().toList(), view.keyCount());
+                view.required(), view.bookingTypes().stream().sorted().toList(), view.keyCount(), view.usageCount());
     }
 
     public KeyTypeDraft toDraft(KeyTypeCreateRequest request) {

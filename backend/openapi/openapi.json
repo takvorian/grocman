@@ -277,12 +277,16 @@
             "enum" : [ "BOOKING", "PRODUCT" ],
             "type" : "string"
           },
+          "usageCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "version" : {
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "bookingTypes", "id", "keyCount", "name", "required", "system", "usage", "version" ],
+        "required" : [ "bookingTypes", "id", "keyCount", "name", "required", "system", "usage", "usageCount", "version" ],
         "type" : "object"
       },
       "KeyTypeUpdateRequest" : {

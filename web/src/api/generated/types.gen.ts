@@ -106,6 +106,7 @@ export type KeyTypeResponse = {
     required: boolean;
     system: boolean;
     usage: 'BOOKING' | 'PRODUCT';
+    usageCount: number;
     version: number;
 };
 
