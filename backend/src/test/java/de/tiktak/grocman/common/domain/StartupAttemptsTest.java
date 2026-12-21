@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -27,6 +29,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class StartupAttemptsTest {
 
     private static final int MAX_ATTEMPTS = 4;
+    private static final int MARIADB_DEADLOCK = 1213;
 
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
     private final List<Duration> pauses = new ArrayList<>();
@@ -70,6 +73,38 @@ class StartupAttemptsTest {
         });
 
         assertThat(runs).hasValue(2);
+    }
+
+    @Test // a deadlock that arrives wrapped (not as Spring lock exception) is recognised by ConcurrencyFailures
+    void wrappedDeadlock_isALostRaceToo(CapturedOutput output) {
+        attempts.run("test data", () -> {
+            if (runs.incrementAndGet() == 1) {
+                throw new JpaSystemException(new RuntimeException(new SQLException("Deadlock found", "40001",
+                        MARIADB_DEADLOCK)));
+            }
+        });
+
+        assertThat(runs).hasValue(2);
+        assertThat(output).contains("Attempt 1 of " + MAX_ATTEMPTS + " to create test data failed "
+                + "(JpaSystemException, deadlock); trying again").doesNotContain("Deadlock found");
+    }
+
+    @Test // neutral log lines without the exception's message; WARN from the third lost attempt on
+    void lostAttempts_areLoggedWithClassAndKind(CapturedOutput output) {
+        attempts.run("test data", () -> {
+            if (runs.incrementAndGet() < MAX_ATTEMPTS) {
+                throw new DataIntegrityViolationException("Duplicate entry 'secret value'");
+            }
+        });
+
+        List<String> lines = output.getAll().lines().filter(line -> line.contains("to create test data failed"))
+                .toList();
+        assertThat(lines).hasSize(MAX_ATTEMPTS - 1).noneMatch(line -> line.contains("secret value"))
+                .allMatch(line -> line.contains("(DataIntegrityViolationException, integrity violation)"));
+        assertThat(lines.subList(0, StartupAttempts.WARN_FROM_ATTEMPT - 1)).allMatch(line -> line.contains("INFO"));
+        assertThat(lines.subList(StartupAttempts.WARN_FROM_ATTEMPT - 1, lines.size()))
+                .allMatch(line -> line.contains("WARN"));
+        assertThat(output.getAll()).doesNotContain("Another instance");
     }
 
     @Test

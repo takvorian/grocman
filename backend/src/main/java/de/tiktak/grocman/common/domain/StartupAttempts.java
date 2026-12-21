@@ -1,11 +1,12 @@
 package de.tiktak.grocman.common.domain;
 
+import de.tiktak.grocman.common.error.ConcurrencyFailures;
 import de.tiktak.grocman.common.error.ConflictException;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -17,11 +18,16 @@ import org.springframework.transaction.support.TransactionTemplate;
  * database. Each attempt runs in a transaction of its own ({@code READ_COMMITTED}), so it judges "already installed"
  * from data other instances have committed; the unique constraints let only one instance commit the data.
  *
- * <p>An attempt that loses the race (unique constraint violated, deadlock, lock timeout, or a conflict found by a
- * check) is repeated after a short pause that grows with each attempt and is spread at random, so that losers do not
+ * <p>An attempt that loses the race (an integrity violation such as a unique constraint, a conflict found by a check,
+ * or any concurrency failure {@link ConcurrencyFailures} recognises: deadlock, lock timeout, serialisation failure,
+ * also when wrapped) is repeated after a short pause that grows with each attempt and is spread at random, so that losers do not
  * collide again in step: with gap locks (MariaDB) even the winner can be rolled back as deadlock victim, and then all
  * losers retry at once. After {@link #MAX_ATTEMPTS} lost attempts the start fails with an ERROR: it never goes on
- * without the shipped data. Any other failure ends the start at once.
+ * without the shipped data. Any other failure ends the start at once. A lost attempt is logged with the exception
+ * class and kind, never its message (it can contain data): at INFO, from the {@value #WARN_FROM_ATTEMPT}rd on at WARN,
+ * so that a permanent defect (say, a shipped name a user already took) shows before the start gives up.
+ *
+ * <p>One bean ({@code common.config.StartupConfig}); tests build one with a pause that does not sleep.
  */
 public final class StartupAttempts {
 
@@ -29,12 +35,16 @@ public final class StartupAttempts {
     public static final int MAX_ATTEMPTS = 10;
     /** Pause unit: before attempt n + 1 the start waits n units plus up to one unit at random. */
     static final Duration PAUSE_UNIT = Duration.ofMillis(50);
+    /** From this lost attempt on, each one is logged at WARN. */
+    static final int WARN_FROM_ATTEMPT = 3;
+    private static final String INTEGRITY_VIOLATION = "integrity violation";
+    private static final String CONFLICT = "conflict";
 
     private static final Logger LOG = LoggerFactory.getLogger(StartupAttempts.class);
 
-    /** How the pause between two attempts is spent; tests replace it. */
+    /** How the pause between two attempts is spent; tests pass one that does not sleep. */
     @FunctionalInterface
-    interface Pause {
+    public interface Pause {
         void sleep(Duration duration) throws InterruptedException;
     }
 
@@ -46,7 +56,8 @@ public final class StartupAttempts {
         this(transactionManager, MAX_ATTEMPTS, duration -> Thread.sleep(duration));
     }
 
-    StartupAttempts(PlatformTransactionManager transactionManager, int maxAttempts, Pause pause) {
+    /** For tests: {@code maxAttempts} attempts, pauses spent by {@code pause}. */
+    public StartupAttempts(PlatformTransactionManager transactionManager, int maxAttempts, Pause pause) {
         this.transactions = new TransactionTemplate(transactionManager);
         this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.maxAttempts = maxAttempts;
@@ -69,17 +80,38 @@ public final class StartupAttempts {
             try {
                 transactions.executeWithoutResult(status -> attempt.run());
                 return;
-            } catch (DataIntegrityViolationException | ConcurrencyFailureException | ConflictException concurrentStart) {
+            } catch (RuntimeException failure) {
+                String kind = lostRaceKind(failure).orElseThrow(() -> failure);
                 if (number == maxAttempts) {
-                    LOG.error("Could not create {} in {} attempts, the start fails", what, maxAttempts,
-                            concurrentStart);
+                    LOG.error("Could not create {} in {} attempts, the start fails", what, maxAttempts, failure);
                     throw new IllegalStateException("Could not create " + what + " in " + maxAttempts + " attempts",
-                            concurrentStart);
+                            failure);
                 }
-                LOG.info("Another instance created {} at the same time (attempt {} of {}); checking again", what,
-                        number, maxAttempts);
+                logLost(what, number, failure, kind);
                 pauseBefore(number + 1);
             }
+        }
+    }
+
+    /** The kind of lost race {@code failure} reports, or empty when it is no race at all. */
+    private static Optional<String> lostRaceKind(RuntimeException failure) {
+        Optional<String> concurrency = ConcurrencyFailures.classify(failure).map(ConcurrencyFailures.Failure::kind);
+        if (concurrency.isPresent()) {
+            return concurrency;
+        }
+        if (failure instanceof DataIntegrityViolationException) {
+            return Optional.of(INTEGRITY_VIOLATION);
+        }
+        return failure instanceof ConflictException ? Optional.of(CONFLICT) : Optional.empty();
+    }
+
+    private void logLost(String what, int number, RuntimeException failure, String kind) {
+        String message = "Attempt {} of {} to create {} failed ({}, {}); trying again";
+        Object[] arguments = {number, maxAttempts, what, failure.getClass().getSimpleName(), kind};
+        if (number >= WARN_FROM_ATTEMPT) {
+            LOG.warn(message, arguments);
+        } else {
+            LOG.info(message, arguments);
         }
     }
 

@@ -20,7 +20,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
  * An SQL exception in the cause chain decides over the exception type wrapped around it. SQLState 40003 (statement
  * completion unknown, e.g. connection lost during commit) and the rest of class 40 are not concurrency failures.
  */
-final class ConcurrencyFailures {
+public final class ConcurrencyFailures {
 
     private static final String SERIALIZATION_FAILURE = "40001";
     private static final String DEADLOCK = "40P01";
@@ -31,14 +31,14 @@ final class ConcurrencyFailures {
     private static final int MYSQL_DEADLOCK = 1213;
 
     /** A recognised concurrency failure: {@code kind} and the SQL details are safe to log (no message, no values). */
-    record Failure(String kind, boolean lockWait, @Nullable String sqlState, int vendorCode) {
+    public record Failure(String kind, boolean lockWait, @Nullable String sqlState, int vendorCode) {
     }
 
     private ConcurrencyFailures() {
     }
 
     /** The concurrency failure that {@code failure} or one of its causes reports, if any. */
-    static Optional<Failure> classify(Throwable failure) {
+    public static Optional<Failure> classify(Throwable failure) {
         Optional<SQLException> sql = sqlCause(failure);
         if (sql.isPresent() && sql.get().getSQLState() != null) {
             Optional<Failure> bySql = bySqlState(sql.get());
