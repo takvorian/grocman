@@ -67,12 +67,18 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   /**
-   * Q-NF-5, Q-UX-6: the installation's settings and the user's colour scheme, once the user may read them (not while a
-   * password change is pending: the server answers nothing else then).
+   * Q-NF-5, Q-UX-6: the installation's settings and the user's colour scheme, once the user may read them. While a
+   * password change is pending the server answers nothing else: no previous user's scheme applies meanwhile.
    */
   async function loadPreferences(signedInUser: MeResponse | null): Promise<void> {
-    if (signedInUser !== null && signedInUser.mustChangePassword !== true) {
-      await (await preferences()).load();
+    if (signedInUser === null) {
+      return;
+    }
+    const store = await preferences();
+    if (signedInUser.mustChangePassword === true) {
+      store.applyPending();
+    } else {
+      await store.load();
     }
   }
 
@@ -176,7 +182,7 @@ const UNAUTHORIZED_STATUS = 401;
  * The preferences store (settings of the installation, the user's colour scheme), loaded with the first session: the
  * sign-in page neither needs nor ships it.
  */
-async function preferences(): Promise<{ load(): Promise<void>; forget(): void }> {
+async function preferences(): Promise<{ load(): Promise<void>; applyPending(): void; forget(): void }> {
   const { usePreferencesStore } = await import('./preferences');
   return usePreferencesStore();
 }

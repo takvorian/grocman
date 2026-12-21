@@ -93,6 +93,17 @@ export const usePreferencesStore = defineStore('preferences', () => {
     }
   }
 
+  /**
+   * Q-UX-6: a user with a pending password change can read no setting (the server answers 403
+   * `PASSWORD_CHANGE_REQUIRED` to `GET /settings` and `GET /me/settings`). The scheme kept from the previous user must
+   * not apply to this one: until the own choice can be read (after the change, `load`), the choice made in this browser
+   * while signed out applies, else `system` (the installation's default cannot be read either).
+   */
+  function applyPending(): void {
+    const browser = colorScheme.browserChoice;
+    colorScheme.adopt(browser ?? 'system', browser !== undefined);
+  }
+
   /** After sign-out: the defaults again (the anonymous pages cannot read the settings); the browser's choice stays. */
   function forget(): void {
     signedIn = false;
@@ -156,5 +167,5 @@ export const usePreferencesStore = defineStore('preferences', () => {
     }
   });
 
-  return { load, forget, applySettings, applyUserSettings, saveColorScheme };
+  return { load, applyPending, forget, applySettings, applyUserSettings, saveColorScheme };
 });
