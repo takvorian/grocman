@@ -33,7 +33,8 @@ export function moveItem<Item>(items: readonly Item[], from: number, to: number)
 
 /**
  * Where an item dragged by a pointer belongs: the number of the other items whose middle (as laid out when the drag
- * began) is above the pointer. Measured once at the start, so the preview moving the items does not move the targets.
+ * began, measured from the top of the list) is above the pointer (`pointerY`, from the top of the list as well).
+ * Measured once at the start, so the preview moving the items does not move the targets.
  */
 export function dropIndex(middles: readonly number[], from: number, pointerY: number): number {
   return middles.filter((middle, index) => index !== from && middle < pointerY).length;

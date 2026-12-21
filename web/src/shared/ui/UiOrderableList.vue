@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Item">
-import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import { dropIndex, moveItem, type OrderableTexts } from './orderable';
 import { usePassedAttributes } from './passedAttributes';
 import UiIcon from './UiIcon.vue';
@@ -16,6 +16,10 @@ import UiIcon from './UiIcon.vue';
  * move) and the page changes the order (optimistically, `moveItem`), saves it and puts it back if the server refuses.
  * While `busy` (a save runs) moves are refused, so they reach the server one after the other. Without `editable` the
  * list only shows the items. Texts come from the page (`texts`); the slot `item` ({ item, index, carried }) draws a row.
+ * A drag or keyboard move ends as cancelled when `items` change underneath it (a reload, someone else's change), when
+ * the pointer is lost (released outside the window, `pointercancel`, the window loses the focus) and on unmount.
+ * Limit: the list does not scroll by itself at the edges while dragging; scroll first (wheel, keyboard) or use the
+ * keyboard or the move buttons for long distances.
  */
 const props = withDefaults(defineProps<{
   items: readonly Item[];
@@ -38,10 +42,17 @@ const list = useTemplateRef<HTMLOListElement>('list');
 type Part = 'handle' | 'up' | 'down';
 interface PointerDrag {
   id: number;
-  /** The middle of each item when the drag began, in the order before it. */
+  /**
+   * The middle of each item when the drag began, in the order before it, measured from the top of the list: the
+   * targets stay put while the preview moves the items, and follow the list when the page scrolls.
+   */
   middles: number[];
+  /** The last vertical position of the pointer in the window, to find the target again after scrolling. */
+  clientY: number;
 }
 interface Carrying {
+  /** The carried item, as it was picked up (for the announcements, also when `items` change). */
+  item: Item;
   from: number;
   to: number;
   pointer?: PointerDrag;
@@ -49,6 +60,8 @@ interface Carrying {
 
 const carrying = ref<Carrying>();
 const announcement = ref('');
+/** A repeated announcement (ArrowUp at the top) differs by this mark, so screen readers read it again. */
+const REPEAT_MARK = '\u00A0';
 const shown = computed(() => {
   const current = carrying.value;
   return current === undefined ? props.items : moveItem(props.items, current.from, current.to);
@@ -71,7 +84,8 @@ function indexOf(item: Item): number {
 }
 
 function announce(text: (name: string, position: number, count: number) => string, item: Item, index: number): void {
-  announcement.value = text(props.itemName(item), index + 1, props.items.length);
+  const next = text(props.itemName(item), index + 1, props.items.length);
+  announcement.value = announcement.value === next ? `${next}${REPEAT_MARK}` : next;
 }
 
 /** After the order changed the element of an item may have moved (and lost the focus): focus it again. */
@@ -87,28 +101,26 @@ async function focusLater(item: Item, part: Part): Promise<void> {
 
 function pickUp(item: Item, pointer?: PointerDrag): void {
   const from = indexOf(item);
-  carrying.value = { from, to: from, pointer };
+  carrying.value = { item, from, to: from, pointer };
   announce(props.texts.picked, item, from);
 }
 
 function carryTo(target: number): void {
   const current = carrying.value;
-  const item = current === undefined ? undefined : props.items[current.from];
-  if (current === undefined || item === undefined) {
+  if (current === undefined) {
     return;
   }
   const to = Math.max(0, Math.min(target, props.items.length - 1));
   carrying.value = { ...current, to };
-  announce(props.texts.moved, item, to);
-  void focusLater(item, 'handle');
+  announce(props.texts.moved, current.item, to);
+  void focusLater(current.item, 'handle');
 }
 
-function finish(): { item: Item; from: number; to: number } | undefined {
+function finish(): Carrying | undefined {
   const current = carrying.value;
   carrying.value = undefined;
   stopListening();
-  const item = current === undefined ? undefined : props.items[current.from];
-  return current === undefined || item === undefined ? undefined : { item, from: current.from, to: current.to };
+  return current;
 }
 
 function drop(): void {
@@ -128,11 +140,17 @@ function cancel(refocus: boolean): void {
   if (done === undefined) {
     return;
   }
-  announce(props.texts.cancelled, done.item, done.from);
-  if (refocus) {
+  const back = indexOf(done.item);
+  if (back >= 0) {
+    announce(props.texts.cancelled, done.item, back);
+  }
+  if (refocus && back >= 0) {
     void focusLater(done.item, 'handle');
   }
 }
+
+/** The order changed underneath a move (a reload, someone else's change): the old indexes mean nothing any more. */
+watch(() => props.items.map((item) => props.itemKey(item)).join('\u0000'), () => cancel(false));
 
 /** Where the arrow keys carry an item; `undefined` for any other key. */
 function keyTarget(key: string, to: number): number | undefined {
@@ -179,25 +197,55 @@ function onHandleBlur(): void {
   }, 0);
 }
 
+function listTop(): number {
+  return list.value?.getBoundingClientRect().top ?? 0;
+}
+
 function itemMiddles(): number[] {
+  const top = listTop();
   return Array.from(list.value?.children ?? []).map((element) => {
     const box = element.getBoundingClientRect();
-    return box.top + box.height / 2;
+    return box.top - top + box.height / 2;
   });
 }
 
 const PRIMARY_BUTTON = 0;
+const NO_BUTTONS = 0;
+
+/** Carries the dragged item to where the pointer (window position `clientY`) is over the list now. */
+function followPointer(clientY: number): void {
+  const current = carrying.value;
+  if (current?.pointer === undefined) {
+    return;
+  }
+  const to = dropIndex(current.pointer.middles, current.from, clientY - listTop());
+  carrying.value = { ...current, to, pointer: { ...current.pointer, clientY } };
+}
 
 // While a pointer drags, its events are followed on the window: the dragged element may be moved in the document,
 // which would end a pointer capture.
 function onPointerMove(event: PointerEvent): void {
-  const current = carrying.value;
-  if (current?.pointer?.id !== event.pointerId) {
+  if (carrying.value?.pointer?.id !== event.pointerId) {
     return;
   }
-  const to = dropIndex(current.pointer.middles, current.from, event.clientY);
-  if (to !== current.to) {
-    carrying.value = { ...current, to };
+  if (event.buttons === NO_BUTTONS) {
+    cancel(true); // released where the page did not see it (outside the window)
+    return;
+  }
+  followPointer(event.clientY);
+}
+
+/** Scrolling (wheel, keys, any scrolling container) moves the list under a pointer that stays still. */
+function onScroll(): void {
+  const pointer = carrying.value?.pointer;
+  if (pointer !== undefined) {
+    followPointer(pointer.clientY);
+  }
+}
+
+function onWindowBlur(): void {
+  if (carrying.value?.pointer !== undefined) {
+    cancel(false);
   }
 }
 
@@ -224,6 +272,8 @@ function startListening(): void {
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('keydown', onWindowKey);
+  window.addEventListener('blur', onWindowBlur);
+  window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 }
 
 function stopListening(): void {
@@ -231,6 +281,8 @@ function stopListening(): void {
   window.removeEventListener('pointerup', onPointerUp);
   window.removeEventListener('pointercancel', onPointerCancel);
   window.removeEventListener('keydown', onWindowKey);
+  window.removeEventListener('blur', onWindowBlur);
+  window.removeEventListener('scroll', onScroll, { capture: true });
 }
 
 function onPointerDown(event: PointerEvent, item: Item): void {
@@ -239,7 +291,7 @@ function onPointerDown(event: PointerEvent, item: Item): void {
   }
   event.preventDefault(); // no text selection, no scrolling on touch
   (event.currentTarget as HTMLElement).focus();
-  pickUp(item, { id: event.pointerId, middles: itemMiddles() });
+  pickUp(item, { id: event.pointerId, middles: itemMiddles(), clientY: event.clientY });
   startListening();
 }
 
@@ -254,7 +306,10 @@ function step(item: Item, delta: number): void {
   void focusLater(item, delta < 0 ? 'up' : 'down');
 }
 
-onBeforeUnmount(stopListening);
+onBeforeUnmount(() => {
+  carrying.value = undefined;
+  stopListening();
+});
 </script>
 
 <template>
