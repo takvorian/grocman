@@ -10,7 +10,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 | File | Content | Identifiers |
 |---|---|---|
-| `Planung/Pflichtenheft.md` | decisions, architecture, cross-cutting requirements, milestones | `Q-…`, `E1`–`E14`, `M0`–`M9` |
+| `Planung/Pflichtenheft.md` | decisions, architecture, cross-cutting requirements, milestones | `Q-…`, `E1`–`E16`, `M0`–`M9` |
 | `Planung/Pflichtenheft-1-Fachmodell.md` | data model and business rules (most important) | `FM-…` |
 | `Planung/Pflichtenheft-2-Web.md` | web dialogs, sketches `Planung/skizzen/W*.png` | `W00`–`W28` |
 | `Planung/Pflichtenheft-3-Android.md` | app dialogs, sketches `Planung/skizzen/A*.png` | `A00`–`A08` |
@@ -439,6 +439,30 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   page with tabs keeps the tab in the query, not in a child route. Examples `src/test/demo/DemoEditView.vue`, dialog
   `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests `src/shared/form/useForm.spec.ts`; the demo feature
   is test support only, never in the build.
+- Settings tabs (W23.1): the tab table is `src/app/navigation/sectionTabs.ts` (`SETTINGS_SECTION`, route names fixed
+  for all milestones: `settingsGeneral`, `settingsStock`, `settingsShopping`, `settingsCooking`,
+  `settingsNotifications`, `settingsBarcode`, `settingsLabels`, `settingsUsers`, `settingsTexts`, `settingsImport`,
+  `settingsSystem`). A feature fills a tab by registering a route with that name (path `settings/<tab>`); the shell
+  draws the tab bar (`AppSectionTabs`) above every page whose route name is a tab name or a tab name followed by an
+  upper-case letter (`settingsUsersRoles`: a sub-page, it needs the tab's permissions plus its own). A tab page has
+  its own `h1`, no page title "Settings" (D28). Never draw a second tab bar.
+- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, canChange, applied })` and
+  `<SettingEntriesForm :settings :legend>` from `@/shared/settings` (fields by value type, secrets, reset to default,
+  version per entry, conflict mark, unsaved-changes question). The feature exports `SETTING_TEXTS` from
+  `src/features/<feature>/settingTexts.ts`: setting `<group>.<name>` ↔ texts `web.settings.<group>.<name>.label` and
+  `.help` in `web-settings_*.properties` (checked by `shared/settings/settingTexts.spec.ts` and the backend's
+  `SettingTextsIT`); a setting without texts is not shown. Pass `usePreferencesStore().applySettings` as `applied`.
+  Example `features/settings/GeneralSettingsView.vue`.
+- More shared pieces: `callForText(api.x(…))` for endpoints that answer text (exports; `{ text, response }`); list
+  column `labelArgs` for a head with arguments; `useDeletion().remove({ …, question: { message, args } })` when
+  deleting takes more with it than the name says; `trackUnsavedChanges(hasChanges, settle?)` (`@/shared/form`) for
+  editing outside `useForm`: leaving and signing out wait for `settle` (running saves) before they ask;
+  `useLanguageStore().refresh({ languages })` after texts or languages changed in this browser;
+  `@/shared/account` (`<AccessTokens :source :view-key>` with a `TokenSource`, account limits, `sameAs`) for token
+  lists of a user; `UiQrCode`, `UiBadge`, `UiProgress`, `UiFileField`, `UiComboField`, `UiTimeField`. Editing in table
+  cells (W25.2) is `features/texts/useInlineEditing.ts` (generic; it moves to `@/shared/list` with its second user).
+- Test servers of features (fakes of their endpoints for `FakeServer`) live in `src/test/<feature>…`, never in the
+  feature folder, and answer like the backend (codes, statuses, order of checks).
 - Tests: Vitest and Testing Library next to the source (`*.spec.ts`), identifier in the test name. Pages through the
   whole app: `renderApp(path, { user, features, storedLanguage, before })` (`@/test/app`) against `FakeServer` (real
   wrapper, router, stores, texts; `server.on(method, path, handler)`, also in `before`; `server.requestsTo(…)`);
