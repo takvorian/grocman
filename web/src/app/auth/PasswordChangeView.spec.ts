@@ -181,11 +181,12 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
   it('W01.3, D13: the rules of the server are shown at the new password before anything is typed', async () => {
     await renderApp('/password', { user: PENDING });
     expect(screen.getByLabelText('New password')).toHaveAccessibleDescription('At least 8 characters and at most 72 '
-      + 'bytes (special characters count as several bytes); not your user name and not your current password.');
+      + 'bytes – letters such as ä, ö, ü and emoji count as more than one byte; not your user name and not your current '
+      + 'password.');
     await userEvent.setup().click(screen.getByRole('radio', { name: 'Deutsch' }));
     expect(await screen.findByLabelText('Neues Passwort')).toHaveAccessibleDescription('Mindestens 8 Zeichen und '
-      + 'höchstens 72 Byte (Sonderzeichen zählen als mehrere Byte); nicht Ihr Benutzername und nicht Ihr bisheriges '
-      + 'Passwort.');
+      + 'höchstens 72 Byte – Buchstaben wie ä, ö, ü und Emojis zählen als mehr als ein Byte; nicht Ihr Benutzername und '
+      + 'nicht Ihr bisheriges Passwort.');
   });
 
   it('other failures are reported above the button', async () => {

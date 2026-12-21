@@ -243,7 +243,7 @@ describe('users (W24.1)', () => {
     await user.click(screen.getByRole('button', { name: 'Set password' }));
     const dialog = await screen.findByRole('dialog', { name: 'Set the password of “family”' });
     expect(within(dialog).getByLabelText('New password')).toHaveAccessibleDescription('At least 8 characters and at '
-      + 'most 72 bytes (special characters count as several bytes); not the user name.');
+      + 'most 72 bytes – letters such as ä, ö, ü and emoji count as more than one byte; not the user name.');
     await user.click(within(dialog).getByRole('button', { name: 'Set password' }));
     expect(within(dialog).getAllByText('Please fill in this field.')).toHaveLength(2);
     expect(within(dialog).getByLabelText('New password')).toHaveFocus();

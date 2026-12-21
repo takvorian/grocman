@@ -237,8 +237,8 @@ describe('profile (W23.5)', () => {
       const { server, user } = await renderProfile();
       const password = section('Password');
       expect(within(password).getByLabelText('New password')).toHaveAccessibleDescription('At least 8 characters and '
-        + 'at most 72 bytes (special characters count as several bytes); not your user name and not your current '
-        + 'password.');
+        + 'at most 72 bytes – letters such as ä, ö, ü and emoji count as more than one byte; not your user name and not '
+        + 'your current password.');
       await user.click(within(password).getByRole('button', { name: 'Change password' }));
       expect(within(password).getAllByText('Please fill in this field.')).toHaveLength(3);
       expect(within(password).getByLabelText('Current password')).toHaveFocus();
