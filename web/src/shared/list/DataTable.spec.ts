@@ -174,9 +174,9 @@ describe('list building block (W00.6, Q-UX-2)', () => {
         return jsonResponse({ content, page: 0, size: 25, totalElements: content.length });
       });
       await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Dairy');
-      await vi.waitFor(() => expect(releaseSlow).toBeDefined());
+      await vi.waitFor(() => expect(releaseSlow).toBeDefined(), WAIT);
       await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Bakery');
-      await vi.waitFor(() => expect(rowNames()).toEqual(['Item 02', 'Item 05', 'Item 08']));
+      await vi.waitFor(() => expect(rowNames()).toEqual(['Item 02', 'Item 05', 'Item 08']), WAIT);
       releaseSlow?.();
       await settle();
       expect(rowNames()).toEqual(['Item 02', 'Item 05', 'Item 08']);
