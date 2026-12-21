@@ -185,11 +185,12 @@ describe('keys page (W22)', () => {
     expect(screen.queryByText(hint)).toBeNull();
   });
 
-  it('W22.3, FM-K-4: a key type for products has no booking types', async () => {
+  it('W22.3, FM-K-4: a key type for products has no booking types, also when some were chosen first', async () => {
     const { user, server } = await renderKeys();
     await user.click(screen.getByRole('button', { name: 'New key type' }));
     const dialog = await screen.findByRole('dialog', { name: 'New key type' });
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Diet');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Consumption' }));
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Used for' }), 'Products');
     await vi.waitFor(() => expect(within(dialog).queryByRole('group', { name: 'Booking types' })).toBeNull());
     await user.click(within(dialog).getByRole('button', { name: 'Create' }));
@@ -383,8 +384,8 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
 
   it('FM-K-3: an inactive key cannot be the default: unchecking "active" unchecks it; the server says so too',
     async () => {
-      const { user } = await renderType('Purchase kind', {
-        before: (server) => server.on('POST', `${KEYS_PATH}/1/keys`, () => problemResponse(400, 'VALIDATION_FAILED',
+      const { user, server } = await renderType('Purchase kind', {
+        before: (fake) => fake.on('POST', `${KEYS_PATH}/1/keys`, () => problemResponse(400, 'VALIDATION_FAILED',
           'The request contains invalid values.', { errors: [{ field: 'isDefault', code: 'DEFAULT_KEY_INACTIVE',
             message: 'An inactive key cannot be the default.' }] })),
       });
@@ -397,7 +398,9 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
       expect(isDefault).not.toBeChecked();
       await user.click(isDefault);
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      // the dialog's own check (FM-K-3): nothing is sent
       expect(isDefault).toHaveAccessibleDescription('An inactive key cannot be the default.');
+      expect(server.requestsTo('POST', `${KEYS_PATH}/1/keys`)).toHaveLength(0);
       await user.click(within(dialog).getByRole('checkbox', { name: 'Active' }));
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
       expect(await within(dialog).findByText('An inactive key cannot be the default.')).toBeInTheDocument();
