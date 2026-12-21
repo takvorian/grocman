@@ -449,6 +449,20 @@ describe('orderable list (W22.2, shared)', () => {
     expect(announcement()).toBe('Alpha cancelled, position 1 of 3.');
   });
 
+  it.each([
+    ['8 px beside the list counts', LIST_WIDTH + 8, [[0, 1]]],
+    ['8 px before the list counts', -8, [[0, 1]]],
+    ['24 px beside the list cancels', LIST_WIDTH + 24, []],
+  ])('W22.2: pointer – a release %s (margin 16 px)', async (_where, clientX, expected) => {
+    const { moves } = renderList();
+    layOut();
+    await fireEvent.pointerDown(screen.getByRole('button', { name: 'Move Alpha' }),
+      { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+    await fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX, clientY: 1.6 * ROW_HEIGHT });
+    await fireEvent.pointerUp(window, { pointerId: 1, clientX, clientY: 1.6 * ROW_HEIGHT });
+    expect(moves).toEqual(expected);
+  });
+
   it('W22.2: pointer – coming back to the list after leaving it carries the item again', async () => {
     const { moves } = renderList();
     layOut();
