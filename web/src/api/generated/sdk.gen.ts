@@ -718,7 +718,7 @@ export const createLocation = <ThrowOnError extends boolean = false>(options: Op
 /**
  * Set the order of all storage locations
  *
- * The list names every record exactly once with the version read. 400 VALIDATION_FAILED with DUPLICATE (a record twice), UNKNOWN_ID (deleted meanwhile) or ORDER_INCOMPLETE (records missing, created meanwhile); 409 CONCURRENT_MODIFICATION when a record changed since it was read. Returns all records in the new order.
+ * The list names every record exactly once with the version read. 400 VALIDATION_FAILED with DUPLICATE (a record twice) or a missing version; 409 ORDER_MISMATCH when the list does not name exactly the current records (one was created or deleted meanwhile: reload), 409 CONCURRENT_MODIFICATION when a record changed since it was read. Returns all records in the new order.
  */
 export const reorderLocations = <ThrowOnError extends boolean = false>(options: Options<ReorderLocationsData, ThrowOnError>): RequestResult<ReorderLocationsResponses, ReorderLocationsErrors, ThrowOnError> => (options.client ?? client).put<ReorderLocationsResponses, ReorderLocationsErrors, ThrowOnError>({
     security: [
@@ -1048,7 +1048,7 @@ export const createProductGroup = <ThrowOnError extends boolean = false>(options
 /**
  * Reset a store to the default order
  *
- * Deletes the store's own order; needs no version. 404 for an unknown store.
+ * Deletes the store's own order. Takes no version on purpose: resetting is the explicit wish to discard the own order, whatever it holds now, and the store is locked meanwhile. 404 for an unknown store.
  */
 export const resetProductGroupOrder = <ThrowOnError extends boolean = false>(options: Options<ResetProductGroupOrderData, ThrowOnError>): RequestResult<ResetProductGroupOrderResponses, ResetProductGroupOrderErrors, ThrowOnError> => (options.client ?? client).delete<ResetProductGroupOrderResponses, ResetProductGroupOrderErrors, ThrowOnError>({
     security: [
@@ -1082,7 +1082,7 @@ export const getProductGroupOrder = <ThrowOnError extends boolean = false>(optio
 /**
  * Save the default order or a store's own order
  *
- * The list names every product group exactly once with the version of its entry in GET /product-groups/order (absent where that had none). 400 VALIDATION_FAILED with DUPLICATE, UNKNOWN_ID (deleted meanwhile) or ORDER_INCOMPLETE (created meanwhile); 409 CONCURRENT_MODIFICATION when the order was saved or reset meanwhile; 404 for an unknown store. Returns the order now in force.
+ * The list names every product group exactly once with the version of its entry in GET /product-groups/order (absent where that had none). For the default order (without storeId) that version is the product group's own version: a rename and a reorder of the same group conflict, and the later one gets 409. For a store's own order it is the version of the group's position there. 400 VALIDATION_FAILED with DUPLICATE or a missing id; 409 ORDER_MISMATCH when a group was created or deleted meanwhile (reload), 409 CONCURRENT_MODIFICATION when the order or a group changed or the order was reset meanwhile; 404 for an unknown store. Returns the order now in force.
  */
 export const saveProductGroupOrder = <ThrowOnError extends boolean = false>(options: Options<SaveProductGroupOrderData, ThrowOnError>): RequestResult<SaveProductGroupOrderResponses, SaveProductGroupOrderErrors, ThrowOnError> => (options.client ?? client).put<SaveProductGroupOrderResponses, SaveProductGroupOrderErrors, ThrowOnError>({
     security: [
@@ -1406,7 +1406,7 @@ export const createStore = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Set the order of all stores
  *
- * The list names every record exactly once with the version read. 400 VALIDATION_FAILED with DUPLICATE (a record twice), UNKNOWN_ID (deleted meanwhile) or ORDER_INCOMPLETE (records missing, created meanwhile); 409 CONCURRENT_MODIFICATION when a record changed since it was read. Returns all records in the new order.
+ * The list names every record exactly once with the version read. 400 VALIDATION_FAILED with DUPLICATE (a record twice) or a missing version; 409 ORDER_MISMATCH when the list does not name exactly the current records (one was created or deleted meanwhile: reload), 409 CONCURRENT_MODIFICATION when a record changed since it was read. Returns all records in the new order.
  */
 export const reorderStores = <ThrowOnError extends boolean = false>(options: Options<ReorderStoresData, ThrowOnError>): RequestResult<ReorderStoresResponses, ReorderStoresErrors, ThrowOnError> => (options.client ?? client).put<ReorderStoresResponses, ReorderStoresErrors, ThrowOnError>({
     security: [
