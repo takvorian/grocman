@@ -149,6 +149,7 @@ B2; W2–W5 nach W1; I1a sofort (berührt nur `deploy/`, `docs/`, README), I1b n
 | Punkt | Kennung | Meilenstein | Prüfanleitung | Status |
 |---|---|---|---|---|
 | Entsperren mit Fingerabdruck/Gesicht, Verfall des Schlüssels bei neuem Fingerabdruck | A00.11, Q-SEC-11 | M0 | `Planung/Pruefanleitungen/M0-App-Rahmen.md` (APK aus `android/app/build/outputs/apk/debug/` bzw. später aus der CI) | wartet auf Praxistest |
+| Weboberfläche mit echtem Screenreader, mit dem Finger (Tablet/Telefon), mit erzwungenen Farben; Zwischenablage; Kopplung per QR-Code mit der echten App; Ablauf der Anmeldesperre | W00.3–W00.7, W22, W25.2, A01.1, Q-SEC-4 (Barrierefreiheit: keine eigene Kennung im Pflichtenheft) | M0 | `Planung/Pruefanleitungen/M0-Web.md` (Teststack `deploy/docker-compose.dev.yml`) | wartet auf Praxistest |
 | Kamera-Scan von Barcode und QR-Etikett | A00.4, A00.10 | M4 | | offen |
 | Spracherkennung in der Küche | FM-CK-11, Pflichtenheft 8.2 | M7 | | offen |
 | Etikettendruck auf echtem Bogen | FM-QR-4/5 | M1 | | offen |
