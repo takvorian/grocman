@@ -99,7 +99,9 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   }
 
   const dirty = computed(() => entries.value.some(changed));
-  onBeforeUnmount(trackUnsavedChanges(() => dirty.value));
+  /** The save running now, so that leaving waits for its answer before it asks (W00.7). */
+  let saving: Promise<unknown> | undefined;
+  onBeforeUnmount(trackUnsavedChanges(() => dirty.value, () => saving ?? Promise.resolve()));
 
   function fresh(setting: SettingResponse, texts: SettingText): MutableEntry {
     return { setting, texts, input: currentEditorValue(setting), resetRequested: false, secretInput: undefined,
@@ -269,6 +271,16 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   }
 
   async function send(sent: MutableEntry[]): Promise<boolean> {
+    const running = sendNow(sent);
+    saving = running.catch(() => undefined);
+    try {
+      return await running;
+    } finally {
+      saving = undefined;
+    }
+  }
+
+  async function sendNow(sent: MutableEntry[]): Promise<boolean> {
     busy.value = true;
     message.value = undefined;
     try {

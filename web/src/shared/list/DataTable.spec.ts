@@ -174,9 +174,9 @@ describe('list building block (W00.6, Q-UX-2)', () => {
         return jsonResponse({ content, page: 0, size: 25, totalElements: content.length });
       });
       await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Dairy');
-      await vi.waitFor(() => expect(releaseSlow).toBeDefined());
+      await vi.waitFor(() => expect(releaseSlow).toBeDefined(), WAIT);
       await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Bakery');
-      await vi.waitFor(() => expect(rowNames()).toEqual(['Item 02', 'Item 05', 'Item 08']));
+      await vi.waitFor(() => expect(rowNames()).toEqual(['Item 02', 'Item 05', 'Item 08']), WAIT);
       releaseSlow?.();
       await settle();
       expect(rowNames()).toEqual(['Item 02', 'Item 05', 'Item 08']);
@@ -515,6 +515,20 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await chooseMenuItem(user, 'Edit item');
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/demo/2'));
   });
+
+  it('W00.6: showRowActions takes the column of row actions away and brings it back while the page is open',
+    async () => {
+      const { router } = await renderDemo();
+      expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+      await router.push({ query: { actions: 'off' } });
+      await vi.waitFor(() => expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull());
+      expect(screen.queryByRole('button', { name: /^Actions for / })).toBeNull();
+      expect(screen.getAllByRole('row')[1]?.querySelectorAll('th, td')).toHaveLength(
+        screen.getAllByRole('columnheader').length);
+      await router.push({ query: {} });
+      expect(await screen.findByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Actions for Item 02' })).toBeInTheDocument();
+    });
 
   it('W00.7: delete asks with the name, sends If-Match with the version and reloads the list', async () => {
     const { user, server } = await renderDemo(manyItems(3));

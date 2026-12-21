@@ -38,7 +38,8 @@ export function pageLocally<Row, F extends FilterDefinitions>(rows: readonly Row
     && (options.passes?.(row, query.filters) ?? true));
   const [order] = query.sort;
   const [field, direction] = order?.split(',') ?? [];
-  const column = options.columns.find((candidate) => candidate.sortField === field);
+  // Without a sort the rows keep the server's order (a column without sort field must not match `undefined`).
+  const column = field === undefined ? undefined : options.columns.find((candidate) => candidate.sortField === field);
   if (column !== undefined) {
     const numeric = ['number', 'price'].includes(columnType(column));
     const sign = direction === 'desc' ? -1 : 1;

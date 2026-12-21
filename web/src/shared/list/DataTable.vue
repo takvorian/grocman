@@ -18,7 +18,8 @@ import type { ListView } from './useListView';
  * its own region (reachable by keyboard) and the first column stays in place (Q-UX-1, 768 px).
  *
  * Slots: `cell-<key>` ({ row, value, text }) changes how one column's cells look (the export still writes `value`);
- * `tools` adds buttons next to "columns" and "export". `rowActions` of the list add a last column with a menu per row.
+ * `tools` adds buttons next to "columns" and "export". `rowActions` of the list add a last column with a menu per row
+ * (`showRowActions` takes it away, e.g. without the permission to change).
  */
 const props = defineProps<{ list: ListView<Row, F, S, C> }>();
 defineSlots<{
@@ -36,7 +37,8 @@ const cellFormat = computed<CellFormat>(() => ({
   yes: t('web.list.yes'), no: t('web.list.no'),
 }));
 const status = computed(() => props.list.status.value);
-const hasActions = computed(() => props.list.options.rowActions !== undefined);
+const hasActions = computed(() => props.list.options.rowActions !== undefined
+  && (props.list.options.showRowActions?.() ?? true));
 const columnCount = computed(() => columns.value.length + (hasActions.value ? 1 : 0));
 
 function actionsOf(row: Row): readonly MenuEntry[] {

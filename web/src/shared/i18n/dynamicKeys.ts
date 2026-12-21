@@ -1,5 +1,6 @@
 import {
-  PERMISSIONS, type PermissionAreaResponse, type PermissionEntryResponse, type TextResponse,
+  PERMISSIONS, type BookingTypeResponse, type KeyTypeResponse, type PermissionAreaResponse, type PermissionEntryResponse,
+  type TextResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -25,6 +26,20 @@ type MissingTextStatus = Exclude<TextResponse['status'], (typeof TEXT_STATUSES)[
 const everyTextStatusListed: [MissingTextStatus] extends [never] ? true : never = true;
 void everyTextStatusListed;
 
+/** FM-BK: every booking type once, in the order of the contract; the type check fails when the contract changes. */
+export const BOOKING_TYPES = [
+  'PURCHASE', 'CONSUME', 'SPOIL', 'OPEN', 'TRANSFER', 'SPLIT', 'MERGE', 'STATE_CHANGE', 'INVENTORY', 'PRODUCE', 'REVERSAL',
+] as const satisfies readonly BookingTypeResponse['bookingType'][];
+type MissingBookingType = Exclude<BookingTypeResponse['bookingType'], (typeof BOOKING_TYPES)[number]>;
+const everyBookingTypeListed: [MissingBookingType] extends [never] ? true : never = true;
+void everyBookingTypeListed;
+
+/** FM-K-1, FM-K-4: what a key type is for; the type check fails when the contract gains or loses one. */
+export const KEY_USAGES = ['BOOKING', 'PRODUCT'] as const satisfies readonly KeyTypeResponse['usage'][];
+type MissingKeyUsage = Exclude<KeyTypeResponse['usage'], (typeof KEY_USAGES)[number]>;
+const everyKeyUsageListed: [MissingKeyUsage] extends [never] ? true : never = true;
+void everyKeyUsageListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -39,6 +54,8 @@ export const DECLARED_ENUMS = {
   PermissionArea: PERMISSION_AREAS,
   PermissionKind: PERMISSION_KINDS,
   TextStatus: TEXT_STATUSES,
+  BookingType: BOOKING_TYPES,
+  KeyUsage: KEY_USAGES,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

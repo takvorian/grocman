@@ -7,7 +7,7 @@ import { defineFeature } from '@/app/features/feature';
 import { useNoticeStore } from '@/app/stores/notices';
 import { reportedMissingKeys, textKey } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
-import { withPermissions } from '@/test/fakeServer';
+import { problemResponse, withPermissions } from '@/test/fakeServer';
 import { installSettingsServer, type SettingsServer } from '@/test/settings/settingsServer';
 import SettingEntriesForm from './SettingEntriesForm.vue';
 import type { SettingText } from './settingTexts';
@@ -89,6 +89,36 @@ async function save(user: ReturnType<typeof userEvent.setup>): Promise<void> {
 }
 
 describe('setting fields (FM-SET)', () => {
+  it('W00.7: leaving while the settings are being saved waits for the answer; a refused save (400) then asks', async () => {
+    for (const refused of [false, true]) {
+      const { user, server, router, view } = await open();
+      const original = server.handlerFor('PUT', '/api/v1/settings');
+      let answer: () => void = () => undefined;
+      server.on('PUT', '/api/v1/settings', (request) => new Promise<Response>((resolve) => {
+        answer = () => resolve(refused ? problemResponse(400, 'VALIDATION_FAILED', 'Invalid.', {
+          errors: [{ field: 'settings[0].value', code: 'INVALID', message: 'Invalid.' }] }) : original(request));
+      }));
+      await user.type(screen.getByRole('textbox', { name: 'Greeting' }), '!');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('PUT', '/api/v1/settings')).toHaveLength(1));
+      const leaving = router.push('/');
+      await settle();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(router.currentRoute.value.name).toBe('settingsStock');
+      answer();
+      if (refused) {
+        await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+        await leaving;
+        expect(router.currentRoute.value.name).toBe('settingsStock');
+      } else {
+        await leaving;
+        expect(router.currentRoute.value.path).toBe('/');
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      }
+      view.unmount();
+    }
+  });
+
   it('FM-SET: every value type is a field of its kind; changes are sent with the JSON type of the setting',
     async () => {
       const { user, settings } = await open();
