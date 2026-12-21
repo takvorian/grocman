@@ -175,6 +175,29 @@ describe('keys page (W22)', () => {
     expect(screen.getByText('This key type has no keys yet.')).toBeInTheDocument();
   });
 
+  it('M1-W0 (4) W00.7: Back while a new key type is saved wins over showing it', async () => {
+    const save = holdAnswers('POST', KEYS_PATH);
+    const app = await renderApp('/', { user: WRITER, before: (server) => {
+      installKeysServer(server, shippedKeys());
+      save.before?.(server);
+    } });
+    await app.router.push('/keys');
+    await screen.findByRole('link', { name: 'Purchase kind' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'New key type' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(app.server.requestsTo('POST', KEYS_PATH)).toHaveLength(1));
+    app.router.back();
+    await settle();
+    expect(app.router.currentRoute.value.name).toBe('keys'); // waits for the save
+    save.open();
+    await vi.waitFor(() => expect(app.router.currentRoute.value.name).toBe('home'));
+    await settle();
+    expect(app.router.currentRoute.value.fullPath).toBe('/');
+  });
+
   it('D18 a: when every booking type has a key type, a new one and an empty one say so', async () => {
     const state = shippedKeys();
     state.types[0]!.bookingTypes = ['PURCHASE', 'CONSUME', 'STATE_CHANGE', 'INVENTORY', 'PRODUCE', 'REVERSAL'];

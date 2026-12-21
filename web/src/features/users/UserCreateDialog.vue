@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 import { api, call, type UserResponse } from '@/api';
-import { FormActions, FormStatus, maxLength, required, useForm } from '@/shared/form';
+import { FormActions, FormStatus, maxLength, required, useForm, type LeaveRequests } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import { UiDialog, UiMultiSelect, UiSelectField, UiTextField } from '@/shared/ui';
 import { useLanguageOptions, useRoles } from './choices';
@@ -16,7 +16,7 @@ import { nameAtField } from './uniqueName';
  * (D13).
  */
 defineProps<{ open: boolean }>();
-const emit = defineEmits<{ close: []; created: [user: UserResponse] }>();
+const emit = defineEmits<{ close: []; created: [user: UserResponse, save: LeaveRequests] }>();
 const { t } = useText();
 const languages = useLanguageOptions();
 const roles = useRoles();
@@ -70,7 +70,7 @@ async function submit(): Promise<void> {
   const user = await form.submit();
   if (user !== undefined) {
     form.load(EMPTY);
-    emit('created', user);
+    emit('created', user, form);
   }
 }
 </script>

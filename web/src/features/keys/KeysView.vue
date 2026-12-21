@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
 import { useDeletion } from '@/shared/composables/deletion';
-import { confirmLeave } from '@/shared/form';
+import { confirmLeave, navigateAfterSave, type LeaveRequests } from '@/shared/form';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { DataTable, listColumns, listHeaders, pageLocally, useListView } from '@/shared/list';
 import { UiButton, UiMessage, UiPageHeader, type MenuEntry } from '@/shared/ui';
@@ -97,10 +97,12 @@ async function refreshAll(): Promise<void> {
   await Promise.all([types.reload(), refreshBookingTypes()]);
 }
 
-async function created(type: KeyType): Promise<void> {
+/** M1-W0 (4): a link or Back the user chose while the dialog saved wins over showing the new key type. */
+async function created(type: KeyType, save: LeaveRequests): Promise<void> {
   creating.value = false;
-  await router.push({ name: 'keys', query: { type: String(type.id) } });
-  await refreshAll();
+  if (await navigateAfterSave(save, router, { name: 'keys', query: { type: String(type.id) } })) {
+    await refreshAll();
+  }
 }
 
 onMounted(refreshBookingTypes);

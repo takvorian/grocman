@@ -5,7 +5,7 @@
 export { default as FormActions } from './FormActions.vue';
 export { default as FormStatus } from './FormStatus.vue';
 export { default as RecordUnavailable } from './RecordUnavailable.vue';
-export { navigateAfterSave } from './navigation';
+export { navigateAfterSave, type LeaveRequests } from './navigation';
 export { patchBody } from './patch';
 export {
   NO_RECORD_ID, parseRecordId, useRoutedRecord, type RecordState, type RoutedRecord, type RoutedRecordOptions,
