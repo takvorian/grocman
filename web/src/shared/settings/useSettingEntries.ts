@@ -101,7 +101,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   const dirty = computed(() => entries.value.some(changed));
   /** The save running now, so that leaving waits for its answer before it asks (W00.7). */
   let saving: Promise<unknown> | undefined;
-  onBeforeUnmount(trackUnsavedChanges(() => dirty.value, () => saving ?? Promise.resolve()));
+  onBeforeUnmount(trackUnsavedChanges(() => dirty.value, () => saving));
 
   function fresh(setting: SettingResponse, texts: SettingText): MutableEntry {
     return { setting, texts, input: currentEditorValue(setting), resetRequested: false, secretInput: undefined,

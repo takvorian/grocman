@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useNoticeStore } from '@/app/stores/notices';
+import { leaveWaitsForSave } from '@/shared/form/unsavedChanges';
 import { useText } from '@/shared/i18n';
 import { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, returnFocusToModal, UiMessage } from '@/shared/ui';
 
@@ -10,7 +11,8 @@ import { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, returnFocusToModal, UiMessag
  * top, popups lie above them, and the panels of drawer and dialogs and the end of the page leave their height free
  * (`NOTICE_AREA_HEIGHT`, kept up to date while they change); the masks of drawer and dialogs lie below them (`LAYER`).
  * A modal leaves them usable (`OUTSIDE_MODALS`): a notice that appears meanwhile is announced and can be dismissed,
- * and dismissing it puts the focus back into the modal.
+ * and dismissing it puts the focus back into the modal. While leaving waits for a running save (M1-W0 (5)) the area
+ * says so, without a dismiss button: the message goes once the save has its answer.
  */
 const { t } = useText();
 const notices = useNoticeStore();
@@ -47,7 +49,11 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <div ref="area" class="notice-area" :style="{ zIndex: LAYER.notices }" v-bind="{ [OUTSIDE_MODALS]: '' }">
-      <div v-if="notices.notices.length > 0" class="notice-area__list">
+      <div v-if="notices.notices.length > 0 || leaveWaitsForSave" class="notice-area__list">
+        <!-- M1-W0 (5): leaving (a link, Back, signing out) waits for a running save; nothing else shows it. -->
+        <div v-if="leaveWaitsForSave" class="notice-area__item">
+          <UiMessage tone="info">{{ t('web.form.leaveWaits') }}</UiMessage>
+        </div>
         <div v-for="notice in notices.notices" :key="notice.id" class="notice-area__item">
           <UiMessage
             tone="error"

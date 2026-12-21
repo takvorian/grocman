@@ -82,7 +82,7 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
     await Promise.allSettled([...running]);
   };
   // leaving (route change, sign-out) waits for running saves before it asks (W00.7)
-  onScopeDispose(trackUnsavedChanges(() => dirty.value, settled));
+  onScopeDispose(trackUnsavedChanges(() => dirty.value, () => (running.size > 0 ? settled() : undefined)));
 
   function check(edit: CellEdit<C>): boolean {
     const context = { locale: locale.value, values: { text: edit.draft } };
