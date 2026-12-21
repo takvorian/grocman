@@ -16,7 +16,6 @@ import {
   updateKeyType,
   type BookingType, type Key, type KeyType,
 } from './keysApi';
-import { waitForSavesBeforeLeaving } from './savesInFlight';
 import { KEY_TYPE_NAME_MAX_LENGTH } from './limits';
 
 /**
@@ -117,8 +116,6 @@ const form = useForm({
   },
   reload: loadType,
 });
-
-waitForSavesBeforeLeaving(form.busy);
 
 const isBooking = computed(() => keyType.value?.usage === 'BOOKING');
 const bookingTypeOptions = useBookingTypeOptions(() => props.bookingTypes, props.typeId);

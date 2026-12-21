@@ -34,6 +34,15 @@ async function lastPatch(server: { requestsTo(method: string, path: string): Req
   return request === undefined ? undefined : request.clone().json();
 }
 
+/** Holds the answers to PATCH of the demo item until `answer(response)`: a save under way. */
+function holdSave(server: Parameters<NonNullable<AppOptions['before']>>[0]): { answer: (response: Response) => void } {
+  let answer: (response: Response) => void = () => undefined;
+  server.on('PATCH', ITEM_PATH, () => new Promise<Response>((resolve) => {
+    answer = resolve;
+  }));
+  return { answer: (response) => answer(response) };
+}
+
 describe('form building block (W00.7)', () => {
   it('W00.7: a field is checked when it is left; the error is at the field and goes away once it is right',
     async () => {
@@ -190,6 +199,59 @@ describe('form building block (W00.7)', () => {
     await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
   });
+
+  it('W00.7: leaving while a save is under way waits for its answer: after success it leaves without a question',
+    async () => {
+      const { user, router, server, items } = await renderEdit();
+      const held = holdSave(server);
+      await user.type(field('Name'), '!');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+      await user.click(screen.getByRole('link', { name: 'Start' }));
+      await settle();
+      expect(router.currentRoute.value.name).toBe('demoEdit');
+      held.answer(jsonResponse({ ...items[0], name: 'Butter!', version: 1 }));
+      // the page leaves: the demo page's own navigation after saving overtakes the link
+      await vi.waitFor(() => expect(router.currentRoute.value.name).not.toBe('demoEdit'));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+  it.each([
+    ['422', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Refused.')],
+    ['409', () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed elsewhere.')],
+  ])('W00.7: leaving during a save that is refused (%s) asks after the answer; "keep editing" stays',
+    async (_status, refusal) => {
+      const { user, router, server } = await renderEdit();
+      const held = holdSave(server);
+      await user.type(field('Name'), '!');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+      await user.click(screen.getByRole('link', { name: 'Start' }));
+      await settle();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      held.answer(refusal());
+      const question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+      await user.click(within(question).getByRole('button', { name: 'Keep editing' }));
+      await settle();
+      expect(router.currentRoute.value.name).toBe('demoEdit');
+      expect(field('Name')).toHaveValue('Butter!');
+    });
+
+  it('W00.7: signing out while a save is under way waits for its answer and then signs out without a question',
+    async () => {
+      const { user, server, session, items } = await renderEdit();
+      const held = holdSave(server);
+      await user.type(field('Name'), '!');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+      await user.click(screen.getByRole('button', { name: /User menu/ }));
+      await user.click(within(await screen.findByRole('menuitem', { name: 'Sign out' })).getByText('Sign out'));
+      await settle();
+      expect(server.requestsTo('POST', '/api/v1/auth/logout')).toHaveLength(0);
+      held.answer(jsonResponse({ ...items[0], name: 'Butter!', version: 1 }));
+      await vi.waitFor(() => expect(session.signedIn).toBe(false));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
 
   it('W00.7: Escape answers "keep editing"; no question without changes or after a successful save', async () => {
     const { user, router } = await renderEdit();

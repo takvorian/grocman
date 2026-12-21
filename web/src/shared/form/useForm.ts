@@ -158,7 +158,9 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   }
 
   const dirty = computed(() => !sameValues(values, loaded.value, unordered));
-  onScopeDispose(trackUnsavedChanges(() => dirty.value));
+  /** The save running now (`submit`), so that leaving waits for its answer before it asks (W00.7). */
+  let saving: Promise<unknown> | undefined;
+  onScopeDispose(trackUnsavedChanges(() => dirty.value, () => saving ?? Promise.resolve()));
 
   function idOf(path: string): string {
     return `${options.id}-${path.replace(/[[\].]+/g, '-').replace(/-$/, '')}`;
@@ -339,6 +341,16 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     if (busy.value) {
       return undefined;
     }
+    const running = attemptSave();
+    saving = running.catch(() => undefined);
+    try {
+      return await running;
+    } finally {
+      saving = undefined;
+    }
+  }
+
+  async function attemptSave(): Promise<R | undefined> {
     formMessage.value = undefined;
     const invalid = validateAll();
     if (invalid.length > 0) {
