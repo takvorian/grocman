@@ -7,6 +7,43 @@ Zuletzt geändert: 20.12.2026
 
 ## 1. Wo es weitergeht
 
+### Stand 21.12.2026 abends: M0 lokal abgeschlossen, wartet auf den ersten Push
+
+- **Alle Arbeitspakete von M0 sind in `m0` zusammengeführt** (zuletzt M0-B11 `22b77c2`, M0-W7 `9f31f35`). `main` steht
+  noch auf dem Anfangsstand; nichts ist gepusht, das Repository auf GitHub ist noch nicht angelegt.
+- **Meilenstein-Review (M0-R) auf dem Endstand:** Backend `clean check` 1.157 / 619 / 619 Tests (H2 / MariaDB /
+  PostgreSQL), 97,55 % Zeilen, 93,51 % Zweige; Web `npm ci` + `npm run check` 697 Tests, 97,51 % Zeilen, 91,24 %
+  Zweige; App `clean check assembleDebug` ohne Build-Cache 272 Tests, Kover-Schwelle eingehalten; Doku-Prüfung und
+  `actionlint` ohne Befund; Image aus dem Endstand gebaut (606 MB), `smoke-test-image.sh` bestanden;
+  `:app:contractSmokeTest` gegen ein Backend mit Profil `dev` 13/13 (auf `22b77c2`, danach nur Web-Änderungen);
+  Test-Stack `deploy/docker-compose.dev.yml` mit frischer Datenbank neu aufgesetzt und elf Abläufe im echten Browser
+  nachgespielt (Anmeldung mit erzwungenem Passwortwechsel, Sprachwechsel ohne Neuladen bei 1.280 und 768 px, nicht
+  vorhandene Datensätze, Profil, Benutzer und Rollen mit eingeschränkter Rolle, Meldungen verdecken bei 1.280/768/380 px
+  kein Bedienelement, Sprachen, Texte mit Sofortwirkung und Export/Import, Schlüssel mit Tastatur-Sortierung,
+  Farbschema je Benutzer, APK-Download/401/CSP): neun wie erwartet, zwei mit je einer kleinen Abweichung (unten),
+  drei Bildschirmfotos selbst angesehen. Durchsicht auf Geheimnisse auf dem Endstand: keine Adressen echter Systeme,
+  keine Schlüsseldateien, keine Token.
+- **„Fertig, wenn" von M0:** Anmeldung im Web – im Browser nachgespielt. Anmeldung der App – API-Schicht gegen ein
+  echtes Backend und Robolectric-Tests der Oberfläche; auf einem Gerät **wartet auf Praxistest**. Entsperren mit
+  Biometrie – Logik getestet, auf einem Gerät **wartet auf Praxistest**. Sprachwechsel ohne Neuladen – im Browser
+  nachgewiesen (Web), in der App durch Tests. Abdeckungsschwellen aktiv – in allen drei Builds. Image wird gebaut –
+  lokal nachgewiesen; **CI auf GitHub erst nach dem ersten Push prüfbar**.
+- **Kleine Abweichungen aus dem letzten Durchlauf, vorgemerkt für M0-W6:** (1) Eine Feldmeldung des Servers (z. B.
+  ungültige E-Mail im Profil) bleibt nach einem Sprachwechsel in der alten Sprache stehen, bis das Feld geändert wird;
+  die Meldungen des Clients werden übersetzt. (2) Textimport: Wird erst die Sprache und dann eine Datei
+  `texts_<code>` gewählt, stellt der Dateiname die Sprache sichtbar um, ohne Rückfrage; die Rückfrage kommt nur, wenn
+  die Sprache nach der Datei geändert wird. (3) Eine überlange Kennung in der Adresse wird als JS-Zahl gerundet
+  angefragt (die Seite zeigt trotzdem richtig „Nicht gefunden").
+- **Offen beim Auftraggeber (für den ersten Push):** Freigabe für das Anlegen von `takvorian/grocman` und den Push;
+  Entscheidung, ob die Commit-E-Mail-Adresse (475 Commits) öffentlich sein darf oder die Historie vorher auf eine
+  GitHub-noreply-Adresse umgeschrieben wird; Signaturschlüssel und vier Secrets in der GitHub-Umgebung `release`
+  (`docs/de/operations.md`, „Signaturschlüssel der App"); nach dem Push beide GHCR-Pakete öffentlich schalten.
+  Praxistests: `Planung/Pruefanleitungen/M0-App-Rahmen.md`, `Planung/Pruefanleitungen/M0-Web.md`.
+- **Als Nächstes:** M1; an dessen Anfang die Sammelpakete M0-W6 (Web) und M0-B10 (Backend) aus den Reviews.
+- Test-Stack (läuft, Endstand): http://localhost:18080, `admin` / `Admin-M0-final1`, `tester1` / `Tester1-new02`.
+
+### Verlauf von M0 (älteste Einträge zuerst, nicht bereinigt)
+
 - Laufender Meilenstein: **M0 Fundament**, Branch `m0`.
 - Erledigt: **M0-B1** (Backend-Grundgerüst), zusammengeführt in `m0`.
 - Erledigt außerdem: **M0-I1a** (Dockerfile, Compose, README, Doku-Gerüst), zusammengeführt in `m0`.
@@ -142,7 +179,7 @@ B2; W2–W5 nach W1; I1a sofort (berührt nur `deploy/`, `docs/`, README), I1b n
 | M0-I1a | Betrieb I: Dockerfile, Compose für Betrieb und Test (`grocman-app`, `-db`, `-backup`, `-adminer`, `-mailpit`), `.env.example`, README en/de, Gerüst `docs/en`, `docs/de` mit Gleichheitsprüfung | E1, E3, Pflichtenheft 3.3/3.4, Q-DOC-1/2 (Gerüst), Q-NF-4 | erledigt | `m0-i1a-deploy` (in `m0`: `1ad97c7`) | 18.12.2026 | 2 Review-Runden (2 Fehler, 7 Lücken behoben; Runde 2 von mir nachgeprüft). Eigener Lauf: Image gebaut, Test-Stack (4 Dienste healthy, MariaDB 12.3.4, App als Benutzer 10001), Betriebs-Stack mit lokalem Image (3 Dienste healthy, erste Sicherung beim Start, `backup now`, `backup health`), `scripts/check-docs.sh` grün. Sicherungsskript steht inline in der Compose-Datei (muss allein einfügbar sein). Nicht prüfbar: openmediavault-Plugin, Bezug von GHCR, ARM. Fehlersuche-Tabelle in `operations.md` zitiert Startmeldungen aus B3 – bei Änderung dort nachziehen. |
 | M0-I1c | Sicherung als eigenes Image `grocman-backup` (Skript `deploy/backup/backup.sh` statt 180 Zeilen in der Compose-Datei), wiederholbarer Test der Zeitplanlogik | Pflichtenheft 3.4 | erledigt | `m0-i1c-backup-image` (in `m0`) | 19.12.2026 | 1 Review-Runde (keine Fehler/Lücken, 6 Hinweise behoben). Eigene Prüfung: Image gebaut, `deploy/backup/test.sh` 102 bestanden, Doku-Prüfung grün, Compose-Datei 100 Zeilen ohne Skript. Nachgeholt am 19.12.: Datenbank und Sicherungsdienst mit dem endgültigen Image gestartet (beide healthy, erste Sicherung beim Start, `backup now`, Dateien nur für root lesbar, kein anonymes Volume; Datenbank gestoppt → `BACKUP FAILED`, `backup health` meldet Fehler; Stoppen 1,2 s). | Auf Wunsch des Auftraggebers (18.12.2026: „Eigenes Image ist ok"); Verhalten unverändert |
 | M0-I1b | Betrieb II: GitHub-Workflows (Test, Web-Build, signiertes APK, beide Images (`grocman`, `grocman-backup`) nach GHCR), Auslieferung der Web-Oberfläche durch das Backend (statische Dateien, Rückfall auf `index.html`, Freigabe in der Filterkette) und Einbettung von Web und APK in das Image | E1, E3, Pflichtenheft 3.4, Q-SEC-1, W01.1 | erledigt | `m0-i1b-ci-delivery` | 20.12.2026 | ab `m0` `d1f2b73`; CI erst nach dem ersten Push prüfbar; Ende-zu-Ende-Tests (Q-QA-5) folgen ab M1 mit den ersten Fachabläufen, Anmeldung und Sprachwechsel im Meilenstein-Review |
-| M0-R | Meilenstein-Review: Build von Grund auf, Stack starten, Anmeldung Web/App, Sprachwechsel, Schwellen, Image | „Fertig, wenn" M0 | offen | | | |
+| M0-R | Meilenstein-Review: Build von Grund auf, Stack starten, Anmeldung Web/App, Sprachwechsel, Schwellen, Image | „Fertig, wenn" M0 | erledigt (lokal); CI auf GitHub offen bis zum ersten Push | `m0` | 21.12.2026 | siehe Abschnitt 1, „Stand 21.12.2026 abends" |
 
 ## 5. Wartet auf Praxistest
 
