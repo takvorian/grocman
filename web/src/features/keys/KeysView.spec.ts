@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse, Permission } from '@/api';
 import { renderApp, type AppOptions } from '@/test/app';
 import { problemResponse, testUser, withPermissions } from '@/test/fakeServer';
-import { installKeysServer, KEYS_PATH, shippedKeys, type KeysState } from './keysTestServer';
+import { installKeysServer, KEYS_PATH, shippedKeys, type KeysState } from '@/test/keys/keysServer';
 
 const WRITER = withPermissions('KEYS_WRITE');
 
@@ -498,7 +498,7 @@ describe('order of the keys (W22.2)', () => {
     });
     const handle = screen.getByRole('button', { name: 'Move “Expired”' });
     await fireEvent(handle, new MouseEventWithPointer('pointerdown', { pointerId: 3, button: 0, clientY: 20 }));
-    await fireEvent(window, new MouseEventWithPointer('pointermove', { pointerId: 3, clientY: 110 }));
+    await fireEvent(window, new MouseEventWithPointer('pointermove', { pointerId: 3, buttons: 1, clientY: 110 }));
     expect(keyNames()).toEqual(['Mould', 'Dropped', 'Expired']);
     await fireEvent(window, new MouseEventWithPointer('pointerup', { pointerId: 3, clientY: 110 }));
     await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)).toHaveLength(1));

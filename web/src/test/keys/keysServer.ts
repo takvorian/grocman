@@ -90,6 +90,9 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     .some((type) => type.id !== except && comparable(type.name) === comparable(name));
   const keyNameTaken = (typeId: number, name: string, except: number) => keysOf(typeId)
     .some((entry) => entry.id !== except && comparable(entry.name) === comparable(name));
+  /** FM-BK-4: the key is the only active one of a required key type. */
+  const lastActive = (type: KeyTypeResponse, entry: KeyResponse) => type.required
+    && !keysOf(type.id).some((other) => other.id !== entry.id && other.active);
   const takeDefault = (typeId: number) => keysOf(typeId).filter((entry) => entry.isDefault).forEach((entry) => {
     entry.isDefault = false;
     entry.version += 1;
@@ -170,11 +173,11 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     if (type === undefined) {
       return problemResponse(404, 'NOT_FOUND', 'Not found.');
     }
-    if (keyNameTaken(type.id, body.name, -1)) {
-      return NOT_UNIQUE();
-    }
     if (body.isDefault && !body.active) {
       return DEFAULT_INACTIVE();
+    }
+    if (keyNameTaken(type.id, body.name, -1)) {
+      return NOT_UNIQUE();
     }
     if (body.isDefault) {
       takeDefault(type.id);
@@ -215,15 +218,15 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     if (body.version !== entry.version) {
       return CHANGED();
     }
-    if (keyNameTaken(type.id, body.name, entry.id)) {
-      return NOT_UNIQUE();
-    }
+    // the order of the backend's checks (BookingKeyService.update): values, the last active key, the name
     if (body.isDefault && !body.active) {
       return DEFAULT_INACTIVE();
     }
-    const othersActive = keysOf(type.id).some((other) => other.id !== entry.id && other.active);
-    if (type.required && entry.active && !body.active && !othersActive) {
+    if (entry.active && !body.active && lastActive(type, entry)) {
       return LAST_ACTIVE();
+    }
+    if (keyNameTaken(type.id, body.name, entry.id)) {
+      return NOT_UNIQUE();
     }
     if (body.isDefault && !entry.isDefault) {
       takeDefault(type.id);
@@ -241,12 +244,12 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     if (versionOf(request) !== entry.version) {
       return CHANGED();
     }
+    // the order of the backend's checks (BookingKeyService.delete): the last active key before its use
+    if (entry.active && lastActive(type, entry)) {
+      return LAST_ACTIVE();
+    }
     if (entry.usageCount > 0) {
       return problemResponse(409, 'KEY_IN_USE', 'The key is in use and cannot be deleted. Deactivate it instead.');
-    }
-    const othersActive = keysOf(type.id).some((other) => other.id !== entry.id && other.active);
-    if (type.required && entry.active && !othersActive) {
-      return LAST_ACTIVE();
     }
     state.keys = state.keys.filter((candidate) => candidate !== entry);
     return noContent();
