@@ -159,26 +159,26 @@ Vom Lastenheft vorgegeben: Spring Boot in aktueller Version, Java 25 LTS, MariaD
 
 ### 3.2 Backend-Module
 
-Modularer Monolith, Pakete nach Fachmodul unter `de.tiktak.grocman`. Jedes Modul hat `api` (Controller, DTOs), `domain` (Entitäten, Services, Regeln) und `persistence` (Repositories). Module greifen nur über die Services anderer Module zu, nie auf fremde Repositories (ArchUnit prüft das).
+Modularer Monolith, Pakete nach Fachmodul unter `de.tiktak.grocman`. Paketnamen stehen im Singular (Vorgabe vom 21.12.2026). Jedes Modul hat `api` (Controller, DTOs), `domain` (Entitäten, Services, Regeln) und `persistence` (Repositories). Module greifen nur über die Services anderer Module zu, nie auf fremde Repositories (ArchUnit prüft das).
 
 | Modul | Inhalt |
 |---|---|
 | `masterdata` | Lebensmittel mit Nährwerten und Kennzeichen, Barcodes, Preisverlauf, Mengeneinheiten, Umrechnungen, Lagerorte, Behälterarten, Einkaufsstätten, Produktgruppen, Zustände, Aktionen, Zustandswechsel |
-| `labels` | QR-Codes, Etikettenformate, Sammeldruck als PDF |
+| `label` | QR-Codes, Etikettenformate, Sammeldruck als PDF |
 | `stock` | Bestandssätze, Buchungen (Journal), Buchungslogik, Bestandsübersicht, Resteverwertung |
 | `inventory` | Inventuren |
 | `shopping` | Einkaufszettel, Prüfliste, Verbuchen, Kassenbons mit Deutung, Zuordnung und Vergleich |
 | `recipe` | Rezepte, Kategorien, Zutaten-Zuordnung (Aliasse), Rezeptimport |
 | `mealplan` | Wochenplan |
 | `cooking` | Kochvorgänge, Schrittabschluss, Notizen |
-| `keys` | Schlüsselarten und Schlüssel |
+| `key` | Schlüsselarten und Schlüssel |
 | `notification` | Hinweise, E-Mail, Abholung durch die App |
 | `barcode` | Barcode-Suche bei externen Diensten (Anbieter-Schnittstelle, konfigurierbare Dienste) |
 | `importing` | Import aus Grocy und Cookbook |
-| `settings` | Einstellungen |
+| `setting` | Einstellungen |
 | `i18n` | Sprachen und Texte |
 | `security` | Benutzer, Rollen, Anmeldung, Zugriffstoken |
-| `files` | Dateiablage |
+| `file` | Dateiablage |
 | `common` | Fehlerbehandlung, Zeit, Prüfungen, technische Basis |
 
 ### 3.3 Verzeichnisstruktur des Repositories
