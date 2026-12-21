@@ -12,6 +12,7 @@ import archfixture.MisplacedConfig;
 import archfixture.SystemTimeUser;
 import archfixture.api.CustomErrorController;
 import archfixture.api.EndpointAccess;
+import archfixture.api.ListEndpoints;
 import archfixture.api.InvalidRequests;
 import archfixture.api.ResponseStatuses;
 import archfixture.api.SessionOnlyEndpoints;
@@ -55,6 +56,8 @@ import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.library.GeneralCodingRules;
+import de.tiktak.grocman.common.api.PageQuery;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.Factor;
 import de.tiktak.grocman.common.validation.Price;
@@ -658,6 +661,39 @@ class ArchitectureTest {
     void endpointAccessRule_detectsMissingDoubleAndUnlistedRules() {
         assertThat(violations(ENDPOINTS_DECLARE_THEIR_ACCESS, EndpointAccess.class, CustomErrorController.class))
                 .isEqualTo(6);
+    }
+
+    // --- Sortable fields (API-C-4, M1-B0 (3)) ---------------------------------------------------------------------
+
+    /**
+     * A list endpoint names its sort properties in {@link SortableFields}, the one source of the check
+     * ({@code Paging.toPageable}) and of the documentation; the annotation belongs to nothing else.
+     */
+    private static final ArchRule LIST_ENDPOINTS_DECLARE_SORTABLE_FIELDS = methods()
+            .that(DescribedPredicate.describe("are endpoints or declare sortable fields", method ->
+                    method.isMetaAnnotatedWith(RequestMapping.class) || method.isAnnotatedWith(SortableFields.class)))
+            .should(new ArchCondition<JavaMethod>("declare @SortableFields exactly when they are endpoints taking a "
+                    + "PageQuery") {
+                @Override
+                public void check(JavaMethod method, ConditionEvents events) {
+                    boolean paged = method.isMetaAnnotatedWith(RequestMapping.class) && method.getRawParameterTypes()
+                            .stream().anyMatch(type -> type.isEquivalentTo(PageQuery.class));
+                    if (paged != method.isAnnotatedWith(SortableFields.class)) {
+                        events.add(SimpleConditionEvent.violated(method, method.getFullName() + (paged
+                                ? " takes a PageQuery without @SortableFields"
+                                : " declares @SortableFields but is no endpoint taking a PageQuery")));
+                    }
+                }
+            });
+
+    @Test
+    void listEndpoints_declareTheirSortableFields() {
+        LIST_ENDPOINTS_DECLARE_SORTABLE_FIELDS.check(CLASSES);
+    }
+
+    @Test
+    void sortableFieldsRule_detectsMissingAndMisplacedAnnotations() {
+        assertThat(violations(LIST_ENDPOINTS_DECLARE_SORTABLE_FIELDS, ListEndpoints.class)).isEqualTo(3);
     }
 
     /**

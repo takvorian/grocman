@@ -53,9 +53,10 @@ public class UserAdministrationService {
     public static final String ROLE_IDS_FIELD = UserAccountService.ROLE_IDS_FIELD;
     /** Field of the password set by an administrator. */
     public static final String PASSWORD_FIELD = UserAccountService.PASSWORD_FIELD;
-    /** Properties the user list can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of(UserAccountSearch.USERNAME, "displayName", "active",
-            UserAccountSearch.LAST_LOGIN_AT, "id");
+    /** Sort property of the user name, by its comparison key (case does not matter). */
+    public static final String SORT_USERNAME = UserAccountSearch.USERNAME;
+    /** Sort property of the last sign-in; users who never signed in count as the earliest. */
+    public static final String SORT_LAST_LOGIN_AT = UserAccountSearch.LAST_LOGIN_AT;
 
     private static final Logger LOG = LoggerFactory.getLogger(UserAdministrationService.class);
 

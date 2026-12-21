@@ -3,6 +3,7 @@ package de.tiktak.grocman.i18n.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -47,7 +48,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "i18n")
 public class TextController {
 
-    private static final Set<String> SORTABLE = Set.of(TextMaintenanceService.KEY_PROPERTY);
     private static final String FORMAT_FIELD = "format";
     private static final String FILE_NAME_PREFIX = "texts_";
     private static final MediaType PROPERTIES = new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8);
@@ -68,8 +68,9 @@ public class TextController {
     @GetMapping
     @RequiresPermission(Permission.SETTINGS_ADMIN)
     @Operation(summary = "Text keys with their texts per language (W25.1)",
-            description = "Paged by key; sortable only by key. The search ignores case but not accents and looks at "
+            description = "Paged by key. The search ignores case but not accents and looks at "
                     + "the key and the texts of the shown languages; it behaves the same on every database.")
+    @SortableFields(TextMaintenanceService.KEY_PROPERTY)
     public PageResponse<TextKeyResponse> listTexts(
             @Parameter(description = "Part of the key or of a text, ignoring case.") @RequestParam(required = false)
             @Nullable String search,
@@ -86,7 +87,7 @@ public class TextController {
             @ParameterObject PageQuery query) {
         TextFilter filter = new TextFilter(search, scope, area, language == null ? List.of() : language,
                 Boolean.TRUE.equals(missing), Boolean.TRUE.equals(modified));
-        return PageResponse.of(maintenance.list(filter, Paging.toPageable(query, SORTABLE)), mapper::toResponse);
+        return PageResponse.of(maintenance.list(filter, Paging.toPageable(query)), mapper::toResponse);
     }
 
     @PatchMapping

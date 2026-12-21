@@ -37,8 +37,6 @@ public class RoleService {
 
     /** Field of the role name. */
     public static final String NAME_FIELD = "name";
-    /** Properties the role list can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of("name", "id");
 
     private final RoleRepository roles;
 

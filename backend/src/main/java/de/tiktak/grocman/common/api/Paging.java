@@ -11,6 +11,10 @@ import java.util.Set;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
 
 /** Converts {@link PageQuery} into a Spring {@link Pageable} and validates it (API-C-4). */
 public final class Paging {
@@ -27,13 +31,39 @@ public final class Paging {
     }
 
     /**
+     * Validates the query of the list endpoint handling the current request and returns the {@link Pageable}. The
+     * endpoint names its sort properties with {@link SortableFields} on its controller method.
+     *
+     * @throws ValidationException 400 {@code VALIDATION_FAILED} for a page outside 0 … (offset fits an int), a size
+     *     outside 1 … {@value #MAX_SIZE}, or a sort field the endpoint does not list
+     * @throws IllegalStateException outside a request to a controller method with {@link SortableFields} (a
+     *     programming error)
+     */
+    public static Pageable toPageable(PageQuery query) {
+        return toPageable(query, sortableFieldsOfCurrentHandler());
+    }
+
+    /** The sort properties a controller method declares with {@link SortableFields}; empty without it. */
+    public static Set<String> sortableFields(HandlerMethod handler) {
+        SortableFields declared = handler.getMethodAnnotation(SortableFields.class);
+        return declared == null ? Set.of() : Set.of(declared.value());
+    }
+
+    private static Set<String> sortableFieldsOfCurrentHandler() {
+        Object handler = RequestContextHolder.currentRequestAttributes()
+                .getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
+        if (!(handler instanceof HandlerMethod method) || !method.hasMethodAnnotation(SortableFields.class)) {
+            throw new IllegalStateException("A list endpoint needs @SortableFields on its controller method");
+        }
+        return sortableFields(method);
+    }
+
+    /**
      * Validates the query and returns the {@link Pageable}.
      *
-     * @param sortableFields the properties this endpoint may be sorted by (entity property names)
-     * @throws ValidationException 400 {@code VALIDATION_FAILED} for a page outside 0 … (offset fits an int), a size
-     *     outside 1 … {@value #MAX_SIZE}, or a sort field that is not allowed
+     * @param sortableFields the properties this endpoint may be sorted by
      */
-    public static Pageable toPageable(PageQuery query, Set<String> sortableFields) {
+    static Pageable toPageable(PageQuery query, Set<String> sortableFields) {
         List<FieldViolation> violations = new ArrayList<>();
         int page = query.page() == null ? 0 : query.page();
         int size = query.size() == null ? DEFAULT_SIZE : query.size();

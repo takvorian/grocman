@@ -3,6 +3,7 @@ package de.tiktak.grocman.security.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.security.domain.ManagedUser;
 import de.tiktak.grocman.security.domain.Permission;
@@ -73,8 +74,9 @@ public class UsersController {
     @GetMapping
     @RequiresPermission(Permission.USER_ADMIN)
     @Operation(summary = "List users",
-            description = "Sortable by username, displayName, active, lastLoginAt (never signed in counts as the "
-                    + "earliest), id.")
+            description = "Sorting by lastLoginAt counts never signed in as the earliest sign-in.")
+    @SortableFields({UserAdministrationService.SORT_USERNAME, "displayName", "active",
+            UserAdministrationService.SORT_LAST_LOGIN_AT, "id"})
     public PageResponse<UserResponse> listUsers(@ParameterObject PageQuery query,
             @Parameter(description = "Part of the user name, display name or e-mail address, taken literally "
                     + "(% and _ are no wildcards). Ignores case; the user name also ignores accents, whether accents "
@@ -86,7 +88,7 @@ public class UsersController {
                     + "(roleId=2&roleId=5). An unknown id matches nobody.")
             @RequestParam(required = false) @Size(max = ROLE_FILTER_MAX_SIZE) @Nullable List<Long> roleId) {
         return PageResponse.of(administration.list(q, active, roleId == null ? List.of() : roleId,
-                Paging.toPageable(query, UserAdministrationService.SORTABLE_FIELDS)), mapper::toResponse);
+                Paging.toPageable(query)), mapper::toResponse);
     }
 
     @GetMapping("/{id}")

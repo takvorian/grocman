@@ -1830,7 +1830,7 @@
     },
     "/api/v1/i18n/languages" : {
       "get" : {
-        "description" : "Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance. Sortable by code and name.",
+        "description" : "Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance.",
         "operationId" : "languages",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -1858,7 +1858,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: code, name.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -1872,7 +1872,8 @@
               "type" : "string"
             },
             "type" : "array"
-          }
+          },
+          "x-sortable-fields" : [ "code", "name" ]
         } ],
         "responses" : {
           "200" : {
@@ -1899,7 +1900,8 @@
         "security" : [ ],
         "summary" : "The active languages",
         "tags" : [ "i18n" ],
-        "x-access" : "public"
+        "x-access" : "public",
+        "x-sortable-fields" : [ "code", "name" ]
       },
       "post" : {
         "description" : "Not default. 400 LANGUAGE_CODE_INVALID for anything but a language with optional region; 409 LANGUAGE_EXISTS.",
@@ -1950,7 +1952,6 @@
     },
     "/api/v1/i18n/languages/maintenance" : {
       "get" : {
-        "description" : "Sortable by code and name.",
         "operationId" : "maintainedLanguages",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -1978,7 +1979,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: code, name.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -1992,7 +1993,8 @@
               "type" : "string"
             },
             "type" : "array"
-          }
+          },
+          "x-sortable-fields" : [ "code", "name" ]
         } ],
         "responses" : {
           "200" : {
@@ -2024,7 +2026,8 @@
         "summary" : "All languages, active or not, with versions (W25.3)",
         "tags" : [ "i18n" ],
         "x-access" : "permission",
-        "x-required-permission" : "SETTINGS_ADMIN"
+        "x-required-permission" : "SETTINGS_ADMIN",
+        "x-sortable-fields" : [ "code", "name" ]
       }
     },
     "/api/v1/i18n/languages/progress" : {
@@ -2208,7 +2211,7 @@
     },
     "/api/v1/i18n/texts" : {
       "get" : {
-        "description" : "Paged by key; sortable only by key. The search ignores case but not accents and looks at the key and the texts of the shown languages; it behaves the same on every database.",
+        "description" : "Paged by key. The search ignores case but not accents and looks at the key and the texts of the shown languages; it behaves the same on every database.",
         "operationId" : "listTexts",
         "parameters" : [ {
           "description" : "Part of the key or of a text, ignoring case.",
@@ -2288,7 +2291,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: key.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -2302,7 +2305,8 @@
               "type" : "string"
             },
             "type" : "array"
-          }
+          },
+          "x-sortable-fields" : [ "key" ]
         } ],
         "responses" : {
           "200" : {
@@ -2334,7 +2338,8 @@
         "summary" : "Text keys with their texts per language (W25.1)",
         "tags" : [ "i18n" ],
         "x-access" : "permission",
-        "x-required-permission" : "SETTINGS_ADMIN"
+        "x-required-permission" : "SETTINGS_ADMIN",
+        "x-sortable-fields" : [ "key" ]
       },
       "patch" : {
         "description" : "A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated, and when a text sent without version exists: someone created it meanwhile). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, NOT_BLANK, PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).",
@@ -2638,7 +2643,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: name, id.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -2652,7 +2657,8 @@
               "type" : "string"
             },
             "type" : "array"
-          }
+          },
+          "x-sortable-fields" : [ "name", "id" ]
         }, {
           "description" : "Only key types of this usage (FM-K-4).",
           "in" : "query",
@@ -2692,7 +2698,8 @@
         } ],
         "summary" : "Key types, optionally of one usage",
         "tags" : [ "keys" ],
-        "x-access" : "authenticated"
+        "x-access" : "authenticated",
+        "x-sortable-fields" : [ "name", "id" ]
       },
       "post" : {
         "description" : "409 BOOKING_TYPE_ALREADY_ASSIGNED when a booking type belongs to another key type, 409 NAME_NOT_UNIQUE; 400 NOT_FOR_PRODUCT_KEYS for booking types or 'required' on a product key type, 400 DUPLICATE for a booking type named twice; 422 REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY for 'required' (a new key type has no keys yet).",
@@ -2939,7 +2946,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: name, sortOrder, id.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -2953,7 +2960,8 @@
               "type" : "string"
             },
             "type" : "array"
-          }
+          },
+          "x-sortable-fields" : [ "name", "sortOrder", "id" ]
         } ],
         "responses" : {
           "200" : {
@@ -2984,7 +2992,8 @@
         } ],
         "summary" : "Keys of a key type, active or not, with their use count",
         "tags" : [ "keys" ],
-        "x-access" : "authenticated"
+        "x-access" : "authenticated",
+        "x-sortable-fields" : [ "name", "sortOrder", "id" ]
       },
       "post" : {
         "description" : "A new default replaces the previous one. 409 NAME_NOT_UNIQUE within the key type; 400 DEFAULT_KEY_INACTIVE.",
@@ -3500,7 +3509,7 @@
     },
     "/api/v1/me/tokens" : {
       "get" : {
-        "description" : "current marks the token of this request. Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked.",
+        "description" : "current marks the token of this request. Expired tokens are listed until revoked.",
         "operationId" : "listOwnTokens",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -3528,7 +3537,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: name, createdAt, lastUsedAt, expiresAt, id.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -3542,7 +3551,8 @@
               "type" : "string"
             },
             "type" : "array"
-          }
+          },
+          "x-sortable-fields" : [ "name", "createdAt", "lastUsedAt", "expiresAt", "id" ]
         } ],
         "responses" : {
           "200" : {
@@ -3573,7 +3583,8 @@
         } ],
         "summary" : "The own access tokens: name, created, last used, expiry; never the token itself",
         "tags" : [ "auth" ],
-        "x-access" : "authenticated"
+        "x-access" : "authenticated",
+        "x-sortable-fields" : [ "name", "createdAt", "lastUsedAt", "expiresAt", "id" ]
       },
       "post" : {
         "description" : "Only with a web session: with an access token 403 SESSION_REQUIRED, so that a leaked token cannot create tokens that outlive its own revocation. expiresAt must lie in the future (400 NOT_IN_FUTURE); without it the token does not expire.",
@@ -3844,7 +3855,6 @@
     },
     "/api/v1/roles" : {
       "get" : {
-        "description" : "Sortable by name, id.",
         "operationId" : "listRoles",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -3872,7 +3882,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: name, id.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -3886,7 +3896,8 @@
               "type" : "string"
             },
             "type" : "array"
-          }
+          },
+          "x-sortable-fields" : [ "name", "id" ]
         } ],
         "responses" : {
           "200" : {
@@ -3918,7 +3929,8 @@
         "summary" : "List roles with their permissions and number of users",
         "tags" : [ "users" ],
         "x-access" : "permission",
-        "x-required-permission" : "USER_ADMIN"
+        "x-required-permission" : "USER_ADMIN",
+        "x-sortable-fields" : [ "name", "id" ]
       },
       "post" : {
         "description" : "409 NAME_NOT_UNIQUE when another role has the same name, ignoring case and accents. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).",
@@ -4238,7 +4250,7 @@
     },
     "/api/v1/users" : {
       "get" : {
-        "description" : "Sortable by username, displayName, active, lastLoginAt (never signed in counts as the earliest), id.",
+        "description" : "Sorting by lastLoginAt counts never signed in as the earliest sign-in.",
         "operationId" : "listUsers",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -4266,7 +4278,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: username, displayName, active, lastLoginAt, id.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -4280,7 +4292,8 @@
               "type" : "string"
             },
             "type" : "array"
-          }
+          },
+          "x-sortable-fields" : [ "username", "displayName", "active", "lastLoginAt", "id" ]
         }, {
           "description" : "Part of the user name, display name or e-mail address, taken literally (% and _ are no wildcards). Ignores case; the user name also ignores accents, whether accents are ignored on display name and e-mail depends on the database collation.",
           "in" : "query",
@@ -4344,7 +4357,8 @@
         "summary" : "List users",
         "tags" : [ "users" ],
         "x-access" : "permission",
-        "x-required-permission" : "USER_ADMIN"
+        "x-required-permission" : "USER_ADMIN",
+        "x-sortable-fields" : [ "username", "displayName", "active", "lastLoginAt", "id" ]
       },
       "post" : {
         "description" : "Active from the start. With a password, the user must change it at the first sign-in; without one, the user is a technical user who cannot sign in with a password and works only with access tokens an administrator creates (POST /users/{id}/tokens). 409 NAME_NOT_UNIQUE when the user name is taken, ignoring case and accents. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).",
@@ -4658,7 +4672,7 @@
     },
     "/api/v1/users/{userId}/tokens" : {
       "get" : {
-        "description" : "Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked; current is always false. 404 for an unknown user.",
+        "description" : "Expired tokens are listed until revoked; current is always false. 404 for an unknown user.",
         "operationId" : "listUserTokens",
         "parameters" : [ {
           "in" : "path",
@@ -4694,7 +4708,7 @@
             "type" : "integer"
           }
         }, {
-          "description" : "Sort order field,asc|desc; repeatable.",
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: name, createdAt, lastUsedAt, expiresAt, id.",
           "example" : "name,asc",
           "in" : "query",
           "name" : "sort",
@@ -4708,7 +4722,8 @@
               "type" : "string"
             },
             "type" : "array"
-          }
+          },
+          "x-sortable-fields" : [ "name", "createdAt", "lastUsedAt", "expiresAt", "id" ]
         } ],
         "responses" : {
           "200" : {
@@ -4740,7 +4755,8 @@
         "summary" : "The access tokens of a user: name, created, last used, expiry; never the token itself",
         "tags" : [ "users" ],
         "x-access" : "permission",
-        "x-required-permission" : "USER_ADMIN"
+        "x-required-permission" : "USER_ADMIN",
+        "x-sortable-fields" : [ "name", "createdAt", "lastUsedAt", "expiresAt", "id" ]
       },
       "post" : {
         "description" : "Also for inactive users and users without password; the token works only while the user is active. expiresAt must lie in the future (400 NOT_IN_FUTURE); without it the token does not expire. Needs a web session: 403 SESSION_REQUIRED with an access token (D15).",

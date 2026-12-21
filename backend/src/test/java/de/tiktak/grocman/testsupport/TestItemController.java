@@ -3,6 +3,7 @@ package de.tiktak.grocman.testsupport;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
@@ -21,7 +22,6 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Set;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.http.HttpHeaders;
@@ -47,7 +47,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class TestItemController {
 
     public static final String TEST_RULE = "TEST_RULE";
-    private static final Set<String> SORTABLE = Set.of("id", "name", "amount");
 
     private final TestItemRepository repository;
 
@@ -136,9 +135,10 @@ public class TestItemController {
 
     @GetMapping
     @AuthenticatedEndpoint
+    @SortableFields({"id", "name", "amount"})
     public PageResponse<TestItemResponse> list(@ParameterObject PageQuery query,
             @RequestParam(required = false) BigDecimal amount) {
-        var pageable = Paging.toPageable(query, SORTABLE);
+        var pageable = Paging.toPageable(query);
         var page = amount == null ? repository.findAll(pageable) : repository.findByAmount(amount, pageable);
         return PageResponse.of(page, TestItemResponse::of);
     }

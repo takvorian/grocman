@@ -157,7 +157,7 @@ export const metadata = <ThrowOnError extends boolean = false>(options: Options<
 /**
  * The active languages
  *
- * Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance. Sortable by code and name.
+ * Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance.
  */
 export const languages = <ThrowOnError extends boolean = false>(options?: Options<LanguagesData, ThrowOnError>): RequestResult<LanguagesResponses, LanguagesErrors, ThrowOnError> => (options?.client ?? client).get<LanguagesResponses, LanguagesErrors, ThrowOnError>({ url: '/api/v1/i18n/languages', ...options });
 
@@ -186,8 +186,6 @@ export const createLanguage = <ThrowOnError extends boolean = false>(options: Op
 
 /**
  * All languages, active or not, with versions (W25.3)
- *
- * Sortable by code and name.
  */
 export const maintainedLanguages = <ThrowOnError extends boolean = false>(options?: Options<MaintainedLanguagesData, ThrowOnError>): RequestResult<MaintainedLanguagesResponses, MaintainedLanguagesErrors, ThrowOnError> => (options?.client ?? client).get<MaintainedLanguagesResponses, MaintainedLanguagesErrors, ThrowOnError>({
     security: [{
@@ -272,7 +270,7 @@ export const updateLanguage = <ThrowOnError extends boolean = false>(options: Op
 /**
  * Text keys with their texts per language (W25.1)
  *
- * Paged by key; sortable only by key. The search ignores case but not accents and looks at the key and the texts of the shown languages; it behaves the same on every database.
+ * Paged by key. The search ignores case but not accents and looks at the key and the texts of the shown languages; it behaves the same on every database.
  */
 export const listTexts = <ThrowOnError extends boolean = false>(options?: Options<ListTextsData, ThrowOnError>): RequestResult<ListTextsResponses, ListTextsErrors, ThrowOnError> => (options?.client ?? client).get<ListTextsResponses, ListTextsErrors, ThrowOnError>({
     security: [{
@@ -680,7 +678,7 @@ export const changeMySettings = <ThrowOnError extends boolean = false>(options: 
 /**
  * The own access tokens: name, created, last used, expiry; never the token itself
  *
- * current marks the token of this request. Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked.
+ * current marks the token of this request. Expired tokens are listed until revoked.
  */
 export const listOwnTokens = <ThrowOnError extends boolean = false>(options?: Options<ListOwnTokensData, ThrowOnError>): RequestResult<ListOwnTokensResponses, ListOwnTokensErrors, ThrowOnError> => (options?.client ?? client).get<ListOwnTokensResponses, ListOwnTokensErrors, ThrowOnError>({
     security: [{
@@ -800,8 +798,6 @@ export const listPermissions = <ThrowOnError extends boolean = false>(options?: 
 
 /**
  * List roles with their permissions and number of users
- *
- * Sortable by name, id.
  */
 export const listRoles = <ThrowOnError extends boolean = false>(options?: Options<ListRolesData, ThrowOnError>): RequestResult<ListRolesResponses, ListRolesErrors, ThrowOnError> => (options?.client ?? client).get<ListRolesResponses, ListRolesErrors, ThrowOnError>({
     security: [{
@@ -929,7 +925,7 @@ export const getSystemInfo = <ThrowOnError extends boolean = false>(options?: Op
 /**
  * List users
  *
- * Sortable by username, displayName, active, lastLoginAt (never signed in counts as the earliest), id.
+ * Sorting by lastLoginAt counts never signed in as the earliest sign-in.
  */
 export const listUsers = <ThrowOnError extends boolean = false>(options?: Options<ListUsersData, ThrowOnError>): RequestResult<ListUsersResponses, ListUsersErrors, ThrowOnError> => (options?.client ?? client).get<ListUsersResponses, ListUsersErrors, ThrowOnError>({
     security: [{
@@ -1044,7 +1040,7 @@ export const setUserPassword = <ThrowOnError extends boolean = false>(options: O
 /**
  * The access tokens of a user: name, created, last used, expiry; never the token itself
  *
- * Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked; current is always false. 404 for an unknown user.
+ * Expired tokens are listed until revoked; current is always false. 404 for an unknown user.
  */
 export const listUserTokens = <ThrowOnError extends boolean = false>(options: Options<ListUserTokensData, ThrowOnError>): RequestResult<ListUserTokensResponses, ListUserTokensErrors, ThrowOnError> => (options.client ?? client).get<ListUserTokensResponses, ListUserTokensErrors, ThrowOnError>({
     security: [{

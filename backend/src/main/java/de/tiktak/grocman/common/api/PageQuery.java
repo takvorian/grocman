@@ -5,7 +5,8 @@ import java.util.List;
 
 /**
  * Paging parameters of a list endpoint (API-C-4). Declare it as {@code @ParameterObject PageQuery query} in the
- * controller and convert it with {@link Paging#toPageable(PageQuery, java.util.Set)}, which also validates it.
+ * controller, name the sort properties with {@link SortableFields} on the method and convert it with
+ * {@link Paging#toPageable(PageQuery)}, which also validates it.
  *
  * @param page 0-based page number, default 0
  * @param size page size, default {@value Paging#DEFAULT_SIZE}, at most {@value Paging#MAX_SIZE}
