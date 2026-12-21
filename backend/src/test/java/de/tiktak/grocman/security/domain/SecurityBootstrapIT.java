@@ -10,6 +10,7 @@ import java.util.EnumSet;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** First start of the shared test database: shipped roles and the bootstrap administrator. */
@@ -59,6 +60,7 @@ class SecurityBootstrapIT {
     }
 
     @Test // Q-SEC-8: later starts change nothing once users exist
+    @Transactional(propagation = Propagation.NOT_SUPPORTED) // like the start: the bootstrap opens its own transactions
     void secondStart_changesNothing() {
         long userCount = users.count();
         long roleCount = roles.count();
