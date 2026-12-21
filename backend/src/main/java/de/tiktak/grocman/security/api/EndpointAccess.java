@@ -115,6 +115,15 @@ public class EndpointAccess implements AuthorizationManager<RequestAuthorization
                 : new AuthorizationDecision(false);
     }
 
+    /**
+     * E3: for the rule of the web UI, which opens static files only. A request that a controller method handles is
+     * denied, so that a controller ever mapped outside {@code /api} stays closed instead of becoming public.
+     */
+    AuthorizationManager<RequestAuthorizationContext> staticContentOnly() {
+        return (authentication, context) -> new AuthorizationDecision(
+                handlerMethods.find(context.getRequest()).isEmpty());
+    }
+
     /** Signed in and not obliged to change the password first (W01.3). */
     static boolean isReady(Authentication authentication) {
         return isSignedIn(authentication) && authentication.getAuthorities().stream()

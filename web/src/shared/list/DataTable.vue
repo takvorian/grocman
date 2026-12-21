@@ -106,10 +106,10 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               :aria-sort="ariaSort(column)">
               <button v-if="column.sortField !== undefined" type="button" class="data-table__sort"
                 @click="list.sortBy(column.sortField)">
-                <span>{{ t(column.label) }}</span>
+                <span>{{ t(column.label, column.labelArgs) }}</span>
                 <UiIcon :name="sortIcon(column)" />
               </button>
-              <template v-else>{{ t(column.label) }}</template>
+              <template v-else>{{ t(column.label, column.labelArgs) }}</template>
             </th>
             <th v-if="hasActions" scope="col" class="data-table__actions">
               <span class="visually-hidden">{{ t('web.list.actionsColumn') }}</span>
@@ -190,6 +190,8 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
 }
 
 .data-table__region {
+  /* The containing block of absolutely placed content (.visually-hidden): else it escapes the scroller (W00.6). */
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius);

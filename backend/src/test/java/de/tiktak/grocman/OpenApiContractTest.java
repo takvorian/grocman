@@ -3,6 +3,7 @@ package de.tiktak.grocman;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import de.tiktak.grocman.delivery.domain.WebDelivery;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.nio.charset.StandardCharsets;
@@ -46,6 +47,9 @@ class OpenApiContractTest {
     private static final List<String> WITHOUT_BODY = List.of("204", "304", "416");
     /** Guards against a rule that silently checks nothing (fewer handlers found than the application has). */
     private static final int MINIMUM_OPERATIONS = 50;
+    /** The contract describes the API; only these operations of the application lie outside it (E3). */
+    private static final String API_PREFIX = "/api/";
+    private static final List<String> OUTSIDE_THE_CONTRACT = List.of("get " + WebDelivery.APP_DOWNLOAD_PATH);
     private static final Path CONTRACT = Path.of("openapi", "openapi.json");
     private static final JsonMapper PRINTER = JsonMapper.builder()
             .enable(SerializationFeature.INDENT_OUTPUT)
@@ -87,12 +91,14 @@ class OpenApiContractTest {
      * API-C-12: every operation documents exactly the success status its handler declares (@ResponseStatus on the
      * method or class, else 200; ArchitectureTest checks that a built ResponseEntity agrees), plus 206 where the
      * handler answers with a Resource, whose byte ranges Spring MVC serves. A documented 204 has no content.
+     * Operations outside {@code /api} are not part of the contract; they are exactly {@link #OUTSIDE_THE_CONTRACT}.
      */
     @Test
     void documentedSuccessStatus_isTheDeclaredOne() throws Exception {
         JsonNode paths = PRINTER.readTree(mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).path("paths");
         List<String> checked = new ArrayList<>();
+        List<String> outside = new ArrayList<>();
         handlers.getHandlerMethods().forEach((mapping, handler) -> {
             if (!handler.getBeanType().getPackageName().startsWith(APPLICATION_PACKAGE)) {
                 return;
@@ -101,6 +107,10 @@ class OpenApiContractTest {
             for (String path : mapping.getPatternValues()) {
                 for (RequestMethod method : mapping.getMethodsCondition().getMethods()) {
                     String operation = method.name().toLowerCase(Locale.ROOT) + " " + path;
+                    if (!path.startsWith(API_PREFIX)) {
+                        outside.add(operation);
+                        continue;
+                    }
                     JsonNode responses = paths.path(path).path(method.name().toLowerCase(Locale.ROOT))
                             .path("responses");
                     assertThat(responses.isObject()).as("%s is documented", operation).isTrue();
@@ -115,6 +125,8 @@ class OpenApiContractTest {
             }
         });
         assertThat(checked).as("operations checked").hasSizeGreaterThan(MINIMUM_OPERATIONS);
+        assertThat(outside).as("operations outside the contract").containsExactlyElementsOf(OUTSIDE_THE_CONTRACT);
+        assertThat(paths.has(WebDelivery.APP_DOWNLOAD_PATH)).as("the download is not documented").isFalse();
     }
 
     private static Set<String> expectedSuccessStatuses(HandlerMethod handler) {

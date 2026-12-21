@@ -132,6 +132,60 @@ describe('language store (W00.3, Q-I18N-3)', () => {
     expect(t('web.login.system.retry')).toBe('Try again');
   });
 
+  it('W25.5: refresh reloads languages and the shown texts; a language no longer active gives way to the default',
+    async () => {
+      const app = setUpApp({ user: testUser() });
+      const { language, server } = app;
+      await start(app, testUser({ language: 'de' }));
+      server.on('GET', '/api/v1/i18n/de', () => jsonResponse({ 'web.nav.stock': 'Vorrat' }, { headers: { ETag: '"2"' } }));
+      const french = { code: 'fr', name: 'Français', active: true, defaultLanguage: false };
+      server.on('GET', '/api/v1/i18n/languages', () => jsonResponse({
+        content: [...LANGUAGES, french], page: 0, size: 3, totalElements: 3,
+      }));
+      await language.refresh();
+      expect(language.current).toBe('de');
+      expect(t('web.nav.stock')).toBe('Vorrat');
+      expect(language.languages.map((entry) => entry.code)).toEqual(['de', 'en', 'fr']);
+      const requests = server.requestsTo('GET', '/api/v1/i18n/de');
+      expect(requests.at(-1)?.headers.get('If-None-Match')).toBe('"de-true-1"');
+
+      // German deactivated: the default language (English) is shown
+      server.on('GET', '/api/v1/i18n/languages', () => jsonResponse({
+        content: [LANGUAGES[1], french], page: 0, size: 2, totalElements: 2,
+      }));
+      await language.refresh();
+      expect(language.current).toBe('en');
+      expect(t('web.nav.stock')).toBe('Stock');
+    });
+
+  it('W25.5: overlapping refreshes – the latest wins even when an earlier answer comes late; texts only skip the '
+    + 'languages', async () => {
+    const app = setUpApp({ user: testUser() });
+    const { language, server } = app;
+    await start(app, testUser({ language: 'de' }));
+    const languageRequests = server.requestsTo('GET', '/api/v1/i18n/languages').length;
+    let releaseFirst: () => void = () => undefined;
+    let answers = 0;
+    server.on('GET', '/api/v1/i18n/de', async () => {
+      answers += 1;
+      if (answers === 1) {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+        return jsonResponse({ 'web.nav.stock': 'Alt' }, { headers: { ETag: '"old"' } });
+      }
+      return jsonResponse({ 'web.nav.stock': 'Neu' }, { headers: { ETag: '"new"' } });
+    });
+    const first = language.refresh({ languages: false });
+    await vi.waitFor(() => expect(answers).toBe(1));
+    await language.refresh({ languages: false });
+    expect(t('web.nav.stock')).toBe('Neu');
+    releaseFirst();
+    await first;
+    expect(t('web.nav.stock')).toBe('Neu');
+    expect(server.requestsTo('GET', '/api/v1/i18n/languages')).toHaveLength(languageRequests);
+  });
+
   it('F1: before the server answered, the built-in texts of the stored or browser language are shown', () => {
     setUpApp({ storedLanguage: 'de' });
     expect(t('web.login.system.unreachable')).toBe('Der Server ist nicht erreichbar.');

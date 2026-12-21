@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCookies } from '@/test/app';
 import { FakeServer, jsonResponse, problemResponse, TEST_ORIGIN, testUser } from '@/test/fakeServer';
 import {
-  api, call, callConditional, configureApi, DEFAULT_REQUEST_TIMEOUT_MS, ErrorCode, ifMatch, isApiError, requestTimeout,
+  api, call, callConditional, callForText, configureApi, DEFAULT_REQUEST_TIMEOUT_MS, ErrorCode, ifMatch, isApiError, requestTimeout,
   type ApiEvents,
 } from './index';
 
@@ -67,6 +67,31 @@ describe('API wrapper (API-C-5, Q-SEC-2)', () => {
     server.on('GET', '/api/v1/me', answer);
     await expect(call(api.me())).rejects.toMatchObject({ code: ErrorCode.UNEXPECTED_RESPONSE, status: 200 });
   });
+
+  it('W25.4: a file answer (text or JSON) is passed through unparsed with its response; failures stay ApiError',
+    async () => {
+      const properties = 'web.a=x\\u00e9\nweb.b={0} | @:c\n';
+      server.on('GET', '/api/v1/i18n/texts/export', (request) => (new URL(request.url).searchParams.get('format')
+        === 'json' ? new Response('{\n  "web.a" : "x"\n}', { headers: { 'Content-Type': 'application/json' } })
+        : new Response(properties, { headers: { 'Content-Type': 'text/plain;charset=UTF-8',
+          'Content-Disposition': 'attachment; filename="texts_de.properties"' } })));
+      const text = await callForText(api.exportTexts({ query: { language: 'de', format: 'properties' }, parseAs: 'text' }));
+      expect(text.text).toBe(properties);
+      expect(text.response.headers.get('Content-Disposition')).toContain('texts_de.properties');
+      const json = await callForText(api.exportTexts({ query: { language: 'de', format: 'json' }, parseAs: 'text' }));
+      expect(json.text).toBe('{\n  "web.a" : "x"\n}');
+      // without parseAs the JSON would be parsed: not a file any more
+      await expect(callForText(api.exportTexts({ query: { language: 'de', format: 'json' } })))
+        .rejects.toMatchObject({ code: ErrorCode.UNEXPECTED_RESPONSE });
+      // an empty body is an empty file
+      server.on('GET', '/api/v1/i18n/texts/export', () => new Response('',
+        { headers: { 'Content-Type': 'text/plain;charset=UTF-8' } }));
+      expect((await callForText(api.exportTexts({ query: { language: 'de', format: 'properties' }, parseAs: 'text' })))
+        .text).toBe('');
+      server.on('GET', '/api/v1/i18n/texts/export', () => problemResponse(404, 'LANGUAGE_NOT_FOUND', 'Unknown.'));
+      await expect(callForText(api.exportTexts({ query: { language: 'xx', format: 'json' }, parseAs: 'text' })))
+        .rejects.toMatchObject({ code: 'LANGUAGE_NOT_FOUND', detail: 'Unknown.' });
+    });
 
   it('H6: 204 and problem+json-like JSON types are accepted as they are', async () => {
     server.on('POST', '/api/v1/auth/logout', () => new Response(null, { status: 204 }));

@@ -1,37 +1,45 @@
 import { render } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Component } from 'vue';
 import AppLogo from './AppLogo.vue';
 import FieldErrors from './FieldErrors.vue';
 import { installUiKit } from './install';
+import UiBadge from './UiBadge.vue';
 import UiButton from './UiButton.vue';
 import UiCheckbox from './UiCheckbox.vue';
 import UiDialog from './UiDialog.vue';
 import UiDrawer from './UiDrawer.vue';
+import UiFileField from './UiFileField.vue';
 import UiIcon from './UiIcon.vue';
 import UiMenuButton from './UiMenuButton.vue';
 import UiMessage from './UiMessage.vue';
 import UiPageHeader from './UiPageHeader.vue';
+import UiProgress from './UiProgress.vue';
 import UiSegmented from './UiSegmented.vue';
 import UiSelect from './UiSelect.vue';
 import UiSelectField from './UiSelectField.vue';
 import UiTextArea from './UiTextArea.vue';
 import UiTextField from './UiTextField.vue';
 
+const KIT = { plugins: [{ install: installUiKit }] };
 const OPTIONS = [{ value: 'a', label: 'A', short: 'A', lang: 'en' }];
 
 /** Every wrapper of the UI kit with the props it needs (D10). */
 const WRAPPERS: [string, Component, Record<string, unknown>][] = [
   ['AppLogo', AppLogo, {}],
   ['FieldErrors', FieldErrors, { id: 'f', errors: [{ code: 'X', message: 'm' }] }],
+  ['UiBadge', UiBadge, {}],
   ['UiButton', UiButton, { label: 'b' }],
   ['UiCheckbox', UiCheckbox, { id: 'c', label: 'c', modelValue: false }],
   ['UiDialog', UiDialog, { open: true, title: 't', closeLabel: 'c' }],
   ['UiDrawer', UiDrawer, { id: 'd', open: true, label: 'd', closeWhen: '(min-width: 1px)', fallbackFocusId: 'x' }],
+  ['UiFileField', UiFileField, { id: 'f', label: 'f', modelValue: null }],
   ['UiIcon', UiIcon, { name: 'home' }],
   ['UiMenuButton', UiMenuButton, { id: 'm', label: 'm', entries: [] }],
   ['UiMessage', UiMessage, {}],
   ['UiPageHeader', UiPageHeader, { title: 't' }],
+  ['UiProgress', UiProgress, { value: 12, label: 'p', text: '12 %' }],
   ['UiSegmented', UiSegmented, { modelValue: 'a', options: OPTIONS, label: 's' }],
   ['UiSelect', UiSelect, { modelValue: 'a', options: OPTIONS, label: 's' }],
   ['UiSelectField', UiSelectField, { id: 's', modelValue: 'a', options: OPTIONS, label: 's', placeholder: 'p' }],
@@ -56,5 +64,25 @@ describe('wrappers of the UI kit (D10, N9)', () => {
     expect(passed).toHaveAttribute('aria-description', 'passed');
     expect(document.body.querySelector('[title="stray"], [severity], [unstyled]')).toBeNull();
     unmount();
+  });
+
+  it('W00.7, W25.4: text area and file field read their hint and errors with the field', async () => {
+    const area = render(UiTextArea, { props: { id: 'area', label: 'Text', modelValue: '', hint: 'Placeholders: {0}',
+      errors: [{ code: 'X', message: 'Wrong' }] }, global: KIT });
+    expect(area.getByLabelText('Text')).toHaveAccessibleDescription('Placeholders: {0} Wrong');
+    area.unmount();
+    const changes: (File | null)[] = [];
+    const field = render(UiFileField, { props: { id: 'file', label: 'File', modelValue: null, accept: '.json',
+      hint: 'At most 2 MiB', 'onUpdate:modelValue': (file: File | null) => changes.push(file) }, global: KIT });
+    const input = field.getByLabelText('File');
+    expect(input).toHaveAttribute('accept', '.json');
+    expect(input).toHaveAccessibleDescription('At most 2 MiB');
+    const file = new File(['{}'], 'texts_de.json', { type: 'application/json' });
+    await userEvent.upload(input, file);
+    expect(changes).toEqual([file]);
+    field.unmount();
+    const progress = render(UiProgress, { props: { value: 12, label: 'Français', text: '12 %' }, global: KIT });
+    expect(progress.getByRole('progressbar', { name: 'Français' })).toHaveAttribute('value', '12');
+    expect(progress.getByText('12 %', { selector: '.ui-progress__text' })).toBeVisible();
   });
 });

@@ -552,7 +552,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
         return;
       }
       const dialect = csvDialect(locale.value);
-      const text = csvDocument(columns.map((column) => t(column.label)),
+      const text = csvDocument(columns.map((column) => t(column.label, column.labelArgs)),
         fetched.rows.map((row) => cellsOf(row, columns, dialect)), dialect);
       downloadText(exportFileName(t(options.title), dateIn(installationTimeZone.value, new Date())), text,
         CSV_MIME_TYPE);

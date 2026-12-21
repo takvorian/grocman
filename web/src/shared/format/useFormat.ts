@@ -1,6 +1,7 @@
 import { useText } from '@/shared/i18n';
 import {
-  dateIn, formatAmount, formatDate, formatDateTime, formatNumber, formatPrice, formatRelativeDuration, type Decimal,
+  dateIn, formatAmount, formatDate, formatDateTime, formatNumber, formatPreciseDateTime, formatPrice,
+  formatRelativeDuration, type Decimal,
 } from './formatters';
 import { installationCurrency } from './installation';
 import { installationTimeZone } from './timeZone';
@@ -20,6 +21,9 @@ export function useFormat() {
     date: (date: string) => formatDate(locale.value, date),
     /** An instant in the installation's time zone. */
     dateTime: (instant: string | Date) => formatDateTime(locale.value, instant, installationTimeZone.value),
+    /** An instant to the second with the zone's name, in the installation's time zone. */
+    preciseDateTime: (instant: string | Date) => formatPreciseDateTime(locale.value, instant,
+      installationTimeZone.value),
     relativeDuration: (seconds: number) => formatRelativeDuration(locale.value, seconds),
     /** Today's date (`YYYY-MM-DD`) in the installation's time zone. */
     today: (now: Date = new Date()) => dateIn(installationTimeZone.value, now),

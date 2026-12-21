@@ -1,12 +1,17 @@
 import { readonly, ref, type Ref } from 'vue';
 import { ErrorCode, ifMatch, isApiError } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
-import { textKey, useText } from '@/shared/i18n';
+import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
 
 /** W00.7: one deletion, as `useDeletion().remove` takes it. */
 export interface DeletionRequest {
   /** The name of the thing, for the question ("Delete “Milk”?") and the messages. */
   name: string;
+  /**
+   * A question of its own instead of "Delete “{name}”?", when deleting takes more with it than the name says (a
+   * language takes its translations); title and buttons stay the usual ones.
+   */
+  question?: { message: TextKey; args: readonly TextArgument[] };
   /** The version the user saw: sent as `If-Match` (API-C-6). */
   version: number;
   /** Sends the DELETE with the headers given: `(headers) => call(api.deleteRole({ path: { id }, headers }))`. */
@@ -30,12 +35,12 @@ export interface Deletion {
   remove(request: DeletionRequest): Promise<boolean>;
 }
 
-/** The usual delete question: "Delete “{name}”?" with a destructive "Delete" button. */
-export function confirmDelete(name: string): Promise<boolean> {
+/** The usual delete question: "Delete “{name}”?" (or a message of its own) with a destructive "Delete" button. */
+export function confirmDelete(name: string, question?: DeletionRequest['question']): Promise<boolean> {
   return confirm({
     title: textKey('web.confirm.deleteTitle'),
-    message: textKey('web.confirm.deleteMessage'),
-    args: [name],
+    message: question?.message ?? textKey('web.confirm.deleteMessage'),
+    args: question?.args ?? [name],
     confirm: textKey('web.confirm.delete'),
     cancel: textKey('web.confirm.cancel'),
     destructive: true,
@@ -79,7 +84,7 @@ export function useDeletion(): Deletion {
     }
     busy.value = true;
     try {
-      if (!(await confirmDelete(request.name))) {
+      if (!(await confirmDelete(request.name, request.question))) {
         return false;
       }
       message.value = undefined;

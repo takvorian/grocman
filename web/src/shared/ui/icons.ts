@@ -3,7 +3,9 @@ import angleDoubleRight from '@openvue/openicons/raw-svg/angle-double-right.svg?
 import angleDown from '@openvue/openicons/raw-svg/angle-down.svg?url';
 import angleLeft from '@openvue/openicons/raw-svg/angle-left.svg?url&no-inline';
 import angleRight from '@openvue/openicons/raw-svg/angle-right.svg?url&no-inline';
+import arrowDown from '@openvue/openicons/raw-svg/arrow-down.svg?url&no-inline';
 import arrows from '@openvue/openicons/raw-svg/arrow-right-arrow-left.svg?url';
+import arrowUp from '@openvue/openicons/raw-svg/arrow-up.svg?url&no-inline';
 import bars from '@openvue/openicons/raw-svg/bars.svg?url';
 import book from '@openvue/openicons/raw-svg/book.svg?url';
 import box from '@openvue/openicons/raw-svg/box.svg?url';
@@ -18,6 +20,7 @@ import ellipsis from '@openvue/openicons/raw-svg/ellipsis-v.svg?url&no-inline';
 import filterSlash from '@openvue/openicons/raw-svg/filter-slash.svg?url&no-inline';
 import history from '@openvue/openicons/raw-svg/history.svg?url';
 import home from '@openvue/openicons/raw-svg/home.svg?url';
+import language from '@openvue/openicons/raw-svg/language.svg?url&no-inline';
 import moon from '@openvue/openicons/raw-svg/moon.svg?url';
 import pencil from '@openvue/openicons/raw-svg/pencil.svg?url&no-inline';
 import plus from '@openvue/openicons/raw-svg/plus.svg?url&no-inline';
@@ -27,14 +30,14 @@ import signOut from '@openvue/openicons/raw-svg/sign-out.svg?url';
 import sortAlt from '@openvue/openicons/raw-svg/sort-alt.svg?url&no-inline';
 import sortDown from '@openvue/openicons/raw-svg/sort-amount-down.svg?url&no-inline';
 import sortUp from '@openvue/openicons/raw-svg/sort-amount-up-alt.svg?url&no-inline';
+import starFill from '@openvue/openicons/raw-svg/star-fill.svg?url&no-inline';
 import sun from '@openvue/openicons/raw-svg/sun.svg?url';
 import table from '@openvue/openicons/raw-svg/table.svg?url&no-inline';
 import times from '@openvue/openicons/raw-svg/times.svg?url';
 import trash from '@openvue/openicons/raw-svg/trash.svg?url&no-inline';
+import undo from '@openvue/openicons/raw-svg/undo.svg?url&no-inline';
+import upload from '@openvue/openicons/raw-svg/upload.svg?url&no-inline';
 import user from '@openvue/openicons/raw-svg/user.svg?url';
-import arrowUp from '@openvue/openicons/raw-svg/arrow-up.svg?url&no-inline';
-import arrowDown from '@openvue/openicons/raw-svg/arrow-down.svg?url&no-inline';
-import starFill from '@openvue/openicons/raw-svg/star-fill.svg?url&no-inline';
 
 /**
  * D10, H11: the icons of the application under its own names. Only these SVG files of the icon set are bundled (small
@@ -68,6 +71,9 @@ export const ICONS = {
   delete: trash,
   reload: refresh,
   download,
+  upload,
+  undo,
+  languages: language,
   columns: table,
   resetFilters: filterSlash,
   sortable: sortAlt,

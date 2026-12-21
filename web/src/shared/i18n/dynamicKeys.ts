@@ -1,18 +1,43 @@
-import { PERMISSIONS, type BookingTypeResponse, type KeyTypeResponse } from '@/api';
+import {
+  PERMISSIONS, type BookingTypeResponse, type KeyTypeResponse, type PermissionAreaResponse, type PermissionEntryResponse,
+  type TextResponse,
+} from '@/api';
 import type { TextKey } from './textKey';
+
+/** The areas of the permission matrix (W24.3, D22 e), in the order of `GET /permissions`. */
+const PERMISSION_AREAS = [
+  'STOCK', 'SHOPPING', 'INVENTORY', 'RECIPE', 'MEALPLAN', 'MASTERDATA', 'KEYS', 'JOURNAL', 'SETTINGS', 'USER',
+] as const satisfies readonly PermissionAreaResponse['area'][];
+/** The kinds of the permission matrix (W24.3, D22 e). */
+const PERMISSION_KINDS = ['READ', 'BOOK', 'REVERSE', 'WRITE', 'ADMIN'] as const satisfies
+  readonly PermissionEntryResponse['kind'][];
+
+type MissingArea = Exclude<PermissionAreaResponse['area'], (typeof PERMISSION_AREAS)[number]>;
+type MissingKind = Exclude<PermissionEntryResponse['kind'], (typeof PERMISSION_KINDS)[number]>;
+/** The type checks fail when the contract gains an area or a kind that is not listed here. */
+const everyAreaListed: [MissingArea] extends [never] ? true : never = true;
+const everyKindListed: [MissingKind] extends [never] ? true : never = true;
+void everyAreaListed;
+void everyKindListed;
+
+/** W25.2: the status of a text in a language; the type check fails when the contract gains or loses one. */
+const TEXT_STATUSES = ['DEFAULT', 'MODIFIED', 'MISSING'] as const satisfies readonly TextResponse['status'][];
+type MissingTextStatus = Exclude<TextResponse['status'], (typeof TEXT_STATUSES)[number]>;
+const everyTextStatusListed: [MissingTextStatus] extends [never] ? true : never = true;
+void everyTextStatusListed;
 
 /** FM-BK: every booking type once, in the order of the contract; the type check fails when the contract changes. */
 export const BOOKING_TYPES = [
   'PURCHASE', 'CONSUME', 'SPOIL', 'OPEN', 'TRANSFER', 'SPLIT', 'MERGE', 'STATE_CHANGE', 'INVENTORY', 'PRODUCE', 'REVERSAL',
 ] as const satisfies readonly BookingTypeResponse['bookingType'][];
-const everyBookingTypeListed: [Exclude<BookingTypeResponse['bookingType'], (typeof BOOKING_TYPES)[number]>] extends [never]
-  ? true : never = true;
+type MissingBookingType = Exclude<BookingTypeResponse['bookingType'], (typeof BOOKING_TYPES)[number]>;
+const everyBookingTypeListed: [MissingBookingType] extends [never] ? true : never = true;
 void everyBookingTypeListed;
 
-/** FM-K-1, FM-K-4: what a key type is for. */
+/** FM-K-1, FM-K-4: what a key type is for; the type check fails when the contract gains or loses one. */
 export const KEY_USAGES = ['BOOKING', 'PRODUCT'] as const satisfies readonly KeyTypeResponse['usage'][];
-const everyKeyUsageListed: [Exclude<KeyTypeResponse['usage'], (typeof KEY_USAGES)[number]>] extends [never] ? true : never
-  = true;
+type MissingKeyUsage = Exclude<KeyTypeResponse['usage'], (typeof KEY_USAGES)[number]>;
+const everyKeyUsageListed: [MissingKeyUsage] extends [never] ? true : never = true;
 void everyKeyUsageListed;
 
 /**
@@ -22,6 +47,13 @@ void everyKeyUsageListed;
  */
 export const DECLARED_ENUMS = {
   Permission: PERMISSIONS,
+  /** `general.weekStart` (java.time.DayOfWeek). */
+  DayOfWeek: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
+  /** `general.colorScheme`, `user.colorScheme`. */
+  ColorScheme: ['LIGHT', 'DARK', 'SYSTEM'],
+  PermissionArea: PERMISSION_AREAS,
+  PermissionKind: PERMISSION_KINDS,
+  TextStatus: TEXT_STATUSES,
   BookingType: BOOKING_TYPES,
   KeyUsage: KEY_USAGES,
 } as const satisfies Record<string, readonly string[]>;

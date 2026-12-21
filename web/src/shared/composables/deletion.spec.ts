@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, ErrorCode } from '@/api';
 import { setUpApp, withSetup } from '@/test/app';
+import { textKey } from '@/shared/i18n';
 import { testUser } from '@/test/fakeServer';
 import { openConfirmation } from './confirmation';
 import { useDeletion, type DeletionRequest } from './deletion';
@@ -28,6 +29,19 @@ describe('deleting with the usual question (W00.7)', () => {
     expect(milk.done).toHaveBeenCalledTimes(1);
     expect(milk.refresh).not.toHaveBeenCalled();
     expect(deletion.busy.value).toBe(false);
+  });
+
+  it('W00.7, W25.3: a question of its own replaces the message; title and buttons stay', async () => {
+    setUpApp();
+    const deletion = withSetup(() => useDeletion());
+    const french = { ...request(() => Promise.resolve()),
+      question: { message: textKey('web.languages.deleteMessage'), args: ['Français', '12'] } };
+    const result = deletion.remove(french);
+    await vi.waitFor(() => expect(openConfirmation().value?.request).toMatchObject({
+      title: 'web.confirm.deleteTitle', message: 'web.languages.deleteMessage', args: ['Français', '12'],
+      confirm: 'web.confirm.delete', destructive: true }));
+    await answer(true);
+    expect(await result).toBe(true);
   });
 
   it('W00.7: "cancel" sends nothing', async () => {

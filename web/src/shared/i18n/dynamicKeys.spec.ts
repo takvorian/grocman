@@ -8,9 +8,13 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
 
   it('lists every key of every declared enum', () => {
     expect(allDynamicKeys()).toContain('common.enum.Permission.USER_ADMIN');
+    expect(allDynamicKeys()).toContain('common.enum.DayOfWeek.SATURDAY');
+    expect(allDynamicKeys()).toContain('common.enum.ColorScheme.SYSTEM');
+    expect(allDynamicKeys()).toContain('common.enum.PermissionArea.USER');
+    expect(allDynamicKeys()).toContain('common.enum.PermissionKind.ADMIN');
+    expect(allDynamicKeys()).toContain('common.enum.TextStatus.MISSING');
     expect(allDynamicKeys()).toContain('common.enum.BookingType.PRODUCE');
     expect(allDynamicKeys()).toContain('common.enum.KeyUsage.PRODUCT');
-    // 17 permissions, 11 booking types, 2 key usages
-    expect(allDynamicKeys()).toHaveLength(30);
+    expect(allDynamicKeys()).toHaveLength(17 + 7 + 3 + 10 + 5 + 3 + 11 + 2);
   });
 });

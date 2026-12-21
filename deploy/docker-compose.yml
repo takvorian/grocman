@@ -10,7 +10,8 @@ name: grocman
 
 services:
   app:
-    image: ghcr.io/takvorian/grocman:${GROCMAN_VERSION:-latest}
+    # Published by the repository's CI (docs/en/operations.md, "Images and CI"): backend, web UI and APK in one image.
+    image: ghcr.io/${GROCMAN_IMAGE_OWNER:?set GROCMAN_IMAGE_OWNER (GitHub owner that publishes the images, lower case)}/grocman:${GROCMAN_VERSION:-latest}
     container_name: grocman-app
     restart: unless-stopped
     depends_on:
@@ -67,7 +68,7 @@ services:
   # - Log: "Backup ok: <file>" or "BACKUP FAILED". Immediate dump: docker exec grocman-backup backup now
   # - Script and details: deploy/backup/backup.sh in the repository. Needs no Docker socket.
   backup:
-    image: ghcr.io/takvorian/grocman-backup:${GROCMAN_VERSION:-latest}
+    image: ghcr.io/${GROCMAN_IMAGE_OWNER:?set GROCMAN_IMAGE_OWNER (GitHub owner that publishes the images, lower case)}/grocman-backup:${GROCMAN_VERSION:-latest}
     container_name: grocman-backup
     restart: unless-stopped
     depends_on:

@@ -54,7 +54,7 @@ function focusLeft(event: FocusEvent): void {
         v-for="column in hideable"
         :id="`${panelId}-${column.key}`"
         :key="column.key"
-        :label="t(column.label)"
+        :label="t(column.label, column.labelArgs)"
         :model-value="list.isVisible(column.key)"
         :disabled="lastVisible && list.isVisible(column.key)"
         @update:model-value="list.setVisible(column.key, $event)"
