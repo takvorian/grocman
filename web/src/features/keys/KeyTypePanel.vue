@@ -32,7 +32,10 @@ const headingId = useId();
 const keyType = ref<KeyType>();
 const keys = ref<Key[]>([]);
 const status = ref<'loading' | 'ready' | 'gone'>('loading');
-/** A change of a key runs: the next waits (the order is sent with the versions of the last answer). */
+/**
+ * A change of the keys runs (a key, the order, a deletion): until it is answered the order cannot be moved and the key
+ * menus are disabled, visibly, so no change is sent with outdated versions and none is dropped unseen.
+ */
 const busy = ref(false);
 const keysMessage = ref<string>();
 const editing = ref<{ key?: Key }>();
@@ -90,6 +93,11 @@ const bookingTypeOptions = useBookingTypeOptions(() => props.bookingTypes, props
 const hasActiveKey = computed(() => keys.value.some((key) => key.active));
 /** D18 d: "required" can be set only once the type has an active key (the server refuses it otherwise). */
 const requiredLocked = computed(() => !hasActiveKey.value && !form.values.required);
+/** FM-BK-4, D18 d: the only active key of a required type can be neither deactivated nor deleted. */
+const lastActiveKey = computed(() => {
+  const active = keys.value.filter((key) => key.active);
+  return keyType.value?.required === true && active.length === 1 ? active[0] : undefined;
+});
 const bookingTypeNames = computed(() => (keyType.value?.bookingTypes ?? [])
   .map((bookingType) => t(enumKey('BookingType', bookingType))).join(', '));
 
@@ -148,18 +156,33 @@ function setActive(key: Key, active: boolean): Promise<void> {
   });
 }
 
-function remove(key: Key): void {
+/** W00.7: deleting asks first; question and request count as a change of the keys (`busy`). */
+async function remove(key: Key): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
   keysMessage.value = undefined;
-  void deletion.remove({ name: key.name, version: key.version, send: (headers) => deleteKey(key, headers),
-    done: async () => {
-      await reloadKeys();
-      emit('changed');
-    },
-    refresh: reloadKeys });
+  try {
+    await deletion.remove({ name: key.name, version: key.version, send: (headers) => deleteKey(key, headers),
+      done: async () => {
+        await reloadKeys();
+        emit('changed');
+      },
+      refresh: reloadKeys });
+  } finally {
+    busy.value = false;
+  }
 }
 
-/** W22.2: the new order is shown at once and sent; a refusal puts the previous order back and says why. */
+/**
+ * W22.2: the new order is shown at once and sent. A refusal (4xx) says why and shows the keys as they are now; any
+ * other failure (5xx, lost connection) puts the previous order back, since nothing is read again then.
+ */
 function move(from: number, to: number): Promise<void> {
+  if (busy.value) {
+    return Promise.resolve(); // the list refuses moves while busy; the page does not rely on it
+  }
   const previous = keys.value;
   const reordered = moveItem(previous, from, to);
   keys.value = reordered;
@@ -186,12 +209,17 @@ function actions(key: Key): MenuEntry[] {
       : { kind: 'action', id: 'makeDefault', label: t('web.keys.keys.makeDefault'), icon: 'defaultChoice',
         select: () => void setDefault(key, true) });
   }
-  entries.push(key.active
-    ? { kind: 'action', id: 'deactivate', label: t('web.keys.keys.deactivate'), select: () => void setActive(key, false) }
-    : { kind: 'action', id: 'activate', label: t('web.keys.keys.activate'), select: () => void setActive(key, true) });
-  if (key.usageCount === 0) {
+  const lastActive = key.id === lastActiveKey.value?.id;
+  if (!key.active) {
+    entries.push({ kind: 'action', id: 'activate', label: t('web.keys.keys.activate'),
+      select: () => void setActive(key, true) });
+  } else if (!lastActive) {
+    entries.push({ kind: 'action', id: 'deactivate', label: t('web.keys.keys.deactivate'),
+      select: () => void setActive(key, false) });
+  }
+  if (key.usageCount === 0 && !lastActive) {
     entries.push({ kind: 'separator', id: 'separator' },
-      { kind: 'action', id: 'delete', label: t('web.keys.keys.delete'), icon: 'delete', select: () => remove(key) });
+      { kind: 'action', id: 'delete', label: t('web.keys.keys.delete'), icon: 'delete', select: () => void remove(key) });
   }
   return entries;
 }
@@ -295,12 +323,15 @@ async function submit(): Promise<void> {
             </span>
             <span v-else class="key-row__count">{{ t('web.keys.keys.products', [format.number(item.usageCount)]) }}</span>
             <UiMenuButton v-if="canWrite" :id="`key-actions-${item.id}`" :label="t('web.list.rowActions', [item.name])"
-              :entries="actions(item)">
+              :entries="actions(item)" :disabled="busy">
               <UiIcon name="more" />
             </UiMenuButton>
           </div>
         </template>
       </UiOrderableList>
+      <p v-if="canWrite && lastActiveKey !== undefined" class="key-type__hint">
+        {{ t('web.keys.keys.lastActive', [lastActiveKey.name]) }}
+      </p>
       <p class="key-type__hint">{{ t('web.keys.keys.deleteHint') }}</p>
     </template>
     <KeyDialog v-if="canWrite" :open="editing !== undefined" :key-type-id="typeId" :key-to-edit="editing?.key"

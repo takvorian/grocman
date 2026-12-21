@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse, Permission } from '@/api';
-import { renderApp, type AppOptions } from '@/test/app';
+import { renderApp, settle, type AppOptions } from '@/test/app';
 import { problemResponse, testUser, withPermissions } from '@/test/fakeServer';
 import { installKeysServer, KEYS_PATH, shippedKeys, type KeysState } from '@/test/keys/keysServer';
 
@@ -411,7 +411,7 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
       await vi.waitFor(() => expect(within(keyRow('Expired')).queryByText('Inactive')).toBeNull());
     });
 
-  it('D18 d: the last active key of a required type is refused (422 with the reason); the list shows the real state',
+  it('D18 d, FM-BK-4: the only active key of a required type offers neither "deactivate" nor "delete" and says why',
     async () => {
       const state = shippedKeys();
       state.keys.filter((entry) => entry.id === 31 || entry.id === 32).forEach((entry) => {
@@ -419,24 +419,80 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
         entry.isDefault = false;
       });
       const { user } = await renderType('Spoilage reason', { state });
-      // someone else changed the name of the last active key meanwhile: the reload shows it
+      await vi.waitFor(() => expect(screen.getByText('“Dropped” is the only active key of this required key type, so '
+        + 'it can be neither deactivated nor deleted. Add or activate another key first, or make the key type '
+        + 'optional.')).toBeInTheDocument());
+      await user.click(screen.getByRole('button', { name: 'Actions for Dropped' }));
+      expect(await screen.findByRole('menuitem', { name: 'Make default' })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Deactivate' })).toBeNull();
+      expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+      await user.keyboard('{Escape}');
+      // another key active again: both actions come back, the note goes
+      await chooseKeyAction(user, 'Mould', 'Activate');
+      await vi.waitFor(() => expect(screen.queryByText(/is the only active key/)).toBeNull());
+      await user.click(screen.getByRole('button', { name: 'Actions for Dropped' }));
+      expect(await screen.findByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+    });
+
+  it('D18 d: when someone else deactivated the other keys meanwhile, the server\'s 422 is shown and the list reloads',
+    async () => {
+      const { user, state } = await renderType('Spoilage reason');
+      state.keys.filter((entry) => entry.id === 31 || entry.id === 32).forEach((entry) => {
+        entry.active = false;
+        entry.isDefault = false;
+        entry.version += 1;
+      });
       state.keys.find((entry) => entry.id === 33)!.color = '#000000';
       await chooseKeyAction(user, 'Dropped', 'Deactivate');
       expect(await screen.findByText(/This is the last active key of a required key type/)).toBeInTheDocument();
       await vi.waitFor(() => expect(within(keyRow('Dropped')).getByText('#000000')).toBeInTheDocument());
       expect(within(keyRow('Dropped')).queryByText('Inactive')).toBeNull();
-      // deleting it is refused alike; the page shows the newest reason only, not both
-      await chooseKeyAction(user, 'Dropped', 'Delete');
-      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
-      await vi.waitFor(() => expect(screen.getAllByRole('alert')
-        .filter((alert) => /This is the last active key/.test(alert.textContent))).toHaveLength(1));
-      expect(keyNames()).toEqual(['Expired', 'Mould', 'Dropped']);
-      await chooseKeyAction(user, 'Dropped', 'Deactivate');
-      await vi.waitFor(() => expect(screen.getAllByRole('alert')
-        .filter((alert) => /This is the last active key/.test(alert.textContent))).toHaveLength(1));
+      expect(within(keyRow('Mould')).getByText('Inactive')).toBeInTheDocument();
+      expect(screen.getByText(/“Dropped” is the only active key/)).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Close message' }));
       expect(screen.queryByText(/This is the last active key/)).toBeNull();
     });
+
+  it('D18 d: a refused delete (raced) shows the newest reason only; the next action takes it away', async () => {
+    const { user, state } = await renderType('Spoilage reason');
+    state.keys.find((entry) => entry.id === 32)!.version += 1;
+    await chooseKeyAction(user, 'Mould', 'Make default');
+    expect(await screen.findByText(/The keys were changed by someone else/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Actions for Dropped' })).toBeEnabled());
+    // someone else deactivates the two others: this page still offers to delete "Dropped"
+    state.keys.filter((entry) => entry.id === 31 || entry.id === 32).forEach((entry) => {
+      entry.active = false;
+      entry.isDefault = false;
+    });
+    await chooseKeyAction(user, 'Dropped', 'Delete');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText(/This is the last active key of a required key type/)).toBeInTheDocument();
+    expect(screen.queryByText(/The keys were changed by someone else/)).toBeNull();
+    await vi.waitFor(() => expect(screen.getByText(/“Dropped” is the only active key/)).toBeInTheDocument());
+    await chooseKeyAction(user, 'Mould', 'Activate');
+    await vi.waitFor(() => expect(within(keyRow('Mould')).queryByText('Inactive')).toBeNull());
+    expect(screen.queryByText(/This is the last active key/)).toBeNull();
+  });
+
+  it('D18 d: the key dialog gets the same 422 before a taken name (the server\'s order of checks)', async () => {
+    const state = shippedKeys();
+    state.keys.filter((entry) => entry.id === 31 || entry.id === 32).forEach((entry) => {
+      entry.active = false;
+      entry.isDefault = false;
+    });
+    const { user, server } = await renderType('Spoilage reason', { state });
+    await chooseKeyAction(user, 'Dropped', 'Edit');
+    const dialog = await screen.findByRole('dialog', { name: 'Edit key “Dropped”' });
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Mould');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Active' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText(/This is the last active key of a required key type/)).toBeInTheDocument();
+    expect(name).not.toHaveAccessibleDescription(/already used/);
+    expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/33`)).toHaveLength(1);
+  });
 
   it('FM-K-3: a used key has no delete action; an unused one is deleted after the question', async () => {
     const { user, server } = await renderType('Spoilage reason');
@@ -542,6 +598,131 @@ describe('order of the keys (W22.2)', () => {
     expect(keyNames()).toEqual(['Expired', 'Mould', 'Dropped']);
   });
 });
+
+describe('order failures and running changes (W22.2, W00.7)', () => {
+  /** The order endpoint answered by `failure` once, then as the server does. */
+  function failingOrderOnce(failure: () => Response | Promise<Response>): AppOptions['before'] {
+    return (server) => {
+      const original = server.handlerFor('PUT', `${KEYS_PATH}/3/keys/order`);
+      let failed = false;
+      server.on('PUT', `${KEYS_PATH}/3/keys/order`, (request) => {
+        if (failed) {
+          return original(request);
+        }
+        failed = true;
+        return failure();
+      });
+    };
+  }
+
+  it.each([
+    ['a server error (500)', () => problemResponse(500, 'INTERNAL_ERROR', 'Internal error.'),
+      'Something went wrong. Please try again.'],
+    ['a lost connection', () => Promise.reject(new TypeError('offline')), 'The server cannot be reached.'],
+  ])('W22.2: after %s the previous order is back, the message is shown and the next move works', async (_name,
+    failure, message) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { user, server } = await renderType('Spoilage reason', { before: failingOrderOnce(failure) });
+    await user.click(screen.getByRole('button', { name: 'Move “Mould” up' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Mould', 'Dropped']));
+    // nothing was read again: the versions are those of the first load
+    expect(server.requestsTo('GET', `${KEYS_PATH}/3/keys`)).toHaveLength(1);
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Move “Dropped” up' }))
+      .not.toHaveAttribute('aria-disabled'));
+    await user.click(screen.getByRole('button', { name: 'Move “Dropped” up' }));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)).toHaveLength(2));
+    expect(await bodyOf(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)[1])).toEqual({
+      keys: [{ id: 31, version: 0 }, { id: 33, version: 0 }, { id: 32, version: 0 }],
+    });
+    await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Dropped', 'Mould']));
+    consoleError.mockRestore();
+  });
+
+  /** Holds the answers of `method path` until `open()`. */
+  function gated(method: string, path: string): { before: AppOptions['before']; open: () => void } {
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return {
+      open: () => open(),
+      before: (server) => {
+        const original = server.handlerFor(method, path);
+        server.on(method, path, async (request) => {
+          await gate;
+          return original(request);
+        });
+      },
+    };
+  }
+
+  function keyMenus(): HTMLElement[] {
+    return within(keyList()).getAllByRole('button', { name: /^Actions for / });
+  }
+
+  it('W00.7: while the order is saved the key menus are disabled, so no action is dropped unseen', async () => {
+    const order = gated('PUT', `${KEYS_PATH}/3/keys/order`);
+    const { user } = await renderType('Spoilage reason', { before: order.before });
+    keyMenus().forEach((menu) => expect(menu).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Move “Mould” up' }));
+    await vi.waitFor(() => keyMenus().forEach((menu) => expect(menu).toBeDisabled()));
+    order.open();
+    await vi.waitFor(() => keyMenus().forEach((menu) => expect(menu).toBeEnabled()));
+    expect(keyNames()).toEqual(['Mould', 'Expired', 'Dropped']);
+  });
+
+  it('W00.7: while a key is saved or deleted the order cannot be moved and the other menus are disabled',
+    async () => {
+      const save = gated('PUT', `${KEYS_PATH}/3/keys/32`);
+      const removal = gated('DELETE', `${KEYS_PATH}/3/keys/33`);
+      const { user, server } = await renderType('Spoilage reason', {
+        before: (fake) => {
+          save.before?.(fake);
+          removal.before?.(fake);
+        },
+      });
+      await chooseKeyAction(user, 'Mould', 'Make default');
+      await vi.waitFor(() => keyMenus().forEach((menu) => expect(menu).toBeDisabled()));
+      expect(screen.getByRole('button', { name: 'Move “Dropped” up' })).toHaveAttribute('aria-disabled', 'true');
+      save.open();
+      await vi.waitFor(() => keyMenus().forEach((menu) => expect(menu).toBeEnabled()));
+      await chooseKeyAction(user, 'Dropped', 'Delete');
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+      await vi.waitFor(() => expect(server.requestsTo('DELETE', `${KEYS_PATH}/3/keys/33`)).toHaveLength(1));
+      await vi.waitFor(() => keyMenus().forEach((menu) => expect(menu).toBeDisabled()));
+      await user.click(screen.getByRole('button', { name: 'Move “Dropped” up' }));
+      expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)).toHaveLength(0);
+      removal.open();
+      await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Mould']));
+      keyMenus().forEach((menu) => expect(menu).toBeEnabled());
+    });
+
+  it('W22.2: a move reaching the page while a change runs is refused by the page too (not only by the list)',
+    async () => {
+      const save = gated('PUT', `${KEYS_PATH}/3/keys/32`);
+      const { user, server } = await renderType('Spoilage reason', { before: save.before });
+      await chooseKeyAction(user, 'Mould', 'Make default');
+      // the list itself refuses moves while busy; here its event reaches the page anyway
+      emitFromList('move', 2, 0);
+      await settle();
+      expect(keyNames()).toEqual(['Expired', 'Mould', 'Dropped']);
+      save.open();
+      await vi.waitFor(() => expect(within(keyRow('Mould')).getByText('Default')).toBeInTheDocument());
+      expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)).toHaveLength(0);
+      expect(keyNames()).toEqual(['Expired', 'Mould', 'Dropped']);
+    });
+});
+
+/** Emits an event of the orderable list as if it had sent it (its Vue instance, reached through its element). */
+function emitFromList(event: 'move', from: number, to: number): void {
+  const element = keyList() as HTMLElement & { __vueParentComponent?: { emit: (name: string, ...args: unknown[]) => void } };
+  const instance = element.__vueParentComponent;
+  if (instance === undefined) {
+    throw new Error('no list component');
+  }
+  instance.emit(event, from, to);
+}
 
 describe('permissions of the keys page (Q-SEC-7, D3)', () => {
   it('D3: every signed-in user finds the keys in the navigation, also without any permission', async () => {
