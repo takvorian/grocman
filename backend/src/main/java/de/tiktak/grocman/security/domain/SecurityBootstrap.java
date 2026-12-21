@@ -12,7 +12,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * First start (runs at every start, changes only what is missing):
@@ -43,14 +42,14 @@ public class SecurityBootstrap {
 
     SecurityBootstrap(RoleRepository roles, UserAccountRepository users, UserAccountService accounts,
             InstallationLanguage installationLanguage, @Value("${grocman.admin.username}") String adminUsername,
-            @Value("${grocman.admin.password}") String adminPassword, PlatformTransactionManager transactionManager) {
+            @Value("${grocman.admin.password}") String adminPassword, StartupAttempts attempts) {
         this.roles = roles;
         this.users = users;
         this.accounts = accounts;
         this.installationLanguage = installationLanguage;
         this.adminUsername = adminUsername;
         this.adminPassword = adminPassword;
-        this.attempts = new StartupAttempts(transactionManager);
+        this.attempts = attempts;
     }
 
     /**

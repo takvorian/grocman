@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tiktak.grocman.common.domain.StartupAttempts;
 import de.tiktak.grocman.common.text.InstallationLanguage;
 import de.tiktak.grocman.common.text.PropertiesMessageResolver;
 import de.tiktak.grocman.keys.persistence.BookingKeyRepository;
@@ -25,7 +26,8 @@ class KeysBootstrapTest {
     private final BookingKeyRepository keys = mock(BookingKeyRepository.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final KeysBootstrap bootstrap = new KeysBootstrap(keyTypes, keys,
-            new InstallationLanguage(new PropertiesMessageResolver(), "en"), transactions);
+            new InstallationLanguage(new PropertiesMessageResolver(), "en"),
+            new StartupAttempts(transactions, StartupAttempts.MAX_ATTEMPTS, duration -> { }));
 
     KeysBootstrapTest() {
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());

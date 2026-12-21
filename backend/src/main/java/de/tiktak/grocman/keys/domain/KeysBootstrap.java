@@ -7,7 +7,6 @@ import de.tiktak.grocman.keys.persistence.KeyTypeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Shipped key types and keys (FM-K-2, FM-K-4, Q-I18N-7), run at every start.
@@ -31,11 +30,11 @@ public class KeysBootstrap {
     private final StartupAttempts attempts;
 
     KeysBootstrap(KeyTypeRepository keyTypes, BookingKeyRepository keys, InstallationLanguage installationLanguage,
-            PlatformTransactionManager transactionManager) {
+            StartupAttempts attempts) {
         this.keyTypes = keyTypes;
         this.keys = keys;
         this.installationLanguage = installationLanguage;
-        this.attempts = new StartupAttempts(transactionManager);
+        this.attempts = attempts;
     }
 
     /**
