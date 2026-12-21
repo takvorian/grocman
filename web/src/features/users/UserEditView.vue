@@ -39,7 +39,6 @@ const { t } = useText();
 const format = useFormat();
 const route = useRoute();
 const router = useRouter();
-const id = Number(route.params.id);
 const languages = useLanguageOptions();
 const roles = useRoles();
 const deletion = useDeletion();
@@ -70,12 +69,14 @@ function toForm(response: UserResponse): FormState<UserForm> {
 }
 
 const record = useRoutedRecord({
+  idParam: route.params.id,
   reload: load,
   onGone: () => {
     passwordDialog.value = false;
     form.reset();
   },
 });
+const { id } = record;
 
 async function load(): Promise<void> {
   const response = await record.load(() => call(api.getUser({ path: { id } })));

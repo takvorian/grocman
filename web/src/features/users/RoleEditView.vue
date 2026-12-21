@@ -33,7 +33,6 @@ const format = useFormat();
 const route = useRoute();
 const router = useRouter();
 const deletion = useDeletion();
-const id = route.params.id === undefined ? undefined : Number(route.params.id);
 const role = ref<RoleResponse>();
 const matrix = ref<PermissionsResponse>();
 const editable = computed(() => role.value?.editable ?? true);
@@ -45,7 +44,9 @@ function toForm(response: RoleResponse): FormState<RoleForm> {
   return { values: { name: response.name, permissions: [...response.permissions] }, version: response.version };
 }
 
-const record = useRoutedRecord({ reload: load, onGone: () => form.reset() });
+const record = useRoutedRecord({ idParam: route.params.id, reload: load, onGone: () => form.reset() });
+/** Without an id in the address the page creates a role. */
+const id = route.params.id === undefined ? undefined : record.id;
 
 /** The permission matrix (once) and the role, if the page edits one. */
 async function load(): Promise<void> {

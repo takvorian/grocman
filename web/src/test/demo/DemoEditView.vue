@@ -29,7 +29,6 @@ interface DemoForm {
 const { t } = useText();
 const route = useRoute();
 const router = useRouter();
-const id = Number(route.params.id);
 /** DECIMAL(15,4): the field and its rule share the limits. */
 const AMOUNT_DIGITS = { fractionDigits: 4, integerDigits: 11 };
 const AMOUNT = decimal(AMOUNT_DIGITS);
@@ -59,7 +58,8 @@ function toChange(changes: Partial<DemoForm>): DemoChange {
   };
 }
 
-const record = useRoutedRecord({ reload: load, onGone: () => form.reset() });
+const record = useRoutedRecord({ idParam: route.params.id, reload: load, onGone: () => form.reset() });
+const { id } = record;
 
 async function load(): Promise<void> {
   const item = await record.load(() => demoApi.get(id));
