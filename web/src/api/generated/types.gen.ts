@@ -2489,13 +2489,13 @@ export type ResolveUnitConversionData = {
          */
         amount: number;
         /**
-         * Id of the unit of the amount.
+         * The unit of the amount: its id (digits only) or its abbreviation.
          */
-        from: number;
+        from: string;
         /**
-         * Id of the unit to convert to.
+         * The unit to convert to: its id (digits only) or its abbreviation.
          */
-        to: number;
+        to: string;
     };
     url: '/api/v1/unit-conversions/resolve';
 };

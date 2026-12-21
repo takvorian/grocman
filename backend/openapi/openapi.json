@@ -2122,7 +2122,7 @@
     },
     "/api/v1/container-types" : {
       "get" : {
-        "description" : "Without sort parameter in their order (sortOrder).",
+        "description" : "Without sort parameter in their order (sortOrder); equal positions (two container types created at the same moment) by id, like every sort.",
         "operationId" : "listContainerTypes",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -2255,7 +2255,7 @@
     },
     "/api/v1/container-types/order" : {
       "put" : {
-        "description" : "400 DUPLICATE on containerTypes when the list names one twice, 409 CONTAINER_TYPE_ORDER_MISMATCH when the list does not name exactly the current container types, 409 CONCURRENT_MODIFICATION when one was changed since it was read. Returns all container types in the new order.",
+        "description" : "400 DUPLICATE on containerTypes when the list names one twice, 409 ORDER_MISMATCH when the list does not name exactly the current container types, 409 CONCURRENT_MODIFICATION when one was changed since it was read. Returns all container types in the new order.",
         "operationId" : "reorderContainerTypes",
         "requestBody" : {
           "content" : {
@@ -5045,7 +5045,7 @@
     },
     "/api/v1/unit-conversions" : {
       "get" : {
-        "description" : "Without sort parameter in creation order.",
+        "description" : "Without sort parameter in creation order; fromUnit and toUnit sort by the unit's name ignoring case and accents (W07.3).",
         "operationId" : "listUnitConversions",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -5188,7 +5188,7 @@
     },
     "/api/v1/unit-conversions/resolve" : {
       "get" : {
-        "description" : "FM-U-3: per pair of units the most specific conversion counts, then the shortest chain is used; the result is rounded once, half up, to four decimal places. 400 UNIT_UNKNOWN on from or to; 422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.",
+        "description" : "FM-U-3: per pair of units the most specific conversion counts, then the shortest chain is used; the result is rounded once, half up, to four decimal places. A unit is named by its id or its abbreviation (API-C-9; that is why abbreviations are unique ignoring case and accents, and never digits only). 400 UNIT_UNKNOWN on from or to; 422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.",
         "operationId" : "resolveUnitConversion",
         "parameters" : [ {
           "description" : "The amount in the unit from; at most 11 digits before and 4 after the decimal point.",
@@ -5199,22 +5199,20 @@
             "type" : "number"
           }
         }, {
-          "description" : "Id of the unit of the amount.",
+          "description" : "The unit of the amount: its id (digits only) or its abbreviation.",
           "in" : "query",
           "name" : "from",
           "required" : true,
           "schema" : {
-            "format" : "int64",
-            "type" : "integer"
+            "type" : "string"
           }
         }, {
-          "description" : "Id of the unit to convert to.",
+          "description" : "The unit to convert to: its id (digits only) or its abbreviation.",
           "in" : "query",
           "name" : "to",
           "required" : true,
           "schema" : {
-            "format" : "int64",
-            "type" : "integer"
+            "type" : "string"
           }
         } ],
         "responses" : {

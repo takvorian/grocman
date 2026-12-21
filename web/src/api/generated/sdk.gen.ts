@@ -109,7 +109,7 @@ export const listBookingTypes = <ThrowOnError extends boolean = false>(options?:
 /**
  * Container types, active or not, with their use count
  *
- * Without sort parameter in their order (sortOrder).
+ * Without sort parameter in their order (sortOrder); equal positions (two container types created at the same moment) by id, like every sort.
  */
 export const listContainerTypes = <ThrowOnError extends boolean = false>(options?: Options<ListContainerTypesData, ThrowOnError>): RequestResult<ListContainerTypesResponses, ListContainerTypesErrors, ThrowOnError> => (options?.client ?? client).get<ListContainerTypesResponses, ListContainerTypesErrors, ThrowOnError>({
     security: [{
@@ -147,7 +147,7 @@ export const createContainerType = <ThrowOnError extends boolean = false>(option
 /**
  * Set the order of all container types
  *
- * 400 DUPLICATE on containerTypes when the list names one twice, 409 CONTAINER_TYPE_ORDER_MISMATCH when the list does not name exactly the current container types, 409 CONCURRENT_MODIFICATION when one was changed since it was read. Returns all container types in the new order.
+ * 400 DUPLICATE on containerTypes when the list names one twice, 409 ORDER_MISMATCH when the list does not name exactly the current container types, 409 CONCURRENT_MODIFICATION when one was changed since it was read. Returns all container types in the new order.
  */
 export const reorderContainerTypes = <ThrowOnError extends boolean = false>(options: Options<ReorderContainerTypesData, ThrowOnError>): RequestResult<ReorderContainerTypesResponses, ReorderContainerTypesErrors, ThrowOnError> => (options.client ?? client).put<ReorderContainerTypesResponses, ReorderContainerTypesErrors, ThrowOnError>({
     security: [
@@ -1045,7 +1045,7 @@ export const getSystemInfo = <ThrowOnError extends boolean = false>(options?: Op
 /**
  * Unit conversions of every scope
  *
- * Without sort parameter in creation order.
+ * Without sort parameter in creation order; fromUnit and toUnit sort by the unit's name ignoring case and accents (W07.3).
  */
 export const listUnitConversions = <ThrowOnError extends boolean = false>(options?: Options<ListUnitConversionsData, ThrowOnError>): RequestResult<ListUnitConversionsResponses, ListUnitConversionsErrors, ThrowOnError> => (options?.client ?? client).get<ListUnitConversionsResponses, ListUnitConversionsErrors, ThrowOnError>({
     security: [{
@@ -1083,7 +1083,7 @@ export const createUnitConversion = <ThrowOnError extends boolean = false>(optio
 /**
  * Convert an amount with its calculation path
  *
- * FM-U-3: per pair of units the most specific conversion counts, then the shortest chain is used; the result is rounded once, half up, to four decimal places. 400 UNIT_UNKNOWN on from or to; 422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.
+ * FM-U-3: per pair of units the most specific conversion counts, then the shortest chain is used; the result is rounded once, half up, to four decimal places. A unit is named by its id or its abbreviation (API-C-9; that is why abbreviations are unique ignoring case and accents, and never digits only). 400 UNIT_UNKNOWN on from or to; 422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.
  */
 export const resolveUnitConversion = <ThrowOnError extends boolean = false>(options: Options<ResolveUnitConversionData, ThrowOnError>): RequestResult<ResolveUnitConversionResponses, ResolveUnitConversionErrors, ThrowOnError> => (options.client ?? client).get<ResolveUnitConversionResponses, ResolveUnitConversionErrors, ThrowOnError>({
     security: [{
