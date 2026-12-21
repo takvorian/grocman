@@ -49,17 +49,60 @@ public class UnitConversionResolver {
      */
     @Transactional(readOnly = true)
     public ConversionResult resolve(BigDecimal amount, long fromUnitId, long toUnitId, ConversionContext context) {
+        return switch (tryResolve(amount, fromUnitId, toUnitId, context)) {
+            case Resolution.Resolved resolved -> resolved.result();
+            case Resolution.NoPath noPath -> throw new BusinessRuleException(ErrorCodes.CONVERSION_NOT_FOUND,
+                    noPath.fromUnit().name(), noPath.toUnit().name());
+            case Resolution.OutOfRange outOfRange -> throw new BusinessRuleException(
+                    ErrorCodes.CONVERSION_OUT_OF_RANGE, outOfRange.fromUnit().name(), outOfRange.toUnit().name());
+        };
+    }
+
+    /**
+     * Like {@link #resolve}, but reports "no path" and "out of range" as a {@link Resolution} instead of an exception
+     * (FM-U-8: display).
+     *
+     * @throws ValidationException 400 {@code UNIT_UNKNOWN} on {@value #FROM_FIELD}/{@value #TO_FIELD}; units read
+     *     from stored records always exist (foreign keys)
+     */
+    @Transactional(readOnly = true)
+    public Resolution tryResolve(BigDecimal amount, long fromUnitId, long toUnitId, ConversionContext context) {
         Optional<Unit> from = units.findById(fromUnitId);
         Optional<Unit> to = units.findById(toUnitId);
         requireFound(from, to);
         ConversionOutcome outcome = UnitConverter.convert(amount, fromUnitId, toUnitId, candidates(context));
-        return switch (outcome) {
-            case ConversionOutcome.Converted converted -> result(amount, from.get(), to.get(), converted);
-            case ConversionOutcome.NoPath _ -> throw new BusinessRuleException(ErrorCodes.CONVERSION_NOT_FOUND,
-                    from.get().getName(), to.get().getName());
-            case ConversionOutcome.OutOfRange _ -> throw new BusinessRuleException(
-                    ErrorCodes.CONVERSION_OUT_OF_RANGE, from.get().getName(), to.get().getName());
-        };
+        return resolution(amount, outcome, UnitSummary.of(from.get()), UnitSummary.of(to.get()),
+                unitsOf(List.of(outcome)));
+    }
+
+    /**
+     * Resolves many amounts in one context without exceptions (FM-U-8: a list showing every amount in a second
+     * unit). The conversions of the context and the units are loaded once per call, not per amount: one query per
+     * level of the context and one for the units.
+     *
+     * @return one resolution per query, in the order of the queries
+     * @throws ValidationException 400 {@code UNIT_UNKNOWN} on {@code [i].from}/{@code [i].to} for a unit that does
+     *     not exist; units read from stored records always exist (foreign keys)
+     */
+    @Transactional(readOnly = true)
+    public List<Resolution> tryResolveAll(List<ConversionQuery> queries, ConversionContext context) {
+        UnitConverter converter = UnitConverter.over(candidates(context));
+        List<ConversionOutcome> outcomes = queries.stream()
+                .map(query -> converter.convert(query.amount(), query.fromUnitId(), query.toUnitId())).toList();
+        Set<Long> unitIds = new HashSet<>();
+        queries.forEach(query -> {
+            unitIds.add(query.fromUnitId());
+            unitIds.add(query.toUnitId());
+        });
+        Map<Long, UnitSummary> summaries = summaries(unitIds, outcomes);
+        requireFound(queries, summaries);
+        List<Resolution> resolutions = new ArrayList<>();
+        for (int index = 0; index < queries.size(); index++) {
+            ConversionQuery query = queries.get(index);
+            resolutions.add(resolution(query.amount(), outcomes.get(index), summaries.get(query.fromUnitId()),
+                    summaries.get(query.toUnitId()), summaries));
+        }
+        return resolutions;
     }
 
     /** The conversions of every level of the context, each marked with its level. */
@@ -73,20 +116,62 @@ public class UnitConversionResolver {
         return candidates;
     }
 
-    private ConversionResult result(BigDecimal amount, Unit from, Unit to, ConversionOutcome.Converted converted) {
-        Set<Long> unitIds = new HashSet<>();
-        converted.steps().forEach(step -> {
-            unitIds.add(step.fromUnitId());
-            unitIds.add(step.toUnitId());
-        });
-        Map<Long, UnitSummary> summaries = units.findAllById(unitIds).stream().map(UnitSummary::of)
-                .collect(Collectors.toMap(UnitSummary::id, Function.identity()));
-        List<ConversionResult.ResolvedStep> steps = converted.steps().stream()
+    private static Resolution resolution(BigDecimal amount, ConversionOutcome outcome, UnitSummary from,
+            UnitSummary to, Map<Long, UnitSummary> summaries) {
+        return switch (outcome) {
+            case ConversionOutcome.Converted converted -> new Resolution.Resolved(new ConversionResult(amount, from,
+                    to, converted.amount(), steps(converted.steps(), summaries)));
+            case ConversionOutcome.NoPath _ -> new Resolution.NoPath(from, to);
+            case ConversionOutcome.OutOfRange _ -> new Resolution.OutOfRange(from, to);
+        };
+    }
+
+    private static List<ConversionResult.ResolvedStep> steps(List<ConversionStep> steps,
+            Map<Long, UnitSummary> summaries) {
+        return steps.stream()
                 .map(step -> new ConversionResult.ResolvedStep(summaries.get(step.fromUnitId()),
                         summaries.get(step.toUnitId()), step.conversion().conversionId(), step.conversion().factor(),
                         step.inverse(), step.conversion().level()))
                 .toList();
-        return new ConversionResult(amount, UnitSummary.of(from), UnitSummary.of(to), converted.amount(), steps);
+    }
+
+    /** The units on the paths of the outcomes. */
+    private Map<Long, UnitSummary> unitsOf(List<ConversionOutcome> outcomes) {
+        return summaries(Set.of(), outcomes);
+    }
+
+    /** {@code unitIds} and the units on the paths of the outcomes, loaded in one query. */
+    private Map<Long, UnitSummary> summaries(Set<Long> unitIds, List<ConversionOutcome> outcomes) {
+        Set<Long> all = new HashSet<>(unitIds);
+        outcomes.forEach(outcome -> {
+            if (outcome instanceof ConversionOutcome.Converted converted) {
+                converted.steps().forEach(step -> {
+                    all.add(step.fromUnitId());
+                    all.add(step.toUnitId());
+                });
+            }
+        });
+        if (all.isEmpty()) {
+            return Map.of();
+        }
+        return units.findAllById(all).stream().map(UnitSummary::of)
+                .collect(Collectors.toMap(UnitSummary::id, Function.identity()));
+    }
+
+    private static void requireFound(List<ConversionQuery> queries, Map<Long, UnitSummary> summaries) {
+        List<FieldViolation> violations = new ArrayList<>();
+        for (int index = 0; index < queries.size(); index++) {
+            ConversionQuery query = queries.get(index);
+            if (!summaries.containsKey(query.fromUnitId())) {
+                violations.add(new FieldViolation("[" + index + "]." + FROM_FIELD, ErrorCodes.FIELD_UNIT_UNKNOWN));
+            }
+            if (!summaries.containsKey(query.toUnitId())) {
+                violations.add(new FieldViolation("[" + index + "]." + TO_FIELD, ErrorCodes.FIELD_UNIT_UNKNOWN));
+            }
+        }
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
     }
 
     private static void requireFound(Optional<Unit> from, Optional<Unit> to) {

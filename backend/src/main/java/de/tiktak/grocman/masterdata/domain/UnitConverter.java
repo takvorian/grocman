@@ -63,17 +63,35 @@ public final class UnitConverter {
             .comparing(CandidateConversion::level)
             .thenComparingLong(CandidateConversion::conversionId);
 
-    private UnitConverter() {
+    /** The conversions that take part, as a graph: every unit with the conversions it is on. */
+    private final Map<Long, List<Edge>> graph;
+    /** Paths found so far, by {@code [from, to]}: many amounts of one list mostly share a few pairs. */
+    private final Map<List<Long>, Optional<List<ConversionStep>>> paths = new HashMap<>();
+
+    private UnitConverter(Collection<CandidateConversion> candidates) {
+        this.graph = graph(chooseConversions(candidates));
     }
 
     /**
-     * Converts {@code amount} from one unit to another (FM-U-3).
+     * A converter over the conversions of one context, for any number of amounts (FM-U-8: a list showing every amount
+     * in a second unit chooses the conversions and builds the graph once). Not thread-safe: use one per call.
      *
      * @param candidates the conversions of every level of the context, in any order
      */
+    public static UnitConverter over(Collection<CandidateConversion> candidates) {
+        return new UnitConverter(candidates);
+    }
+
+    /** Converts one amount over {@code candidates}; see {@link #over} for many. */
     public static ConversionOutcome convert(BigDecimal amount, long fromUnitId, long toUnitId,
             Collection<CandidateConversion> candidates) {
-        Optional<List<ConversionStep>> path = shortestPath(fromUnitId, toUnitId, candidates);
+        return over(candidates).convert(amount, fromUnitId, toUnitId);
+    }
+
+    /** Converts {@code amount} from one unit to another (FM-U-3). */
+    public ConversionOutcome convert(BigDecimal amount, long fromUnitId, long toUnitId) {
+        Optional<List<ConversionStep>> path = paths.computeIfAbsent(List.of(fromUnitId, toUnitId),
+                pair -> shortestPath(fromUnitId, toUnitId));
         if (path.isEmpty()) {
             return new ConversionOutcome.NoPath();
         }
@@ -85,13 +103,26 @@ public final class UnitConverter {
     }
 
     /**
-     * The shortest path from one unit to another over the conversions that win per pair; empty when there is none.
-     * The path from a unit to itself has no step.
+     * Which conversions take part (rule 1, FM-U-3): per unordered pair of units the one of the most specific level,
+     * then the smaller id. The one place that decides between levels; a different rule (open question to the owner:
+     * contradicting conversions of different levels on one path) replaces only this function.
      */
-    static Optional<List<ConversionStep>> shortestPath(long fromUnitId, long toUnitId,
-            Collection<CandidateConversion> candidates) {
-        Map<Long, List<Edge>> graph = graph(mostSpecificPerPair(candidates));
-        Map<Long, Integer> stepsToTarget = distancesTo(toUnitId, graph);
+    static Collection<CandidateConversion> chooseConversions(Collection<CandidateConversion> candidates) {
+        Map<List<Long>, CandidateConversion> winners = new HashMap<>();
+        for (CandidateConversion candidate : candidates) {
+            List<Long> pair = List.of(Math.min(candidate.fromUnitId(), candidate.toUnitId()),
+                    Math.max(candidate.fromUnitId(), candidate.toUnitId()));
+            winners.merge(pair, candidate, (kept, other) -> PRECEDENCE.compare(kept, other) <= 0 ? kept : other);
+        }
+        return winners.values();
+    }
+
+    /**
+     * The shortest path from one unit to another over the chosen conversions; empty when there is none. The path
+     * from a unit to itself has no step.
+     */
+    private Optional<List<ConversionStep>> shortestPath(long fromUnitId, long toUnitId) {
+        Map<Long, Integer> stepsToTarget = distancesTo(toUnitId);
         if (!stepsToTarget.containsKey(fromUnitId)) {
             return Optional.empty();
         }
@@ -105,11 +136,11 @@ public final class UnitConverter {
             steps.add(new ConversionStep(next.conversion(), next.conversion().fromUnitId() != current));
             current = next.neighbour();
         }
-        return Optional.of(steps);
+        return Optional.of(List.copyOf(steps));
     }
 
     /** {@code amount} × forward factors ÷ backward factors, with a single rounding at the end. */
-    static BigDecimal apply(BigDecimal amount, List<ConversionStep> steps) {
+    private static BigDecimal apply(BigDecimal amount, List<ConversionStep> steps) {
         BigDecimal numerator = amount;
         BigDecimal denominator = BigDecimal.ONE;
         for (ConversionStep step : steps) {
@@ -120,16 +151,6 @@ public final class UnitConverter {
             }
         }
         return numerator.divide(denominator, AMOUNT_SCALE, ROUNDING);
-    }
-
-    private static Collection<CandidateConversion> mostSpecificPerPair(Collection<CandidateConversion> candidates) {
-        Map<List<Long>, CandidateConversion> winners = new HashMap<>();
-        for (CandidateConversion candidate : candidates) {
-            List<Long> pair = List.of(Math.min(candidate.fromUnitId(), candidate.toUnitId()),
-                    Math.max(candidate.fromUnitId(), candidate.toUnitId()));
-            winners.merge(pair, candidate, (kept, other) -> PRECEDENCE.compare(kept, other) <= 0 ? kept : other);
-        }
-        return winners.values();
     }
 
     private static Map<Long, List<Edge>> graph(Collection<CandidateConversion> conversions) {
@@ -144,7 +165,7 @@ public final class UnitConverter {
     }
 
     /** Breadth-first search from the target: the number of steps from every reachable unit to it. */
-    private static Map<Long, Integer> distancesTo(long target, Map<Long, List<Edge>> graph) {
+    private Map<Long, Integer> distancesTo(long target) {
         Map<Long, Integer> distances = new HashMap<>();
         distances.put(target, 0);
         Deque<Long> queue = new ArrayDeque<>();

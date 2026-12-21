@@ -18,7 +18,8 @@ import org.jspecify.annotations.Nullable;
  * The unordered pair is kept as {@code lowUnitId}/{@code highUnitId}, so that the unique constraint
  * {@code uk_unit_conversion_pair} allows at most one conversion per scope and pair whatever its direction, on every
  * database. The scope is fixed at creation; {@code scopeOwnerId} is the product or barcode of the scope, 0 for
- * {@link ConversionScope#GLOBAL}.
+ * {@link ConversionScope#GLOBAL}. The scope is set in one place, the constructor: the products (M1-B3) add the
+ * nullable references {@code product_id}/{@code product_barcode_id} there, together with type and owner.
  */
 @Entity
 public class UnitConversion extends BaseEntity {

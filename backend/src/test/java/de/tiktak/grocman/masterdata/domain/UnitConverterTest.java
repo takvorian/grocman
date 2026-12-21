@@ -219,6 +219,39 @@ class UnitConverterTest {
         assertThat(converted("1", Z, X, List.of(smallest)).amount()).isEqualTo(new BigDecimal("1000000.0000"));
     }
 
+    @Test // FM-U-8: one converter over the conversions of a context converts many amounts, each like on its own
+    void oneConverter_convertsManyAmounts() {
+        CandidateConversion packageGram = candidate(401, PACKAGE, GRAM, "250", ResolutionLevel.PRODUCT);
+        List<CandidateConversion> conversions = append(SHIPPED, packageGram);
+        UnitConverter converter = UnitConverter.over(conversions);
+
+        for (String amount : List.of("1", "2.5", "0", "-3", "1234.5678")) {
+            assertThat(converter.convert(new BigDecimal(amount), PACKAGE, KILOGRAM))
+                    .isEqualTo(UnitConverter.convert(new BigDecimal(amount), PACKAGE, KILOGRAM, conversions));
+            assertThat(converter.convert(new BigDecimal(amount), TABLESPOON, TEASPOON))
+                    .isEqualTo(UnitConverter.convert(new BigDecimal(amount), TABLESPOON, TEASPOON, conversions));
+        }
+        assertThat(converter.convert(new BigDecimal("4"), PACKAGE, KILOGRAM))
+                .isEqualTo(new ConversionOutcome.Converted(new BigDecimal("1.0000"),
+                        List.of(new ConversionStep(packageGram, false), new ConversionStep(KG_G, true))));
+        assertThat(converter.convert(BigDecimal.ONE, BULB, CLOVE)).isEqualTo(new ConversionOutcome.NoPath());
+        assertThat(converter.convert(new BigDecimal("99999999999"), KILOGRAM, GRAM))
+                .isInstanceOf(ConversionOutcome.OutOfRange.class);
+        assertThat(converter.convert(BigDecimal.ONE, KILOGRAM, GRAM)).isEqualTo(new ConversionOutcome.Converted(
+                new BigDecimal("1000.0000"), List.of(new ConversionStep(KG_G, false))));
+    }
+
+    @Test // FM-U-3: the choice of conversions keeps exactly one per unordered pair, the most specific one
+    void chooseConversions_keepsTheMostSpecificPerPair() {
+        CandidateConversion product = candidate(501, GRAM, KILOGRAM, "0.001", ResolutionLevel.PRODUCT);
+        CandidateConversion barcode = candidate(502, KILOGRAM, GRAM, "1000", ResolutionLevel.BARCODE);
+        CandidateConversion otherGlobal = global(99, GRAM, KILOGRAM, "0.001");
+
+        assertThat(UnitConverter.chooseConversions(List.of(KG_G, product, barcode, otherGlobal, TSP_ML)))
+                .containsExactlyInAnyOrder(barcode, TSP_ML);
+        assertThat(UnitConverter.chooseConversions(List.of(KG_G, otherGlobal))).containsExactly(otherGlobal);
+    }
+
     private static ConversionOutcome.Converted converted(String amount, long from, long to,
             List<CandidateConversion> candidates) {
         ConversionOutcome outcome = UnitConverter.convert(new BigDecimal(amount), from, to, candidates);

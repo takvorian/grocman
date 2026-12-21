@@ -169,8 +169,9 @@ databaseChangeLog:
                     nullable: false
               # The product (PRODUCT) or product barcode (BARCODE) the conversion belongs to, 0 for GLOBAL. Never null,
               # so that the unique constraint below also holds for global conversions on every database (null is
-              # distinct from null in a unique constraint). The typed columns product_id and product_barcode_id with
-              # their foreign keys follow with the products (M1-B3).
+              # distinct from null in a unique constraint). The products (M1-B3) add the nullable columns product_id
+              # and product_barcode_id with their foreign keys to this table in a new changeSet; the entity sets them
+              # together with scope_type and scope_owner_id in one place.
               - column:
                   name: scope_owner_id
                   type: BIGINT
