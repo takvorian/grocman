@@ -18,7 +18,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
-/** Q-I18N-7: two instances starting at once on an empty database: the loser retries once and changes nothing. */
+/** Q-I18N-7: instances starting at once on an empty database: a loser repeats its attempt and changes nothing. */
 class KeysBootstrapTest {
 
     private final KeyTypeRepository keyTypes = mock(KeyTypeRepository.class);
@@ -54,10 +54,21 @@ class KeysBootstrapTest {
     }
 
     @Test
-    void secondFailure_failsTheStart() {
-        when(keyTypes.existsByShippedKeyIsNotNull()).thenReturn(false);
-        when(keyTypes.save(any())).thenThrow(new DataIntegrityViolationException("broken"));
+    void losingTwice_isRetriedUntilTheDataIsThere() {
+        when(keyTypes.existsByShippedKeyIsNotNull()).thenReturn(false, false, true);
+        when(keyTypes.save(any())).thenThrow(new DataIntegrityViolationException("duplicate shipped key"));
 
-        assertThatThrownBy(bootstrap::initialize).isInstanceOf(DataIntegrityViolationException.class);
+        bootstrap.initialize();
+
+        verify(keyTypes, times(3)).existsByShippedKeyIsNotNull();
+        verify(transactions, times(2)).rollback(any());
+    }
+
+    @Test
+    void otherFailure_failsTheStartAtOnce() {
+        when(keyTypes.existsByShippedKeyIsNotNull()).thenThrow(new IllegalArgumentException("broken"));
+
+        assertThatThrownBy(bootstrap::initialize).isInstanceOf(IllegalArgumentException.class);
+        verify(keyTypes, times(1)).existsByShippedKeyIsNotNull();
     }
 }
