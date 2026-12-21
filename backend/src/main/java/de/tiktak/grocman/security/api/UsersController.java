@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpHeaders;
@@ -47,6 +48,8 @@ public class UsersController {
     static final String BASE_PATH = "/api/v1/users";
     /** Longest text filter of the list. */
     static final int TEXT_FILTER_MAX_LENGTH = 100;
+    /** Most roles of the role filter: more than any household has. */
+    static final int ROLE_FILTER_MAX_SIZE = 100;
     private static final String VERSION_DESCRIPTION = "Needs the version as field version or header If-Match; 409 "
             + "CONCURRENT_MODIFICATION when the user changed meanwhile.";
     private static final String LAST_ADMINISTRATOR_DESCRIPTION = " 422 LAST_ADMINISTRATOR when no active user with "
@@ -78,8 +81,11 @@ public class UsersController {
                     + "are ignored on display name and e-mail depends on the database collation.")
             @RequestParam(required = false) @Size(max = TEXT_FILTER_MAX_LENGTH) @Nullable String q,
             @Parameter(description = "Only active (true) or only inactive (false) users.")
-            @RequestParam(required = false) @Nullable Boolean active) {
-        return PageResponse.of(administration.list(q, active,
+            @RequestParam(required = false) @Nullable Boolean active,
+            @Parameter(description = "Only users holding at least one of these roles (W24.1); repeatable "
+                    + "(roleId=2&roleId=5). An unknown id matches nobody.")
+            @RequestParam(required = false) @Size(max = ROLE_FILTER_MAX_SIZE) @Nullable List<Long> roleId) {
+        return PageResponse.of(administration.list(q, active, roleId == null ? List.of() : roleId,
                 Paging.toPageable(query, UserAdministrationService.SORTABLE_FIELDS)), mapper::toResponse);
     }
 

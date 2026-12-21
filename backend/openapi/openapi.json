@@ -4299,6 +4299,20 @@
           "schema" : {
             "type" : [ "boolean", "null" ]
           }
+        }, {
+          "description" : "Only users holding at least one of these roles (W24.1); repeatable (roleId=2&roleId=5). An unknown id matches nobody.",
+          "in" : "query",
+          "name" : "roleId",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : [ "array", "null" ]
+          }
         } ],
         "responses" : {
           "200" : {

@@ -2103,6 +2103,10 @@ export type ListUsersData = {
          * Only active (true) or only inactive (false) users.
          */
         active?: boolean | null;
+        /**
+         * Only users holding at least one of these roles (W24.1); repeatable (roleId=2&roleId=5). An unknown id matches nobody.
+         */
+        roleId?: Array<number> | null;
     };
     url: '/api/v1/users';
 };

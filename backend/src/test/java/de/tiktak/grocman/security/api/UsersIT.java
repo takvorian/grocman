@@ -37,6 +37,7 @@ import de.tiktak.grocman.testsupport.TestUsers;
 import de.tiktak.grocman.testsupport.TestUsers.CreatedUser;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -453,6 +454,34 @@ class UsersIT {
                 administration.delete(user.id(), version))).isInstanceOf(IllegalStateException.class);
         mvc.perform(get(USERS + "/" + user.id()).with(admin)).andExpect(jsonPath("$.active").value(true))
                 .andExpect(jsonPath("$.passwordSet").value(true));
+    }
+
+    @Test // M1-B0 (1), W24.1: the list is filtered by role; several roles mean any of them, each user listed once
+    void list_filtersByRole() throws Exception {
+        String marker = "Roles" + UUID.randomUUID().toString().substring(0, 8);
+        long cooks = roleService.createRole("Cooks " + marker, Set.of());
+        long shoppers = roleService.createRole("Shoppers " + marker, Set.of());
+        long cook = id(create(Map.of("username", "c-" + marker, "displayName", "Cook " + marker,
+                "roleIds", List.of(cooks))).andReturn().getResponse());
+        long both = id(create(Map.of("username", "b-" + marker, "displayName", "Both " + marker,
+                "roleIds", List.of(cooks, shoppers))).andReturn().getResponse());
+        long other = id(create(Map.of("username", "o-" + marker, "displayName", "Other " + marker,
+                "roleIds", List.of(householdRole))).andReturn().getResponse());
+
+        list("roleId", String.valueOf(cooks), "sort", "username")
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[*].id", contains((int) both, (int) cook)));
+        list("roleId", String.valueOf(shoppers)).andExpect(jsonPath("$.content[*].id", contains((int) both)));
+        list("roleId", String.valueOf(cooks), "roleId", String.valueOf(shoppers), "sort", "username")
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[*].id", contains((int) both, (int) cook)));
+        list("q", marker, "roleId", String.valueOf(householdRole))
+                .andExpect(jsonPath("$.content[*].id", contains((int) other)));
+        list("q", marker, "roleId", String.valueOf(cooks), "active", "false")
+                .andExpect(jsonPath("$.totalElements").value(0));
+        list("roleId", "-1").andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        list("roleId", "cooks").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("roleId"));
     }
 
     @Test // W24.1: the text filter ignores case on every database and takes %, _ and ! literally
