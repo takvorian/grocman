@@ -295,7 +295,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `shipped_key` exists; shipped rows that cannot be deleted prove it), so renamed or deleted shipped data never comes
   back. Instances starting at once are separated by unique constraints; a loser repeats its attempt in a new
   transaction, with growing random pauses, at most `common.domain.StartupAttempts.MAX_ATTEMPTS` times, then the start
-  fails with an ERROR (`keys.domain.KeysBootstrap`, `security.domain.SecurityBootstrap`). Shipped names are texts `common.<…>` in `i18n/<module>_*.properties`.
+  fails with an ERROR (`keys.domain.KeysBootstrap`, `security.domain.SecurityBootstrap`). Shipped names are texts
+  `common.<…>` in `i18n/<module>_*.properties`.
 - Keys (`keys`): booking types are the enum `keys.domain.BookingType`; a booking dialog reads
   `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
   bookings) declares a bean implementing `keys.domain.KeyUsageCounter`: the keys module then refuses to delete used
@@ -322,7 +323,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Never change the password of or lock the bootstrap
   administrator `admin` of the shared test database. Rules about the whole installation (the last administrator,
   W24.4) are tested with `@OwnDatabaseIntegrationTest` instead: a database of its own on the same database system,
-  whose bootstrap administrator may be changed.
+  whose bootstrap administrator may be changed. `security.domain.SecurityFirstStartIT` uses a third database of its
+  own (`grocman_first_start`), because it empties users and roles to race first starts; no other test uses it.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.
 
