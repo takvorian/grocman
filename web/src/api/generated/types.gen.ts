@@ -32,6 +32,89 @@ export type BookingTypeResponse = {
     required: boolean;
 };
 
+export type ContainerTypeCreateRequest = {
+    active: boolean;
+    capacityAmount?: number;
+    capacityUnitId?: number;
+    name: string;
+    note?: string;
+    tareWeight: number;
+};
+
+export type ContainerTypeOrderEntry = {
+    id: number;
+    version: number;
+};
+
+export type ContainerTypeOrderRequest = {
+    containerTypes: Array<ContainerTypeOrderEntry>;
+};
+
+export type ContainerTypeResponse = {
+    active: boolean;
+    capacityAmount?: number;
+    capacityUnit?: UnitRef;
+    id: number;
+    name: string;
+    note?: string;
+    sortOrder: number;
+    tareWeight: number;
+    usageCount: number;
+    version: number;
+};
+
+export type ContainerTypeUpdateRequest = {
+    active: boolean;
+    capacityAmount?: number;
+    capacityUnitId?: number;
+    name: string;
+    note?: string;
+    tareWeight: number;
+    version?: number;
+};
+
+export type ConversionCreateRequest = {
+    factor: number;
+    fromUnitId: number;
+    note?: string;
+    toUnitId: number;
+};
+
+export type ConversionResolutionResponse = {
+    amount: number;
+    fromUnit: UnitRef;
+    result: number;
+    steps: Array<ConversionStepResponse>;
+    toUnit: UnitRef;
+};
+
+export type ConversionResponse = {
+    factor: number;
+    fromUnit: UnitRef;
+    id: number;
+    note?: string;
+    scope: 'GLOBAL' | 'PRODUCT' | 'BARCODE';
+    toUnit: UnitRef;
+    version: number;
+};
+
+export type ConversionStepResponse = {
+    conversionId: number;
+    factor: number;
+    fromUnit: UnitRef;
+    inverse: boolean;
+    level: 'BARCODE' | 'PRODUCT' | 'PARENT_PRODUCT' | 'GLOBAL';
+    toUnit: UnitRef;
+};
+
+export type ConversionUpdateRequest = {
+    factor: number;
+    fromUnitId: number;
+    note?: string;
+    toUnitId: number;
+    version?: number;
+};
+
 /**
  * One invalid field of a VALIDATION_FAILED problem.
  */
@@ -191,6 +274,20 @@ export type PageResponseBookingTypeResponse = {
     totalElements: number;
 };
 
+export type PageResponseContainerTypeResponse = {
+    content: Array<ContainerTypeResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseConversionResponse = {
+    content: Array<ConversionResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseKeyResponse = {
     content: Array<KeyResponse>;
     page: number;
@@ -235,6 +332,13 @@ export type PageResponseRoleResponse = {
 
 export type PageResponseTextKeyResponse = {
     content: Array<TextKeyResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseUnitResponse = {
+    content: Array<UnitResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -448,6 +552,48 @@ export type TokenSignInResponse = {
     user: MeResponse;
 };
 
+export type UnitCreateRequest = {
+    abbreviation: string;
+    active: boolean;
+    decimals: number;
+    description?: string;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    name: string;
+    namePlural: string;
+};
+
+export type UnitRef = {
+    abbreviation: string;
+    decimals: number;
+    id: number;
+    name: string;
+    namePlural: string;
+};
+
+export type UnitResponse = {
+    abbreviation: string;
+    active: boolean;
+    decimals: number;
+    description?: string;
+    id: number;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    name: string;
+    namePlural: string;
+    usageCount: number;
+    version: number;
+};
+
+export type UnitUpdateRequest = {
+    abbreviation: string;
+    active: boolean;
+    decimals: number;
+    description?: string;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    name: string;
+    namePlural: string;
+    version?: number;
+};
+
 export type UserCreateRequest = {
     displayName: string;
     email?: string;
@@ -658,6 +804,190 @@ export type ListBookingTypesResponses = {
 };
 
 export type ListBookingTypesResponse = ListBookingTypesResponses[keyof ListBookingTypesResponses];
+
+export type ListContainerTypesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only active or only inactive container types.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/container-types';
+};
+
+export type ListContainerTypesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListContainerTypesError = ListContainerTypesErrors[keyof ListContainerTypesErrors];
+
+export type ListContainerTypesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseContainerTypeResponse;
+};
+
+export type ListContainerTypesResponse = ListContainerTypesResponses[keyof ListContainerTypesResponses];
+
+export type CreateContainerTypeData = {
+    body: ContainerTypeCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/container-types';
+};
+
+export type CreateContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateContainerTypeError = CreateContainerTypeErrors[keyof CreateContainerTypeErrors];
+
+export type CreateContainerTypeResponses = {
+    /**
+     * Created
+     */
+    201: ContainerTypeResponse;
+};
+
+export type CreateContainerTypeResponse = CreateContainerTypeResponses[keyof CreateContainerTypeResponses];
+
+export type ReorderContainerTypesData = {
+    body: ContainerTypeOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/container-types/order';
+};
+
+export type ReorderContainerTypesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReorderContainerTypesError = ReorderContainerTypesErrors[keyof ReorderContainerTypesErrors];
+
+export type ReorderContainerTypesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseContainerTypeResponse;
+};
+
+export type ReorderContainerTypesResponse = ReorderContainerTypesResponses[keyof ReorderContainerTypesResponses];
+
+export type DeleteContainerTypeData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/container-types/{id}';
+};
+
+export type DeleteContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteContainerTypeError = DeleteContainerTypeErrors[keyof DeleteContainerTypeErrors];
+
+export type DeleteContainerTypeResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteContainerTypeResponse = DeleteContainerTypeResponses[keyof DeleteContainerTypeResponses];
+
+export type GetContainerTypeData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/container-types/{id}';
+};
+
+export type GetContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetContainerTypeError = GetContainerTypeErrors[keyof GetContainerTypeErrors];
+
+export type GetContainerTypeResponses = {
+    /**
+     * OK
+     */
+    200: ContainerTypeResponse;
+};
+
+export type GetContainerTypeResponse = GetContainerTypeResponses[keyof GetContainerTypeResponses];
+
+export type UpdateContainerTypeData = {
+    body: ContainerTypeUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/container-types/{id}';
+};
+
+export type UpdateContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateContainerTypeError = UpdateContainerTypeErrors[keyof UpdateContainerTypeErrors];
+
+export type UpdateContainerTypeResponses = {
+    /**
+     * OK
+     */
+    200: ContainerTypeResponse;
+};
+
+export type UpdateContainerTypeResponse = UpdateContainerTypeResponses[keyof UpdateContainerTypeResponses];
 
 export type UploadData = {
     body?: {
@@ -2078,6 +2408,374 @@ export type GetSystemInfoResponses = {
 };
 
 export type GetSystemInfoResponse = GetSystemInfoResponses[keyof GetSystemInfoResponses];
+
+export type ListUnitConversionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only conversions with this unit on either side (W07.2).
+         */
+        unitId?: number | null;
+        /**
+         * Only conversions of this scope (W07.3: GLOBAL).
+         */
+        scope?: 'GLOBAL' | 'PRODUCT' | 'BARCODE';
+    };
+    url: '/api/v1/unit-conversions';
+};
+
+export type ListUnitConversionsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListUnitConversionsError = ListUnitConversionsErrors[keyof ListUnitConversionsErrors];
+
+export type ListUnitConversionsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseConversionResponse;
+};
+
+export type ListUnitConversionsResponse = ListUnitConversionsResponses[keyof ListUnitConversionsResponses];
+
+export type CreateUnitConversionData = {
+    body: ConversionCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/unit-conversions';
+};
+
+export type CreateUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateUnitConversionError = CreateUnitConversionErrors[keyof CreateUnitConversionErrors];
+
+export type CreateUnitConversionResponses = {
+    /**
+     * Created
+     */
+    201: ConversionResponse;
+};
+
+export type CreateUnitConversionResponse = CreateUnitConversionResponses[keyof CreateUnitConversionResponses];
+
+export type ResolveUnitConversionData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The amount in the unit from; at most 11 digits before and 4 after the decimal point.
+         */
+        amount: number;
+        /**
+         * Id of the unit of the amount.
+         */
+        from: number;
+        /**
+         * Id of the unit to convert to.
+         */
+        to: number;
+    };
+    url: '/api/v1/unit-conversions/resolve';
+};
+
+export type ResolveUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ResolveUnitConversionError = ResolveUnitConversionErrors[keyof ResolveUnitConversionErrors];
+
+export type ResolveUnitConversionResponses = {
+    /**
+     * OK
+     */
+    200: ConversionResolutionResponse;
+};
+
+export type ResolveUnitConversionResponse = ResolveUnitConversionResponses[keyof ResolveUnitConversionResponses];
+
+export type DeleteUnitConversionData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/unit-conversions/{id}';
+};
+
+export type DeleteUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteUnitConversionError = DeleteUnitConversionErrors[keyof DeleteUnitConversionErrors];
+
+export type DeleteUnitConversionResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteUnitConversionResponse = DeleteUnitConversionResponses[keyof DeleteUnitConversionResponses];
+
+export type GetUnitConversionData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/unit-conversions/{id}';
+};
+
+export type GetUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetUnitConversionError = GetUnitConversionErrors[keyof GetUnitConversionErrors];
+
+export type GetUnitConversionResponses = {
+    /**
+     * OK
+     */
+    200: ConversionResponse;
+};
+
+export type GetUnitConversionResponse = GetUnitConversionResponses[keyof GetUnitConversionResponses];
+
+export type UpdateUnitConversionData = {
+    body: ConversionUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/unit-conversions/{id}';
+};
+
+export type UpdateUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateUnitConversionError = UpdateUnitConversionErrors[keyof UpdateUnitConversionErrors];
+
+export type UpdateUnitConversionResponses = {
+    /**
+     * OK
+     */
+    200: ConversionResponse;
+};
+
+export type UpdateUnitConversionResponse = UpdateUnitConversionResponses[keyof UpdateUnitConversionResponses];
+
+export type ListUnitsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name or the abbreviation, ignoring case and accents.
+         */
+        q?: string | null;
+        /**
+         * Only active or only inactive units.
+         */
+        active?: boolean | null;
+        /**
+         * Only units of this kind.
+         */
+        kind?: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    };
+    url: '/api/v1/units';
+};
+
+export type ListUnitsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListUnitsError = ListUnitsErrors[keyof ListUnitsErrors];
+
+export type ListUnitsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseUnitResponse;
+};
+
+export type ListUnitsResponse = ListUnitsResponses[keyof ListUnitsResponses];
+
+export type CreateUnitData = {
+    body: UnitCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/units';
+};
+
+export type CreateUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateUnitError = CreateUnitErrors[keyof CreateUnitErrors];
+
+export type CreateUnitResponses = {
+    /**
+     * Created
+     */
+    201: UnitResponse;
+};
+
+export type CreateUnitResponse = CreateUnitResponses[keyof CreateUnitResponses];
+
+export type DeleteUnitData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/units/{id}';
+};
+
+export type DeleteUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteUnitError = DeleteUnitErrors[keyof DeleteUnitErrors];
+
+export type DeleteUnitResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteUnitResponse = DeleteUnitResponses[keyof DeleteUnitResponses];
+
+export type GetUnitData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/units/{id}';
+};
+
+export type GetUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetUnitError = GetUnitErrors[keyof GetUnitErrors];
+
+export type GetUnitResponses = {
+    /**
+     * OK
+     */
+    200: UnitResponse;
+};
+
+export type GetUnitResponse = GetUnitResponses[keyof GetUnitResponses];
+
+export type UpdateUnitData = {
+    body: UnitUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/units/{id}';
+};
+
+export type UpdateUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateUnitError = UpdateUnitErrors[keyof UpdateUnitErrors];
+
+export type UpdateUnitResponses = {
+    /**
+     * OK
+     */
+    200: UnitResponse;
+};
+
+export type UpdateUnitResponse = UpdateUnitResponses[keyof UpdateUnitResponses];
 
 export type ListUsersData = {
     body?: never;
