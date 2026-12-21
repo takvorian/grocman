@@ -164,11 +164,10 @@ class TextMaintenanceIT {
                 entry(ITEMS, "de", "{0} Stück", version(ITEMS, "de")),
                 entry("web.i18nTest.unknown", "de", "x", null),
                 entry(PLAIN, "zz", "x", null),
-                entry(PLAIN, "de", "Text", null),
                 entry(CHILL, "de", "Doppelt", version(CHILL, "de")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED))
-                .andExpect(jsonPath("$.errors", hasSize(5)))
+                .andExpect(jsonPath("$.errors", hasSize(4)))
                 .andExpect(jsonPath("$.errors[0].field").value("texts[1].text"))
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_PLACEHOLDER_MISMATCH))
                 .andExpect(jsonPath("$.errors[0].message").value(containsString("{0}, {1}")))
@@ -176,10 +175,8 @@ class TextMaintenanceIT {
                 .andExpect(jsonPath("$.errors[1].code").value(ErrorCodes.FIELD_TEXT_KEY_UNKNOWN))
                 .andExpect(jsonPath("$.errors[2].field").value("texts[3].language"))
                 .andExpect(jsonPath("$.errors[2].code").value(ErrorCodes.FIELD_LANGUAGE_UNKNOWN))
-                .andExpect(jsonPath("$.errors[3].field").value("texts[4].version"))
-                .andExpect(jsonPath("$.errors[3].code").value(ErrorCodes.FIELD_REQUIRED))
-                .andExpect(jsonPath("$.errors[4].field").value("texts[5]"))
-                .andExpect(jsonPath("$.errors[4].code").value(ErrorCodes.FIELD_TEXT_DUPLICATE));
+                .andExpect(jsonPath("$.errors[3].field").value("texts[4]"))
+                .andExpect(jsonPath("$.errors[3].code").value(ErrorCodes.FIELD_TEXT_DUPLICATE));
         assertThat(messages.resolve(CHILL, Locale.GERMAN)).isEqualTo("Kühlen ab");
         list(Map.of("search", CHILL, "language", "de")).andExpect(jsonPath("$.content[0].texts[0].status").value("DEFAULT"));
     }
@@ -241,6 +238,14 @@ class TextMaintenanceIT {
         save(entry(PLAIN, TEST_LANGUAGE, "Xf", "0")).andExpect(status().isConflict());
     }
 
+    @Test // M1-B0 (6), API-C-6: creating a text (no version) that someone else created meanwhile is 409, not 400
+    void creatingATextThatExistsMeanwhile_isAConflict() throws Exception {
+        save(entry(CHILL, "de", "Kühl ab", version(CHILL, "de")), entry(PLAIN, "de", "Angelegt", null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+        assertThat(messages.resolve(CHILL, Locale.GERMAN)).isEqualTo("Kühlen ab");
+    }
+
     // --- W25.2 reset ---------------------------------------------------------------------------------------------
 
     @Test // W25.2: back to the shipped default; without one the text is removed (missing)
@@ -260,6 +265,10 @@ class TextMaintenanceIT {
 
         reset(Map.of("key", PLAIN, "language", TEST_LANGUAGE, "version", 0L)).andExpect(status().isConflict());
         reset(Map.of("key", CHILL, "language", "de", "version", 99L)).andExpect(status().isConflict());
+        // M1-B0 (6), API-C-6: a missing version is a validation error on the field, not a conflict
+        reset(Map.of("key", CHILL, "language", "de"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("texts[0].version"));
         reset(Map.of("key", "web.i18nTest.unknown", "language", "de", "version", 0L))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_KEY_UNKNOWN));

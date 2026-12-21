@@ -2337,7 +2337,7 @@
         "x-required-permission" : "SETTINGS_ADMIN"
       },
       "patch" : {
-        "description" : "A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, REQUIRED (version), PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).",
+        "description" : "A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated, and when a text sent without version exists: someone created it meanwhile). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, NOT_BLANK, PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).",
         "operationId" : "saveTexts",
         "requestBody" : {
           "content" : {
@@ -2506,7 +2506,7 @@
     },
     "/api/v1/i18n/texts/reset" : {
       "post" : {
-        "description" : "A text without shipped default is removed (status MISSING).",
+        "description" : "A text without shipped default is removed (status MISSING). Every entry needs the version read; 409 CONCURRENT_MODIFICATION when it is outdated or the text no longer exists.",
         "operationId" : "resetTexts",
         "requestBody" : {
           "content" : {

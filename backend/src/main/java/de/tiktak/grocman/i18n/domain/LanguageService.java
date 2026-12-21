@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -80,7 +81,7 @@ public class LanguageService {
      * @throws ValidationException 400: {@code code} not a language with optional region
      *     ({@code LANGUAGE_CODE_INVALID}),
      *     {@code name} breaks {@link UniqueNames#requireValidName} (at most {@value Language#NAME_MAX_LENGTH})
-     * @throws ConflictException 409 {@code LANGUAGE_EXISTS}
+     * @throws ConflictException 409 {@code LANGUAGE_EXISTS}, also when another request added the same code meanwhile
      */
     @Transactional
     public LanguageInfo create(String code, String name, boolean active) {
@@ -90,9 +91,21 @@ public class LanguageService {
         if (languages.existsByCode(canonical)) {
             throw new ConflictException(ErrorCodes.LANGUAGE_EXISTS);
         }
-        Language language = languages.saveAndFlush(new Language(canonical, name, active));
+        Language language = saveNew(new Language(canonical, name, active));
         events.publishEvent(new TextsChanged());
         return LanguageInfo.of(language);
+    }
+
+    /**
+     * The checks before rule out every other value the database could reject: a violated constraint is the unique
+     * code, taken by a concurrent request since the check.
+     */
+    private Language saveNew(Language language) {
+        try {
+            return languages.saveAndFlush(language);
+        } catch (DataIntegrityViolationException concurrentCreation) {
+            throw new ConflictException(ErrorCodes.LANGUAGE_EXISTS);
+        }
     }
 
     /**

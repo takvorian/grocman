@@ -46,7 +46,7 @@ public class TextMaintenanceService {
     private static final String KEY = ".key";
     private static final String LANGUAGE = ".language";
     private static final String TEXT = ".text";
-    private static final String VERSION = ".version";
+
 
     private final LanguageRepository languages;
     private final UiTextRepository texts;
@@ -133,10 +133,11 @@ public class TextMaintenanceService {
      * version read. A text equal to the shipped default counts as unmodified.
      *
      * @throws ValidationException 400 with a field error per offending entry ({@code texts[i].…}): unknown language or
-     *     key, the same key and language twice, a version missing for an existing text, and the rules of
-     *     {@link TextRules} (storable, length, braces, placeholders of the English text)
+     *     key, the same key and language twice, and the rules of {@link TextRules} (storable, length, braces,
+     *     placeholders of the English text)
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when a version is outdated, or a text was created
-     *     or removed in the meantime (also when two users create the same missing text at once, {@link TextWrites})
+     *     (no version sent for a text that exists: the client saw it missing) or removed in the meantime, also when two
+     *     users create the same missing text at once ({@link TextWrites})
      */
     @Transactional
     public List<TextEntry> save(List<TextChange> changes) {
@@ -149,7 +150,7 @@ public class TextMaintenanceService {
             TextChange change = changes.get(i);
             String field = TEXTS_FIELD + "[" + i + "]";
             checkIdentity(field, change.key(), change.language(), byCode, table, seen).ifPresentOrElse(violations::add,
-                    () -> checkChange(field, change, table).ifPresent(violations::add));
+                    () -> checkText(field, change, table).ifPresent(violations::add));
         }
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
@@ -174,10 +175,7 @@ public class TextMaintenanceService {
         return Optional.empty();
     }
 
-    private static Optional<FieldViolation> checkChange(String field, TextChange change, TextTable table) {
-        if (table.find(change.key(), change.language()).isPresent() && change.version() == null) {
-            return Optional.of(new FieldViolation(field + VERSION, ErrorCodes.FIELD_REQUIRED));
-        }
+    private static Optional<FieldViolation> checkText(String field, TextChange change, TextTable table) {
         return TextRules.violation(field + TEXT, change.text(),
                 TextRules.englishPlaceholders(table.english(change.key()).orElseThrow()));
     }
@@ -187,6 +185,9 @@ public class TextMaintenanceService {
         if (existing.isEmpty()) {
             requireAbsentVersion(change.version());
             return UiText.entered(change.key(), byCode.get(change.language()), change.text());
+        }
+        if (change.version() == null) {
+            throw new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION);
         }
         OptimisticLocking.verify(change.version(), existing.get());
         existing.get().enter(change.text());
@@ -203,7 +204,8 @@ public class TextMaintenanceService {
     /**
      * Resets texts to their shipped default (W25.2); a text without one is removed (status "missing").
      *
-     * @throws ValidationException 400 for unknown languages or keys and duplicates ({@code texts[i].…})
+     * @throws ValidationException 400 for unknown languages or keys and duplicates ({@code texts[i].…}); a missing
+     *     version is refused by the request already (400 {@code NOT_NULL} on {@code texts[i].version})
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when a version is outdated or the text no longer
      *     exists
      */

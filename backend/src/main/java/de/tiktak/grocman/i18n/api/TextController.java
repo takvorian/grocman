@@ -93,8 +93,9 @@ public class TextController {
     @RequiresPermission(Permission.SETTINGS_ADMIN)
     @Operation(summary = "Save several texts, all or nothing (W25.1, Q-I18N-5)",
             description = "A missing text is created without version, an existing one needs the version read (409 "
-                    + "CONCURRENT_MODIFICATION when outdated). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, "
-                    + "TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, REQUIRED (version), PLACEHOLDER_MISMATCH, "
+                    + "CONCURRENT_MODIFICATION when outdated, and when a text sent without version exists: someone "
+                    + "created it meanwhile). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, "
+                    + "TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, NOT_BLANK, PLACEHOLDER_MISMATCH, "
                     + "PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load "
                     + "of the texts (W25.5).")
     public TextsResponse saveTexts(@Valid @RequestBody TextsPatchRequest request) {
@@ -104,7 +105,8 @@ public class TextController {
     @PostMapping("/reset")
     @RequiresPermission(Permission.SETTINGS_ADMIN)
     @Operation(summary = "Reset texts to the shipped default (W25.2)",
-            description = "A text without shipped default is removed (status MISSING).")
+            description = "A text without shipped default is removed (status MISSING). Every entry needs the "
+                    + "version read; 409 CONCURRENT_MODIFICATION when it is outdated or the text no longer exists.")
     public TextsResponse resetTexts(@Valid @RequestBody TextsResetRequest request) {
         return mapper.toResponse(maintenance.reset(mapper.toResets(request)));
     }

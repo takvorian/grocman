@@ -287,7 +287,7 @@ export const listTexts = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Save several texts, all or nothing (W25.1, Q-I18N-5)
  *
- * A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, REQUIRED (version), PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).
+ * A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated, and when a text sent without version exists: someone created it meanwhile). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, NOT_BLANK, PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).
  */
 export const saveTexts = <ThrowOnError extends boolean = false>(options: Options<SaveTextsData, ThrowOnError>): RequestResult<SaveTextsResponses, SaveTextsErrors, ThrowOnError> => (options.client ?? client).patch<SaveTextsResponses, SaveTextsErrors, ThrowOnError>({
     security: [
@@ -348,7 +348,7 @@ export const importTexts = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Reset texts to the shipped default (W25.2)
  *
- * A text without shipped default is removed (status MISSING).
+ * A text without shipped default is removed (status MISSING). Every entry needs the version read; 409 CONCURRENT_MODIFICATION when it is outdated or the text no longer exists.
  */
 export const resetTexts = <ThrowOnError extends boolean = false>(options: Options<ResetTextsData, ThrowOnError>): RequestResult<ResetTextsResponses, ResetTextsErrors, ThrowOnError> => (options.client ?? client).post<ResetTextsResponses, ResetTextsErrors, ThrowOnError>({
     security: [

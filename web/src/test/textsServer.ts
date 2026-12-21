@@ -124,12 +124,10 @@ export class TextsBackend {
 
   async save(request: Request): Promise<Response> {
     const body = await request.json() as { texts: TextChangeRequest[] };
-    // As the server (TextMaintenanceService.save): an existing text without version is a field error on the version,
-    // checked instead of the text's rules; a version that does not match (or one for a missing text) is a 409.
-    const errors = body.texts.flatMap((change, index) => (this.texts.get(change.key)?.has(change.language) === true
-      && change.version === undefined
-      ? [{ field: `texts[${index}].version`, code: 'REQUIRED', message: 'A value is required.' }]
-      : this.violation(`texts[${index}].text`, change.key, change.text)));
+    // As the server (TextMaintenanceService.save): the text's rules first; then a version that does not match, one
+    // for a missing text, or none for an existing text (someone created it meanwhile) is a 409.
+    const errors = body.texts.flatMap((change, index) => this.violation(`texts[${index}].text`, change.key,
+      change.text));
     if (errors.length > 0) {
       return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors });
     }
