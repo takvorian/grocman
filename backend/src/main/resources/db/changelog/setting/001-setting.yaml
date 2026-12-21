@@ -5,7 +5,7 @@
 # and PostgreSQL, so a constraint on (setting_key, user_id) would allow two global rows of the same key.
 databaseChangeLog:
   - changeSet:
-      id: settings-001-1
+      id: setting-001-1
       author: grocman
       changes:
         - createSequence:

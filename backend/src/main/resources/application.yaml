@@ -62,7 +62,7 @@ server:
   mime-mappings:
     webmanifest: application/manifest+json
   tomcat:
-    # Uploads are limited to 10 MiB (files.domain.FileService.MAX_SIZE_BYTES, multipart limits in FilesConfig). Tomcat
+    # Uploads are limited to 10 MiB (file.domain.FileService.MAX_SIZE_BYTES, multipart limits in FilesConfig). Tomcat
     # reads and discards up to this much of a refused request (also of anonymous and forbidden ones) so that the client
     # receives the complete 413 answer: 32 MB give a clean 413 for files up to about three times the limit, while a
     # client sending more only gets the connection closed (the answer may be cut off) and ties up little bandwidth.
@@ -117,7 +117,7 @@ grocman:
     web-directory: ${GROCMAN_WEB_DIR:}
     apk-file: ${GROCMAN_APK_FILE:}
   settings:
-    # Q-SEC-9: key for encrypted settings, at least 32 characters, random (settings.domain.SecretCipher). Without it
+    # Q-SEC-9: key for encrypted settings, at least 32 characters, random (setting.domain.SecretCipher). Without it
     # the application does not start. If it changes, stored secrets cannot be decrypted and count as not set.
     secret-key: ${GROCMAN_SECRET_KEY:}
   installation:

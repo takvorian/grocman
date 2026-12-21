@@ -12,11 +12,11 @@ databaseChangeLog:
   - include:
       file: db/changelog/i18n/001-languages-and-texts.yaml
   - include:
-      file: db/changelog/keys/001-keys.yaml
+      file: db/changelog/key/001-keys.yaml
   - include:
-      file: db/changelog/settings/001-setting.yaml
+      file: db/changelog/setting/001-setting.yaml
   - include:
-      file: db/changelog/files/001-stored-file.yaml
+      file: db/changelog/file/001-stored-file.yaml
   - include:
       file: db/changelog/security/004-pairing-code.yaml
   - include:
