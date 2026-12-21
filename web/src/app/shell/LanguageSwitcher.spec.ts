@@ -6,8 +6,8 @@ import { jsonResponse, LANGUAGES } from '@/test/fakeServer';
 
 const MORE_LANGUAGES = [
   ...LANGUAGES,
-  { code: 'fr', name: 'Français', active: true, defaultLanguage: false },
-  { code: 'it', name: 'Italiano', active: true, defaultLanguage: false },
+  { code: 'fr', name: 'Français', active: true, defaultLanguage: false, shipped: false },
+  { code: 'it', name: 'Italiano', active: true, defaultLanguage: false, shipped: false },
 ];
 
 describe('language switcher (W00.3)', () => {

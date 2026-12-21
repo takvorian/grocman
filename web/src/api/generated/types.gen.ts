@@ -135,6 +135,7 @@ export type LanguageDetailsResponse = {
     code: string;
     defaultLanguage: boolean;
     name: string;
+    shipped: boolean;
     version: number;
 };
 
@@ -150,6 +151,7 @@ export type LanguageResponse = {
     code: string;
     defaultLanguage: boolean;
     name: string;
+    shipped: boolean;
 };
 
 export type LanguageUpdateRequest = {

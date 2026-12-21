@@ -40,8 +40,8 @@ export function noContent(): Response {
 }
 
 export const LANGUAGES: LanguageResponse[] = [
-  { code: 'de', name: 'Deutsch', active: true, defaultLanguage: false },
-  { code: 'en', name: 'English', active: true, defaultLanguage: true },
+  { code: 'de', name: 'Deutsch', active: true, defaultLanguage: false, shipped: true },
+  { code: 'en', name: 'English', active: true, defaultLanguage: true, shipped: true },
 ];
 
 export function testUser(overrides: Partial<MeResponse> = {}): MeResponse {

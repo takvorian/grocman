@@ -16,12 +16,13 @@ import org.springframework.stereotype.Component;
 public class I18nMapper {
 
     public LanguageResponse toResponse(LanguageInfo language) {
-        return new LanguageResponse(language.code(), language.name(), language.active(), language.defaultLanguage());
+        return new LanguageResponse(language.code(), language.name(), language.active(), language.defaultLanguage(),
+                language.shipped());
     }
 
     public LanguageDetailsResponse toDetails(LanguageInfo language) {
         return new LanguageDetailsResponse(language.code(), language.name(), language.active(),
-                language.defaultLanguage(), language.version());
+                language.defaultLanguage(), language.shipped(), language.version());
     }
 
     public LanguageProgressResponse toResponse(LanguageProgress progress) {

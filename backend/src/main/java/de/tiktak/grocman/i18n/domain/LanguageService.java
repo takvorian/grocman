@@ -56,13 +56,13 @@ public class LanguageService {
     /** The active languages (public, sign-in page). */
     @Transactional(readOnly = true)
     public Page<LanguageInfo> listActive(Pageable pageable) {
-        return languages.findByActiveTrue(pageable).map(LanguageInfo::of);
+        return languages.findByActiveTrue(pageable).map(this::info);
     }
 
     /** All languages, active or not (maintenance). */
     @Transactional(readOnly = true)
     public Page<LanguageInfo> listAll(Pageable pageable) {
-        return languages.findAll(pageable).map(LanguageInfo::of);
+        return languages.findAll(pageable).map(this::info);
     }
 
     /**
@@ -72,7 +72,7 @@ public class LanguageService {
      */
     @Transactional(readOnly = true)
     public LanguageInfo get(String code) {
-        return LanguageInfo.of(find(code));
+        return info(find(code));
     }
 
     /**
@@ -93,7 +93,7 @@ public class LanguageService {
         }
         Language language = saveNew(new Language(canonical, name, active));
         events.publishEvent(new TextsChanged());
-        return LanguageInfo.of(language);
+        return info(language);
     }
 
     /**
@@ -138,7 +138,7 @@ public class LanguageService {
         language.setActive(active);
         languages.flush();
         events.publishEvent(new TextsChanged());
-        return LanguageInfo.of(language);
+        return info(language);
     }
 
     /**
@@ -179,6 +179,10 @@ public class LanguageService {
                         .thenComparing(Comparator.naturalOrder()))
                 .map(code -> LanguageProgress.of(code, counts.getOrDefault(code, 0L), total))
                 .toList();
+    }
+
+    private LanguageInfo info(Language language) {
+        return LanguageInfo.of(language, shippedLanguages.contains(language.getCode()));
     }
 
     private Language find(String code) {
