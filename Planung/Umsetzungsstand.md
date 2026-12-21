@@ -187,12 +187,38 @@ B2; W2–W5 nach W1; I1a sofort (berührt nur `deploy/`, `docs/`, README), I1b n
 Barcode → Lebensmittel → global ist getestet, ein Etikettenbogen wird als PDF maßhaltig erzeugt.
 
 Am Anfang stehen die beiden Sammelpakete aus den Reviews von M0 (bisher als M0-B10 und M0-W6 vorgemerkt). Die
-fachlichen Pakete von M1 werden nach dem Lesen von W04–W10, W27 und API geschnitten und hier ergänzt.
+fachlichen Pakete (geschnitten am 21.12.2026 nach FM-U, FM-L, FM-P, FM-NU, FM-QR, FM-BC, FM-PR, FM-ST, FM-CT, W04–W10, W27,
+API-MD):
+
+Reihenfolge: B1 und B2 parallel (beide im neuen Modul `masterdata`, getrennte Dateien; `openapi.json`,
+Liquibase-Master, `ArchitectureTest.MODULES` und `i18n/masterdata_*.properties` werden beim Zusammenführen abgeglichen),
+danach B3 (Lebensmittel), dann parallel B4 (Zustandswechsel, Massenpflege), B5 (Barcode-Suche, Modul `barcode`), B6
+(Etiketten, Modul `label`), B7 (Preise). Web je nach Vertrag: W1 nach B1, W2 nach B2, W3–W5 nach B3/B4/B5, W6 nach B6, W7
+nach B7. **Nach M2 verschoben, weil sie Bestand und Buchungen brauchen:** FM-P-6 (Anfangsbestand bei der Neuanlage,
+W05.4), FM-U-5/FM-U-6 (Umrechnen vorhandener Bestände), W04.6 (Reiter Bestand und Journal), die Kennzahlen aus W04.2,
+W06.6 (Massenpflege der Bestandssätze), W08.4 „bestehende Bestandssätze mitändern", Preise aus Einkäufen (FM-PR-2).
+**Nach M5:** W10.4 (Kassenbon-Aliasse). **Nach M3:** FM-QR-7 (Grocy-Etiketten).
 
 | Paket | Inhalt | Kennungen | Status | Branch | Datum | Besonderheiten |
 |---|---|---|---|---|---|---|
 | M1-B0 | Backend-Nachträge aus den Reviews von M0 (vormals M0-B10): (1) Rollenfilter für `GET /users`; (2) `maxLength`/`minLength` im Vertrag für Anzeigename, Rollenname, Tokenname und die Passwortfelder (Grenzen aus `PasswordPolicy`); (3) sortierbare Felder jeder Liste im Vertrag; (4) `NAME_NOT_UNIQUE` als Feldfehler am Namen; (5) Texte aus nur unsichtbaren Zeichen (U+200B u. ä.) ablehnen; (6) 409 statt 400, wenn ein Text inzwischen angelegt wurde bzw. bei PATCH ohne Version, einheitlich; (7) Körper des Textimports im Vertrag typisiert; (8) Endpunkt für die Textbereiche (Filter in W25); (9) `SettingResponse`: wer ändern darf, `allowedValues` für Zeitzone und Währung; 409/422 von `PUT /settings` nennen Eintrag und Grund; (10) `serverTime` in gespeicherter Genauigkeit; (11) `KeyTypeResponse` mit Verwendungszahl; (12) Test, der ENUM-Einstellungen an `DECLARED_ENUMS` bindet; (13) `/swagger-ui.html` angemeldet 404; (14) eigenes Farbschema bzw. Installationsstandard für Benutzer mit ausstehendem Passwortwechsel lesbar; (15) `LanguageResponse` sagt, ob eine Sprache mitgeliefert ist; (16) `If-None-Match`/`ETag` der Texte im Vertrag (die App hat dafür eine handgeschriebene Schnittstelle); (17) Einstellung für „Hinweise" (W23.5) – nur, soweit ohne das Modul `notification` sinnvoll, sonst begründet nach M7 verschieben | Q-SEC, Q-I18N, FM-SET, W23–W25, API-C | in Arbeit | `m1-b0-backend-followups` | 21.12.2026 | |
 | M1-W0 | Web-Nachträge aus den Reviews von M0 (vormals M0-W6), Teil ohne Vertragsänderung: (1) Startdatei verkleinern (519 kB: Sammelmodule `@/shared/ui`, `@/shared/form` und das eine `sdk.gen.ts` liegen in der Startdatei); (2) Prüfung beim Verlassen eines Feldes verschiebt das Layout und verschluckt den nächsten Klick; (3) Ansagen für Screenreader zuverlässig (leeren und setzen statt geschütztem Leerzeichen); (4) Navigation der Seite nach dem Speichern überholt einen währenddessen geklickten Link; (5) Rückmeldung, während das Verlassen auf ein laufendes Speichern wartet; (6) Feldmeldung des Servers bleibt nach Sprachwechsel in der alten Sprache; (7) Textimport: Dateiname überschreibt eine zuvor gewählte Sprache ohne Rückfrage; (8) überlange Kennung in der Adresse wird gerundet angefragt; (9) 422 von `PUT /settings` zeigt den Grund. Der Teil, der den neuen Vertrag aus M1-B0 braucht (Rollenfilter, Bereichsfilter, `allowedValues`, mitgelieferte Sprachen, Farbschema beim Passwortwechsel), folgt als M1-W0b | W00.3–W00.7, W23–W25, Q-UX-6 | in Arbeit | `m1-w0-web-followups` | 21.12.2026 | Vereinheitlichung von Zellbearbeitung/sortierbarer Liste/Einstellungsfeldern kommt mit ihrem zweiten Benutzer (W06 Massenpflege) |
+| M1-B1 | Mengeneinheiten, globale Umrechnungen und Auflösung mit Rechenweg, Behälterarten; mitgelieferte Einheiten | FM-U-1 bis FM-U-4, FM-U-7, FM-CT-1, API-MD (`/units`, `/unit-conversions`, `resolve`, `/container-types`) | in Arbeit | `m1-b1-units` | 21.12.2026 | Geltung Lebensmittel/Barcode der Umrechnung folgt in B3; der Auflöser ist dafür vorbereitet |
+| M1-B2 | Lagerorte, Einkaufsstätten mit Logo, Produktgruppen mit Reihenfolge je Stätte, Zustände und Aktionen | FM-L-1 bis FM-L-4, FM-ST-1 (Zustände, Aktionen), API-MD (`/locations`, `/stores`, `/product-groups`, `/states`, `/actions`) | in Arbeit | `m1-b2-places` | 21.12.2026 | |
+| M1-B3 | Lebensmittel mit Barcodes, Nährwerten, Kennzeichen, Bild; Umrechnungen je Lebensmittel und Barcode; Nährwerte einer Menge; `GET /barcodes/{code}` | FM-P-1 bis FM-P-4, FM-P-8, FM-P-9, FM-NU-1 bis FM-NU-5, FM-U-1/FM-U-3 (vollständig), FM-K-4 | offen | | | nach B1 und B2 |
+| M1-B4 | Zustandswechsel je Lebensmittel; Massenpflege und CSV-Export/-Import der Lebensmittel | FM-ST-1, FM-P-7, W06.5, W09.2/W09.3 | offen | | | nach B3 |
+| M1-B5 | Barcode-Suche: Anbieter-Schnittstelle, mitgelieferte Dienste, frei konfigurierbarer Dienst, Zwischenspeicher | FM-BC-1 bis FM-BC-6, FM-P-5, FM-NU-3 | offen | | | nach B3; vorher aktuelle Schnittstellen und Nutzungsbedingungen der Dienste ermitteln |
+| M1-B6 | QR-Codes, Etikettenformate, Sammeldruck als PDF, Testdruck, Druckliste, `GET /scan` | FM-QR-1 bis FM-QR-6, W27.6 | offen | | | nach B3; Etikettendruck auf echtem Bogen wartet auf Praxistest |
+| M1-B7 | Preise: Einträge von Hand, Ausreißer, Verlauf mit Kennzahlen | FM-PR-1, FM-PR-3 bis FM-PR-6, FM-PR-8, FM-PR-9 | offen | | | nach B3 |
+| M1-W0b | Web-Nachträge, die den Vertrag aus M1-B0 brauchen | W23–W25, Q-UX-6 | offen | | | nach B0 und W0 |
+| M1-W1 | Mengeneinheiten und Umrechnungen | W07 | offen | | | nach B1 |
+| M1-W2 | Lagerorte und Behälterarten, Einkaufsstätten und Produktgruppen, Zustände und Aktionen | W08, W09.1, W10.1 bis W10.3 | offen | | | nach B1, B2 |
+| M1-W3 | Lebensmittel: Liste und Detail (Stammdaten, Einheiten, Barcodes, Zustandswechsel, QR-Code) | W04.1 bis W04.5, W04.7, W04.8, W09.2, W09.3 | offen | | | nach B3, B4 |
+| M1-W4 | Neuanlage mit Barcode-Suche | W05.1 bis W05.3, W05.5, W05.6 | offen | | | nach B5 |
+| M1-W5 | Massenpflege der Lebensmittel mit CSV | W06.1 bis W06.5 | offen | | | nach B4 |
+| M1-W6 | QR-Etiketten drucken, Etikettenformate | W27 | offen | | | nach B6 |
+| M1-W7 | Preisverlauf am Lebensmittel | W04.9 | offen | | | nach B7; Skizze für W04.9 fehlt noch |
+| M1-R | Meilenstein-Review | „Fertig, wenn" M1 | offen | | | |
 
 ## 5. Wartet auf Praxistest
 
