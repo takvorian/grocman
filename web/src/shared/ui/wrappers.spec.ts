@@ -93,4 +93,14 @@ describe('wrappers of the UI kit (D10, N9)', () => {
     expect(progress.getByRole('progressbar', { name: 'Français' })).toHaveAttribute('value', '12');
     expect(progress.getByText('12 %', { selector: '.ui-progress__text' })).toBeVisible();
   });
+  it('M1-W0 (5) W00.7: a message is an alert by default; a polite one is a status that interrupts nothing', () => {
+    const alert = render(UiMessage, { slots: { default: 'Failed.' }, global: KIT });
+    expect(alert.getByRole('alert')).toHaveAttribute('aria-live', 'assertive');
+    alert.unmount();
+    const status = render(UiMessage, { props: { tone: 'info', politeness: 'polite' }, slots: { default: 'Waiting.' },
+      global: KIT });
+    expect(status.getByRole('status')).toHaveAttribute('aria-live', 'polite');
+    expect(status.queryByRole('alert')).toBeNull();
+    status.unmount();
+  });
 });

@@ -12,7 +12,8 @@ import { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, returnFocusToModal, UiMessag
  * (`NOTICE_AREA_HEIGHT`, kept up to date while they change); the masks of drawer and dialogs lie below them (`LAYER`).
  * A modal leaves them usable (`OUTSIDE_MODALS`): a notice that appears meanwhile is announced and can be dismissed,
  * and dismissing it puts the focus back into the modal. While leaving waits for a running save (M1-W0 (5)) the area
- * says so, without a dismiss button: the message goes once the save has its answer.
+ * says so, without a dismiss button and politely (a status, it reports a state and must not interrupt the screen
+ * reader): the message goes once the save has its answer.
  */
 const { t } = useText();
 const notices = useNoticeStore();
@@ -52,7 +53,7 @@ onUnmounted(() => {
       <div v-if="notices.notices.length > 0 || leaveWaitsForSave" class="notice-area__list">
         <!-- M1-W0 (5): leaving (a link, Back, signing out) waits for a running save; nothing else shows it. -->
         <div v-if="leaveWaitsForSave" class="notice-area__item">
-          <UiMessage tone="info">{{ t('web.form.leaveWaits') }}</UiMessage>
+          <UiMessage tone="info" politeness="polite">{{ t('web.form.leaveWaits') }}</UiMessage>
         </div>
         <div v-for="notice in notices.notices" :key="notice.id" class="notice-area__item">
           <UiMessage

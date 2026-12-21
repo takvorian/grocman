@@ -325,6 +325,10 @@ describe('form building block (W00.7)', () => {
       expect(screen.queryByText(waiting)).toBeNull();
       await user.click(screen.getByRole('link', { name: 'Start' }));
       expect(await screen.findByText(waiting)).toBeInTheDocument();
+      // A status, read when the screen reader is idle: it reports a state and interrupts nothing.
+      const notice = screen.getByText(waiting).closest('[aria-live]');
+      expect(notice).toHaveAttribute('role', 'status');
+      expect(notice).toHaveAttribute('aria-live', 'polite');
       expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
       await user.click(screen.getByRole('link', { name: 'Keys' }));
       await settle();
