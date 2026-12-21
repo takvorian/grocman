@@ -247,6 +247,20 @@ class TextTransferIT {
         importFile("zz", "json", "{}".getBytes(StandardCharsets.UTF_8)).andExpect(status().isNotFound());
     }
 
+    @Test // M1-B0 (7), W25.4: the contract types the file in both formats, as body of the import and the export
+    void contract_typesTheTextFile() throws Exception {
+        JsonNode paths = json.readTree(mvc.perform(get("/v3/api-docs").with(ADMIN)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("paths");
+        for (JsonNode content : List.of(paths.at("/~1api~1v1~1i18n~1texts~1import/post/requestBody/content"),
+                paths.at("/~1api~1v1~1i18n~1texts~1export/get/responses/200/content"))) {
+            assertThat(content.at("/application~1json/schema/type").asString()).isEqualTo("object");
+            assertThat(content.at("/application~1json/schema/additionalProperties/type").asString())
+                    .isEqualTo("string");
+            assertThat(content.at("/text~1plain/schema/type").asString()).isEqualTo("string");
+            assertThat(content.at("/text~1plain/schema/description").asString()).contains("key=text");
+        }
+    }
+
     private ResultActions importFile(String language, String format, byte[] content) throws Exception {
         return mvc.perform(post(IMPORT).with(ADMIN).param("language", language)
                 .contentType(format.equals("json") ? MediaType.APPLICATION_JSON : MediaType.TEXT_PLAIN)

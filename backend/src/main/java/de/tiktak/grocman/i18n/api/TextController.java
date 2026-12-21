@@ -54,6 +54,11 @@ public class TextController {
     private static final String CHARSET = "charset";
     private static final Set<String> UTF_8_NAMES = Set.of("UTF-8", "UTF8");
     private static final List<MediaType> IMPORT_TYPES = List.of(MediaType.TEXT_PLAIN, MediaType.APPLICATION_JSON);
+    /** M1-B0 (7): the texts file as properties, in the contract. */
+    private static final String PROPERTIES_FILE = "A properties file in UTF-8: one key=text line per text "
+            + "(Java properties syntax: # comments, \\uXXXX escapes, a trailing backslash continues a line).";
+    /** M1-B0 (7): the texts file as JSON, in the contract. */
+    private static final String JSON_FILE = "One flat JSON object: text key to text, every value a string.";
 
     private final TextMaintenanceService maintenance;
     private final TextTransferService transfer;
@@ -118,8 +123,10 @@ public class TextController {
             description = "Every key with its text in the language, missing ones empty, sorted by key, UTF-8. "
                     + "properties: key=text lines; json: one flat object.")
     @ApiResponse(responseCode = "200", content = {
-            @Content(mediaType = "text/plain", schema = @Schema(type = "string")),
-            @Content(mediaType = "application/json", schema = @Schema(type = "object"))})
+            @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string",
+                    description = PROPERTIES_FILE)),
+            @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(type = "object",
+                    description = JSON_FILE, additionalPropertiesSchema = String.class))})
     public ResponseEntity<byte[]> exportTexts(
             @Parameter(description = "Language code.") @RequestParam String language,
             @Parameter(schema = @Schema(allowableValues = {"properties", "json"})) @RequestParam String format) {
@@ -141,8 +148,10 @@ public class TextController {
                     + "every other text is checked like in PATCH, field errors name the key. IMPORT_UNREADABLE on "
                     + "content for invalid UTF-8, properties or JSON.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = {
-                    @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string")),
-                    @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(type = "object"))}))
+                    @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string",
+                            description = PROPERTIES_FILE)),
+                    @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(type = "object",
+                            description = JSON_FILE, additionalPropertiesSchema = String.class))}))
     public TextImportResponse importTexts(@Parameter(description = "Language code.") @RequestParam String language,
             @Parameter(hidden = true) @RequestHeader(HttpHeaders.CONTENT_TYPE) String contentType,
             @Parameter(hidden = true) InputStream content) throws HttpMediaTypeNotSupportedException {

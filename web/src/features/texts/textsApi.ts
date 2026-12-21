@@ -94,7 +94,7 @@ export async function importTexts(language: string, file: File): Promise<TextImp
   const bytes = new Uint8Array(await file.arrayBuffer());
   return call(api.importTexts({
     query: { language },
-    // The contract types only the JSON variant of the body; the file is sent as it is, properties or JSON.
+    // The generated type is the JSON variant of the body (one object of strings); the file is sent as it is.
     body: bytes as never,
     bodySerializer: null,
     headers: { 'Content-Type': formatOfFile(file) === 'json' ? JSON_TYPE : PROPERTIES_TYPE,

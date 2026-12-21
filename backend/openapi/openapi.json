@@ -2437,11 +2437,16 @@
             "content" : {
               "application/json" : {
                 "schema" : {
+                  "additionalProperties" : {
+                    "type" : "string"
+                  },
+                  "description" : "One flat JSON object: text key to text, every value a string.",
                   "type" : "object"
                 }
               },
               "text/plain" : {
                 "schema" : {
+                  "description" : "A properties file in UTF-8: one key=text line per text (Java properties syntax: # comments, \\uXXXX escapes, a trailing backslash continues a line).",
                   "type" : "string"
                 }
               }
@@ -2487,11 +2492,16 @@
           "content" : {
             "application/json" : {
               "schema" : {
+                "additionalProperties" : {
+                  "type" : "string"
+                },
+                "description" : "One flat JSON object: text key to text, every value a string.",
                 "type" : "object"
               }
             },
             "text/plain" : {
               "schema" : {
+                "description" : "A properties file in UTF-8: one key=text line per text (Java properties syntax: # comments, \\uXXXX escapes, a trailing backslash continues a line).",
                 "type" : "string"
               }
             }

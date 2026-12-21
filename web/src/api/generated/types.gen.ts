@@ -1082,18 +1082,21 @@ export type ExportTextsError = ExportTextsErrors[keyof ExportTextsErrors];
 
 export type ExportTextsResponses = {
     /**
-     * OK
+     * One flat JSON object: text key to text, every value a string.
      */
     200: {
-        [key: string]: unknown;
+        [key: string]: string;
     };
 };
 
 export type ExportTextsResponse = ExportTextsResponses[keyof ExportTextsResponses];
 
 export type ImportTextsData = {
+    /**
+     * One flat JSON object: text key to text, every value a string.
+     */
     body: {
-        [key: string]: unknown;
+        [key: string]: string;
     };
     path?: never;
     query: {
