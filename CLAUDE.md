@@ -402,7 +402,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `query.filters` and `query.context` to the endpoint's parameters (`pageParams(query)` gives `page`, `size`, `sort`)
   and passes `signal` and `headers: listHeaders(query)` (export pages get a longer timeout). `context: () => ({
   parentId })` holds parameters that are not filters (a parent record, a tab): a change goes to page 1, it is never
-  remembered. `rowActions: (row) => MenuEntry[]` adds a menu column. `list.reload()` after a change, `list.reload({
+  remembered. `rowActions: (row) => MenuEntry[]` adds a menu column. `showRowActions: () => boolean` (reactive) takes that
+  column away, e.g. without the permission to change. `list.reload()` after a change, `list.reload({
   toFirstPage: true })` after creating. Slots `#cell-<key>="{ row, value, text }"`, `#tools`. Endpoints without
   paging: `pageLocally(…)`. Remembered per user in `/me/views/{viewKey}`: sort, page size, visible columns, filters;
   not the page number, the search text or the context. The view key is `<feature>.<list>` in camelCase (`users.list`,
@@ -427,7 +428,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   PATCH body is `patchBody(changes, clearableFields)` plus `version`. 409 `CONCURRENT_MODIFICATION` offers "Reload",
   which calls `reload` and discards the input. `form.busy` blocks a second save. While a form is dirty, leaving the
   route, reloading the tab and signing out ask first; an ended session and the sign-in and password pages never ask. A
-  form in a dialog closes through `if (await form.confirmDiscard()) emit('close')`.
+  form in a dialog closes through `if (await form.confirmDiscard()) emit('close')`. Leaving waits for a running save
+  before it asks (`useForm` and the setting entries register it); own `trackUnsavedChanges` callers with saves pass a
+  `settle`.
 - How to build a list page: a route, a view with `UiPageHeader` (title, primary action in `#actions`), `useListView`
   and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
   `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
@@ -459,7 +462,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   editing outside `useForm`: leaving and signing out wait for `settle` (running saves) before they ask;
   `useLanguageStore().refresh({ languages })` after texts or languages changed in this browser;
   `@/shared/account` (`<AccessTokens :source :view-key>` with a `TokenSource`, account limits, `sameAs`) for token
-  lists of a user; `UiQrCode`, `UiBadge`, `UiProgress`, `UiFileField`, `UiComboField`, `UiTimeField`. Editing in table
+  lists of a user; `UiQrCode`, `UiBadge`, `UiProgress`, `UiFileField`, `UiComboField`, `UiTimeField`, `UiColorField`,
+  `UiColorMarker`, `UiOrderableList` (order by drag and drop, keyboard and buttons; the page saves on `move` and passes
+  `busy`; example `features/keys/KeyTypePanel.vue`). Editing in table
   cells (W25.2) is `features/texts/useInlineEditing.ts` (generic; it moves to `@/shared/list` with its second user).
 - Test servers of features (fakes of their endpoints for `FakeServer`) live in `src/test/<feature>…`, never in the
   feature folder, and answer like the backend (codes, statuses, order of checks).
