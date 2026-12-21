@@ -104,7 +104,8 @@ describe('routed record of an edit page (W00.7)', () => {
     expect(record.id).toBe(NO_RECORD_ID);
     expect(await record.load(request)).toBeUndefined();
     expect(await record.run(request)).toBeUndefined();
-    await expect(record.guard(request)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+    // M1-W0 (8): through the same path as a 404 answer of the server.
+    await expect(record.guard(request)).rejects.toMatchObject({ status: 404, code: ErrorCode.NOT_FOUND });
     expect(request).not.toHaveBeenCalled();
     expect(onGone).not.toHaveBeenCalled(); // nothing was loaded into the page yet
     const valid = withSetup(() => useRoutedRecord({ idParam: '42', reload: vi.fn() }));

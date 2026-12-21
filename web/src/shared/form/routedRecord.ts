@@ -86,12 +86,14 @@ export function useRoutedRecord(options: RoutedRecordOptions): RoutedRecord {
     }
   }
 
+  /** M1-W0 (8): for an invalid id nothing is sent; the request answers as the server would, with a 404. */
+  function notFound(): Promise<never> {
+    return Promise.reject(new ApiError(NOT_FOUND, ErrorCode.NOT_FOUND, ''));
+  }
+
   async function guard<T>(request: () => Promise<T>): Promise<T> {
-    if (invalidId) {
-      throw new ApiError(NOT_FOUND, ErrorCode.NOT_FOUND, '');
-    }
     try {
-      return await request();
+      return await (invalidId ? notFound() : request());
     } catch (error) {
       if (isApiError(error, ErrorCode.NOT_FOUND)) {
         markGone();
