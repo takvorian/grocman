@@ -5,7 +5,9 @@ import { api, call, type Permission, type PermissionsResponse, type RoleResponse
 import { ROLE_NAME_MAX_LENGTH } from './limits';
 import { nameAtField } from './uniqueName';
 import { useDeletion } from '@/shared/composables/deletion';
-import { FormActions, FormStatus, maxLength, required, useForm, type FormState } from '@/shared/form';
+import {
+  FormActions, FormStatus, maxLength, RecordGone, required, useForm, useRoutedRecord, type FormState,
+} from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { UiButton, UiMessage, UiPageHeader, UiTextField } from '@/shared/ui';
@@ -17,7 +19,7 @@ import UsersNav from './UsersNav.vue';
  * W24.3: a role – its name and its permissions as a matrix (Q-SEC-5, D22 e). Shipped roles (Q-SEC-6) are marked; the
  * administrator role always has every permission and is shown read-only (D22 c), the other shipped roles can be
  * renamed and changed but not deleted. A change takes effect with the next request of every user holding the role.
- * Without an id in the address the page creates a role.
+ * Without an id in the address the page creates a role. A role that does not exist (any more) shows `RecordGone` (W00.7).
  */
 interface RoleForm {
   name: string;
@@ -41,12 +43,17 @@ function toForm(response: RoleResponse): FormState<RoleForm> {
   return { values: { name: response.name, permissions: [...response.permissions] }, version: response.version };
 }
 
+const record = useRoutedRecord(() => form.reset());
+
 async function load(): Promise<void> {
   if (id === undefined) {
     return;
   }
-  const state = toForm(await call(api.getRole({ path: { id } })));
-  form.load(state.values, state.version);
+  const response = await record.load(() => call(api.getRole({ path: { id } })));
+  if (response !== undefined) {
+    const state = toForm(response);
+    form.load(state.values, state.version);
+  }
 }
 
 const form = useForm({
@@ -57,11 +64,11 @@ const form = useForm({
   unordered: ['permissions'],
   save: (values, { version, changes }) => nameAtField('name', id === undefined
     ? call(api.createRole({ body: { name: values.name.trim(), permissions: values.permissions } }))
-    : call(api.updateRole({ path: { id }, body: {
+    : record.guard(() => call(api.updateRole({ path: { id }, body: {
       ...(changes.name === undefined ? {} : { name: changes.name.trim() }),
       ...(changes.permissions === undefined ? {} : { permissions: changes.permissions }),
       version,
-    } }))),
+    } })))),
   saved: toForm,
   reload: load,
 });
@@ -101,31 +108,34 @@ function removeRole(): void {
 </script>
 
 <template>
-  <UiPageHeader :title="title">
-    <template #actions>
-      <UiButton v-if="role?.deletable === true" variant="danger" icon="delete" :label="t('web.roles.delete')"
-        :disabled="deletion.busy.value" @click="removeRole" />
-    </template>
-  </UiPageHeader>
-  <UsersNav />
-  <UiMessage v-if="deletion.message.value !== undefined" :dismiss-label="t('web.list.dismiss')"
-    @dismiss="deletion.dismiss()">
-    {{ deletion.message.value }}
-  </UiMessage>
-  <p v-if="!ready || matrix === undefined">{{ t('web.roles.loading') }}</p>
-  <form v-else class="role-edit" novalidate @submit.prevent="submit">
-    <UiMessage v-if="!editable" tone="info">{{ t('web.roles.notEditable') }}</UiMessage>
-    <p v-else-if="role?.systemKey !== undefined" class="role-edit__note">{{ t('web.roles.shippedNote') }}</p>
-    <p v-if="role !== undefined" class="role-edit__note">{{ t('web.roles.assignedTo', [format.number(role.userCount)]) }}</p>
-    <UiTextField v-bind="form.bind('name')" :label="t('web.roles.name')" :readonly="!editable" autocomplete="off" />
-    <PermissionMatrix v-bind="form.bind<readonly string[]>('permissions')" :label="t('web.roles.permissions')"
-      :matrix="matrix" :disabled="!editable" />
-    <FormStatus :form="form" />
-    <FormActions v-if="editable" :form="form" @cancel="backToList" />
-    <div v-else class="role-edit__back">
-      <UiButton variant="secondary" :label="t('web.roles.back')" @click="backToList" />
-    </div>
-  </form>
+  <RecordGone v-if="record.gone.value" :to="{ name: UsersRoute.ROLES }" />
+  <template v-else>
+    <UiPageHeader :title="title">
+      <template #actions>
+        <UiButton v-if="role?.deletable === true" variant="danger" icon="delete" :label="t('web.roles.delete')"
+          :disabled="deletion.busy.value" @click="removeRole" />
+      </template>
+    </UiPageHeader>
+    <UsersNav />
+    <UiMessage v-if="deletion.message.value !== undefined" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="deletion.dismiss()">
+      {{ deletion.message.value }}
+    </UiMessage>
+    <p v-if="!ready || matrix === undefined">{{ t('web.roles.loading') }}</p>
+    <form v-else class="role-edit" novalidate @submit.prevent="submit">
+      <UiMessage v-if="!editable" tone="info">{{ t('web.roles.notEditable') }}</UiMessage>
+      <p v-else-if="role?.systemKey !== undefined" class="role-edit__note">{{ t('web.roles.shippedNote') }}</p>
+      <p v-if="role !== undefined" class="role-edit__note">{{ t('web.roles.assignedTo', [format.number(role.userCount)]) }}</p>
+      <UiTextField v-bind="form.bind('name')" :label="t('web.roles.name')" :readonly="!editable" autocomplete="off" />
+      <PermissionMatrix v-bind="form.bind<readonly string[]>('permissions')" :label="t('web.roles.permissions')"
+        :matrix="matrix" :disabled="!editable" />
+      <FormStatus :form="form" />
+      <FormActions v-if="editable" :form="form" @cancel="backToList" />
+      <div v-else class="role-edit__back">
+        <UiButton variant="secondary" :label="t('web.roles.back')" @click="backToList" />
+      </div>
+    </form>
+  </template>
 </template>
 
 <style scoped>
