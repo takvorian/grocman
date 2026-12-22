@@ -424,6 +424,7 @@ class SessionRaceTest {
         var notice: SignOutNotice? = null
         val signingOut = launch { notice = f.session.signOut() }
         f.awaitRoundTrips()
+        assertNull("returned before the session had ended", notice)
 
         forgetting.release()
         eventually { signingOut.join() }
@@ -462,6 +463,7 @@ class SessionRaceTest {
         var result: UnlockResult? = null
         val unlocking = launch { result = f.session.unlock() }
         f.awaitRoundTrips()
+        assertNull("returned before the session had ended", result)
 
         forgetting.release()
         eventually { givingUp.join() }
@@ -739,10 +741,12 @@ class SessionRaceTest {
         answer.awaitArrival()
         f.signOutNow()
         f.signInAsSam(mustChangePassword = true)
+        val asked = f.server.requestsTo("GET", ME).size
 
         answer.release()
         eventually { changing.join() }
 
+        assertEquals("the user is read with the next user's token", asked, f.server.requestsTo("GET", ME).size)
         val state = f.session.state.value
         assertTrue(state is SessionState.PasswordChangeRequired)
         assertEquals("Sam", state.displayName)
@@ -944,10 +948,11 @@ class SessionRaceTest {
     }
 
     /**
-     * Two complete requests: every coroutine started before has run as far as it could without the test, and a request
-     * it sent at once has reached the server.
+     * Several complete requests: every coroutine started before has run as far as it could without the test, and a
+     * request it should not have sent has reached the server meanwhile, also over a new connection. Correct code passes
+     * whatever the speed; only a violation could be missed.
      */
-    private suspend fun SessionFixture.awaitRoundTrips() = repeat(2) {
+    private suspend fun SessionFixture.awaitRoundTrips() = repeat(ROUND_TRIPS) {
         caller.call(authenticated = false) { apis.forServer(address).i18n.languages(page = 0, size = 1, sort = null) }
     }
 
@@ -983,6 +988,7 @@ class SessionRaceTest {
         const val SIGN_IN = "/api/v1/auth/tokens"
         const val TEXTS_EN = "/api/v1/i18n/en"
         const val TEXTS_DE = "/api/v1/i18n/de"
+        const val ROUND_TRIPS = 20
         const val TOKEN = "gms_secret"
         const val SAM_TOKEN = "gms_sam"
     }

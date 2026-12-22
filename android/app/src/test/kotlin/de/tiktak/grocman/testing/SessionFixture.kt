@@ -127,5 +127,9 @@ class SessionFixture(
         visibility.awaitHandled()
     }
 
-    override fun close() = server.close()
+    override fun close() {
+        settingsData.releaseHolds()
+        sessionData.releaseHolds()
+        server.close()
+    }
 }

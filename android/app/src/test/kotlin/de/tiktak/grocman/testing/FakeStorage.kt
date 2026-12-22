@@ -61,6 +61,8 @@ class InMemoryDataStore : DataStore<Preferences> {
         return updated
     }
 
+    fun releaseHolds() = listOf(beforeRead, beforeWrite, afterWrite).forEach(HoldPoint::releaseAll)
+
     /** Waits until every collector has handled the current content. */
     suspend fun awaitDelivered() = awaitCondition { handled.values.all { it == state.value } }
 

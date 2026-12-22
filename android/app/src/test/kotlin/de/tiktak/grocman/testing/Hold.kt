@@ -1,5 +1,6 @@
 package de.tiktak.grocman.testing
 
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
@@ -37,7 +38,12 @@ class Hold {
 class HoldPoint {
     private val next = AtomicReference<Hold?>()
 
-    fun holdNext(): Hold = Hold().also(next::set)
+    private val issued = ConcurrentLinkedQueue<Hold>()
+
+    fun holdNext(): Hold = Hold().also(issued::add).also(next::set)
+
+    /** At the end of a test: one that failed while a caller was held must fail, not wait for that caller for ever. */
+    fun releaseAll() = issued.forEach(Hold::release)
 
     internal suspend fun pass() {
         next.getAndSet(null)?.suspendCaller()
