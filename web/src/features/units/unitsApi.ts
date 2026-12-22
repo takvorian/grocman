@@ -2,7 +2,6 @@ import {
   api, call, type ConversionCreateRequest, type ConversionResponse, type ConversionUpdateRequest, type UnitCreateRequest,
   type UnitResponse, type UnitUpdateRequest,
 } from '@/api';
-import { conflictAtField } from '@/shared/form';
 import { MAX_PAGE_SIZE } from '@/shared/list';
 
 /** The resources of W07 under the names the page uses. */
@@ -16,9 +15,6 @@ export interface ConversionEntry {
   conversion?: Conversion;
   fromUnit?: Unit;
 }
-
-/** The codes of a value another unit already has (D31 b) and the fields they belong to. */
-const TAKEN_VALUES = { NAME_NOT_UNIQUE: 'name', ABBREVIATION_NOT_UNIQUE: 'abbreviation' };
 
 export function loadUnit(id: number, signal?: AbortSignal): Promise<Unit> {
   return call(api.getUnit({ path: { id }, signal }));
@@ -39,11 +35,11 @@ export async function loadAllUnits(signal?: AbortSignal): Promise<Unit[]> {
 }
 
 export function createUnit(body: UnitCreateRequest): Promise<Unit> {
-  return conflictAtField(call(api.createUnit({ body })), TAKEN_VALUES);
+  return call(api.createUnit({ body }));
 }
 
 export function updateUnit(id: number, body: UnitUpdateRequest): Promise<Unit> {
-  return conflictAtField(call(api.updateUnit({ path: { id }, body })), TAKEN_VALUES);
+  return call(api.updateUnit({ path: { id }, body }));
 }
 
 export function deleteUnit(id: number, headers: Record<string, string>): Promise<unknown> {

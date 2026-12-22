@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse, Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { problemResponse, testUser, withPermissions } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
 import { installKeysServer, KEYS_PATH, shippedKeys, type KeysState } from '@/test/keys/keysServer';
 
 const WRITER = withPermissions('KEYS_WRITE');
@@ -100,11 +101,11 @@ describe('keys page (W22)', () => {
       .map((cell) => cell.textContent.trim()));
     expect(within(table).getAllByRole('rowheader').map((cell) => cell.textContent.trim()))
       .toEqual(['Purchase kind', 'Spoilage reason', 'Transfer reason', 'Tags']);
-    expect(rows.map((cells) => cells.slice(0, 3))).toEqual([
-      ['Purchase', '2', 'No'],
-      ['Spoilage', '3', 'Yes'],
-      ['Opening, Transfer, Split, Merge', '0', 'No'],
-      ['Products', '2', '–'],
+    expect(rows.map((cells) => cells.slice(0, 4))).toEqual([
+      ['Purchase', '2', '0', 'No'],
+      ['Spoilage', '3', '20', 'Yes'],
+      ['Opening, Transfer, Split, Merge', '0', '0', 'No'],
+      ['Products', '2', '3', '–'],
     ]);
     expect(screen.getByText('Choose a key type to see and edit its keys.')).toBeInTheDocument();
     expect(screen.getByText(/Each booking type has at most one key type/)).toBeInTheDocument();
@@ -996,3 +997,73 @@ class MouseEventWithPointer extends MouseEvent {
     this.pointerId = init.pointerId;
   }
 }
+
+describe('shared behaviour on the keys page (W22, W00.7)', () => {
+  it('M1-W0b (A6) W22.1: the key types are sorted by the number of their uses', async () => {
+    const { user } = await renderKeys();
+    const names = () => within(screen.getByRole('table', { name: 'Key types' })).getAllByRole('rowheader')
+      .map((cell) => cell.textContent.trim());
+    await user.click(screen.getByRole('button', { name: /^Uses/ }));
+    await vi.waitFor(() => expect(names().slice(-2)).toEqual(['Tags', 'Spoilage reason'])); // 3 and 20 uses
+    await user.click(screen.getByRole('button', { name: /^Uses/ }));
+    await vi.waitFor(() => expect(names().slice(0, 2)).toEqual(['Spoilage reason', 'Tags']));
+  });
+
+  it('M1-W0b (B) W22.3, W00.7: a booking type taken meanwhile is said at the booking types (the server names no field)',
+    async () => {
+      const { user, server } = await renderKeys();
+      server.on('POST', KEYS_PATH, () => problemResponse(409, 'BOOKING_TYPE_ALREADY_ASSIGNED', 'It is taken.'));
+      await user.click(screen.getByRole('button', { name: 'New key type' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+      await user.click(within(dialog).getByRole('checkbox', { name: 'Consumption' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+      const reason = await within(dialog).findByText('It is taken.');
+      expect(reason.closest('.ui-multi-select')).toContainElement(
+        within(dialog).getByRole('group', { name: 'Booking types' }));
+      expect(within(dialog).queryByText('Please correct the marked fields.')).toBeInTheDocument(); // no reason there
+    });
+
+  it('M1-W0b (C1) W00.7: neither key dialog closes while it saves', async () => {
+    for (const [opener, submit, path] of [['New key type', 'Create', KEYS_PATH],
+      ['New key', 'Save', `${KEYS_PATH}/1/keys`]] as const) {
+      const save = holdAnswers('POST', path);
+      const { user, server, view } = await renderType('Purchase kind', { before: save.before });
+      await user.click(screen.getByRole('button', { name: opener }));
+      const dialog = await screen.findByRole('dialog', { name: opener });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+      await user.click(within(dialog).getByRole('button', { name: submit }));
+      await vi.waitFor(() => expect(server.requestsTo('POST', path)).toHaveLength(1));
+      await user.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await settle();
+      expect(dialog).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      save.open();
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      view.unmount();
+    }
+  });
+
+  it('M1-W0b (C2) W22, Q-UX-1: after deleting a key the focus is on its key type, never on the page', async () => {
+    const { user } = await renderType('Spoilage reason');
+    await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+    await chooseKeyAction(user, 'Dropped', 'Delete');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Mould']));
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Key type “Spoilage reason”' })).toHaveFocus());
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W22.2: own and server messages above the keys follow a language switch', async () => {
+    const { user, server } = await renderType('Spoilage reason');
+    await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+    server.on('PUT', `${KEYS_PATH}/3/keys/33`, () => problemResponse(422, 'RULE', 'An English reason.'));
+    await chooseKeyAction(user, 'Dropped', 'Deactivate');
+    expect(await screen.findByText('An English reason.')).toBeInTheDocument();
+    await switchLanguage(server, user, 'Deutsch');
+    expect(screen.queryByText('An English reason.')).toBeNull();
+    expect(screen.getByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte versuchen Sie es erneut, um sie zu sehen.')).toBeInTheDocument();
+    await switchLanguage(server, user, 'English');
+    expect(screen.getByText('An English reason.')).toBeInTheDocument();
+  });
+});

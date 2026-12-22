@@ -177,8 +177,10 @@ export function installUsersServer(server: FakeServer, state: UsersState = defau
     const url = new URL(request.url);
     const q = url.searchParams.get('q')?.toLowerCase();
     const active = url.searchParams.get('active');
+    const roleIds = url.searchParams.getAll('roleId').map(Number);
     return paged(state.users.filter((entry) => (q === undefined || entry.username.includes(q)
-      || entry.displayName.toLowerCase().includes(q)) && (active === null || String(entry.active) === active)), url);
+      || entry.displayName.toLowerCase().includes(q)) && (active === null || String(entry.active) === active)
+      && (roleIds.length === 0 || entry.roles.some((role) => roleIds.includes(role.id)))), url);
   });
   server.on('POST', '/api/v1/users', async (request) => {
     const body = await bodyOf(request);

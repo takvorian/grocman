@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, call, ErrorCode, ifMatch, isApiError, type UserResponse } from '@/api';
 import { AccessTokens, DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, type TokenSource } from '@/shared/account';
 import { confirm } from '@/shared/composables/confirmation';
 import { useDeletion } from '@/shared/composables/deletion';
 import {
-  FormActions, FormStatus, maxLength, navigateAfterSave, patchBody, RecordUnavailable, required, useForm,
-  useRoutedRecord, type FormState,
+  FormActions, FormStatus, maxLength, navigateAfterSave, patchBody, RecordUnavailable, required, TRY_AGAIN,
+  useForm, useRoutedRecord, useStoredMessages, type FormState, type StoredText,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -35,7 +35,8 @@ interface UserForm {
   active: boolean;
 }
 
-const { t } = useText();
+const { t, locale } = useText();
+const messages = useStoredMessages();
 const format = useFormat();
 const route = useRoute();
 const router = useRouter();
@@ -46,7 +47,7 @@ const own = useOwnAccount();
 const user = ref<UserResponse>();
 const passwordDialog = ref(false);
 /** Why the last password action was refused (W24.4), shown until the next one. */
-const passwordMessage = ref<string>();
+const passwordMessage = shallowRef<StoredText>();
 const passwordBusy = ref(false);
 
 /** 409 (changed meanwhile) and 422 (W24.4, the last administrator): a message on the page; the rest goes on. */
@@ -169,7 +170,7 @@ async function reloadAfterConflict(): Promise<void> {
   if (await form.confirmDiscard()) {
     await load();
   } else {
-    passwordMessage.value = t('web.users.passwordConflict');
+    passwordMessage.value = { key: textKey('web.users.passwordConflict') };
   }
 }
 
@@ -189,6 +190,7 @@ async function removePassword(): Promise<void> {
   }
   passwordBusy.value = true;
   passwordMessage.value = undefined;
+  const language = locale.value; // of the server's message in the answer
   try {
     const response = await record.run(() => call(api.removeUserPassword({ path: { id },
       headers: ifMatch(form.version.value ?? current.version) })));
@@ -201,7 +203,7 @@ async function removePassword(): Promise<void> {
       throw error;
     }
     passwordMessage.value = error.code === ErrorCode.CONCURRENT_MODIFICATION
-      ? t('web.users.passwordConflict') : error.detail;
+      ? { key: textKey('web.users.passwordConflict') } : { text: error.detail, language };
   } finally {
     passwordBusy.value = false;
   }
@@ -262,7 +264,7 @@ async function removeUser(): Promise<void> {
         <p v-else-if="user.mustChangePassword">{{ t('web.users.passwordPending') }}</p>
         <p v-else>{{ t('web.users.passwordIsSet') }}</p>
         <UiMessage v-if="passwordMessage !== undefined" :dismiss-label="t('web.list.dismiss')"
-          @dismiss="passwordMessage = undefined">{{ passwordMessage }}</UiMessage>
+          @dismiss="passwordMessage = undefined">{{ messages.text(passwordMessage, TRY_AGAIN) }}</UiMessage>
         <div class="user-edit__buttons">
           <UiButton variant="secondary" :label="t('web.users.setPassword')" @click="openPasswordDialog" />
           <UiButton v-if="user.passwordSet" variant="secondary" :label="t('web.users.removePassword')"

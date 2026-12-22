@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, call, type UserResponse } from '@/api';
 import { useDeletion } from '@/shared/composables/deletion';
 import { navigateAfterSave, type LeaveRequests } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
-import { booleanFilter, DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
+import {
+  booleanFilter, DataTable, listColumns, listHeaders, multiChoiceFilter, pageParams, useListView,
+} from '@/shared/list';
 import { UiButton, UiMessage, UiPageHeader, type MenuEntry } from '@/shared/ui';
-import { useLanguageName } from './choices';
+import { useLanguageName, useRoles } from './choices';
 import { useOwnAccount } from './ownAccount';
 import { UsersRoute } from './routeNames';
 import UserCreateDialog from './UserCreateDialog.vue';
 import UsersNav from './UsersNav.vue';
 
 /**
- * W24.1: the users – user name, display name, e-mail, roles, language, active, last sign-in – with search, the filter
- * "active", sorting, remembered view and CSV export; the column "web sign-in" tells technical users (no password)
+ * W24.1: the users – user name, display name, e-mail, roles, language, active, last sign-in – with search, the
+ * filters "active" and "roles" (users holding any of the chosen ones), sorting, remembered view and CSV export; the column "web sign-in" tells technical users (no password)
  * apart. The user name opens the user, "new" opens the create dialog.
  * W24.4: a refused deletion (the last administrator) shows the server's reason.
  */
@@ -24,7 +26,10 @@ const router = useRouter();
 const deletion = useDeletion();
 const own = useOwnAccount();
 const languageName = useLanguageName();
+const roles = useRoles();
 const creating = ref(false);
+
+onMounted(() => roles.load());
 
 const columns = listColumns<UserResponse>()([
   { key: 'username', label: textKey('web.users.username'), value: (user) => user.username, sortField: 'username',
@@ -76,10 +81,16 @@ const list = useListView({
   filters: {
     active: booleanFilter(textKey('web.users.active'),
       { yes: textKey('web.users.activeOnly'), no: textKey('web.users.inactiveOnly') }),
+    roles: multiChoiceFilter(textKey('web.users.roles'), () => roles.options.value),
   },
   rowActions: actions,
   load: (query, signal) => call(api.listUsers({
-    query: { ...pageParams(query), q: query.search || undefined, active: query.filters.active ?? undefined },
+    query: {
+      ...pageParams(query),
+      q: query.search || undefined,
+      active: query.filters.active ?? undefined,
+      roleId: query.filters.roles.length === 0 ? undefined : query.filters.roles.map(Number),
+    },
     signal, headers: listHeaders(query),
   })),
 });
