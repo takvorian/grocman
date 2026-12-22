@@ -1,0 +1,339 @@
+# Units of measurement, unit conversions, container types and the marker of shipped master data (FM-U-1 to FM-U-4,
+# FM-U-7, FM-CT-1, Q-I18N-7, W07, W08.4).
+databaseChangeLog:
+  - changeSet:
+      id: masterdata-001-1
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: unit_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: unit
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # As entered (trimmed); shown in the user interface.
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_unit_normalized_name
+              - column:
+                  name: name_plural
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Shown next to every amount ("500 g"); unique like the name, so that it names the unit (API-C-9).
+              - column:
+                  name: abbreviation
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: normalized_abbreviation
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_unit_normalized_abbreviation
+              # UnitKind: WEIGHT, VOLUME, COUNT, PACKAGE, KITCHEN.
+              - column:
+                  name: kind
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              # Decimal places shown (0 to 3).
+              - column:
+                  name: decimals
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: VARCHAR(500)
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # ShippedUnit the row was created from (FM-U-7); null for units created by users. Lets later modules
+              # find e.g. the gram after renames and in any installation language.
+              - column:
+                  name: shipped_unit
+                  type: VARCHAR(30)
+                  constraints:
+                    unique: true
+                    uniqueConstraintName: uk_unit_shipped_unit
+  - changeSet:
+      id: masterdata-001-2
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: unit_conversion_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: unit_conversion
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # 1 from unit = factor x to unit (FM-U-1); valid in both directions (FM-U-2).
+              - column:
+                  name: from_unit_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_unit_conversion_from_unit
+                    references: unit(id)
+              - column:
+                  name: to_unit_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_unit_conversion_to_unit
+                    references: unit(id)
+              - column:
+                  name: factor
+                  type: DECIMAL(18,6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: note
+                  type: VARCHAR(500)
+              # ConversionScope: GLOBAL, PRODUCT or BARCODE (FM-U-1). Not "scope": avoids words some database
+              # reserves.
+              - column:
+                  name: scope_type
+                  type: VARCHAR(10)
+                  constraints:
+                    nullable: false
+              # The product (PRODUCT) or product barcode (BARCODE) the conversion belongs to, 0 for GLOBAL. Never null,
+              # so that the unique constraint below also holds for global conversions on every database (null is
+              # distinct from null in a unique constraint). The products (M1-B3) add the nullable columns product_id
+              # and product_barcode_id with their foreign keys to this table in a new changeSet; the entity sets them
+              # together with scope_type and scope_owner_id in one place.
+              - column:
+                  name: scope_owner_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              # The pair of units independent of direction (FM-U-1): the smaller and the larger unit id.
+              - column:
+                  name: low_unit_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: high_unit_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: unit_conversion
+            columnNames: scope_type, scope_owner_id, low_unit_id, high_unit_id
+            constraintName: uk_unit_conversion_pair
+        - createIndex:
+            tableName: unit_conversion
+            indexName: ix_unit_conversion_low_unit
+            columns:
+              - column:
+                  name: low_unit_id
+        - createIndex:
+            tableName: unit_conversion
+            indexName: ix_unit_conversion_high_unit
+            columns:
+              - column:
+                  name: high_unit_id
+  - changeSet:
+      id: masterdata-001-3
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: container_type_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: container_type
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_container_type_normalized_name
+              # Empty weight in grams (FM-CT-1).
+              - column:
+                  name: tare_weight
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              # Optional capacity: amount and unit together or neither.
+              - column:
+                  name: capacity_amount
+                  type: DECIMAL(15,4)
+              - column:
+                  name: capacity_unit_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_container_type_capacity_unit
+                    references: unit(id)
+              - column:
+                  name: note
+                  type: VARCHAR(500)
+              - column:
+                  name: sort_order
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: container_type
+            indexName: ix_container_type_capacity_unit
+            columns:
+              - column:
+                  name: capacity_unit_id
+  - changeSet:
+      id: masterdata-001-4
+      author: grocman
+      changes:
+        - createSequence:
+            sequenceName: shipped_data_seq
+            startValue: 1
+            incrementBy: 50
+        # One row per set of shipped master data that has been created (Q-I18N-7). Its existence marks the first
+        # installation of the set as done, so deleted or renamed shipped rows never come back.
+        - createTable:
+            tableName: shipped_data
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # ShippedDataSet, e.g. UNITS.
+              - column:
+                  name: data_set
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_shipped_data_data_set

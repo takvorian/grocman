@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onScopeDispose, ref } from 'vue';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
 import { useDeletion } from '@/shared/composables/deletion';
-import { confirmLeave } from '@/shared/form';
+import { confirmLeave, navigateAfterSave, type LeaveRequests } from '@/shared/form';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { DataTable, listColumns, listHeaders, pageLocally, useListView } from '@/shared/list';
 import { UiButton, UiMessage, UiPageHeader, type MenuEntry } from '@/shared/ui';
@@ -54,8 +54,12 @@ const columns = listColumns<KeyType>()([
     hiddenByDefault: true },
 ]);
 
+/** Leaving the page cancels its request (the list does the same), so a page left behind reports no failure. */
+const leaving = new AbortController();
+onScopeDispose(() => leaving.abort());
+
 async function refreshBookingTypes(): Promise<void> {
-  bookingTypes.value = await loadBookingTypes();
+  bookingTypes.value = await loadBookingTypes(leaving.signal);
 }
 
 function forget(id: number): void {
@@ -97,9 +101,13 @@ async function refreshAll(): Promise<void> {
   await Promise.all([types.reload(), refreshBookingTypes()]);
 }
 
-async function created(type: KeyType): Promise<void> {
+/**
+ * M1-W0 (4): a link or Back the user chose while the dialog saved wins over showing the new key type. The lists are
+ * read again in any case: Back may only lead to another key type (`?type=`), which keeps this page.
+ */
+async function created(type: KeyType, save: LeaveRequests): Promise<void> {
   creating.value = false;
-  await router.push({ name: 'keys', query: { type: String(type.id) } });
+  await navigateAfterSave(save, router, { name: 'keys', query: { type: String(type.id) } });
   await refreshAll();
 }
 

@@ -1,8 +1,10 @@
 <script setup lang="ts" generic="Item">
 import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
+import { useAnnouncer } from './announcer';
 import { dropIndex, moveItem, type OrderableTexts } from './orderable';
 import { usePassedAttributes } from './passedAttributes';
 import UiIcon from './UiIcon.vue';
+import UiLiveRegion from './UiLiveRegion.vue';
 
 /**
  * An ordered list whose items the user rearranges (W22.2 "Reihenfolge per Ziehen"; later shopping lists and recipe
@@ -66,9 +68,8 @@ interface Carrying {
 }
 
 const carrying = ref<Carrying>();
-const announcement = ref('');
-/** A repeated announcement (ArrowUp at the top) differs by this mark, so screen readers read it again. */
-const REPEAT_MARK = '\u00A0';
+/** Every step is announced, a repeated one (ArrowUp at the top) again (M1-W0 (3)). */
+const announcer = useAnnouncer();
 const shown = computed(() => {
   const current = carrying.value;
   return current === undefined ? props.items : moveItem(props.items, current.from, current.to);
@@ -91,8 +92,7 @@ function indexOf(item: Item): number {
 }
 
 function announce(text: (name: string, position: number, count: number) => string, item: Item, index: number): void {
-  const next = text(props.itemName(item), index + 1, props.items.length);
-  announcement.value = announcement.value === next ? `${next}${REPEAT_MARK}` : next;
+  announcer.announce(text(props.itemName(item), index + 1, props.items.length));
 }
 
 /** After the order changed the element of an item may have moved (and lost the focus): focus it again. */
@@ -432,7 +432,7 @@ onBeforeUnmount(() => {
         </div>
       </li>
     </ol>
-    <p class="visually-hidden" aria-live="assertive" aria-atomic="true">{{ announcement }}</p>
+    <UiLiveRegion :announcer="announcer" politeness="assertive" />
   </div>
 </template>
 

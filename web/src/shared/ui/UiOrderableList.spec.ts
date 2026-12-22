@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
+import { ANNOUNCEMENT_DELAY_MS } from './announcer';
 import { installUiKit } from './install';
 import { dropIndex, moveItem, type OrderableTexts } from './orderable';
 import UiOrderableList from './UiOrderableList.vue';
@@ -62,13 +63,22 @@ function shownOrder(): string[] {
   return within(screen.getByRole('list', { name: 'Keys' })).getAllByRole('listitem').map((item) => item.textContent);
 }
 
-/** The announcement as read (a trailing no-break space only makes a repeated one differ, see the W22.2 test). */
 function announcement(): string {
-  return rawAnnouncement().replace(/\u00A0$/, '');
+  return document.querySelector('[aria-live="assertive"]')?.textContent ?? '';
 }
 
-function rawAnnouncement(): string {
-  return document.querySelector('[aria-live="assertive"]')?.textContent ?? '';
+/** M1-W0 (3): an announcement is set a moment after the region was emptied (see shared/ui/announcer.ts). */
+async function expectAnnounced(text: string): Promise<void> {
+  await vi.waitFor(() => expect(announcement()).toBe(text));
+}
+
+/** Every content the live region takes from now on, in order. */
+function recordAnnouncements(): string[] {
+  const seen: string[] = [];
+  const region = document.querySelector('[aria-live="assertive"]') as HTMLElement;
+  new MutationObserver(() => seen.push(region.textContent)).observe(region,
+    { subtree: true, childList: true, characterData: true });
+  return seen;
 }
 
 const LIST_WIDTH = 300;
@@ -120,24 +130,24 @@ describe('orderable list (W22.2, shared)', () => {
     const handle = screen.getByRole('button', { name: 'Move Alpha' });
     handle.focus();
     await user.keyboard(' ');
-    expect(announcement()).toBe('Alpha picked up, position 1 of 3.');
+    await expectAnnounced('Alpha picked up, position 1 of 3.');
     expect(handle).toHaveAttribute('aria-pressed', 'true');
     await user.keyboard('{ArrowDown}');
     expect(shownOrder()).toEqual(['Beta', 'Alpha', 'Gamma']);
-    expect(announcement()).toBe('Alpha, position 2 of 3.');
+    await expectAnnounced('Alpha, position 2 of 3.');
     expect(screen.getByRole('button', { name: 'Move Alpha' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
-    expect(rawAnnouncement()).toBe('Alpha, position 3 of 3.');
+    await expectAnnounced('Alpha, position 3 of 3.');
+    const later = recordAnnouncements();
     await user.keyboard('{ArrowDown}');
-    // the end stops it; the same step again is announced again: the text differs by a trailing no-break space
-    expect(rawAnnouncement()).toBe('Alpha, position 3 of 3.\u00A0');
-    await user.keyboard('{ArrowDown}');
-    expect(rawAnnouncement()).toBe('Alpha, position 3 of 3.');
+    // M1-W0 (3): the end stops it; the same step again is announced again: the region is emptied, then set again
+    await vi.waitFor(() => expect(later).toEqual(['', 'Alpha, position 3 of 3.']));
+    await expectAnnounced('Alpha, position 3 of 3.');
     expect(moves).toEqual([]); // nothing is sent while carrying
     await user.keyboard('{Enter}');
     expect(moves).toEqual([[0, 2]]);
     expect(shownOrder()).toEqual(['Beta', 'Gamma', 'Alpha']);
-    expect(announcement()).toBe('Alpha dropped at position 3 of 3.');
+    await expectAnnounced('Alpha dropped at position 3 of 3.');
     expect(screen.getByRole('button', { name: 'Move Alpha' })).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Move Alpha' })).toHaveAttribute('aria-pressed', 'false');
   });
@@ -151,7 +161,7 @@ describe('orderable list (W22.2, shared)', () => {
     expect(shownOrder()).toEqual(['Beta', 'Alpha', 'Gamma']);
     await user.keyboard('{Escape}');
     expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']);
-    expect(announcement()).toBe('Beta cancelled, position 2 of 3.');
+    await expectAnnounced('Beta cancelled, position 2 of 3.');
     expect(moves).toEqual([]);
     expect(screen.getByRole('button', { name: 'Move Beta' })).toHaveFocus();
   });
@@ -163,7 +173,7 @@ describe('orderable list (W22.2, shared)', () => {
     expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']);
     await user.keyboard(' {ArrowDown}{ArrowUp} ');
     expect(moves).toEqual([]);
-    expect(announcement()).toBe('Beta dropped at position 2 of 3.');
+    await expectAnnounced('Beta dropped at position 2 of 3.');
   });
 
   it('W22.2: leaving the handle while carrying cancels the move', async () => {
@@ -172,7 +182,7 @@ describe('orderable list (W22.2, shared)', () => {
     await user.keyboard(' {ArrowDown}');
     await user.tab();
     await vi.waitFor(() => expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']));
-    expect(announcement()).toBe('Alpha cancelled, position 1 of 3.');
+    await expectAnnounced('Alpha cancelled, position 1 of 3.');
     expect(moves).toEqual([]);
   });
 
@@ -181,7 +191,7 @@ describe('orderable list (W22.2, shared)', () => {
     await user.click(screen.getByRole('button', { name: 'Move Alpha down' }));
     expect(moves).toEqual([[0, 1]]);
     expect(shownOrder()).toEqual(['Beta', 'Alpha', 'Gamma']);
-    expect(announcement()).toBe('Alpha dropped at position 2 of 3.');
+    await expectAnnounced('Alpha dropped at position 2 of 3.');
     expect(screen.getByRole('button', { name: 'Move Alpha down' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Move Alpha down' }));
     // at the end "down" is disabled: the focus goes to the handle, never to the page
@@ -195,7 +205,7 @@ describe('orderable list (W22.2, shared)', () => {
     layOut();
     const handle = screen.getByRole('button', { name: 'Move Gamma' });
     await fireEvent.pointerDown(handle, { pointerId: 7, button: 0, clientY: 2.5 * ROW_HEIGHT });
-    expect(announcement()).toBe('Gamma picked up, position 3 of 3.');
+    await expectAnnounced('Gamma picked up, position 3 of 3.');
     expect(handle).toHaveFocus();
     await fireEvent.pointerMove(window, { pointerId: 7, buttons: 1, clientY: 1.2 * ROW_HEIGHT });
     expect(shownOrder()).toEqual(['Alpha', 'Gamma', 'Beta']);
@@ -206,7 +216,7 @@ describe('orderable list (W22.2, shared)', () => {
     expect(moves).toEqual([]);
     await fireEvent.pointerUp(window, { pointerId: 7, clientY: 0.1 * ROW_HEIGHT });
     expect(moves).toEqual([[2, 0]]);
-    expect(announcement()).toBe('Gamma dropped at position 1 of 3.');
+    await expectAnnounced('Gamma dropped at position 1 of 3.');
   });
 
   it('W22.2: pointer – a cancelled pointer or Escape puts the item back; a secondary button does not drag', async () => {
@@ -311,7 +321,7 @@ describe('orderable list (W22.2, shared)', () => {
     expect(shownOrder()).toEqual(['Beta', 'Gamma', 'Alpha']);
     await fireEvent.pointerMove(window, { pointerId: 1, buttons: 0, clientY: 3 * ROW_HEIGHT });
     expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']);
-    expect(announcement()).toBe('Alpha cancelled, position 1 of 3.');
+    await expectAnnounced('Alpha cancelled, position 1 of 3.');
     await fireEvent.pointerUp(window, { pointerId: 1 });
     expect(moves).toEqual([]);
   });
@@ -325,7 +335,7 @@ describe('orderable list (W22.2, shared)', () => {
     expect(shownOrder()).toEqual(['Gamma', 'Alpha', 'Beta']);
     await fireEvent.blur(window);
     expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']);
-    expect(announcement()).toBe('Gamma cancelled, position 3 of 3.');
+    await expectAnnounced('Gamma cancelled, position 3 of 3.');
     await fireEvent.pointerUp(window, { pointerId: 1 });
     expect(moves).toEqual([]);
   });
@@ -362,7 +372,7 @@ describe('orderable list (W22.2, shared)', () => {
     items.value = [{ id: 3, name: 'Gamma' }, { id: 1, name: 'Alpha' }, { id: 4, name: 'Delta' }];
     await settleDom();
     expect(shownOrder()).toEqual(['Gamma', 'Alpha', 'Delta']);
-    expect(announcement()).toBe('Alpha cancelled, position 2 of 3.');
+    await expectAnnounced('Alpha cancelled, position 2 of 3.');
     await fireEvent.pointerUp(window, { pointerId: 1 });
     expect(moves).toEqual([]);
   });
@@ -376,13 +386,15 @@ describe('orderable list (W22.2, shared)', () => {
     await settleDom();
     expect(shownOrder()).toEqual(['Beta', 'Gamma']);
     expect(screen.getByRole('button', { name: 'Move Beta' })).toHaveAttribute('aria-pressed', 'false');
-    expect(announcement()).toBe('Beta cancelled, position 1 of 2.');
+    await expectAnnounced('Beta cancelled, position 1 of 2.');
     expect(moves).toEqual([]);
     // an item that is gone is not announced
     screen.getByRole('button', { name: 'Move Gamma' }).focus();
     await user.keyboard(' ');
     items.value = [{ id: 2, name: 'Beta' }];
     await settleDom();
+    await expectAnnounced('Gamma picked up, position 2 of 2.');
+    await new Promise((resolve) => setTimeout(resolve, 2 * ANNOUNCEMENT_DELAY_MS));
     expect(announcement()).toBe('Gamma picked up, position 2 of 2.');
     expect(moves).toEqual([]);
   });
@@ -400,7 +412,7 @@ describe('orderable list (W22.2, shared)', () => {
       await user.tab({ shift: _key === 'Shift+Tab' });
       await vi.waitFor(() => expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']));
       await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: focused })));
-      expect(announcement()).toBe('Beta cancelled, position 2 of 3.');
+      await expectAnnounced('Beta cancelled, position 2 of 3.');
       expect(moves).toEqual([]);
     });
 
@@ -446,7 +458,7 @@ describe('orderable list (W22.2, shared)', () => {
     expect(shownOrder()).toEqual(['Alpha', 'Beta', 'Gamma']);
     await fireEvent.pointerUp(window, { pointerId: 1, ...position });
     expect(moves).toEqual([]);
-    expect(announcement()).toBe('Alpha cancelled, position 1 of 3.');
+    await expectAnnounced('Alpha cancelled, position 1 of 3.');
   });
 
   it.each([

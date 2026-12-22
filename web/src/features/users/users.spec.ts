@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { renderApp, type AppOptions } from '@/test/app';
+import { renderApp, settle, type AppOptions } from '@/test/app';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { DIALOG_ACTIONS_CLASS } from '@/shared/ui';
 import {
@@ -160,6 +160,34 @@ describe('users (W24.1)', () => {
     expect(await lastBody(server, 'POST', '/api/v1/users')).toEqual({ username: 'script', displayName: 'Script',
       roleIds: [2] });
     expect(screen.getByText(/Technical user without a password/)).toBeInTheDocument();
+  });
+
+  it('M1-W0 (4) W00.7: a link clicked while a new user is saved wins over opening the new user', async () => {
+    let answer: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const { server, user, router } = await renderUsers('/settings/users', { before: (fake) => {
+      const original = fake.handlerFor('POST', '/api/v1/users');
+      fake.on('POST', '/api/v1/users', async (request) => {
+        await gate;
+        return original(request);
+      });
+    } });
+    await screen.findByRole('link', { name: 'admin' });
+    await user.click(screen.getByRole('button', { name: 'New user' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New user' });
+    await user.type(within(dialog).getByLabelText('User name'), 'robot');
+    await user.type(within(dialog).getByLabelText('Display name'), 'Robot');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Household' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Create user' }));
+    await vi.waitFor(() => expect(server.requestsTo('POST', '/api/v1/users')).toHaveLength(1));
+    await user.click(screen.getByRole('link', { name: 'Start' }));
+    expect(router.currentRoute.value.name).not.toBe('home'); // waits for the save
+    answer();
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+    await settle();
+    expect(router.currentRoute.value.name).toBe('home');
   });
 
   it('W00.7: closing the create dialog with input asks first', async () => {

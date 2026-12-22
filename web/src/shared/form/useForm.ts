@@ -2,11 +2,13 @@ import {
   computed, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type Ref, type VNode,
 } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
-import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
 import { copyValues, sameValues } from './equality';
 import { rulePathOf, setValueAt, valueAt } from './paths';
-import { confirmDiscard, trackUnsavedChanges } from './unsavedChanges';
+import { afterPointerInteraction, watchPointerPresses } from './pointerInteraction';
+import { serverFieldMessage, useStoredMessages, type StoredFieldMessage, type StoredText } from './storedMessages';
+import { confirmDiscard, leaveRequestCount, trackUnsavedChanges } from './unsavedChanges';
 import type { FormRules, ValidationMessage } from './validators';
 
 /** What `save` gets besides the values: the version the form was loaded with and the changed fields. */
@@ -93,7 +95,7 @@ export interface Form<T extends object, R> {
   idOf(path: string): string;
   errorsOf(path: string): readonly FieldMessage[];
   set(path: string, value: unknown): void;
-  /** The field was left: check it. */
+  /** The field was left: check it (after the click when a pointer press left it, M1-W0 (2)). */
   touch(path: string): void;
   /** Takes a loaded entity as the state to edit (not dirty), clearing every message. */
   load(values: T, version?: number): void;
@@ -108,6 +110,12 @@ export interface Form<T extends object, R> {
   reset(): void;
   /** Checks every field, focuses the first invalid one, saves; the result, or `undefined` when it did not save. */
   submit(): Promise<R | undefined>;
+  /**
+   * M1-W0 (4): whether the user asked to leave (a link, Back, signing out) since the last `submit` began. Leaving
+   * waits for the save, so the page's own way on after saving (to the list) would overtake the user's choice: use
+   * `navigateAfterSave`, which asks this.
+   */
+  leaveRequested(): boolean;
   /** Closing a dialog: asks when there are changes; on "discard" the values go back to the loaded state. */
   confirmDiscard(): Promise<boolean>;
   /** The "reload" of the conflict message. */
@@ -115,7 +123,7 @@ export interface Form<T extends object, R> {
 }
 
 type ClientErrors = Map<string, ValidationMessage>;
-type ServerErrors = Map<string, FieldMessage[]>;
+type ServerErrors = Map<string, StoredFieldMessage[]>;
 
 /** Answers that the application handles itself: cancelled, the session ended or needs a password change. */
 const SESSION_CODES = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
@@ -152,8 +160,9 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   const busy = ref(false);
   const clientErrors = reactive<ClientErrors>(new Map());
   const serverErrors = reactive<ServerErrors>(new Map());
-  /** A form-level message: a text key (own) or a text of the server (`detail`, plain text). */
-  const formMessage = shallowRef<{ key?: TextKey; args?: readonly TextArgument[]; text?: string; conflict: boolean }>();
+  /** A form-level message, own or of the server (`detail`); like the field messages it follows the language. */
+  const formMessage = shallowRef<StoredText & { conflict: boolean }>();
+  const stored = useStoredMessages();
   /** Fields on the page now (mounted field component → its path); errors of other fields go to the form's message. */
   const mountedFields = new Map<object, string>();
   /** Stable `v-for` keys of the rows of each array field. */
@@ -164,10 +173,13 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     return [...mountedFields.values()].includes(path);
   }
 
+  watchPointerPresses();
   const dirty = computed(() => !sameValues(values, loaded.value, unordered));
   /** The save running now (`submit`), so that leaving waits for its answer before it asks (W00.7). */
   let saving: Promise<unknown> | undefined;
-  onScopeDispose(trackUnsavedChanges(() => dirty.value, () => saving ?? Promise.resolve()));
+  onScopeDispose(trackUnsavedChanges(() => dirty.value, () => saving));
+  /** The requests to leave before the last save began (M1-W0 (4)). */
+  let leaveRequestsAtSave: number | undefined;
 
   function idOf(path: string): string {
     return `${options.id}-${path.replace(/[[\].]+/g, '-').replace(/-$/, '')}`;
@@ -188,7 +200,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   function errorsOf(path: string): readonly FieldMessage[] {
     const client = clientErrors.get(path);
     const own = client === undefined ? [] : [{ code: client.code, message: t(client.key, client.args) }];
-    return [...own, ...(serverErrors.get(path) ?? [])];
+    return [...own, ...stored.fieldMessages(serverErrors.get(path) ?? [])];
   }
 
   function set(path: string, value: unknown): void {
@@ -197,6 +209,13 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     if (clientErrors.has(path)) {
       validate(path); // an error shown goes away as soon as the input is right
     }
+  }
+
+  /** M1-W0 (2): checked once a press that left the field has become a click, so a message cannot move its target. */
+  function touch(path: string): void {
+    afterPointerInteraction(() => {
+      validate(path);
+    });
   }
 
   function register(vnode: VNode, path: string): void {
@@ -208,9 +227,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       id: idOf(path),
       modelValue: valueAt(values, path) as V,
       'onUpdate:modelValue': (value: V) => set(path, value),
-      onBlur: () => {
-        validate(path);
-      },
+      onBlur: () => touch(path),
       errors: errorsOf(path),
       onVnodeMounted: (vnode) => register(vnode, path),
       onVnodeUpdated: (vnode) => register(vnode, path),
@@ -346,14 +363,14 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     elements[0]?.focus();
   }
 
-  function showFailure(error: ApiError): void {
+  function showFailure(error: ApiError, language: string): void {
     if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
       formMessage.value = { key: textKey('web.form.conflict'), conflict: true };
       return;
     }
     for (const fieldError of error.fieldErrors) {
       const messages = serverErrors.get(fieldError.field) ?? [];
-      serverErrors.set(fieldError.field, [...messages, { code: fieldError.code, message: fieldError.message }]);
+      serverErrors.set(fieldError.field, [...messages, serverFieldMessage(fieldError, language)]);
     }
     const unshown = error.fieldErrors.filter((fieldError) => !isShown(fieldError.field));
     if (error.code === ErrorCode.NETWORK || error.code === ErrorCode.TIMEOUT) {
@@ -361,7 +378,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     } else if (error.fieldErrors.length === 0 || unshown.length > 0) {
       const texts = error.fieldErrors.length === 0 ? [error.detail]
         : unshown.map((fieldError) => named(fieldError.field, fieldError.message));
-      formMessage.value = { text: texts.join(' '), conflict: false };
+      formMessage.value = { text: texts.join(' '), language, conflict: false };
     } else {
       formMessage.value = { key: textKey('web.form.invalid'), conflict: false };
     }
@@ -372,6 +389,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     if (busy.value) {
       return undefined;
     }
+    leaveRequestsAtSave = leaveRequestCount();
     const running = attemptSave();
     saving = running.catch(() => undefined);
     try {
@@ -392,6 +410,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     busy.value = true;
     serverErrors.clear();
     const submitted = copyValues<T>(values);
+    const language = locale.value;
     try {
       const result = await options.save(submitted, {
         version: version.value, changes: changedFields(submitted, loaded.value, unordered),
@@ -404,7 +423,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
         throw error;
       }
       if (!SESSION_CODES.some((code) => isApiError(error, code))) {
-        showFailure(error);
+        showFailure(error, language);
       }
       return undefined;
     } finally {
@@ -414,11 +433,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
 
   const message = computed<FormMessage | undefined>(() => {
     const current = formMessage.value;
-    if (current === undefined) {
-      return undefined;
-    }
-    return { text: current.key === undefined ? current.text ?? '' : t(current.key, current.args),
-      conflict: current.conflict };
+    return current === undefined ? undefined : { text: stored.text(current), conflict: current.conflict };
   });
 
   return {
@@ -432,13 +447,12 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     idOf,
     errorsOf,
     set,
-    touch: (path) => {
-      validate(path);
-    },
+    touch,
     load,
     rebase,
     reset: () => load(loaded.value, version.value),
     submit,
+    leaveRequested: () => leaveRequestsAtSave !== undefined && leaveRequestCount() !== leaveRequestsAtSave,
     async confirmDiscard() {
       if (!dirty.value) {
         return true;

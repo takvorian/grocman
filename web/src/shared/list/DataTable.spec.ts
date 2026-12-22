@@ -96,7 +96,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(within(firstRow).getAllByRole('cell').map((cell) => cell.textContent.trim()))
       .toEqual(['Fruit', '1.5', '€1.99', '12/02/2026', 'No', '']); // the last cell holds the row's menu button
     // shown below the table and announced politely after loading (a status)
-    expect(screen.getAllByRole('status').some((status) => status.textContent === 'Entries: 60')).toBe(true);
+    await vi.waitFor(() => expect(screen.getAllByRole('status').some((status) => status.textContent === 'Entries: 60'))
+      .toBe(true));
     expect(screen.getAllByText('Entries: 60')).toHaveLength(2);
     // one landmark per list: the scrolling region, named after the list
     expect(screen.getAllByRole('region', { name: 'Demo items' })).toHaveLength(1);
@@ -105,6 +106,19 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(screen.getByRole('columnheader', { name: 'Quantity' })).toHaveAttribute('aria-sort', 'none');
     expect(screen.getByRole('columnheader', { name: 'Active' })).not.toHaveAttribute('aria-sort');
   });
+
+  it('M1-W0 (3) W00.6: the count is announced through the shared live region after every load, the same count too',
+    async () => {
+      const { server, user } = await renderDemo();
+      const region = screen.getAllByRole('status').find((status) => status.classList.contains('visually-hidden'));
+      await vi.waitFor(() => expect(region).toHaveTextContent('Entries: 60'));
+      const seen: string[] = [];
+      new MutationObserver(() => seen.push(region?.textContent ?? '')).observe(region as HTMLElement,
+        { subtree: true, childList: true, characterData: true });
+      await user.click(within(screen.getByRole('columnheader', { name: 'Quantity' })).getByRole('button'));
+      await vi.waitFor(() => expect(listQuery(server).get('sort')).toBe('quantity,asc'));
+      await vi.waitFor(() => expect(seen).toEqual(['', 'Entries: 60']));
+    });
 
   it('W00.6: a click on a column head sorts by it, a second click reverses; sorting starts at the first page',
     async () => {

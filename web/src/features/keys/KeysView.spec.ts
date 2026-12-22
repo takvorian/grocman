@@ -86,6 +86,11 @@ function announcement(): string {
   return document.querySelector('[aria-live="assertive"]')?.textContent ?? '';
 }
 
+/** M1-W0 (3): an announcement is set a moment after the region was emptied (see shared/ui/announcer.ts). */
+async function expectAnnounced(text: string): Promise<void> {
+  await vi.waitFor(() => expect(announcement()).toBe(text));
+}
+
 describe('keys page (W22)', () => {
   it('W22.1: key types with what they are used for, the number of keys and whether a key is required', async () => {
     await renderKeys();
@@ -168,6 +173,69 @@ describe('keys page (W22)', () => {
     expect(screen.queryByRole('dialog', { name: 'New key type' })).toBeNull();
     expect(await screen.findByRole('link', { name: 'Consumption reason' })).toBeInTheDocument();
     expect(screen.getByText('This key type has no keys yet.')).toBeInTheDocument();
+  });
+
+  it('M1-W0 (4) W00.7: Back while a new key type is saved wins over showing it', async () => {
+    const save = holdAnswers('POST', KEYS_PATH);
+    const app = await renderApp('/', { user: WRITER, before: (server) => {
+      installKeysServer(server, shippedKeys());
+      save.before?.(server);
+    } });
+    await app.router.push('/keys');
+    await screen.findByRole('link', { name: 'Purchase kind' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'New key type' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(app.server.requestsTo('POST', KEYS_PATH)).toHaveLength(1));
+    app.router.back();
+    await settle();
+    expect(app.router.currentRoute.value.name).toBe('keys'); // waits for the save
+    save.open();
+    await vi.waitFor(() => expect(app.router.currentRoute.value.name).toBe('home'));
+    await settle();
+    expect(app.router.currentRoute.value.fullPath).toBe('/');
+  });
+
+  it('M1-W0 (4) W00.7, W22.3: Back to another key type while a new one is saved keeps the page; the new one is listed',
+    async () => {
+      const save = holdAnswers('POST', KEYS_PATH);
+      const { user, server, router } = await renderType('Purchase kind', { before: save.before });
+      await openType(user, 'Tags');
+      await user.click(screen.getByRole('button', { name: 'New key type' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+      await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+      await vi.waitFor(() => expect(server.requestsTo('POST', KEYS_PATH)).toHaveLength(1));
+      router.back();
+      await settle();
+      save.open();
+      await screen.findByRole('heading', { name: 'Key type “Purchase kind”' });
+      expect(await screen.findByRole('link', { name: 'Mood' })).toBeInTheDocument();
+      expect(router.currentRoute.value.query).toEqual({ type: '1' });
+    });
+
+  it('M1-W0 (4) W00.7: the refresh of a keys page being left reports no failure', async () => {
+    const save = holdAnswers('POST', KEYS_PATH);
+    const { user, server, router, notices } = await renderKeys('/keys', { before: save.before });
+    await user.click(screen.getByRole('button', { name: 'New key type' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(server.requestsTo('POST', KEYS_PATH)).toHaveLength(1));
+    await user.click(screen.getByRole('link', { name: 'Start' }));
+    let fail: () => void = () => undefined;
+    server.on('GET', '/api/v1/booking-types', () => new Promise((_resolve, reject) => {
+      fail = () => reject(new TypeError('offline'));
+    }));
+    save.open();
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+    await settle();
+    fail();
+    await settle();
+    expect(router.currentRoute.value.name).toBe('home');
+    expect(notices.notices).toEqual([]);
   });
 
   it('D18 a: when every booking type has a key type, a new one and an empty one say so', async () => {
@@ -598,12 +666,12 @@ describe('order of the keys (W22.2)', () => {
       const { user, server } = await renderType('Spoilage reason');
       screen.getByRole('button', { name: 'Move “Dropped”' }).focus();
       await user.keyboard(' ');
-      expect(announcement()).toBe('“Dropped” picked up, position 3 of 3.');
+      await expectAnnounced('“Dropped” picked up, position 3 of 3.');
       await user.keyboard('{ArrowUp}{ArrowUp}');
-      expect(announcement()).toBe('“Dropped”, position 1 of 3.');
+      await expectAnnounced('“Dropped”, position 1 of 3.');
       await user.keyboard(' ');
       expect(keyNames()).toEqual(['Dropped', 'Expired', 'Mould']);
-      expect(announcement()).toBe('“Dropped” put down at position 1 of 3.');
+      await expectAnnounced('“Dropped” put down at position 1 of 3.');
       await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)).toHaveLength(1));
       expect(await bodyOf(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)[0])).toEqual({
         keys: [{ id: 33, version: 0 }, { id: 31, version: 0 }, { id: 32, version: 0 }],
