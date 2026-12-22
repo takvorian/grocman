@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { openConfirmation } from '@/shared/composables/confirmation';
+import { useStoredArguments } from '@/shared/form/storedArguments';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiDialog } from '@/shared/ui';
 
 /** W00.7: shows the question asked through `confirm()` (delete, discard changes) as a modal dialog. */
 const { t } = useText();
+const written = useStoredArguments();
 const question = openConfirmation();
 const request = computed(() => question.value?.request);
-const args = computed(() => request.value?.args ?? []);
+const args = computed(() => written(request.value?.args ?? []));
 </script>
 
 <template>

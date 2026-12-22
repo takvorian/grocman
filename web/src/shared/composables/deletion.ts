@@ -2,8 +2,9 @@ import { computed, readonly, ref, shallowRef, type Ref } from 'vue';
 import { ErrorCode, ifMatch, isApiError } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
 import { rememberFocus } from '@/shared/composables/focusReturn';
+import type { StoredArgument } from '@/shared/form/storedArguments';
 import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form/storedMessages';
-import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 
 /** W00.7: one deletion, as `useDeletion().remove` takes it. */
 export interface DeletionRequest {
@@ -13,7 +14,7 @@ export interface DeletionRequest {
    * A question of its own instead of "Delete “{name}”?", when deleting takes more with it than the name says (a
    * language takes its translations); title and buttons stay the usual ones.
    */
-  question?: { message: TextKey; args: readonly TextArgument[] };
+  question?: { message: TextKey; args: readonly StoredArgument[] };
   /** The version the user saw: sent as `If-Match` (API-C-6). */
   version: number;
   /** Sends the DELETE with the headers given: `(headers) => call(api.deleteRole({ path: { id }, headers }))`. */

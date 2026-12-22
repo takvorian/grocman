@@ -2,7 +2,7 @@ import {
   fitsApiNumber, fractionDigitsOf, integerDigitsOf, isCalendarDate, isCanonicalDecimal, MAX_DATE, MIN_DATE, NOT_A_DECIMAL,
 } from '@/shared/format';
 import { textKey, type TextKey } from '@/shared/i18n';
-import type { StoredArgument } from './storedMessages';
+import type { StoredArgument } from './storedArguments';
 
 /**
  * W00.7: client-side rules of a form field. A validator returns `undefined` when the value is fine, else a message: a

@@ -1,15 +1,7 @@
 import type { ApiError } from '@/api';
-import { useFormat } from '@/shared/format';
-import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
-
-/**
- * Q-I18N-3: an argument of a stored own text. A number, a date (`YYYY-MM-DD`) or another own text is kept as such and
- * written in the language of the page when the message is drawn; a plain argument (a name) is the same in every
- * language.
- */
-export type StoredArgument = TextArgument | { readonly number: number } | { readonly date: string }
-  | { readonly key: TextKey };
+import { useStoredArguments, type StoredArgument } from './storedArguments';
 
 /**
  * M1-W0 (6), Q-I18N-3: a message as a page keeps it, never as a finished string, so that it follows a language switch:
@@ -48,24 +40,14 @@ export const TRY_AGAIN = textKey('web.message.tryAgain');
 /** Draws stored messages; reactive to the language when called in a template or a `computed`. */
 export function useStoredMessages(): StoredMessages {
   const { t, locale } = useText();
-  const format = useFormat();
+  const written = useStoredArguments();
 
   function isForeign(stored: StoredText): boolean {
     return stored.language !== undefined && stored.language !== locale.value;
   }
 
-  function argument(value: StoredArgument): TextArgument {
-    if (typeof value !== 'object') {
-      return value;
-    }
-    if ('number' in value) {
-      return format.number(value.number);
-    }
-    return 'date' in value ? format.date(value.date) : t(value.key);
-  }
-
   function resolve(stored: StoredText): string {
-    return 'key' in stored ? t(stored.key, stored.args?.map(argument)) : stored.text;
+    return 'key' in stored ? t(stored.key, stored.args === undefined ? undefined : written(stored.args)) : stored.text;
   }
 
   return {

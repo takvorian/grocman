@@ -296,4 +296,18 @@ describe('W25.3 languages', () => {
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
+
+  it('M1-W0b (D) Q-I18N-3, W25.3: the number in the open delete question follows a language switch', async () => {
+    const { user, language } = await renderLanguages({}, (backend) => {
+      addFrench(backend);
+      for (let index = 1; index <= 1200; index += 1) {
+        backend.put(`web.many.text${index}`, 'fr', 'x', undefined, 0);
+      }
+    });
+    await chooseAction(user, 'fr', 'Delete');
+    const question = await screen.findByRole('alertdialog');
+    expect(question).toHaveTextContent('all 1,201 translated texts');
+    await language.adoptUser({ ...withPermissions('SETTINGS_ADMIN'), language: 'de' }); // changed in another tab
+    await vi.waitFor(() => expect(question).toHaveTextContent('alle 1.201 übersetzten Texte'));
+  });
 });

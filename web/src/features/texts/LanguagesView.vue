@@ -3,7 +3,7 @@ import { onMounted, shallowRef } from 'vue';
 import { api, call, isApiError, type LanguageDetailsResponse, type LanguageProgressResponse } from '@/api';
 import { useLanguageStore } from '@/app/stores/language';
 import { useDeletion } from '@/shared/composables/deletion';
-import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
+import { TRY_AGAIN, useStoredMessages, type StoredArgument, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
@@ -65,13 +65,13 @@ async function makeDefault(language: LanguageDetailsResponse): Promise<void> {
 }
 
 /** W25.3: deleting a language deletes its translations too; the question says so, with their number if known. */
-function deleteQuestion(language: LanguageDetailsResponse): { message: TextKey; args: string[] } {
+function deleteQuestion(language: LanguageDetailsResponse): { message: TextKey; args: StoredArgument[] } {
   const translated = progress.value.get(language.code)?.translated;
   if (translated === undefined) {
     return { message: textKey('web.languages.deleteMessageUncounted'), args: [language.name] };
   }
   return translated === 1 ? { message: textKey('web.languages.deleteMessageOne'), args: [language.name] }
-    : { message: textKey('web.languages.deleteMessage'), args: [language.name, format.number(translated)] };
+    : { message: textKey('web.languages.deleteMessage'), args: [language.name, { number: translated }] };
 }
 
 function actions(language: LanguageDetailsResponse): MenuEntry[] {
