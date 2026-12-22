@@ -78,6 +78,11 @@ public final class ErrorCodes {
     public static final String KEY_TYPE_IN_USE = "KEY_TYPE_IN_USE";
     /** 409: the key is used by bookings or products: deactivate it instead (FM-K-3). */
     public static final String KEY_IN_USE = "KEY_IN_USE";
+    /**
+     * 409: a new order sent as complete list does not name exactly the current records (one was added or deleted
+     * meanwhile); the client reloads. For every order list but the key module's, which has {@link #KEY_ORDER_MISMATCH}.
+     */
+    public static final String ORDER_MISMATCH = "ORDER_MISMATCH";
     /** 409: the new order does not list exactly the current keys of the key type (W22.2). */
     public static final String KEY_ORDER_MISMATCH = "KEY_ORDER_MISMATCH";
     /** 422: a required key type needs an active key, otherwise no booking of its types is possible (FM-BK-4). */
@@ -205,8 +210,6 @@ public final class ErrorCodes {
     public static final String CONVERSION_OUT_OF_RANGE = "CONVERSION_OUT_OF_RANGE";
     /** 409: the container type is used by stock entries or products: deactivate it instead (FM-CT-1). */
     public static final String CONTAINER_TYPE_IN_USE = "CONTAINER_TYPE_IN_USE";
-    /** 409: a new order does not list exactly the current records (every order list, e.g. container types W08.4). */
-    public static final String ORDER_MISMATCH = "ORDER_MISMATCH";
     /** Field: no unit has this id or abbreviation (API-C-9). */
     public static final String FIELD_UNIT_UNKNOWN = "UNIT_UNKNOWN";
     /** Field: a conversion connects two different units. */
@@ -215,6 +218,34 @@ public final class ErrorCodes {
     public static final String FIELD_ABBREVIATION_NUMERIC = "ABBREVIATION_NUMERIC";
     /** Field: a capacity needs both an amount and a unit. */
     public static final String FIELD_CAPACITY_INCOMPLETE = "CAPACITY_INCOMPLETE";
+
+    // --- master data: locations, stores, product groups, states, actions (FM-L, FM-ST, W08-W10) ----------------
+    /** 409: the location is used by stock or products: deactivate it instead (FM conventions, W08.3). */
+    public static final String LOCATION_IN_USE = "LOCATION_IN_USE";
+    /** 409: the store is used by products, stock, prices or receipts: deactivate it instead. */
+    public static final String STORE_IN_USE = "STORE_IN_USE";
+    /** 409: the product group is used by products: deactivate it instead (W10.2). */
+    public static final String PRODUCT_GROUP_IN_USE = "PRODUCT_GROUP_IN_USE";
+    /** 409: the state is used by stock, actions or transitions: deactivate it instead (FM-ST-1). */
+    public static final String STATE_IN_USE = "STATE_IN_USE";
+    /** 409: the action is used by transitions: deactivate it instead (FM-ST-1). */
+    public static final String ACTION_IN_USE = "ACTION_IN_USE";
+    /** Field: no record with this id exists. */
+    public static final String FIELD_UNKNOWN_ID = "UNKNOWN_ID";
+    /** Field: a value is missing; the code of {@code @NotNull}, for values only the service can require. */
+    public static final String FIELD_NOT_NULL = "NOT_NULL";
+    /** Field: a single-line text contains a control, invisible, private-use or unassigned character. */
+    public static final String FIELD_TEXT_INVALID_CHARACTER = "TEXT_INVALID_CHARACTER";
+    /** Field: a text that is compared line by line (a receipt text, FM-L-4) contains a line break or tab. */
+    public static final String FIELD_TEXT_NOT_SINGLE_LINE = "TEXT_NOT_SINGLE_LINE";
+    /** Field: the referenced record is inactive and cannot be chosen any more. */
+    public static final String FIELD_REFERENCE_INACTIVE = "REFERENCE_INACTIVE";
+    /** Field: the picture cannot be read (damaged, or an unsupported variant of its format). */
+    public static final String FIELD_IMAGE_UNREADABLE = "IMAGE_UNREADABLE";
+    /** Field: the picture has more than {0} pixels on one side or more than {1} pixels in all. */
+    public static final String FIELD_IMAGE_TOO_LARGE = "IMAGE_TOO_LARGE";
+    /** Field: a JPEG with several scans (progressive) has too many pixels. */
+    public static final String FIELD_IMAGE_TOO_COMPLEX = "IMAGE_TOO_COMPLEX";
 
     private ErrorCodes() {
     }

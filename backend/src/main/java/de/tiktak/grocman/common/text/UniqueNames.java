@@ -72,11 +72,20 @@ public final class UniqueNames {
         });
     }
 
+    /**
+     * Whether every character of {@code text} is allowed in a name, for single-line texts that are no names: no control
+     * characters but white space, no format, private-use and unassigned characters, no unpaired surrogates, no line and
+     * paragraph separators.
+     */
+    public static boolean hasOnlyAllowedCharacters(String text) {
+        return text.codePoints().allMatch(UniqueNames::isAllowed);
+    }
+
     private static Optional<String> violation(String display, int maxLength, boolean withKey) {
         if (display.isEmpty()) {
             return Optional.of(ErrorCodes.FIELD_REQUIRED);
         }
-        if (!display.codePoints().allMatch(UniqueNames::isAllowed)) {
+        if (!hasOnlyAllowedCharacters(display)) {
             return Optional.of(ErrorCodes.FIELD_NAME_INVALID_CHARACTER);
         }
         if (display.length() > maxLength || withKey && !keyFits(display)) {
