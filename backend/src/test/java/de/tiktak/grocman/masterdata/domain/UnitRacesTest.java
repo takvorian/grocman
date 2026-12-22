@@ -32,11 +32,11 @@ class UnitRacesTest {
     private final UnitConversionRepository conversions = mock(UnitConversionRepository.class);
     private final ContainerTypeRepository containerTypes = mock(ContainerTypeRepository.class);
     private final DefaultListableBeanFactory noCounters = new DefaultListableBeanFactory();
-    private final UnitService unitService = new UnitService(units,
-            new UnitUsages(noCounters.getBeanProvider(UnitUsageCounter.class)));
+    private final RecordUses unused = new RecordUses(noCounters.getBeanProvider(RecordUseCounter.class));
+    private final UnitService unitService = new UnitService(units, unused);
     private final UnitConversionService conversionService = new UnitConversionService(conversions, units);
     private final ContainerTypeService containerTypeService = new ContainerTypeService(containerTypes, units,
-            new ContainerTypeUsages(noCounters.getBeanProvider(ContainerTypeUsageCounter.class)));
+            unused);
 
     @Test // D11
     void unitNameRace_isNameNotUnique() {

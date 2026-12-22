@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Units of measurement (FM-U, W07.1, W07.4). Name and abbreviation are each unique ignoring case and accents; a unit
- * in use (conversions, container types and every module reporting through {@link UnitUsageCounter}) is only
+ * in use (conversions, container types and every module reporting through {@link RecordUseCounter}) is only
  * deactivated, never deleted.
  */
 @Service
@@ -42,9 +42,9 @@ public class UnitService {
     private static final Pattern ID_REFERENCE = Pattern.compile("[0-9]+");
 
     private final UnitRepository units;
-    private final UnitUsages usages;
+    private final RecordUses usages;
 
-    UnitService(UnitRepository units, UnitUsages usages) {
+    UnitService(UnitRepository units, RecordUses usages) {
         this.units = units;
         this.usages = usages;
     }
@@ -54,8 +54,8 @@ public class UnitService {
     public Page<UnitView> list(UnitFilter filter, Pageable pageable) {
         Page<Unit> page = units.findAll(UnitSpecifications.matching(filter),
                 SortAliases.replace(pageable, SORT_ALIASES));
-        Map<Long, Long> uses = usages.count(page.getContent().stream().map(Unit::getId).toList());
-        return page.map(unit -> UnitView.of(unit, uses.get(unit.getId())));
+        Map<Long, UseCounts> uses = usages.count(RecordKind.UNIT, page.getContent().stream().map(Unit::getId).toList());
+        return page.map(unit -> UnitView.of(unit, uses.get(unit.getId()).total()));
     }
 
     /** @throws NotFoundException 404 when the unit does not exist */
@@ -164,9 +164,7 @@ public class UnitService {
     public void delete(long id, long version) {
         Unit unit = find(id);
         OptimisticLocking.verify(version, unit);
-        if (usages.count(id) > 0) {
-            throw new ConflictException(ErrorCodes.UNIT_IN_USE);
-        }
+        NamedRecords.requireUnused(usages.count(RecordKind.UNIT, id), ErrorCodes.UNIT_IN_USE);
         try {
             units.delete(unit);
             units.flush();
@@ -217,6 +215,6 @@ public class UnitService {
     }
 
     private UnitView view(Unit unit) {
-        return UnitView.of(unit, usages.count(unit.getId()));
+        return UnitView.of(unit, usages.count(RecordKind.UNIT, unit.getId()).total());
     }
 }

@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Container types (FM-CT-1, W08.4): unique names, empty weight in grams, optional capacity, order by drag and drop. A
- * container type in use (reported through {@link ContainerTypeUsageCounter}) is only deactivated, never deleted.
+ * container type in use (reported through {@link RecordUseCounter}) is only deactivated, never deleted.
  */
 @Service
 public class ContainerTypeService {
@@ -41,9 +41,9 @@ public class ContainerTypeService {
 
     private final ContainerTypeRepository containerTypes;
     private final UnitRepository units;
-    private final ContainerTypeUsages usages;
+    private final RecordUses usages;
 
-    ContainerTypeService(ContainerTypeRepository containerTypes, UnitRepository units, ContainerTypeUsages usages) {
+    ContainerTypeService(ContainerTypeRepository containerTypes, UnitRepository units, RecordUses usages) {
         this.containerTypes = containerTypes;
         this.units = units;
         this.usages = usages;
@@ -55,8 +55,8 @@ public class ContainerTypeService {
         Pageable sorted = SortAliases.replace(pageable, SORT_ALIASES);
         Page<ContainerType> page = filter.active() == null ? containerTypes.findAll(sorted)
                 : containerTypes.findByActive(filter.active(), sorted);
-        Map<Long, Long> uses = usages.count(page.getContent().stream().map(ContainerType::getId).toList());
-        return page.map(type -> ContainerTypeView.of(type, uses.get(type.getId())));
+        Map<Long, UseCounts> uses = usages.count(RecordKind.CONTAINER_TYPE, page.getContent().stream().map(ContainerType::getId).toList());
+        return page.map(type -> ContainerTypeView.of(type, uses.get(type.getId()).total()));
     }
 
     /** @throws NotFoundException 404 when the container type does not exist */
@@ -115,9 +115,7 @@ public class ContainerTypeService {
     public void delete(long id, long version) {
         ContainerType type = find(id);
         OptimisticLocking.verify(version, type);
-        if (usages.count(id) > 0) {
-            throw new ConflictException(ErrorCodes.CONTAINER_TYPE_IN_USE);
-        }
+        NamedRecords.requireUnused(usages.count(RecordKind.CONTAINER_TYPE, id), ErrorCodes.CONTAINER_TYPE_IN_USE);
         try {
             containerTypes.delete(type);
             containerTypes.flush();
@@ -154,9 +152,9 @@ public class ContainerTypeService {
             type.setSortOrder(position + 1);
         }
         containerTypes.flush();
-        Map<Long, Long> uses = usages.count(current.keySet());
+        Map<Long, UseCounts> uses = usages.count(RecordKind.CONTAINER_TYPE, current.keySet());
         return order.stream().map(entry -> current.get(entry.id()))
-                .map(type -> ContainerTypeView.of(type, uses.get(type.getId()))).toList();
+                .map(type -> ContainerTypeView.of(type, uses.get(type.getId()).total())).toList();
     }
 
     /** @return the capacity unit, {@code null} without capacity */
@@ -192,6 +190,6 @@ public class ContainerTypeService {
     }
 
     private ContainerTypeView view(ContainerType type) {
-        return ContainerTypeView.of(type, usages.count(type.getId()));
+        return ContainerTypeView.of(type, usages.count(RecordKind.CONTAINER_TYPE, type.getId()).total());
     }
 }

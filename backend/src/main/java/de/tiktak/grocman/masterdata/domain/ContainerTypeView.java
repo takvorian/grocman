@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
  * A container type as read after the transaction (W08.4).
  *
  * @param tareWeight grams, with {@value UnitConverter#AMOUNT_SCALE} decimal places as stored
- * @param usageCount stock entries and products using it, summed by {@link ContainerTypeUsages}; a container type in use
+ * @param usageCount stock entries and products using it, summed by {@link RecordUses}; a container type in use
  *     can only be deactivated
  */
 public record ContainerTypeView(long id, long version, String name, BigDecimal tareWeight,

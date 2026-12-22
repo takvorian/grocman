@@ -8,10 +8,11 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 
 /** FM-U-8: the display forms of the resolver against the database, with units and conversions of this test only. */
 @IntegrationTest
-@MasterDataUsageCounters
+@Import(TestRecordUses.class)
 class UnitConversionResolverIT {
 
     @Autowired
