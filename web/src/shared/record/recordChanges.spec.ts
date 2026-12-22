@@ -1,6 +1,5 @@
 import { screen } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
-import { shallowRef } from 'vue';
 import { ApiError } from '@/api';
 import { openConfirmation } from '@/shared/composables/confirmation';
 import { appI18n, textKey } from '@/shared/i18n';
@@ -90,36 +89,86 @@ describe('changes of listed records (W00.7, W08.1)', () => {
 describe('the order of records (W08.1, W10.3, W22.2)', () => {
   it('W08.1: shows the new order at once, then the saved records; tells the page both', async () => {
     const { changes } = setUp();
-    const records = shallowRef(['a', 'b', 'c']);
     const saved = vi.fn();
-    const save = vi.fn((order: readonly string[]) => {
-      expect(records.value).toEqual(['b', 'a', 'c']);
-      return Promise.resolve(order.map((name) => name.toUpperCase()));
+    const save = vi.fn((sent: readonly string[]) => {
+      expect(order.records.value).toEqual(['b', 'a', 'c']);
+      return Promise.resolve(sent.map((name) => name.toUpperCase()));
     });
-    const order = withSetup(() => useRecordOrder({ records, changes, save, saved }));
+    const order = withSetup(() => useRecordOrder<string>({ changes, load: () => Promise.resolve(['a', 'b', 'c']), save,
+      saved }));
+    await order.read();
     await order.move(0, 1);
-    expect(records.value).toEqual(['B', 'A', 'C']);
+    expect(order.records.value).toEqual(['B', 'A', 'C']);
     expect(saved).toHaveBeenCalledWith(['a', 'b', 'c'], ['B', 'A', 'C']);
   });
 
   it('W08.1: puts the previous order back when saving fails', async () => {
     const { changes } = setUp();
-    const records = shallowRef(['a', 'b']);
-    const order = withSetup(() => useRecordOrder({ records, changes,
+    const order = withSetup(() => useRecordOrder<string>({ changes, load: () => Promise.resolve(['a', 'b']),
       save: () => Promise.reject(refusal(500, 'INTERNAL_ERROR')) }));
+    await order.read();
     await expect(order.move(0, 1)).rejects.toThrow();
-    expect(records.value).toEqual(['a', 'b']);
+    expect(order.records.value).toEqual(['a', 'b']);
   });
 
   it('W08.1: a move while another change runs changes nothing', async () => {
     const { changes } = setUp();
     void changes.run(() => new Promise<void>(() => undefined));
     await vi.waitFor(() => expect(changes.busy.value).toBe(true));
-    const records = shallowRef(['a', 'b']);
     const save = vi.fn();
-    await withSetup(() => useRecordOrder({ records, changes, save })).move(0, 1);
+    const order = withSetup(() => useRecordOrder<string>({ changes, load: () => Promise.resolve(['a', 'b']), save }));
+    await order.read();
+    await order.move(0, 1);
     expect(save).not.toHaveBeenCalled();
-    expect(records.value).toEqual(['a', 'b']);
+    expect(order.records.value).toEqual(['a', 'b']);
+  });
+
+  /** An order whose answers the test gives: `answers[i]` belongs to the i-th reading or saving. */
+  function heldOrder() {
+    const { changes } = setUp();
+    const reads: ((records: string[]) => void)[] = [];
+    const saves: ((records: string[]) => void)[] = [];
+    const held = (answers: ((records: string[]) => void)[]) => vi.fn(() => new Promise<string[]>((resolve) => {
+      answers.push(resolve);
+    }));
+    const save = held(saves);
+    return { changes, reads, saves, save,
+      order: withSetup(() => useRecordOrder<string>({ changes, load: held(reads), save })) };
+  }
+
+  it('W08.1: while the records are being read the order is blocked, so no late answer puts the old one back', async () => {
+    const { changes, order, reads, save } = heldOrder();
+    const first = order.read();
+    expect(order.busy.value).toBe(true);
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    reads[0]?.(['a', 'b']);
+    await first;
+    expect(order.busy.value).toBe(false);
+    void order.read(); // the panel saved a record
+    await order.move(0, 1);
+    expect(save).not.toHaveBeenCalled(); // it would name the versions from before
+    expect(changes.busy.value).toBe(false);
+  });
+
+  it('W08.1: records asked for while an order is saved are read after the answer; the latest reading counts', async () => {
+    const { order, reads, saves } = heldOrder();
+    const first = order.read();
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    reads[0]?.(['a', 'b']);
+    await first;
+    const move = order.move(0, 1);
+    const again = [order.read(), order.read()];
+    await Promise.resolve();
+    expect(reads).toHaveLength(1);
+    saves[0]?.(['b', 'a']);
+    await move;
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    expect(order.records.value).toEqual(['b', 'a']);
+    expect(order.busy.value).toBe(true);
+    reads[1]?.(['b', 'a', 'c']);
+    await Promise.all(again);
+    expect(order.records.value).toEqual(['b', 'a', 'c']);
+    expect(order.busy.value).toBe(false);
   });
 });
 
@@ -130,11 +179,12 @@ describe('the menu of a listed record (W07.4, W08.3)', () => {
     setUpApp();
     const chosen = { dropDeleted: vi.fn(() => Promise.resolve()), takeOwnChanges: vi.fn() };
     const refresh = vi.fn(() => Promise.resolve());
+    const changes = withSetup(() => useRecordChanges({ refresh }));
     const save = vi.fn((current: ActionableRecord, active: boolean) =>
       Promise.resolve({ ...current, active, version: current.version + 1 }));
     const load = vi.fn(() => Promise.resolve({ ...record, version: 8 }));
     const actions = withSetup(() => useRecordActions<ActionableRecord>({
-      chosen: chosen as unknown as ChosenRecord<ActionableRecord>, refresh, remove, isUsed: ({ id }) => id === 1,
+      chosen: chosen as unknown as ChosenRecord<ActionableRecord>, section: { changes, refresh }, remove, isUsed: ({ id }) => id === 1,
       activation: withActivation ? { inUseCode: 'IN_USE', load, save } : undefined }));
     const choose = (id: string, of = record) => {
       const entry = actions.entries(of).find((candidate) => candidate.id === id);
@@ -143,7 +193,7 @@ describe('the menu of a listed record (W07.4, W08.3)', () => {
       }
       entry.select();
     };
-    return { actions, chosen, refresh, save, load, choose };
+    return { actions, changes, chosen, refresh, save, load, choose };
   }
 
   const idsOf = (entries: { id: string }[]) => entries.map(({ id }) => id);
@@ -166,24 +216,35 @@ describe('the menu of a listed record (W07.4, W08.3)', () => {
   });
 
   it('W08.3: a deletion refused as "in use" offers to deactivate the record as it is now', async () => {
-    const { actions, save, choose } = setUpActions(() => Promise.reject(refusal(409, 'IN_USE')));
+    const { actions, changes, save, choose } = setUpActions(() => Promise.reject(refusal(409, 'IN_USE')));
     choose('delete');
     await answer(true);
     await vi.waitFor(() => expect(actions.deactivateInstead.value).toBeDefined());
-    expect(actions.message.value).toBe('detail of IN_USE');
-    await vi.waitFor(() => expect(actions.busy.value).toBe(false));
+    expect(changes.message.value).toBe('detail of IN_USE');
+    await vi.waitFor(() => expect(changes.busy.value).toBe(false));
     await actions.deactivateInstead.value?.();
     expect(save).toHaveBeenCalledWith({ ...record, version: 8 }, false);
     expect(actions.deactivateInstead.value).toBeUndefined();
-    expect(actions.message.value).toBeUndefined();
+    expect(changes.message.value).toBeUndefined();
+  });
+
+  it('W08.3: the offer goes with its message; another refusal of the list (its order) does not bring it back', async () => {
+    const { actions, changes, choose } = setUpActions(() => Promise.reject(refusal(409, 'IN_USE')));
+    choose('delete');
+    await answer(true);
+    await vi.waitFor(() => expect(actions.deactivateInstead.value).toBeDefined());
+    await vi.waitFor(() => expect(changes.busy.value).toBe(false));
+    await changes.run(() => Promise.reject(refusal(409, 'ORDER_MISMATCH')));
+    expect(changes.message.value).toBeDefined();
+    expect(actions.deactivateInstead.value).toBeUndefined();
   });
 
   it.each([['another refusal', 'CONCURRENT_MODIFICATION', record], ['an inactive record', 'IN_USE',
     { ...record, active: false }]])('W08.3: nothing is offered after %s', async (_name, code, of) => {
-    const { actions, choose } = setUpActions(() => Promise.reject(refusal(409, code)));
+    const { actions, changes, choose } = setUpActions(() => Promise.reject(refusal(409, code)));
     choose('delete', of);
     await answer(true);
-    await vi.waitFor(() => expect(actions.message.value).toBeDefined());
+    await vi.waitFor(() => expect(changes.message.value).toBeDefined());
     expect(actions.deactivateInstead.value).toBeUndefined();
   });
 

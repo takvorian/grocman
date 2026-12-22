@@ -1,11 +1,12 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { ApiError } from '@/api';
 import { renderApp, settle } from '@/test/app';
 import { DEMO_TEXTS } from '@/test/demo/demoServer';
 import { testUser } from '@/test/fakeServer';
-import { recordDemoFeature, resetThings, things } from '@/test/record/recordDemo';
+import { recordDemoFeature, resetThings, things, type Place, type Thing } from '@/test/record/recordDemo';
+import type { useRecordSection } from './recordSection';
 
 async function renderRecords(path = '/records') {
   const app = await renderApp(path, { user: testUser(), features: [recordDemoFeature],
@@ -58,6 +59,80 @@ describe('the chosen record in the address (W07.1, W08.1)', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({}));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('an address that names a record of each list (W08, W00.7)', () => {
+  it('W08, W00.7: the first list wins, also when the address changes; nothing is asked', async () => {
+    const { user, router } = await renderRecords('/records?second=2&first=1');
+    await heading('One');
+    expect(screen.queryByRole('heading', { level: 2, name: 'Two' })).toBeNull();
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ first: '1' }));
+    await user.click(screen.getByRole('link', { name: 'second 2' })); // a link names its own list only
+    await heading('Two');
+    expect(router.currentRoute.value.query).toEqual({ second: '2' });
+    await router.push('/records?first=3&second=2');
+    await heading('Three');
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ first: '3' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('content of the panel beside the form (W10.1)', () => {
+  const logo = () => screen.getByRole('button', { name: 'New logo' });
+
+  it('W10.1, W00.7: a change saved beside the form keeps its input and is no conflict for it', async () => {
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.type(nameField(), '!');
+    await user.click(logo());
+    expect(await screen.findByText('new')).toBeInTheDocument();
+    expect(nameField()).toHaveValue('One!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await heading('One!');
+    expect(things.records[0]).toMatchObject({ name: 'One!', logo: 'new', version: 2 });
+  });
+
+  it('W10.1, W00.7: "save" waits for a running change beside the form and then sends its version', async () => {
+    let answer: () => void = () => undefined;
+    const saveLogo = things.saveLogo;
+    things.saveLogo = async (thing, value) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return saveLogo(thing, value);
+    };
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.type(nameField(), '!');
+    await user.click(logo());
+    expect(logo()).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(things.records[0]).toMatchObject({ name: 'One', version: 0 });
+    answer();
+    await heading('One!');
+    expect(things.records[0]).toMatchObject({ name: 'One!', logo: 'new', version: 2 });
+  });
+
+  it('W10.1, W00.7: a change beside the form of a record someone else changed is refused; the page shows it', async () => {
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    Object.assign(things.records[0]!, { name: 'Uno', version: 1 });
+    await user.click(logo());
+    expect(await screen.findByText(/Someone else has changed these entries/)).toBeInTheDocument();
+    await heading('Uno');
+    await vi.waitFor(() => expect(logo()).toBeEnabled());
+    await user.click(logo());
+    expect(await screen.findByText('new')).toBeInTheDocument();
+  });
+
+  it('W10.1: a record deleted by someone else is gone for a change beside the form, too', async () => {
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    things.saveLogo = () => Promise.reject(new ApiError(404, 'NOT_FOUND', 'gone'));
+    await user.click(logo());
+    expect(await screen.findByText('Note')).toBeInTheDocument();
   });
 });
 
@@ -165,6 +240,80 @@ describe('the order of all records (W08.1, W10.3)', () => {
     expect(order()).toEqual(['Two', 'One', 'Three']);
     answer(); // with the state before the change
     await vi.waitFor(() => expect(order()).toEqual(['Two', 'One', 'Drei']));
+  });
+
+  const places = () => within(screen.getByRole('list', { name: 'Order of the store' })).getAllByRole('listitem')
+    .map((row) => row.textContent.trim());
+  const openStore = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Other store' }));
+    await screen.findByRole('list', { name: 'Order of the store' });
+  };
+
+  it('W10.3: rows with a link and facts; versions of the places never reach the panel of the record', async () => {
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    await openStore(user);
+    await user.type(nameField(), '!');
+    await user.click(screen.getByRole('button', { name: 'Move “One” down' }));
+    await vi.waitFor(() => expect(places()).toEqual(['Two0', 'One0']));
+    await settle();
+    await user.click(screen.getByRole('button', { name: 'Save' })); // with the version of the record, not of its place
+    await heading('One!');
+    await user.click(within(screen.getByRole('list', { name: 'Order of the store' })).getByRole('link', { name: 'Two' }));
+    await heading('Two');
+  });
+
+  it('W10.3: another store gets a list of its own; a late answer of the first one never reaches it', async () => {
+    const loadPlaces = things.loadPlaces;
+    let answer: () => void = () => undefined;
+    things.loadPlaces = async (store) => {
+      if (store === 'A') {
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+      }
+      return loadPlaces(store);
+    };
+    const { user } = await renderRecords();
+    await user.click(screen.getByRole('button', { name: 'Other store' }));
+    await user.click(screen.getByRole('button', { name: 'Other store' }));
+    await vi.waitFor(() => expect(places()).toEqual(['Two0', 'One0']));
+    answer();
+    await settle();
+    expect(places()).toEqual(['Two0', 'One0']);
+  });
+
+  it('W10.3, W00.7: another change of the places blocks their order, shares its message and is read afterwards', async () => {
+    const resetPlaces = things.resetPlaces;
+    let answer: () => void = () => undefined;
+    things.resetPlaces = async (store) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await resetPlaces(store);
+    };
+    const { user } = await renderRecords();
+    await openStore(user);
+    const reset = screen.getByRole('button', { name: 'Back to the default order' });
+    await user.click(reset);
+    expect(screen.getByRole('button', { name: 'Move “One” down' })).toHaveAttribute('aria-disabled', 'true');
+    answer();
+    await vi.waitFor(() => expect(places()).toEqual(['One', 'Two', 'Three']));
+    await settle();
+    expect(reset).toHaveFocus();
+    things.resetPlaces = () => Promise.reject(new ApiError(409, 'CONCURRENT_MODIFICATION', 'stale'));
+    await user.click(reset);
+    expect(await screen.findByText(/Someone else has changed these entries/)).toBeInTheDocument();
+    await settle();
+    await user.click(screen.getByRole('button', { name: 'Move “One” down' }));
+    await vi.waitFor(() => expect(places()).toEqual(['Two0', 'One0', 'Three0']));
+    expect(screen.queryByText(/Someone else has changed these entries/)).toBeNull();
+  });
+
+  it('W10.3: places take no record: what hands versions to the panel does not type-check for them', () => {
+    type Saved = ReturnType<typeof useRecordSection<Thing>>['orderSaved'];
+    expectTypeOf<readonly Place[]>().not.toExtend<Parameters<Saved>[0]>();
+    expectTypeOf<readonly Thing[]>().toExtend<Parameters<Saved>[0]>();
   });
 
   it('W08.1: without records the list says so', async () => {

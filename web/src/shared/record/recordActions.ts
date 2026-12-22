@@ -1,9 +1,9 @@
-import { computed, ref, type ComputedRef } from 'vue';
+import { computed, ref, watch, type ComputedRef } from 'vue';
 import type { DeletionRequest } from '@/shared/composables/deletion';
 import { useText } from '@/shared/i18n';
 import type { MenuEntry } from '@/shared/ui';
 import type { ChosenRecord } from './chosenRecord';
-import { useRecordChanges, type RecordChanges } from './recordChanges';
+import type { RecordSection } from './recordSection';
 
 export interface ActionableRecord {
   id: number;
@@ -14,8 +14,8 @@ export interface ActionableRecord {
 
 export interface RecordActionsOptions<R extends ActionableRecord> {
   chosen: ChosenRecord<R>;
-  /** Reads the lists of the page again. */
-  refresh: () => Promise<void>;
+  /** The list the menus belong to: its `changes` run and block them, its `refresh` follows. */
+  section: Pick<RecordSection<R>, 'changes' | 'refresh'>;
   /** A record in use cannot be deleted, so its menu does not offer it (W07.4, W08.3). */
   isUsed: (record: R) => boolean;
   remove: (id: number, headers: Record<string, string>) => Promise<unknown>;
@@ -29,7 +29,7 @@ export interface RecordActionsOptions<R extends ActionableRecord> {
   };
 }
 
-export interface RecordActions<R> extends Pick<RecordChanges, 'busy' | 'message' | 'dismiss'> {
+export interface RecordActions<R> {
   /** The menu of a row (`rowActions`). */
   readonly entries: (record: R) => MenuEntry[];
   /** Deactivates the record whose deletion was just refused as "in use"; `undefined` when there is none. */
@@ -40,19 +40,24 @@ export interface RecordActions<R> extends Pick<RecordChanges, 'busy' | 'message'
 export function useRecordActions<R extends ActionableRecord>(options: RecordActionsOptions<R>): RecordActions<R> {
   const { t } = useText();
   const { chosen, activation } = options;
-  const changes = useRecordChanges({ refresh: () => options.refresh() });
+  const { changes, refresh } = options.section;
   /** The record whose deletion was refused because it is in use; its id, as its state may be outdated. */
   const refusedId = ref<number>();
+  /** The offer belongs to the message of that refusal, not to the next one (of another change of the section). */
+  watch(changes.message, (message) => {
+    if (message === undefined) {
+      refusedId.value = undefined;
+    }
+  }, { flush: 'sync' });
 
   function setActive(read: () => R | Promise<R>, active: boolean): Promise<void> {
     return changes.run(async () => {
-      refusedId.value = undefined;
       const before = await read();
       const saved = await activation?.save(before, active);
       if (saved !== undefined) {
         chosen.takeOwnChanges([before], [saved]);
       }
-      await options.refresh();
+      await refresh();
     });
   }
 
@@ -64,17 +69,16 @@ export function useRecordActions<R extends ActionableRecord>(options: RecordActi
       done: async () => {
         // the panel goes first: nothing asks about its input or reads the record again
         await chosen.dropDeleted(record.id);
-        await options.refresh();
+        await refresh();
       },
       refused: (code) => {
         refusedId.value = code === activation?.inUseCode && record.active ? record.id : undefined;
       },
-      refresh: () => options.refresh(),
+      refresh,
     };
   }
 
   function remove(record: R): void {
-    refusedId.value = undefined;
     void changes.remove(deletionOf(record));
   }
 
@@ -91,13 +95,10 @@ export function useRecordActions<R extends ActionableRecord>(options: RecordActi
   }
 
   return {
-    busy: changes.busy,
-    message: changes.message,
-    dismiss: () => changes.dismiss(),
     entries,
     deactivateInstead: computed(() => {
       const id = refusedId.value;
-      return id === undefined || activation === undefined || changes.message.value === undefined ? undefined
+      return id === undefined || activation === undefined ? undefined
         : () => setActive(() => activation.load(id), false);
     }),
   };

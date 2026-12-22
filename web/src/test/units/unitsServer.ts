@@ -3,10 +3,11 @@ import type {
   UnitUpdateRequest,
 } from '@/api';
 import { plainDecimal } from '@/shared/format';
+import { comparisonKey } from '@/shared/list';
 import { jsonResponse, noContent, type FakeServer } from '@/test/fakeServer';
 import {
-  comparisonKey, invalid, missing, NAME_LENGTH, nameViolation, page, problem, refusedVersion, takenValue, tooLong, versionOf,
-  type Violation,
+  invalid, missing, NAME_LENGTH, nameViolation, page, problem, refusedVersion, replaceProperties, takenValue, tooLong,
+  versionOf, type Violation,
 } from '@/test/masterData/masterDataServer';
 
 /**
@@ -197,7 +198,7 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
       return refused;
     }
     // every field is replaced: an absent description is cleared
-    Object.assign(entry, { ...body, description: body.description, version: entry.version + 1 });
+    replaceProperties(entry, { ...body, description: body.description });
     return jsonResponse(unitResponse(entry));
   });
   server.on('DELETE', UNIT, (request, match) => {
@@ -259,7 +260,7 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
     if (refused !== undefined) {
       return refused;
     }
-    Object.assign(entry, { ...body, note: body.note, version: entry.version + 1 });
+    replaceProperties(entry, { ...body, note: body.note });
     return jsonResponse(conversionResponse(entry));
   });
   server.on('DELETE', CONVERSION, (request, match) => {

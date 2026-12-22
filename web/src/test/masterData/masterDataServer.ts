@@ -38,11 +38,6 @@ export function invalid(...violations: Violation[]): Response {
   });
 }
 
-/** The comparison key of the backend (`UniqueNames.comparisonKey`), as far as the tests need it. */
-export function comparisonKey(text: string): string {
-  return text.normalize('NFKD').toLowerCase().replaceAll('ß', 'ss').replaceAll('ς', 'σ').replace(/(\p{L})[\u0300-\u036f]+/gu, '$1').trim().replace(/\s+/g, ' ');
-}
-
 export const NAME_LENGTH = 100;
 const TEXT_LENGTH = 500;
 
@@ -107,6 +102,17 @@ export function refusedVersion(version: number | undefined, record: { version: n
   return version === record.version ? undefined : problem(409, 'CONCURRENT_MODIFICATION');
 }
 
+/**
+ * Replaces properties of a stored record. Its version is raised only if one of them really changes: Hibernate writes, and
+ * counts, only a record that differs (`BaseEntity.version`), so saving an unchanged form answers the same version.
+ */
+export function replaceProperties<T extends { version: number }>(record: T, values: Partial<T>): void {
+  const keys = Object.keys(values) as (keyof T)[];
+  if (keys.some((key) => JSON.stringify(record[key]) !== JSON.stringify(values[key]))) {
+    Object.assign(record, values, { version: record.version + 1 });
+  }
+}
+
 export interface OrderedRecord {
   id: number;
   version: number;
@@ -131,11 +137,7 @@ export function reorder(field: string, records: readonly OrderedRecord[],
     return problem(409, 'CONCURRENT_MODIFICATION');
   }
   order.forEach(({ id }, index) => {
-    const record = current.get(id) as OrderedRecord;
-    if (record.sortOrder !== index + 1) {
-      record.sortOrder = index + 1;
-      record.version += 1;
-    }
+    replaceProperties(current.get(id) as OrderedRecord, { sortOrder: index + 1 });
   });
   return undefined;
 }

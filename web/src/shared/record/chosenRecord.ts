@@ -1,5 +1,5 @@
-import { computed, readonly, ref, watch, type ComputedRef, type Ref } from 'vue';
-import { onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router';
+import { computed, onMounted, readonly, ref, watch, type ComputedRef, type Ref } from 'vue';
+import { onBeforeRouteUpdate, useRoute, useRouter, type LocationQuery, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router';
 import { confirmLeave, navigateAfterSave, parseRecordId, type LeaveRequests } from '@/shared/form';
 import type { RecordPanelHandle } from './recordPanel';
 
@@ -22,6 +22,11 @@ export interface ChosenRecord<R> {
   takeOwnChanges(before: readonly R[], saved: readonly R[]): void;
 }
 
+export interface ChosenRecordOptions {
+  /** The parameters of the lists before this one on the page: a record they name wins over one of this list. */
+  yieldsTo?: readonly string[];
+}
+
 /** One question per navigation, however many lists of the page watch the address. */
 const questions = new WeakMap<RouteLocationNormalized, Promise<boolean>>();
 
@@ -34,23 +39,36 @@ function askOnce(to: RouteLocationNormalized): Promise<boolean> {
 /**
  * W07.1, W08.1: the chosen record of a list in the query of its page. Switching records keeps the page, so the question
  * about unsaved changes (W00.7) is asked here. Several lists of one page each have a parameter of their own; a link
- * names only its own, so at most one record of the page is chosen, and at most one form is open beside the lists.
+ * names only its own, so at most one record of the page is chosen, and at most one form is open beside the lists. An
+ * address that names several all the same (typed, put together) shows the record of the first list only: each further
+ * list names the parameters of those before it in `yieldsTo`, and its own is taken out of the address.
  * `panel` is the panel on the page: `useTemplateRef<RecordPanelHandle<Unit>>('panel')` with `<UnitPanel ref="panel">`.
  */
 export function useChosenRecord<R extends { id: number }>(routeName: string, parameter: string,
-  panel: Readonly<Ref<RecordPanelHandle<R> | null>>): ChosenRecord<R> {
+  panel: Readonly<Ref<RecordPanelHandle<R> | null>>, { yieldsTo = [] }: ChosenRecordOptions = {}): ChosenRecord<R> {
   const route = useRoute();
   const router = useRouter();
-  const param = computed(() => {
-    const value = route.query[parameter];
+  function chosenIn(query: LocationQuery): string | undefined {
+    const value = yieldsTo.some((other) => typeof query[other] === 'string') ? undefined : query[parameter];
     return typeof value === 'string' ? value : undefined;
-  });
+  }
+  const param = computed(() => chosenIn(route.query));
   const id = computed(() => parseRecordId(param.value));
   const chosenHere = ref(false);
   watch(param, () => {
     chosenHere.value = true;
   });
-  onBeforeRouteUpdate((to, from) => (to.query[parameter] === from.query[parameter] ? true : askOnce(to)));
+  onBeforeRouteUpdate((to, from) => (chosenIn(to.query) === chosenIn(from.query) ? true : askOnce(to)));
+
+  /** The address says what is shown: a record that yields to another list's is not named in it. */
+  async function dropYielded(): Promise<void> {
+    if (param.value === undefined && typeof route.query[parameter] === 'string') {
+      const others = Object.entries(route.query).filter(([name]) => name !== parameter);
+      await router.replace({ name: routeName, query: Object.fromEntries(others) });
+    }
+  }
+  onMounted(dropYielded);
+  watch(() => route.query, dropYielded);
 
   const linkTo = (recordId: number): RouteLocationRaw => ({ name: routeName, query: { [parameter]: String(recordId) } });
   return {

@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { ref, useId, useTemplateRef } from 'vue';
+import { useTemplateRef } from 'vue';
 import { api, call } from '@/api';
-import type { LeaveRequests } from '@/shared/form';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { LOCATION_TYPES } from '@/shared/i18n/dynamicKeys';
 import {
   booleanFilter, choiceFilter, DataTable, listColumns, listHeaders, pageParams, useListView,
 } from '@/shared/list';
 import {
-  ListAndPanel, OrderToggle, PageNote, RecordLink, RecordMessage, RecordOrderList, SectionHead, useChosenRecord,
-  useRecordActions, type RecordPanelHandle,
+  ListAndPanel, OrderToggle, PageNote, RecordLink, RecordMessage, RecordOrderList, RecordSection, useChosenRecord,
+  useRecordActions, useRecordSection, type RecordPanelHandle,
 } from '@/shared/record';
 import { UiBadge, UiButton } from '@/shared/ui';
 import LocationCreateDialog from './LocationCreateDialog.vue';
@@ -22,22 +21,21 @@ import {
 /** W08.1–W08.3: the locations with the chosen one beside them; "change order" shows all of them in their order. */
 const props = defineProps<{ canWrite: boolean }>();
 const { t } = useText();
-const headingId = useId();
-const creating = ref(false);
-const ordering = ref(false);
-/** Counts the changes of locations: the panel and the order read again. */
-const revision = ref(0);
 const chosen = useChosenRecord('locations', 'location', useTemplateRef<RecordPanelHandle<Location>>('panel'));
+
+/** Shown in its own order: a new location is the last one, so the table stays on its page after creating. */
+const section = useRecordSection<Location>({ chosen, reload: (): Promise<void> => locations.reload() });
+const { creating, ordering, revision } = section;
 
 const columns = listColumns<Location>()([
   { key: 'name', label: textKey('web.locations.location.name'), value: (location) => location.name, sortField: 'name',
     hideable: false, width: { min: 7, max: 14 } },
   { key: 'sortOrder', label: textKey('web.locations.sortOrder'), type: 'number', value: (location) => location.sortOrder,
-    sortField: 'sortOrder' },
+    sortField: 'sortOrder', hiddenByDefault: true },
   { key: 'type', label: textKey('web.locations.location.type'), value: (location) =>
     t(enumKey('LocationType', location.type)), sortField: 'type' },
   { key: 'description', label: textKey('web.locations.location.description'), value: (location) => location.description,
-    width: { min: 5, max: 14 } },
+    width: { min: 8, max: 14 } },
   { key: 'stockEntries', label: textKey('web.locations.stockEntries'), type: 'number',
     value: ({ usage }) => usage.stockEntries },
   { key: 'consumeLocation', label: textKey('web.locations.location.consumeLocation'), type: 'number',
@@ -50,7 +48,7 @@ const columns = listColumns<Location>()([
 
 const actions = useRecordActions<Location>({
   chosen,
-  refresh: () => refresh(),
+  section,
   isUsed: ({ usage }) => usage.total > 0,
   remove: deleteLocation,
   activation: {
@@ -72,7 +70,7 @@ const locations = useListView({
   isSelected: (location) => location.id === chosen.id.value,
   rowActions: actions.entries,
   showRowActions: () => props.canWrite,
-  rowActionsDisabled: () => actions.busy.value,
+  rowActionsDisabled: () => section.changes.busy.value,
   filters: {
     type: choiceFilter(textKey('web.locations.location.type'),
       () => LOCATION_TYPES.map((type) => ({ value: type, label: t(enumKey('LocationType', type)) }))),
@@ -85,38 +83,22 @@ const locations = useListView({
     signal, headers: listHeaders(query),
   })),
 });
-
-function refresh(options?: { toFirstPage: boolean }): Promise<void> {
-  revision.value += 1;
-  return locations.reload(options);
-}
-
-/** The panel goes on with the new version and the table, back in place, shows the new order. */
-function orderSaved(before: readonly Location[], saved: readonly Location[]): Promise<void> {
-  chosen.takeOwnChanges(before, saved);
-  return locations.reload();
-}
-
-async function created(location: Location, save: LeaveRequests): Promise<void> {
-  creating.value = false;
-  await chosen.showCreated(location.id, save);
-  await refresh();
-}
 </script>
 
 <template>
-  <div class="locations-section" role="group" :aria-labelledby="headingId" tabindex="-1" data-focus-home>
-    <SectionHead :id="headingId" :title="t('web.locations.location.title')">
-      <template v-if="canWrite">
-        <OrderToggle v-model="ordering" />
-        <UiButton icon="add" :label="t('web.locations.location.new')" @click="creating = true" />
-      </template>
-    </SectionHead>
+  <RecordSection :title="t('web.locations.location.title')">
+    <template v-if="canWrite" #actions>
+      <OrderToggle v-model="ordering" />
+      <UiButton icon="add" :label="t('web.locations.location.new')" @click="creating = true" />
+    </template>
     <ListAndPanel>
       <template #list>
+        <RecordMessage :changes="section.changes" :actions="actions" />
         <RecordOrderList v-if="canWrite && ordering" :label="t('web.locations.location.orderTitle')"
-          :load="loadAllLocations" :save="reorderLocations" :revision="revision" @saved="orderSaved">
+          :load="loadAllLocations" :save="reorderLocations" :revision="revision" :changes="section.changes"
+          :saved="section.orderSaved">
           <template #item="{ record }">
+            <span>{{ record.name }}</span>
             <UiBadge :tone="record.type === 'NORMAL' ? 'neutral' : 'accent'">
               {{ t(enumKey('LocationType', record.type)) }}
             </UiBadge>
@@ -124,7 +106,6 @@ async function created(location: Location, save: LeaveRequests): Promise<void> {
           </template>
         </RecordOrderList>
         <template v-else>
-          <RecordMessage :changes="actions" />
           <DataTable :list="locations">
             <template #cell-name="{ row, text }">
               <RecordLink :chosen="chosen" :record-id="row.id">{{ text }}</RecordLink>
@@ -139,18 +120,11 @@ async function created(location: Location, save: LeaveRequests): Promise<void> {
       <template #panel>
         <LocationPanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
           :id-param="chosen.param.value" :can-write="canWrite" :revision="revision"
-          :chosen-here="chosen.chosenHere.value" @changed="refresh()" />
-        <PageNote v-else placeholder>{{ t('web.locations.location.choose') }}</PageNote>
+          :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
+        <PageNote v-else placeholder>{{ canWrite ? t('web.locations.location.choose')
+          : t('web.locations.location.chooseToView') }}</PageNote>
       </template>
     </ListAndPanel>
-    <LocationCreateDialog v-if="canWrite" :open="creating" @close="creating = false" @created="created" />
-  </div>
+    <LocationCreateDialog v-if="canWrite" :open="creating" @close="creating = false" @created="section.created" />
+  </RecordSection>
 </template>
-
-<style scoped>
-.locations-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-4);
-}
-</style>

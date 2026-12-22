@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { ref, useId, useTemplateRef } from 'vue';
-import type { LeaveRequests } from '@/shared/form';
+import { useTemplateRef } from 'vue';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { booleanFilter, containsText, DataTable, listColumns, listHeaders, pageLocally, useListView } from '@/shared/list';
 import {
-  ListAndPanel, OrderToggle, PageNote, RecordLink, RecordMessage, RecordOrderList, SectionHead, useChosenRecord,
-  useRecordActions, type RecordPanelHandle,
+  ListAndPanel, OrderToggle, PageNote, RecordLink, RecordMessage, RecordOrderList, RecordSection, useChosenRecord,
+  useRecordActions, useRecordSection, type RecordPanelHandle,
 } from '@/shared/record';
 import { UiBadge, UiButton } from '@/shared/ui';
 import ContainerTypeCreateDialog from './ContainerTypeCreateDialog.vue';
@@ -22,26 +21,25 @@ import {
 const props = defineProps<{ canWrite: boolean }>();
 const { t, locale } = useText();
 const format = useFormat();
-const headingId = useId();
-const creating = ref(false);
-const ordering = ref(false);
-/** Counts the changes of container types: the panel and the order read again. */
-const revision = ref(0);
 const chosen = useChosenRecord('locations', 'containerType',
-  useTemplateRef<RecordPanelHandle<ContainerType>>('panel'));
+  useTemplateRef<RecordPanelHandle<ContainerType>>('panel'), { yieldsTo: ['location'] });
+
+/** Shown in its own order: a new container type is the last one, so the table stays on its page after creating. */
+const section = useRecordSection<ContainerType>({ chosen, reload: (): Promise<void> => containerTypes.reload() });
+const { creating, ordering, revision } = section;
 
 const columns = listColumns<ContainerType>()([
   { key: 'name', label: textKey('web.locations.containerType.name'), value: (type) => type.name, sortField: 'name',
     hideable: false, width: { min: 6, max: 14 } },
   { key: 'sortOrder', label: textKey('web.locations.sortOrder'), type: 'number', value: (type) => type.sortOrder,
-    sortField: 'sortOrder' },
+    sortField: 'sortOrder', hiddenByDefault: true },
   { key: 'tareWeight', label: textKey('web.locations.containerType.tareWeight'), type: 'number',
     value: (type) => type.tareWeight, sortField: 'tareWeight', fractionDigits: AMOUNT_FRACTION_DIGITS },
   { key: 'capacity', label: textKey('web.locations.containerType.capacityColumn'), singleLine: true,
     value: ({ capacityAmount, capacityUnit }) => (capacityAmount === undefined || capacityUnit === undefined ? undefined
       : format.amount(capacityAmount, capacityUnit.abbreviation)) },
   { key: 'note', label: textKey('web.locations.containerType.note'), value: (type) => type.note,
-    width: { min: 5, max: 14 } },
+    width: { min: 8, max: 14 } },
   // the contract gives one count of all uses, not the stock entries alone
   { key: 'usageCount', label: textKey('web.locations.containerType.usageCount'), type: 'number',
     value: (type) => type.usageCount },
@@ -51,7 +49,7 @@ const columns = listColumns<ContainerType>()([
 
 const actions = useRecordActions<ContainerType>({
   chosen,
-  refresh: () => refresh(),
+  section,
   isUsed: ({ usageCount }) => usageCount > 0,
   remove: deleteContainerType,
   activation: {
@@ -73,7 +71,7 @@ const containerTypes = useListView({
   isSelected: (type) => type.id === chosen.id.value,
   rowActions: actions.entries,
   showRowActions: () => props.canWrite,
-  rowActionsDisabled: () => actions.busy.value,
+  rowActionsDisabled: () => section.changes.busy.value,
   filters: {
     active: booleanFilter(textKey('web.locations.containerType.active'),
       { yes: textKey('web.list.activeOnly'), no: textKey('web.list.inactiveOnly') }),
@@ -85,43 +83,26 @@ const containerTypes = useListView({
     passes: (type, filters) => filters.active === null || type.active === filters.active,
   }, locale.value),
 });
-
-function refresh(): Promise<void> {
-  revision.value += 1;
-  return containerTypes.reload();
-}
-
-/** The panel goes on with the new version and the table, back in place, shows the new order. */
-function orderSaved(before: readonly ContainerType[], saved: readonly ContainerType[]): Promise<void> {
-  chosen.takeOwnChanges(before, saved);
-  return containerTypes.reload();
-}
-
-async function created(type: ContainerType, save: LeaveRequests): Promise<void> {
-  creating.value = false;
-  await chosen.showCreated(type.id, save);
-  await refresh();
-}
 </script>
 
 <template>
-  <div class="container-types" role="group" :aria-labelledby="headingId" tabindex="-1" data-focus-home>
-    <SectionHead :id="headingId" :title="t('web.locations.containerType.title')">
-      <template v-if="canWrite">
-        <OrderToggle v-model="ordering" />
-        <UiButton icon="add" :label="t('web.locations.containerType.new')" @click="creating = true" />
-      </template>
-    </SectionHead>
+  <RecordSection :title="t('web.locations.containerType.title')">
+    <template v-if="canWrite" #actions>
+      <OrderToggle v-model="ordering" />
+      <UiButton icon="add" :label="t('web.locations.containerType.new')" @click="creating = true" />
+    </template>
     <ListAndPanel>
       <template #list>
+        <RecordMessage :changes="section.changes" :actions="actions" />
         <RecordOrderList v-if="canWrite && ordering" :label="t('web.locations.containerType.orderTitle')"
-          :load="loadAllContainerTypes" :save="reorderContainerTypes" :revision="revision" @saved="orderSaved">
+          :load="loadAllContainerTypes" :save="reorderContainerTypes" :revision="revision" :changes="section.changes"
+          :saved="section.orderSaved">
           <template #item="{ record }">
+            <span>{{ record.name }}</span>
             <UiBadge v-if="!record.active" tone="muted">{{ t('web.locations.inactive') }}</UiBadge>
           </template>
         </RecordOrderList>
         <template v-else>
-          <RecordMessage :changes="actions" />
           <DataTable :list="containerTypes">
             <template #cell-name="{ row, text }">
               <RecordLink :chosen="chosen" :record-id="row.id">{{ text }}</RecordLink>
@@ -133,19 +114,12 @@ async function created(type: ContainerType, save: LeaveRequests): Promise<void> 
       <template #panel>
         <ContainerTypePanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
           :id-param="chosen.param.value" :can-write="canWrite" :revision="revision"
-          :chosen-here="chosen.chosenHere.value" @changed="refresh()" />
-        <PageNote v-else placeholder>{{ t('web.locations.containerType.choose') }}</PageNote>
+          :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
+        <PageNote v-else placeholder>{{ canWrite ? t('web.locations.containerType.choose')
+          : t('web.locations.containerType.chooseToView') }}</PageNote>
         <PageNote>{{ t('web.locations.containerType.explanation') }}</PageNote>
       </template>
     </ListAndPanel>
-    <ContainerTypeCreateDialog v-if="canWrite" :open="creating" @close="creating = false" @created="created" />
-  </div>
+    <ContainerTypeCreateDialog v-if="canWrite" :open="creating" @close="creating = false" @created="section.created" />
+  </RecordSection>
 </template>
-
-<style scoped>
-.container-types {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-4);
-}
-</style>

@@ -19,6 +19,8 @@ const CONFLICT = /^Someone else has changed these entries in the meantime/;
 
 interface PageOptions extends AppOptions {
   permissions?: Permission[];
+  /** Another address than the one of the chosen record. */
+  path?: string;
 }
 
 async function renderPage(path = '/locations', options: PageOptions = {}) {
@@ -37,7 +39,7 @@ async function renderPage(path = '/locations', options: PageOptions = {}) {
 
 async function renderChosen(kind: 'Location' | 'Container type', id: number, name: string, options: PageOptions = {}) {
   const parameter = kind === 'Location' ? 'location' : 'containerType';
-  const app = await renderPage(`/locations?${parameter}=${id}`, options);
+  const app = await renderPage(options.path ?? `/locations?${parameter}=${id}`, options);
   await screen.findByRole('heading', { name: `${kind} “${name}”` });
   return app;
 }
@@ -67,21 +69,35 @@ describe('locations (W08.1)', () => {
       const { server } = await renderPage();
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Locations & containers');
       expect(within(locationTable()).getAllByRole('columnheader').map((head) => plain(head.textContent))).toEqual([
-        'Name', 'No.', 'Type', 'Description', 'Stock entries', 'Consume location for products', 'Active', 'Actions']);
+        'Name', 'Type', 'Description', 'Stock entries', 'Consume location for products', 'Active', 'Actions']);
       expect(rowsOf(locationTable())).toEqual([
-        ['Fridge', '1', 'Cooling', 'Kitchen', '24', '31', 'Yes'],
-        ['Freezer', '2', 'Freezer', '–', '18', '0', 'Yes'],
-        ['Pantry', '3', 'Normal', 'Tins, vegetables', '0', '0', 'Yes'],
-        ['Café shelf', '4', 'Normal', '–', '0', '0', 'No'],
+        ['Fridge', 'Cooling', 'Kitchen', '24', '31', 'Yes'],
+        ['Freezer', 'Freezer', '–', '18', '0', 'Yes'],
+        ['Pantry', 'Normal', 'Tins, vegetables', '0', '0', 'Yes'],
+        ['Café shelf', 'Normal', '–', '0', '0', 'No'],
       ]);
       expect(lastQuery(server, LOCATIONS_PATH)).toMatchObject({ sort: 'sortOrder,asc' });
     });
 
+  it('W08.1, W08.4, W00.6: the position is a column on demand; the lists are sorted by it in any case', async () => {
+    const { user } = await renderPage();
+    for (const [name, table] of [['Locations', locationTable], ['Container types', containerTable]] as const) {
+      await user.click(section(name).getByRole('button', { name: 'Columns' }));
+      const choice = await screen.findByRole('checkbox', { name: 'No.' });
+      expect(choice).not.toBeChecked();
+      await user.click(choice);
+      expect(rowsOf(table()).map((row) => row[1])).toEqual(['1', '2', '3', '4']);
+      await user.keyboard('{Escape}');
+    }
+  });
+
   it('W08.1, W00.3: the page in German', async () => {
     await renderPage('/locations', { user: { ...withPermissions(...WRITER), language: 'de' }, storedLanguage: 'de' });
     const table = await screen.findByRole('table', { name: 'Lagerorte' });
-    expect(rowsOf(table)[0]).toEqual(['Fridge', '1', 'Kühlung', 'Kitchen', '24', '31', 'Ja']);
-    expect(rowsOf(screen.getByRole('table', { name: 'Behälterarten' }))[1]?.slice(0, 3)).toEqual(['Screw jar', '2', '240,5']);
+    expect(rowsOf(table)[0]).toEqual(['Fridge', 'Kühlung', 'Kitchen', '24', '31', 'Ja']);
+    expect(rowsOf(screen.getByRole('table', { name: 'Behälterarten' }))[1]?.slice(0, 2)).toEqual(['Screw jar', '240,5']);
+    expect(within(screen.getByRole('table', { name: 'Behälterarten' })).getByRole('columnheader', { name: 'Verwendungen' }))
+      .toBeInTheDocument();
   });
 
   it('W08.1: search, type and active narrow the list on the server', async () => {
@@ -178,6 +194,7 @@ describe('locations (W08.1)', () => {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
     expect(facts.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('Choose a container type to see its details.')).toBeInTheDocument();
     expect(within(locationTable()).queryByRole('columnheader', { name: 'Actions' })).toBeNull();
     expect(within(containerTable()).queryByRole('columnheader', { name: 'Actions' })).toBeNull();
   });
@@ -218,7 +235,7 @@ describe('the type of a location (W08.2)', () => {
     await user.selectOptions(panel('Location “Pantry”').getByRole('combobox', { name: 'Type' }), 'Freezer');
     expect(screen.queryByText(COOLING)).toBeNull();
     await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(rowsOf(locationTable())[2]?.[2]).toBe('Freezer'));
+    await vi.waitFor(() => expect(rowsOf(locationTable())[2]?.[1]).toBe('Freezer'));
     expect(state.locations[2]?.type).toBe('FREEZER');
     expect(screen.queryByText(DATES)).toBeNull();
   });
@@ -265,7 +282,7 @@ describe('deleting and deactivating (W08.3)', () => {
     await vi.waitFor(() => expect(state.locations[2]?.active).toBe(false));
     await vi.waitFor(() => expect(screen.queryByText(IN_USE)).toBeNull());
     await vi.waitFor(() => expect(rowsOf(locationTable())[2]).toEqual(
-      ['Pantry', '3', 'Normal', 'Tins, vegetables', '2', '0', 'No']));
+      ['Pantry', 'Normal', 'Tins, vegetables', '2', '0', 'No']));
     await settle();
     expect(document.body).not.toHaveFocus();
   });
@@ -297,6 +314,25 @@ describe('deleting and deactivating (W08.3)', () => {
     await vi.waitFor(() => expect(names(locationTable())).toContain('Store room'));
     expect(state.locations[2]?.active).toBe(true);
   });
+
+  it('W08.3, Q-UX-1: deactivating the chosen location someone else deleted says so; the focus stays in the list',
+    async () => {
+      let hold = false;
+      const lists = holdAnswers('GET', LOCATIONS_PATH, () => hold);
+      const { user, server, state } = await renderChosen('Location', 3, 'Pantry', { before: lists.before });
+      state.locations.splice(2, 1);
+      hold = true;
+      await chooseAction(user, locationTable(), 'Pantry', 'Deactivate');
+      await screen.findByText('This location no longer exists.'); // the panel found out, too, and the list is read again
+      await vi.waitFor(() => expect(server.requestsTo('GET', LOCATIONS_PATH).length).toBeGreaterThan(2));
+      await settle();
+      expect(within(locationTable()).getByRole('button', { name: /Actions for Pantry/ })).toBeDisabled(); // still running
+      lists.open();
+      await vi.waitFor(() => expect(names(locationTable())).not.toContain('Pantry'));
+      await settle();
+      expect(document.body).not.toHaveFocus();
+      expect(within(locationTable()).getByRole('button', { name: /Actions for Freezer/ })).toBeEnabled();
+    });
 
   it('W08.3, W00.7: deactivating the location being edited keeps the input and saves it without a conflict', async () => {
     const { user, state } = await renderChosen('Location', 3, 'Pantry');
@@ -361,6 +397,63 @@ describe('the order of the locations (W08.1)', () => {
     await vi.waitFor(() => expect(screen.queryByText(CONFLICT)).toBeNull());
   });
 
+  it('W08.1, W00.7: "done" after a refused order shows the table and the panel as they are now', async () => {
+    const { user, state } = await renderChosen('Location', 3, 'Pantry');
+    await openOrder(user, 'Locations');
+    Object.assign(state.locations[2]!, { name: 'Store room', version: 4 });
+    state.locations.splice(1, 1); // the freezer
+    await user.click(screen.getByRole('button', { name: 'Move “Pantry” up' }));
+    await screen.findByText(CONFLICT);
+    await screen.findByRole('button', { name: 'Move “Store room”' });
+    expect(orderOf(orderList('Locations in their order'))).toEqual(['Fridge', 'Store room', 'Café shelf']);
+    expect(screen.getByRole('heading', { name: 'Location “Store room”' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(names(locationTable())).toEqual(['Fridge', 'Store room', 'Café shelf']);
+    expect(screen.getByText(CONFLICT)).toBeInTheDocument(); // still said, until the next change
+  });
+
+  it('W08.1, Q-UX-1: moving a location someone else deleted leaves the focus in the list', async () => {
+    const { user, state } = await renderPage();
+    await openOrder(user, 'Locations');
+    state.locations.splice(2, 1);
+    await user.click(screen.getByRole('button', { name: 'Move “Pantry” up' }));
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Move “Pantry”' })).toBeNull());
+    await settle();
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it('W08.1, W00.7: a move right after saving the panel waits for the new versions instead of failing', async () => {
+    let hold = false;
+    const lists = holdAnswers('GET', LOCATIONS_PATH, () => hold);
+    const { user, server } = await renderChosen('Location', 3, 'Pantry', { before: lists.before });
+    await openOrder(user, 'Locations');
+    await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), '!');
+    hold = true;
+    await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Location “Pantry!”' });
+    const up = screen.getByRole('button', { name: 'Move “Pantry” up' });
+    await vi.waitFor(() => expect(up).toHaveAttribute('aria-disabled', 'true'));
+    await user.click(up);
+    expect(server.requestsTo('PUT', ORDER_PATH)).toHaveLength(0);
+    lists.open();
+    await readyToMove('Move “Pantry!” up');
+    await user.click(screen.getByRole('button', { name: 'Move “Pantry!” up' }));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', ORDER_PATH)).toHaveLength(1));
+    await readyToMove('Move “Pantry!” up');
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+  });
+
+  it('W08.1: "done" pressed while an order is saved still leads to the new order in the table', async () => {
+    const save = holdAnswers('PUT', ORDER_PATH);
+    const { user } = await renderPage('/locations', { before: save.before });
+    await openOrder(user, 'Locations');
+    await user.click(screen.getByRole('button', { name: 'Move “Fridge” down' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(within(locationTable()).getByRole('button', { name: /Actions for Pantry/ })).toBeDisabled();
+    save.open();
+    await vi.waitFor(() => expect(names(locationTable())).toEqual(['Freezer', 'Fridge', 'Pantry', 'Café shelf']));
+  });
+
   it('W08.1, W00.7: moving the location being edited keeps the input and saves it without a conflict', async () => {
     const { user, state } = await renderChosen('Location', 3, 'Pantry');
     await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), '!');
@@ -380,12 +473,12 @@ describe('container types (W08.4)', () => {
   it('W08.4, FM-CT-1: name, empty weight in grams, capacity, note, uses and active, in the user\'s order', async () => {
     await renderPage();
     expect(within(containerTable()).getAllByRole('columnheader').map((head) => plain(head.textContent))).toEqual([
-      'Name', 'No.', 'Empty weight (g)', 'Capacity', 'Note', 'Uses', 'Active', 'Actions']);
+      'Name', 'Empty weight (g)', 'Capacity', 'Note', 'Uses', 'Active', 'Actions']);
     expect(rowsOf(containerTable())).toEqual([
-      ['Clip jar 1 l', '1', '345', '1,000 ml', 'With a rubber ring', '12', 'Yes'],
-      ['Screw jar', '2', '240.5', '–', '–', '0', 'Yes'],
-      ['Émail bowl', '3', '1,188', '2.5 pn', '–', '0', 'Yes'],
-      ['Box', '4', '60', '–', '–', '0', 'No'],
+      ['Clip jar 1 l', '345', '1,000 ml', 'With a rubber ring', '12', 'Yes'],
+      ['Screw jar', '240.5', '–', '–', '0', 'Yes'],
+      ['Émail bowl', '1,188', '2.5 pn', '–', '0', 'Yes'],
+      ['Box', '60', '–', '–', '0', 'No'],
     ]);
   });
 
@@ -455,7 +548,7 @@ describe('container types (W08.4)', () => {
     await replace(user, tare('Container type “Émail bowl”'), '1200');
     await user.type(fields.getByRole('textbox', { name: 'Note' }), 'Blue');
     await user.click(fields.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(rowsOf(containerTable())[2]?.slice(2, 5)).toEqual(['1,200', '2.5 pn', 'Blue']));
+    await vi.waitFor(() => expect(rowsOf(containerTable())[2]?.slice(1, 4)).toEqual(['1,200', '2.5 pn', 'Blue']));
     expect(await sent(server.requestsTo('PUT', `${CONTAINER_TYPES_PATH}/3`)[0])).toEqual({ name: 'Émail bowl',
       tareWeight: 1200, capacityAmount: 2.5, capacityUnitId: 6, note: 'Blue', active: true, version: 0 });
   });
@@ -503,12 +596,24 @@ describe('container types (W08.4)', () => {
     await vi.waitFor(() => expect(names(containerTable())).toEqual(['Clip jar 1 l', 'Screw jar', 'Box', 'Émail bowl']));
   });
 
+  it('W08.4, W00.7: moving the container type being edited keeps the input and saves it without a conflict', async () => {
+    const { user, state } = await renderChosen('Container type', 2, 'Screw jar');
+    await user.type(panel('Container type “Screw jar”').getByRole('textbox', { name: 'Name' }), '!');
+    await openOrder(user, 'Container types');
+    await user.click(screen.getByRole('button', { name: 'Move “Screw jar” up' }));
+    await readyToMove('Move “Screw jar” down');
+    await user.click(panel('Container type “Screw jar”').getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Container type “Screw jar!”' });
+    expect(state.containerTypes[1]).toMatchObject({ name: 'Screw jar!', version: 2, sortOrder: 1 });
+  });
+
   it('W08.4: without the permission to change, the container type is shown as text', async () => {
     await renderChosen('Container type', 1, 'Clip jar 1 l', { permissions: READER });
     const facts = panel('Container type “Clip jar 1 l”');
     expect(facts.getAllByRole('definition').map((entry) => plain(entry.textContent)))
       .toEqual(['Clip jar 1 l', '345', '1,000 ml', 'With a rubber ring', 'Yes']);
     expect(facts.getByText(/^Uses: 12\./)).toBeInTheDocument();
+    expect(screen.getByText('Choose a location to see its details.')).toBeInTheDocument(); // nothing about editing
   });
 });
 
@@ -531,13 +636,25 @@ describe('two lists on one page (W08, W00.7)', () => {
     expect(screen.getByText('Choose a location to see and edit it.')).toBeInTheDocument();
   });
 
-  it('W08.1, W00.7: while a location is changed from its menu, the other menus of the list are blocked', async () => {
-    const save = holdAnswers('PUT', `${LOCATIONS_PATH}/1`);
+  it.each([
+    ['W08.1', 'location', `${LOCATIONS_PATH}/1`, locationTable, 'Fridge', 'Pantry'],
+    ['W08.4', 'container type', `${CONTAINER_TYPES_PATH}/1`, containerTable, 'Clip jar 1 l', 'Box'],
+  ] as const)('%s, W00.7: while a %s is changed from its menu, the other menus of the list are blocked', async (_id,
+    _kind, path, table, changed, other) => {
+    const save = holdAnswers('PUT', path);
     const { user } = await renderPage('/locations', { before: save.before });
-    await chooseAction(user, locationTable(), 'Fridge', 'Deactivate');
-    const menu = within(locationTable()).getByRole('button', { name: /Actions for Pantry/ });
+    await chooseAction(user, table(), changed, 'Deactivate');
+    const menu = within(table()).getByRole('button', { name: new RegExp(`Actions for ${other}`) });
     await vi.waitFor(() => expect(menu).toBeDisabled());
     save.open();
     await vi.waitFor(() => expect(menu).toBeEnabled());
+  });
+
+  it('W08, W00.7: an address with a record of each list shows the location only and drops the other', async () => {
+    const { router } = await renderChosen('Location', 3, 'Pantry', {
+      path: '/locations?location=3&containerType=1' });
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ location: '3' }));
+    expect(screen.queryByRole('heading', { name: /^Container type “/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
   });
 });

@@ -4,6 +4,7 @@ import type {
 } from '@/api';
 import { BOOKING_TYPES } from '@/shared/i18n/dynamicKeys';
 import { jsonResponse, noContent, problemResponse, type FakeServer } from '@/test/fakeServer';
+import { replaceProperties } from '@/test/masterData/masterDataServer';
 import { shippedTexts } from '@/test/shippedTexts';
 
 /**
@@ -145,8 +146,8 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
       return problemResponse(409, 'BOOKING_TYPE_ALREADY_ASSIGNED', 'One of the booking types already belongs to '
         + 'another key type. Remove it there first.');
     }
-    Object.assign(type, { name: body.name, required: body.required, bookingTypes: body.bookingTypes,
-      version: type.version + 1 });
+    replaceProperties(type, { name: body.name, required: body.required, bookingTypes:
+      BOOKING_TYPES.filter((bookingType) => body.bookingTypes.includes(bookingType)) });
     return jsonResponse(withCount(type));
   });
   server.on('DELETE', /^\/api\/v1\/key-types\/(\d+)$/, (request, match) => {
@@ -238,8 +239,7 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     if (body.isDefault && !entry.isDefault) {
       takeDefault(type.id);
     }
-    Object.assign(entry, { name: body.name, color: body.color, isDefault: body.isDefault, active: body.active,
-      version: entry.version + 1 });
+    replaceProperties(entry, { name: body.name, color: body.color, isDefault: body.isDefault, active: body.active });
     return jsonResponse(entry);
   });
   server.on('DELETE', /^\/api\/v1\/key-types\/(\d+)\/keys\/(\d+)$/, (request, match) => {

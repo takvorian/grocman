@@ -30,15 +30,17 @@ const format = useFormat();
 const headingId = useId();
 
 const keyType = ref<KeyType>();
-const keys = ref<Key[]>([]);
 const status = ref<'loading' | 'ready' | 'gone'>('loading');
 /**
  * The changes of the keys (a key, the order, a deletion): until one is answered (`busy`) the order cannot be moved and
  * the key menus are disabled, visibly, so no change is sent with outdated versions and none is dropped unseen.
  */
-const changes = useRecordChanges({ refresh: reloadKeys, notFound: afterNotFound,
+const changes = useRecordChanges({ refresh: () => reloadKeys(), notFound: afterNotFound,
   conflict: textKey('web.keys.keys.conflict'), conflictCodes: [KEY_ORDER_MISMATCH] });
 const { busy } = changes;
+/** W22.2: the keys in their order, saved when a key is dropped. */
+const order = useRecordOrder<Key>({ changes, load: loadKeysOfType, save: (reordered) => reorderKeys(props.typeId, reordered) });
+const { records: keys, read: reloadKeys } = order;
 const editing = ref<{ key?: Key }>();
 
 interface KeyTypeForm {
@@ -130,14 +132,15 @@ const lastActiveKey = computed(() => {
 const bookingTypeNames = computed(() => (keyType.value?.bookingTypes ?? [])
   .map((bookingType) => t(enumKey('BookingType', bookingType))).join(', '));
 
-async function reloadKeys(): Promise<void> {
+async function loadKeysOfType(): Promise<Key[] | undefined> {
   try {
-    keys.value = await loadKeys(props.typeId);
+    return await loadKeys(props.typeId);
   } catch (error) {
     if (!isNotFound(error)) {
       throw error;
     }
     typeGone();
+    return undefined;
   }
 }
 
@@ -174,9 +177,6 @@ async function remove(key: Key): Promise<void> {
     },
     refresh: reloadKeys });
 }
-
-/** W22.2: the order of the keys, saved when a key is dropped. */
-const order = useRecordOrder({ records: keys, changes, save: (reordered) => reorderKeys(props.typeId, reordered) });
 
 /** FM-K-3: a key that is used cannot be deleted, only deactivated; its delete action is therefore absent. */
 function actions(key: Key): MenuEntry[] {
@@ -272,7 +272,8 @@ async function submit(): Promise<void> {
       <p v-if="status === 'loading'" class="key-type__hint">{{ t('web.keys.keys.loading') }}</p>
       <p v-else-if="keys.length === 0" class="key-type__hint">{{ t('web.keys.keys.empty') }}</p>
       <UiOrderableList v-else :items="keys" :item-key="(key) => key.id" :item-name="(key) => key.name"
-        :label="t('web.keys.keys.listLabel', [keyType.name])" :texts="order.texts.value" :editable="canWrite" :busy="busy"
+        :label="t('web.keys.keys.listLabel', [keyType.name])" :texts="order.texts.value" :editable="canWrite"
+        :busy="order.busy.value"
         @move="order.move">
         <template #item="{ item }">
           <div class="key-row">

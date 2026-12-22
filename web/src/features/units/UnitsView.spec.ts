@@ -938,6 +938,25 @@ describe('conversions (W07.2, W07.3)', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'New global conversion' })).toBeNull());
   });
 
+  it.each([['of the unit', unitConversions], ['of all units', globalConversions]] as const)(
+    'W07.3, Q-UX-1: after deleting a conversion in the list %s the focus stays in that list', async (_name, table) => {
+      let hold = false;
+      const lists = holdAnswers('GET', CONVERSIONS_PATH, () => hold);
+      const { user } = await renderUnit(2, 'Kilogram', { before: lists.before });
+      const isListed = () => equations(table()).some((equation) => equation.startsWith('1 Kilogram = 1,000 g'));
+      await vi.waitFor(() => expect(isListed()).toBe(true));
+      hold = true;
+      await chooseAction(user, table(), '1 Kilogram = 1,000 g', 'Delete');
+      await answerDeletion(user, '1 Kilogram = 1,000 g');
+      await settle();
+      expect(isListed()).toBe(true); // the lists are still being read
+      lists.open();
+      await vi.waitFor(() => expect(isListed()).toBe(false));
+      await settle();
+      expect(document.body).not.toHaveFocus();
+      expect(table().closest('[data-focus-home]')).toContainElement(document.activeElement as HTMLElement);
+    });
+
   it('W07.3: a conversion changed by someone else is not deleted; the list shows the current one', async () => {
     const { user, server, state } = await renderUnits();
     await vi.waitFor(() => expect(equations(globalConversions())).toHaveLength(2));
@@ -1066,6 +1085,14 @@ describe('conversions (W07.2, W07.3)', () => {
 });
 
 describe('permissions (W07, Q-SEC-7)', () => {
+  it('W07.1, Q-SEC-7: without a choice the page asks to choose; it speaks of editing only to who may edit', async () => {
+    const { view } = await renderUnits('/units', { permissions: READER });
+    expect(screen.getByText('Choose a unit to see it and its conversions.')).toBeInTheDocument();
+    view.unmount();
+    await renderUnits();
+    expect(screen.getByText('Choose a unit to see and edit it and its conversions.')).toBeInTheDocument();
+  });
+
   it('W07.1, W07.2: without the permission to change, everything is shown and nothing can be changed', async () => {
     await renderUnit(4, 'Package', { permissions: READER });
     await vi.waitFor(() => expect(equations(unitConversions())).toHaveLength(2));

@@ -3,10 +3,11 @@ import type {
   LocationUpdateRequest, UnitRef,
 } from '@/api';
 import { plainDecimal } from '@/shared/format';
+import { comparisonKey } from '@/shared/list';
 import { jsonResponse, noContent, type FakeServer } from '@/test/fakeServer';
 import {
-  comparisonKey, invalid, missing, NAME_LENGTH, nameViolation, page, problem, refusedVersion, reorder, takenValue, tooLong,
-  versionOf, wholeList, type Violation,
+  invalid, missing, NAME_LENGTH, nameViolation, page, problem, refusedVersion, reorder, replaceProperties, takenValue,
+  tooLong, versionOf, wholeList, type Violation,
 } from '@/test/masterData/masterDataServer';
 import { installUnitsServer, shippedUnits, type UnitsState } from '@/test/units/unitsServer';
 
@@ -144,7 +145,7 @@ function installRecords<R extends { id: number; version: number; name: string; s
     if (record === undefined || refusal !== undefined) {
       return refusal ?? problem(404, 'NOT_FOUND');
     }
-    Object.assign(record, options.store(body as unknown as B), { version: record.version + 1 });
+    replaceProperties(record, options.store(body as unknown as B));
     return jsonResponse(response(record));
   });
   server.on('DELETE', RECORD, (request, match) => {

@@ -2,14 +2,14 @@
 import { computed, ref, useTemplateRef } from 'vue';
 import { api, call } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
-import type { LeaveRequests } from '@/shared/form';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { UNIT_KINDS } from '@/shared/i18n/dynamicKeys';
 import {
   booleanFilter, choiceFilter, DataTable, listColumns, listHeaders, pageParams, useListView,
 } from '@/shared/list';
 import {
-  ListAndPanel, PageNote, RecordLink, RecordMessage, useChosenRecord, useRecordActions, type RecordPanelHandle,
+  ListAndPanel, PageNote, RecordLink, RecordMessage, useChosenRecord, useRecordActions, useRecordSection,
+  type RecordPanelHandle,
 } from '@/shared/record';
 import { UiButton, UiMessage, UiPageHeader } from '@/shared/ui';
 import ConversionDialog from './ConversionDialog.vue';
@@ -26,12 +26,12 @@ import { deleteUnit, type ConversionEntry, type Unit, type UnitKind } from './un
 const { t } = useText();
 const session = useSessionStore();
 const canWrite = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
-const creating = ref(false);
-/** Counts the changes of units and conversions: they show up in each other's lists and counts, so all read again. */
-const revision = ref(0);
 
 /** W07.1: the unit in the address (`?unit=7`) and its panel. */
 const chosen = useChosenRecord('units', 'unit', useTemplateRef<RecordPanelHandle<Unit>>('panel'));
+/** Changes of units and of conversions: they show up in each other's lists and counts, so all read again. */
+const section = useRecordSection<Unit>({ chosen, reload: (options): Promise<void> => units.reload(options) });
+const { creating, revision, refresh } = section;
 
 /** In rem: a long name wraps instead of widening the list beside the panel (Q-UX-1). */
 const NAME_WIDTH = { min: 5.5, max: 14 };
@@ -56,8 +56,7 @@ const columns = listColumns<Unit>()([
 ]);
 
 /** W07.4: a unit in use cannot be deleted, only deactivated (in its form); its delete action is therefore absent. */
-const actions = useRecordActions<Unit>({ chosen, refresh: () => refresh(), isUsed: (unit) => unit.usageCount > 0,
-  remove: deleteUnit });
+const actions = useRecordActions<Unit>({ chosen, section, isUsed: (unit) => unit.usageCount > 0, remove: deleteUnit });
 
 const units = useListView({
   viewKey: 'units.list',
@@ -69,6 +68,7 @@ const units = useListView({
   isSelected: (unit) => unit.id === chosen.id.value,
   rowActions: actions.entries,
   showRowActions: () => canWrite.value,
+  rowActionsDisabled: () => section.changes.busy.value,
   filters: {
     kind: choiceFilter(textKey('web.units.unit.kind'),
       () => UNIT_KINDS.map((kind) => ({ value: kind, label: t(enumKey('UnitKind', kind)) }))),
@@ -81,18 +81,6 @@ const units = useListView({
     signal, headers: listHeaders(query),
   })),
 });
-
-function refresh(options?: { toFirstPage: boolean }): Promise<void> {
-  revision.value += 1;
-  return units.reload(options);
-}
-
-/** M1-W0 (4): a link or Back the user chose while the dialog saved wins over showing the new unit. */
-async function created(unit: Unit, save: LeaveRequests): Promise<void> {
-  creating.value = false;
-  await chosen.showCreated(unit.id, save);
-  await refresh({ toFirstPage: true });
-}
 
 /** What the conversion dialog edits; it is open at once, so nothing else can be started while it loads the units. */
 const editing = ref<ConversionEntry>();
@@ -129,7 +117,7 @@ function conversionDeleted(): Promise<void> {
   </UiMessage>
   <ListAndPanel>
     <template #list>
-      <RecordMessage :changes="actions" />
+      <RecordMessage :changes="section.changes" :actions="actions" />
       <DataTable :list="units">
         <template #cell-name="{ row, text }">
           <RecordLink :chosen="chosen" :record-id="row.id">{{ text }}</RecordLink>
@@ -148,14 +136,14 @@ function conversionDeleted(): Promise<void> {
           @add="openConversion({ fromUnit: unit })" @edit="openConversion({ conversion: $event })"
           @changed="refresh()" />
       </UnitPanel>
-      <PageNote v-else placeholder>{{ t('web.units.choose') }}</PageNote>
+      <PageNote v-else placeholder>{{ canWrite ? t('web.units.choose') : t('web.units.chooseToView') }}</PageNote>
       <ConversionList :can-write="canWrite" :revision="revision" @add="openConversion({})"
         @edit="openConversion({ conversion: $event })" @changed="refresh()" />
       <PageNote>{{ t('web.units.conversions.resolution') }}</PageNote>
     </template>
   </ListAndPanel>
   <template v-if="canWrite">
-    <UnitCreateDialog :open="creating" @close="creating = false" @created="created" />
+    <UnitCreateDialog :open="creating" @close="creating = false" @created="section.created" />
     <ConversionDialog v-if="editing !== undefined" :key="opening" :entry="editing" @close="editing = undefined"
       @saved="conversionSaved" @changed="refresh()" @gone="conversionDeleted" />
   </template>

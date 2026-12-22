@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { required } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
-import { RecordPanel, useRecordPanel, type RecordPanelProps } from '@/shared/record';
-import { UiTextField } from '@/shared/ui';
+import { RecordMessage, RecordPanel, useRecordChanges, useRecordPanel, type RecordPanelProps } from '@/shared/record';
+import { UiButton, UiTextField } from '@/shared/ui';
 import { things, type Thing, type ThingForm } from './recordDemo';
 
 /** Test support only: the panel of a thing. */
@@ -20,6 +20,12 @@ const panel = useRecordPanel<Thing, ThingForm>(props, {
   changed: () => emit('changed'),
 });
 defineExpose(panel.handle);
+/** The logo has a request of its own with the version of the record (W10.1). */
+const logoChanges = useRecordChanges({ refresh: () => Promise.resolve(emit('changed')) });
+const NEW_LOGO = 'new';
+const saveLogo = () => logoChanges.run(async () => {
+  await panel.change((thing) => things.saveLogo(thing, NEW_LOGO));
+});
 const usage = textKey('web.demo.amount');
 </script>
 
@@ -30,6 +36,11 @@ const usage = textKey('web.demo.amount');
     <template #facts="{ record }">
       <dt>{{ t('web.demo.name') }}</dt>
       <dd>{{ record.name }}</dd>
+    </template>
+    <template #beside="{ record }">
+      <RecordMessage :changes="logoChanges" />
+      <span>{{ record.logo }}</span>
+      <UiButton v-if="canWrite" :label="t('web.demo.logo')" :disabled="panel.busy.value" @click="saveLogo" />
     </template>
     <template #usage="{ record }">{{ t(usage, [String(record.uses)]) }}</template>
   </RecordPanel>

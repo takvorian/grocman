@@ -45,6 +45,14 @@ describe('the test server of locations and container types (FM-L-1, FM-CT-1)', (
     expect(state.locations.map(({ version, sortOrder }) => [version, sortOrder])).toEqual([[0, 1], [1, 3], [1, 2], [0, 4]]);
   });
 
+  it('W08.1: saving an unchanged record keeps its version, a change raises it (as Hibernate writes only changes)', async () => {
+    const same = { name: 'Fridge', type: 'COOLING', description: 'Kitchen', active: true, version: 0 };
+    expect((await send('PUT', `${LOCATIONS_PATH}/1`, same))[0]).toBe(200);
+    expect(state.locations[0]?.version).toBe(0);
+    expect((await send('PUT', `${LOCATIONS_PATH}/1`, { ...same, description: undefined }))[0]).toBe(200);
+    expect(state.locations[0]).toMatchObject({ version: 1, description: undefined });
+  });
+
   it('W08.3: version, then record, then its version, then its use', async () => {
     const change = { name: 'Pantry', type: 'NORMAL', active: true };
     expect(await send('PUT', `${LOCATIONS_PATH}/999`, change)).toEqual([400, 'version REQUIRED']);

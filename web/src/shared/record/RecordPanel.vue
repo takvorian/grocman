@@ -7,8 +7,9 @@ import type { RecordPanelState } from './recordPanel';
 
 /**
  * W07.1, W08.1: the chosen record beside its list (`useRecordPanel`): its heading, then the form with `canWrite`, else
- * the facts as text (slot `facts`: `<dt>`/`<dd>` pairs), then the slot `usage`, a sentence on where it is used. A record
- * that is gone or could not be loaded says so instead.
+ * the facts as text (slot `facts`: `<dt>`/`<dd>` pairs), then the slot `beside` for what is not saved with the form (the
+ * logo of a store, changed with `panel.change`), then the slot `usage`, a sentence on where it is used. A record that is
+ * gone or could not be loaded says so instead.
  */
 const props = defineProps<{
   panel: RecordPanelState<R, V>;
@@ -23,6 +24,7 @@ const props = defineProps<{
 defineSlots<{
   fields: () => unknown;
   facts: (scope: { record: R }) => unknown;
+  beside?: (scope: { record: R }) => unknown;
   usage?: (scope: { record: R }) => unknown;
 }>();
 const { t } = useText();
@@ -45,12 +47,13 @@ const text = computed(() => (record.value === undefined || routed.unavailable.va
       <UiButton variant="secondary" icon="reload" :label="t('web.record.failed.retry')" @click="routed.retry()" />
     </div>
     <template v-else-if="record !== undefined">
-      <form v-if="canWrite" class="record-panel__form" novalidate @submit.prevent="form.submit()">
+      <form v-if="canWrite" class="record-panel__form" novalidate @submit.prevent="panel.submit()">
         <slot name="fields" />
         <FormStatus :form="form" />
         <FormActions :form="form" @cancel="form.reset()" />
       </form>
       <dl v-else class="record-panel__facts"><slot name="facts" :record="record" /></dl>
+      <slot name="beside" :record="record" />
       <p v-if="$slots.usage" class="record-panel__usage"><slot name="usage" :record="record" /></p>
     </template>
   </section>

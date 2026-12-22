@@ -1,4 +1,4 @@
-import { onMounted, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue';
+import { computed, onMounted, onScopeDispose, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { useForm, useRoutedRecord, type Form, type FormRules, type RoutedRecord, type SaveContext } from '@/shared/form';
 
@@ -53,6 +53,19 @@ export interface RecordPanelState<R, V extends object> {
   /** The heading (`tabindex="-1"`), set by `RecordPanel`. */
   readonly heading: Ref<HTMLElement | null>;
   readonly handle: RecordPanelHandle<R>;
+  /** A save or a change beside the form runs: block the controls beside the form. */
+  readonly busy: ComputedRef<boolean>;
+  /**
+   * Changes a part of the record that has a request of its own (the logo of a store), given in the slot `beside`:
+   * `request` gets the record, sends its version and answers it as saved. The form goes on with the new version and
+   * keeps its input, as the user changed both; the lists read again. Answers the saved record, or `undefined` when it
+   * was not sent (`busy`). A refusal is thrown on: run it in `RecordChanges.run`, which says why. After a conflict a form
+   * with input keeps the version it was loaded with, so changes beside it are refused, too, until the user saves
+   * (and is offered "reload") or takes the input back.
+   */
+  change(request: (record: R) => Promise<R>): Promise<R | undefined>;
+  /** Saves the form, after a running change beside it: it has the new version then. */
+  submit(): Promise<void>;
 }
 
 /**
@@ -118,6 +131,38 @@ export function useRecordPanel<R extends { version: number }, V extends object>(
     form.rebase(options.values(current), current.version);
   }
 
+  function takeOwnChange(before: R, saved: R): void {
+    if (!form.busy.value && form.version.value === before.version) {
+      record.value = saved;
+      form.rebase(options.values(saved), saved.version);
+    }
+  }
+
+  const changing = shallowRef<Promise<R>>();
+  const busy = computed(() => form.busy.value || changing.value !== undefined);
+
+  async function change(request: (current: R) => Promise<R>): Promise<R | undefined> {
+    const before = record.value;
+    if (before === undefined || busy.value) {
+      return undefined;
+    }
+    const running = routed.guard(() => request(before));
+    changing.value = running;
+    try {
+      const saved = await running;
+      takeOwnChange(before, saved);
+      options.changed();
+      return saved;
+    } finally {
+      changing.value = undefined;
+    }
+  }
+
+  async function submit(): Promise<void> {
+    await changing.value?.catch(() => undefined); // who started it handles the failure
+    await form.submit();
+  }
+
   function reveal(focusBefore: Element | null = document.activeElement): void {
     revealHeading(heading.value, focusBefore);
   }
@@ -139,12 +184,10 @@ export function useRecordPanel<R extends { version: number }, V extends object>(
     handle: {
       reveal: () => reveal(),
       discardInput: () => form.reset(),
-      takeOwnChange(before, saved) {
-        if (!form.busy.value && form.version.value === before.version) {
-          record.value = saved;
-          form.rebase(options.values(saved), saved.version);
-        }
-      },
+      takeOwnChange,
     },
+    busy,
+    change,
+    submit,
   };
 }
