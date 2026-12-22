@@ -1,6 +1,7 @@
 package de.tiktak.grocman.security.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
@@ -42,6 +43,9 @@ public class UserAccountService {
     public static final String DISPLAY_NAME_FIELD = "displayName";
     public static final String EMAIL_FIELD = "email";
     public static final String LANGUAGE_FIELD = "language";
+
+    /** Unique constraint of {@code user_account.normalized_username} (Liquibase). */
+    static final String USERNAME_CONSTRAINT = "uk_user_account_normalized_username";
 
     private final UserAccountRepository users;
     private final RoleRepository roles;
@@ -209,7 +213,7 @@ public class UserAccountService {
             throw new ValidationException(violations);
         }
         if (users.findByNormalizedUsername(Usernames.normalize(data.username())).isPresent()) {
-            throw ConflictException.onField(USERNAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
+            throw usernameNotUnique();
         }
         UserAccount user = new UserAccount(data.username(), data.displayName(), userRoles);
         user.setEmail(data.email());
@@ -217,9 +221,15 @@ public class UserAccountService {
         if (data.password() != null) {
             user.setPassword(encoder.encode(data.password()), data.mustChangePassword());
         }
-        long id = users.saveAndFlush(user).getId();
+        // Two requests may pass the check above at once: the database's constraint then gives the same answer.
+        long id = UniqueViolations.translate(() -> users.saveAndFlush(user), USERNAME_CONSTRAINT,
+                UserAccountService::usernameNotUnique).getId();
         loginStates.save(new LoginState(id));
         return id;
+    }
+
+    private static ConflictException usernameNotUnique() {
+        return ConflictException.onField(USERNAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
     }
 
     /**

@@ -1,6 +1,7 @@
 package de.tiktak.grocman.key.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
@@ -182,10 +183,10 @@ public class KeyTypeService {
         try {
             return keyTypes.saveAndFlush(type);
         } catch (DataIntegrityViolationException rejected) {
-            if (UniqueConstraints.isViolated(rejected, UniqueConstraints.BOOKING_TYPE)) {
+            if (UniqueViolations.isViolated(rejected, UniqueConstraints.BOOKING_TYPE)) {
                 throw new ConflictException(ErrorCodes.BOOKING_TYPE_ALREADY_ASSIGNED);
             }
-            if (UniqueConstraints.isViolated(rejected, UniqueConstraints.KEY_TYPE_NAME)) {
+            if (UniqueViolations.isViolated(rejected, UniqueConstraints.KEY_TYPE_NAME)) {
                 throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
             }
             throw rejected;

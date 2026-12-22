@@ -3,6 +3,7 @@ package de.tiktak.grocman.key.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.text.MessageResolver;
 import de.tiktak.grocman.key.persistence.BookingKeyRepository;
 import de.tiktak.grocman.key.persistence.KeyTypeRepository;
@@ -159,7 +160,7 @@ class ShippedKeysIT {
 
         assertThatThrownBy(() -> keyTypes.saveAndFlush(second))
                 .isInstanceOfSatisfying(DataIntegrityViolationException.class, rejected -> assertThat(
-                        UniqueConstraints.isViolated(rejected, UniqueConstraints.BOOKING_TYPE)).isTrue());
+                        UniqueViolations.isViolated(rejected, UniqueConstraints.BOOKING_TYPE)).isTrue());
     }
 
     @Test // D11: the database refuses equal key type names and equal key names within a key type
@@ -169,7 +170,7 @@ class ShippedKeysIT {
 
         assertThatThrownBy(() -> keyTypes.saveAndFlush(new KeyType(name.toUpperCase(Locale.ROOT), KeyUsage.PRODUCT)))
                 .isInstanceOfSatisfying(DataIntegrityViolationException.class, rejected -> assertThat(
-                        UniqueConstraints.isViolated(rejected, UniqueConstraints.KEY_TYPE_NAME)).isTrue());
+                        UniqueViolations.isViolated(rejected, UniqueConstraints.KEY_TYPE_NAME)).isTrue());
         keys.saveAndFlush(new BookingKey(type, "Kühl", "#000000", 1));
         assertThatThrownBy(() -> keys.saveAndFlush(new BookingKey(type, "KUHL", "#000000", 2)))
                 .isInstanceOf(DataIntegrityViolationException.class);
