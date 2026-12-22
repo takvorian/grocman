@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import de.tiktak.grocman.security.domain.Permission;
+import de.tiktak.grocman.testsupport.ParallelRequests;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -14,11 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.stream.IntStream;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -148,19 +144,7 @@ final class UnitApi {
 
     /** Runs {@code request} {@code count} times at once and returns the results in submission order. */
     static <T> List<T> parallel(int count, Callable<T> request) throws Exception {
-        CountDownLatch start = new CountDownLatch(1);
-        List<T> results = new ArrayList<>();
-        try (ExecutorService executor = Executors.newFixedThreadPool(count)) {
-            List<Future<T>> futures = IntStream.range(0, count).mapToObj(index -> executor.submit(() -> {
-                start.await();
-                return request.call();
-            })).toList();
-            start.countDown();
-            for (Future<T> future : futures) {
-                results.add(future.get());
-            }
-        }
-        return results;
+        return ParallelRequests.run(count, request);
     }
 
     private JsonNode expect(ResultActions result, HttpStatus status) throws Exception {

@@ -66,7 +66,8 @@ class LanguageIT {
                 .andExpect(jsonPath("$.content[?(@.code == 'en')].defaultLanguage").value(true))
                 .andExpect(jsonPath("$.content[?(@.code == 'en')].name").value("English"))
                 .andExpect(jsonPath("$.content[?(@.code == 'de')].name").value("Deutsch"))
-                .andExpect(jsonPath("$.content[?(@.code == 'de')].active").value(true));
+                .andExpect(jsonPath("$.content[?(@.code == 'de')].active").value(true))
+                .andExpect(jsonPath("$.content[?(@.code == 'de')].shipped").value(true)); // M1-B0 (15)
     }
 
     @Test // W25.3: add with code in any case, stored canonically, never default
@@ -79,6 +80,7 @@ class LanguageIT {
                 .andExpect(jsonPath("$.name").value("Testisch"))
                 .andExpect(jsonPath("$.active").value(false))
                 .andExpect(jsonPath("$.defaultLanguage").value(false))
+                .andExpect(jsonPath("$.shipped").value(false))
                 .andExpect(jsonPath("$.version").value(0));
     }
 
@@ -115,7 +117,9 @@ class LanguageIT {
         mvc.perform(post(LANGUAGES).with(ADMIN).contentType(MediaType.APPLICATION_JSON)
                         .content(body(Map.of("code", "DE", "name", "Deutsch", "active", true))))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.LANGUAGE_EXISTS));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.LANGUAGE_EXISTS))
+                .andExpect(jsonPath("$.errors[0].field").value("code")) // M1-B0 (4)
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_LANGUAGE_EXISTS));
     }
 
     @Test // W25.3, API-C-5
@@ -196,8 +200,14 @@ class LanguageIT {
                 .andExpect(jsonPath("$.code").value(ErrorCodes.LANGUAGE_FALLBACK_REQUIRED));
     }
 
-    @Test // W25.3: a shipped language would come back at the next start
+    @Test // W25.3: a shipped language would come back at the next start; M1-B0 (15): the answers say which are shipped
     void shippedLanguage_cannotBeDeleted() throws Exception {
+        create("xc", true);
+        mvc.perform(get(LANGUAGES + "/maintenance").with(ADMIN).param("size", "500"))
+                .andExpect(jsonPath("$.content[?(@.code == 'de')].shipped").value(true))
+                .andExpect(jsonPath("$.content[?(@.code == 'en')].shipped").value(true))
+                .andExpect(jsonPath("$.content[?(@.code == 'xc')].shipped").value(false));
+        mvc.perform(get(LANGUAGES + "/de").with(ADMIN)).andExpect(jsonPath("$.shipped").value(true));
         mvc.perform(delete(LANGUAGES + "/de").with(ADMIN).header(HttpHeaders.IF_MATCH, version("de")))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.LANGUAGE_SHIPPED));

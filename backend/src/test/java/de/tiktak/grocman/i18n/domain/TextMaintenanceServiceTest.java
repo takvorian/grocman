@@ -38,4 +38,18 @@ class TextMaintenanceServiceTest {
                 .isInstanceOfSatisfying(ConflictException.class,
                         conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION));
     }
+
+    @Test // M1-B0 (8), W25.1: areas of keys with an English text, by scope (enum order) and area; others are no area
+    void areas_countKeysWithAnEnglishText() {
+        Language english = new Language(LanguageCode.FALLBACK, "English", true);
+        Language german = new Language("de", "Deutsch", true);
+        when(texts.findAllWithLanguage()).thenReturn(List.of(UiText.shipped("common.app.name", english, "A"),
+                UiText.shipped("web.login.submit", english, "B"), UiText.shipped("web.login.title", english, "C"),
+                UiText.shipped("web.login.title", german, "D"), UiText.shipped("web.about.only", german, "E"),
+                UiText.shipped("web.about.title", english, "F"), UiText.shipped("other.area.key", english, "G"),
+                UiText.shipped("nodots", english, "H")));
+
+        assertThat(service.areas()).containsExactly(new TextArea(KeyScope.WEB, "about", 1),
+                new TextArea(KeyScope.WEB, "login", 2), new TextArea(KeyScope.COMMON, "app", 1));
+    }
 }

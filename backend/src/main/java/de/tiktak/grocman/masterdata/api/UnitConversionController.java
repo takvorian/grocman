@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.masterdata.domain.ConversionContext;
@@ -23,7 +24,6 @@ import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpHeaders;
@@ -51,8 +51,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class UnitConversionController {
 
     static final String PATH = "/api/v1/unit-conversions";
-    private static final Set<String> SORTABLE = Set.of("id", "factor", UnitConversionService.FROM_UNIT_SORT,
-            UnitConversionService.TO_UNIT_SORT);
 
     private final UnitConversionService conversions;
     private final UnitConversionResolver resolver;
@@ -72,13 +70,14 @@ public class UnitConversionController {
     @Operation(operationId = "listUnitConversions", summary = "Unit conversions of every scope",
             description = "Without sort parameter in creation order; fromUnit and toUnit sort by the unit's name "
                     + "ignoring case and accents (W07.3).")
+    @SortableFields({UnitConversionService.FROM_UNIT_SORT, UnitConversionService.TO_UNIT_SORT, "factor", "id"})
     public PageResponse<ConversionResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Only conversions with this unit on either side (W07.2).")
             @RequestParam(required = false) @Nullable Long unitId,
             @Parameter(description = "Only conversions of this scope (W07.3: GLOBAL).") @RequestParam(required = false)
             @Nullable ConversionScope scope) {
         return PageResponse.of(conversions.list(new ConversionFilter(unitId, scope),
-                Paging.toPageable(query, SORTABLE)), mapper::toResponse);
+                Paging.toPageable(query)), mapper::toResponse);
     }
 
     @GetMapping("/resolve")

@@ -91,23 +91,26 @@ export function installSettingsServer(server: FakeServer, settings: SettingRespo
     });
   }
 
-  server.on('GET', '/api/v1/settings', () => jsonResponse(server.settings));
+  server.on('GET', '/api/v1/settings', () => jsonResponse(server.settingsForCaller()));
   server.on('PUT', '/api/v1/settings', async (request) => {
     const { settings: changes } = await request.json() as { settings: Change[] };
     const errors = fieldErrors(changes);
     if (errors.length > 0) {
       return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors });
     }
-    const conflict = changes.some((change) => change.version
-      !== server.settings.find((setting) => setting.key === change.key)?.version);
-    if (conflict) {
-      return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.');
+    // each conflicting entry is named (M1-B0 (9)); absent secrets are no change and never conflict
+    const conflicts = changes.flatMap((change, index) => ('value' in change && change.version
+      !== server.settings.find((setting) => setting.key === change.key)?.version
+      ? [{ field: `settings[${index}].version`, code: 'CONCURRENT_MODIFICATION', message: 'Changed meanwhile.' }]
+      : []));
+    if (conflicts.length > 0) {
+      return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.', { errors: conflicts });
     }
     server.settings = server.settings.map((setting) => {
       const change = changes.find((candidate) => candidate.key === setting.key);
       return change === undefined || !('value' in change) ? setting : write(setting, change.value);
     });
-    return jsonResponse(server.settings);
+    return jsonResponse(server.settingsForCaller());
   });
   server.on('GET', '/api/v1/system/info', () => jsonResponse(options.systemInfo ?? SYSTEM_INFO));
 

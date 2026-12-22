@@ -1,6 +1,7 @@
 package de.tiktak.grocman.security.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
@@ -37,8 +38,9 @@ public class RoleService {
 
     /** Field of the role name. */
     public static final String NAME_FIELD = "name";
-    /** Properties the role list can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of("name", "id");
+
+    /** Unique constraint of {@code role.normalized_name} (Liquibase). */
+    static final String NAME_CONSTRAINT = "uk_role_normalized_name";
 
     private final RoleRepository roles;
 
@@ -58,9 +60,9 @@ public class RoleService {
     public long createRole(String name, Set<Permission> permissions) {
         UniqueNames.requireValidName(NAME_FIELD, name, Role.NAME_MAX_LENGTH);
         if (roles.existsByNormalizedName(UniqueNames.comparisonKey(name))) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw nameNotUnique();
         }
-        return roles.saveAndFlush(new Role(name, permissions)).getId();
+        return saveAndFlush(new Role(name, permissions)).getId();
     }
 
     /** Id of a shipped role. */
@@ -107,7 +109,7 @@ public class RoleService {
         changes.name().ifPresent(name -> rename(role, Objects.requireNonNull(name, "A role name cannot be cleared")));
         changes.permissions().ifPresent(permissions -> role.setPermissions(
                 Objects.requireNonNullElseGet(permissions, () -> EnumSet.noneOf(Permission.class))));
-        return details(roles.saveAndFlush(role));
+        return details(saveAndFlush(role));
     }
 
     /**
@@ -131,12 +133,21 @@ public class RoleService {
         roles.flush();
     }
 
+    /** Saves; a name that only the database's unique constraint catches gets the error of the check before it. */
+    private Role saveAndFlush(Role role) {
+        return UniqueViolations.translate(() -> roles.saveAndFlush(role), NAME_CONSTRAINT, RoleService::nameNotUnique);
+    }
+
+    private static ConflictException nameNotUnique() {
+        return ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
+    }
+
     private void rename(Role role, String name) {
         UniqueNames.requireValidName(NAME_FIELD, name, Role.NAME_MAX_LENGTH);
         boolean taken = roles.findByNormalizedName(UniqueNames.comparisonKey(name))
                 .filter(other -> !other.getId().equals(role.getId())).isPresent();
         if (taken) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw nameNotUnique();
         }
         role.rename(name);
     }

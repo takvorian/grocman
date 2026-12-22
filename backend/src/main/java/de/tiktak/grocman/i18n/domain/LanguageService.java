@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -55,13 +56,13 @@ public class LanguageService {
     /** The active languages (public, sign-in page). */
     @Transactional(readOnly = true)
     public Page<LanguageInfo> listActive(Pageable pageable) {
-        return languages.findByActiveTrue(pageable).map(LanguageInfo::of);
+        return languages.findByActiveTrue(pageable).map(this::info);
     }
 
     /** All languages, active or not (maintenance). */
     @Transactional(readOnly = true)
     public Page<LanguageInfo> listAll(Pageable pageable) {
-        return languages.findAll(pageable).map(LanguageInfo::of);
+        return languages.findAll(pageable).map(this::info);
     }
 
     /**
@@ -71,7 +72,7 @@ public class LanguageService {
      */
     @Transactional(readOnly = true)
     public LanguageInfo get(String code) {
-        return LanguageInfo.of(find(code));
+        return info(find(code));
     }
 
     /**
@@ -80,7 +81,7 @@ public class LanguageService {
      * @throws ValidationException 400: {@code code} not a language with optional region
      *     ({@code LANGUAGE_CODE_INVALID}),
      *     {@code name} breaks {@link UniqueNames#requireValidName} (at most {@value Language#NAME_MAX_LENGTH})
-     * @throws ConflictException 409 {@code LANGUAGE_EXISTS}
+     * @throws ConflictException 409 {@code LANGUAGE_EXISTS}, also when another request added the same code meanwhile
      */
     @Transactional
     public LanguageInfo create(String code, String name, boolean active) {
@@ -88,11 +89,23 @@ public class LanguageService {
                 new FieldViolation(CODE_FIELD, ErrorCodes.FIELD_LANGUAGE_CODE_INVALID)));
         UniqueNames.requireValidName(NAME_FIELD, name, Language.NAME_MAX_LENGTH);
         if (languages.existsByCode(canonical)) {
-            throw new ConflictException(ErrorCodes.LANGUAGE_EXISTS);
+            throw ConflictException.onField(CODE_FIELD, ErrorCodes.FIELD_LANGUAGE_EXISTS);
         }
-        Language language = languages.saveAndFlush(new Language(canonical, name, active));
+        Language language = saveNew(new Language(canonical, name, active));
         events.publishEvent(new TextsChanged());
-        return LanguageInfo.of(language);
+        return info(language);
+    }
+
+    /**
+     * The checks before rule out every other value the database could reject: a violated constraint is the unique
+     * code, taken by a concurrent request since the check.
+     */
+    private Language saveNew(Language language) {
+        try {
+            return languages.saveAndFlush(language);
+        } catch (DataIntegrityViolationException concurrentCreation) {
+            throw ConflictException.onField(CODE_FIELD, ErrorCodes.FIELD_LANGUAGE_EXISTS);
+        }
     }
 
     /**
@@ -125,7 +138,7 @@ public class LanguageService {
         language.setActive(active);
         languages.flush();
         events.publishEvent(new TextsChanged());
-        return LanguageInfo.of(language);
+        return info(language);
     }
 
     /**
@@ -166,6 +179,10 @@ public class LanguageService {
                         .thenComparing(Comparator.naturalOrder()))
                 .map(code -> LanguageProgress.of(code, counts.getOrDefault(code, 0L), total))
                 .toList();
+    }
+
+    private LanguageInfo info(Language language) {
+        return LanguageInfo.of(language, shippedLanguages.contains(language.getCode()));
     }
 
     private Language find(String code) {

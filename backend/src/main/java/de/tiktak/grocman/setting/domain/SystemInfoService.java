@@ -1,5 +1,6 @@
 package de.tiktak.grocman.setting.domain;
 
+import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.setting.persistence.DatabaseInfoReader;
 import java.time.Clock;
 import org.springframework.boot.info.BuildProperties;
@@ -22,9 +23,12 @@ public class SystemInfoService {
         this.settings = settings;
     }
 
-    /** The default time zone is the setting {@code general.timeZone} (Q-NF-5). */
+    /**
+     * The default time zone is the setting {@code general.timeZone} (Q-NF-5); the server time has the stored precision
+     * (microseconds, {@link TimePrecision}) like every other instant of the API.
+     */
     public SystemInfo systemInfo() {
-        return new SystemInfo(buildProperties.getVersion(), databaseInfoReader.read(), clock.instant(),
-                settings.timeZone());
+        return new SystemInfo(buildProperties.getVersion(), databaseInfoReader.read(),
+                TimePrecision.toStored(clock.instant()), settings.timeZone());
     }
 }

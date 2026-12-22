@@ -11,7 +11,9 @@ import java.util.List;
  * @param required bookings of the assigned types must carry a key (FM-BK-4)
  * @param bookingTypes assigned booking types in declaration order; always empty for {@code PRODUCT}
  * @param keyCount number of keys, active or not
+ * @param usageCount uses of its keys (W22.2, W22.4, FM-K-3): bookings, or products for {@code PRODUCT}; while a key is
+ *     used the key type cannot be deleted (409 KEY_TYPE_IN_USE)
  */
 public record KeyTypeResponse(Long id, Long version, String name, KeyUsage usage, Boolean system, Boolean required,
-        List<BookingType> bookingTypes, Long keyCount) {
+        List<BookingType> bookingTypes, Long keyCount, Long usageCount) {
 }

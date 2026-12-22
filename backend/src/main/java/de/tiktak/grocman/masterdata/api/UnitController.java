@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.masterdata.domain.UnitFilter;
 import de.tiktak.grocman.masterdata.domain.UnitKind;
@@ -15,7 +16,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpHeaders;
@@ -40,7 +40,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class UnitController {
 
     static final String PATH = "/api/v1/units";
-    private static final Set<String> SORTABLE = Set.of("id", "name", "abbreviation", "kind", "decimals", "active");
 
     private final UnitService units;
     private final UnitMapper mapper;
@@ -55,6 +54,7 @@ public class UnitController {
     @Operation(operationId = "listUnits", summary = "Units, active or not, with their use count",
             description = "Without sort parameter in creation order (the shipped ones first). Sorting by name or "
                     + "abbreviation ignores case and accents.")
+    @SortableFields({"name", "abbreviation", "kind", "decimals", "active", "id"})
     public PageResponse<UnitResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Part of the name or the abbreviation, ignoring case and accents.")
             @RequestParam(required = false) @Nullable String q,
@@ -62,7 +62,7 @@ public class UnitController {
             @Nullable Boolean active,
             @Parameter(description = "Only units of this kind.") @RequestParam(required = false)
             @Nullable UnitKind kind) {
-        return PageResponse.of(units.list(new UnitFilter(q, active, kind), Paging.toPageable(query, SORTABLE)),
+        return PageResponse.of(units.list(new UnitFilter(q, active, kind), Paging.toPageable(query)),
                 mapper::toResponse);
     }
 

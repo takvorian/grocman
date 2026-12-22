@@ -1,12 +1,10 @@
 package de.tiktak.grocman.key.domain;
 
-import java.util.Locale;
-import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.dao.DataIntegrityViolationException;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 
 /**
- * Names of the unique constraints of the keys tables (Liquibase {@code key/001-keys.yaml}) and their recognition in
- * a rejected change, so that a race that only the database catches gets the same error code as the check before it.
+ * Names of the unique constraints of the keys tables (Liquibase {@code key/001-keys.yaml}), for
+ * {@link UniqueViolations}: a race that only the database catches gets the same error code as the check before it.
  */
 final class UniqueConstraints {
 
@@ -14,20 +12,9 @@ final class UniqueConstraints {
     static final String BOOKING_TYPE = "uk_key_type_booking_type";
     /** {@code key_type.normalized_name}. */
     static final String KEY_TYPE_NAME = "uk_key_type_normalized_name";
+    /** {@code booking_key.key_type_id, normalized_name}: a key's name is unique within its key type. */
+    static final String KEY_NAME = "uk_booking_key_name";
 
     private UniqueConstraints() {
-    }
-
-    /**
-     * Whether {@code rejected} was caused by the constraint {@code name}. The databases report the name differently
-     * (H2 in upper case with schema and index suffix), so it is matched case-insensitively as part of the reported one.
-     */
-    static boolean isViolated(DataIntegrityViolationException rejected, String name) {
-        for (Throwable cause = rejected; cause != null; cause = cause.getCause()) {
-            if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
-                return violation.getConstraintName().toLowerCase(Locale.ROOT).contains(name);
-            }
-        }
-        return false;
     }
 }

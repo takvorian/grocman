@@ -122,7 +122,7 @@ describe('language store (W00.3, Q-I18N-3)', () => {
   it('F1: the built-in texts stay underneath the server texts, also for a language without built-in texts', async () => {
     const app = setUpApp();
     app.server.on('GET', '/api/v1/i18n/languages', () => jsonResponse({
-      content: [...LANGUAGES, { code: 'fr', name: 'Français', active: true, defaultLanguage: false }],
+      content: [...LANGUAGES, { code: 'fr', name: 'Français', active: true, defaultLanguage: false, shipped: false }],
       page: 0, size: 3, totalElements: 3,
     }));
     app.server.on('GET', '/api/v1/i18n/fr', () => jsonResponse({ 'web.login.submit': 'Se connecter' }));
@@ -138,7 +138,7 @@ describe('language store (W00.3, Q-I18N-3)', () => {
       const { language, server } = app;
       await start(app, testUser({ language: 'de' }));
       server.on('GET', '/api/v1/i18n/de', () => jsonResponse({ 'web.nav.stock': 'Vorrat' }, { headers: { ETag: '"2"' } }));
-      const french = { code: 'fr', name: 'Français', active: true, defaultLanguage: false };
+      const french = { code: 'fr', name: 'Français', active: true, defaultLanguage: false, shipped: false };
       server.on('GET', '/api/v1/i18n/languages', () => jsonResponse({
         content: [...LANGUAGES, french], page: 0, size: 3, totalElements: 3,
       }));

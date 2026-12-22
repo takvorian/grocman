@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.masterdata.domain.ContainerTypeFilter;
 import de.tiktak.grocman.masterdata.domain.ContainerTypeService;
@@ -15,7 +16,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageImpl;
@@ -42,7 +42,6 @@ public class ContainerTypeController {
 
     static final String PATH = "/api/v1/container-types";
     private static final String SORT_ORDER = "sortOrder";
-    private static final Set<String> SORTABLE = Set.of("id", "name", SORT_ORDER, "tareWeight", "active");
 
     private final ContainerTypeService containerTypes;
     private final ContainerTypeMapper mapper;
@@ -57,6 +56,7 @@ public class ContainerTypeController {
     @Operation(operationId = "listContainerTypes", summary = "Container types, active or not, with their use count",
             description = "Without sort parameter in their order (sortOrder); equal positions (two container types "
                     + "created at the same moment) by id, like every sort.")
+    @SortableFields({"name", SORT_ORDER, "tareWeight", "active", "id"})
     public PageResponse<ContainerTypeResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Only active or only inactive container types.")
             @RequestParam(required = false) @Nullable Boolean active) {
@@ -64,7 +64,7 @@ public class ContainerTypeController {
                 ? new PageQuery(query.page(), query.size(), List.of(SORT_ORDER))
                 : query;
         return PageResponse.of(containerTypes.list(new ContainerTypeFilter(active),
-                Paging.toPageable(ordered, SORTABLE)), mapper::toResponse);
+                Paging.toPageable(ordered)), mapper::toResponse);
     }
 
     @GetMapping("/{id}")

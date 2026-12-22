@@ -1,7 +1,10 @@
 package de.tiktak.grocman.security.api;
 
+import de.tiktak.grocman.common.api.NameLength;
 import de.tiktak.grocman.common.api.Patch;
 import de.tiktak.grocman.security.domain.Permission;
+import de.tiktak.grocman.security.domain.Role;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -14,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  * @param version the version read, or header {@code If-Match} (API-C-6)
  */
 public record RoleUpdateRequest(
+        @Schema(maxLength = Role.NAME_MAX_LENGTH, description = NameLength.RULE)
         Patch<@NotNull String> name,
         Patch<@NotNull List<@NotNull Permission>> permissions,
         @Nullable Long version) {

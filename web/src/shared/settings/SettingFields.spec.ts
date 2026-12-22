@@ -19,22 +19,22 @@ import { useSettingEntries } from './useSettingEntries';
  */
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 const SETTINGS: SettingResponse[] = [
-  { key: 'test.greeting', type: 'TEXT', defaultValue: 'Hello', secret: false, stored: false },
-  { key: 'test.count', type: 'INTEGER', defaultValue: 3, value: 5, secret: false, stored: true, version: 1 },
-  { key: 'test.factor', type: 'DECIMAL', defaultValue: 1.5, secret: false, stored: false },
-  { key: 'test.enabled', type: 'BOOLEAN', defaultValue: false, secret: false, stored: false },
+  { key: 'test.greeting', type: 'TEXT', defaultValue: 'Hello', secret: false, stored: false, changeable: true },
+  { key: 'test.count', type: 'INTEGER', defaultValue: 3, value: 5, secret: false, stored: true, changeable: true, version: 1 },
+  { key: 'test.factor', type: 'DECIMAL', defaultValue: 1.5, secret: false, stored: false, changeable: true },
+  { key: 'test.enabled', type: 'BOOLEAN', defaultValue: false, secret: false, stored: false, changeable: true },
   { key: 'test.encryption', type: 'CHOICE', allowedValues: ['STARTTLS', 'SSL', 'NONE'], defaultValue: 'STARTTLS',
-    secret: false, stored: false },
+    secret: false, stored: false, changeable: true },
   { key: 'test.days', type: 'ENUM_SET', enumName: 'DayOfWeek', allowedValues: DAYS, defaultValue: ['MONDAY'],
-    secret: false, stored: false },
-  { key: 'test.digestAt', type: 'TIME_OF_DAY', defaultValue: '07:00', secret: false, stored: false },
-  { key: 'test.password', type: 'SECRET', secret: true, stored: true, version: 2 },
-  { key: 'test.withoutTexts', type: 'TEXT', defaultValue: 'x', secret: false, stored: false },
+    secret: false, stored: false, changeable: true },
+  { key: 'test.digestAt', type: 'TIME_OF_DAY', defaultValue: '07:00', secret: false, stored: false, changeable: true },
+  { key: 'test.password', type: 'SECRET', secret: true, stored: true, changeable: true, version: 2 },
+  { key: 'test.withoutTexts', type: 'TEXT', defaultValue: 'x', secret: false, stored: false, changeable: true },
   // an enum the web app does not declare (dynamicKeys.ts), and a declared one with a value it does not know
   { key: 'test.unknownEnum', type: 'ENUM', enumName: 'ChronoUnit', allowedValues: ['DAYS'], defaultValue: 'DAYS',
-    secret: false, stored: false },
+    secret: false, stored: false, changeable: true },
   { key: 'test.unknownDay', type: 'ENUM_SET', enumName: 'DayOfWeek', allowedValues: [...DAYS, 'HOLIDAY'],
-    defaultValue: [], secret: false, stored: false },
+    defaultValue: [], secret: false, stored: false, changeable: true },
 ];
 /** What the page handed on after saving (the settings pages pass it to the preferences, Q-NF-5). */
 const applied: (readonly SettingResponse[])[] = [];

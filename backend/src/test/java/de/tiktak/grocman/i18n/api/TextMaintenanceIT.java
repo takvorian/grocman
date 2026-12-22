@@ -20,6 +20,7 @@ import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -102,6 +103,30 @@ class TextMaintenanceIT {
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_LANGUAGE_UNKNOWN));
     }
 
+    @Test // M1-B0 (8), W25.1: the areas the filters take, with their number of keys, sorted by scope and area
+    void areas_withTheirNumberOfKeys() throws Exception {
+        JsonNode areas = json.readTree(mvc.perform(get(TEXTS + "/areas").with(ADMIN)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        List<String> names = new ArrayList<>();
+        Map<String, Long> counts = new HashMap<>();
+        for (JsonNode area : areas) {
+            String name = area.get("scope").asString() + "." + area.get("area").asString();
+            names.add(name);
+            counts.put(name, area.get("keyCount").asLong());
+        }
+        List<String> scopeOrder = List.of("web", "android", "server", "common");
+        assertThat(names).doesNotHaveDuplicates()
+                .contains("web.login", "android.i18nTest", "server.error", "common.enum")
+                .isSortedAccordingTo(Comparator.comparing((String name) -> scopeOrder.indexOf(name.split("\\.")[0]))
+                        .thenComparing(name -> name.split("\\.")[1]));
+        assertThat(counts).containsEntry("web.i18nTest", 3L).containsEntry("common.i18nTest", 1L)
+                .containsEntry("android.i18nTest", 1L).containsEntry("server.i18nTest", 1L);
+
+        long serverErrors = json.readTree(list(Map.of("scope", "server", "area", "error", "size", "1"))
+                .andReturn().getResponse().getContentAsString()).get("totalElements").asLong();
+        assertThat(counts).containsEntry("server.error", serverErrors);
+    }
+
     @Test // W25.1, W25.2: "only missing" and "only modified" per shown language; status missing
     void filterMissingAndModified() throws Exception {
         createLanguage(TEST_LANGUAGE);
@@ -164,11 +189,10 @@ class TextMaintenanceIT {
                 entry(ITEMS, "de", "{0} Stück", version(ITEMS, "de")),
                 entry("web.i18nTest.unknown", "de", "x", null),
                 entry(PLAIN, "zz", "x", null),
-                entry(PLAIN, "de", "Text", null),
                 entry(CHILL, "de", "Doppelt", version(CHILL, "de")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.VALIDATION_FAILED))
-                .andExpect(jsonPath("$.errors", hasSize(5)))
+                .andExpect(jsonPath("$.errors", hasSize(4)))
                 .andExpect(jsonPath("$.errors[0].field").value("texts[1].text"))
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_PLACEHOLDER_MISMATCH))
                 .andExpect(jsonPath("$.errors[0].message").value(containsString("{0}, {1}")))
@@ -176,10 +200,8 @@ class TextMaintenanceIT {
                 .andExpect(jsonPath("$.errors[1].code").value(ErrorCodes.FIELD_TEXT_KEY_UNKNOWN))
                 .andExpect(jsonPath("$.errors[2].field").value("texts[3].language"))
                 .andExpect(jsonPath("$.errors[2].code").value(ErrorCodes.FIELD_LANGUAGE_UNKNOWN))
-                .andExpect(jsonPath("$.errors[3].field").value("texts[4].version"))
-                .andExpect(jsonPath("$.errors[3].code").value(ErrorCodes.FIELD_REQUIRED))
-                .andExpect(jsonPath("$.errors[4].field").value("texts[5]"))
-                .andExpect(jsonPath("$.errors[4].code").value(ErrorCodes.FIELD_TEXT_DUPLICATE));
+                .andExpect(jsonPath("$.errors[3].field").value("texts[4]"))
+                .andExpect(jsonPath("$.errors[3].code").value(ErrorCodes.FIELD_TEXT_DUPLICATE));
         assertThat(messages.resolve(CHILL, Locale.GERMAN)).isEqualTo("Kühlen ab");
         list(Map.of("search", CHILL, "language", "de")).andExpect(jsonPath("$.content[0].texts[0].status").value("DEFAULT"));
     }
@@ -211,6 +233,11 @@ class TextMaintenanceIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("texts[0].text"))
                 .andExpect(jsonPath("$.errors[0].code").value("NOT_BLANK"));
+        // M1-B0 (5): nothing but invisible characters is blank too, with the same code
+        save(entry(PLAIN, "de", "\u200B\u00A0\u2060", version(PLAIN, "de")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("texts[0].text"))
+                .andExpect(jsonPath("$.errors[0].code").value("NOT_BLANK"));
         save(entry(PLAIN, "de", "x".repeat(4001), version(PLAIN, "de")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value("SIZE"));
@@ -236,6 +263,14 @@ class TextMaintenanceIT {
         save(entry(PLAIN, TEST_LANGUAGE, "Xf", "0")).andExpect(status().isConflict());
     }
 
+    @Test // M1-B0 (6), API-C-6: creating a text (no version) that someone else created meanwhile is 409, not 400
+    void creatingATextThatExistsMeanwhile_isAConflict() throws Exception {
+        save(entry(CHILL, "de", "Kühl ab", version(CHILL, "de")), entry(PLAIN, "de", "Angelegt", null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+        assertThat(messages.resolve(CHILL, Locale.GERMAN)).isEqualTo("Kühlen ab");
+    }
+
     // --- W25.2 reset ---------------------------------------------------------------------------------------------
 
     @Test // W25.2: back to the shipped default; without one the text is removed (missing)
@@ -255,6 +290,10 @@ class TextMaintenanceIT {
 
         reset(Map.of("key", PLAIN, "language", TEST_LANGUAGE, "version", 0L)).andExpect(status().isConflict());
         reset(Map.of("key", CHILL, "language", "de", "version", 99L)).andExpect(status().isConflict());
+        // M1-B0 (6), API-C-6: a missing version is a validation error on the field, not a conflict
+        reset(Map.of("key", CHILL, "language", "de"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("texts[0].version"));
         reset(Map.of("key", "web.i18nTest.unknown", "language", "de", "version", 0L))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_KEY_UNKNOWN));
@@ -276,6 +315,8 @@ class TextMaintenanceIT {
     void maintenance_needsSettingsAdmin() throws Exception {
         mvc.perform(get(TEXTS)).andExpect(status().isUnauthorized());
         mvc.perform(get(TEXTS).with(TestUsers.withPermissions(Permission.USER_ADMIN))).andExpect(status().isForbidden());
+        mvc.perform(get(TEXTS + "/areas").with(TestUsers.withPermissions(Permission.USER_ADMIN)))
+                .andExpect(status().isForbidden());
         RequestPostProcessor reader = TestUsers.withPermissions(Permission.STOCK_READ);
         mvc.perform(patch(TEXTS).with(reader).contentType(MediaType.APPLICATION_JSON)
                 .content(body(Map.of("texts", List.of(entry(PLAIN, "de", "x", "0")))))).andExpect(status().isForbidden());

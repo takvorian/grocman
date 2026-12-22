@@ -1,6 +1,7 @@
 package de.tiktak.grocman.key.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
@@ -77,14 +78,14 @@ public class BookingKeyService {
         KeyType type = lockKeyType(keyTypeId);
         validate(draft);
         if (keys.existsByKeyTypeIdAndNormalizedName(keyTypeId, UniqueNames.comparisonKey(draft.name()))) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw nameNotUnique();
         }
         BookingKey key = new BookingKey(type, draft.name(), draft.color(), keys.maxSortOrder(keyTypeId) + 1);
         if (draft.defaultKey()) {
             clearDefault(keyTypeId);
         }
         apply(key, draft);
-        return view(keys.saveAndFlush(key));
+        return view(saveAndFlush(key));
     }
 
     /**
@@ -109,7 +110,7 @@ public class BookingKeyService {
         }
         if (keys.existsByKeyTypeIdAndNormalizedNameAndIdNot(keyTypeId, UniqueNames.comparisonKey(draft.name()),
                 keyId)) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw nameNotUnique();
         }
         if (draft.defaultKey() && !key.isDefaultKey()) {
             clearDefault(keyTypeId);
@@ -117,7 +118,20 @@ public class BookingKeyService {
         key.rename(draft.name());
         key.recolor(draft.color());
         apply(key, draft);
-        return view(keys.saveAndFlush(key));
+        return view(saveAndFlush(key));
+    }
+
+    /**
+     * Saves; a name that only the database's unique constraint catches gets the error of the check before it. The lock
+     * on the key type normally prevents that race.
+     */
+    private BookingKey saveAndFlush(BookingKey key) {
+        return UniqueViolations.translate(() -> keys.saveAndFlush(key), UniqueConstraints.KEY_NAME,
+                BookingKeyService::nameNotUnique);
+    }
+
+    private static ConflictException nameNotUnique() {
+        return ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
     }
 
     /**

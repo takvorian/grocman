@@ -3,7 +3,10 @@ package de.tiktak.grocman.setting.api;
 import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -17,6 +20,7 @@ import de.tiktak.grocman.setting.domain.Setting;
 import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.setting.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.ParallelRequests;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestSettings;
 import de.tiktak.grocman.testsupport.TestToken;
@@ -25,16 +29,9 @@ import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +42,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -99,7 +97,12 @@ class SettingsIT {
                 .andExpect(jsonPath("$[2].defaultValue").value("Europe/Berlin"))
                 .andExpect(jsonPath("$[2].stored").value(false))
                 .andExpect(absent("$[2]", "version"))
-                .andExpect(absent("$[2]", "allowedValues"))
+                // M1-B0 (9): time zones and currencies to choose from, sorted, like the other choice types
+                .andExpect(jsonPath("$[2].allowedValues").value(hasItems("Europe/Berlin", "UTC", "America/New_York")))
+                .andExpect(jsonPath("$[2].allowedValues").value(not(hasItem("Etc/GMT+1"))))
+                .andExpect(jsonPath("$[1].allowedValues").value(hasItems("EUR", "CHF", "USD")))
+                .andExpect(jsonPath("$[1].allowedValues").value(not(hasItem("XXX"))))
+                .andExpect(jsonPath("$[*].changeable").value(everyItem(is(false)))) // M1-B0 (9)
                 .andExpect(jsonPath("$[1].defaultValue").value("EUR"))
                 .andExpect(jsonPath("$[3].type").value("ENUM"))
                 .andExpect(jsonPath("$[3].enumName").value("DayOfWeek"))
@@ -123,6 +126,16 @@ class SettingsIT {
                 .andExpect(jsonPath("$[*].key").value(not(hasItem("user.colorScheme"))))
                 .andExpect(jsonPath("$[?(@.key == 'test.apiKey')].secret").value(contains(true)))
                 .andExpect(jsonPath("$[?(@.key == 'test.apiKey')].type").value(contains("SECRET")));
+    }
+
+    @Test // M1-B0 (9), W23.1: each entry says whether the signed-in user may change it
+    void entries_sayWhetherTheUserMayChangeThem() throws Exception {
+        mvc.perform(get(SETTINGS).with(ADMIN))
+                .andExpect(jsonPath("$[?(@.key == 'general.currency')].changeable").value(contains(true)))
+                .andExpect(jsonPath("$[?(@.key == 'test.masterdataLimit')].changeable").value(contains(false)));
+        mvc.perform(get(SETTINGS).with(MASTERDATA_USER))
+                .andExpect(jsonPath("$[?(@.key == 'general.currency')].changeable").value(contains(false)))
+                .andExpect(jsonPath("$[?(@.key == 'test.masterdataLimit')].changeable").value(contains(true)));
     }
 
     @Test // a setting with another permission is visible to the users holding it
@@ -248,11 +261,17 @@ class SettingsIT {
         assertThat(repository.findByOwnerIdAndSettingKey(0L, "general.currency")).isEmpty();
     }
 
-    @Test // Q-NF-3: a conflict in the second entry rolls back the first
+    @Test // Q-NF-3: a conflict in the second entry rolls back the first; M1-B0 (9): the conflicts are named
     void conflictInOneEntry_changesNothing() throws Exception {
-        putSettings(ADMIN, entry("general.currency", "\"CHF\"", null), entry("test.integer", "5", 7L))
+        putSettings(ADMIN, entry("general.currency", "\"CHF\"", null), entry("test.integer", "5", 7L),
+                entry("general.weekStart", "\"MONDAY\"", 2L))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION))
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors[0].field").value("settings[1].version"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_CONCURRENT_MODIFICATION))
+                .andExpect(jsonPath("$.errors[0].message").isNotEmpty())
+                .andExpect(jsonPath("$.errors[1].field").value("settings[2].version"));
 
         assertThat(repository.findByOwnerIdAndSettingKey(0L, "general.currency")).isEmpty();
         assertThat(settings.currency()).isEqualTo(Currency.getInstance("EUR"));
@@ -363,9 +382,9 @@ class SettingsIT {
             // Values new in every round: writing the stored value again changes nothing and is no conflict.
             String first = Integer.toString(2 * round + 1);
             String second = Integer.toString(2 * round + 2);
-            List<Integer> statuses = inParallel(
+            List<Integer> statuses = ParallelRequests.run(List.of(
                     () -> putStatus(entry("test.counterA", first, version)),
-                    () -> putStatus(entry("test.counterA", second, version)));
+                    () -> putStatus(entry("test.counterA", second, version))));
 
             assertThat(statuses).as("round %d", round).containsExactlyInAnyOrder(200, 409);
         }
@@ -375,14 +394,73 @@ class SettingsIT {
     void parallelFirstWritesOfOneSetting_createOneRow() throws Exception {
         for (int round = 0; round < PARALLEL_ROUNDS; round++) {
             resetGlobalSettings();
-            List<Integer> statuses = inParallel(
+            List<Integer> statuses = ParallelRequests.run(List.of(
                     () -> putStatus(entry("test.counterA", "1", null)),
-                    () -> putStatus(entry("test.counterA", "2", null)));
+                    () -> putStatus(entry("test.counterA", "2", null))));
 
             assertThat(statuses).as("round %d", round).containsExactlyInAnyOrder(200, 409);
             assertThat(repository.findAll().stream().filter(row -> row.getSettingKey().equals("test.counterA")))
                     .hasSize(1);
         }
+    }
+
+    @Test // M1-B0 (9), Q-NF-2: whoever loses the race for a first write learns which entries it was about
+    void parallelFirstWrites_nameTheEntriesWritten() throws Exception {
+        for (int round = 0; round < PARALLEL_ROUNDS; round++) {
+            resetGlobalSettings();
+            putSettings(ADMIN, entry("test.flag", "true", null)).andExpect(status().isOk());
+            Long flag = currentVersion("test.flag");
+            List<MockHttpServletResponse> responses = ParallelRequests.run(List.of(
+                    () -> firstWrites("1", flag), () -> firstWrites("2", flag)));
+
+            assertLoserIsToldTheEntries(responses, "settings[0].version", "settings[2].version");
+        }
+    }
+
+    @Test // M1-B0 (9), Q-NF-2: the same for settings that have a stored value, with the version both have read
+    void parallelChanges_nameTheEntriesWritten() throws Exception {
+        putSettings(ADMIN, entry("test.counterA", "100", null), entry("test.flag", "true", null),
+                entry("test.counterB", "100", null)).andExpect(status().isOk());
+        for (int round = 0; round < PARALLEL_ROUNDS; round++) {
+            Long counterA = currentVersion("test.counterA");
+            Long flag = currentVersion("test.flag");
+            Long counterB = currentVersion("test.counterB");
+            String first = Integer.toString(2 * round + 1);
+            String second = Integer.toString(2 * round + 2);
+            List<MockHttpServletResponse> responses = ParallelRequests.run(List.of(
+                    () -> change(first, counterA, flag, counterB), () -> change(second, counterA, flag, counterB)));
+
+            assertLoserIsToldTheEntries(responses, "settings[0].version", "settings[2].version");
+        }
+    }
+
+    private void assertLoserIsToldTheEntries(List<MockHttpServletResponse> responses, String... fields)
+            throws Exception {
+        assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 409);
+        MockHttpServletResponse lost = responses.stream().filter(response -> response.getStatus() == 409)
+                .findFirst().orElseThrow();
+        JsonNode problem = json.readTree(lost.getContentAsString());
+        assertThat(problem.path("code").asString()).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION);
+        assertThat(problem.path("errors")).extracting(error -> error.path("field").asString())
+                .containsExactly(fields);
+    }
+
+    private MockHttpServletResponse firstWrites(String value, Long flagVersion) throws Exception {
+        return change(value, null, flagVersion, null);
+    }
+
+    /** Changes both counters; the flag between them is sent with the value it has (no write, so no conflict). */
+    private MockHttpServletResponse change(String value, Long counterA, Long flag, Long counterB) throws Exception {
+        return putSettings(ADMIN, entry("test.counterA", value, counterA), entry("test.flag", "true", flag),
+                entry("test.counterB", value, counterB)).andReturn().getResponse();
+    }
+
+    @Test // M1-B0 (9): an invalid entry wins over a stale one: 400 names it, the conflict shows with the next request
+    void invalidAndStaleEntry_isAValidationErrorOfTheInvalidOne() throws Exception {
+        putSettings(ADMIN, entry("test.integer", "5", 7L), entry("general.currency", "\"NOPE\"", null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("settings[1].value"));
     }
 
     @Test // Q-NF-2: writers of different settings do not disturb each other
@@ -391,9 +469,9 @@ class SettingsIT {
             Long versionA = currentVersion("test.counterA");
             Long versionB = currentVersion("test.counterB");
             String value = Integer.toString(round + 1);
-            List<Integer> statuses = inParallel(
+            List<Integer> statuses = ParallelRequests.run(List.of(
                     () -> putStatus(entry("test.counterA", value, versionA)),
-                    () -> putStatus(entry("test.counterB", value, versionB)));
+                    () -> putStatus(entry("test.counterB", value, versionB))));
 
             assertThat(statuses).as("round %d", round).containsExactly(200, 200);
             assertThat(settings.value(TestSettings.COUNTER_A)).isEqualTo(round + 1L);
@@ -407,29 +485,6 @@ class SettingsIT {
 
     private int putStatus(String entry) throws Exception {
         return putSettings(ADMIN, entry).andReturn().getResponse().getStatus();
-    }
-
-    @SafeVarargs
-    private static List<Integer> inParallel(Callable<Integer>... requests) throws Exception {
-        ExecutorService executor = Executors.newFixedThreadPool(requests.length);
-        try {
-            CountDownLatch start = new CountDownLatch(1);
-            List<Future<Integer>> results = new ArrayList<>();
-            for (Callable<Integer> request : requests) {
-                results.add(executor.submit(() -> {
-                    start.await();
-                    return request.call();
-                }));
-            }
-            start.countDown();
-            List<Integer> statuses = new ArrayList<>();
-            for (Future<Integer> result : results) {
-                statuses.add(result.get(30, TimeUnit.SECONDS));
-            }
-            return statuses;
-        } finally {
-            executor.shutdownNow();
-        }
     }
 
     private ResultActions putSettings(RequestPostProcessor user, String... entries) throws Exception {

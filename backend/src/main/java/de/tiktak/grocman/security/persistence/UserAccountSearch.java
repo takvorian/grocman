@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.persistence;
 
+import java.util.Collection;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,8 +19,10 @@ public interface UserAccountSearch {
      * @param text when not blank: part of the user name (compared by its key, ignoring case and accents), of the
      *     display name or of the e-mail address (both ignoring case)
      * @param active when not {@code null}: only active or only inactive users
+     * @param roleIds when not empty: only users holding at least one of these roles
      * @param pageable sortable by {@value #USERNAME}, {@code displayName}, {@code active}, {@value #LAST_LOGIN_AT} and
      *     {@code id}
      */
-    Page<UserAccountRow> search(@Nullable String text, @Nullable Boolean active, Pageable pageable);
+    Page<UserAccountRow> search(@Nullable String text, @Nullable Boolean active, Collection<Long> roleIds,
+            Pageable pageable);
 }

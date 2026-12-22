@@ -1,5 +1,7 @@
 package de.tiktak.grocman.security.api;
 
+import de.tiktak.grocman.security.domain.PasswordPolicy;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.Nullable;
 
@@ -10,7 +12,8 @@ import org.jspecify.annotations.Nullable;
  * @param password the new password: at least 8 characters, at most 72 bytes in UTF-8, not the user name
  * @param version the version read, or header {@code If-Match} (API-C-6)
  */
-public record UserPasswordRequest(@NotNull String password, @Nullable Long version) {
+public record UserPasswordRequest(@Schema(minLength = PasswordPolicy.MIN_LENGTH, maxLength = PasswordPolicy.MAX_BYTES,
+        description = PasswordChangeRequest.NEW_PASSWORD_RULES) @NotNull String password, @Nullable Long version) {
 
     /** Never prints the password (logs, exception messages). */
     @Override

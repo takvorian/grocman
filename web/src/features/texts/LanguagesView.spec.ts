@@ -175,7 +175,7 @@ describe('W25.3 languages', () => {
 
   it('W25.3: an added language can be deleted, with its version as If-Match', async () => {
     const { user, backend, server } = await renderLanguages({ before: () => undefined }, (languages) => {
-      languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, version: 2 });
+      languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, shipped: false, version: 2 });
       languages.put('web.nav.stock', 'fr', 'Stock', undefined, 0); // one translation
     });
     await chooseAction(user, 'fr', 'Delete');
@@ -190,7 +190,7 @@ describe('W25.3 languages', () => {
   it('W25.1, W25.3: an inactive language is not offered as default; deactivated meanwhile, the server\'s reason is '
     + 'shown and can be dismissed', async () => {
       const { user, backend } = await renderLanguages({}, (languages) => {
-        languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, version: 0 });
+        languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, shipped: false, version: 0 });
       });
       const menu = within(await openMenu(user, 'fr'));
       expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
@@ -208,7 +208,7 @@ describe('W25.3 languages', () => {
   it('W25.1: "active" and "default language" of another language exclude what the server refuses; a refusal of a '
     + 'change made meanwhile stays at the form', async () => {
     const { user, backend } = await renderLanguages({}, (languages) => {
-      languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, version: 0 });
+      languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, shipped: false, version: 0 });
     });
     await chooseAction(user, 'fr', 'Edit');
     const dialog = await screen.findByRole('dialog', { name: 'Edit Français' });

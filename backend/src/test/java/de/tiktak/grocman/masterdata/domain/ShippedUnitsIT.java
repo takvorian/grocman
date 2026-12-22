@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import static de.tiktak.grocman.testsupport.RejectedChanges.assertViolates;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -18,7 +19,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -99,12 +99,10 @@ class ShippedUnitsIT {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         units.saveAndFlush(new Unit(draft("Kanne " + suffix, "kn" + suffix)));
 
-        assertThatThrownBy(() -> units.saveAndFlush(new Unit(draft("KÄNNE " + suffix, "other" + suffix))))
-                .isInstanceOfSatisfying(DataIntegrityViolationException.class, rejected -> assertThat(
-                        UnitConstraints.isViolated(rejected, UnitConstraints.UNIT_NAME)).isTrue());
-        assertThatThrownBy(() -> units.saveAndFlush(new Unit(draft("Krug " + suffix, "KN" + suffix))))
-                .isInstanceOfSatisfying(DataIntegrityViolationException.class, rejected -> assertThat(
-                        UnitConstraints.isViolated(rejected, UnitConstraints.UNIT_ABBREVIATION)).isTrue());
+        assertViolates(() -> units.saveAndFlush(new Unit(draft("KÄNNE " + suffix, "other" + suffix))),
+                UnitConstraints.UNIT_NAME);
+        assertViolates(() -> units.saveAndFlush(new Unit(draft("Krug " + suffix, "KN" + suffix))),
+                UnitConstraints.UNIT_ABBREVIATION);
     }
 
     @Test // FM-U-1: the database refuses a second global conversion of a pair, also in the other direction
@@ -114,9 +112,8 @@ class ShippedUnitsIT {
         Unit b = units.saveAndFlush(new Unit(draft("B " + suffix, "b" + suffix)));
         conversions.saveAndFlush(UnitConversion.global(a, b, BigDecimal.TWO, null));
 
-        assertThatThrownBy(() -> conversions.saveAndFlush(UnitConversion.global(b, a, new BigDecimal("0.5"), null)))
-                .isInstanceOfSatisfying(DataIntegrityViolationException.class, rejected -> assertThat(
-                        UnitConstraints.isViolated(rejected, UnitConstraints.CONVERSION_PAIR)).isTrue());
+        assertViolates(() -> conversions.saveAndFlush(UnitConversion.global(b, a, new BigDecimal("0.5"), null)),
+                UnitConstraints.CONVERSION_PAIR);
     }
 
     @Test // W08.4, D11: the database refuses equal container type names
@@ -129,9 +126,7 @@ class ShippedUnitsIT {
         second.change(new ContainerTypeDraft(name.toUpperCase(Locale.ROOT), BigDecimal.ONE, null, null, null, true),
                 null);
 
-        assertThatThrownBy(() -> containerTypes.saveAndFlush(second))
-                .isInstanceOfSatisfying(DataIntegrityViolationException.class, rejected -> assertThat(
-                        UnitConstraints.isViolated(rejected, UnitConstraints.CONTAINER_TYPE_NAME)).isTrue());
+        assertViolates(() -> containerTypes.saveAndFlush(second), UnitConstraints.CONTAINER_TYPE_NAME);
     }
 
     private BigDecimal resolve(String amount, ShippedUnit from, ShippedUnit to) {

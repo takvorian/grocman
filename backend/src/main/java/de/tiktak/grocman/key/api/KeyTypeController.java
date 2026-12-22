@@ -3,6 +3,7 @@ package de.tiktak.grocman.key.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.key.domain.KeyTypeService;
 import de.tiktak.grocman.key.domain.KeyTypeView;
@@ -15,7 +16,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpHeaders;
@@ -40,7 +40,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class KeyTypeController {
 
     static final String PATH = "/api/v1/key-types";
-    private static final Set<String> SORTABLE = Set.of("id", "name");
 
     private final KeyTypeService keyTypes;
     private final KeyTypeMapper mapper;
@@ -54,10 +53,11 @@ public class KeyTypeController {
     @AuthenticatedEndpoint
     @Operation(operationId = "listKeyTypes", summary = "Key types, optionally of one usage",
             description = "Without sort parameter in creation order (the shipped ones first).")
+    @SortableFields({"name", "id"})
     public PageResponse<KeyTypeResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Only key types of this usage (FM-K-4).") @RequestParam(required = false)
             @Nullable KeyUsage usage) {
-        return PageResponse.of(keyTypes.list(usage, Paging.toPageable(query, SORTABLE)), mapper::toResponse);
+        return PageResponse.of(keyTypes.list(usage, Paging.toPageable(query)), mapper::toResponse);
     }
 
     @GetMapping("/{id}")
