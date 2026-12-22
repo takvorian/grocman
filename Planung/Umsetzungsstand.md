@@ -231,7 +231,7 @@ W06.6 (Massenpflege der Bestandssätze), W08.4 „bestehende Bestandssätze mit�
 | M1-B6 | QR-Codes, Etikettenformate, Sammeldruck als PDF, Testdruck, Druckliste, `GET /scan` | FM-QR-1 bis FM-QR-6, W27.6 | offen | | | nach B3; Etikettendruck auf echtem Bogen wartet auf Praxistest |
 | M1-B7 | Preise: Einträge von Hand, Ausreißer, Verlauf mit Kennzahlen | FM-PR-1, FM-PR-3 bis FM-PR-6, FM-PR-8, FM-PR-9 | offen | | | nach B3 |
 | M1-W0b | Web-Nachträge, die den Vertrag aus M1-B0 brauchen | W23–W25, Q-UX-6 | offen | | | nach B0 und W0 |
-| M1-W1 | Mengeneinheiten und Umrechnungen | W07 | offen | | | nach B1 |
+| M1-W1 | Mengeneinheiten und Umrechnungen | W07 | in Arbeit | `m1-w1-units` | 22.12.2026 | Gestartet nach dem Zusammenführen von M1-B1 und M1-W0 (Basis `dc21a1a`). Umfang: W07.1–W07.4; Umrechnungen der Geltungen Lebensmittel und Barcode werden angezeigt, anlegen lassen sie sich erst mit den Lebensmitteln (M1-B3/M1-W3). Muster für die folgenden Stammdatenseiten. |
 | M1-W2 | Lagerorte und Behälterarten, Einkaufsstätten und Produktgruppen, Zustände und Aktionen | W08, W09.1, W10.1 bis W10.3 | offen | | | nach B1, B2 |
 | M1-W3 | Lebensmittel: Liste und Detail (Stammdaten, Einheiten, Barcodes, Zustandswechsel, QR-Code) | W04.1 bis W04.5, W04.7, W04.8, W09.2, W09.3 | offen | | | nach B3, B4 |
 | M1-W4 | Neuanlage mit Barcode-Suche | W05.1 bis W05.3, W05.5, W05.6 | offen | | | nach B5 |
