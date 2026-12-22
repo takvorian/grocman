@@ -511,6 +511,20 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `settle` of `trackUnsavedChanges` returns `undefined` when no save runs. Edit pages pass
   `idParam: route.params.id` to `useRoutedRecord` and use `record.id`, never `Number(route.params.id)`: an id
   that is not a canonical safe positive integer is "not found" without a request.
+- How to build a master-data page with a list and a panel beside it (example `features/units/UnitsView.vue`): the
+  chosen record is in the query (`?unit=7`), the panel loads it with `useRoutedRecord({ idParam })`, and the page
+  raises a `revision` counter after every change so that lists and panel read again. The list marks the chosen row
+  with `isSelected` and names its rows with `rowName`; it sets `compact: true`, and text columns that can hold long
+  names get `width: { min, max }` (rem) and wrap. Numbers, prices and dates always stay on one line; a text column
+  showing an amount with its unit sets `singleLine: true`. Once a record chosen on the page is shown, the panel calls
+  `revealHeading(heading, focusBefore)` (`@/shared/composables/revealHeading`), never for the record the page was
+  opened with. A refresh of the page (not the form's own "Reload") calls `form.rebase` only while the form is not
+  dirty: a form with input keeps values and version, so that saving is answered with the 409. A taken name answered
+  as 409 without field goes to its field with `conflictAtField` (`@/shared/form`). A conversion factor is shown with
+  `format.amount(factor, unit, 6)`.
+- A dialog that edits different records is rendered with `v-if` and a new `:key` per opening, so that a late answer
+  never reaches the next one; it opens at once, loads what it needs itself, cancels its reads when it closes and
+  does not close while `form.busy` (example `features/units/ConversionDialog.vue`).
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
