@@ -6715,7 +6715,7 @@
         "x-required-permission" : "MASTERDATA_WRITE"
       },
       "put" : {
-        "description" : "Returns the store with its new logoFileId. 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION.",
+        "description" : "Returns the store with its new logoFileId. 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG: pixels times scans), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other uploads keep the picture decoder busy for too long (try again).",
         "operationId" : "replaceStoreLogo",
         "parameters" : [ {
           "in" : "path",

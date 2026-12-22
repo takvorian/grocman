@@ -1503,7 +1503,7 @@ export const removeStoreLogo = <ThrowOnError extends boolean = false>(options: O
 /**
  * Upload the logo (multipart part 'file'): PNG, JPEG or GIF, scaled down to at most 256 px edge length and stored as PNG; the previous logo is deleted
  *
- * Returns the store with its new logoFileId. 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION.
+ * Returns the store with its new logoFileId. 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG: pixels times scans), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other uploads keep the picture decoder busy for too long (try again).
  */
 export const replaceStoreLogo = <ThrowOnError extends boolean = false>(options: Options<ReplaceStoreLogoData, ThrowOnError>): RequestResult<ReplaceStoreLogoResponses, ReplaceStoreLogoErrors, ThrowOnError> => (options.client ?? client).put<ReplaceStoreLogoResponses, ReplaceStoreLogoErrors, ThrowOnError>({
     ...formDataBodySerializer,
