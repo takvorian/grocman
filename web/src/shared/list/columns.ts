@@ -32,6 +32,14 @@ export interface ListColumn<Row, S extends string = string> {
   hideable?: boolean;
   /** Hidden until the user shows it. Default `false`. */
   hiddenByDefault?: boolean;
+  /**
+   * The width of a text column's content in rem: as wide as the text up to `max`, down to `min` where the table is
+   * short of space. Longer text wraps, also within a word, so that one long name does not widen the table. Default: as
+   * wide as the content, never narrower than its longest word. No effect on a value that stays on one line.
+   */
+  width?: { min: number; max: number };
+  /** The text is a value (an amount with its unit) and stays on one line, as numbers, prices and dates always do. */
+  singleLine?: boolean;
   /** `number`: the most decimals shown in the table (the export keeps all). */
   fractionDigits?: number;
 }
@@ -76,6 +84,12 @@ export function cellText<Row>(column: ListColumn<Row>, row: Row, format: CellFor
 
 export function columnType<Row>(column: ListColumn<Row>): ColumnType {
   return column.type ?? 'text';
+}
+
+/** Numbers, prices, dates and amounts are never broken: a part of them would read as another value. */
+export function staysOnOneLine<Row>(column: ListColumn<Row>): boolean {
+  const type = columnType(column);
+  return column.singleLine === true || (type !== 'text' && type !== 'boolean');
 }
 
 /** Numbers line up on the right, everything else on the left. */
