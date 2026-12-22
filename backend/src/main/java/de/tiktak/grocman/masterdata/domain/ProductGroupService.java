@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Product groups (FM-L-3, W10.2). Their order, default and per store, is kept by {@link ProductGroupOrderService}. */
@@ -89,19 +90,21 @@ public class ProductGroupService {
     /**
      * Deletes a product group that no product uses, with its positions in the stores' own orders, in one transaction.
      * Like every change of a store's order, it first locks the stores whose order it changes (in the order of their
-     * ids), so that all such transactions lock in one order: store rows, then order rows, then the group.
+     * ids), so that all such transactions lock in one order: store rows, then order rows, then the group. The rows
+     * are loaded only under the locks, and {@code READ_COMMITTED} makes that read see what a transaction it waited for
+     * has committed (MariaDB would otherwise read from the snapshot taken before the wait).
      *
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product group does not exist
-     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}, or
-     *     {@code PRODUCT_GROUP_IN_USE}: deactivate it instead
+     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION} (also when
+     *     a store placed the group for the first time meanwhile), or {@code PRODUCT_GROUP_IN_USE}: deactivate it
+     *     instead
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(long id, long version) {
         ProductGroup group = NamedRecords.find(groups, id);
         OptimisticLocking.verify(version, group);
         NamedRecords.requireUnused(uses.count(RecordKind.PRODUCT_GROUP, id), ErrorCodes.PRODUCT_GROUP_IN_USE);
-        List<Long> storeIds = groupOrders.findByProductGroupId(id).stream()
-                .map(position -> position.getStore().getId()).distinct().toList();
+        List<Long> storeIds = groupOrders.findStoreIdsByProductGroupId(id);
         if (!storeIds.isEmpty()) {
             stores.findLockedByIdIn(storeIds);
         }

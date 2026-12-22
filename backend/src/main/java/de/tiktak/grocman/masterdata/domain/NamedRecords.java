@@ -15,6 +15,9 @@ final class NamedRecords {
     /** Field of the name, as named in the requests. */
     static final String NAME_FIELD = "name";
 
+    /** Common start of the foreign keys of {@code store_product_group_order} (to its store and its product group). */
+    private static final String ORDER_ROW_FOREIGN_KEYS = "fk_store_product_group_order_";
+
     private NamedRecords() {
     }
 
@@ -54,9 +57,11 @@ final class NamedRecords {
 
     /**
      * Deletes and flushes; a use that the counts missed (a record referencing this one was saved meanwhile, or a module
-     * reports no count for a reference) is stopped by a foreign key and gets the record's own code too.
+     * reports no count for a reference) is stopped by a foreign key and gets the record's own code too. A position in a
+     * store's product group order is no use: it goes with the record, so one saved meanwhile only asks for a retry.
      *
-     * @throws ConflictException 409 {@code inUseCode} when the database refuses the deletion
+     * @throws ConflictException 409 when the database refuses the deletion: {@code CONCURRENT_MODIFICATION} because of
+     *     an order row, else {@code inUseCode}
      */
     static <T extends NamedRecord> void deleteAndFlush(NamedRecordRepository<T> repository, T entity,
             String inUseCode) {
@@ -64,7 +69,8 @@ final class NamedRecords {
             repository.delete(entity);
             repository.flush();
         } catch (DataIntegrityViolationException referenced) {
-            throw new ConflictException(inUseCode);
+            throw new ConflictException(DatabaseConstraints.isViolated(referenced, ORDER_ROW_FOREIGN_KEYS)
+                    ? ErrorCodes.CONCURRENT_MODIFICATION : inUseCode);
         }
     }
 

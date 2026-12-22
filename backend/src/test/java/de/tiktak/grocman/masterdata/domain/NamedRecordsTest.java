@@ -57,6 +57,28 @@ class NamedRecordsTest {
         }
     }
 
+    @Test // FM-L-3: a position in a store's order saved meanwhile is no use of the record: retry, do not deactivate
+    void deletionRefusedByAnOrderRow_isConcurrentModification() {
+        for (String constraint : List.of("fk_store_product_group_order_group", "fk_store_product_group_order_store",
+                "PUBLIC.FK_STORE_PRODUCT_GROUP_ORDER_GROUP")) {
+            StateRepository refusing = mock(StateRepository.class);
+            doThrow(rejected(constraint)).when(refusing).flush();
+
+            assertThatThrownBy(() -> NamedRecords.deleteAndFlush(refusing, state, ErrorCodes.PRODUCT_GROUP_IN_USE))
+                    .isInstanceOfSatisfying(ConflictException.class,
+                            conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION));
+        }
+    }
+
+    @Test // an unknown constraint may be a real use
+    void deletionRefusedByAnUnknownConstraint_isInUse() {
+        doThrow(new DataIntegrityViolationException("rejected")).when(repository).flush();
+
+        assertThatThrownBy(() -> NamedRecords.deleteAndFlush(repository, state, ErrorCodes.STATE_IN_USE))
+                .isInstanceOfSatisfying(ConflictException.class,
+                        conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.STATE_IN_USE));
+    }
+
     @Test
     void acceptedDeletion_isFlushed() {
         NamedRecords.deleteAndFlush(repository, state, ErrorCodes.STATE_IN_USE);
