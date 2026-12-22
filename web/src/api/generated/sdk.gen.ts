@@ -1082,7 +1082,7 @@ export const getProductGroupOrder = <ThrowOnError extends boolean = false>(optio
 /**
  * Save the default order or a store's own order
  *
- * The list names every product group exactly once with the version of its entry in GET /product-groups/order (absent where that had none). For the default order (without storeId) that version is the product group's own version: a rename and a reorder of the same group conflict, and the later one gets 409. For a store's own order it is the version of the group's position there. 400 VALIDATION_FAILED with DUPLICATE or a missing id; 409 ORDER_MISMATCH when a group was created or deleted meanwhile (reload), 409 CONCURRENT_MODIFICATION when the order or a group changed or the order was reset meanwhile; 404 for an unknown store. Returns the order now in force.
+ * The list names every product group exactly once with the version of its entry in GET /product-groups/order (absent where that had none). For the default order (without storeId) that version is the product group's own version: a rename and a reorder of the same group conflict, and the later one gets 409. For a store's own order it is the version of the group's position there. 400 VALIDATION_FAILED with DUPLICATE, a missing id or, for the default order, a missing version; 409 ORDER_MISMATCH when a group was created or deleted meanwhile (reload), 409 CONCURRENT_MODIFICATION when the order or a group changed or the order was reset meanwhile; 404 for an unknown store. Returns the order now in force.
  */
 export const saveProductGroupOrder = <ThrowOnError extends boolean = false>(options: Options<SaveProductGroupOrderData, ThrowOnError>): RequestResult<SaveProductGroupOrderResponses, SaveProductGroupOrderErrors, ThrowOnError> => (options.client ?? client).put<SaveProductGroupOrderResponses, SaveProductGroupOrderErrors, ThrowOnError>({
     security: [
@@ -1383,7 +1383,7 @@ export const listStores = <ThrowOnError extends boolean = false>(options?: Optio
 /**
  * Add a store without logo at the end of the order
  *
- * 409 NAME_NOT_UNIQUE.
+ * The receipt text is one line of at most 100 characters, counted as stored: trimmed, inner spaces collapsed (400 TEXT_NOT_SINGLE_LINE, TEXT_INVALID_CHARACTER, TEXT_TOO_LONG). 409 NAME_NOT_UNIQUE.
  */
 export const createStore = <ThrowOnError extends boolean = false>(options: Options<CreateStoreData, ThrowOnError>): RequestResult<CreateStoreResponses, CreateStoreErrors, ThrowOnError> => (options.client ?? client).post<CreateStoreResponses, CreateStoreErrors, ThrowOnError>({
     security: [
@@ -1461,7 +1461,7 @@ export const getStore = <ThrowOnError extends boolean = false>(options: Options<
 /**
  * Replace name, description, colour, receipt text and active flag; the logo stays
  *
- * Deactivate a store in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ * Deactivate a store in use instead of deleting it. The receipt text is one line of at most 100 characters, counted as stored: trimmed, inner spaces collapsed (400 TEXT_NOT_SINGLE_LINE, TEXT_INVALID_CHARACTER, TEXT_TOO_LONG). 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
  */
 export const updateStore = <ThrowOnError extends boolean = false>(options: Options<UpdateStoreData, ThrowOnError>): RequestResult<UpdateStoreResponses, UpdateStoreErrors, ThrowOnError> => (options.client ?? client).put<UpdateStoreResponses, UpdateStoreErrors, ThrowOnError>({
     security: [
