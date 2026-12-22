@@ -16,15 +16,24 @@ enum class SessionEvent {
     PASSWORD_CHANGE_REQUIRED,
 }
 
+/**
+ * A [SessionEvent] and the token of the request it answers (`null`: sent without one). An answer may arrive after its
+ * session was locked or ended and another user signed in: it says something about that token only (A01.2).
+ */
+class SessionReport(val event: SessionEvent, val token: String?) {
+    /** Never shows the token (Q-SEC-3). */
+    override fun toString(): String = "SessionReport($event)"
+}
+
 /** Channel from the API layer to the session manager. */
 @Singleton
 class SessionEvents @Inject constructor() {
-    private val events = MutableSharedFlow<SessionEvent>(extraBufferCapacity = BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val events = MutableSharedFlow<SessionReport>(extraBufferCapacity = BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    val flow: SharedFlow<SessionEvent> = events.asSharedFlow()
+    val flow: SharedFlow<SessionReport> = events.asSharedFlow()
 
-    fun emit(event: SessionEvent) {
-        events.tryEmit(event)
+    fun emit(event: SessionEvent, token: String?) {
+        events.tryEmit(SessionReport(event, token))
     }
 
     private companion object {

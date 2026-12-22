@@ -54,10 +54,11 @@ class ApiCaller @Inject constructor(private val sessionEvents: SessionEvents) {
 
     private fun failure(response: Response<*>, authenticated: Boolean): ApiResult<Nothing> {
         val problem = ProblemReader.read(response)
+        val sentToken = HeaderInterceptor.bearerTokenOf(response.raw().request)
         when {
-            authenticated && problem.status == HTTP_UNAUTHORIZED -> sessionEvents.emit(SessionEvent.TOKEN_REJECTED)
+            authenticated && problem.status == HTTP_UNAUTHORIZED -> sessionEvents.emit(SessionEvent.TOKEN_REJECTED, sentToken)
             problem.status == HTTP_FORBIDDEN && problem.code == ErrorCodes.PASSWORD_CHANGE_REQUIRED ->
-                sessionEvents.emit(SessionEvent.PASSWORD_CHANGE_REQUIRED)
+                sessionEvents.emit(SessionEvent.PASSWORD_CHANGE_REQUIRED, sentToken)
         }
         return ApiResult.Failure(classified(problem))
     }

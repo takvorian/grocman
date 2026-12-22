@@ -166,7 +166,7 @@ class SignInViewModelTest {
     @Test
     fun `A01_2 an ended session and a revoked token are explained`() = signInTest { f, vm ->
         f.signedIn()
-        f.events.emit(de.tiktak.grocman.core.network.SessionEvent.TOKEN_REJECTED)
+        f.events.emit(de.tiktak.grocman.core.network.SessionEvent.TOKEN_REJECTED, token = "gms_secret")
         assertEquals(UiMessage.of(TextKeys.ANDROID_LOGIN_SESSION_ENDED), eventually { vm.state.first { it.notice != null } }.notice)
 
         f.signedIn()

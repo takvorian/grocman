@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import de.tiktak.grocman.core.network.generated.models.TokenSignInRequest
 import de.tiktak.grocman.testing.FakeServer
 import de.tiktak.grocman.testing.ServerJson
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
@@ -144,7 +145,28 @@ class ApiCallerTest {
 
         events.flow.test {
             caller.call { apis.auth.me() }
-            assertEquals(SessionEvent.TOKEN_REJECTED, awaitItem())
+            val report = awaitItem()
+            assertEquals(SessionEvent.TOKEN_REJECTED, report.event)
+            assertEquals("gms_secret", report.token)
+        }
+    }
+
+    @Test
+    fun `A01_2 a 401 names the token the request was sent with, not the one in force when the answer arrives`() = runTest {
+        server.on("GET", "/api/v1/me", FakeServer.problem(401, "UNAUTHENTICATED"))
+        server.on("GET", "/api/v1/me", FakeServer.problem(401, "UNAUTHENTICATED"))
+
+        events.flow.test {
+            val answer = server.holdNext("GET", "/api/v1/me")
+            val call = launch { caller.call { apis.auth.me() } }
+            answer.awaitArrival()
+            token = "gms_next"
+            answer.release()
+            call.join()
+            assertEquals("gms_secret", awaitItem().token)
+            token = null
+            caller.call { apis.auth.me() }
+            assertNull(awaitItem().token)
         }
     }
 
@@ -164,7 +186,7 @@ class ApiCallerTest {
 
         events.flow.test {
             caller.call { apis.auth.listOwnTokens() }
-            assertEquals(SessionEvent.PASSWORD_CHANGE_REQUIRED, awaitItem())
+            assertEquals(SessionEvent.PASSWORD_CHANGE_REQUIRED, awaitItem().event)
         }
     }
 

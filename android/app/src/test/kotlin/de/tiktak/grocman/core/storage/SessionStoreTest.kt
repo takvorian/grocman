@@ -10,11 +10,14 @@ import de.tiktak.grocman.core.security.Permission
 import de.tiktak.grocman.core.security.SealedToken
 import de.tiktak.grocman.core.session.UserProfile
 import de.tiktak.grocman.testing.InMemoryDataStore
+import de.tiktak.grocman.testing.eventually
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,7 +33,7 @@ class SessionStoreTest {
         val store = SessionStore(InMemoryDataStore())
         assertNull(store.load())
 
-        store.save(StoredSession(token, 42, "Example Phone 1", user))
+        store.save(StoredSession(token, 42, "Example Phone 1", user)) { true }
         val loaded = store.load()!!
 
         assertEquals(KeyProtection.DEVICE, loaded.token.protection)
@@ -44,10 +47,10 @@ class SessionStoreTest {
     @Test
     fun `Q-SEC-11 a new sealing and a new user replace the old ones`() = runTest(UnconfinedTestDispatcher()) {
         val store = SessionStore(InMemoryDataStore())
-        store.save(StoredSession(token, 42, "Phone", null))
+        store.save(StoredSession(token, 42, "Phone", null)) { true }
 
-        store.saveToken(SealedToken(KeyProtection.USER_AUTHENTICATION, byteArrayOf(4), byteArrayOf(5)))
-        store.saveUser(user.copy(displayName = "Alex Example"))
+        store.saveToken(SealedToken(KeyProtection.USER_AUTHENTICATION, byteArrayOf(4), byteArrayOf(5))) { true }
+        store.saveUser(user.copy(displayName = "Alex Example")) { true }
 
         val loaded = store.load()!!
         assertEquals(KeyProtection.USER_AUTHENTICATION, loaded.token.protection)
@@ -55,14 +58,36 @@ class SessionStoreTest {
     }
 
     @Test
+    fun `A01_2 A01_6 a change of a session that ended while it waited for its turn is dropped`() = runTest(UnconfinedTestDispatcher()) {
+        val data = InMemoryDataStore()
+        val store = SessionStore(data)
+        store.save(StoredSession(token, 42, "Phone", user)) { true }
+        var inForce = true
+        val waiting = data.beforeWrite.holdNext()
+        var saved: Boolean? = null
+        val saving = launch { saved = store.saveUser(user.copy(displayName = "Late")) { inForce } }
+        waiting.awaitArrival()
+        inForce = false
+        store.clear()
+
+        waiting.release()
+        eventually { saving.join() }
+
+        assertEquals(false, saved)
+        assertFalse(store.saveToken(token) { inForce })
+        assertFalse(store.save(StoredSession(token, 42, "Phone", user)) { inForce })
+        assertTrue(data.data.first().asMap().isEmpty())
+    }
+
+    @Test
     fun `A00_11 H6 clearing keeps lost tokens bound to server and user for a later revocation`() = runTest(UnconfinedTestDispatcher()) {
         val store = SessionStore(InMemoryDataStore())
         val first = OrphanedToken("https://grocman.example.org", 7, 42)
         val second = OrphanedToken("http://192.0.2.10:8080/grocman", 8, 43)
-        store.save(StoredSession(token, 42, "Phone", user))
+        store.save(StoredSession(token, 42, "Phone", user)) { true }
 
         store.clear(first)
-        store.save(StoredSession(token, 43, "Phone", user))
+        store.save(StoredSession(token, 43, "Phone", user)) { true }
         store.clear(second)
         store.clear()
 
@@ -97,7 +122,7 @@ class SessionStoreTest {
     fun `an unreadable stored user or a partial token is no session`() = runTest(UnconfinedTestDispatcher()) {
         val data = InMemoryDataStore()
         val store = SessionStore(data)
-        store.save(StoredSession(token, 42, "Phone", user))
+        store.save(StoredSession(token, 42, "Phone", user)) { true }
         data.edit { it[stringPreferencesKey("user")] = "{not json" }
         assertNull(store.load()!!.user)
 

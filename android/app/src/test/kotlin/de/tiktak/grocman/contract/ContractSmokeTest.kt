@@ -42,7 +42,7 @@ class ContractSmokeTest {
         val signIn = SignInService(apis, caller)
         val account = AccountService(apis, caller)
         val received = mutableListOf<SessionEvent>()
-        val collector = launch { events.flow.collect { received += it } }
+        val collector = launch { events.flow.collect { received += it.event } }
 
         step("wrong credentials: 401 INVALID_CREDENTIALS, mapped without naming the wrong part") {
             assertEquals(SignInResult.InvalidCredentials, signIn.signIn(address, "nobody-${UUID.randomUUID()}", "wrong", "Smoke test"))

@@ -24,7 +24,9 @@ class DeviceSettingsRepository(private val store: DataStore<Preferences>) {
 
     suspend fun setColorScheme(choice: ColorSchemeChoice) = store.edit { it[COLOR_SCHEME] = choice.name }
 
-    suspend fun setUnlockEnabled(enabled: Boolean) = store.edit { it[UNLOCK_ENABLED] = enabled }
+    /** Set only if [onlyIf] holds when the change is made (it belongs to a session that may end meanwhile). */
+    suspend fun setUnlockEnabled(enabled: Boolean, onlyIf: () -> Boolean = { true }): Boolean =
+        store.editIf(onlyIf) { it[UNLOCK_ENABLED] = enabled }
 
     suspend fun setLockDelay(delay: LockDelay) = store.edit { it[LOCK_DELAY] = delay.name }
 

@@ -155,7 +155,7 @@ class SessionManagerTest {
         f.signedIn()
         f.session.declineUnlockOffer()
 
-        f.events.emit(SessionEvent.PASSWORD_CHANGE_REQUIRED)
+        f.events.emit(SessionEvent.PASSWORD_CHANGE_REQUIRED, token = "gms_secret")
 
         assertTrue((f.awaitState { it is SessionState.PasswordChangeRequired } as SessionState.PasswordChangeRequired).user.mustChangePassword)
     }
@@ -178,8 +178,8 @@ class SessionManagerTest {
     @Test
     fun `A01_2 session events without a session are ignored`() = sessionTest { f ->
         f.session.start()
-        f.events.emit(SessionEvent.TOKEN_REJECTED)
-        f.events.emit(SessionEvent.PASSWORD_CHANGE_REQUIRED)
+        f.events.emit(SessionEvent.TOKEN_REJECTED, token = null)
+        f.events.emit(SessionEvent.PASSWORD_CHANGE_REQUIRED, token = null)
         assertEquals(SessionState.SignedOut(), f.session.state.value)
         assertTrue(f.endedSessions.isEmpty())
     }
