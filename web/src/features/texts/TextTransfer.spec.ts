@@ -258,4 +258,36 @@ describe('W25.4 export and import', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Import' }));
     expect(await within(dialog).findByText('Nothing was imported. The file is too large.')).toBeInTheDocument();
   });
+
+  it('M1-W0b (D) Q-I18N-3, W25.4: the messages of both dialogs follow a language switch', async () => {
+    const { server, user, language } = await renderTexts();
+    const speak = async (code: 'de' | 'en') => { // a dialog covers the switcher: the language changes in another tab
+      server.user = { ...withPermissions('SETTINGS_ADMIN'), language: code };
+      await language.adoptUser(server.user);
+    };
+    server.on('GET', `${TEXTS_PATH}/export`, () => problemResponse(404, 'LANGUAGE_NOT_FOUND', 'The language is gone.'));
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Download' }));
+    expect(await screen.findByText('The language is gone.')).toBeInTheDocument();
+    await speak('de');
+    const again = 'Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte versuchen Sie es erneut, um sie zu sehen.';
+    await vi.waitFor(() => expect(screen.getByText(again)).toBeInTheDocument());
+    expect(screen.queryByText('The language is gone.')).toBeNull();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Abbrechen' }));
+
+    await speak('en');
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument());
+    const dialog = await openImport(user, 'de');
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect(await within(dialog).findByText('Please choose a file.')).toBeInTheDocument();
+    await user.upload(within(dialog).getByLabelText(/File/), new File(['web.nav.stock={5}\nweb.nav.shopping={7}'],
+      'de.properties', { type: 'text/plain' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect(await within(dialog).findAllByText(/Placeholders must be/)).toHaveLength(2);
+    await speak('de');
+    await vi.waitFor(() => expect(within(dialog).queryByText(/Placeholders must be/)).toBeNull());
+    expect(within(dialog).getByText(again)).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent.trim()))
+      .toEqual(['web.nav.stock', 'web.nav.shopping']);
+  });
 });

@@ -100,6 +100,19 @@ export class TextsBackend {
     return jsonResponse({ content: rows.slice(page * size, (page + 1) * size), page, size, totalElements: rows.length });
   }
 
+  /** `GET /texts/areas`: per surface and area the number of keys. */
+  private areas(): Response {
+    const counts = new Map<string, number>();
+    for (const key of this.texts.keys()) {
+      const area = key.split('.').slice(0, 2).join('.');
+      counts.set(area, (counts.get(area) ?? 0) + 1);
+    }
+    return jsonResponse([...counts].sort(([left], [right]) => left.localeCompare(right)).map(([path, keyCount]) => {
+      const [scope, area] = path.split('.');
+      return { scope, area, keyCount };
+    }));
+  }
+
   private english(key: string): string | undefined {
     const stored = this.texts.get(key)?.get('en');
     return stored?.defaultText ?? stored?.text;
@@ -186,6 +199,7 @@ export class TextsBackend {
         : jsonResponse(language);
     });
     server.on('GET', TEXTS_PATH, (request) => this.list(new URL(request.url)));
+    server.on('GET', `${TEXTS_PATH}/areas`, () => this.areas());
     server.on('PATCH', TEXTS_PATH, (request) => this.save(request));
     server.on('POST', `${TEXTS_PATH}/reset`, (request) => this.reset(request));
     server.on('GET', `${TEXTS_PATH}/export`, (request) => this.export(new URL(request.url)));
@@ -282,7 +296,8 @@ export class TextsBackend {
   private async createLanguage(request: Request): Promise<Response> {
     const body = await request.json() as { code: string; name: string; active: boolean };
     if (this.languages.some((language) => language.code === body.code)) {
-      return problemResponse(409, 'LANGUAGE_EXISTS', 'The language exists already.');
+      return problemResponse(409, 'LANGUAGE_EXISTS', 'The language exists already.',
+        { errors: [{ field: 'code', code: 'LANGUAGE_EXISTS', message: 'The language exists already.' }] });
     }
     const created = { code: body.code, name: body.name, active: body.active, defaultLanguage: false, shipped: false,
       version: 0 };

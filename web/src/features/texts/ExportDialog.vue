@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, shallowRef, watch } from 'vue';
 import { isApiError, type LanguageDetailsResponse } from '@/api';
-import { useText } from '@/shared/i18n';
+import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
+import { textKey, useText } from '@/shared/i18n';
 import { downloadText } from '@/shared/list/csv';
 import { DIALOG_ACTIONS_CLASS, UiButton, UiDialog, UiMessage, UiSelectField } from '@/shared/ui';
 import { exportTexts, FALLBACK, TRANSFER_FORMATS, type TransferFormat } from './textsApi';
@@ -12,11 +13,12 @@ import { exportTexts, FALLBACK, TRANSFER_FORMATS, type TransferFormat } from './
  */
 const props = defineProps<{ open: boolean; languages: readonly LanguageDetailsResponse[] }>();
 const emit = defineEmits<{ close: [] }>();
-const { t } = useText();
+const { t, locale } = useText();
+const messages = useStoredMessages();
 const language = ref(FALLBACK);
 const format = ref<TransferFormat>('properties');
 const busy = ref(false);
-const failure = ref<string>();
+const failure = shallowRef<StoredText>();
 const FORMAT_LABELS = { properties: 'web.texts.formatProperties', json: 'web.texts.formatJson' } as const;
 
 watch(() => props.open, (open) => {
@@ -28,6 +30,7 @@ watch(() => props.open, (open) => {
 async function download(): Promise<void> {
   busy.value = true;
   failure.value = undefined;
+  const pageLanguage = locale.value; // of the server's message in the answer
   try {
     const file = await exportTexts(language.value, format.value);
     downloadText(file.fileName, file.content, file.mimeType);
@@ -36,7 +39,8 @@ async function download(): Promise<void> {
     if (!isApiError(error)) {
       throw error;
     }
-    failure.value = error.detail === '' ? t('web.texts.transferFailed') : error.detail;
+    failure.value = error.detail === '' ? { key: textKey('web.texts.transferFailed') }
+      : { text: error.detail, language: pageLanguage };
   } finally {
     busy.value = false;
   }
@@ -52,7 +56,7 @@ async function download(): Promise<void> {
         :options="TRANSFER_FORMATS.map((value) => ({ value, label: t(FORMAT_LABELS[value]) }))"
         @update:model-value="format = $event as TransferFormat" />
       <p class="texts-transfer__hint">{{ t('web.texts.exportHint') }}</p>
-      <UiMessage v-if="failure !== undefined">{{ failure }}</UiMessage>
+      <UiMessage v-if="failure !== undefined">{{ messages.text(failure, TRY_AGAIN) }}</UiMessage>
       <div :class="['texts-transfer__actions', DIALOG_ACTIONS_CLASS]">
         <UiButton variant="secondary" :label="t('web.form.cancel')" @click="emit('close')" />
         <UiButton type="submit" icon="download" :label="t('web.texts.download')" :busy="busy" />

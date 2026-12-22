@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import {
-  api, call, ErrorCode, isApiError, type LanguageDetailsResponse, type TextKeyResponse, type TextResponse,
+  api, call, ErrorCode, isApiError, type LanguageDetailsResponse, type TextAreaResponse, type TextKeyResponse,
+  type TextResponse,
 } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
-import { useStoredMessages } from '@/shared/form';
+import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import {
-  choiceFilter, DataTable, listHeaders, pageParams, textFilter, useListView, type ListColumn,
+  choiceFilter, DataTable, listHeaders, pageParams, useListView, type ListColumn,
 } from '@/shared/list';
 import { UiButton, UiMessage } from '@/shared/ui';
 import TextCell from './TextCell.vue';
-import { currentText, FALLBACK, isTextConflict, resetText, saveText } from './textsApi';
+import { currentText, FALLBACK, resetText, saveText, textAreas } from './textsApi';
 import { referencePlaceholders, textValidators } from './textRules';
 import { useInlineEditing } from './useInlineEditing';
 
@@ -19,7 +20,8 @@ import { useInlineEditing } from './useInlineEditing';
  * W25.1, W25.2: the table text key × languages. One column per language; which languages are shown is the user's
  * column choice (remembered with the list, Q-UX-2), English is always shown – it is the fallback a missing text shows
  * and the reference of the placeholders (Q-I18N-5). Filters as the API offers them: search over key and the shown
- * texts, surface (scope), area (the whole second key segment, as the API matches it), and the two switches "only
+ * texts, surface (scope), area (second key segment; the server names those that exist, here only the ones of the
+ * chosen surface), and the two switches "only
  * missing" and "only changed" in a shown language (each a choice of one option, so that it is sent as `true` or not at
  * all: a yes/no filter would offer "no", which the API cannot express).
  *
@@ -28,7 +30,7 @@ import { useInlineEditing } from './useInlineEditing';
  */
 const props = defineProps<{ languages: readonly LanguageDetailsResponse[] }>();
 const emit = defineEmits<{ changed: [] }>();
-const { t } = useText();
+const { t, locale } = useText();
 const messages = useStoredMessages();
 
 const SCOPES = ['web', 'android', 'server', 'common'] as const;
@@ -64,7 +66,7 @@ const nameOf = (code: string) => props.languages.find((language) => language.cod
 /** Saved or reset cells until the list has loaded again: the new state shows at once. */
 const overlay = reactive(new Map<string, TextResponse>());
 /** Why a reset failed, per cell. */
-const cellMessages = reactive(new Map<string, string>());
+const cellMessages = reactive(new Map<string, StoredText>());
 
 function entryOf(row: TextKeyResponse, language: string): TextResponse {
   return overlay.get(cellId(row.key, language)) ?? row.texts.find((entry) => entry.language === language)
@@ -92,6 +94,18 @@ const columns = computed((): ListColumn<TextKeyResponse, 'key'>[] => [
 /** The languages of the visible columns (filled once the list exists), sent as `language`. */
 const shownLanguages = ref<string[]>([]);
 
+/** The areas of every surface; empty until loaded (a remembered area is kept meanwhile). */
+const areas = shallowRef<readonly TextAreaResponse[]>([]);
+/** The chosen surface (filled once the list exists): it narrows the areas. */
+const chosenScope = ref('');
+const areaOptions = computed(() => [...new Set(areas.value
+  .filter((entry) => chosenScope.value === '' || entry.scope === chosenScope.value).map((entry) => entry.area))]
+  .sort().map((area) => ({ value: area, label: area })));
+
+onMounted(async () => {
+  areas.value = await textAreas();
+});
+
 const list = useListView({
   viewKey: 'texts.table',
   title: textKey('web.texts.tableTitle'),
@@ -102,7 +116,7 @@ const list = useListView({
   filters: {
     scope: choiceFilter(textKey('web.texts.surface'), () => SCOPES.map((scope) => ({ value: scope,
       label: t(SCOPE_LABELS[scope]) }))),
-    area: textFilter(textKey('web.texts.area')),
+    area: choiceFilter(textKey('web.texts.area'), () => areaOptions.value),
     missing: choiceFilter(textKey('web.texts.missingFilter'), () => [{ value: ONLY, label: t('web.texts.onlyMissing') }]),
     modified: choiceFilter(textKey('web.texts.modifiedFilter'),
       () => [{ value: ONLY, label: t('web.texts.onlyModified') }]),
@@ -113,7 +127,7 @@ const list = useListView({
       ...pageParams(query),
       search: query.search || undefined,
       scope: (query.filters.scope || undefined) as Scope | undefined,
-      area: query.filters.area.trim() || undefined,
+      area: query.filters.area || undefined,
       language: query.context.languages.length === 0 ? undefined : [...query.context.languages],
       missing: query.filters.missing === ONLY || undefined,
       modified: query.filters.modified === ONLY || undefined,
@@ -128,6 +142,10 @@ watch(() => list.visibleColumns.value.filter((column) => column.key.startsWith(C
   if (codes.join() !== shownLanguages.value.join()) {
     shownLanguages.value = codes;
   }
+}, { immediate: true });
+
+watch(() => list.filters.scope, (scope) => {
+  chosenScope.value = scope;
 }, { immediate: true });
 
 // The rows were loaded again: they are the current state.
@@ -151,7 +169,6 @@ const editing = useInlineEditing<TextResponse, TextResponse>({
   send: saveText,
   current: (entry) => currentText(entry.key, entry.language),
   adopt: (_entry, saved) => saved,
-  isConflict: isTextConflict,
 });
 
 const shownCells = computed(() => new Set(list.rows.value.flatMap((row) =>
@@ -186,14 +203,15 @@ async function reset(entry: TextResponse): Promise<void> {
     return;
   }
   cellMessages.delete(id);
+  const language = locale.value; // of the server's message in the answer
   try {
     changed(await resetText(entry, entry.version));
   } catch (error) {
     if (!isApiError(error) || !REFUSALS.includes(error.status)) {
       throw error;
     }
-    cellMessages.set(id, error.code === ErrorCode.CONCURRENT_MODIFICATION ? t('web.texts.resetConflict')
-      : error.detail);
+    cellMessages.set(id, error.code === ErrorCode.CONCURRENT_MODIFICATION
+      ? { key: textKey('web.texts.resetConflict') } : { text: error.detail, language });
     await list.reload();
   }
 }
@@ -201,6 +219,12 @@ async function reset(entry: TextResponse): Promise<void> {
 /** A key in parts that end after each dot: the key column breaks there, not inside a word (`<wbr>`). */
 function keyParts(key: string): string[] {
   return key.split(/(?<=\.)/);
+}
+
+/** Why a reset of the cell failed, in the language of the page now. */
+function cellMessage(id: string): string | undefined {
+  const message = cellMessages.get(id);
+  return message === undefined ? undefined : messages.text(message, TRY_AGAIN);
 }
 
 function pendingLabel(id: string): string {
@@ -250,7 +274,7 @@ defineExpose({ reload: () => list.reload() });
         :english="englishFor(row.key)"
         :language-name="language.name"
         :editing="editing"
-        :message="cellMessages.get(cellId(row.key, language.code))"
+        :message="cellMessage(cellId(row.key, language.code))"
         @saved="changed"
         @reset="reset"
         @dismiss="cellMessages.delete(cellId(row.key, language.code))"

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
-import { jsonResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
+import { jsonResponse, problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { installTextsBackend, SERVER_REFUSED, TEXTS_PATH, type TextsBackend } from '@/test/textsServer';
 
 const WAIT = { timeout: 4000 };
@@ -117,12 +117,40 @@ describe('W25 text table', () => {
       .toEqual(['web.nav.shopping']), WAIT);
     await user.selectOptions(screen.getByLabelText('Changed texts'), 'All');
     expect(screen.getByLabelText('Missing texts').querySelectorAll('option')).toHaveLength(2);
-    await user.type(screen.getByLabelText('Area (second part of the key, exactly as in the key, e.g. login)'), 'nav');
+    await user.selectOptions(screen.getByLabelText('Area'), 'nav');
     await vi.waitFor(() => expect(lastQuery(server).get('area')).toBe('nav'), WAIT);
     await user.type(screen.getByLabelText('Search in key and text'), 'Bestand');
     await vi.waitFor(() => expect(lastQuery(server).get('search')).toBe('Bestand'), WAIT);
     await vi.waitFor(() => expect(screen.getAllByRole('rowheader').map((head) => head.textContent.trim()))
       .toEqual(['web.nav.stock']), WAIT);
+  });
+
+  it('M1-W0b (A2) W25, W25.1: the areas come from the server, each once, and only those of the chosen surface', async () => {
+    const { user, server } = await renderTexts({ setUp: (backend) => {
+      backend.put('android.nav.stock', 'en', 'Stock', 'Stock');
+    } });
+    const areas = () => [...screen.getByLabelText('Area').querySelectorAll('option')]
+      .map((option) => option.textContent.trim());
+    await vi.waitFor(() => expect(areas()).toEqual(['All', 'demo', 'list', 'mail', 'nav', 'texts']), WAIT);
+    expect(server.requestsTo('GET', `${TEXTS_PATH}/areas`)).toHaveLength(1);
+    await user.selectOptions(screen.getByLabelText('Area'), 'texts');
+    await vi.waitFor(() => expect(lastQuery(server).get('area')).toBe('texts'), WAIT);
+    await user.selectOptions(screen.getByLabelText('Surface'), 'App');
+    await vi.waitFor(() => expect(areas()).toEqual(['All', 'demo', 'nav']), WAIT);
+    // an area the surface does not have is taken back, not sent
+    await vi.waitFor(() => expect(lastQuery(server).has('area')).toBe(false), WAIT);
+    expect(lastQuery(server).get('scope')).toBe('android');
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W25.2: why a reset failed follows a language switch', async () => {
+    const { user, server } = await renderTexts();
+    server.on('POST', `${TEXTS_PATH}/reset`, () => problemResponse(422, 'RULE', 'An English reason.'));
+    await user.click(screen.getByRole('button', { name: 'Reset web.nav.shopping in Deutsch' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Reset' }));
+    expect(await screen.findByText('An English reason.')).toBeInTheDocument();
+    await languageSwitch(server, user)('Deutsch');
+    expect(screen.queryByText('An English reason.')).toBeNull();
+    expect(screen.getByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte versuchen Sie es erneut, um sie zu sehen.')).toBeInTheDocument();
   });
 
   it('W25.1, Q-UX-2: the shown languages are the column choice; hiding one asks only for the others, English stays',

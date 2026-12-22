@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, type AppOptions } from '@/test/app';
-import { jsonResponse, withPermissions } from '@/test/fakeServer';
+import { jsonResponse, problemResponse, withPermissions } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
 import { installTextsBackend, type TextsBackend } from '@/test/textsServer';
 
 const WAIT = { timeout: 4000 };
@@ -39,6 +40,13 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, code: string):
   await user.click(menuButton(code));
   await vi.waitFor(() => expect(menuButton(code)).toHaveAttribute('aria-expanded', 'true'));
   return document.getElementById(menuButton(code).getAttribute('aria-controls') ?? '') as HTMLElement;
+}
+
+/** A language that is not shipped, with one translation. */
+function addFrench(backend: TextsBackend): void {
+  backend.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, shipped: false,
+    version: 2 });
+  backend.put('web.nav.stock', 'fr', 'Stock', undefined, 0);
 }
 
 async function chooseAction(user: ReturnType<typeof userEvent.setup>, code: string, action: string): Promise<void> {
@@ -96,6 +104,7 @@ describe('W25.3 languages', () => {
     await user.type(within(dialog).getByLabelText('Name'), 'German');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await within(dialog).findByText('The language exists already.')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Code')).toHaveAccessibleDescription(/The language exists already\./);
   });
 
   it('W25.3: another default language is set; the previous one loses the flag', async () => {
@@ -160,24 +169,45 @@ describe('W25.3 languages', () => {
       expect(menu.getByRole('menuitem', { name: 'Make default language' })).toBeInTheDocument();
     });
 
-  it('W25.3: a shipped language cannot be deleted – the server\'s reason is shown', async () => {
-    const { user, backend } = await renderLanguages();
-    await chooseAction(user, 'de', 'Delete');
-    const question = await screen.findByRole('alertdialog');
-    expect(within(question).getByText('“Deutsch” and all 4 translated texts of this language will be deleted. This cannot be undone.'))
-      .toBeInTheDocument();
-    await user.click(within(question).getByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText('A shipped language cannot be deleted; deactivate it instead.')).toBeInTheDocument();
-    expect(backend.languages).toHaveLength(2);
+  it('M1-W0b (A4) W25, W25.3: a shipped language is marked and offers no "delete"; an added one does', async () => {
+    const { user } = await renderLanguages({}, addFrench);
+    expect(within(row('de')).getByText('Shipped')).toBeInTheDocument();
+    expect(within(row('en')).getByText('Shipped')).toBeInTheDocument();
+    expect(within(row('fr')).queryByText('Shipped')).toBeNull();
+    const german = within(await openMenu(user, 'de'));
+    expect(german.getByRole('menuitem', { name: 'Make default language' })).toBeInTheDocument();
+    expect(german.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(within(await openMenu(user, 'fr')).getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+  });
+
+  it('W25.3, M1-W0b (D) Q-I18N-3: a refused deletion shows the server\'s reason until it is dismissed; it follows a '
+    + 'language switch', async () => {
+    const { user, backend, server } = await renderLanguages({}, addFrench);
+    server.on('DELETE', '/api/v1/i18n/languages/fr', () => problemResponse(422, 'RULE', 'An English reason.'));
+    await chooseAction(user, 'fr', 'Delete');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('An English reason.')).toBeInTheDocument();
+    expect(backend.languages).toHaveLength(3);
+    await switchLanguage(server, user, 'Deutsch');
+    expect(screen.queryByText('An English reason.')).toBeNull();
+    expect(screen.getByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte versuchen Sie es erneut, um sie zu sehen.')).toBeInTheDocument();
+    await switchLanguage(server, user, 'English');
     await user.click(screen.getByRole('button', { name: 'Close message' }));
-    expect(screen.queryByText('A shipped language cannot be deleted; deactivate it instead.')).toBeNull();
+    expect(screen.queryByText('An English reason.')).toBeNull();
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W25.3: the reason of a refused "make default" follows a language switch', async () => {
+    const { user, server } = await renderLanguages();
+    server.on('PUT', '/api/v1/i18n/languages/de', () => problemResponse(422, 'RULE', 'An English reason.'));
+    await chooseAction(user, 'de', 'Make default language');
+    expect(await screen.findByText('An English reason.')).toBeInTheDocument();
+    await switchLanguage(server, user, 'Deutsch');
+    expect(screen.getByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte versuchen Sie es erneut, um sie zu sehen.')).toBeInTheDocument();
   });
 
   it('W25.3: an added language can be deleted, with its version as If-Match', async () => {
-    const { user, backend, server } = await renderLanguages({ before: () => undefined }, (languages) => {
-      languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, shipped: false, version: 2 });
-      languages.put('web.nav.stock', 'fr', 'Stock', undefined, 0); // one translation
-    });
+    const { user, backend, server } = await renderLanguages({}, addFrench);
     await chooseAction(user, 'fr', 'Delete');
     expect(within(await screen.findByRole('alertdialog')).getByText(
       '“Français” and its one translated text will be deleted. This cannot be undone.')).toBeInTheDocument();
