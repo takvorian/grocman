@@ -19,7 +19,7 @@ const TECHNICAL_ATTRIBUTES = new Set([
   'aria-current', 'aria-haspopup', 'aria-hidden', 'aria-live', 'aria-modal', 'aria-controls', 'aria-labelledby',
   'aria-describedby', 'aria-expanded', 'aria-checked', 'aria-pressed', 'aria-selected', 'aria-invalid',
   'aria-required', 'aria-atomic', 'aria-busy', 'aria-orientation',
-  'variant', 'tone', 'icon', 'size',
+  'variant', 'tone', 'icon', 'size', 'politeness',
 ]);
 /**
  * N8: `value` is a technical value (an option's or a choice's code), except on the elements that show it as their

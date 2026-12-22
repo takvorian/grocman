@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
+import { apiOperationModules } from './tools/apiOperationModules.ts';
 import { readBuiltInTexts } from './tools/builtInTexts.ts';
 
 /** Backend the dev server forwards /api to; override with GROCMAN_BACKEND_URL. */
@@ -13,7 +14,7 @@ const MINIMUM_LINE_COVERAGE = 90;
 const TEXT_DIRECTORY = fileURLToPath(new URL('../backend/src/main/resources/i18n', import.meta.url));
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), apiOperationModules()],
   resolve: {
     alias: [
       { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },

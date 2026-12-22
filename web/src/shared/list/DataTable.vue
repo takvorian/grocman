@@ -1,8 +1,10 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string, C">
-import { computed, useId } from 'vue';
+import { computed, useId, watch } from 'vue';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
-import { UiButton, UiIcon, UiMenuButton, UiMessage, type IconName, type MenuEntry } from '@/shared/ui';
+import {
+  UiButton, UiIcon, UiLiveRegion, UiMenuButton, UiMessage, useAnnouncer, type IconName, type MenuEntry,
+} from '@/shared/ui';
 import { alignsEnd, cellText, type CellFormat, type CellValue, type ListColumn } from './columns';
 import type { FilterDefinitions } from './filters';
 import ListColumnChooser from './ListColumnChooser.vue';
@@ -51,9 +53,15 @@ function actionsLabel(row: Row): string {
   return t('web.list.rowActions', [first === undefined ? '' : cellText(first, row, cellFormat.value)]);
 }
 const empty = computed(() => status.value === 'ready' && props.list.rows.value.length === 0);
-/** Announced politely after each load (screen readers), not while typing. */
-const announcement = computed(() => (status.value === 'ready' && !props.list.loading.value
-  ? t('web.list.count', [format.number(props.list.total.value)]) : ''));
+/** Announced politely after each completed load (screen readers), not while typing; the same count again too. */
+const announcer = useAnnouncer();
+watch(() => status.value === 'ready' && !props.list.loading.value, (loaded) => {
+  if (loaded) {
+    announcer.announce(t('web.list.count', [format.number(props.list.total.value)]));
+  } else {
+    announcer.clear();
+  }
+}, { immediate: true });
 
 function ariaSort(column: ListColumn<Row, S>): 'ascending' | 'descending' | 'none' | undefined {
   if (column.sortField === undefined) {
@@ -98,7 +106,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
       :dismiss-label="t('web.list.dismiss')" @dismiss="list.dismissRememberFailure()">
       {{ t('web.list.viewNotSaved') }}
     </UiMessage>
-    <p class="visually-hidden" role="status">{{ announcement }}</p>
+    <UiLiveRegion :announcer="announcer" />
     <div class="data-table__region" role="region" :aria-labelledby="captionId" tabindex="0">
       <table class="data-table__table" :aria-busy="list.loading.value ? 'true' : 'false'">
         <caption :id="captionId" class="visually-hidden">{{ t(list.options.title) }}</caption>

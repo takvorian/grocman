@@ -94,11 +94,23 @@ describe('edit pages of records that are gone (W00.7, W24)', () => {
   });
 
   it('W00.7: an id the server rejects as invalid (400) is "not found" too', async () => {
-    await expectGone(await renderPage('/settings/users/99999999999999999999', (server) => {
+    await expectGone(await renderPage('/settings/users/9007199254740991', (server) => {
       server.on('GET', /^\/api\/v1\/users\/\d{15,}$/, () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.',
         { errors: [{ field: 'id', code: 'INVALID', message: 'Invalid.' }] }));
     }), 'settingsUsers');
   });
+
+  it.each([
+    ['/settings/users/99999999999999999999', 'settingsUsers', /^\/api\/v1\/users\/\d+$/],
+    ['/settings/users/007', 'settingsUsers', /^\/api\/v1\/users\/\d+$/],
+    ['/settings/users/roles/99999999999999999999', 'settingsUsersRoles', /^\/api\/v1\/roles\/\d+$/],
+  ])('M1-W0 (8) W00.7: an id that is no canonical safe integer (%s) is "not found" at once, without a request',
+    async (path, list, endpoint) => {
+      const app = await renderPage(path);
+      expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+      expect(app.server.requests.filter((request) => endpoint.test(new URL(request.url).pathname))).toEqual([]);
+      await expectGone(app, list);
+    });
 
   it.each([
     ['403', () => problemResponse(403, 'FORBIDDEN', 'Forbidden.')],

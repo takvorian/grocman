@@ -1,10 +1,14 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { api, call, ErrorCode, isApiError, type ApiError, type SettingChangeRequest, type SettingResponse } from '@/api';
+import {
+  api, call, ErrorCode, isApiError, type ApiError, type SettingChangeRequest, type SettingResponse,
+} from '@/api';
 import { developerLog } from '@/shared/composables/developerLog';
 import { confirm } from '@/shared/composables/confirmation';
-import { trackUnsavedChanges } from '@/shared/form';
+import {
+  serverFieldMessage, trackUnsavedChanges, useStoredMessages, type StoredFieldMessage,
+} from '@/shared/form';
 import { useFormat } from '@/shared/format';
-import { textKey, useText, type TextKey } from '@/shared/i18n';
+import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
 import { knowsValues } from './settingDisplay';
 import type { SettingText, SettingTexts } from './settingTexts';
@@ -37,13 +41,17 @@ interface MutableEntry {
   input: EditorValue;
   resetRequested: boolean;
   secretInput: string | undefined;
-  errors: FieldMessage[];
+  /** Resolved when drawn, so they follow a language switch (Q-I18N-3). */
+  errors: StoredFieldMessage[];
 }
 
 /** The message of the settings as a whole (below the fields, above the buttons). */
 export interface SettingsMessage {
   tone: 'error' | 'info';
   key: TextKey;
+  args?: readonly TextArgument[];
+  /** The language of a server text among the arguments (`StoredText`). */
+  language?: string;
 }
 
 export interface SettingEntriesOptions {
@@ -84,14 +92,15 @@ export function settingFieldId(key: string): string {
  * with an enum the web app does not declare (`shared/i18n/dynamicKeys.ts`), is not shown (never a raw key).
  */
 export function useSettingEntries(options: SettingEntriesOptions) {
-  const { t } = useText();
+  const { t, locale } = useText();
+  const stored = useStoredMessages();
   const format = useFormat();
   const entries = ref<MutableEntry[]>([]);
   const loading = ref(true);
   const busy = ref(false);
   const message = shallowRef<SettingsMessage | undefined>();
 
-  function changed(entry: SettingEntry): boolean {
+  function changed(entry: Omit<SettingEntry, 'errors'>): boolean {
     if (entry.setting.secret) {
       return entry.secretInput !== undefined && entry.secretInput !== '';
     }
@@ -101,7 +110,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   const dirty = computed(() => entries.value.some(changed));
   /** The save running now, so that leaving waits for its answer before it asks (W00.7). */
   let saving: Promise<unknown> | undefined;
-  onBeforeUnmount(trackUnsavedChanges(() => dirty.value, () => saving ?? Promise.resolve()));
+  onBeforeUnmount(trackUnsavedChanges(() => dirty.value, () => saving));
 
   function fresh(setting: SettingResponse, texts: SettingText): MutableEntry {
     return { setting, texts, input: currentEditorValue(setting), resetRequested: false, secretInput: undefined,
@@ -133,8 +142,10 @@ export function useSettingEntries(options: SettingEntriesOptions) {
    * messages; unchanged entries follow the server; an entry with the user's unsaved change keeps it and the version it
    * was read with, so that a later save cannot silently overwrite a change made meanwhile.
    */
-  function adopt(settings: readonly SettingResponse[], replaced: (entry: MutableEntry, next: SettingResponse) => boolean):
-    void {
+  function adopt(
+    settings: readonly SettingResponse[],
+    replaced: (entry: MutableEntry, next: SettingResponse) => boolean,
+  ): void {
     const previous = new Map(entries.value.map((entry) => [entry.setting.key, entry]));
     entries.value = withTexts(settings).map(({ setting, texts }) => {
       const entry = previous.get(setting.key);
@@ -212,8 +223,8 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     }
   }
 
-  function problemMessage(problem: EditorProblem): FieldMessage {
-    return { code: problem, message: t(PROBLEM_TEXTS[problem], [format.number(MAX_INTEGER_DIGITS)]) };
+  function problemMessage(problem: EditorProblem): StoredFieldMessage {
+    return { code: problem, key: PROBLEM_TEXTS[problem], args: [format.number(MAX_INTEGER_DIGITS)] };
   }
 
   /**
@@ -234,7 +245,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   }
 
   /** 400: the errors of `settings[i].…` belong to the i-th sent entry; others are the message of the page. */
-  function showFieldErrors(error: ApiError, sent: readonly MutableEntry[]): void {
+  function showFieldErrors(error: ApiError, sent: readonly MutableEntry[], language: string): void {
     let unplaced = error.fieldErrors.length === 0;
     for (const fieldError of error.fieldErrors) {
       const index = ENTRY_FIELD.exec(fieldError.field)?.[1];
@@ -242,7 +253,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
       if (entry === undefined) {
         unplaced = true;
       } else {
-        entry.errors = [...entry.errors, { code: fieldError.code, message: fieldError.message }];
+        entry.errors = [...entry.errors, serverFieldMessage(fieldError, language)];
       }
     }
     message.value = { tone: 'error', key: unplaced ? textKey('web.settings.invalid.other')
@@ -262,7 +273,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     for (const key of conflicting) {
       const entry = find(key);
       if (entry !== undefined) {
-        entry.errors = [{ code: CONFLICT_CODE, message: t('web.settings.conflict.field') }];
+        entry.errors = [{ code: CONFLICT_CODE, key: textKey('web.settings.conflict.field') }];
       }
     }
     options.applied(current);
@@ -283,6 +294,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   async function sendNow(sent: MutableEntry[]): Promise<boolean> {
     busy.value = true;
     message.value = undefined;
+    const language = locale.value; // of the server's messages in the answer
     try {
       const answer = await call(api.changeSettings({ body: { settings: sent.map(changeFor) } }));
       adopt(answer, (entry) => sent.includes(entry));
@@ -293,7 +305,10 @@ export function useSettingEntries(options: SettingEntriesOptions) {
       if (isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
         await resolveConflict(sent);
       } else if (isApiError(error) && error.status === BAD_REQUEST) {
-        showFieldErrors(error, sent);
+        showFieldErrors(error, sent, language);
+      } else if (isApiError(error) && error.status === UNPROCESSABLE) {
+        // M1-W0 (9): a business rule refused the change; the server says which (plain text, shown literally)
+        message.value = { tone: 'error', key: textKey('web.settings.refused'), args: [error.detail], language };
       } else {
         throw error;
       }
@@ -336,11 +351,14 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   }
 
   return {
-    entries: computed<readonly SettingEntry[]>(() => entries.value), loading, busy, message, dirty, load, setInput,
-    resetToDefault, setSecretInput, discard, save, deleteSecret, changed, canChange: options.canChange,
+    entries: computed<readonly SettingEntry[]>(() => entries.value
+      .map((entry) => ({ ...entry, errors: stored.fieldMessages(entry.errors) }))),
+    loading, busy, message, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed,
+    canChange: options.canChange,
   };
 }
 
 const BAD_REQUEST = 400;
+const UNPROCESSABLE = 422;
 
 export type SettingEntries = ReturnType<typeof useSettingEntries>;

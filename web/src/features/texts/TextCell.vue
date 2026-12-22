@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick } from 'vue';
 import type { TextResponse } from '@/api';
-import { confirmDiscard } from '@/shared/form';
+import { confirmDiscard, useStoredMessages } from '@/shared/form';
 import { enumKey, useText } from '@/shared/i18n';
 import { UiBadge, UiButton, UiMessage, UiTextArea, type BadgeTone } from '@/shared/ui';
 import { describePlaceholders, referencePlaceholders } from './textRules';
@@ -27,6 +27,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ saved: [entry: TextResponse]; reset: [entry: TextResponse]; dismiss: [] }>();
 const { t } = useText();
+const messages = useStoredMessages();
 
 const TONES: Record<TextResponse['status'], BadgeTone> = { DEFAULT: 'neutral', MODIFIED: 'accent', MISSING: 'warning' };
 const edit = computed(() => props.editing.edit(props.cellId));
@@ -131,7 +132,7 @@ async function keepMine(): Promise<void> {
         :label="t('web.texts.textIn', [entry.key, languageName])"
         :lang="entry.language"
         :hint="hint"
-        :errors="edit.errors"
+        :errors="messages.fieldMessages(edit.errors)"
         :readonly="edit.busy"
         :aria-busy="edit.busy ? 'true' : undefined"
         :rows="2"

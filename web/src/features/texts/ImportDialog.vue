@@ -53,19 +53,24 @@ watch(() => props.open, (open) => {
   }
 });
 
-/**
- * A file named like an export of an existing language chooses that language. A file named otherwise clears a language
- * that an earlier file chose, so that no file is imported into the language of another one; a language the user
- * picked stays.
- */
 /** The existing language a file is named for (`texts_de.json`), if any. */
 function languageOf(chosen: File | null): LanguageDetailsResponse | undefined {
   const code = chosen === null ? undefined : EXPORT_NAME.exec(chosen.name)?.[1];
   return props.languages.find((entry) => entry.code.toLowerCase() === code?.toLowerCase());
 }
 
+/**
+ * A file named like an export of an existing language chooses that language, unless the user picked one in this
+ * dialog (M1-W0 (7)): that choice stays, and a file named for another language is asked about on import. A file named
+ * otherwise clears a language that an earlier file chose, so that no file is imported into the language of another
+ * one.
+ */
 watch(file, (chosen) => {
   const known = languageOf(chosen);
+  const picked = language.value !== '' && !languageFromFile.value;
+  if (picked) {
+    return;
+  }
   if (known !== undefined) {
     language.value = known.code;
     languageFromFile.value = true;

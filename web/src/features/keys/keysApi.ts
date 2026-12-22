@@ -42,8 +42,8 @@ export function loadKeyType(id: number): Promise<KeyType> {
 }
 
 /** Per booking type its key type, if any (W22.3: only free booking types can be assigned). */
-export async function loadBookingTypes(): Promise<BookingTypeResponse[]> {
-  return (await call(api.listBookingTypes())).content;
+export async function loadBookingTypes(signal?: AbortSignal): Promise<BookingTypeResponse[]> {
+  return (await call(api.listBookingTypes({ signal }))).content;
 }
 
 export function createKeyType(body: KeyTypeCreateRequest): Promise<KeyType> {

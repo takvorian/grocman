@@ -6,7 +6,8 @@ import { ROLE_NAME_MAX_LENGTH } from './limits';
 import { nameAtField } from './uniqueName';
 import { useDeletion } from '@/shared/composables/deletion';
 import {
-  FormActions, FormStatus, maxLength, RecordUnavailable, required, useForm, useRoutedRecord, type FormState,
+  FormActions, FormStatus, maxLength, navigateAfterSave, RecordUnavailable, required, useForm, useRoutedRecord,
+  type FormState,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -32,7 +33,6 @@ const format = useFormat();
 const route = useRoute();
 const router = useRouter();
 const deletion = useDeletion();
-const id = route.params.id === undefined ? undefined : Number(route.params.id);
 const role = ref<RoleResponse>();
 const matrix = ref<PermissionsResponse>();
 const editable = computed(() => role.value?.editable ?? true);
@@ -44,7 +44,9 @@ function toForm(response: RoleResponse): FormState<RoleForm> {
   return { values: { name: response.name, permissions: [...response.permissions] }, version: response.version };
 }
 
-const record = useRoutedRecord({ reload: load, onGone: () => form.reset() });
+const record = useRoutedRecord({ idParam: route.params.id, reload: load, onGone: () => form.reset() });
+/** Without an id in the address the page creates a role. */
+const id = route.params.id === undefined ? undefined : record.id;
 
 /** The permission matrix (once) and the role, if the page edits one. */
 async function load(): Promise<void> {
@@ -96,7 +98,7 @@ function backToList(): void {
 
 async function submit(): Promise<void> {
   if (await form.submit() !== undefined) {
-    backToList();
+    await navigateAfterSave(form, router, { name: UsersRoute.ROLES });
   }
 }
 
