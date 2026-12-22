@@ -2,6 +2,8 @@
 
 Stand 18.12.2026. Ergebnis der Recherche vor M1: Schnittstellen, Nutzungsbedingungen und Beispielantworten als Testvorlagen. Mit „unverified" Markiertes ist vor der Verwendung nachzuprüfen.
 
+**Nachgeprüft am 22.12.2026 in `Barcode-Dienste-Nachpruefung.md`; wo beide sich widersprechen, gilt die Nachprüfung.** Berichtigt sind: opengtindb.org nennt eine Lizenz (GNU FDL); Open Food Facts beantwortet die Überschreitung des Limits mit HTTP 429; USDA FoodData Central wird nicht mehr als eingebauter Anbieter empfohlen. Die Beispielantworten als Testvorlagen stehen weiter hier.
+
 ## Barcode lookup providers: research report (as of 2026-12-18)
 
 I made all live requests today with UA `HouseholdStockResearch/0.1 (research test)`. Test codes: 4000417025005, 3017620422003 and 5449000000996 as known products. 4099512736480 is a made-up code with a valid check digit and was not found anywhere. I created no files outside the scratchpad.
