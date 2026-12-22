@@ -128,7 +128,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
       {{ t('web.list.viewNotSaved') }}
     </UiMessage>
     <UiLiveRegion :announcer="announcer" />
-    <div class="data-table__region" role="region" :aria-labelledby="captionId" tabindex="0">
+    <div class="data-table__region" role="region" :aria-labelledby="captionId" tabindex="0" data-focus-home>
       <table class="data-table__table" :class="{ 'data-table__table--compact': list.options.compact }"
         :aria-busy="list.loading.value ? 'true' : 'false'">
         <caption :id="captionId" class="visually-hidden">{{ t(list.options.title) }}</caption>

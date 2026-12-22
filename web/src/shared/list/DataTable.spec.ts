@@ -9,6 +9,7 @@ import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, IN_USE_NAME, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import type { ViewStateResponse } from '@/api';
 import { jsonResponse, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
 
 const VIEW_PATH = '/api/v1/me/views/demo.items';
 const WAIT = { timeout: 4000 };
@@ -223,6 +224,20 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('No entries match the search and the filters.')).toBeInTheDocument();
     expect(server.requestsTo('GET', DEMO_PATH).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W00.6: the server\'s reason of a refused list is not shown in another language', async () => {
+    const { server, user } = await renderDemo([], {
+      before: (fake) => fake.on('GET', DEMO_PATH, (request) => (new URL(request.url).searchParams.has('q')
+        ? problemResponse(404, 'NOT_FOUND', 'An English reason.')
+        : jsonResponse({ content: [], page: 0, size: 25, totalElements: 0 }))),
+    });
+    await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'zz');
+    expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('An English reason.');
+    await switchLanguage(server, user, 'Deutsch');
+    expect(screen.getByRole('alert')).toHaveTextContent('Die Liste konnte nicht geladen werden.');
+    await switchLanguage(server, user, 'English');
+    expect(screen.getByRole('alert')).toHaveTextContent('An English reason.');
   });
 
   it('W00.6: columns can be hidden and shown; one column always stays', async () => {

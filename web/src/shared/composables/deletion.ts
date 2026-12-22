@@ -1,6 +1,8 @@
-import { readonly, ref, type Ref } from 'vue';
+import { computed, readonly, ref, shallowRef, type Ref } from 'vue';
 import { ErrorCode, ifMatch, isApiError } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
+import { rememberFocus } from '@/shared/composables/focusReturn';
+import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form/storedMessages';
 import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
 
 /** W00.7: one deletion, as `useDeletion().remove` takes it. */
@@ -53,22 +55,25 @@ const UNPROCESSABLE = 422;
 /**
  * W00.7: deleting with the usual question. A 409 `CONCURRENT_MODIFICATION` (someone changed it meanwhile) becomes a
  * message that says so; a business refusal (409/422, such as `KEY_IN_USE`) shows the server's `detail`; a 404 means
- * it is gone already: `done` runs as after a deletion. After a refusal `refresh` runs (pass `list.reload`), so the
+ * it is gone already: `done` runs as after a deletion. The focus stays with the row, or goes to the list once the row is
+ * gone (Q-UX-1). After a refusal `refresh` runs (pass `list.reload`), so the
  * page shows what someone else changed. Everything else is thrown on to the global handler. One deletion at a time.
  */
 export function useDeletion(): Deletion {
-  const { t } = useText();
+  const { locale } = useText();
+  const stored = useStoredMessages();
   const busy = ref(false);
-  const message = ref<string>();
+  const message = shallowRef<StoredText>();
 
   /** Sends the DELETE; `false` when the server refused it (the message says why). */
   async function send(request: DeletionRequest): Promise<boolean> {
+    const language = locale.value; // of the server's message in the answer
     try {
       await request.send(ifMatch(request.version));
     } catch (error) {
       if (isApiError(error) && (error.status === CONFLICT || error.status === UNPROCESSABLE)) {
         message.value = error.code === ErrorCode.CONCURRENT_MODIFICATION
-          ? t('web.delete.changed', [request.name]) : error.detail;
+          ? { key: textKey('web.delete.changed'), args: [request.name] } : { text: error.detail, language };
         return false;
       }
       if (!isApiError(error, ErrorCode.NOT_FOUND)) {
@@ -83,6 +88,7 @@ export function useDeletion(): Deletion {
       return false; // a second click while the question is open or the request runs
     }
     busy.value = true;
+    const restoreFocus = rememberFocus();
     try {
       if (!(await confirmDelete(request.name, request.question))) {
         return false;
@@ -93,12 +99,13 @@ export function useDeletion(): Deletion {
       return deleted;
     } finally {
       busy.value = false;
+      await restoreFocus();
     }
   }
 
   return {
     busy: readonly(busy),
-    message: readonly(message),
+    message: computed(() => (message.value === undefined ? undefined : stored.text(message.value, TRY_AGAIN))),
     dismiss: () => {
       message.value = undefined;
     },
