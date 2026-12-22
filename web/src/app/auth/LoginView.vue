@@ -8,7 +8,7 @@ import { useSessionStore } from '@/app/stores/session';
 import BarePage from '@/app/views/BarePage.vue';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
-import { AppLogo, UiButton, UiCheckbox, UiMessage, UiTextField } from '@/shared/ui';
+import { AppLogo, UiButton, UiCheckbox, UiMessage, UiTextField, type FieldMessage } from '@/shared/ui';
 
 /**
  * W01: sign-in. Only texts under web.login.* and common.app.* exist before sign-in. The server answers every wrong
@@ -21,7 +21,7 @@ const MILLISECONDS_PER_SECOND = 1000;
 /** L5: how often the remaining waiting time is recomputed; its text changes at most once a second. */
 const COUNTDOWN_INTERVAL = MILLISECONDS_PER_SECOND;
 
-const { t } = useText();
+const { t, locale } = useText();
 const format = useFormat();
 const route = useRoute();
 const router = useRouter();
@@ -32,6 +32,8 @@ const password = ref('');
 const rememberMe = ref(false);
 const busy = ref(false);
 const failure = ref<ApiError | null>(null);
+/** The language of the server's messages in `failure`: the page's when the request was sent (Q-I18N-3). */
+const failureLanguage = ref('');
 /** L5: end of the lock-out (epoch milliseconds) and the time last looked at. */
 const lockedUntil = ref<number | null>(null);
 const now = ref(Date.now());
@@ -68,8 +70,16 @@ const message = computed(() => {
   if (lockedUntil.value !== null) {
     return t('web.login.locked', [format.relativeDuration((lockedUntil.value - now.value) / MILLISECONDS_PER_SECOND)]);
   }
-  return error.detail === '' ? t('web.login.unavailable') : error.detail;
+  if (error.detail === '') {
+    return t('web.login.unavailable');
+  }
+  return failureLanguage.value === locale.value ? error.detail : t('web.login.failed');
 });
+
+/** The server's messages of a field; after a language switch the general message stands for them. */
+function errorsOf(field: string): readonly FieldMessage[] {
+  return failureLanguage.value === locale.value ? failure.value?.errorsOf(field) ?? [] : [];
+}
 
 function show(error: ApiError): void {
   failure.value = error;
@@ -83,6 +93,7 @@ async function submit(): Promise<void> {
   failure.value = null;
   lockedUntil.value = null;
   stopCountdown();
+  failureLanguage.value = locale.value;
   try {
     await session.signIn({ username: username.value, password: password.value, rememberMe: rememberMe.value });
     await router.replace(safeRedirect(route.query[REDIRECT_QUERY]));
@@ -110,7 +121,7 @@ async function submit(): Promise<void> {
         id="login-username"
         v-model="username"
         :label="t('web.login.username')"
-        :errors="failure?.errorsOf(USERNAME_FIELD) ?? []"
+        :errors="errorsOf(USERNAME_FIELD)"
         autocomplete="username"
         autocapitalize="none"
         :spellcheck="false"
@@ -120,7 +131,7 @@ async function submit(): Promise<void> {
         id="login-password"
         v-model="password"
         :label="t('web.login.password')"
-        :errors="failure?.errorsOf(PASSWORD_FIELD) ?? []"
+        :errors="errorsOf(PASSWORD_FIELD)"
         type="password"
         autocomplete="current-password"
         required

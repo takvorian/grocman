@@ -1144,4 +1144,14 @@ describe('permissions (W07, Q-SEC-7)', () => {
     expect(server.requestsTo('GET', UNITS_PATH)).toHaveLength(0);
     expect(screen.queryByRole('link', { name: 'Units' })).toBeNull();
   });
+
+  it('M1-W0b (C2) W07.1, Q-UX-1: after saving a unit in place the focus is on "save", never on the page', async () => {
+    const { user, server } = await renderUnit(1, 'Gram');
+    await user.type(panel('Gram').getByRole('textbox', { name: 'Name' }), '!');
+    await user.click(panel('Gram').getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Unit “Gram!”' });
+    expect(server.requestsTo('PUT', `${UNITS_PATH}/1`)).toHaveLength(1);
+    await settle();
+    expect(panel('Gram!').getByRole('button', { name: 'Save' })).toHaveFocus();
+  });
 });

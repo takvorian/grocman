@@ -48,6 +48,8 @@ const columns = listColumns<KeyType>()([
   { key: 'usedFor', label: textKey('web.keys.types.usedFor'), value: usedFor, sortField: 'usedFor' },
   { key: 'keyCount', label: textKey('web.keys.types.keyCount'), type: 'number', value: (type) => type.keyCount,
     sortField: 'keyCount' },
+  { key: 'usageCount', label: textKey('web.keys.types.usageCount'), type: 'number', value: (type) => type.usageCount,
+    sortField: 'usageCount' },
   { key: 'required', label: textKey('web.keys.types.required'), type: 'boolean',
     value: (type) => (type.usage === 'PRODUCT' ? null : type.required) },
   { key: 'shipped', label: textKey('web.keys.types.shipped'), type: 'boolean', value: (type) => type.system,

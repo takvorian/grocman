@@ -2,6 +2,7 @@
 import { ref, useId } from 'vue';
 import { ErrorCode, isApiError, type AccessTokenResponse } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
+import { rememberFocus } from '@/shared/composables/focusReturn';
 import { installationTimeZone } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
@@ -32,7 +33,17 @@ const columns = listColumns<AccessTokenResponse>()([
     sortField: 'expiresAt' },
 ]);
 
+/** Q-UX-1: the row goes with the token; the focus then goes to the list. */
 async function revoke(token: AccessTokenResponse): Promise<void> {
+  const restoreFocus = rememberFocus();
+  try {
+    await askAndRevoke(token);
+  } finally {
+    await restoreFocus();
+  }
+}
+
+async function askAndRevoke(token: AccessTokenResponse): Promise<void> {
   const confirmed = await confirm({
     title: textKey('web.users.tokens.revokeTitle'),
     message: textKey('web.users.tokens.revokeMessage'),

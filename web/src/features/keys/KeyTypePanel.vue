@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from 'vue';
+import { computed, onMounted, ref, shallowRef, useId } from 'vue';
 import { isApiError, type BookingTypeResponse } from '@/api';
 import { useDeletion } from '@/shared/composables/deletion';
-import { FormActions, FormStatus, maxLength, required, useForm, type FormState } from '@/shared/form';
+import { keepingFocus } from '@/shared/composables/focusReturn';
+import {
+  FormActions, FormStatus, maxLength, required, TRY_AGAIN, useForm, useStoredMessages, type FormState, type StoredText,
+} from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import {
@@ -25,7 +28,8 @@ import { KEY_TYPE_NAME_MAX_LENGTH } from './limits';
  */
 const props = defineProps<{ typeId: number; bookingTypes: readonly BookingTypeResponse[]; canWrite: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
-const { t } = useText();
+const { t, locale } = useText();
+const messages = useStoredMessages();
 const format = useFormat();
 const deletion = useDeletion();
 const headingId = useId();
@@ -37,8 +41,9 @@ const status = ref<'loading' | 'ready' | 'gone'>('loading');
  * A change of the keys runs (a key, the order, a deletion): until it is answered the order cannot be moved and the key
  * menus are disabled, visibly, so no change is sent with outdated versions and none is dropped unseen.
  */
-const busy = ref(false);
-const keysMessage = ref<string>();
+const changing = ref(false);
+const busy = computed(() => changing.value || deletion.busy.value);
+const keysMessage = shallowRef<StoredText>();
 const editing = ref<{ key?: Key }>();
 
 interface KeyTypeForm {
@@ -95,7 +100,7 @@ async function afterNotFound(): Promise<void> {
     }
     throw error;
   }
-  keysMessage.value = t('web.keys.keys.gone');
+  keysMessage.value = { key: textKey('web.keys.keys.gone') };
   await reloadKeys();
 }
 
@@ -151,30 +156,39 @@ onMounted(async () => {
 
 /**
  * Runs one change of the keys. A refusal of the server (4xx with a reason) is shown above the keys and the keys are
- * read again; someone else's change (409) says so. Anything else goes on to the global handler.
+ * read again; someone else's change (409) says so. Anything else goes on to the global handler. The focus stays with
+ * the control that started it.
  */
 async function change(action: () => Promise<void>): Promise<void> {
   if (busy.value) {
     return;
   }
-  busy.value = true;
-  keysMessage.value = undefined;
-  deletion.dismiss();
-  try {
-    await action();
-  } catch (error) {
-    if (!isApiError(error) || error.status < BAD_REQUEST || error.status >= SERVER_ERROR) {
-      throw error;
+  await keepingFocus(async () => {
+    changing.value = true;
+    keysMessage.value = undefined;
+    deletion.dismiss();
+    const language = locale.value; // of the server's message in the answer
+    try {
+      await action();
+    } catch (error) {
+      await changeRefused(error, language);
+    } finally {
+      changing.value = false;
     }
-    if (isNotFound(error)) {
-      await afterNotFound();
-      return;
-    }
-    keysMessage.value = isConflict(error) ? t('web.keys.keys.conflict') : error.detail;
-    await reloadKeys();
-  } finally {
-    busy.value = false;
+  });
+}
+
+/** `language`: that of the page when the request was sent. */
+async function changeRefused(error: unknown, language: string): Promise<void> {
+  if (!isApiError(error) || error.status < BAD_REQUEST || error.status >= SERVER_ERROR) {
+    throw error;
   }
+  if (isNotFound(error)) {
+    await afterNotFound();
+    return;
+  }
+  keysMessage.value = isConflict(error) ? { key: textKey('web.keys.keys.conflict') } : { text: error.detail, language };
+  await reloadKeys();
 }
 
 const BAD_REQUEST = 400;
@@ -201,18 +215,13 @@ async function remove(key: Key): Promise<void> {
   if (busy.value) {
     return;
   }
-  busy.value = true;
   keysMessage.value = undefined;
-  try {
-    await deletion.remove({ name: key.name, version: key.version, send: (headers) => deleteKey(key, headers),
-      done: async () => {
-        await reloadKeys();
-        emit('changed');
-      },
-      refresh: reloadKeys });
-  } finally {
-    busy.value = false;
-  }
+  await deletion.remove({ name: key.name, version: key.version, send: (headers) => deleteKey(key, headers),
+    done: async () => {
+      await reloadKeys();
+      emit('changed');
+    },
+    refresh: reloadKeys });
 }
 
 /**
@@ -296,7 +305,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <section class="key-type" :aria-labelledby="headingId">
+  <section class="key-type" :aria-labelledby="headingId" tabindex="-1" data-focus-home>
     <h2 :id="headingId" class="key-type__heading">
       {{ keyType === undefined ? t('web.keys.type.loading') : t('web.keys.type.heading', [keyType.name]) }}
     </h2>
@@ -339,7 +348,7 @@ async function submit(): Promise<void> {
       </div>
       <UiMessage v-if="keysMessage !== undefined" :dismiss-label="t('web.list.dismiss')"
         @dismiss="keysMessage = undefined">
-        {{ keysMessage }}
+        {{ messages.text(keysMessage, TRY_AGAIN) }}
       </UiMessage>
       <UiMessage v-if="deletion.message.value !== undefined" :dismiss-label="t('web.list.dismiss')"
         @dismiss="deletion.dismiss()">

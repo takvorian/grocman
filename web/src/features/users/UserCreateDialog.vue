@@ -7,7 +7,6 @@ import { UiDialog, UiMultiSelect, UiSelectField, UiTextField } from '@/shared/ui
 import { useLanguageOptions, useRoles } from './choices';
 import { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, sameAs, usePasswordRules } from '@/shared/account';
 import { USERNAME_MAX_LENGTH } from './limits';
-import { nameAtField } from './uniqueName';
 
 /**
  * W24.1: a new user. With a password the user must change it at the first sign-in; without one it is a technical user
@@ -48,14 +47,14 @@ const form = useForm({
   },
   labels: { username: textKey('web.users.username'), roleIds: textKey('web.users.roles') },
   unordered: ['roleIds'],
-  save: (values) => nameAtField('username', call(api.createUser({ body: {
+  save: (values) => call(api.createUser({ body: {
     username: values.username.trim(),
     displayName: values.displayName.trim(),
     roleIds: values.roleIds.map(Number),
     ...(values.email.trim() === '' ? {} : { email: values.email.trim() }),
     ...(values.language === '' ? {} : { language: values.language }),
     ...(values.password === '' ? {} : { password: values.password }),
-  } }))),
+  } })),
 });
 
 onMounted(() => roles.load());

@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, call, ErrorCode, ifMatch, isApiError, type UserResponse } from '@/api';
 import { AccessTokens, DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, type TokenSource } from '@/shared/account';
 import { confirm } from '@/shared/composables/confirmation';
 import { useDeletion } from '@/shared/composables/deletion';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import {
-  FormActions, FormStatus, maxLength, navigateAfterSave, patchBody, RecordUnavailable, required, useForm,
-  useRoutedRecord, type FormState,
+  FormActions, FormStatus, maxLength, navigateAfterSave, patchBody, RecordUnavailable, required, TRY_AGAIN,
+  useForm, useRoutedRecord, useStoredMessages, type FormState, type StoredText,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -35,7 +36,8 @@ interface UserForm {
   active: boolean;
 }
 
-const { t } = useText();
+const { t, locale } = useText();
+const messages = useStoredMessages();
 const format = useFormat();
 const route = useRoute();
 const router = useRouter();
@@ -46,8 +48,9 @@ const own = useOwnAccount();
 const user = ref<UserResponse>();
 const passwordDialog = ref(false);
 /** Why the last password action was refused (W24.4), shown until the next one. */
-const passwordMessage = ref<string>();
+const passwordMessage = shallowRef<StoredText>();
 const passwordBusy = ref(false);
+const PASSWORD_MESSAGE_ID = 'user-password-message';
 
 /** 409 (changed meanwhile) and 422 (W24.4, the last administrator): a message on the page; the rest goes on. */
 const REFUSALS = [409, 422];
@@ -169,7 +172,7 @@ async function reloadAfterConflict(): Promise<void> {
   if (await form.confirmDiscard()) {
     await load();
   } else {
-    passwordMessage.value = t('web.users.passwordConflict');
+    passwordMessage.value = { key: textKey('web.users.passwordConflict') };
   }
 }
 
@@ -187,8 +190,14 @@ async function removePassword(): Promise<void> {
   if (!confirmed) {
     return;
   }
+  await keepingFocus(() => sendPasswordRemoval(current),
+    () => (passwordMessage.value === undefined ? undefined : PASSWORD_MESSAGE_ID));
+}
+
+async function sendPasswordRemoval(current: UserResponse): Promise<void> {
   passwordBusy.value = true;
   passwordMessage.value = undefined;
+  const language = locale.value; // of the server's message in the answer
   try {
     const response = await record.run(() => call(api.removeUserPassword({ path: { id },
       headers: ifMatch(form.version.value ?? current.version) })));
@@ -201,7 +210,7 @@ async function removePassword(): Promise<void> {
       throw error;
     }
     passwordMessage.value = error.code === ErrorCode.CONCURRENT_MODIFICATION
-      ? t('web.users.passwordConflict') : error.detail;
+      ? { key: textKey('web.users.passwordConflict') } : { text: error.detail, language };
   } finally {
     passwordBusy.value = false;
   }
@@ -256,13 +265,17 @@ async function removeUser(): Promise<void> {
         <FormActions :form="form" @cancel="backToList" />
       </form>
 
-      <section class="user-edit__password" aria-labelledby="user-password-title">
+      <section class="user-edit__password" aria-labelledby="user-password-title" tabindex="-1"
+        data-focus-home>
         <h2 id="user-password-title" class="user-edit__title">{{ t('web.users.password') }}</h2>
         <p v-if="!user.passwordSet">{{ t('web.users.technicalExplained') }}</p>
         <p v-else-if="user.mustChangePassword">{{ t('web.users.passwordPending') }}</p>
         <p v-else>{{ t('web.users.passwordIsSet') }}</p>
-        <UiMessage v-if="passwordMessage !== undefined" :dismiss-label="t('web.list.dismiss')"
-          @dismiss="passwordMessage = undefined">{{ passwordMessage }}</UiMessage>
+        <div v-if="passwordMessage !== undefined" :id="PASSWORD_MESSAGE_ID" tabindex="-1">
+          <UiMessage :dismiss-label="t('web.list.dismiss')" @dismiss="passwordMessage = undefined">
+            {{ messages.text(passwordMessage, TRY_AGAIN) }}
+          </UiMessage>
+        </div>
         <div class="user-edit__buttons">
           <UiButton variant="secondary" :label="t('web.users.setPassword')" @click="openPasswordDialog" />
           <UiButton v-if="user.passwordSet" variant="secondary" :label="t('web.users.removePassword')"

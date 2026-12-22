@@ -2,6 +2,7 @@ import {
   api, ApiError, call, ErrorCode, type BookingTypeResponse, type KeyCreateRequest, type KeyResponse,
   type KeyTypeCreateRequest, type KeyTypeResponse, type KeyTypeUpdateRequest, type KeyUpdateRequest,
 } from '@/api';
+import { conflictAtField } from '@/shared/form';
 import { MAX_PAGE_SIZE } from '@/shared/list';
 
 /** The resources of W22 under the names the page uses. */
@@ -10,27 +11,13 @@ export type Key = KeyResponse;
 export type BookingType = BookingTypeResponse['bookingType'];
 export type KeyUsage = KeyTypeResponse['usage'];
 
-/** The code of a name that another key type (or key of the type) already has (D18 e). */
-const NAME_NOT_UNIQUE = 'NAME_NOT_UNIQUE';
-const NAME_FIELD = 'name';
+/**
+ * W22.3: a booking type that got another key type meanwhile. The server names no field for this one (it does for a taken
+ * name), so the page does.
+ */
+const TAKEN_BOOKING_TYPE = { BOOKING_TYPE_ALREADY_ASSIGNED: 'bookingTypes' };
 /** The keys of the type are no longer those the order named (one was added or deleted meanwhile). */
 const KEY_ORDER_MISMATCH = 'KEY_ORDER_MISMATCH';
-
-/**
- * The server answers a taken name with a 409 without field (D18 e); the form shows it at the name field (W00.7), as
- * it would show a field error.
- */
-async function nameAtField<T>(request: Promise<T>): Promise<T> {
-  try {
-    return await request;
-  } catch (error) {
-    if (error instanceof ApiError && error.code === NAME_NOT_UNIQUE && error.fieldErrors.length === 0) {
-      throw new ApiError(error.status, error.code, error.detail,
-        [{ field: NAME_FIELD, code: NAME_NOT_UNIQUE, message: error.detail }]);
-    }
-    throw error;
-  }
-}
 
 /** All key types: a handful (FM-K-2), so one page of the largest size holds them; the list pages them locally. */
 export async function loadKeyTypes(signal?: AbortSignal, headers?: Record<string, string>): Promise<KeyType[]> {
@@ -47,11 +34,11 @@ export async function loadBookingTypes(signal?: AbortSignal): Promise<BookingTyp
 }
 
 export function createKeyType(body: KeyTypeCreateRequest): Promise<KeyType> {
-  return nameAtField(call(api.createKeyType({ body })));
+  return conflictAtField(call(api.createKeyType({ body })), TAKEN_BOOKING_TYPE);
 }
 
 export function updateKeyType(id: number, body: KeyTypeUpdateRequest): Promise<KeyType> {
-  return nameAtField(call(api.updateKeyType({ path: { id }, body })));
+  return conflictAtField(call(api.updateKeyType({ path: { id }, body })), TAKEN_BOOKING_TYPE);
 }
 
 export function deleteKeyType(id: number, headers: Record<string, string>): Promise<unknown> {
@@ -64,11 +51,11 @@ export async function loadKeys(keyTypeId: number): Promise<Key[]> {
 }
 
 export function createKey(keyTypeId: number, body: KeyCreateRequest): Promise<Key> {
-  return nameAtField(call(api.createKey({ path: { keyTypeId }, body })));
+  return call(api.createKey({ path: { keyTypeId }, body }));
 }
 
 export function updateKey(key: Key, body: KeyUpdateRequest): Promise<Key> {
-  return nameAtField(call(api.updateKey({ path: { keyTypeId: key.keyType.id, id: key.id }, body })));
+  return call(api.updateKey({ path: { keyTypeId: key.keyType.id, id: key.id }, body }));
 }
 
 export function deleteKey(key: Key, headers: Record<string, string>): Promise<unknown> {

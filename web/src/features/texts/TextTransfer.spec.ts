@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { downloadText } from '@/shared/list/csv';
-import { renderApp } from '@/test/app';
+import { renderApp, settle } from '@/test/app';
 import { problemResponse, withPermissions } from '@/test/fakeServer';
 import { installTextsBackend, TEXTS_PATH, type TextsBackend } from '@/test/textsServer';
 
@@ -258,4 +258,108 @@ describe('W25.4 export and import', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Import' }));
     expect(await within(dialog).findByText('Nothing was imported. The file is too large.')).toBeInTheDocument();
   });
+
+  it('M1-W0b (D) Q-I18N-3, W25.4: the messages of both dialogs follow a language switch', async () => {
+    const { server, user, language } = await renderTexts();
+    const speak = async (code: 'de' | 'en') => { // a dialog covers the switcher: the language changes in another tab
+      server.user = { ...withPermissions('SETTINGS_ADMIN'), language: code };
+      await language.adoptUser(server.user);
+    };
+    server.on('GET', `${TEXTS_PATH}/export`, () => problemResponse(404, 'LANGUAGE_NOT_FOUND', 'The language is gone.'));
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Download' }));
+    expect(await screen.findByText('The language is gone.')).toBeInTheDocument();
+    await speak('de');
+    const again = 'Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte versuchen Sie es erneut, um sie zu sehen.';
+    await vi.waitFor(() => expect(screen.getByText(again)).toBeInTheDocument());
+    expect(screen.queryByText('The language is gone.')).toBeNull();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Abbrechen' }));
+
+    await speak('en');
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument());
+    const dialog = await openImport(user, 'de');
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect(await within(dialog).findByText('Please choose a file.')).toBeInTheDocument();
+    await user.upload(within(dialog).getByLabelText(/File/), new File(['web.nav.stock={5}\nweb.nav.shopping={7}'],
+      'de.properties', { type: 'text/plain' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect(await within(dialog).findAllByText(/Placeholders must be/)).toHaveLength(2);
+    await speak('de');
+    await vi.waitFor(() => expect(within(dialog).queryByText(/Placeholders must be/)).toBeNull());
+    expect(within(dialog).getByText(again)).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent.trim()))
+      .toEqual(['web.nav.stock', 'web.nav.shopping']);
+  });
+
+  it('M1-W0b (C2) W00.7, Q-UX-1: after a refused export or import the message has the focus, and Escape closes',
+    async () => {
+      const { server, user } = await renderTexts();
+      server.on('GET', `${TEXTS_PATH}/export`, () => problemResponse(422, 'RULE', 'Not possible now.'));
+      server.on('POST', `${TEXTS_PATH}/import`, () => problemResponse(422, 'RULE', 'Not possible now.'));
+      await user.click(screen.getByRole('button', { name: 'Export' }));
+      const exporting = await screen.findByRole('dialog', { name: 'Export texts' });
+      await user.click(within(exporting).getByRole('button', { name: 'Download' }));
+      await within(exporting).findByText('Not possible now.');
+      await vi.waitFor(() => expect(document.getElementById('texts-export-message')).toHaveFocus());
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      const importing = await openImport(user, 'de');
+      await user.upload(within(importing).getByLabelText('File'), new File(['a=b'], 'de.properties'));
+      await user.click(within(importing).getByRole('button', { name: 'Import' }));
+      await within(importing).findByText(/Not possible now\./);
+      await vi.waitFor(() => expect(document.getElementById('texts-import-message')).toHaveFocus());
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+  it('M1-W0b (C1) W00.7, W25.4: the import does not close while it runs, so a late refusal is seen', async () => {
+    const { server, user } = await renderTexts();
+    let answer: () => void = () => undefined;
+    server.on('POST', `${TEXTS_PATH}/import`, () => new Promise<Response>((resolve) => {
+      answer = () => resolve(problemResponse(422, 'RULE', 'Not possible now.'));
+    }));
+    const dialog = await openImport(user, 'de');
+    await user.upload(within(dialog).getByLabelText('File'), new File(['a=b'], 'de.properties'));
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await vi.waitFor(() => expect(server.requestsTo('POST', `${TEXTS_PATH}/import`)).toHaveLength(1));
+    await user.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.keyboard('{Escape}');
+    await settle();
+    expect(dialog).toBeInTheDocument();
+    expect(server.requestsTo('POST', `${TEXTS_PATH}/import`)[0]?.signal.aborted).toBe(false);
+    answer();
+    expect(await within(dialog).findByText(/Not possible now\./)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('M1-W0b (N6) W25.4: "cancel", the close button and Escape abort a running export and close; nothing is said',
+    async () => {
+      const { server, user, notices } = await renderTexts();
+      vi.mocked(downloadText).mockClear();
+      server.on('GET', `${TEXTS_PATH}/export`, (request) => new Promise<Response>((_, reject) => {
+        request.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      }));
+      const ways = [(dialog: HTMLElement) => user.click(within(dialog).getByRole('button', { name: 'Cancel' })),
+        (dialog: HTMLElement) => user.click(within(dialog).getByRole('button', { name: 'Close dialog' })),
+        async (dialog: HTMLElement) => {
+          within(dialog).getByLabelText('Format').focus();
+          await user.keyboard('{Escape}');
+        }];
+      for (const [index, leave] of ways.entries()) {
+        await user.click(screen.getByRole('button', { name: 'Export' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Export texts' });
+        await user.click(within(dialog).getByRole('button', { name: 'Download' }));
+        await vi.waitFor(() => expect(server.requestsTo('GET', `${TEXTS_PATH}/export`)).toHaveLength(index + 1));
+        await leave(dialog);
+        await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(server.requestsTo('GET', `${TEXTS_PATH}/export`)[index]?.signal.aborted).toBe(true);
+        await settle();
+        expect(screen.getByRole('button', { name: 'Export' })).toHaveFocus();
+      }
+      expect(downloadText).not.toHaveBeenCalled();
+      expect(notices.notices).toEqual([]);
+    });
 });

@@ -115,7 +115,10 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   readonly narrowed: ComputedRef<boolean>;
   readonly filtersSet: ComputedRef<boolean>;
   readonly status: Readonly<Ref<ListStatus>>;
-  /** The server refused the request (4xx): its `detail`, shown instead of the general failure text. */
+  /**
+   * The server refused the request (4xx): its `detail`, shown instead of the general failure text; `undefined` while
+   * the page is in another language than the detail (Q-I18N-3).
+   */
   readonly failure: Readonly<Ref<string | undefined>>;
   /** A request is running (the rows shown may be those of the previous state until it answers). */
   readonly loading: Readonly<Ref<boolean>>;
@@ -209,7 +212,8 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   const filters = reactive(emptyFilters(definitions)) as FilterValues<F>;
   const columnChoice = ref<Record<string, boolean>>({});
   const status = ref<ListStatus>('starting');
-  const failure = ref<string>();
+  /** The server's reason and its language, the page's when the request was sent (Q-I18N-3). */
+  const failure = shallowRef<{ detail: string; language: string }>();
   /** The state shown comes from the remembered view and the user has not changed it yet. */
   let fromMemory = false;
   /**
@@ -270,6 +274,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     sequence += 1;
     const current = sequence;
     loading.value = true;
+    const language = locale.value;
     try {
       const result = await options.load(query(), own.signal);
       if (current !== sequence) {
@@ -293,7 +298,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
         status.value = 'error';
         throw error;
       }
-      await failed(error);
+      await failed(error, language);
     } finally {
       if (current === sequence) {
         loading.value = false;
@@ -306,7 +311,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
    * (a sort field or filter value the server no longer takes), the list falls back to its defaults once, loads them
    * and overwrites the remembered view, so the next visit does not fail again.
    */
-  async function failed(error: ApiError): Promise<void> {
+  async function failed(error: ApiError, language: string): Promise<void> {
     if (!isRefused(error)) {
       status.value = 'error';
       failure.value = undefined;
@@ -323,7 +328,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       return;
     }
     status.value = 'error';
-    failure.value = error.detail;
+    failure.value = { detail: error.detail, language };
   }
 
   function applyDefaults(): void {
@@ -598,7 +603,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     narrowed,
     filtersSet,
     status: readonly(status),
-    failure: readonly(failure),
+    failure: computed(() => (failure.value?.language === locale.value ? failure.value.detail : undefined)),
     loading: readonly(loading),
     columns: allColumns,
     visibleColumns,

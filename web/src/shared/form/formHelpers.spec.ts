@@ -6,8 +6,7 @@ import { calendarDate, decimal, maxLength, pattern, required, wholeNumber, type 
 import { fromApiNumber, NOT_A_DECIMAL, toApiNumber } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
 
-const EN: ValidationContext = { locale: 'en', values: {} };
-const DE: ValidationContext = { locale: 'de', values: {} };
+const EMPTY: ValidationContext = { values: {} };
 
 describe('form helpers (W00.7)', () => {
   it('W00.7: field paths as the server names them, also nested', () => {
@@ -45,36 +44,36 @@ describe('form helpers (W00.7)', () => {
   });
 
   it('W00.7: required, max length and pattern', () => {
-    expect(required()('  ', EN)?.code).toBe('REQUIRED');
-    expect(required()([], EN)?.code).toBe('REQUIRED');
-    expect(required()(null, EN)?.code).toBe('REQUIRED');
-    expect(required()(false, EN)).toBeUndefined();
-    expect(maxLength(3)('abcd', DE)).toEqual({ code: 'MAX_LENGTH', key: 'web.form.maxLength', args: ['3'] });
-    expect(maxLength(3)('abc', DE)).toBeUndefined();
+    expect(required()('  ', EMPTY)?.code).toBe('REQUIRED');
+    expect(required()([], EMPTY)?.code).toBe('REQUIRED');
+    expect(required()(null, EMPTY)?.code).toBe('REQUIRED');
+    expect(required()(false, EMPTY)).toBeUndefined();
+    expect(maxLength(3)('abcd', EMPTY)).toEqual({ code: 'MAX_LENGTH', key: 'web.form.maxLength', args: [{ number: 3 }] });
+    expect(maxLength(3)('abc', EMPTY)).toBeUndefined();
     const code = pattern(/^[a-z]+$/, textKey('web.form.invalid'));
-    expect(code('ABC', EN)?.code).toBe('PATTERN');
-    expect(code('', EN)).toBeUndefined();
-    expect(code('abc', EN)).toBeUndefined();
+    expect(code('ABC', EMPTY)?.code).toBe('PATTERN');
+    expect(code('', EMPTY)).toBeUndefined();
+    expect(code('abc', EMPTY)).toBeUndefined();
   });
 
   it('W00.7: decimal fields hold canonical decimals; too many digits are errors, never rounded', () => {
     const amount = decimal({ fractionDigits: 2, integerDigits: 4, min: 0, max: 5000 });
-    expect(amount('1234.56', DE)).toBeUndefined();
-    expect(amount('', EN)).toBeUndefined();
-    expect(amount(NOT_A_DECIMAL, DE)?.code).toBe('NOT_A_NUMBER');
-    expect(amount('1,5', DE)?.code).toBe('NOT_A_NUMBER');
-    expect(amount('1.567', DE)).toEqual({ code: 'FRACTION_DIGITS', key: 'web.form.tooManyDecimals', args: ['2'] });
-    expect(amount('12345', EN)?.code).toBe('INTEGER_DIGITS');
-    expect(amount('-1', EN)).toEqual({ code: 'MIN', key: 'web.form.min', args: ['0'] });
-    expect(amount('5000.01', EN)?.code).toBe('MAX');
-    expect(decimal({ fractionDigits: 10 })('12345678.123456789', EN)?.code).toBe('NOT_EXACT');
+    expect(amount('1234.56', EMPTY)).toBeUndefined();
+    expect(amount('', EMPTY)).toBeUndefined();
+    expect(amount(NOT_A_DECIMAL, EMPTY)?.code).toBe('NOT_A_NUMBER');
+    expect(amount('1,5', EMPTY)?.code).toBe('NOT_A_NUMBER');
+    expect(amount('1.567', EMPTY)).toEqual({ code: 'FRACTION_DIGITS', key: 'web.form.tooManyDecimals', args: [{ number: 2 }] });
+    expect(amount('12345', EMPTY)?.code).toBe('INTEGER_DIGITS');
+    expect(amount('-1', EMPTY)).toEqual({ code: 'MIN', key: 'web.form.min', args: [{ number: 0 }] });
+    expect(amount('5000.01', EMPTY)?.code).toBe('MAX');
+    expect(decimal({ fractionDigits: 10 })('12345678.123456789', EMPTY)?.code).toBe('NOT_EXACT');
     const count = wholeNumber({ min: 1 });
-    expect(count('2', EN)).toBeUndefined();
-    expect(count('2.5', EN)?.code).toBe('NOT_WHOLE');
-    expect(count('0', EN)?.code).toBe('MIN');
-    expect(calendarDate()('2026-02-29', EN)?.code).toBe('INVALID_DATE');
-    expect(calendarDate()('2024-02-29', EN)).toBeUndefined();
-    expect(calendarDate()('', EN)).toBeUndefined();
+    expect(count('2', EMPTY)).toBeUndefined();
+    expect(count('2.5', EMPTY)?.code).toBe('NOT_WHOLE');
+    expect(count('0', EMPTY)?.code).toBe('MIN');
+    expect(calendarDate()('2026-02-29', EMPTY)?.code).toBe('INVALID_DATE');
+    expect(calendarDate()('2024-02-29', EMPTY)).toBeUndefined();
+    expect(calendarDate()('', EMPTY)).toBeUndefined();
   });
 
   it('W00.7: API numbers and decimal fields: no exponent, nothing rounded', () => {

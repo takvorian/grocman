@@ -1,13 +1,13 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions">
 import { computed, nextTick, ref } from 'vue';
 import { useText } from '@/shared/i18n';
-import { LAYER, UiButton, UiCheckbox } from '@/shared/ui';
+import { LAYER, UiButton, UiCheckbox, usePopupClosing } from '@/shared/ui';
 import type { FilterDefinitions } from './filters';
 import type { ListView } from './useListView';
 
 /**
- * W00.6: show and hide columns. A disclosure: the button opens a panel of check boxes below it; Escape or leaving the
- * panel closes it. Columns that cannot be hidden are not offered, and the last visible column cannot be hidden. The
+ * W00.6: show and hide columns. A disclosure: the button opens a panel of check boxes below it; Escape, a press
+ * beside it or leaving it closes it (`usePopupClosing`). Columns that cannot be hidden are not offered, and the last visible column cannot be hidden. The
  * panel ends at the button's end, or starts at its start where it would leave the viewport (narrow screens).
  */
 const props = defineProps<{ list: ListView<Row, F>; idPrefix: string }>();
@@ -30,21 +30,19 @@ async function toggle(): Promise<void> {
   }
 }
 
-function close(): void {
-  open.value = false;
-  root.value?.querySelector<HTMLElement>('button')?.focus();
-}
-
-/** Closes when the focus moves out of button and panel. */
-function focusLeft(event: FocusEvent): void {
-  if (!(event.relatedTarget instanceof Node) || !root.value?.contains(event.relatedTarget)) {
+const closing = usePopupClosing({
+  root,
+  isOpen: () => open.value,
+  close: () => {
     open.value = false;
-  }
-}
+  },
+  opener: () => root.value?.querySelector<HTMLElement>('button'),
+});
 </script>
 
 <template>
-  <div v-if="hideable.length > 0" ref="root" class="list-columns" @focusout="focusLeft" @keydown.esc.stop="close">
+  <div v-if="hideable.length > 0" ref="root" class="list-columns" @focusout="closing.onFocusout"
+    @keydown="closing.onKeydown">
     <UiButton
       variant="secondary"
       icon="columns"

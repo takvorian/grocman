@@ -18,9 +18,8 @@ const form = useForm({
   save: (values) => createUnit(unitBody(values)),
 });
 
-/** W00.7: not while the save runs: its answer decides (it closes the dialog, or says why it was refused). */
 async function close(): Promise<void> {
-  if (!form.busy.value && await form.confirmDiscard()) {
+  if (await form.confirmDiscard()) {
     emit('close');
   }
 }

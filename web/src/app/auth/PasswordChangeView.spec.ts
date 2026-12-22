@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
 import { LANGUAGE_STORAGE_KEY } from '@/app/stores/language';
 import { jsonResponse, noContent, problemResponse, testUser } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
 
 const PENDING = testUser({ mustChangePassword: true, displayName: 'Administrator' });
 
@@ -212,4 +213,23 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
     const { router } = await renderApp('/password', { user: testUser() });
     expect(router.currentRoute.value.name).toBe('home');
   });
+
+  it('M1-W0b (D) Q-I18N-3, W01.3: the server\'s reasons follow a language switch, at the fields and above the button',
+    async () => {
+      const { server } = await renderApp('/password', { user: PENDING });
+      const user = userEvent.setup();
+      server.on('PUT', '/api/v1/me/password', () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', {
+        errors: [{ field: 'newPassword', code: 'PASSWORD_TOO_SHORT', message: 'An English field message.' }] }));
+      await fillIn('development', 'a-long-password', 'a-long-password');
+      expect(await screen.findByText('An English field message.')).toBeInTheDocument();
+      await switchLanguage(server, user, 'Deutsch');
+      expect(screen.queryByText('An English field message.')).toBeNull();
+      expect(screen.getByLabelText('Neues Passwort')).toHaveAttribute('aria-invalid', 'true');
+      server.on('PUT', '/api/v1/me/password', () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Ein Grund.'));
+      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }));
+      expect(await screen.findByText('Ein Grund.')).toBeInTheDocument();
+      await switchLanguage(server, user, 'English');
+      expect(screen.queryByText('Ein Grund.')).toBeNull();
+      expect(screen.getByText(/^The reason given by the server is not available in this language\./)).toBeInTheDocument();
+    });
 });

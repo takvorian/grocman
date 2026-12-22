@@ -50,6 +50,8 @@ describe('the test server of the units (FM-U-1, FM-U-2)', () => {
   it('FM-U-1: "ß" and "ss" are the same name', async () => {
     expect((await send('POST', UNITS_PATH, { ...unit, name: 'Maß' }))[0]).toBe(201);
     expect(await send('POST', UNITS_PATH, { ...unit, name: 'MASS', abbreviation: 'm2' }))
-      .toEqual([409, 'NAME_NOT_UNIQUE']);
+      .toEqual([409, 'name NAME_NOT_UNIQUE']);
+    expect(await send('POST', UNITS_PATH, { ...unit, abbreviation: 'KG' }))
+      .toEqual([409, 'abbreviation ABBREVIATION_NOT_UNIQUE']);
   });
 });

@@ -5,14 +5,14 @@ import type { Form } from './useForm';
 
 /**
  * W00.7: the message of a form – errors without a field, a failure of the server, or the conflict (409) with
- * "reload". Put it above the form's buttons.
+ * "reload". Put it above the form's buttons. It takes the focus when a refused save left it nowhere (`useForm`).
  */
 defineProps<{ form: Form<T, R> }>();
 const { t } = useText();
 </script>
 
 <template>
-  <div class="form-status" aria-live="polite">
+  <div :id="form.statusId" class="form-status" aria-live="polite" tabindex="-1">
     <UiMessage v-if="form.message.value !== undefined">
       <span class="form-status__content">
         <span>{{ form.message.value.text }}</span>

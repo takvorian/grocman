@@ -24,6 +24,7 @@ export { default as UiLiveRegion } from './UiLiveRegion.vue';
 export { default as UiMenuButton } from './UiMenuButton.vue';
 export { default as UiMessage, type MessageTone } from './UiMessage.vue';
 export { default as UiMultiSelect } from './UiMultiSelect.vue';
+export { usePopupClosing, type PopupOptions } from './popup';
 export { default as UiOrderableList } from './UiOrderableList.vue';
 export { default as UiPageHeader } from './UiPageHeader.vue';
 export { default as UiProgress } from './UiProgress.vue';

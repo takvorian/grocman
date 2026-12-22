@@ -90,12 +90,14 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
     expect(reportedMissingKeys()).toEqual(new Set());
   });
 
-  it('FM-SET, Q-NF-5: time zones and currencies are suggested; a historic currency or an alias can be typed',
+  it('FM-SET, Q-NF-5: time zones and currencies are suggested; a historic currency or an alias can be typed (M1-W0b A3)',
     async () => {
       const { settings, user } = await openGeneral();
       const zones = document.getElementById(`${field('Time zone').id}-options`) as HTMLElement;
       expect(zones.querySelector('option[value="America/New_York"]')).not.toBeNull();
-      expect(zones.querySelector('option[value="UTC"]')).not.toBeNull();
+      // the server's `allowedValues`, not the browser's own list (which knows more)
+      expect([...zones.querySelectorAll('option')].map((option) => option.value))
+        .toEqual(['America/New_York', 'Asia/Tokyo', 'Europe/Berlin', 'UTC']);
       const currencies = document.getElementById(`${field('Currency').id}-options`) as HTMLElement;
       expect(currencies.querySelector('option[value="USD"]')).toHaveAttribute('label', 'USD – US Dollar');
 
@@ -362,5 +364,25 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
     await typeInto(user, 'Currency', 'SEK');
     void router.push('/formats');
     expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeInTheDocument();
+  });
+
+  it('M1-W0b (C2) W23, Q-UX-1: after a save the focus is on "save", after a refusal without entry on the message, '
+    + 'after discarding on the first field', async () => {
+    const { user, server } = await openGeneral();
+    const button = () => screen.getByRole('button', { name: 'Save' });
+    await typeInto(user, 'Currency', 'NOK');
+    await save(user);
+    expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
+    expect(button()).toHaveFocus();
+    server.on('PUT', '/api/v1/settings', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Not possible now.'));
+    await typeInto(user, 'Currency', 'EUR');
+    await save(user);
+    const message = await screen.findByText(/Not possible now\./);
+    expect(document.activeElement).toHaveAttribute('tabindex', '-1');
+    expect(document.activeElement).toContainElement(message);
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await settle();
+    expect(document.activeElement?.id).toMatch(/^setting-general-/);
   });
 });

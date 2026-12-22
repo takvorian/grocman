@@ -4,13 +4,14 @@ import type { ChoiceOption } from './choice';
 import { LAYER } from './layers';
 import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
 import { usePassedAttributes } from './passedAttributes';
+import { usePopupClosing } from './popup';
 
 /**
  * Several values of a few options (W00.7 roles of a user, W00.6 a multi-choice filter): a group of the browser's own
  * check boxes under a legend, which every screen reader and keyboard handles. The value is the chosen values in the
  * order of the options. `id` is the first check box's (the form focuses it); `blur` comes when the focus leaves the
  * group. `summary` folds the group into a disclosure that shows it (for list toolbars: "Category: 2 chosen"); the
- * unfolded group is then a popup (`LAYER.popups`), placed by its user.
+ * unfolded group is then a popup (`LAYER.popups`), placed by its user, and closes like one (`usePopupClosing`).
  */
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(defineProps<{
@@ -25,6 +26,7 @@ const emit = defineEmits<{ blur: [] }>();
 const value = defineModel<readonly string[]>({ required: true });
 const passed = usePassedAttributes();
 const group = useTemplateRef<HTMLElement>('group');
+const frame = useTemplateRef<HTMLElement>('frame');
 const errorsId = computed(() => `${props.id}-errors`);
 const invalid = computed(() => props.errors.length > 0);
 
@@ -42,7 +44,15 @@ function toggle(option: string, checked: boolean): void {
   value.value = props.options.map((entry) => entry.value).filter((entry) => chosen.has(entry));
 }
 
+const closing = usePopupClosing({
+  root: group,
+  isOpen: () => frame.value instanceof HTMLDetailsElement && frame.value.open,
+  close: () => frame.value?.removeAttribute('open'),
+  opener: () => frame.value?.querySelector('summary'),
+});
+
 function focusLeft(event: FocusEvent): void {
+  closing.onFocusout(event);
   if (!(event.relatedTarget instanceof Node && group.value?.contains(event.relatedTarget) === true)) {
     emit('blur');
   }
@@ -50,8 +60,9 @@ function focusLeft(event: FocusEvent): void {
 </script>
 
 <template>
-  <div ref="group" class="ui-multi-select" v-bind="passed" @focusout="focusLeft">
-    <component :is="props.summary === undefined ? 'div' : 'details'" class="ui-multi-select__frame">
+  <div ref="group" class="ui-multi-select" v-bind="passed" @focusout="focusLeft"
+    @keydown="closing.onKeydown">
+    <component :is="props.summary === undefined ? 'div' : 'details'" ref="frame" class="ui-multi-select__frame">
       <summary v-if="props.summary !== undefined" class="ui-multi-select__summary">{{ props.summary }}</summary>
       <fieldset class="ui-multi-select__group" :disabled="props.disabled"
         :style="props.summary === undefined ? undefined : { zIndex: LAYER.popups }">

@@ -1,9 +1,10 @@
-import { screen, within } from '@testing-library/vue';
+import { cleanup, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { DIALOG_ACTIONS_CLASS } from '@/shared/ui';
+import { switchLanguage } from '@/test/languageSwitch';
 import {
   ADMIN_ROLE_ID, ADMIN_USER_ID, defaultState, INVALID_USERNAME, installUsersServer, SHORT_PASSWORD, user as listedUser,
   type UsersState,
@@ -79,6 +80,72 @@ describe('users (W24.1)', () => {
     expect([query.get('q'), query.get('active')]).toEqual(['fam', 'false']);
   });
 
+  it('M1-W0b (A1) W24, W24.1: the filter "roles" sends the chosen roles and shows the users holding any of them',
+    async () => {
+      const { server, user } = await renderUserList();
+      const lastQuery = () => new URL(server.requestsTo('GET', '/api/v1/users').at(-1)?.url ?? '').searchParams;
+      expect(lastQuery().has('roleId')).toBe(false);
+      const filter = await screen.findByRole('group', { name: 'Roles' });
+      await user.click(within(filter).getByRole('checkbox', { name: 'Household' }));
+      await vi.waitFor(() => expect(lastQuery().getAll('roleId')).toEqual(['2']));
+      await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'admin' })).toBeNull());
+      expect(screen.getByRole('link', { name: 'family' })).toBeInTheDocument();
+      await user.click(within(filter).getByRole('checkbox', { name: 'Administrator' }));
+      await vi.waitFor(() => expect(lastQuery().getAll('roleId').toSorted()).toEqual([String(ADMIN_ROLE_ID), '2']));
+      expect(await screen.findByRole('link', { name: 'admin' })).toBeInTheDocument();
+    });
+
+  it('M1-W0b (C2) W24.1, Q-UX-1: after deleting a user from the list the focus is on the list, after a refusal on the '
+    + 'row menu', async () => {
+    const { user } = await renderUserList();
+    async function remove(name: string): Promise<void> {
+      await user.click(screen.getByRole('button', { name: `Actions for ${name}` }));
+      await user.click(within(await screen.findByRole('menuitem', { name: 'Delete' })).getByText('Delete'));
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    }
+    await remove('admin'); // the last administrator (W24.4)
+    expect(await screen.findByText(/This is the last active administrator/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Actions for admin' })).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'Close message' })); // N2: closing the message returns there
+    await vi.waitFor(() => expect(screen.queryByText(/This is the last active administrator/)).toBeNull());
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Actions for admin' })).toHaveFocus());
+    await remove('family');
+    await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'family' })).toBeNull());
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Users' })).toHaveFocus());
+  });
+
+  it('M1-W0b (C2) W24.1, W24.4, Q-UX-1: after a refused "remove password" the reason has the focus, after a removal '
+    + 'its section', async () => {
+    const { user } = await renderUser(ADMIN_USER_ID);
+    async function removePassword(): Promise<void> {
+      await user.click(screen.getByRole('button', { name: 'Remove password' }));
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove password' }));
+    }
+    await removePassword();
+    const reason = await screen.findByText(/This is the last active administrator/);
+    await vi.waitFor(() => expect(document.activeElement).toContainElement(reason));
+    expect(document.activeElement).toHaveAttribute('id', 'user-password-message');
+    cleanup();
+    const { user: other } = await renderUser(2);
+    await other.click(screen.getByRole('button', { name: 'Remove password' }));
+    await other.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove password' }));
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Remove password' })).toBeNull());
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Password' })).toHaveFocus());
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W24.4: the reasons of refused actions follow a language switch', async () => {
+    const { server, user } = await renderUser(ADMIN_USER_ID);
+    await user.click(screen.getByRole('button', { name: 'Remove password' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove password' }));
+    expect(await screen.findByText(/This is the last active administrator/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(screen.getAllByText(/This is the last active administrator/)).toHaveLength(2));
+    await switchLanguage(server, user, 'Deutsch');
+    expect(screen.queryByText(/This is the last active administrator/)).toBeNull();
+    expect(screen.getAllByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte versuchen Sie es erneut, um sie zu sehen.')).toHaveLength(2);
+  });
+
   it('Q-SEC-7: without USER_ADMIN every page of the feature opens "no access" and asks the server nothing',
     async () => {
       const { server, router } = await renderUsers('/', { user: withPermissions('SETTINGS_ADMIN') });
@@ -147,7 +214,7 @@ describe('users (W24.1)', () => {
     await user.click(within(dialog).getByRole('checkbox', { name: 'Household' }));
     await user.click(within(dialog).getByRole('button', { name: 'Create user' }));
     expect(await within(dialog).findByText(/This name is already used/)).toBeInTheDocument();
-    // the server names no field, the page knows it: the message stands at the user name
+    // the server names the field
     expect(within(dialog).getByLabelText('User name')).toHaveAttribute('aria-invalid', 'true');
     expect(within(dialog).getByLabelText('User name')).toHaveAccessibleDescription(/This name is already used/);
     expect(within(dialog).getByLabelText('User name')).toHaveValue('FAMILY');

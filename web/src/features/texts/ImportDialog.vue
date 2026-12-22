@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { ErrorCode, isApiError, type ApiError, type LanguageDetailsResponse, type TextImportResponse } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
+import {
+  serverFieldMessage, TRY_AGAIN, useDialogRequest, useStoredMessages, type StoredFieldMessage, type StoredText,
+} from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
-import { DIALOG_ACTIONS_CLASS, UiButton, UiDialog, UiFileField, UiMessage, UiSelectField, type FieldMessage } from '@/shared/ui';
+import { DIALOG_ACTIONS_CLASS, UiButton, UiDialog, UiFileField, UiMessage, UiSelectField } from '@/shared/ui';
 import { IMPORT_MAX_BYTES, importTexts } from './textsApi';
 
 /**
@@ -19,7 +22,8 @@ import { IMPORT_MAX_BYTES, importTexts } from './textsApi';
  */
 const props = defineProps<{ open: boolean; languages: readonly LanguageDetailsResponse[] }>();
 const emit = defineEmits<{ close: []; imported: [] }>();
-const { t } = useText();
+const { t, locale } = useText();
+const messages = useStoredMessages();
 const format = useFormat();
 const ACCEPT = '.properties,.json,text/plain,application/json';
 /** The field error of an unreadable file names `content`, not a key. */
@@ -33,13 +37,23 @@ const OUTCOME_UNKNOWN = [ErrorCode.NETWORK, ErrorCode.TIMEOUT];
 const language = ref('');
 /** The language was taken from a file name (not picked by the user): a file named otherwise takes it back. */
 const languageFromFile = ref(false);
-const languageErrors = ref<FieldMessage[]>([]);
+const languageErrors = ref<StoredFieldMessage[]>([]);
 const file = ref<File | null>(null);
-const fileErrors = ref<FieldMessage[]>([]);
-const busy = ref(false);
+const fileErrors = ref<StoredFieldMessage[]>([]);
 const result = ref<TextImportResponse>();
-/** Nothing was imported: why, and the rejected texts by key. */
-const refusal = ref<{ message: string; rejected: { key: string; message: string }[] }>();
+/** Nothing was imported: why, and the rejected texts by key with the server's reasons (in `language`). */
+interface Refusal {
+  reasons: readonly StoredText[];
+  rejected: readonly { key: string; message: string }[];
+  language: string;
+}
+const refusal = shallowRef<Refusal>();
+const MESSAGE_ID = 'texts-import-message';
+const { busy, run, close } = useDialogRequest({ messageId: MESSAGE_ID, refused: () => refusal.value !== undefined,
+  close: () => emit('close') });
+/** Q-I18N-3: the reasons are in another language than the page now: the keys alone are listed. */
+const foreignReasons = computed(() => refusal.value !== undefined && refusal.value.rejected.length > 0
+  && refusal.value.language !== locale.value);
 
 watch(() => props.open, (open) => {
   if (open) {
@@ -99,21 +113,23 @@ function confirmLanguage(chosen: File): Promise<boolean> {
 }
 
 /** How many texts were rejected: one has a sentence of its own. */
-function rejectedMessage(count: number): string {
-  return count === 1 ? t('web.texts.importRejectedOne') : t('web.texts.importRejected', [format.number(count)]);
+function rejectedMessage(count: number): StoredText {
+  return count === 1 ? { key: textKey('web.texts.importRejectedOne') }
+    : { key: textKey('web.texts.importRejected'), args: [{ number: count }] };
 }
 
-function refused(error: ApiError): void {
+function refused(error: ApiError, pageLanguage: string): void {
   const unreadable = error.fieldErrors.find((fieldError) => fieldError.field === CONTENT_FIELD);
   if (unreadable !== undefined) {
-    fileErrors.value = [{ code: unreadable.code, message: unreadable.message }];
-    refusal.value = { message: t('web.texts.importNothing'), rejected: [] };
+    fileErrors.value = [serverFieldMessage(unreadable, pageLanguage)];
+    refusal.value = { reasons: [{ key: textKey('web.texts.importNothing') }], rejected: [], language: pageLanguage };
     return;
   }
   refusal.value = {
-    message: error.fieldErrors.length > 0 ? rejectedMessage(error.fieldErrors.length)
-      : `${t('web.texts.importNothing')} ${error.detail}`,
+    reasons: error.fieldErrors.length > 0 ? [rejectedMessage(error.fieldErrors.length)]
+      : [{ key: textKey('web.texts.importNothing') }, { text: error.detail, language: pageLanguage }],
     rejected: error.fieldErrors.map((fieldError) => ({ key: fieldError.field, message: fieldError.message })),
+    language: pageLanguage,
   };
 }
 
@@ -121,50 +137,53 @@ async function upload(): Promise<void> {
   result.value = undefined;
   refusal.value = undefined;
   fileErrors.value = [];
-  languageErrors.value = language.value === '' ? [{ code: 'REQUIRED', message: t('web.texts.languageRequired') }] : [];
+  languageErrors.value = language.value === '' ? [{ code: 'REQUIRED', key: textKey('web.texts.languageRequired') }] : [];
   if (file.value === null) {
-    fileErrors.value = [{ code: 'REQUIRED', message: t('web.texts.fileRequired') }];
+    fileErrors.value = [{ code: 'REQUIRED', key: textKey('web.texts.fileRequired') }];
   }
   if (file.value === null || language.value === '') {
     document.getElementById(language.value === '' ? 'texts-import-language' : 'texts-import-file')?.focus();
     return;
   }
   if (file.value.size > IMPORT_MAX_BYTES) {
-    fileErrors.value = [{ code: 'TOO_LARGE', message: t('web.texts.fileTooLarge',
-      [format.number(IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE)]) }];
+    fileErrors.value = [{ code: 'TOO_LARGE', key: textKey('web.texts.fileTooLarge'),
+      args: [{ number: IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE }] }];
     return;
   }
-  if (!(await confirmLanguage(file.value))) {
-    return;
+  const chosen = file.value;
+  if (await confirmLanguage(chosen)) {
+    await run(() => send(chosen));
   }
-  busy.value = true;
+}
+
+async function send(chosen: File): Promise<void> {
+  const pageLanguage = locale.value; // of the server's messages in the answer
   try {
-    result.value = await importTexts(language.value, file.value);
+    result.value = await importTexts(language.value, chosen);
     emit('imported');
   } catch (error) {
     if (!isApiError(error) || error.code === ErrorCode.UNAUTHENTICATED || error.code === ErrorCode.ABORTED) {
       throw error;
     }
     if (OUTCOME_UNKNOWN.some((code) => error.code === code)) {
-      refusal.value = { message: t('web.texts.importOutcomeUnknown'), rejected: [] };
+      refusal.value = { reasons: [{ key: textKey('web.texts.importOutcomeUnknown') }], rejected: [],
+        language: pageLanguage };
       emit('imported');
       return;
     }
-    refused(error);
-  } finally {
-    busy.value = false;
+    refused(error, pageLanguage);
   }
 }
 </script>
 
 <template>
-  <UiDialog :open="open" :title="t('web.texts.importTitle')" :close-label="t('web.dialog.close')" @close="emit('close')">
+  <UiDialog :open="open" :title="t('web.texts.importTitle')" :close-label="t('web.dialog.close')" @close="close">
     <form class="texts-transfer" novalidate @submit.prevent="upload">
       <UiSelectField id="texts-import-language" :model-value="language" :label="t('web.texts.language')" required
-        :placeholder="t('web.texts.chooseLanguage')" :errors="languageErrors" :options="languages.map((entry) => ({ value: entry.code, label: t('web.texts.languageColumn', [entry.name, entry.code]) }))"
+        :placeholder="t('web.texts.chooseLanguage')" :errors="messages.fieldMessages(languageErrors, TRY_AGAIN)" :options="languages.map((entry) => ({ value: entry.code, label: t('web.texts.languageColumn', [entry.name, entry.code]) }))"
         @update:model-value="chooseLanguage" />
       <UiFileField id="texts-import-file" v-model="file" :label="t('web.texts.file')" :accept="ACCEPT"
-        :hint="t('web.texts.importHint', [format.number(IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE)])" :errors="fileErrors" />
+        :hint="t('web.texts.importHint', [format.number(IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE)])" :errors="messages.fieldMessages(fileErrors, TRY_AGAIN)" />
       <p class="texts-transfer__hint">{{ t('web.texts.importOverwrite') }}</p>
       <UiMessage v-if="result !== undefined" tone="info">
         <span class="texts-transfer__result">
@@ -175,19 +194,22 @@ async function upload(): Promise<void> {
           <span>{{ t('web.texts.importUnknown', [format.number(result.unknownKeys)]) }}</span>
         </span>
       </UiMessage>
-      <UiMessage v-if="refusal !== undefined">
-        <span class="texts-transfer__result">
-          <span>{{ refusal.message }}</span>
-          <ul v-if="refusal.rejected.length > 0" class="texts-transfer__rejected">
-            <li v-for="entry in refusal.rejected" :key="entry.key">
-              {{ t('web.texts.importRejectedEntry', [entry.key, entry.message]) }}
-            </li>
-          </ul>
-        </span>
-      </UiMessage>
+      <div v-if="refusal !== undefined" :id="MESSAGE_ID" tabindex="-1">
+        <UiMessage>
+          <span class="texts-transfer__result">
+            <span>{{ refusal.reasons.map((reason) => messages.text(reason, TRY_AGAIN)).join(' ') }}</span>
+            <span v-if="foreignReasons">{{ t(TRY_AGAIN) }}</span>
+            <ul v-if="refusal.rejected.length > 0" class="texts-transfer__rejected">
+              <li v-for="entry in refusal.rejected" :key="entry.key">
+                {{ foreignReasons ? entry.key : t('web.texts.importRejectedEntry', [entry.key, entry.message]) }}
+              </li>
+            </ul>
+          </span>
+        </UiMessage>
+      </div>
       <div :class="['texts-transfer__actions', DIALOG_ACTIONS_CLASS]">
         <UiButton variant="secondary" :label="result === undefined ? t('web.form.cancel') : t('web.texts.importClose')"
-          @click="emit('close')" />
+          @click="close" />
         <UiButton type="submit" icon="upload" :label="t('web.texts.importStart')" :busy="busy" />
       </div>
     </form>

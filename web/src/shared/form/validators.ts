@@ -1,23 +1,22 @@
 import {
-  fitsApiNumber, formatDate, formatNumber, fractionDigitsOf, integerDigitsOf, isCalendarDate, isCanonicalDecimal, MAX_DATE,
-  MIN_DATE, NOT_A_DECIMAL,
+  fitsApiNumber, fractionDigitsOf, integerDigitsOf, isCalendarDate, isCanonicalDecimal, MAX_DATE, MIN_DATE, NOT_A_DECIMAL,
 } from '@/shared/format';
-import { textKey, type TextArgument, type TextKey } from '@/shared/i18n';
+import { textKey, type TextKey } from '@/shared/i18n';
+import type { StoredArgument } from './storedArguments';
 
 /**
  * W00.7: client-side rules of a form field. A validator returns `undefined` when the value is fine, else a message: a
- * stable code (like the server's field error codes) and a text key with its arguments. Validators other than
+ * stable code (like the server's field error codes) and a text key with its arguments. Numbers and dates among them are
+ * passed as such (`{ number }`, `{ date }`), so that the message follows a language switch (Q-I18N-3). Validators other than
  * `required` accept an empty value, so "optional, but if given then valid" is just leaving `required` out.
  */
 export interface ValidationMessage {
   code: string;
   key: TextKey;
-  args?: readonly TextArgument[];
+  args?: readonly StoredArgument[];
 }
 
 export interface ValidationContext {
-  /** The language of the user interface: numbers are typed in it. */
-  locale: string;
   /** All values of the form, for rules that compare fields. */
   values: unknown;
 }
@@ -42,8 +41,8 @@ export function required(): Validator {
 
 /** At most `max` characters (UTF-16 code units, as the server counts them). */
 export function maxLength(max: number): Validator {
-  return (value, { locale }) => (typeof value === 'string' && value.length > max
-    ? { code: 'MAX_LENGTH', key: textKey('web.form.maxLength'), args: [formatNumber(locale, max)] } : undefined);
+  return (value) => (typeof value === 'string' && value.length > max
+    ? { code: 'MAX_LENGTH', key: textKey('web.form.maxLength'), args: [{ number: max }] } : undefined);
 }
 
 /** The text must match the pattern; the message says what is expected. */
@@ -61,14 +60,14 @@ export interface DecimalRule {
   max?: number;
 }
 
-function rangeMessage(canonical: `${number}`, rule: { min?: number; max?: number }, locale: string):
+function rangeMessage(canonical: `${number}`, rule: { min?: number; max?: number }):
   ValidationMessage | undefined {
   const number = Number(canonical);
   if (rule.min !== undefined && number < rule.min) {
-    return { code: 'MIN', key: textKey('web.form.min'), args: [formatNumber(locale, rule.min)] };
+    return { code: 'MIN', key: textKey('web.form.min'), args: [{ number: rule.min }] };
   }
   if (rule.max !== undefined && number > rule.max) {
-    return { code: 'MAX', key: textKey('web.form.max'), args: [formatNumber(locale, rule.max)] };
+    return { code: 'MAX', key: textKey('web.form.max'), args: [{ number: rule.max }] };
   }
   return undefined;
 }
@@ -79,33 +78,33 @@ function rangeMessage(canonical: `${number}`, rule: { min?: number; max?: number
  * an error at the field. Nothing is rounded.
  */
 export function decimal(rule: DecimalRule): Validator {
-  return (value, { locale }) => {
+  return (value) => {
     if (value === '' || value === null || value === undefined) {
       return undefined;
     }
     if (value === NOT_A_DECIMAL || !isCanonicalDecimal(value)) {
-      return { code: 'NOT_A_NUMBER', key: textKey('web.form.notANumber'), args: [formatNumber(locale, EXAMPLE)] };
+      return { code: 'NOT_A_NUMBER', key: textKey('web.form.notANumber'), args: [{ number: EXAMPLE }] };
     }
     if (fractionDigitsOf(value) > rule.fractionDigits) {
       return { code: 'FRACTION_DIGITS', key: textKey('web.form.tooManyDecimals'),
-        args: [formatNumber(locale, rule.fractionDigits)] };
+        args: [{ number: rule.fractionDigits }] };
     }
     if (rule.integerDigits !== undefined && integerDigitsOf(value) > rule.integerDigits) {
       return { code: 'INTEGER_DIGITS', key: textKey('web.form.tooManyDigits'),
-        args: [formatNumber(locale, rule.integerDigits)] };
+        args: [{ number: rule.integerDigits }] };
     }
     if (!fitsApiNumber(value)) {
       return { code: 'NOT_EXACT', key: textKey('web.form.notExact') };
     }
-    return rangeMessage(value, rule, locale);
+    return rangeMessage(value, rule);
   };
 }
 
 /** A date of a `UiDateField` (`YYYY-MM-DD`): a real calendar date between 1900-01-01 and 9999-12-31. */
 export function calendarDate(): Validator {
-  return (value, { locale }) => (value === '' || value === null || value === undefined || isCalendarDate(value)
+  return (value) => (value === '' || value === null || value === undefined || isCalendarDate(value)
     ? undefined : { code: 'INVALID_DATE', key: textKey('web.form.invalidDate'),
-      args: [MIN_DATE, MAX_DATE].map((date) => formatDate(locale, date)) });
+      args: [{ date: MIN_DATE }, { date: MAX_DATE }] });
 }
 
 /** A whole number in a range, in a `UiDecimalField` with `fractionDigits: 0`. */

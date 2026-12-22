@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, call, type Permission, type PermissionsResponse, type RoleResponse } from '@/api';
 import { ROLE_NAME_MAX_LENGTH } from './limits';
-import { nameAtField } from './uniqueName';
 import { useDeletion } from '@/shared/composables/deletion';
 import {
   FormActions, FormStatus, maxLength, navigateAfterSave, RecordUnavailable, required, useForm, useRoutedRecord,
@@ -71,7 +70,7 @@ const form = useForm({
   rules: { name: [required(), maxLength(ROLE_NAME_MAX_LENGTH)] },
   labels: { permissions: textKey('web.roles.permissions') },
   unordered: ['permissions'],
-  save: (values, { version, changes }) => nameAtField('name', id === undefined
+  save: (values, { version, changes }) => (id === undefined
     ? call(api.createRole({ body: { name: values.name.trim(), permissions: values.permissions } }))
     : record.guard(() => call(api.updateRole({ path: { id }, body: {
       ...(changes.name === undefined ? {} : { name: changes.name.trim() }),

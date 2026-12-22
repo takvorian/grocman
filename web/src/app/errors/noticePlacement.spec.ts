@@ -75,11 +75,20 @@ describe('placement of the notices (W00, H6)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('W00: dismissing a notice without a modal leaves the focus alone', async () => {
+  it('W00, M1-W0b (N2) Q-UX-1: dismissing a notice without a modal returns the focus to where it was, else to the '
+    + 'heading of the page', async () => {
     const { app, user } = await withNotice();
     await user.click(screen.getByRole('button', { name: 'Close message' }));
     expect(app.notices.notices).toEqual([]);
-    expect(document.activeElement).toBe(document.body);
+    await vi.waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+
+    app.notices.show(textKey('web.record.gone.text'));
+    const close = await screen.findByRole('button', { name: 'Close message' });
+    const menu = screen.getByRole('button', { name: /User menu/ });
+    menu.focus();
+    await user.click(close);
+    expect(app.notices.notices).toEqual([]);
+    await vi.waitFor(() => expect(menu).toHaveFocus());
   });
 
   it('W00: the height of the notices is reserved for dialogs and the end of the page, and freed again', async () => {

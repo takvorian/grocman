@@ -232,7 +232,8 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
   position: relative;
 }
 
-.list-filters__multi details[open] > fieldset {
+/* The unfolded choices lie above the list (their z-index is LAYER.popups); the elements are UiMultiSelect's own. */
+.list-filters__multi :deep(details[open] > fieldset) {
   position: absolute;
   min-width: 100%;
   max-height: 20rem;

@@ -87,6 +87,12 @@ interface Violation {
   args?: string[];
 }
 
+/** 409 for a value another record has: the server names its field (M1-B0). */
+function takenValue(field: string, code: string): Response {
+  const message = serverText(`server.error.${code}`);
+  return problemResponse(409, code, message, { errors: [{ field, code, message }] });
+}
+
 export function invalid(...violations: Violation[]): Response {
   return problemResponse(400, 'VALIDATION_FAILED', serverText('server.error.VALIDATION_FAILED'), {
     errors: violations.map(({ field, code, args = [] }) => ({ field, code,
@@ -201,9 +207,9 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
       return invalid({ field: 'abbreviation', code: 'ABBREVIATION_NUMERIC' });
     }
     if (taken('name')) {
-      return problem(409, 'NAME_NOT_UNIQUE');
+      return takenValue('name', 'NAME_NOT_UNIQUE');
     }
-    return taken('abbreviation') ? problem(409, 'ABBREVIATION_NOT_UNIQUE') : undefined;
+    return taken('abbreviation') ? takenValue('abbreviation', 'ABBREVIATION_NOT_UNIQUE') : undefined;
   }
 
   /** UnitConversionService: unknown units, the same unit twice, then a conversion of the pair in either direction. */

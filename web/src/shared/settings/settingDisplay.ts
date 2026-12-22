@@ -1,5 +1,5 @@
 import type { SettingResponse } from '@/api';
-import { currencyName, isCanonicalDecimal, knownCurrencies, knownTimeZones, useFormat } from '@/shared/format';
+import { currencyName, isCanonicalDecimal, useFormat } from '@/shared/format';
 import {
   DECLARED_ENUMS, enumKey, useText, type DeclaredEnum, type EnumValue, type TextKey,
 } from '@/shared/i18n';
@@ -42,7 +42,7 @@ function enumLabelKey(enumName: string | undefined, value: string): TextKey {
   return enumKey(enumName, value as EnumValue<typeof enumName>);
 }
 
-/** Values plus the ones the list must hold even if the browser does not know them (stored, default, typed). */
+/** The server's suggestions plus the values the field holds (stored, default, typed), which may be others. */
 function withValues(values: readonly string[], extra: readonly unknown[]): string[] {
   const strings = extra.filter((value): value is string => typeof value === 'string' && value !== '');
   return [...new Set([...values, ...strings])].sort();
@@ -71,10 +71,10 @@ export function useSettingDisplay() {
       case 'ENUM_SET':
         return allowed.map((value) => ({ value, label: enumLabel(setting.enumName, value) }));
       case 'TIME_ZONE':
-        return withValues(knownTimeZones(), [setting.value, setting.defaultValue, input])
+        return withValues(allowed, [setting.value, setting.defaultValue, input])
           .map((value) => ({ value, label: value }));
       case 'CURRENCY':
-        return withValues(knownCurrencies(), [setting.value, setting.defaultValue, input])
+        return withValues(allowed, [setting.value, setting.defaultValue, input])
           .map((value) => ({ value, label: currencyLabel(value) }));
       default:
         // CHOICE: fixed, language-independent values shown as they are (backend SettingCodecs.choice).
