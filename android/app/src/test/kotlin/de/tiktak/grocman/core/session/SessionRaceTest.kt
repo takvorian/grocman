@@ -441,6 +441,7 @@ class SessionRaceTest {
     fun `A01_1 a second start while the first one runs opens no second session`() = raceTest { f ->
         f.signedIn(ServerJson.me(language = "en"))
         f.session.declineUnlockOffer()
+        f.cache.awaitStored() // What the sign-in started has read the store: the next reader is the start.
         val next = f.restarted(backgroundScope)
         val reading = next.sessionData.beforeRead.holdNext()
         val first = launch { next.session.start() }
@@ -884,11 +885,17 @@ class SessionRaceTest {
     }
 
     @Test
-    fun `W01_3 A01_6 the user read after a password change is not stored for the user signed in since`() = raceTest { f ->
+    fun `W01_3 A01_6 a password change is not noted for the user signed in since`() = overtakenWrite(skip = 0)
+
+    @Test
+    fun `W01_3 A01_6 the user read after a password change is not stored for the user signed in since`() = overtakenWrite(skip = 1)
+
+    /** Sam signs in while the password change of the previous user waits to write, after [skip] writes of it. */
+    private fun overtakenWrite(skip: Int) = raceTest { f ->
         f.signedInWithUnlocking()
         f.requirePasswordChange()
         f.server.on("PUT", PASSWORD, FakeServer.noContent())
-        val saving = f.sessionData.beforeWrite.holdNext()
+        val saving = f.sessionData.beforeWrite.holdNext(skip)
         val changing = launch { f.session.changePassword("initial", "a new password") }
         saving.awaitArrival()
         f.signOutNow()
