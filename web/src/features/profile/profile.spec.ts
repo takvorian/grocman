@@ -90,8 +90,13 @@ describe('profile (W23.5)', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /User menu/ }));
     const item = await screen.findByRole('menuitem', { name: 'Profile' });
+    // The end of the navigation itself, not a deadline: the page's module is loaded here for the first time.
+    const arrived = new Promise<void>((resolve) => {
+      router.afterEach(() => resolve());
+    });
     await user.click(within(item).getByText('Profile'));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('profile'));
+    await arrived;
+    expect(router.currentRoute.value.name).toBe('profile');
     expect(await screen.findByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
     expect(document.title).toBe('Profile – GrocMan');
   });
