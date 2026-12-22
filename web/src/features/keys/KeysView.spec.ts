@@ -198,6 +198,46 @@ describe('keys page (W22)', () => {
     expect(app.router.currentRoute.value.fullPath).toBe('/');
   });
 
+  it('M1-W0 (4) W00.7, W22.3: Back to another key type while a new one is saved keeps the page; the new one is listed',
+    async () => {
+      const save = holdAnswers('POST', KEYS_PATH);
+      const { user, server, router } = await renderType('Purchase kind', { before: save.before });
+      await openType(user, 'Tags');
+      await user.click(screen.getByRole('button', { name: 'New key type' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+      await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+      await vi.waitFor(() => expect(server.requestsTo('POST', KEYS_PATH)).toHaveLength(1));
+      router.back();
+      await settle();
+      save.open();
+      await screen.findByRole('heading', { name: 'Key type “Purchase kind”' });
+      expect(await screen.findByRole('link', { name: 'Mood' })).toBeInTheDocument();
+      expect(router.currentRoute.value.query).toEqual({ type: '1' });
+    });
+
+  it('M1-W0 (4) W00.7: the refresh of a keys page being left reports no failure', async () => {
+    const save = holdAnswers('POST', KEYS_PATH);
+    const { user, server, router, notices } = await renderKeys('/keys', { before: save.before });
+    await user.click(screen.getByRole('button', { name: 'New key type' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(server.requestsTo('POST', KEYS_PATH)).toHaveLength(1));
+    await user.click(screen.getByRole('link', { name: 'Start' }));
+    let fail: () => void = () => undefined;
+    server.on('GET', '/api/v1/booking-types', () => new Promise((_resolve, reject) => {
+      fail = () => reject(new TypeError('offline'));
+    }));
+    save.open();
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+    await settle();
+    fail();
+    await settle();
+    expect(router.currentRoute.value.name).toBe('home');
+    expect(notices.notices).toEqual([]);
+  });
+
   it('D18 a: when every booking type has a key type, a new one and an empty one say so', async () => {
     const state = shippedKeys();
     state.types[0]!.bookingTypes = ['PURCHASE', 'CONSUME', 'STATE_CHANGE', 'INVENTORY', 'PRODUCE', 'REVERSAL'];

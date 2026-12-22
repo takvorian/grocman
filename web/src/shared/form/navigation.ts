@@ -15,7 +15,9 @@ export interface LeaveRequests {
  * the save answers: the user's own navigation wins, and nothing happens here. Call it right after `form.submit()` (and
  * whatever the page does after saving): `if (await form.submit() !== undefined) await navigateAfterSave(form, router,
  * { name: 'x' })`; a page handling a dialog's saved record passes the form the dialog handed on. Resolves to whether
- * it went on (`false`: the page is being left, so do not reload it either).
+ * it left the way to the user (`false`) or went on itself (`true`). `false` does not mean that the page goes away: the
+ * user's navigation may keep it (another query) or end in "keep editing", so a page that shows what was saved reads it
+ * again either way.
  */
 export async function navigateAfterSave(form: LeaveRequests, router: Router, to: RouteLocationRaw): Promise<boolean> {
   if (form.leaveRequested()) {
