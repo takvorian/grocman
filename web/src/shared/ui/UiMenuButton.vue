@@ -12,7 +12,8 @@ import UiIcon from './UiIcon.vue';
  * A button that opens a menu (D10): arrow keys move in the menu, Escape and choosing an entry close it and return the
  * focus to the button. `label` is the button's accessible name; the default slot is its visible content. `disabled`
  * blocks the menu visibly while its actions cannot run (a save of the same records is under way). A click before the
- * menu's module has arrived opens the menu as soon as it is there; a second click takes that back.
+ * menu's module has arrived opens the menu as soon as it is there, unless the user has moved on by then; a second
+ * click takes it back.
  */
 const props = defineProps<{ id: string; label: string; entries: readonly MenuEntry[]; disabled?: boolean }>();
 /** Loaded with the first menu button, not with the application (bundle size). */
@@ -55,10 +56,16 @@ function toggle(event: Event): void {
   menu.value.toggle(event);
 }
 
+/** The focus is on the button, or nowhere: a browser that does not focus a clicked button leaves it on the page. */
+function userIsHere(): boolean {
+  const focused = document.activeElement;
+  return focused === null || focused === document.body || button.value?.$el.contains(focused) === true;
+}
+
 watch(menu, (loaded) => {
   const click = waiting;
   waiting = undefined;
-  if (loaded !== null && click !== undefined && props.disabled !== true) {
+  if (loaded !== null && click !== undefined && props.disabled !== true && userIsHere()) {
     loaded.toggle(click, button.value?.$el); // the event is over: it no longer knows the button
   }
 }, { flush: 'post' });
@@ -66,9 +73,7 @@ watch(menu, (loaded) => {
 /** Back to the button, unless the user has moved on (clicked somewhere else). */
 function closed(): void {
   open.value = false;
-  const focused = document.activeElement;
-  const lost = focused === null || focused === document.body || document.getElementById(props.id)?.contains(focused);
-  if (lost === true) {
+  if (userIsHere() || document.getElementById(props.id)?.contains(document.activeElement) === true) {
     button.value?.$el.focus();
   }
 }

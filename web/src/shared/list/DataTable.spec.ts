@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { compileStyle } from 'vue/compiler-sfc';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { flushViewSaves } from './viewMemory';
@@ -10,6 +11,7 @@ import { DEMO_PATH, demoItem, IN_USE_NAME, installDemoServer, type DemoItem } fr
 import type { ViewStateResponse } from '@/api';
 import { jsonResponse, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
+import { readSource } from '@/test/sources';
 
 const VIEW_PATH = '/api/v1/me/views/demo.items';
 const WAIT = { timeout: 4000 };
@@ -685,4 +687,28 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await vi.waitFor(() => expect(server.views.get('demo.items')?.content).toEqual({ sort: 'name,asc',
       filters: { quantity: { min: '1.5', max: '12.25' } } }), WAIT);
   });
+
+  it('M1-W0b W00.6, W24.1: the unfolded choices of a multi-choice filter lie above the list and push nothing down',
+    async () => {
+      const { user } = await renderDemo();
+      const summary = screen.getByText('Categories: All');
+      const choices = screen.getByRole('group', { name: 'Categories', hidden: true });
+      // the tests load no styles: the component's own rules, compiled for its scope as the build does
+      const scope = [...summary.closest('.list-filters')?.attributes ?? []].map(({ name }) => name)
+        .find((name) => name.startsWith('data-v-')) as string;
+      const css = /<style scoped>([^]*)<\/style>/.exec(readSource('shared/list/ListFilters.vue'))?.[1] ?? '';
+      const style = document.createElement('style');
+      style.textContent = compileStyle({ source: css, filename: 'ListFilters.vue', id: scope, scoped: true }).code;
+      document.head.append(style);
+      try {
+        expect(getComputedStyle(choices).position).not.toBe('absolute');
+        await user.click(summary);
+        expect(choices.closest('details')).toHaveAttribute('open');
+        expect(getComputedStyle(choices).position).toBe('absolute');
+        expect(getComputedStyle(choices.closest('.list-filters__multi') as Element).position).toBe('relative');
+        expect(layerOf(choices)).toBe(LAYER.popups);
+      } finally {
+        style.remove();
+      }
+    });
 });
