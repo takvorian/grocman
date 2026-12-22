@@ -38,6 +38,7 @@ class ApiCaller @Inject constructor(private val sessionEvents: SessionEvents) {
         request: suspend () -> Response<T>,
         accepted: (Int) -> Boolean,
     ): ApiResult<Response<T>> {
+        val passwordChanges = sessionEvents.passwordChanges
         val response = try {
             request()
         } catch (_: IOException) {
@@ -49,16 +50,16 @@ class ApiCaller @Inject constructor(private val sessionEvents: SessionEvents) {
         } catch (_: IllegalArgumentException) {
             return ApiResult.Failure(ApiError.InvalidResponse(UNKNOWN_STATUS))
         }
-        return if (accepted(response.code())) ApiResult.Success(response) else failure(response, authenticated)
+        return if (accepted(response.code())) ApiResult.Success(response) else failure(response, authenticated, passwordChanges)
     }
 
-    private fun failure(response: Response<*>, authenticated: Boolean): ApiResult<Nothing> {
+    private fun failure(response: Response<*>, authenticated: Boolean, passwordChanges: Int): ApiResult<Nothing> {
         val problem = ProblemReader.read(response)
         val sentToken = HeaderInterceptor.bearerTokenOf(response.raw().request)
         when {
             authenticated && problem.status == HTTP_UNAUTHORIZED -> sessionEvents.emit(SessionEvent.TOKEN_REJECTED, sentToken)
             problem.status == HTTP_FORBIDDEN && problem.code == ErrorCodes.PASSWORD_CHANGE_REQUIRED ->
-                sessionEvents.emit(SessionEvent.PASSWORD_CHANGE_REQUIRED, sentToken)
+                sessionEvents.emit(SessionEvent.PASSWORD_CHANGE_REQUIRED, sentToken, passwordChanges)
         }
         return ApiResult.Failure(classified(problem))
     }

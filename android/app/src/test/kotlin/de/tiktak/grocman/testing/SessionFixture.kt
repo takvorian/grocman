@@ -15,6 +15,7 @@ import de.tiktak.grocman.core.session.SessionManager
 import de.tiktak.grocman.core.session.SessionState
 import de.tiktak.grocman.core.session.SignInService
 import de.tiktak.grocman.core.storage.DeviceSettingsRepository
+import de.tiktak.grocman.core.storage.OrphanedToken
 import de.tiktak.grocman.core.storage.SessionStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -101,6 +102,10 @@ class SessionFixture(
 
     suspend fun awaitState(predicate: (SessionState) -> Boolean): SessionState =
         eventually { session.state.first(predicate) }
+
+    /** Waits until the revocation of old tokens, which goes on behind the sign-in, has left exactly [tokens] (H6). */
+    suspend fun awaitOrphanedTokens(tokens: Set<OrphanedToken>) =
+        eventually { sessionData.data.first { store.orphanedTokens() == tokens } }
 
     /** Changes the lock delay and waits until the session manager has got it. */
     suspend fun setLockDelay(delay: LockDelay) {

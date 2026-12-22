@@ -83,6 +83,15 @@ class SignInViewModelTest {
     }
 
     @Test
+    fun `A01_6 a typed password is forgotten when a session begins without it`() = signInTest { f, vm ->
+        vm.fill(f.address.value, password = "typed")
+
+        f.signedIn()
+
+        assertEquals("", eventually { vm.state.first { it.password.isEmpty() } }.password)
+    }
+
+    @Test
     fun `W01_2 wrong credentials do not say which part was wrong`() = signInTest { f, vm ->
         f.server.on("POST", "/api/v1/auth/tokens", FakeServer.problem(401, "INVALID_CREDENTIALS"))
         vm.fill(f.address.value)

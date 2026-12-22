@@ -29,16 +29,20 @@ import de.tiktak.grocman.core.storage.DeviceSettingsRepository
 import de.tiktak.grocman.core.storage.OrphanedToken
 import de.tiktak.grocman.core.storage.SessionStore
 import de.tiktak.grocman.core.storage.StoredSession
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Outcome of an unlock attempt. */
@@ -88,7 +92,7 @@ class SessionManager(
     private val appLock: AppLock,
     private val device: DeviceInfo,
     private val endListeners: Set<SessionEndListener>,
-    events: SessionEvents,
+    private val events: SessionEvents,
     visibility: AppVisibility,
     private val scope: CoroutineScope,
 ) : BearerTokenSource {
@@ -110,10 +114,15 @@ class SessionManager(
 
     private var lockTimer: Job? = null
 
+    /** The end of a session that is running ([endSession]); `null` otherwise. */
+    private var ending: CompletableJob? = null
+
+    private val signingIn = Mutex()
+
     init {
         scope.launch { events.flow.collect(::onSessionReport) }
         // H4: the lock settings are kept in memory, so that the return decides the lock without reading the store.
-        scope.launch { settings.settings.collect { lockSettings = it } }
+        scope.launch { settings.settings.collect(::onLockSettings) }
         scope.launch { visibility.changes().collect(::onVisibilityChange) }
     }
 
@@ -125,11 +134,14 @@ class SessionManager(
             return
         }
         val stored = store.load()
+        if (session != null) {
+            return
+        }
         if (stored == null) {
             mutableState.value = SessionState.SignedOut()
             return
         }
-        val found = newSession(unstored = null).also { session = it }
+        val found = DeviceSession(unstored = null, scope).also { session = it }
         if (stored.token.protection == KeyProtection.USER_AUTHENTICATION) {
             mutableState.value = SessionState.Locked
         } else {
@@ -137,37 +149,56 @@ class SessionManager(
         }
     }
 
-    suspend fun signIn(address: ServerAddress, username: String, password: String): SignInResult {
-        val deviceName = DeviceNames.of(device)
-        val result = signInService.signIn(address, username, password, deviceName)
-        if (result is SignInResult.Success) {
-            establish(address, result, deviceName)
+    /**
+     * Signs in (A01.1). From the request on it runs to its end, also when the caller goes away: the server may already
+     * have issued a token, which must be stored and shown or it would stay valid there while the device has forgotten
+     * it. Only the death of the process between the server's answer and the store can still lose one; it then stays
+     * valid until it expires or is revoked on the web.
+     */
+    suspend fun signIn(address: ServerAddress, username: String, password: String): SignInResult = withContext(NonCancellable) {
+        signingIn.withLock {
+            ending?.join()
+            if (session != null) {
+                return@withLock SignInResult.AlreadySignedIn
+            }
+            val deviceName = DeviceNames.of(device)
+            val result = signInService.signIn(address, username, password, deviceName)
+            if (result is SignInResult.Success) {
+                establish(address, result, deviceName)
+            }
+            result
         }
-        return result
     }
 
-    /** `PUT /me/password` while the change is pending; afterwards the session continues (W01.3). */
-    suspend fun changePassword(current: String, new: String): ApiResult<Unit> {
-        val changing = open
+    /**
+     * `PUT /me/password` while the change is pending; afterwards the session continues (W01.3), also if the app has
+     * locked and unlocked meanwhile. Runs to its end when the caller goes away, or the screen would keep asking for a
+     * change that has been made.
+     */
+    suspend fun changePassword(current: String, new: String): ApiResult<Unit> = withContext(NonCancellable) {
+        val before = open
         val address = serverAddress()
-        if (changing == null || address == null) {
-            return ApiResult.Failure(ApiError.NoConnection)
+        if (before == null || address == null || open !== before) {
+            return@withContext ApiResult.Failure(ApiError.NoConnection)
         }
         val result = account.changePassword(address, current, new)
-        if (result is ApiResult.Success) {
-            when (val me = account.me(address)) {
-                is ApiResult.Success -> enterFullAccess(changing, me.value, offerUnlock = true)
-                is ApiResult.Failure -> return me
-            }
+        if (result is ApiResult.Failure || session !== before.session) {
+            return@withContext result
         }
-        return result
+        before.session.passwordChangePending = false
+        events.passwordChanged()
+        val changed = open ?: return@withContext result
+        when (val me = account.me(address)) {
+            is ApiResult.Success -> result.also { enterFullAccess(changed, me.value, offerUnlock = true) }
+            is ApiResult.Failure -> me
+        }
     }
 
     /** Opens the token with the system dialog (A00.11). */
     suspend fun unlock(): UnlockResult {
-        val locked = session
+        val locked = session ?: return noSessionToUnlock()
         val stored = store.load()
-        if (locked == null || stored == null) {
+        if (stored == null) {
             endSession(locked, orphan = null, notice = SignOutNotice.SessionEnded, end = SessionEnd.TOKEN_LOST)
             return UnlockResult.SIGNED_OUT
         }
@@ -182,9 +213,19 @@ class SessionManager(
         }
     }
 
+    private suspend fun noSessionToUnlock(): UnlockResult {
+        val running = ending
+        if (running == null) {
+            mutableState.value = SessionState.SignedOut(SignOutNotice.SessionEnded)
+        } else {
+            running.join()
+        }
+        return UnlockResult.SIGNED_OUT
+    }
+
     /** From the lock screen: forget the locked token and sign in with the password again. */
     suspend fun signInWithPasswordInstead() {
-        val locked = session
+        val locked = session ?: return
         val stored = store.load()
         endSession(locked, orphan = stored?.let { orphanOf(it.tokenId, it.user) }, notice = null, end = SessionEnd.TOKEN_LOST)
     }
@@ -193,11 +234,7 @@ class SessionManager(
     suspend fun acceptUnlockOffer(): Boolean {
         val offered = open ?: return false
         val user = (state.value as? SessionState.UnlockOffer)?.user ?: return false
-        val enabled = setUnlockEnabled(true)
-        if (enabled) {
-            show(offered, signedIn(offered, user))
-        }
-        return enabled
+        return setUnlockEnabled(true) { show(offered, signedIn(offered, user)) }
     }
 
     fun declineUnlockOffer() {
@@ -212,9 +249,11 @@ class SessionManager(
     /**
      * Switches unlocking on or off (A01.6); switching on asks for the biometric once. Nothing changes if the app locks
      * or the session ends before the newly sealed token is stored; from then on only the end of the session stops it,
-     * so that locking never leaves token, setting and key in disagreement.
+     * neither locking nor the end of the screen that asked for it: token, setting and key never disagree.
      */
-    suspend fun setUnlockEnabled(enabled: Boolean): Boolean {
+    suspend fun setUnlockEnabled(enabled: Boolean): Boolean = setUnlockEnabled(enabled) {}
+
+    private suspend fun setUnlockEnabled(enabled: Boolean, onSwitched: () -> Unit): Boolean {
         val current = open ?: return false
         if (current.session.unstored != null) {
             return false
@@ -225,14 +264,16 @@ class SessionManager(
         } else {
             (vault.sealWithDeviceKey(current.token) as? SealResult.Sealed)?.token ?: return false
         }
-        val switched = store.saveToken(sealed) { open === current } &&
-            settings.setUnlockEnabled(enabled) { session === current.session } &&
-            session === current.session
-        if (!switched) {
-            return false
+        return withContext(NonCancellable) {
+            val switched = store.saveToken(sealed) { open === current } &&
+                settings.setUnlockEnabled(enabled) { session === current.session } &&
+                session === current.session
+            if (switched) {
+                vault.deleteKey(if (enabled) KeyProtection.DEVICE else KeyProtection.USER_AUTHENTICATION)
+                onSwitched()
+            }
+            switched
         }
-        vault.deleteKey(if (enabled) KeyProtection.DEVICE else KeyProtection.USER_AUTHENTICATION)
-        return true
     }
 
     /**
@@ -244,6 +285,9 @@ class SessionManager(
         val current = open ?: return true
         val user = (state.value as? SessionState.SignedIn)?.user ?: return true
         val address = serverAddress() ?: return false
+        if (open !== current) {
+            return false
+        }
         refreshTexts(current, address)
         return saveLanguage(current, address, user, language)
     }
@@ -251,12 +295,16 @@ class SessionManager(
     /** Signs out: revokes the device's own token on the server, then forgets it in any case. */
     suspend fun signOut(): SignOutNotice {
         val leaving = session
+        if (leaving == null) {
+            ending?.join()
+            return (state.value as? SessionState.SignedOut)?.notice ?: SignOutNotice.SignedOut
+        }
         val stored = store.load()
-        val known = stored?.let { UnstoredToken(it.tokenId, it.tokenName) } ?: leaving?.unstored
+        val known = stored?.let { UnstoredToken(it.tokenId, it.tokenName) } ?: leaving.unstored
         val user = stored?.user ?: currentUser()
         val address = serverAddress()
         // Without the token in memory (locked) the server would answer 401 to any request: that proves nothing.
-        val unlocked = open
+        val unlocked = open?.takeIf { it.session === leaving }
         val revoked = known != null && address != null && unlocked != null &&
             isRevoked(unlocked, account.revokeToken(address, known.id))
         val notice = when {
@@ -276,30 +324,50 @@ class SessionManager(
     }
 
     /**
+     * A00.11: settings that change while the app is in the background (chosen right before leaving) apply at once, the
+     * delay measured from leaving. If they arrive only after the return, the return was decided with the old ones, and
+     * the new ones apply from the next time the app leaves.
+     */
+    private fun onLockSettings(changed: DeviceSettings) {
+        lockSettings = changed
+        if (appLock.isInBackground) {
+            lockWhenDue()
+        }
+    }
+
+    /**
      * A00.11 / H4: the plain token leaves memory in the background: at once with the delay "immediately", otherwise
      * when the delay has passed (timer on the app scope). The check on return is the safety net for a timer that did
      * not run (deep sleep, process frozen).
      */
     private fun onVisibilityChange(visibility: Visibility) {
-        lockTimer?.cancel()
-        val current = lockSettings
         if (visibility == Visibility.BACKGROUND) {
             appLock.onBackground(tokenInMemory = open != null)
-            lockIf(appLock.isLockDue(current.unlockEnabled, current.lockDelay))
-            if (current.unlockEnabled && open != null) {
-                lockTimer = scope.launch {
-                    appLock.awaitDelay(current.lockDelay)
-                    lockIf(appLock.isLockDue(current.unlockEnabled, current.lockDelay))
-                }
-            }
-            return
+            lockWhenDue()
+        } else {
+            lockTimer?.cancel()
+            lockIf(appLock.shouldLockOnReturn(lockSettings.unlockEnabled, lockSettings.lockDelay))
         }
-        lockIf(appLock.shouldLockOnReturn(current.unlockEnabled, current.lockDelay))
+    }
+
+    /** In the background: locks now if the delay has passed since leaving, else starts the timer for the rest of it. */
+    private fun lockWhenDue() {
+        lockTimer?.cancel()
+        val current = lockSettings
+        lockIf(appLock.isLockDue(current.unlockEnabled, current.lockDelay))
+        if (current.unlockEnabled && open != null) {
+            lockTimer = scope.launch {
+                appLock.awaitDelay(current.lockDelay)
+                lockIf(appLock.isLockDue(current.unlockEnabled, current.lockDelay))
+            }
+        }
     }
 
     private fun lockIf(due: Boolean) {
-        if (due && open != null) {
+        val unlocked = open
+        if (due && unlocked != null) {
             open = null
+            unlocked.work.cancel()
             mutableState.value = SessionState.Locked
         }
     }
@@ -314,9 +382,28 @@ class SessionManager(
 
     private suspend fun refreshUser(current: OpenSession) {
         val address = serverAddress() ?: return
+        if (open !== current) {
+            return
+        }
+        val asked = events.passwordChanges
         val me = account.me(address)
-        if (me is ApiResult.Success && store.saveUser(me.value) { open === current }) {
-            show(current, stateFor(current, me.value))
+        if (me is ApiResult.Success) {
+            onUserAnswer(current, me.value, asked)
+        }
+    }
+
+    /**
+     * Stores and shows the user as the server answered. An answer from before a password change ([asked]) is out of
+     * date (W01.3) and dropped like one of another session.
+     */
+    private suspend fun onUserAnswer(current: OpenSession, user: UserProfile, asked: Int) {
+        val valid = { open === current && events.passwordChanges == asked }
+        if (user.mustChangePassword && valid()) {
+            current.session.passwordChangePending = true
+        }
+        val known = if (current.session.passwordChangePending) user.copy(mustChangePassword = true) else user
+        if (store.saveUser(known, valid) && valid()) {
+            show(current, stateFor(current, known))
         }
     }
 
@@ -327,17 +414,18 @@ class SessionManager(
         settings.setUnlockEnabled(false)
         val sealed = vault.sealWithDeviceKey(response.token)
         val unstored = UnstoredToken(response.accessToken.id, deviceName).takeUnless { sealed is SealResult.Sealed }
-        val signedIn = OpenSession(newSession(unstored), response.token)
-        session = signedIn.session
-        open = signedIn
-        revokeOrphanedTokens(signedIn, address, user)
+        val signedIn = OpenSession(DeviceSession(unstored, scope), response.token)
         if (sealed is SealResult.Sealed) {
-            store.save(StoredSession(sealed.token, response.accessToken.id, deviceName, user)) { session === signedIn.session }
+            store.save(StoredSession(sealed.token, response.accessToken.id, deviceName, user))
         } else {
             // H2 / H6: lost with the process unless revoked; the next sign-in of this user revokes it.
             store.rememberOrphanedToken(OrphanedToken(address.value, user.id, response.accessToken.id))
         }
+        session = signedIn.session
+        open = signedIn
+        signedIn.work.launch { revokeOrphanedTokens(signedIn, address, user, ownToken = response.accessToken.id) }
         if (user.mustChangePassword) {
+            signedIn.session.passwordChangePending = true
             show(signedIn, SessionState.PasswordChangeRequired(user))
         } else {
             enterFullAccess(signedIn, user, offerUnlock = true)
@@ -345,13 +433,12 @@ class SessionManager(
     }
 
     private suspend fun enterFullAccess(current: OpenSession, user: UserProfile, offerUnlock: Boolean) {
-        if (!store.saveUser(user) { open === current }) {
-            return
-        }
+        // Before the language is synchronised: locked meanwhile, the app must not ask for the password change again.
+        store.saveUser(user) { open === current }
         val address = serverAddress()
         val chosen = texts.language.value
-        val synced = if (address != null && user.language != chosen) {
-            (account.updateLanguage(address, user, chosen) as? ApiResult.Success)?.value ?: user
+        val synced = if (address != null && user.language != chosen && open === current) {
+            (account.updateLanguage(address, user, chosen) { open === current } as? ApiResult.Success)?.value ?: user
         } else {
             user
         }
@@ -365,7 +452,7 @@ class SessionManager(
 
     private suspend fun resume(found: DeviceSession, stored: StoredSession, opened: OpenResult) {
         when (opened) {
-            is OpenResult.Opened -> if (session === found) {
+            is OpenResult.Opened -> if (session === found && open == null) {
                 resumeOpened(OpenSession(found, opened.token), stored)
             }
             OpenResult.KeyInvalidated ->
@@ -376,31 +463,46 @@ class SessionManager(
         }
     }
 
+    /** The token enters memory and its session is shown in one step, so no exit leaves the one without the other. */
     private suspend fun resumeOpened(resumed: OpenSession, stored: StoredSession) {
         open = resumed
-        // Q-I18N-3: texts loaded while locked could only be the anonymous ones; reload signed in (ETag).
-        serverAddress()?.let { refreshTexts(resumed, it) }
+        // The server is asked anew; only its answers, not what is stored, decide whether a change is pending.
+        resumed.session.passwordChangePending = false
+        appLock.onUnlocked()
         val user = stored.user
         if (user != null) {
             // Shown at once, also offline; permissions and pending password change are refreshed meanwhile.
-            if (show(resumed, stateFor(resumed, user))) {
-                scope.launch { refreshUser(resumed) }
-            }
-            return
+            show(resumed, stateFor(resumed, user))
+            resumed.work.launch { refreshUser(resumed) }
         }
+        if (appLock.isInBackground) {
+            lockWhenDue()
+        }
+        // Q-I18N-3: texts loaded while locked could only be the anonymous ones; reload signed in (ETag).
+        resumed.work.launch { serverAddress()?.let { refreshTexts(resumed, it) } }
+        if (user == null) {
+            resumeWithoutUser(resumed)
+        }
+    }
+
+    /** Nothing to show until the server has answered: without an answer the session ends, whatever the caller does. */
+    private suspend fun resumeWithoutUser(resumed: OpenSession) = withContext(NonCancellable) {
         refreshUser(resumed)
         if (open === resumed && currentUser() == null) {
             endSession(resumed.session, orphan = null, notice = SignOutNotice.SessionEnded, end = SessionEnd.TOKEN_LOST)
         }
     }
 
-    /** Shows [next], a state of the unlocked session [current], if that session is still in force and unlocked. */
-    private fun show(current: OpenSession, next: SessionState): Boolean {
-        val inForce = open === current
-        if (inForce) {
-            mutableState.value = next
+    /**
+     * Shows [next], a state of the unlocked session [current], if that session is still in force and unlocked. While a
+     * password change is pending, every such state is the password change (W01.3).
+     */
+    private fun show(current: OpenSession, next: SessionState) {
+        if (open !== current) {
+            return
         }
-        return inForce
+        val user = userOf(next)?.takeIf { current.session.passwordChangePending }
+        mutableState.value = user?.let { SessionState.PasswordChangeRequired(it.copy(mustChangePassword = true)) } ?: next
     }
 
     private fun stateFor(current: OpenSession, user: UserProfile): SessionState =
@@ -415,31 +517,40 @@ class SessionManager(
         when (report.event) {
             SessionEvent.TOKEN_REJECTED ->
                 endSession(current.session, orphan = null, notice = SignOutNotice.SessionEnded, end = SessionEnd.TOKEN_LOST)
-            SessionEvent.PASSWORD_CHANGE_REQUIRED -> currentUser()?.let {
-                show(current, SessionState.PasswordChangeRequired(it.copy(mustChangePassword = true)))
+            SessionEvent.PASSWORD_CHANGE_REQUIRED -> if (report.passwordChanges == events.passwordChanges) {
+                current.session.passwordChangePending = true
+                show(current, state.value)
             }
         }
     }
 
     /**
-     * Ends [ending] and forgets it on the device, once: nothing happens if it has ended meanwhile. The sign-in screen
-     * appears with the last step, so nobody can sign in while this runs. Once begun it runs to its end, also when the
-     * screen that asked for it goes away: a half-ended session would stay on the screen without a token.
+     * Ends [leaving] and forgets it on the device, once: a caller that comes while an end is running waits for it, one
+     * whose session has ended does nothing. The sign-in screen appears with the last step, and [signIn] waits for it.
+     * Once begun it runs to its end, also when the screen that asked for it goes away: a half-ended session would stay
+     * on the screen without a token.
      */
-    private suspend fun endSession(ending: DeviceSession?, orphan: OrphanedToken?, notice: SignOutNotice?, end: SessionEnd) {
-        if (session !== ending) {
+    private suspend fun endSession(leaving: DeviceSession, orphan: OrphanedToken?, notice: SignOutNotice?, end: SessionEnd) {
+        ending?.join()
+        if (session !== leaving) {
             return
         }
+        val running = Job().also { ending = it }
         session = null
         open = null
         withContext(NonCancellable) {
-            ending?.textLoads?.coroutineContext?.job?.cancelAndJoin()
-            store.clear(orphan)
-            texts.forgetSignedInTexts()
-            vault.deleteKeys()
-            settings.setUnlockEnabled(false)
-            endListeners.forEach { it.onSessionEnded(end) }
-            mutableState.value = SessionState.SignedOut(notice)
+            try {
+                leaving.work.coroutineContext.job.cancelAndJoin()
+                store.clear(orphan)
+                texts.forgetSignedInTexts()
+                vault.deleteKeys()
+                settings.setUnlockEnabled(false)
+                endListeners.forEach { it.onSessionEnded(end) }
+                mutableState.value = SessionState.SignedOut(notice)
+            } finally {
+                ending = null
+                running.complete()
+            }
         }
     }
 
@@ -447,10 +558,11 @@ class SessionManager(
      * Tokens that could not be revoked are revoked by the next session of the same user on the same server (H6, best
      * effort); entries of other users or servers stay untouched.
      */
-    private suspend fun revokeOrphanedTokens(current: OpenSession, address: ServerAddress, user: UserProfile) {
-        val mine = store.orphanedTokens().filter { it.server == address.value && it.userId == user.id }
-        val done = mine.filter { isRevoked(current, account.revokeToken(address, it.tokenId)) }.toSet()
-        store.forgetOrphanedTokens(done)
+    private suspend fun revokeOrphanedTokens(current: OpenSession, address: ServerAddress, user: UserProfile, ownToken: Long) {
+        store.orphanedTokens()
+            .filter { it.server == address.value && it.userId == user.id && it.tokenId != ownToken }
+            .filter { open === current && isRevoked(current, account.revokeToken(address, it.tokenId)) }
+            .forEach { store.forgetOrphanedTokens(setOf(it)) }
     }
 
     private suspend fun orphanOf(tokenId: Long, user: UserProfile?): OrphanedToken? {
@@ -459,25 +571,28 @@ class SessionManager(
     }
 
     private suspend fun saveLanguage(current: OpenSession, address: ServerAddress, user: UserProfile, language: String): Boolean {
-        val updated = account.updateLanguage(address, user, language)
-        if (updated is ApiResult.Success && store.saveUser(updated.value) { open === current }) {
-            show(current, signedIn(current, updated.value))
+        val asked = events.passwordChanges
+        val updated = account.updateLanguage(address, user, language) { open === current }
+        if (updated is ApiResult.Success) {
+            onUserAnswer(current, updated.value, asked)
         }
         return updated is ApiResult.Success
     }
 
-    /** The loads have a scope of their own below the app's: a failed one stops nothing else. */
-    private fun newSession(unstored: UnstoredToken?) = DeviceSession(unstored, CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job)))
-
-    /** H7: the load belongs to the session; [endSession] stops it before the signed-in texts are dropped. */
+    /**
+     * H7: the load belongs to the unlocked session. Locking stops it, because its next request would go out without the
+     * token and bring the anonymous texts; [endSession] waits for it before the signed-in texts are dropped.
+     */
     private fun refreshTexts(current: OpenSession, address: ServerAddress) {
-        current.session.textLoads.launch { texts.refresh(address, signedIn = open != null) }
+        current.work.launch { texts.refresh(address, signedIn = true) }
     }
 
-    private fun currentUser(): UserProfile? = when (val current = state.value) {
-        is SessionState.SignedIn -> current.user
-        is SessionState.UnlockOffer -> current.user
-        is SessionState.PasswordChangeRequired -> current.user
+    private fun currentUser(): UserProfile? = userOf(state.value)
+
+    private fun userOf(shown: SessionState): UserProfile? = when (shown) {
+        is SessionState.SignedIn -> shown.user
+        is SessionState.UnlockOffer -> shown.user
+        is SessionState.PasswordChangeRequired -> shown.user
         else -> null
     }
 
@@ -512,12 +627,23 @@ class SessionManager(
  * Compared by identity: signing in again makes a new one.
  *
  * @param unstored H2: the keystore could not seal the token at sign-in; the session lasts only while the app runs
- * @param textLoads the scope of the text loads started for this session (H7)
  */
-private class DeviceSession(val unstored: UnstoredToken?, val textLoads: CoroutineScope)
+private class DeviceSession(val unstored: UnstoredToken?, appScope: CoroutineScope) {
+    /** What runs for this session beside its callers; a scope of its own, so a failure stops nothing else. */
+    val work = childScope(appScope)
+
+    /** W01.3: the server demands a password change; only a successful change or a new unlock takes it back. */
+    var passwordChangePending = false
+}
 
 /** An unlocked stretch of [session] with its plain token, from sign-in or unlocking to locking; compared by identity. */
-private class OpenSession(val session: DeviceSession, val token: String)
+private class OpenSession(val session: DeviceSession, val token: String) {
+    /** What needs the token; locking cancels it. */
+    val work = childScope(session.work)
+}
+
+private fun childScope(parent: CoroutineScope) =
+    CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext.job))
 
 /** The id and name of a token that is known only in memory (H2). */
 private data class UnstoredToken(val id: Long, val name: String)

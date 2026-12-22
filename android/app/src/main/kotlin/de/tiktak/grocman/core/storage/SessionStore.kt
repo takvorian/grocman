@@ -35,22 +35,22 @@ class SessionStore(private val store: DataStore<Preferences>) {
         )
     }
 
-    /**
-     * Stores a new session. Like every change that belongs to one session it is made only if [onlyIf] holds when its
-     * turn comes, inside the store's transaction: a change that waited while its session ended is dropped, so it can
-     * neither follow [clear] nor reach the next session. Returns whether it was made.
-     */
-    suspend fun save(session: StoredSession, onlyIf: () -> Boolean): Boolean = store.editIf(onlyIf) { preferences ->
+    /** Stores a new session; unconditionally, because a session begins only once it is stored: nothing can end it earlier. */
+    suspend fun save(session: StoredSession) = store.edit { preferences ->
         writeToken(preferences, session.token)
         preferences[TOKEN_ID] = session.tokenId
         preferences[TOKEN_NAME] = session.tokenName
         session.user?.let { preferences[USER] = ApiJson.json.encodeToString(UserProfile.serializer(), it) }
     }
 
-    /** Replaces the sealing of the stored token; [onlyIf] as in [save]. */
+    /**
+     * Replaces the sealing of the stored token. Like every change of a session in force it is made only if [onlyIf]
+     * holds when its turn comes, inside the store's transaction: a change that waited while its session ended is
+     * dropped, so it can neither follow [clear] nor reach the next session. Returns whether it was made.
+     */
     suspend fun saveToken(token: SealedToken, onlyIf: () -> Boolean): Boolean = store.editIf(onlyIf) { writeToken(it, token) }
 
-    /** Replaces the last known user; [onlyIf] as in [save]. */
+    /** Replaces the last known user; [onlyIf] as in [saveToken]. */
     suspend fun saveUser(user: UserProfile, onlyIf: () -> Boolean): Boolean =
         store.editIf(onlyIf) { it[USER] = ApiJson.json.encodeToString(UserProfile.serializer(), user) }
 

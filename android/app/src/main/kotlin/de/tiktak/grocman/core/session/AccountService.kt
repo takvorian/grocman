@@ -24,16 +24,17 @@ class AccountService(private val apis: ApiClients, private val caller: ApiCaller
 
     /**
      * Stores [language] at the user (`PATCH /me`, only the language). A concurrent change of the user (409) is
-     * answered by reading the user again and repeating once.
+     * answered by reading the user again and repeating once, each only if [mayGoOn]: the session may have ended
+     * meanwhile, and a request would carry the next user's token.
      */
-    suspend fun updateLanguage(address: ServerAddress, user: UserProfile, language: String): ApiResult<UserProfile> {
+    suspend fun updateLanguage(address: ServerAddress, user: UserProfile, language: String, mayGoOn: () -> Boolean): ApiResult<UserProfile> {
         val first = patchLanguage(address, user.version, language)
         val conflict = (first as? ApiResult.Failure)?.error as? ApiError.Problem
-        if (conflict?.code != ErrorCodes.CONCURRENT_MODIFICATION) {
+        if (conflict?.code != ErrorCodes.CONCURRENT_MODIFICATION || !mayGoOn()) {
             return first
         }
         return when (val reloaded = me(address)) {
-            is ApiResult.Success -> patchLanguage(address, reloaded.value.version, language)
+            is ApiResult.Success -> if (mayGoOn()) patchLanguage(address, reloaded.value.version, language) else first
             is ApiResult.Failure -> reloaded
         }
     }

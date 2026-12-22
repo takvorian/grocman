@@ -78,9 +78,9 @@ class ContractSmokeTest {
         }
 
         step("PATCH /me language de and back") {
-            val german = account.updateLanguage(address, user, "de").valueOrNull()!!
+            val german = account.updateLanguage(address, user, "de") { true }.valueOrNull()!!
             assertEquals("de", german.language)
-            assertEquals("en", account.updateLanguage(address, user, "en").valueOrNull()!!.language)
+            assertEquals("en", account.updateLanguage(address, user, "en") { true }.valueOrNull()!!.language)
         }
 
         listOf("en", "de").forEach { locale ->
