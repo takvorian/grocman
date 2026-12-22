@@ -439,7 +439,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Colour scheme (Q-UX-6): `useColorScheme()` only. Signed in, the choice is stored at the user (`user.colorScheme`,
   `PUT /me/settings`; the last choice wins) and cached for the sign-in page; at start and sign-in the user's stored
   choice wins, else a choice made in this browser while signed out, else the installation default
-  `general.colorScheme`. One user's choice never passes to the next.
+  `general.colorScheme`. One user's choice never passes to the next. While a password change is pending, or the
+  user's own settings cannot be read, `colorScheme` of `/me` applies (own choice, else installation default; a choice
+  made in the browser while signed out is not considered, the contract cannot tell the two apart) and is not kept in
+  the browser.
 - Questions and dialogs (W00.7): `await confirm({ title, message, args, confirm, cancel, destructive })`
   (`@/shared/composables/confirmation`), never `window.confirm`; questions queue, an ended session answers "cancel".
   `UiDialog` (`open`, `title`, `closeLabel`, `size`; emits `close` on Escape and the close button; focus trap and
@@ -514,9 +517,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   draws the tab bar (`AppSectionTabs`) above every page whose route name is a tab name or a tab name followed by an
   upper-case letter (`settingsUsersRoles`: a sub-page, it needs the tab's permissions plus its own). A tab page has
   its own `h1`, no page title "Settings" (D28). Never draw a second tab bar.
-- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, canChange, applied })` and
+- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, applied })` and
   `<SettingEntriesForm :settings :legend>` from `@/shared/settings` (fields by value type, secrets, reset to default,
-  version per entry, conflict mark, unsaved-changes question). The feature exports `SETTING_TEXTS` from
+  version per entry, conflict mark, unsaved-changes question). Choices come from the contract's `allowedValues`, and
+  a setting with `changeable: false` is shown read-only: never derive either in the client. A 400, 409 or 422 that
+  names an entry (`settings[i].…`) is shown at that entry. The feature exports `SETTING_TEXTS` from
   `src/features/<feature>/settingTexts.ts`: setting `<group>.<name>` ↔ texts `web.settings.<group>.<name>.label` and
   `.help` in `web-settings_*.properties` (checked by `shared/settings/settingTexts.spec.ts` and the backend's
   `SettingTextsIT`); a setting without texts is not shown. Pass `usePreferencesStore().applySettings` as `applied`.
@@ -535,7 +540,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   texts with the language their request was sent in (`StoredText`, `serverFieldMessage`), and drawn with
   `useStoredMessages()` (`@/shared/form`), so that they follow a language switch: a server field message in another
   language becomes "check this entry and save again", the mark stays. `useForm`, `useSettingEntries` and
-  `useInlineEditing` do this already.
+  `useInlineEditing` do this already. Arguments of stored messages and of questions (`confirm`,
+  `useDeletion().remove({ question })`) are never formatted beforehand: `{ number: n }`, `{ date: 'YYYY-MM-DD' }`,
+  `{ key: textKey('…') }` or a plain name (`StoredArgument`); validators return them that way. Outside forms,
+  `messages.text(stored, TRY_AGAIN)` stands in for a server text in another language.
 - After saving, a page goes on with `navigateAfterSave(form, router, to)`, never `router.push`: a navigation the user
   started during the save wins. A dialog hands its form on with the saved record (`emit('created', record, form)`,
   type `LeaveRequests`). A page that shows what was saved reads it again in any case: the user's navigation may keep
@@ -551,12 +559,27 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   showing an amount with its unit sets `singleLine: true`. Once a record chosen on the page is shown, the panel calls
   `revealHeading(heading, focusBefore)` (`@/shared/composables/revealHeading`), never for the record the page was
   opened with. A refresh of the page (not the form's own "Reload") calls `form.rebase` only while the form is not
-  dirty: a form with input keeps values and version, so that saving is answered with the 409. A taken name answered
-  as 409 without field goes to its field with `conflictAtField` (`@/shared/form`). A conversion factor is shown with
+  dirty: a form with input keeps values and version, so that saving is answered with the 409. The server names the field
+  of a taken name (409 with `errors`), so `useForm` shows it there without further code; `conflictAtField`
+  (`@/shared/form`) is only for a 409 without `errors` (today `BOOKING_TYPE_ALREADY_ASSIGNED`, `features/keys/keysApi.ts`). A conversion factor is shown with
   `format.amount(factor, unit, 6)`.
 - A dialog that edits different records is rendered with `v-if` and a new `:key` per opening, so that a late answer
   never reaches the next one; it opens at once, loads what it needs itself, cancels its reads when it closes and
-  does not close while `form.busy` (example `features/units/ConversionDialog.vue`).
+  closes through `form.confirmDiscard()`, which answers `false` while a save runs, so no own `busy` check is needed
+  (example `features/units/ConversionDialog.vue`). A dialog whose input is no `useForm` (upload, download) uses
+  `useDialogRequest({ messageId, refused, close, abortable })` from `@/shared/form`: `run((signal) => …)`, `busy`, and
+  `close` for the close event and "cancel". It stays open until the answer; with `abortable: true`, only for requests
+  that change nothing on the server, closing aborts the request (examples `features/texts/ExportDialog.vue`,
+  `ImportDialog.vue`).
+- Focus (Q-UX-1): after an action the focus is never on `body`. `useForm`, `useSettingEntries`, `useDialogRequest`,
+  `useDeletion`, the list pager and `UiMessage` (when it is closed) see to it. Any other action that disables or
+  removes its own control runs in `keepingFocus(action, messageId?)` (`@/shared/composables/focusReturn`;
+  `rememberFocus()` is the part that returns the focus): afterwards the focus is where the user put it, else on the
+  message of the refusal (`messageId` returns its id; the element has `tabindex="-1"` and scrolls into view), else
+  back on the control, else on the enclosing element with `data-focus-home` and a `tabindex` (list, panel, section),
+  else on the page's `h1`. The way back never scrolls. A popup that a control unfolds beside itself closes through
+  `usePopupClosing({ root, isOpen, close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving
+  to a control outside.
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
@@ -574,7 +597,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   wrapper, router, stores, texts; `server.on(method, path, handler)`, also in `before`; `server.requestsTo(…)`);
   store tests `setUpApp()`; test-only features in `features`. Find elements by role and label. Lint rules are tested
   with snippets in `eslint/grocman-plugin.spec.ts`. Tests wait for the event itself (the end of a navigation,
-  `aria-expanded` of the button), not for a lazy page or a closing transition within a deadline.
+  `aria-expanded` of the button), not for a lazy page or a closing transition within a deadline: `test/events.ts` (`attributeSet`, `arrivalAt`) waits
+  for the event itself, `test/languageSwitch.ts` switches the language as the user does. The test setup takes the
+  focus from a control that becomes disabled, as browsers do (`test/browserFocus.ts`). `shared/list/sortFields.spec.ts`
+  checks every list's `sortField`s and `defaultSort` against `x-sortable-fields` of the contract; they are string
+  literals written out in the column (no variable, no shorthand), and a list whose endpoint is handed in from outside
+  is entered in its `INDIRECT` table.
 
 ## Android conventions
 
