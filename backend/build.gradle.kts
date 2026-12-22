@@ -75,6 +75,8 @@ springBoot {
 val testDatabaseProperty = "grocman.test.database"
 
 tasks.withType<Test>().configureEach {
+    // Gradle's default of 512 MB no longer holds the cached Spring contexts plus the 10 MiB uploads of the file tests.
+    maxHeapSize = "1g"
     // The application must not depend on the JVM time zone; CI runs in UTC, so tests run in a zone with DST.
     systemProperty("user.timezone", "Europe/Berlin")
     // Load Mockito as agent instead of dynamically at run time (JDK 21+ warns about dynamic agents).
