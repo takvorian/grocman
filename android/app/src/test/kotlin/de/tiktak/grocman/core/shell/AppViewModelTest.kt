@@ -2,7 +2,6 @@ package de.tiktak.grocman.core.shell
 
 import de.tiktak.grocman.testing.eventually
 import de.tiktak.grocman.testing.awaitCondition
-import de.tiktak.grocman.testing.settle
 import de.tiktak.grocman.core.session.SessionState
 import de.tiktak.grocman.core.storage.ColorSchemeChoice
 import de.tiktak.grocman.testing.FakeServer
@@ -24,7 +23,7 @@ class AppViewModelTest {
     @Test
     fun `A00_1 starts the session and follows the colour scheme`() = runTest(main.dispatcher) {
         SessionFixture(backgroundScope).use { f ->
-            val vm = AppViewModel(f.session, f.texts, f.settings, emptySet())
+            val vm = main.owned(AppViewModel(f.session, f.texts, f.settings, emptySet()))
 
             assertEquals(SessionState.SignedOut(), vm.sessionState.value)
             assertEquals("en", vm.texts.value.language)
@@ -43,7 +42,7 @@ class AppViewModelTest {
             f.server.requests.clear()
             next.server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, "{}"))
 
-            val vm = AppViewModel(next.session, next.texts, next.settings, emptySet())
+            val vm = main.owned(AppViewModel(next.session, next.texts, next.settings, emptySet()))
 
             eventually { vm.sessionState.first { it is SessionState.SignedIn } }
             awaitCondition { !(next.server.requestsTo("GET", "/api/v1/i18n/en").isEmpty()) }
@@ -60,7 +59,7 @@ class AppViewModelTest {
             f.settings.setServerAddress(f.address)
             f.server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, "{}"))
 
-            AppViewModel(f.session, f.texts, f.settings, emptySet())
+            main.owned(AppViewModel(f.session, f.texts, f.settings, emptySet()))
 
             awaitCondition { f.server.requestsTo("GET", "/api/v1/i18n/en").isNotEmpty() }
             assertEquals(null, f.server.requestsTo("GET", "/api/v1/i18n/en").first().headers["Authorization"])

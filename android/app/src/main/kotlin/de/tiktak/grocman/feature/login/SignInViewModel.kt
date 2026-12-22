@@ -20,7 +20,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -60,8 +59,14 @@ class SignInViewModel @Inject constructor(
     init {
         viewModelScope.launch { initialise() }
         viewModelScope.launch {
-            session.state.filterIsInstance<SessionState.SignedOut>().collect { signedOut ->
-                mutableState.update { it.copy(password = "", busy = false, notice = signedOut.notice?.let(::noticeMessage)) }
+            // The view model outlives the session, a typed password does not: any session that begins or ends clears it.
+            session.state.collect { current ->
+                when (current) {
+                    SessionState.Starting -> Unit
+                    is SessionState.SignedOut ->
+                        mutableState.update { it.copy(password = "", busy = false, notice = current.notice?.let(::noticeMessage)) }
+                    else -> mutableState.update { it.copy(password = "") }
+                }
             }
         }
     }
@@ -133,7 +138,7 @@ class SignInViewModel @Inject constructor(
     }
 
     private fun messageFor(result: SignInResult, address: ServerAddress): UiMessage? = when (result) {
-        is SignInResult.Success -> null
+        is SignInResult.Success, SignInResult.AlreadySignedIn -> null
         SignInResult.InvalidCredentials -> UiMessage.of(TextKeys.ANDROID_LOGIN_ERROR_INVALID_CREDENTIALS)
         is SignInResult.LockedOut -> UiMessage.of(
             TextKeys.ANDROID_LOGIN_ERROR_LOCKED,

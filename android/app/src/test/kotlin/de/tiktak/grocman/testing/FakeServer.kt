@@ -1,6 +1,7 @@
 package de.tiktak.grocman.testing
 
 import de.tiktak.grocman.core.network.ServerAddress
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -16,6 +17,7 @@ class FakeServer : AutoCloseable {
     private val server = MockWebServer()
     private val routes = mutableMapOf<String, ArrayDeque<MockResponse>>()
     private val sticky = mutableMapOf<String, MockResponse>()
+    private val holds = ConcurrentHashMap<String, Hold>()
     val requests = ConcurrentLinkedQueue<RecordedRequest>()
 
     init {
@@ -23,7 +25,9 @@ class FakeServer : AutoCloseable {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
                 val route = "${request.method} ${request.url.encodedPath}"
-                return synchronized(routes) { routes[route]?.removeFirstOrNull() ?: sticky[route] } ?: notFound()
+                val response = synchronized(routes) { routes[route]?.removeFirstOrNull() ?: sticky[route] } ?: notFound()
+                holds.remove(route)?.blockCaller()
+                return response
             }
         }
         server.start()
@@ -38,6 +42,9 @@ class FakeServer : AutoCloseable {
             if (always) sticky[route] = response else routes.getOrPut(route) { ArrayDeque() }.addLast(response)
         }
     }
+
+    /** Holds the next answer of this route, as it is set when the request arrives, until the test releases it. */
+    fun holdNext(method: String, path: String): Hold = Hold().also { holds["$method $path"] = it }
 
     fun requestsTo(method: String, path: String): List<RecordedRequest> =
         requests.filter { it.method == method && it.url.encodedPath == path }

@@ -1,6 +1,7 @@
 package de.tiktak.grocman.core.network
 
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
 
 /**
@@ -15,9 +16,12 @@ class HeaderInterceptor(private val tokens: BearerTokenSource, private val langu
         return chain.proceed(request.build())
     }
 
-    private companion object {
-        const val ACCEPT_LANGUAGE = "Accept-Language"
-        const val AUTHORIZATION = "Authorization"
-        const val BEARER = "Bearer "
+    companion object {
+        private const val ACCEPT_LANGUAGE = "Accept-Language"
+        private const val AUTHORIZATION = "Authorization"
+        private const val BEARER = "Bearer "
+
+        /** The bearer token [request] was sent with; `null` when it had none. */
+        fun bearerTokenOf(request: Request): String? = request.header(AUTHORIZATION)?.removePrefix(BEARER)
     }
 }

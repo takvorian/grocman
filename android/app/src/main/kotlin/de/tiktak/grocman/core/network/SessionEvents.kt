@@ -1,5 +1,6 @@
 package de.tiktak.grocman.core.network
 
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.channels.BufferOverflow
@@ -16,15 +17,35 @@ enum class SessionEvent {
     PASSWORD_CHANGE_REQUIRED,
 }
 
+/**
+ * A [SessionEvent] and the token of the request it answers (`null`: sent without one). An answer may arrive after its
+ * session was locked or ended and another user signed in: it says something about that token only (A01.2).
+ *
+ * @param passwordChanges [SessionEvents.passwordChanges] when the request was sent
+ */
+class SessionReport(val event: SessionEvent, val token: String?, val passwordChanges: Int) {
+    /** Never shows the token (Q-SEC-3). */
+    override fun toString(): String = "SessionReport($event)"
+}
+
 /** Channel from the API layer to the session manager. */
 @Singleton
 class SessionEvents @Inject constructor() {
-    private val events = MutableSharedFlow<SessionEvent>(extraBufferCapacity = BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val events = MutableSharedFlow<SessionReport>(extraBufferCapacity = BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    val flow: SharedFlow<SessionEvent> = events.asSharedFlow()
+    val flow: SharedFlow<SessionReport> = events.asSharedFlow()
 
-    fun emit(event: SessionEvent) {
-        events.tryEmit(event)
+    private val changes = AtomicInteger()
+
+    /** Successful password changes so far: an answer to a request sent before the last one is out of date (W01.3). */
+    val passwordChanges: Int get() = changes.get()
+
+    fun passwordChanged() {
+        changes.incrementAndGet()
+    }
+
+    fun emit(event: SessionEvent, token: String?, passwordChanges: Int = this.passwordChanges) {
+        events.tryEmit(SessionReport(event, token, passwordChanges))
     }
 
     private companion object {

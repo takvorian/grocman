@@ -10,11 +10,14 @@ import de.tiktak.grocman.core.security.Permission
 import de.tiktak.grocman.core.security.SealedToken
 import de.tiktak.grocman.core.session.UserProfile
 import de.tiktak.grocman.testing.InMemoryDataStore
+import de.tiktak.grocman.testing.eventually
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,12 +49,33 @@ class SessionStoreTest {
         val store = SessionStore(InMemoryDataStore())
         store.save(StoredSession(token, 42, "Phone", null))
 
-        store.saveToken(SealedToken(KeyProtection.USER_AUTHENTICATION, byteArrayOf(4), byteArrayOf(5)))
-        store.saveUser(user.copy(displayName = "Alex Example"))
+        store.saveToken(SealedToken(KeyProtection.USER_AUTHENTICATION, byteArrayOf(4), byteArrayOf(5))) { true }
+        store.saveUser(user.copy(displayName = "Alex Example")) { true }
 
         val loaded = store.load()!!
         assertEquals(KeyProtection.USER_AUTHENTICATION, loaded.token.protection)
         assertEquals("Alex Example", loaded.user!!.displayName)
+    }
+
+    @Test
+    fun `A01_2 A01_6 a change of a session that ended while it waited for its turn is dropped`() = runTest(UnconfinedTestDispatcher()) {
+        val data = InMemoryDataStore()
+        val store = SessionStore(data)
+        store.save(StoredSession(token, 42, "Phone", user))
+        var inForce = true
+        val waiting = data.beforeWrite.holdNext()
+        var saved: Boolean? = null
+        val saving = launch { saved = store.saveUser(user.copy(displayName = "Late")) { inForce } }
+        waiting.awaitArrival()
+        inForce = false
+        store.clear()
+
+        waiting.release()
+        eventually { saving.join() }
+
+        assertEquals(false, saved)
+        assertFalse(store.saveToken(token) { inForce })
+        assertTrue(data.data.first().asMap().isEmpty())
     }
 
     @Test

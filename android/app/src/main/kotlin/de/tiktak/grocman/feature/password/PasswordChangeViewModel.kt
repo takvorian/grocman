@@ -8,8 +8,11 @@ import de.tiktak.grocman.core.network.ApiError
 import de.tiktak.grocman.core.network.ApiErrorMessages
 import de.tiktak.grocman.core.network.ApiResult
 import de.tiktak.grocman.core.session.SessionManager
+import de.tiktak.grocman.core.session.SessionState
 import de.tiktak.grocman.core.ui.UiMessage
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,13 +34,28 @@ data class PasswordChangeUiState(
 
 /**
  * The forced password change after sign-in (W01.3 for the app): `PUT /me/password` works with the token while the
- * change is pending. Field errors come from the server in the chosen language (`Accept-Language`).
+ * change is pending. Field errors come from the server in the chosen language (`Accept-Language`). The view model
+ * outlives the session, the typed passwords do not: they go as soon as the session no longer asks for the change
+ * (A01.6), except while it is only locked.
  */
 @HiltViewModel
 class PasswordChangeViewModel @Inject constructor(private val session: SessionManager) : ViewModel() {
 
     private val mutableState = MutableStateFlow(PasswordChangeUiState())
     val state: StateFlow<PasswordChangeUiState> = mutableState.asStateFlow()
+
+    private var submission: Job? = null
+
+    init {
+        viewModelScope.launch {
+            session.state.collect { current ->
+                if (current != SessionState.Locked && current !is SessionState.PasswordChangeRequired) {
+                    submission?.cancel()
+                    mutableState.value = PasswordChangeUiState()
+                }
+            }
+        }
+    }
 
     fun onCurrentChange(value: String) = mutableState.update { it.copy(current = value, currentError = null, error = null) }
 
@@ -56,8 +74,9 @@ class PasswordChangeViewModel @Inject constructor(private val session: SessionMa
             return
         }
         mutableState.value = checked.copy(busy = true, error = null)
-        viewModelScope.launch {
+        submission = viewModelScope.launch {
             val result = session.changePassword(current.current, current.new)
+            ensureActive()
             mutableState.value = when (result) {
                 is ApiResult.Success -> PasswordChangeUiState()
                 is ApiResult.Failure -> withErrors(state.value.copy(busy = false), result.error)
@@ -66,6 +85,10 @@ class PasswordChangeViewModel @Inject constructor(private val session: SessionMa
     }
 
     fun signOut() {
+        if (state.value.busy) {
+            return
+        }
+        mutableState.value = PasswordChangeUiState(busy = true)
         viewModelScope.launch { session.signOut() }
     }
 
