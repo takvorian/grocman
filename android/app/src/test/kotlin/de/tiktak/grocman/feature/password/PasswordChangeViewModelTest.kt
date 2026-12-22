@@ -85,8 +85,6 @@ class PasswordChangeViewModelTest {
     fun `W01_3 other errors are shown above the form`() = passwordTest { f, vm ->
         f.server.on("PUT", "/api/v1/me/password", FakeServer.problem(422, "PASSWORD_REUSED", "Not the same password"))
         f.server.on("PUT", "/api/v1/me/password", FakeServer.json(500, "oops"))
-        f.server.on("PUT", "/api/v1/me/password", FakeServer.noContent())
-        f.server.on("GET", "/api/v1/me", FakeServer.json(200, "not json"))
         vm.fill("x", "same")
 
         vm.submit()
@@ -94,9 +92,6 @@ class PasswordChangeViewModelTest {
         vm.onRepeatChange("same")
         vm.submit()
         assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "500"), eventually { vm.state.first { it.error != null } }.error)
-        vm.onRepeatChange("same")
-        vm.submit()
-        assertEquals(UiMessage.of(TextKeys.ANDROID_COMMON_UNEXPECTED, "200"), eventually { vm.state.first { it.error != null } }.error)
         val address = f.address
         f.server.close()
         vm.onRepeatChange("same")

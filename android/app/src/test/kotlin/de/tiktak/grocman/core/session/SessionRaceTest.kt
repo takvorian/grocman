@@ -108,7 +108,8 @@ class SessionRaceTest {
         f.signedInWithUnlocking()
         f.requirePasswordChange()
         f.server.on("PUT", "$ME/password", FakeServer.noContent())
-        val saving = f.sessionData.afterWrite.holdNext()
+        // The first write stores that the change is made, the second one the user read afterwards.
+        val saving = f.sessionData.afterWrite.holdNext(skip = 1)
 
         assertInterruptionWins(f, saving, meanwhile) { f.session.changePassword("initial", "a new password") }
     }
@@ -415,6 +416,63 @@ class SessionRaceTest {
         assertEquals("Start", f.texts.texts.value[TextKeys.ANDROID_NAV_START])
     }
 
+    // --- start ---------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `A01_1 A00_11 a start whose screen goes away while an unusable key ends the session reaches the sign-in`() = raceTest { f ->
+        f.signedIn(ServerJson.me(language = "en"))
+        f.session.declineUnlockOffer()
+        f.keys.invalidate(KeyProtection.DEVICE)
+        val next = f.restarted(backgroundScope)
+        next.settingsData.awaitDelivered()
+        val reading = next.settingsData.beforeRead.holdNext()
+        val starting = launch { next.session.start() }
+        reading.awaitArrival()
+
+        starting.cancel()
+        reading.release()
+        eventually { starting.join() }
+
+        assertEquals(SessionState.SignedOut(SignOutNotice.KeyInvalidated), next.session.state.value)
+        assertEquals(setOf(OrphanedToken(f.address.value, 7, 42)), next.store.orphanedTokens())
+    }
+
+    @Test
+    fun `A01_1 a second start while the first one runs opens no second session`() = raceTest { f ->
+        f.signedIn(ServerJson.me(language = "en"))
+        f.session.declineUnlockOffer()
+        val next = f.restarted(backgroundScope)
+        val reading = next.sessionData.beforeRead.holdNext()
+        val first = launch { next.session.start() }
+        reading.awaitArrival()
+        val second = launch { next.session.start() }
+        next.awaitRoundTrips()
+
+        reading.release()
+        eventually { first.join() }
+        eventually { second.join() }
+
+        assertTrue(next.session.state.value is SessionState.SignedIn)
+        // The session shown is the one that is signed out: its token is revoked, not only forgotten.
+        f.server.on("DELETE", OWN_TOKEN, FakeServer.noContent())
+        assertEquals(SignOutNotice.SignedOut, next.session.signOut())
+    }
+
+    @Test
+    fun `A01_1 a start that failed can be repeated`() = raceTest { f ->
+        f.signedIn(ServerJson.me(language = "en"))
+        f.session.declineUnlockOffer()
+        val next = f.restarted(backgroundScope)
+        next.keys.failure = IllegalStateException("keystore")
+        assertTrue(runCatching { next.session.start() }.exceptionOrNull() is IllegalStateException)
+        next.keys.failure = null
+
+        next.session.start()
+
+        assertTrue(next.session.state.value is SessionState.SignedIn)
+        assertEquals(TOKEN, next.session.bearerToken())
+    }
+
     // --- one end, one sign-in ------------------------------------------------------------------------------------
 
     @Test
@@ -487,6 +545,24 @@ class SessionRaceTest {
 
         f.assertSamIsSignedIn()
         assertEquals(listOf(SessionEnd.TOKEN_LOST), f.endedSessions)
+    }
+
+    @Test
+    fun `A01_6 a step that fails stops neither the end nor the other steps, and surfaces`() = raceTest { f ->
+        f.signedInWithUnlocking()
+        f.server.on("DELETE", OWN_TOKEN, FakeServer.noContent())
+        f.keys.failure = IllegalStateException("keystore")
+
+        val failure = runCatching { f.session.signOut() }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        f.assertEndedOnce(SessionEnd.SIGNED_OUT, SignOutNotice.SignedOut)
+        assertNull(f.session.bearerToken())
+        assertNull(f.store.load())
+        assertFalse(f.settings.current().unlockEnabled)
+        f.keys.failure = null
+        f.signInAsSam()
+        f.assertSamIsSignedIn()
     }
 
     private suspend fun SessionFixture.holdEndBy401(): Hold {
@@ -571,6 +647,21 @@ class SessionRaceTest {
         assertTrue(f.session.state.value is SessionState.UnlockOffer)
     }
 
+    @Test
+    fun `H2 H6 the token just received is not revoked although it is remembered`() = raceTest { f ->
+        f.session.start()
+        f.store.rememberOrphanedToken(OrphanedToken(f.address.value, 7, 41))
+        f.server.on("DELETE", OLD_TOKEN, FakeServer.noContent())
+        f.server.on("DELETE", OWN_TOKEN, FakeServer.noContent())
+        f.prepareSignIn(ServerJson.me(language = "en"))
+        f.keys.failure = java.security.ProviderException("broken")
+
+        f.session.signIn(f.address, "alex", "secret")
+
+        f.awaitOrphanedTokens(setOf(OrphanedToken(f.address.value, 7, 42)))
+        assertTrue(f.server.requestsTo("DELETE", OWN_TOKEN).isEmpty())
+    }
+
     // --- actions whose screen goes away --------------------------------------------------------------------------
 
     @Test
@@ -618,6 +709,22 @@ class SessionRaceTest {
         eventually { unlocking.join() }
 
         assertEquals(TOKEN, f.session.bearerToken())
+        assertTrue(f.session.state.value is SessionState.SignedIn)
+    }
+
+    @Test
+    fun `W01_3 a password change whose screen goes away is completed`() = raceTest { f ->
+        f.signedInWithUnlocking()
+        f.requirePasswordChange()
+        f.server.on("PUT", PASSWORD, FakeServer.noContent())
+        val answer = f.server.holdNext("PUT", PASSWORD)
+        val changing = launch { f.session.changePassword("initial", "a new password") }
+        answer.awaitArrival()
+
+        changing.cancel()
+        answer.release()
+        eventually { changing.join() }
+
         assertTrue(f.session.state.value is SessionState.SignedIn)
     }
 
@@ -726,6 +833,29 @@ class SessionRaceTest {
 
         reading.release()
         eventually { choice.join() }
+
+        assertEquals(sent, f.server.requestsTo("PATCH", ME).size)
+        f.assertSamIsSignedIn()
+    }
+
+    @Test
+    fun `A01_2 A00_5 the language is not synchronised with the next user's token`() = raceTest { f ->
+        f.signedInWithUnlocking()
+        f.requirePasswordChange()
+        f.server.on("PUT", PASSWORD, FakeServer.noContent())
+        f.server.on("GET", ME, FakeServer.json(200, ServerJson.me(language = "de")))
+        val answer = f.server.holdNext("GET", ME)
+        val changing = launch { f.session.changePassword("initial", "a new password") }
+        answer.awaitArrival()
+        val reading = f.settingsData.beforeRead.holdNext()
+        answer.release()
+        reading.awaitArrival()
+        f.signOutNow()
+        f.signInAsSam()
+        val sent = f.server.requestsTo("PATCH", ME).size
+
+        reading.release()
+        eventually { changing.join() }
 
         assertEquals(sent, f.server.requestsTo("PATCH", ME).size)
         f.assertSamIsSignedIn()
@@ -874,6 +1004,66 @@ class SessionRaceTest {
 
         assertTrue(f.session.state.value is SessionState.SignedIn)
         assertFalse(f.store.load()!!.user!!.mustChangePassword)
+    }
+
+    @Test
+    fun `W01_3 the change counts although the user cannot be read afterwards`() = raceTest { f ->
+        f.signedIn(ServerJson.me(mustChangePassword = true, language = "en"))
+        f.server.on("PUT", PASSWORD, FakeServer.noContent())
+        f.server.on("GET", ME, FakeServer.problem(500, "INTERNAL_ERROR"))
+
+        assertEquals(ApiResult.Success(Unit), f.session.changePassword("initial", "a new password"))
+
+        assertTrue(f.session.state.value is SessionState.UnlockOffer)
+        assertFalse(f.store.load()!!.user!!.mustChangePassword)
+    }
+
+    @Test
+    fun `W01_3 A00_11 locked right after the change, unlocking without connection does not ask for it again`() = raceTest { f ->
+        f.signedIn(ServerJson.me(mustChangePassword = true, language = "en"))
+        assertTrue(f.session.setUnlockEnabled(true))
+        f.setLockDelay(LockDelay.IMMEDIATELY)
+        f.server.on("PUT", PASSWORD, FakeServer.noContent())
+        f.server.on("GET", ME, FakeServer.problem(500, "INTERNAL_ERROR"), always = true)
+        val answer = f.server.holdNext("GET", ME)
+        val changing = launch { f.session.changePassword("initial", "a new password") }
+        answer.awaitArrival()
+        f.lock()
+        answer.release()
+        eventually { changing.join() }
+
+        f.returnToForeground()
+        f.session.unlock()
+
+        assertTrue(f.session.state.value is SessionState.SignedIn)
+    }
+
+    @Test
+    fun `W01_3 a change lifted by an administrator is noticed when the app returns`() = raceTest { f ->
+        f.signedIn(ServerJson.me(language = "en"))
+        f.session.declineUnlockOffer()
+        f.requirePasswordChange()
+        f.goToBackground()
+
+        f.returnToForeground()
+
+        f.awaitState { it is SessionState.SignedIn }
+    }
+
+    @Test
+    fun `W01_3 A00_11 unlocking keeps the required change until the server takes it back`() = raceTest { f ->
+        f.signedInWithUnlocking()
+        f.requirePasswordChange()
+        f.lock()
+        f.returnToForeground()
+        val answer = f.server.holdNext("GET", ME)
+
+        f.session.unlock()
+
+        answer.awaitArrival()
+        assertTrue(f.session.state.value is SessionState.PasswordChangeRequired)
+        answer.release()
+        f.awaitState { it is SessionState.SignedIn }
     }
 
     private suspend fun SessionFixture.changePassword() {

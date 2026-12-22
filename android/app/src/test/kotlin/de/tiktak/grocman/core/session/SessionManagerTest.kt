@@ -682,6 +682,24 @@ class SessionManagerTest {
     }
 
     @Test
+    fun `N3 A01_6 unlocking switched on through the PIN screen does not ask again at the return, also with immediately`() = sessionTest { f ->
+        f.signedIn()
+        f.session.declineUnlockOffer()
+        f.setLockDelay(LockDelay.IMMEDIATELY)
+        f.authenticator.whileShown = { f.goToBackground() }
+        assertTrue(f.session.setUnlockEnabled(true))
+        f.settingsData.awaitDelivered()
+        assertEquals("gms_secret", f.session.bearerToken())
+
+        f.returnToForeground()
+
+        assertTrue(f.session.state.value is SessionState.SignedIn)
+        // The next absence has no grace.
+        f.goToBackground()
+        assertEquals(SessionState.Locked, f.session.state.value)
+    }
+
+    @Test
     fun `N3 A00_11 unlocked behind the PIN screen and left without returning the app locks again`() = sessionTest { f ->
         f.signedIn()
         f.session.acceptUnlockOffer()

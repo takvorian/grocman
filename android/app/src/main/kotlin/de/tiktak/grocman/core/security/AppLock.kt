@@ -19,7 +19,7 @@ class AppLock(private val clock: MonotonicClock) {
     @Volatile
     private var backgroundSince: Long? = null
 
-    /** The least time this background phase must last before it locks ([onUnlocked]). */
+    /** The least time this background phase must last before it locks ([onAuthenticated]). */
     private var leastMillis = 0L
 
     /** Whether a screen currently forbids re-locking. */
@@ -52,11 +52,11 @@ class AppLock(private val clock: MonotonicClock) {
     }
 
     /**
-     * The token has been opened. If that happened in the background (the PIN screen of Android 11+), the return usually
+     * The user has confirmed the unlock dialog, to open the token or to switch unlocking on. If that happened in the background (the PIN screen of Android 11+), the return usually
      * follows at once and must not lock again (N3). But the user may leave from there without returning: the absence
      * counts from now on, and locks at the earliest after [RETURN_GRACE_MILLIS], also with "immediately".
      */
-    fun onUnlocked() {
+    fun onAuthenticated() {
         if (isInBackground) {
             backgroundSince = clock.elapsedMillis()
             leastMillis = RETURN_GRACE_MILLIS
