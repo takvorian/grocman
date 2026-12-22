@@ -3,6 +3,8 @@ package de.tiktak.grocman.masterdata.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.masterdata.domain.JpegSegments.Segment;
+import de.tiktak.grocman.masterdata.domain.JpegSegments.Size;
+import de.tiktak.grocman.masterdata.domain.JpegSegments.Structure;
 import java.io.ByteArrayOutputStream;
 import org.junit.jupiter.api.Test;
 
@@ -16,41 +18,41 @@ class JpegSegmentsTest {
 
     @Test
     void segments_areLimited() {
-        assertThat(JpegSegments.areBounded(jpeg(JpegSegments.MAX_SEGMENTS - 1, 1))).isTrue();
-        assertThat(JpegSegments.areBounded(jpeg(JpegSegments.MAX_SEGMENTS, 1))).isFalse();
+        assertThat(bounded(jpeg(JpegSegments.MAX_SEGMENTS - 1, 1))).isTrue();
+        assertThat(bounded(jpeg(JpegSegments.MAX_SEGMENTS, 1))).isFalse();
     }
 
     @Test
     void scans_areLimited() {
-        assertThat(JpegSegments.areBounded(jpeg(0, JpegSegments.MAX_SCANS))).isTrue();
-        assertThat(JpegSegments.areBounded(jpeg(0, JpegSegments.MAX_SCANS + 1))).isFalse();
+        assertThat(bounded(jpeg(0, JpegSegments.MAX_SCANS))).isTrue();
+        assertThat(bounded(jpeg(0, JpegSegments.MAX_SCANS + 1))).isFalse();
     }
 
     @Test // a stream of tables only comes first in some files and the decoder goes on behind its end
     void streamOfTablesInFront_hidesNothing() {
         byte[] picture = jpeg(JpegSegments.MAX_SEGMENTS + 1, 1);
 
-        assertThat(JpegSegments.areBounded(join(START, APP1, END, unsigned(picture)))).isFalse();
+        assertThat(bounded(join(START, APP1, END, unsigned(picture)))).isFalse();
     }
 
     @Test // what follows the picture (a phone's motion photo) is never decoded
     void contentBehindThePicture_doesNotCount() {
         byte[] trailing = jpeg(JpegSegments.MAX_SEGMENTS + 1, 1);
 
-        assertThat(JpegSegments.areBounded(join(unsigned(jpeg(1, 1)), unsigned(trailing)))).isTrue();
+        assertThat(bounded(join(unsigned(jpeg(1, 1)), unsigned(trailing)))).isTrue();
     }
 
     @Test
     void impossibleLength_isRefused() {
-        assertThat(JpegSegments.areBounded(join(START, new int[] {0xFF, 0xE1, 0, 1}, SCAN, END))).isFalse();
+        assertThat(bounded(join(START, new int[] {0xFF, 0xE1, 0, 1}, SCAN, END))).isFalse();
     }
 
     @Test // the decoder reports a truncated file itself
     void truncatedContent_endsTheWalk() {
-        assertThat(JpegSegments.areBounded(new byte[0])).isTrue();
-        assertThat(JpegSegments.areBounded(join(START, new int[] {0xFF}))).isTrue();
-        assertThat(JpegSegments.areBounded(join(START, new int[] {0xFF, 0xE1, 0}))).isTrue();
-        assertThat(JpegSegments.areBounded(join(START, new int[] {0xFF, 0xE1, 0x7F, 0xFF, 1}))).isTrue();
+        assertThat(bounded(new byte[0])).isTrue();
+        assertThat(bounded(join(START, new int[] {0xFF}))).isTrue();
+        assertThat(bounded(join(START, new int[] {0xFF, 0xE1, 0}))).isTrue();
+        assertThat(bounded(join(START, new int[] {0xFF, 0xE1, 0x7F, 0xFF, 1}))).isTrue();
     }
 
     @Test // fill bytes in front of a marker and stray bytes are skipped like the decoder does
@@ -61,6 +63,29 @@ class JpegSegmentsTest {
         assertThat(segments.next()).isEqualTo(new Segment(JpegSegments.APP1, 9, 10));
         assertThat(segments.next()).isEqualTo(new Segment(JpegSegments.END_OF_IMAGE, 12, 12));
         assertThat(segments.next()).isNull();
+    }
+
+    @Test // FM-L-2: the pixels every scan visits come from the frame header, height before width
+    void structure_namesSizeAndScans() {
+        int[] frame = {0xFF, 0xC2, 0, 11, 8, 0x01, 0x02, 0x03, 0x04, 1, 1, 0x11, 0};
+
+        Structure structure = JpegSegments.structureOf(join(START, frame, SCAN, SCAN, END));
+
+        assertThat(structure).isEqualTo(new Structure(true, new Size(0x0304, 0x0102), 2));
+        assertThat(structure.scannedPixels()).isEqualTo(2L * 0x0304 * 0x0102);
+    }
+
+    @Test // tables are no frame header, and a truncated header has no size (the decoder refuses it)
+    void structure_withoutReadableFrame_hasNoSize() {
+        int[] tables = {0xFF, 0xC4, 0, 7, 8, 1, 1, 1, 1};
+
+        assertThat(JpegSegments.structureOf(join(START, tables, SCAN, END)).size()).isEqualTo(new Size(0, 0));
+        assertThat(JpegSegments.structureOf(join(START, new int[] {0xFF, 0xC2, 0, 11, 8, 1})).size())
+                .isEqualTo(new Size(0, 0));
+    }
+
+    private static boolean bounded(byte[] jpeg) {
+        return JpegSegments.structureOf(jpeg).bounded();
     }
 
     private static byte[] jpeg(int segments, int scans) {

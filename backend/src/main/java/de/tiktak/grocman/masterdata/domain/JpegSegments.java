@@ -5,6 +5,12 @@ import org.jspecify.annotations.Nullable;
 /**
  * Walks the markers of a JPEG in the order the JDK's decoder (libjpeg) meets them: bytes that are no marker (fill
  * bytes, compressed picture data) are skipped. Every length is checked against the content, so it never throws.
+ *
+ * <p>The walk must see at least everything the decoder visits, or a crafted file hides segments and scans from the
+ * limits. So it jumps over a content exactly where the decoder does ({@code read_markers} in {@code jdmarker.c}):
+ * jumping where the decoder searches on hides that content, and searching where the decoder jumps is no better,
+ * because a false end of image or a false length in there leads the walk past what follows. In compressed picture data
+ * both stop at any marker but an escaped 0xFF, and the decoder's search for a lost restart marker never jumps.
  */
 final class JpegSegments {
 
@@ -26,8 +32,20 @@ final class JpegSegments {
 
     private static final int BYTE_MASK = 0xFF;
     private static final int MARKER = 0xFF;
-    private static final int TEMPORARY = 0x01;
+    private static final int FIRST_FRAME = 0xC0;
+    private static final int LAST_FRAME = 0xCF;
+    private static final int HUFFMAN_TABLES = 0xC4;
+    private static final int JPEG_EXTENSION = 0xC8;
+    private static final int ARITHMETIC_CONDITIONING = 0xCC;
     private static final int FIRST_RESTART = 0xD0;
+    private static final int HIERARCHICAL_PROGRESSION = 0xDE;
+    private static final int EXPAND_REFERENCE = 0xDF;
+    private static final int FIRST_RESERVED_EXTENSION = 0xF0;
+    private static final int LAST_RESERVED_EXTENSION = 0xFD;
+    /** Content of a frame header: precision (1 byte), height (2), width (2), … */
+    private static final int HEIGHT_OFFSET = 1;
+    private static final int WIDTH_OFFSET = 3;
+    private static final int FRAME_SIZE_END = 5;
     /** The length field counts itself. */
     private static final int LENGTH_FIELD = 2;
 
@@ -51,26 +69,60 @@ final class JpegSegments {
         }
     }
 
+    /** The size of a picture in pixels. */
+    record Size(int width, int height) {
+
+        private static final Size NONE = new Size(0, 0);
+
+        long pixels() {
+            return (long) width * height;
+        }
+    }
+
     /**
-     * Whether the JDK's decoder can read the picture in reasonable time: at most {@link #MAX_SEGMENTS} segments and
-     * {@link #MAX_SCANS} scans, none with an impossible length (behind it the decoder might see other segments than
-     * this walk). Streams of tables only in front of the picture count too, as the decoder reads them as well.
+     * What the decoder will have to do for a picture.
+     *
+     * @param bounded at most {@link #MAX_SEGMENTS} segments and {@link #MAX_SCANS} scans, none with an impossible
+     *     length (behind it the decoder might see other segments than the walk); if not, the walk ended early
+     * @param size the size in the frame header (the largest one), 0 × 0 without a header
+     * @param scans number of scans
      */
-    static boolean areBounded(byte[] jpeg) {
+    record Structure(boolean bounded, Size size, int scans) {
+
+        /** Pixels the decoder visits: every scan visits all of them. */
+        long scannedPixels() {
+            return size.pixels() * scans;
+        }
+    }
+
+    /** Streams of tables only in front of the picture count too, as the decoder reads them as well. */
+    static Structure structureOf(byte[] jpeg) {
         JpegSegments segments = new JpegSegments(jpeg);
+        Size size = Size.NONE;
         int count = 0;
         int scans = 0;
         for (Segment segment = segments.next(); segment != null; segment = segments.next()) {
             if (segment.marker() == END_OF_IMAGE && scans > 0) {
-                return true;
+                break;
             }
             count += isStandalone(segment.marker()) ? 0 : 1;
             scans += segment.marker() == START_OF_SCAN ? 1 : 0;
             if (segment.isMalformed() || count > MAX_SEGMENTS || scans > MAX_SCANS) {
-                return false;
+                return new Structure(false, size, scans);
             }
+            Size frame = segments.frameSize(segment);
+            size = frame.pixels() > size.pixels() ? frame : size;
         }
-        return true;
+        return new Structure(true, size, scans);
+    }
+
+    /** The size in a frame header; 0 × 0 for any other segment and for a truncated header. */
+    private Size frameSize(Segment segment) {
+        int start = segment.start();
+        if (!isFrame(segment.marker()) || start + FRAME_SIZE_END > segment.end()) {
+            return Size.NONE;
+        }
+        return new Size(unsigned16(start + WIDTH_OFFSET), unsigned16(start + HEIGHT_OFFSET));
     }
 
     /** The next marker, {@code null} at the end of the content. */
@@ -83,7 +135,7 @@ final class JpegSegments {
             position = jpeg.length;
             return null;
         }
-        int length = (unsigned(position) << Byte.SIZE) | unsigned(position + 1);
+        int length = unsigned16(position);
         int start = position + LENGTH_FIELD;
         int end = Math.min(position + length, jpeg.length);
         position = length < LENGTH_FIELD ? jpeg.length : end;
@@ -108,9 +160,25 @@ final class JpegSegments {
         return -1;
     }
 
-    /** Markers without length and content: TEM, RST0–RST7, start and end of image. */
+    /**
+     * Markers the decoder reads no length for: TEM and the reserved codes below the frame headers, RST0–RST7, start and
+     * end of image, DHP, EXP and the reserved JPG0–JPG13. The reserved ones may have a length by the standard, but the
+     * decoder only warns and searches for the next marker right behind the code.
+     */
     private static boolean isStandalone(int marker) {
-        return marker == TEMPORARY || marker >= FIRST_RESTART && marker <= END_OF_IMAGE;
+        return marker < FIRST_FRAME
+                || marker >= FIRST_RESTART && marker <= END_OF_IMAGE
+                || marker == HIERARCHICAL_PROGRESSION || marker == EXPAND_REFERENCE
+                || marker >= FIRST_RESERVED_EXTENSION && marker <= LAST_RESERVED_EXTENSION;
+    }
+
+    private static boolean isFrame(int marker) {
+        return marker >= FIRST_FRAME && marker <= LAST_FRAME && marker != HUFFMAN_TABLES && marker != JPEG_EXTENSION
+                && marker != ARITHMETIC_CONDITIONING;
+    }
+
+    private int unsigned16(int index) {
+        return (unsigned(index) << Byte.SIZE) | unsigned(index + 1);
     }
 
     private int unsigned(int index) {

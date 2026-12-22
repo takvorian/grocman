@@ -52,8 +52,9 @@ public class StoreController {
             + "as stored: trimmed, inner spaces collapsed (400 TEXT_NOT_SINGLE_LINE, TEXT_INVALID_CHARACTER, "
             + "TEXT_TOO_LONG).";
     private static final String LOGO_ERRORS = " 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, "
-            + "GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 "
-            + "CONCURRENT_MODIFICATION.";
+            + "GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG: pixels times scans), "
+            + "IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when "
+            + "other uploads keep the picture decoder busy for too long (try again).";
 
     private final StoreService stores;
     private final StoreLogoService logos;

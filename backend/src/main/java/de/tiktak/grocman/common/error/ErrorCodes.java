@@ -208,6 +208,8 @@ public final class ErrorCodes {
     public static final String FIELD_IMAGE_UNREADABLE = "IMAGE_UNREADABLE";
     /** Field: the picture has more than {0} pixels on one side or more than {1} pixels in all. */
     public static final String FIELD_IMAGE_TOO_LARGE = "IMAGE_TOO_LARGE";
+    /** Field: a (progressive) JPEG has too many pixels for its number of scans. */
+    public static final String FIELD_IMAGE_TOO_COMPLEX = "IMAGE_TOO_COMPLEX";
 
     private ErrorCodes() {
     }

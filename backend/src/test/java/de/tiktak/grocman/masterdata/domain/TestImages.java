@@ -26,6 +26,9 @@ public final class TestImages {
     private static final int IHDR_TYPE_OFFSET = 12;
     private static final int IHDR_DATA_LENGTH = 13;
 
+    /** Largest value of a JPEG segment's length field, which counts itself. */
+    private static final int MAX_SEGMENT_LENGTH = 0xFFFF;
+
     private TestImages() {
     }
 
@@ -88,6 +91,33 @@ public final class TestImages {
         // one component, first AC coefficients, no refinement
         byte[] emptyScan = {(byte) 0xFF, (byte) 0xDA, 0, 8, 1, 1, 0, 1, 5, 0};
         return repeated(jpeg, jpeg.length - 2, emptyScan, count);
+    }
+
+    /** A segment of the largest length with this marker: {@code content}, then zeros. */
+    public static byte[] fullSegment(int marker, byte[] content) {
+        return ByteBuffer.allocate(2 + MAX_SEGMENT_LENGTH).put((byte) 0xFF).put((byte) marker)
+                .putShort((short) MAX_SEGMENT_LENGTH).put(content).array();
+    }
+
+    /** {@code count} segments without content. */
+    public static byte[] emptySegments(int marker, int count) {
+        return repeated(new byte[0], 0, new byte[] {(byte) 0xFF, (byte) marker, 0, 2}, count);
+    }
+
+    /** {@code jpeg} with {@code tail} {@code count} times between its picture data and its end of image. */
+    public static byte[] withTail(byte[] jpeg, byte[] tail, int count) {
+        return repeated(jpeg, jpeg.length - 2, tail, count);
+    }
+
+    /** {@code jpeg} whose frame header claims another size. */
+    public static byte[] jpegClaiming(byte[] jpeg, int width, int height) {
+        byte[] result = jpeg.clone();
+        int at = 2;
+        while ((result[at + 1] & 0xFF) != 0xC0 && (result[at + 1] & 0xFF) != 0xC2) {
+            at += 2 + (((result[at + 2] & 0xFF) << 8) | (result[at + 3] & 0xFF));
+        }
+        ByteBuffer.wrap(result).putShort(at + 5, (short) height).putShort(at + 7, (short) width);
+        return result;
     }
 
     /** A PNG with {@code count} empty text chunks before the picture data. */

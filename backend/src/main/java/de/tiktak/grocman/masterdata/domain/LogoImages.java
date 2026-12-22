@@ -14,6 +14,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.imageio.ImageIO;
@@ -40,8 +41,11 @@ import org.springframework.stereotype.Component;
  *       per side or {@value #MAX_SOURCE_PIXELS} pixels before anything is decoded; large pictures are decoded with
  *       subsampling, so memory stays small whatever the upload.</li>
  *   <li>A small crafted JPEG can keep the decoder busy for minutes, so its segments and scans are limited before the
- *       decoder sees it ({@link JpegSegments}). PNG and GIF need no such limit: 10 MiB of tiny chunks or extension
- *       blocks are read in under a second.</li>
+ *       decoder sees it ({@link JpegSegments}), and so are its pixels times its scans
+ *       ({@value #MAX_SCANNED_PIXELS}): the decoder visits every pixel once per scan. PNG and GIF
+ *       need no such limit: 10 MiB of tiny chunks or extension blocks are read in under a second.</li>
+ *   <li>One picture is decoded at a time ({@link DecodingQueue}): a progressive JPEG takes far more memory outside the
+ *       heap than its file, and a few at once could exhaust the container.</li>
  *   <li>A JPEG's EXIF orientation (how phones store upright photos) is applied before scaling
  *       ({@link ExifOrientation}); the logo shows the photo as it was taken, and the size limit applies to it.</li>
  *   <li>A damaged picture is a 400 {@code IMAGE_UNREADABLE} on the field {@code file}, never a 500; the decoder's
@@ -57,6 +61,13 @@ public class LogoImages {
     public static final int MAX_SOURCE_EDGE = 16_384;
     /** Most pixels of an upload. */
     public static final long MAX_SOURCE_PIXELS = 50_000_000L;
+    /**
+     * Most pixels times scans of a JPEG: allows a progressive picture of 25 megapixels with the usual 10 scans and any
+     * picture within {@link #MAX_SOURCE_PIXELS} with up to 5.
+     */
+    public static final long MAX_SCANNED_PIXELS = 250_000_000L;
+    /** How long an upload waits for the pictures before it: several times the slowest single one. */
+    static final Duration MAX_WAIT = Duration.ofSeconds(20);
     /** The formats a logo may be uploaded in, with their {@code javax.imageio} names. */
     private static final Map<FileType, String> READABLE = Map.of(FileType.PNG, "png", FileType.JPEG, "jpeg",
             FileType.GIF, "gif");
@@ -66,12 +77,26 @@ public class LogoImages {
     /** Decoding with subsampling leaves at least twice the target size for a smooth reduction. */
     private static final int DECODE_MARGIN = 2;
 
+    private final DecodingQueue queue;
+    private final Duration maxWait;
+
+    public LogoImages() {
+        this(new DecodingQueue(), MAX_WAIT);
+    }
+
+    LogoImages(DecodingQueue queue, Duration maxWait) {
+        this.queue = queue;
+        this.maxWait = maxWait;
+    }
+
     /**
      * The logo for an upload.
      *
      * @throws FileTooLargeException 413 beyond {@link FileService#MAX_SIZE_BYTES}
      * @throws ValidationException 400 on field {@code file}: {@code FILE_EMPTY}, {@code FILE_TYPE_NOT_ALLOWED} (not
-     *     PNG, JPEG or GIF), {@code IMAGE_TOO_LARGE}, {@code IMAGE_UNREADABLE}
+     *     PNG, JPEG or GIF), {@code IMAGE_TOO_LARGE}, {@code IMAGE_TOO_COMPLEX}, {@code IMAGE_UNREADABLE}
+     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION} when other pictures
+     *     kept the decoder busy for {@link #MAX_WAIT}: try again
      */
     public byte[] toLogo(byte[] upload) {
         if (upload.length > FileService.MAX_SIZE_BYTES) {
@@ -82,11 +107,12 @@ public class LogoImages {
         }
         FileType type = FileType.detect(upload).filter(READABLE::containsKey)
                 .orElseThrow(() -> invalidFile(ErrorCodes.FIELD_FILE_TYPE_NOT_ALLOWED, ACCEPTED_TYPES));
-        if (type == FileType.JPEG && !JpegSegments.areBounded(upload)) {
-            throw invalidFile(ErrorCodes.FIELD_IMAGE_UNREADABLE);
+        if (type == FileType.JPEG) {
+            requireDecodable(JpegSegments.structureOf(upload));
         }
         int orientation = type == FileType.JPEG ? ExifOrientation.of(upload) : ExifOrientation.NORMAL;
-        return encode(scale(upright(decode(upload, READABLE.get(type)), orientation)));
+        Decoded decoded = queue.run(maxWait, () -> decode(upload, READABLE.get(type)));
+        return encode(scale(upright(decoded, orientation)));
     }
 
     /** The picture turned upright (EXIF orientation of photos), so that the size limit applies to what is shown. */
@@ -124,6 +150,16 @@ public class LogoImages {
             throw invalidFile(ErrorCodes.FIELD_IMAGE_UNREADABLE);
         } finally {
             reader.dispose();
+        }
+    }
+
+    private static void requireDecodable(JpegSegments.Structure jpeg) {
+        if (!jpeg.bounded()) {
+            throw invalidFile(ErrorCodes.FIELD_IMAGE_UNREADABLE);
+        }
+        requireDecodable(jpeg.size().width(), jpeg.size().height());
+        if (jpeg.scannedPixels() > MAX_SCANNED_PIXELS) {
+            throw invalidFile(ErrorCodes.FIELD_IMAGE_TOO_COMPLEX);
         }
     }
 

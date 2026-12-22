@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -11,12 +12,28 @@ import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.file.domain.FileTooLargeException;
 import de.tiktak.grocman.file.domain.SampleFiles;
 import java.awt.image.BufferedImage;
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** FM-L-2: logos are PNGs of at most 256 px edge length, made from PNG, JPEG or GIF. */
 class LogoImagesTest {
+
+    /** Fills almost a whole segment. */
+    private static final int HIDDEN_SEGMENTS = 16_000;
+    /** The decoder's time grows with the square of the segments: visiting those of three blocks takes about 10 s. */
+    private static final int BLOCKS = 3;
+    /** Most bytes of a segment behind its length field. */
+    private static final int MAX_CONTENT = 0xFFFF - 2;
+    private static final Duration QUICKLY = Duration.ofSeconds(2);
 
     private final LogoImages images = new LogoImages();
 
@@ -80,6 +97,87 @@ class LogoImagesTest {
         assertThat(code).isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
     }
 
+    /**
+     * FM-L-2: whatever marker is put in front of them, segments the decoder visits are counted: the walk over the
+     * markers and the decoder agree about every code on whether its content is skipped. Visited, these segments take
+     * the decoder many seconds; skipped, nothing.
+     */
+    @ParameterizedTest
+    @MethodSource("markers")
+    void segmentsBehindAnyMarker_areRefusedOrSkippedQuickly(int marker) {
+        byte[] hidden = TestImages.emptySegments(JpegSegments.APP1, HIDDEN_SEGMENTS);
+        byte[] crafted = TestImages.withTail(TestImages.jpeg(40, 20), TestImages.fullSegment(marker, hidden), BLOCKS);
+
+        assertTimeoutPreemptively(QUICKLY, () -> outcome(crafted));
+    }
+
+    /**
+     * FM-L-2: the other direction: what the decoder skips must not lead the walk astray. A false end of image or a
+     * false length inside any marker's content does not hide the segments behind it.
+     */
+    @ParameterizedTest
+    @MethodSource("markers")
+    void falseMarkersBehindAnyMarker_hideNothing(int marker) {
+        byte[] segments = TestImages.emptySegments(JpegSegments.APP1, HIDDEN_SEGMENTS);
+        byte[] falseEnd = {(byte) 0xFF, (byte) JpegSegments.END_OF_IMAGE};
+        byte[] falseLength = new byte[MAX_CONTENT];
+        ByteBuffer.wrap(falseLength).putInt(MAX_CONTENT - 4, 0xFFE1FFFF);
+
+        for (byte[] content : List.of(falseEnd, falseLength)) {
+            byte[] block = TestImages.fullSegment(marker, content);
+            byte[] tail = ByteBuffer.allocate(block.length + segments.length).put(block).put(segments).array();
+            byte[] crafted = TestImages.withTail(TestImages.jpeg(40, 20), tail, BLOCKS);
+
+            assertTimeoutPreemptively(QUICKLY, () -> outcome(crafted));
+        }
+    }
+
+    static IntStream markers() {
+        return IntStream.rangeClosed(0x01, 0xFE);
+    }
+
+    @Test // FM-L-2: pixels × scans of a JPEG are limited, exactly; a picture with one scan only by its pixels
+    void scannedPixels_areLimited() {
+        byte[] progressive = TestImages.progressiveJpeg(40, 20, 0);
+        int scans = JpegSegments.structureOf(progressive).scans();
+        byte[] tenScans = TestImages.progressiveJpeg(40, 20, 10 - scans);
+
+        // 5,000 × 5,000 × 10 is the limit: decoded (and damaged, as the data is that of a small picture)
+        assertThat(code(() -> images.toLogo(TestImages.jpegClaiming(tenScans, 5000, 5000))))
+                .isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
+        assertThat(code(() -> images.toLogo(TestImages.jpegClaiming(tenScans, 5000, 5001))))
+                .isEqualTo(ErrorCodes.FIELD_IMAGE_TOO_COMPLEX);
+        assertThat(code(() -> images.toLogo(TestImages.jpegClaiming(TestImages.jpeg(40, 20), 10_000, 5000))))
+                .isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
+        assertThat(code(() -> images.toLogo(TestImages.jpegClaiming(tenScans, 10_000, 5001))))
+                .isEqualTo(ErrorCodes.FIELD_IMAGE_TOO_LARGE);
+    }
+
+    @Test // FM-L-2: pictures are decoded one at a time; an upload that waits too long is asked to try again
+    void busyDecoder_refusesTheUploadAfterTheWait() throws Exception {
+        DecodingQueue queue = new DecodingQueue();
+        LogoImages impatient = new LogoImages(queue, Duration.ZERO);
+        byte[] upload = TestImages.png(40, 20);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch end = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<Boolean> decoding = executor.submit(() -> queue.run(Duration.ZERO, () -> {
+                started.countDown();
+                return DecodingQueueTest.await(end);
+            }));
+            try {
+                assertThat(DecodingQueueTest.await(started)).isTrue();
+                assertThatThrownBy(() -> impatient.toLogo(upload)).isInstanceOfSatisfying(ConflictException.class,
+                        busy -> assertThat(busy.getCode()).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION));
+            } finally {
+                end.countDown();
+            }
+            assertThat(decoding.get()).isTrue();
+        }
+        assertThat(TestImages.read(impatient.toLogo(upload)).getWidth()).isEqualTo(40);
+    }
+
     @Test // FM-L-2: progressive photos and photos with many segments are still accepted
     void ordinaryStructures_areAccepted() {
         assertThat(TestImages.read(images.toLogo(TestImages.progressiveJpeg(600, 300, 0))).getWidth())
@@ -109,6 +207,16 @@ class LogoImagesTest {
         assertThat(code(() -> images.toLogo(SampleFiles.JPEG))).isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
         assertThatThrownBy(() -> images.toLogo(new byte[FileService.MAX_SIZE_BYTES + 1]))
                 .isInstanceOf(FileTooLargeException.class);
+    }
+
+    /** The code of a refused picture, empty for an accepted one. */
+    private String outcome(byte[] upload) {
+        try {
+            images.toLogo(upload);
+            return "";
+        } catch (ValidationException rejected) {
+            return rejected.getViolations().getFirst().code();
+        }
     }
 
     private static String code(Runnable call) {
