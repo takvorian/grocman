@@ -14,8 +14,8 @@ public record SettingsUpdateRequest(@NotNull List<@NotNull @Valid SettingChangeR
 
     /** How the answers of both endpoints name the entries, for the contract (M1-B0 (9)). */
     static final String ERRORS = "A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 "
-            + "CONCURRENT_MODIFICATION names the entries changed meanwhile (settings[i].version); when another request "
-            + "stored a value for the first time at the same moment, it names every entry of this request that had no "
-            + "stored value yet. The 400 comes first: with invalid and outdated entries in one request only the invalid "
-            + "ones are named, the outdated ones with the next attempt.";
+            + "CONCURRENT_MODIFICATION always names entries (settings[i].version): those whose version is outdated or, "
+            + "when another request changed a setting at the same moment, every entry of this request whose value it "
+            + "would have changed. The 400 comes first: with invalid and outdated entries in one request only the "
+            + "invalid ones are named, the outdated ones with the next attempt.";
 }

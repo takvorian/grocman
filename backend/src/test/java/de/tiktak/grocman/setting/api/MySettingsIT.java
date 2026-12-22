@@ -18,11 +18,13 @@ import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.setting.domain.ViewStateService;
 import de.tiktak.grocman.setting.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.ParallelRequests;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestToken;
 import de.tiktak.grocman.testsupport.TestSettings;
 import de.tiktak.grocman.testsupport.TestUsers;
 import de.tiktak.grocman.testsupport.TestUsers.CreatedUser;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +33,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -100,6 +103,23 @@ class MySettingsIT {
                 .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].stored").value(contains(false)))
                 .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].version").value(contains(1)));
         assertThat(settings.colorScheme(anna.userId())).isEqualTo(ColorScheme.SYSTEM);
+    }
+
+    @Test // M1-B0 (9), Q-NF-2: a lost race names the entry here too, for a first write and for a change
+    void parallelChanges_nameTheEntry() throws Exception {
+        TestSession user = users.loginWithPermissions();
+        for (Long version : new Long[] {null, 0L, 1L, 2L}) {
+            String entry = "{\"key\":\"test.userNumber\",\"value\":%d,\"version\":" + version + "}";
+            int value = version == null ? 10 : 20 + 2 * version.intValue();
+            List<MockHttpServletResponse> responses = ParallelRequests.run(List.of(
+                    () -> putMine(user, entry.formatted(value)).andReturn().getResponse(),
+                    () -> putMine(user, entry.formatted(value + 1)).andReturn().getResponse()));
+
+            assertThat(responses).extracting(MockHttpServletResponse::getStatus)
+                    .containsExactlyInAnyOrder(200, 409);
+            assertThat(responses).filteredOn(response -> response.getStatus() == 409).singleElement()
+                    .satisfies(lost -> assertThat(lost.getContentAsString()).contains("settings[0].version"));
+        }
     }
 
     @Test // M1-B0 (14), Q-UX-6, W01.3: /me carries the scheme in effect, also while the password change is pending

@@ -112,6 +112,11 @@ public class TestItemController {
                     new java.sql.SQLException("could not serialize access", "40001")));
             case "deadlock" -> new org.springframework.orm.jpa.JpaSystemException(new RuntimeException(
                     new java.sql.SQLException("deadlock detected", "40P01")));
+            case "deadlock-with-fields" -> de.tiktak.grocman.common.error.ConflictException.concurrentWrite(
+                    List.of(new de.tiktak.grocman.common.error.FieldViolation("entries[0].version",
+                            de.tiktak.grocman.common.error.ErrorCodes.FIELD_CONCURRENT_MODIFICATION)),
+                    new org.springframework.dao.CannotAcquireLockException("deadlock found",
+                            new java.sql.SQLException("deadlock found", "40001", 1213)));
             case "snapshot-isolation" -> new org.springframework.orm.jpa.JpaSystemException(new RuntimeException(
                     new java.sql.SQLException("Record has changed since last read", "HY000", 1020)));
             case "commit-unknown" -> new org.springframework.dao.PessimisticLockingFailureException("commit",

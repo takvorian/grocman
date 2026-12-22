@@ -405,7 +405,7 @@ class SettingsIT {
     }
 
     @Test // M1-B0 (9), Q-NF-2: whoever loses the race for a first write learns which entries it was about
-    void parallelFirstWrites_nameTheEntriesWithoutStoredValue() throws Exception {
+    void parallelFirstWrites_nameTheEntriesWritten() throws Exception {
         for (int round = 0; round < PARALLEL_ROUNDS; round++) {
             resetGlobalSettings();
             putSettings(ADMIN, entry("test.flag", "true", null)).andExpect(status().isOk());
@@ -413,21 +413,46 @@ class SettingsIT {
             List<MockHttpServletResponse> responses = ParallelRequests.run(List.of(
                     () -> firstWrites("1", flag), () -> firstWrites("2", flag)));
 
-            assertThat(responses).as("round %d", round).extracting(MockHttpServletResponse::getStatus)
-                    .containsExactlyInAnyOrder(200, 409);
-            MockHttpServletResponse lost = responses.stream().filter(response -> response.getStatus() == 409)
-                    .findFirst().orElseThrow();
-            JsonNode problem = json.readTree(lost.getContentAsString());
-            assertThat(problem.path("code").asString()).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION);
-            assertThat(problem.path("errors")).extracting(error -> error.path("field").asString())
-                    .containsExactly("settings[0].version", "settings[2].version");
+            assertLoserIsToldTheEntries(responses, "settings[0].version", "settings[2].version");
         }
     }
 
-    /** Two entries without a stored value and one whose value stays as it is (no write, so no conflict). */
+    @Test // M1-B0 (9), Q-NF-2: the same for settings that have a stored value, with the version both have read
+    void parallelChanges_nameTheEntriesWritten() throws Exception {
+        putSettings(ADMIN, entry("test.counterA", "100", null), entry("test.flag", "true", null),
+                entry("test.counterB", "100", null)).andExpect(status().isOk());
+        for (int round = 0; round < PARALLEL_ROUNDS; round++) {
+            Long counterA = currentVersion("test.counterA");
+            Long flag = currentVersion("test.flag");
+            Long counterB = currentVersion("test.counterB");
+            String first = Integer.toString(2 * round + 1);
+            String second = Integer.toString(2 * round + 2);
+            List<MockHttpServletResponse> responses = ParallelRequests.run(List.of(
+                    () -> change(first, counterA, flag, counterB), () -> change(second, counterA, flag, counterB)));
+
+            assertLoserIsToldTheEntries(responses, "settings[0].version", "settings[2].version");
+        }
+    }
+
+    private void assertLoserIsToldTheEntries(List<MockHttpServletResponse> responses, String... fields)
+            throws Exception {
+        assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 409);
+        MockHttpServletResponse lost = responses.stream().filter(response -> response.getStatus() == 409)
+                .findFirst().orElseThrow();
+        JsonNode problem = json.readTree(lost.getContentAsString());
+        assertThat(problem.path("code").asString()).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION);
+        assertThat(problem.path("errors")).extracting(error -> error.path("field").asString())
+                .containsExactly(fields);
+    }
+
     private MockHttpServletResponse firstWrites(String value, Long flagVersion) throws Exception {
-        return putSettings(ADMIN, entry("test.counterA", value, null), entry("test.flag", "true", flagVersion),
-                entry("test.counterB", value, null)).andReturn().getResponse();
+        return change(value, null, flagVersion, null);
+    }
+
+    /** Changes both counters; the flag between them is sent with the value it has (no write, so no conflict). */
+    private MockHttpServletResponse change(String value, Long counterA, Long flag, Long counterB) throws Exception {
+        return putSettings(ADMIN, entry("test.counterA", value, counterA), entry("test.flag", "true", flag),
+                entry("test.counterB", value, counterB)).andReturn().getResponse();
     }
 
     @Test // M1-B0 (9): an invalid entry wins over a stale one: 400 names it, the conflict shows with the next request

@@ -38,6 +38,17 @@ public class ConflictException extends GrocmanException {
         return new ConflictException(fieldViolations, code);
     }
 
+    /**
+     * {@code CONCURRENT_MODIFICATION} for a write the database refused because of a concurrent change, naming the
+     * fields of the entries written. {@code cause} decides how {@link GlobalExceptionHandler} logs it: a lock wait or
+     * deadlock stays visible.
+     */
+    public static ConflictException concurrentWrite(List<FieldViolation> fieldViolations, Throwable cause) {
+        ConflictException conflict = onFields(ErrorCodes.CONCURRENT_MODIFICATION, fieldViolations);
+        conflict.initCause(cause);
+        return conflict;
+    }
+
     @Override
     public List<FieldViolation> getFieldViolations() {
         return fieldViolations;

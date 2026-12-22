@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -79,8 +80,7 @@ public class SettingsAdministration {
      * @throws ValidationException 400 for unknown or repeated keys and invalid values
      * @throws AccessDeniedException 403 when the user lacks the permission of one of the settings
      * @throws ConflictException 409 when a version does not match, with a field error {@code settings[i].version}
-     *     per such entry; when another request stored one of them for the first time meanwhile, per entry that had no
-     *     stored value yet
+     *     per such entry; when another request changed one of them at the same moment, per entry this change writes
      */
     @Transactional
     public List<SettingState> changeGlobalSettings(List<SettingChange> changes) {
@@ -154,9 +154,9 @@ public class SettingsAdministration {
         if (!conflicts.isEmpty()) {
             throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, conflicts);
         }
-        newValues.forEach(newValue -> write(newValue, rows.get(newValue.definition().key()), owner));
-        SettingRows.flush(repository, conflicts(newValues, newValue -> newValue.canonical() != null
-                && !rows.containsKey(newValue.definition().key())));
+        List<NewValue> written = newValues.stream()
+                .filter(newValue -> write(newValue, rows.get(newValue.definition().key()), owner)).toList();
+        SettingRows.flush(repository, conflicts(written, newValue -> true));
         settings.reloadAfterCommit();
     }
 
@@ -194,22 +194,21 @@ public class SettingsAdministration {
         return newValues;
     }
 
-    private void write(NewValue newValue, @Nullable Setting row, long owner) {
+    /** @return whether there is something to write: the stored value changes or is the first one */
+    private boolean write(NewValue newValue, @Nullable Setting row, long owner) {
         String key = newValue.definition().key();
-        if (newValue.canonical() == null) {
-            if (row != null) {
-                row.changeValue(null);
-            }
-            return;
+        String stored = newValue.canonical() != null && newValue.definition().isSecret()
+                ? cipher.encrypt(newValue.canonical(), key) : newValue.canonical();
+        if (Objects.equals(stored, row == null ? null : row.getSettingValue())) {
+            return false;
         }
-        String stored = newValue.definition().isSecret() ? cipher.encrypt(newValue.canonical(), key)
-                : newValue.canonical();
         if (row != null) {
             row.changeValue(stored);
         } else {
             repository.save(owner == Setting.GLOBAL_OWNER ? Setting.global(key, stored)
                     : Setting.ofUser(key, owner, stored));
         }
+        return true;
     }
 
     private List<SettingState> states(List<SettingDefinition<?>> definitions, long owner,

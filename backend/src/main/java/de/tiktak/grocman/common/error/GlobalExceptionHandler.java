@@ -61,6 +61,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(GrocmanException.class)
     ResponseEntity<ProblemResponse> handleGrocman(GrocmanException ex, HttpServletRequest request) {
+        if (ex.getCause() != null) {
+            ConcurrencyFailures.classify(ex.getCause()).ifPresent(failure -> log(failure, ex, request));
+        }
         return problems.problem(ex, request.getRequestURI());
     }
 
@@ -169,19 +172,23 @@ public class GlobalExceptionHandler {
                 request.getRequestURI());
     }
 
-    /**
-     * A failure caused by a concurrent change (see {@link ConcurrencyFailures}): 409. Lock waits and deadlocks are
-     * logged at WARN in one line without message or values; routine conflicts at DEBUG.
-     */
+    /** A failure caused by a concurrent change (see {@link ConcurrencyFailures}): 409. */
     private ResponseEntity<ProblemResponse> concurrentModification(ConcurrencyFailures.Failure failure, Exception ex,
             HttpServletRequest request) {
+        log(failure, ex, request);
+        return problems.problem(HttpStatus.CONFLICT, ErrorCodes.CONCURRENT_MODIFICATION, List.of(),
+                request.getRequestURI());
+    }
+
+    /**
+     * Lock waits and deadlocks are logged at WARN in one line without message or values; routine conflicts at DEBUG.
+     */
+    private static void log(ConcurrencyFailures.Failure failure, Exception ex, HttpServletRequest request) {
         if (failure.lockWait()) {
             LOG.warn("Lock failure answered with 409: {} (SQLState {}, vendor code {}) in {} {}", failure.kind(),
                     failure.sqlState(), failure.vendorCode(), request.getMethod(), routePattern(request));
         }
         LOG.debug("Concurrent modification", ex);
-        return problems.problem(HttpStatus.CONFLICT, ErrorCodes.CONCURRENT_MODIFICATION, List.of(),
-                request.getRequestURI());
     }
 
     private static boolean isConflictWithExistingData(DataIntegrityViolationException ex) {
