@@ -41,7 +41,7 @@ class SettingsViewModelTest {
             f.server.on("GET", "/api/v1/i18n/languages", FakeServer.json(200, ServerJson.languages("en" to "English", "it" to "Italiano")))
             f.signedIn(ServerJson.me(language = "en"))
             f.session.declineUnlockOffer()
-            block(f, SettingsViewModel(f.session, f.settings, f.texts))
+            block(f, main.owned(SettingsViewModel(f.session, f.settings, f.texts)))
         }
     }
 
@@ -108,7 +108,7 @@ class SettingsViewModelTest {
         SessionFixture(backgroundScope).use { f ->
             f.authenticator.availability = UnlockAvailability.UNSUPPORTED
             f.session.start()
-            assertFalse(SettingsViewModel(f.session, f.settings, f.texts).state.value.unlockAvailable)
+            assertFalse(main.owned(SettingsViewModel(f.session, f.settings, f.texts)).state.value.unlockAvailable)
         }
     }
 }

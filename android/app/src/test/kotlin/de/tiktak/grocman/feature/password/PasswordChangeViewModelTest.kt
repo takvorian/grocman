@@ -25,7 +25,7 @@ class PasswordChangeViewModelTest {
     private fun passwordTest(block: suspend TestScope.(SessionFixture, PasswordChangeViewModel) -> Unit) = runTest(main.dispatcher) {
         SessionFixture(backgroundScope).use { f ->
             f.signedIn(ServerJson.me(mustChangePassword = true))
-            block(f, PasswordChangeViewModel(f.session))
+            block(f, main.owned(PasswordChangeViewModel(f.session)))
         }
     }
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -73,6 +74,16 @@ class InMemoryDataStore : DataStore<Preferences> {
 class InMemoryTextCacheDao : TextCacheDao() {
     val bundles = mutableMapOf<String, TextBundleEntity>()
     private val texts = MutableStateFlow<List<CachedTextEntity>>(emptyList())
+
+    private val replacements = MutableStateFlow(0)
+
+    override suspend fun replace(bundle: TextBundleEntity, texts: Map<String, String>) {
+        super.replace(bundle, texts)
+        replacements.update { it + 1 }
+    }
+
+    /** Waits until texts have been stored completely: the load a sign-in starts is over and overwrites nothing later. */
+    suspend fun awaitStored() = eventually { replacements.first { it > 0 } }
 
     override suspend fun bundle(language: String): TextBundleEntity? = bundles[language]
 

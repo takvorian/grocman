@@ -32,7 +32,7 @@ class SignInViewModelTest {
     private fun signInTest(block: suspend TestScope.(SessionFixture, SignInViewModel) -> Unit) = runTest(main.dispatcher) {
         SessionFixture(backgroundScope).use { f ->
             f.session.start()
-            block(f, SignInViewModel(f.session, f.texts, f.settings))
+            block(f, main.owned(SignInViewModel(f.session, f.texts, f.settings)))
         }
     }
 
@@ -157,7 +157,7 @@ class SignInViewModelTest {
         f.signedIn()
         f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.problem(503, "UNAVAILABLE"))
         f.session.signOut()
-        val vm = SignInViewModel(f.session, f.texts, f.settings)
+        val vm = main.owned(SignInViewModel(f.session, f.texts, f.settings))
 
         assertEquals(UiMessage.of(TextKeys.ANDROID_LOGIN_SIGNED_OUT_OFFLINE, "Example Phone 1"), eventually { vm.state.first { it.notice != null } }.notice)
         assertEquals(f.address.value, eventually { vm.state.first { it.address.isNotEmpty() } }.address)
@@ -185,7 +185,7 @@ class SignInViewModelTest {
         next.keys.invalidate(de.tiktak.grocman.core.security.KeyProtection.USER_AUTHENTICATION)
         next.session.unlock()
 
-        val vm = SignInViewModel(next.session, next.texts, next.settings)
+        val vm = main.owned(SignInViewModel(next.session, next.texts, next.settings))
         assertEquals(UiMessage.of(TextKeys.ANDROID_LOGIN_KEY_INVALIDATED), eventually { vm.state.first { it.notice != null } }.notice)
     }
 

@@ -306,6 +306,7 @@ class SessionRaceTest {
     fun `H6 A00_11 a revocation sent without the token because the app locked is no proof, the token is remembered`() = raceTest { f ->
         f.signedInWithUnlocking()
         f.server.on("DELETE", OWN_TOKEN, FakeServer.problem(401, "UNAUTHENTICATED"))
+        f.cache.awaitStored() // The next request is the revocation.
         f.beforeTokenIsRead = { f.visibility.background() }
 
         val notice = f.session.signOut()

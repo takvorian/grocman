@@ -30,7 +30,7 @@ class UnlockViewModelTest {
             f.session.acceptUnlockOffer()
             val next = f.restarted()
             next.session.start()
-            val vm = UnlockViewModel(next.session)
+            val vm = main.owned(UnlockViewModel(next.session))
 
             next.authenticator.nextOutcome = Answer.CANCEL
             vm.unlock()
@@ -50,7 +50,7 @@ class UnlockViewModelTest {
             f.session.acceptUnlockOffer()
             val next = f.restarted()
             next.session.start()
-            val vm = UnlockViewModel(next.session)
+            val vm = main.owned(UnlockViewModel(next.session))
 
             mapOf(
                 Answer.LOCKED_OUT_TEMPORARILY to TextKeys.ANDROID_UNLOCK_LOCKED_OUT_TEMPORARILY,
@@ -75,7 +75,7 @@ class UnlockViewModelTest {
             val next = f.restarted()
             next.session.start()
 
-            UnlockViewModel(next.session).signInWithPassword()
+            main.owned(UnlockViewModel(next.session)).signInWithPassword()
 
             assertEquals(SessionState.SignedOut(null), next.awaitState { it is SessionState.SignedOut })
         }
@@ -85,7 +85,7 @@ class UnlockViewModelTest {
     fun `A01_1 the offer can be accepted, and a failed setup is reported`() = runTest(main.dispatcher) {
         SessionFixture(backgroundScope).use { f ->
             f.signedIn()
-            val vm = UnlockViewModel(f.session)
+            val vm = main.owned(UnlockViewModel(f.session))
 
             f.authenticator.nextOutcome = Answer.FAIL
             vm.acceptOffer()
@@ -102,7 +102,7 @@ class UnlockViewModelTest {
     fun `A01_1 the offer can be declined`() = runTest(main.dispatcher) {
         SessionFixture(backgroundScope).use { f ->
             f.signedIn()
-            val vm = UnlockViewModel(f.session)
+            val vm = main.owned(UnlockViewModel(f.session))
             vm.declineOffer()
             f.awaitState { it is SessionState.SignedIn }
             assertEquals(false, f.settings.current().unlockEnabled)

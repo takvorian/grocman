@@ -257,6 +257,7 @@ class SessionManagerTest {
     @Test
     fun `H7 sign-out drops the texts loaded signed in, the sign-in texts stay`() = sessionTest { f ->
         f.signedIn()
+        f.cache.awaitStored()
         f.cache.replace(TextBundleEntity("en", f.address.value, "\"x\"", true), mapOf("android.nav.start" to "Home", "android.login.intro" to "Hi"))
         f.server.on("DELETE", "/api/v1/me/tokens/42", FakeServer.noContent())
 
@@ -340,7 +341,7 @@ class SessionManagerTest {
         first.signedIn()
         first.session.acceptUnlockOffer()
         // Its own text load has ended (it wrote its answer) before the process ends.
-        awaitCondition { first.cache.bundles["en"]?.entityTag == "\"en1\"" }
+        first.cache.awaitStored()
         firstProcess.cancel()
         // What the first process left in the cache: signed-in texts (written after its end, so no late answer of it
         // can overwrite them).
