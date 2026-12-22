@@ -6,6 +6,7 @@ import de.tiktak.grocman.core.network.ApiClients
 import de.tiktak.grocman.core.network.ServerAddress
 import de.tiktak.grocman.core.network.SessionEvents
 import de.tiktak.grocman.core.security.AppLock
+import de.tiktak.grocman.core.security.LockDelay
 import de.tiktak.grocman.core.security.TokenVault
 import de.tiktak.grocman.core.session.AccountService
 import de.tiktak.grocman.core.session.SessionEnd
@@ -42,15 +43,20 @@ class SessionFixture(
     val device = FakeDeviceInfo()
     val events = SessionEvents()
     val caller = ApiCaller(events)
-    val settings: DeviceSettingsRepository = previous?.settings ?: DeviceSettingsRepository(InMemoryDataStore())
-    val store: SessionStore = previous?.store ?: SessionStore(InMemoryDataStore())
+    val settingsData: InMemoryDataStore = previous?.settingsData ?: InMemoryDataStore()
+    val settings = DeviceSettingsRepository(settingsData)
+    val sessionData: InMemoryDataStore = previous?.sessionData ?: InMemoryDataStore()
+    val store = SessionStore(sessionData)
     val cache: InMemoryTextCacheDao = previous?.cache ?: InMemoryTextCacheDao()
     val endedSessions = mutableListOf<SessionEnd>()
     val appLock = AppLock(clock)
     var systemLanguage = "en"
 
+    /** Runs on the HTTP client's thread right before a request gets the bearer token. */
+    var beforeTokenIsRead: () -> Unit = {}
+
     private var sessionManager: SessionManager? = null
-    val apis: ApiClients = ApiClients({ sessionManager?.bearerToken() }, { texts.language.value })
+    val apis: ApiClients = ApiClients({ beforeTokenIsRead(); sessionManager?.bearerToken() }, { texts.language.value })
     val texts: TextRepository = TextRepository(cache, TEST_BUILT_IN_TEXTS, settings, apis, caller, { systemLanguage }, scope)
     val session: SessionManager
 
@@ -79,8 +85,8 @@ class SessionFixture(
     fun restarted(scope: CoroutineScope = this.scope): SessionFixture = SessionFixture(scope, server, previous = this)
 
     /** Answers for a sign-in of the user [me]; `/me` and `PATCH /me` answer with it, the texts are empty. */
-    fun prepareSignIn(me: String = ServerJson.me(), tokenId: Long = 42) {
-        server.on("POST", "/api/v1/auth/tokens", FakeServer.json(200, ServerJson.tokenSignIn(tokenId = tokenId, me = me)))
+    fun prepareSignIn(me: String = ServerJson.me(), tokenId: Long = 42, token: String = "gms_secret") {
+        server.on("POST", "/api/v1/auth/tokens", FakeServer.json(200, ServerJson.tokenSignIn(token, tokenId, me)))
         server.on("GET", "/api/v1/me", FakeServer.json(200, me), always = true)
         server.on("PATCH", "/api/v1/me", FakeServer.json(200, me), always = true)
         server.on("GET", "/api/v1/i18n/en", FakeServer.json(200, "{}", mapOf("ETag" to "\"en1\"")), always = true)
@@ -95,6 +101,26 @@ class SessionFixture(
 
     suspend fun awaitState(predicate: (SessionState) -> Boolean): SessionState =
         eventually { session.state.first(predicate) }
+
+    /** Changes the lock delay and waits until the session manager has got it. */
+    suspend fun setLockDelay(delay: LockDelay) {
+        settings.setLockDelay(delay)
+        settingsData.awaitDelivered()
+    }
+
+    /** The app goes to the background once the session manager knows the current settings; returns when it has decided. */
+    suspend fun goToBackground() {
+        settingsData.awaitDelivered()
+        visibility.background()
+        visibility.awaitHandled()
+    }
+
+    /** The app comes back once the session manager knows the current settings; returns when it has decided. */
+    suspend fun returnToForeground() {
+        settingsData.awaitDelivered()
+        visibility.foreground()
+        visibility.awaitHandled()
+    }
 
     override fun close() = server.close()
 }

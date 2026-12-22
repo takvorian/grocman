@@ -2,7 +2,6 @@ package de.tiktak.grocman.core.shell
 
 import de.tiktak.grocman.testing.eventually
 import de.tiktak.grocman.testing.awaitCondition
-import de.tiktak.grocman.testing.settle
 import de.tiktak.grocman.core.session.SessionState
 import de.tiktak.grocman.core.storage.ColorSchemeChoice
 import de.tiktak.grocman.testing.FakeServer

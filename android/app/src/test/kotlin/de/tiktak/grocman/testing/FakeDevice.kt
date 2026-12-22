@@ -12,6 +12,7 @@ import de.tiktak.grocman.core.security.UnlockAvailability
 import de.tiktak.grocman.core.security.UnlockOutcome
 import de.tiktak.grocman.core.security.UnlockProblem
 import de.tiktak.grocman.core.security.UnlockPromptTexts
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -19,8 +20,10 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.flow.update
 
 /** A clock the test moves forward (A00.11 lock times). */
 class FakeClock(start: Long = 1_000_000L) : MonotonicClock {
@@ -34,11 +37,21 @@ class FakeClock(start: Long = 1_000_000L) : MonotonicClock {
 
     override fun elapsedMillis(): Long = now
 
+    private val sleeping = MutableStateFlow(0)
+
     /** Wakes when the test has moved the clock far enough. */
     override suspend fun sleep(millis: Long) {
         val until = now + millis
-        time.first { it >= until }
+        sleeping.update { it + 1 }
+        try {
+            time.first { it >= until }
+        } finally {
+            sleeping.update { it - 1 }
+        }
     }
+
+    /** Waits until exactly [count] coroutines sleep on this clock: a timer has been started, or stopped. */
+    suspend fun awaitSleepers(count: Int) = eventually { sleeping.first { it == count } }
 
     fun advanceMinutes(minutes: Long) {
         now += minutes * 60_000L
@@ -49,14 +62,24 @@ class FakeClock(start: Long = 1_000_000L) : MonotonicClock {
 class FakeAppVisibility : AppVisibility {
     private val events = MutableSharedFlow<Visibility>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    override fun changes(): Flow<Visibility> = events
+    private val sent = AtomicInteger()
+    private val handled = AtomicInteger()
 
-    fun background() {
-        events.tryEmit(Visibility.BACKGROUND)
+    override fun changes(): Flow<Visibility> = events.transform { change ->
+        emit(change)
+        handled.incrementAndGet()
     }
 
-    fun foreground() {
-        events.tryEmit(Visibility.FOREGROUND)
+    fun background() = send(Visibility.BACKGROUND)
+
+    fun foreground() = send(Visibility.FOREGROUND)
+
+    /** Waits until the session manager has decided about every change sent so far. */
+    suspend fun awaitHandled() = awaitCondition { handled.get() == sent.get() }
+
+    private fun send(change: Visibility) {
+        sent.incrementAndGet()
+        events.tryEmit(change)
     }
 }
 

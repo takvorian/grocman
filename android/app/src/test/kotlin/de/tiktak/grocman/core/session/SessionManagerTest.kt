@@ -16,7 +16,6 @@ import de.tiktak.grocman.testing.FakeServer
 import de.tiktak.grocman.testing.ServerJson
 import de.tiktak.grocman.testing.SessionFixture
 import de.tiktak.grocman.testing.awaitCondition
-import de.tiktak.grocman.testing.settle
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -519,10 +518,9 @@ class SessionManagerTest {
     fun `H4 A00_11 with the delay immediately the token leaves memory when the app goes to the background`() = sessionTest { f ->
         f.signedIn()
         f.session.acceptUnlockOffer()
-        f.settings.setLockDelay(LockDelay.IMMEDIATELY)
-        settle()
+        f.setLockDelay(LockDelay.IMMEDIATELY)
 
-        f.visibility.background()
+        f.goToBackground()
 
         assertEquals(SessionState.Locked, f.awaitState { it == SessionState.Locked })
         assertNull(f.session.bearerToken())
@@ -531,30 +529,26 @@ class SessionManagerTest {
     @Test
     fun `N3 A00_11 the background phase caused by the PIN screen does not lock again, also with the delay immediately`() = sessionTest { f ->
         f.signedIn()
-        f.authenticator.whileShown = { f.visibility.background(); settle() }
+        f.authenticator.whileShown = { f.goToBackground() }
         assertTrue(f.session.acceptUnlockOffer())
-        f.visibility.foreground()
-        settle()
+        f.returnToForeground()
         assertEquals("gms_secret", f.session.bearerToken())
         f.authenticator.whileShown = {}
-        f.settings.setLockDelay(LockDelay.IMMEDIATELY)
-        settle()
-        f.visibility.background()
+        f.setLockDelay(LockDelay.IMMEDIATELY)
+        f.goToBackground()
         f.awaitState { it == SessionState.Locked }
-        f.visibility.foreground()
-        settle()
+        f.returnToForeground()
 
         // The credential screen sends the app to the background; the answer arrives before the return.
-        f.authenticator.whileShown = { f.visibility.background(); settle() }
+        f.authenticator.whileShown = { f.goToBackground() }
         assertEquals(UnlockResult.UNLOCKED, f.session.unlock())
-        f.visibility.foreground()
-        settle()
+        f.returnToForeground()
 
         assertTrue(f.session.state.value is SessionState.SignedIn)
         assertEquals("gms_secret", f.session.bearerToken())
         // A later, real absence locks again as before.
         f.authenticator.whileShown = {}
-        f.visibility.background()
+        f.goToBackground()
         assertEquals(SessionState.Locked, f.awaitState { it == SessionState.Locked })
     }
 
@@ -562,10 +556,10 @@ class SessionManagerTest {
     fun `H4 A00_11 the token leaves memory once the delay has passed in the background, before the return`() = sessionTest { f ->
         f.signedIn()
         f.session.acceptUnlockOffer()
-        f.visibility.background()
-        settle()
+        f.goToBackground()
+        f.clock.awaitSleepers(1)
         f.clock.advanceMinutes(4)
-        settle()
+        f.clock.awaitSleepers(1)
         assertEquals("gms_secret", f.session.bearerToken())
 
         f.clock.advanceMinutes(1)
@@ -578,37 +572,56 @@ class SessionManagerTest {
     fun `H4 A00_11 a return within the delay stops the timer, and a screen keeping the app unlocked prevents it`() = sessionTest { f ->
         f.signedIn()
         f.session.acceptUnlockOffer()
-        f.visibility.background()
-        settle()
+        f.goToBackground()
+        f.clock.awaitSleepers(1)
         f.clock.advanceMinutes(4)
-        f.visibility.foreground()
-        settle()
+        f.returnToForeground()
+        f.clock.awaitSleepers(0)
         f.clock.advanceMinutes(10)
-        settle()
         assertEquals("gms_secret", f.session.bearerToken())
 
         val claim = f.session.keepUnlocked()
-        f.settings.setLockDelay(LockDelay.IMMEDIATELY)
-        settle()
-        f.visibility.background()
-        settle()
+        f.setLockDelay(LockDelay.IMMEDIATELY)
+        f.goToBackground()
+        assertEquals("gms_secret", f.session.bearerToken())
+        f.returnToForeground()
+        f.setLockDelay(LockDelay.ONE_MINUTE)
+        f.goToBackground()
+        f.clock.awaitSleepers(1)
         f.clock.advanceMinutes(30)
-        settle()
+        f.clock.awaitSleepers(0)
         assertEquals("gms_secret", f.session.bearerToken())
         claim.release()
+    }
+
+    @Test
+    fun `A00_11 immediately chosen right before leaving applies at the latest on the return`() = sessionTest { f ->
+        f.signedIn()
+        f.session.acceptUnlockOffer()
+        f.settingsData.awaitDelivered()
+        // The choice is stored, but the session manager has not got it when the app goes to the background.
+        f.settingsData.deliveryOpen.value = false
+        f.settings.setLockDelay(LockDelay.IMMEDIATELY)
+        f.visibility.background()
+        f.visibility.awaitHandled()
+        assertEquals("gms_secret", f.session.bearerToken())
+
+        f.settingsData.deliveryOpen.value = true
+        f.returnToForeground()
+
+        assertEquals(SessionState.Locked, f.session.state.value)
+        assertNull(f.session.bearerToken())
     }
 
     @Test
     fun `A00_11 the app locks again after the background time`() = sessionTest { f ->
         f.signedIn()
         f.session.acceptUnlockOffer()
-        f.settings.setLockDelay(LockDelay.ONE_MINUTE)
+        f.setLockDelay(LockDelay.ONE_MINUTE)
 
-        f.visibility.background()
-        settle()
+        f.goToBackground()
         f.clock.advanceMinutes(1)
-        f.visibility.foreground()
-        settle()
+        f.returnToForeground()
 
         assertEquals(SessionState.Locked, f.awaitState { it == SessionState.Locked })
         assertNull(f.session.bearerToken())
@@ -619,11 +632,9 @@ class SessionManagerTest {
         f.signedIn()
         f.session.acceptUnlockOffer()
 
-        f.visibility.background()
-        settle()
+        f.goToBackground()
         f.clock.advanceMinutes(4)
-        f.visibility.foreground()
-        settle()
+        f.returnToForeground()
 
         assertTrue(f.session.state.value is SessionState.SignedIn)
         assertEquals("gms_secret", f.session.bearerToken())
@@ -635,19 +646,15 @@ class SessionManagerTest {
         f.session.acceptUnlockOffer()
         val claim = f.session.keepUnlocked()
 
-        f.visibility.background()
-        settle()
+        f.goToBackground()
         f.clock.advanceMinutes(30)
-        f.visibility.foreground()
-        settle()
+        f.returnToForeground()
         assertTrue(f.session.state.value is SessionState.SignedIn)
 
         claim.release()
-        f.visibility.background()
-        settle()
+        f.goToBackground()
         f.clock.advanceMinutes(30)
-        f.visibility.foreground()
-        settle()
+        f.returnToForeground()
         assertEquals(SessionState.Locked, f.awaitState { it == SessionState.Locked })
     }
 

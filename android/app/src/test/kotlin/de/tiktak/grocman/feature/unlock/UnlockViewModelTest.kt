@@ -1,7 +1,6 @@
 package de.tiktak.grocman.feature.unlock
 
 import kotlinx.coroutines.flow.first
-import de.tiktak.grocman.testing.settle
 import de.tiktak.grocman.testing.eventually
 import de.tiktak.grocman.core.i18n.generated.TextKeys
 import de.tiktak.grocman.core.session.SessionState
@@ -18,10 +17,8 @@ import org.junit.Test
 /** A00.11 / A01.1: the lock screen and the offer after the first sign-in. */
 class UnlockViewModelTest {
 
-    private suspend fun UnlockViewModel.idle(): UnlockUiState {
-        settle()
-        return eventually { state.first { !it.busy } }
-    }
+    /** Every action sets `busy` before it returns, so the first idle state is the one after the action. */
+    private suspend fun UnlockViewModel.idle(): UnlockUiState = eventually { state.first { !it.busy } }
 
     @get:Rule
     val main = MainDispatcherRule()
