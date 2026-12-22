@@ -80,7 +80,7 @@ const list = useListView({
   defaultSort: { field: 'username', direction: 'asc' },
   filters: {
     active: booleanFilter(textKey('web.users.active'),
-      { yes: textKey('web.users.activeOnly'), no: textKey('web.users.inactiveOnly') }),
+      { yes: textKey('web.list.activeOnly'), no: textKey('web.list.inactiveOnly') }),
     roles: multiChoiceFilter(textKey('web.users.roles'), () => roles.options.value),
   },
   rowActions: actions,

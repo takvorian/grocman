@@ -1,21 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, useId } from 'vue';
-import { isApiError, type BookingTypeResponse } from '@/api';
-import { useDeletion } from '@/shared/composables/deletion';
-import { keepingFocus } from '@/shared/composables/focusReturn';
-import {
-  FormActions, FormStatus, maxLength, required, TRY_AGAIN, useForm, useStoredMessages, type FormState, type StoredText,
-} from '@/shared/form';
+import { computed, onMounted, ref, useId } from 'vue';
+import type { BookingTypeResponse } from '@/api';
+import { FormActions, FormStatus, maxLength, required, useForm, type FormState } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
+import { RecordMessage, useRecordChanges, useRecordOrder } from '@/shared/record';
 import {
-  moveItem, UiBadge, UiButton, UiCheckbox, UiColorMarker, UiIcon, UiMenuButton, UiMessage, UiMultiSelect, UiOrderableList,
-  UiTextField, type MenuEntry, type OrderableTexts,
+  UiBadge, UiButton, UiCheckbox, UiColorMarker, UiIcon, UiMenuButton, UiMultiSelect, UiOrderableList, UiTextField,
+  type MenuEntry,
 } from '@/shared/ui';
 import { useBookingTypeOptions } from './bookingTypeChoice';
 import KeyDialog from './KeyDialog.vue';
 import {
-  deleteKey, isConflict, isNotFound, keyChange, loadKeys, loadKeyType, noticingNotFound, reorderKeys, updateKey,
+  deleteKey, isNotFound, KEY_ORDER_MISMATCH, keyChange, loadKeys, loadKeyType, noticingNotFound, reorderKeys, updateKey,
   updateKeyType,
   type BookingType, type Key, type KeyType,
 } from './keysApi';
@@ -28,22 +25,20 @@ import { KEY_TYPE_NAME_MAX_LENGTH } from './limits';
  */
 const props = defineProps<{ typeId: number; bookingTypes: readonly BookingTypeResponse[]; canWrite: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
-const { t, locale } = useText();
-const messages = useStoredMessages();
+const { t } = useText();
 const format = useFormat();
-const deletion = useDeletion();
 const headingId = useId();
 
 const keyType = ref<KeyType>();
 const keys = ref<Key[]>([]);
 const status = ref<'loading' | 'ready' | 'gone'>('loading');
 /**
- * A change of the keys runs (a key, the order, a deletion): until it is answered the order cannot be moved and the key
- * menus are disabled, visibly, so no change is sent with outdated versions and none is dropped unseen.
+ * The changes of the keys (a key, the order, a deletion): until one is answered (`busy`) the order cannot be moved and
+ * the key menus are disabled, visibly, so no change is sent with outdated versions and none is dropped unseen.
  */
-const changing = ref(false);
-const busy = computed(() => changing.value || deletion.busy.value);
-const keysMessage = shallowRef<StoredText>();
+const changes = useRecordChanges({ refresh: reloadKeys, notFound: afterNotFound,
+  conflict: textKey('web.keys.keys.conflict'), conflictCodes: [KEY_ORDER_MISMATCH] });
+const { busy } = changes;
 const editing = ref<{ key?: Key }>();
 
 interface KeyTypeForm {
@@ -100,7 +95,7 @@ async function afterNotFound(): Promise<void> {
     }
     throw error;
   }
-  keysMessage.value = { key: textKey('web.keys.keys.gone') };
+  changes.show({ key: textKey('web.keys.keys.gone') });
   await reloadKeys();
 }
 
@@ -154,49 +149,9 @@ onMounted(async () => {
   }
 });
 
-/**
- * Runs one change of the keys. A refusal of the server (4xx with a reason) is shown above the keys and the keys are
- * read again; someone else's change (409) says so. Anything else goes on to the global handler. The focus stays with
- * the control that started it.
- */
-async function change(action: () => Promise<void>): Promise<void> {
-  if (busy.value) {
-    return;
-  }
-  await keepingFocus(async () => {
-    changing.value = true;
-    keysMessage.value = undefined;
-    deletion.dismiss();
-    const language = locale.value; // of the server's message in the answer
-    try {
-      await action();
-    } catch (error) {
-      await changeRefused(error, language);
-    } finally {
-      changing.value = false;
-    }
-  });
-}
-
-/** `language`: that of the page when the request was sent. */
-async function changeRefused(error: unknown, language: string): Promise<void> {
-  if (!isApiError(error) || error.status < BAD_REQUEST || error.status >= SERVER_ERROR) {
-    throw error;
-  }
-  if (isNotFound(error)) {
-    await afterNotFound();
-    return;
-  }
-  keysMessage.value = isConflict(error) ? { key: textKey('web.keys.keys.conflict') } : { text: error.detail, language };
-  await reloadKeys();
-}
-
-const BAD_REQUEST = 400;
-const SERVER_ERROR = 500;
-
 /** FM-K-3: one default per type; the server takes it from the previous default, so all keys are read again. */
 function setDefault(key: Key, isDefault: boolean): Promise<void> {
-  return change(async () => {
+  return changes.run(async () => {
     await updateKey(key, keyChange(key, { isDefault }));
     await reloadKeys();
   });
@@ -204,7 +159,7 @@ function setDefault(key: Key, isDefault: boolean): Promise<void> {
 
 /** FM-K-3: an inactive key is no default, so deactivating the default also takes the default away. */
 function setActive(key: Key, active: boolean): Promise<void> {
-  return change(async () => {
+  return changes.run(async () => {
     await updateKey(key, keyChange(key, { active, isDefault: active && key.isDefault }));
     await reloadKeys();
   });
@@ -212,11 +167,7 @@ function setActive(key: Key, active: boolean): Promise<void> {
 
 /** W00.7: deleting asks first; question and request count as a change of the keys (`busy`). */
 async function remove(key: Key): Promise<void> {
-  if (busy.value) {
-    return;
-  }
-  keysMessage.value = undefined;
-  await deletion.remove({ name: key.name, version: key.version, send: (headers) => deleteKey(key, headers),
+  await changes.remove({ name: key.name, version: key.version, send: (headers) => deleteKey(key, headers),
     done: async () => {
       await reloadKeys();
       emit('changed');
@@ -224,26 +175,8 @@ async function remove(key: Key): Promise<void> {
     refresh: reloadKeys });
 }
 
-/**
- * W22.2: the new order is shown at once and sent. A refusal (4xx) says why and shows the keys as they are now; any
- * other failure (5xx, lost connection) puts the previous order back, since nothing is read again then.
- */
-function move(from: number, to: number): Promise<void> {
-  if (busy.value) {
-    return Promise.resolve(); // the list refuses moves while busy; the page does not rely on it
-  }
-  const previous = keys.value;
-  const reordered = moveItem(previous, from, to);
-  keys.value = reordered;
-  return change(async () => {
-    try {
-      keys.value = await reorderKeys(props.typeId, reordered);
-    } catch (error) {
-      keys.value = previous;
-      throw error;
-    }
-  });
-}
+/** W22.2: the order of the keys, saved when a key is dropped. */
+const order = useRecordOrder({ records: keys, changes, save: (reordered) => reorderKeys(props.typeId, reordered) });
 
 /** FM-K-3: a key that is used cannot be deleted, only deactivated; its delete action is therefore absent. */
 function actions(key: Key): MenuEntry[] {
@@ -272,17 +205,6 @@ function actions(key: Key): MenuEntry[] {
   }
   return entries;
 }
-
-const orderTexts = computed<OrderableTexts>(() => ({
-  handle: (name) => t('web.keys.order.handle', [name]),
-  moveUp: (name) => t('web.keys.order.moveUp', [name]),
-  moveDown: (name) => t('web.keys.order.moveDown', [name]),
-  instructions: t('web.keys.order.instructions'),
-  picked: (name, position, count) => t('web.keys.order.picked', [name, position, count]),
-  moved: (name, position, count) => t('web.keys.order.moved', [name, position, count]),
-  dropped: (name, position, count) => t('web.keys.order.dropped', [name, position, count]),
-  cancelled: (name, position, count) => t('web.keys.order.cancelled', [name, position, count]),
-}));
 
 async function keySaved(): Promise<void> {
   editing.value = undefined;
@@ -346,19 +268,12 @@ async function submit(): Promise<void> {
         <UiButton v-if="canWrite" variant="secondary" icon="add" :label="t('web.keys.keys.add')" :disabled="busy"
           @click="editing = {}" />
       </div>
-      <UiMessage v-if="keysMessage !== undefined" :dismiss-label="t('web.list.dismiss')"
-        @dismiss="keysMessage = undefined">
-        {{ messages.text(keysMessage, TRY_AGAIN) }}
-      </UiMessage>
-      <UiMessage v-if="deletion.message.value !== undefined" :dismiss-label="t('web.list.dismiss')"
-        @dismiss="deletion.dismiss()">
-        {{ deletion.message.value }}
-      </UiMessage>
+      <RecordMessage :changes="changes" />
       <p v-if="status === 'loading'" class="key-type__hint">{{ t('web.keys.keys.loading') }}</p>
       <p v-else-if="keys.length === 0" class="key-type__hint">{{ t('web.keys.keys.empty') }}</p>
       <UiOrderableList v-else :items="keys" :item-key="(key) => key.id" :item-name="(key) => key.name"
-        :label="t('web.keys.keys.listLabel', [keyType.name])" :texts="orderTexts" :editable="canWrite" :busy="busy"
-        @move="move">
+        :label="t('web.keys.keys.listLabel', [keyType.name])" :texts="order.texts.value" :editable="canWrite" :busy="busy"
+        @move="order.move">
         <template #item="{ item }">
           <div class="key-row">
             <UiColorMarker class="key-row__marker" :color="item.color" :label="item.name" />

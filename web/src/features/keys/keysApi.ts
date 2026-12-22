@@ -17,7 +17,7 @@ export type KeyUsage = KeyTypeResponse['usage'];
  */
 const TAKEN_BOOKING_TYPE = { BOOKING_TYPE_ALREADY_ASSIGNED: 'bookingTypes' };
 /** The keys of the type are no longer those the order named (one was added or deleted meanwhile). */
-const KEY_ORDER_MISMATCH = 'KEY_ORDER_MISMATCH';
+export const KEY_ORDER_MISMATCH = 'KEY_ORDER_MISMATCH';
 
 /** All key types: a handful (FM-K-2), so one page of the largest size holds them; the list pages them locally. */
 export async function loadKeyTypes(signal?: AbortSignal, headers?: Record<string, string>): Promise<KeyType[]> {
@@ -72,12 +72,6 @@ export async function reorderKeys(keyTypeId: number, keys: readonly Key[]): Prom
 export function keyChange(key: Key, change: Partial<KeyUpdateRequest>): KeyUpdateRequest {
   return { name: key.name, color: key.color, isDefault: key.isDefault, active: key.active, version: key.version,
     ...change };
-}
-
-/** Answers that say someone else changed the keys meanwhile: the page shows the current state again. */
-export function isConflict(error: unknown): boolean {
-  return error instanceof ApiError && (error.code === ErrorCode.CONCURRENT_MODIFICATION
-    || error.code === KEY_ORDER_MISMATCH);
 }
 
 /** The key type or the key named by the request does not exist (any more): someone else deleted it. */

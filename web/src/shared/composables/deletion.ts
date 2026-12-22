@@ -21,6 +21,8 @@ export interface DeletionRequest {
   send: (headers: Record<string, string>) => Promise<unknown>;
   /** After the deletion (and when it was gone already): reload the list or navigate away. */
   done: () => unknown;
+  /** Runs after a refused deletion (409, 422) with the code of the refusal, before `refresh`. */
+  refused?: (code: string) => void;
   /**
    * After a refused deletion (409, 422): show the current state, which someone else changed (pass `list.reload`);
    * the message stays.
@@ -75,6 +77,7 @@ export function useDeletion(): Deletion {
       if (isApiError(error) && (error.status === CONFLICT || error.status === UNPROCESSABLE)) {
         message.value = error.code === ErrorCode.CONCURRENT_MODIFICATION
           ? { key: textKey('web.delete.changed'), args: [request.name] } : { text: error.detail, language };
+        request.refused?.(error.code);
         return false;
       }
       if (!isApiError(error, ErrorCode.NOT_FOUND)) {

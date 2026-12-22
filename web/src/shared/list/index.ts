@@ -2,6 +2,7 @@
  * W00.6, Q-UX-2: the list building block. A list page calls `useListView({ viewKey, title, columns, load, … })` and
  * renders `<DataTable :list="list">`; see CLAUDE.md, "How to build a list page".
  */
+export { loadAllPages } from './allPages';
 export { default as DataTable } from './DataTable.vue';
 export {
   alignsEnd, cellText, columnType, listColumns, type CellValue, type ColumnType, type ListColumn,

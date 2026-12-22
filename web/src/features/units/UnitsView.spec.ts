@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
-import { jsonResponse, problemResponse, testUser, withPermissions, type FakeServer } from '@/test/fakeServer';
+import { jsonResponse, problemResponse, testUser, withPermissions } from '@/test/fakeServer';
+import { invalid } from '@/test/masterData/masterDataServer';
 import {
-  CONVERSIONS_PATH, installUnitsServer, invalid, shippedUnits, UNITS_PATH, type UnitsState,
+  answerDeletion, chooseAction, holdAnswers, lastQuery, plain, replace, rowsOf, sent, type User,
+} from '@/test/pageActions';
+import {
+  CONVERSIONS_PATH, installUnitsServer, shippedUnits, UNITS_PATH, type UnitsState,
 } from '@/test/units/unitsServer';
-
-type User = ReturnType<typeof userEvent.setup>;
 
 const READER: Permission[] = ['MASTERDATA_READ'];
 const WRITER: Permission[] = ['MASTERDATA_READ', 'MASTERDATA_WRITE'];
@@ -39,17 +41,6 @@ async function renderUnit(id: number, name: string, options: UnitsOptions = {}) 
   return app;
 }
 
-/** Text as read: a value and its unit are joined by a no-break space. */
-function plain(text: string | null | undefined): string {
-  return (text ?? '').replaceAll('\u00a0', ' ').trim();
-}
-
-/** The rows of a table, each as the texts of its cells (without the action menu). */
-function rowsOf(table: HTMLElement): string[][] {
-  return within(table).getAllByRole('row').slice(1).map((row) => [...row.querySelectorAll('th, td')]
-    .filter((cell) => !cell.classList.contains('data-table__actions')).map((cell) => plain(cell.textContent)));
-}
-
 const unitTable = () => screen.getByRole('table', { name: 'Units' });
 const unitConversions = () => screen.getByRole('table', { name: 'Conversions of the unit' });
 const globalConversions = () => screen.getByRole('table', { name: 'Global conversions (all units)' });
@@ -64,26 +55,6 @@ function equations(table: HTMLElement): string[] {
   return rowsOf(table).map(([from, to]) => `${from} ${to}`);
 }
 
-function sent(request: Request | undefined): Promise<unknown> {
-  return request === undefined ? Promise.resolve(undefined) : request.clone().json();
-}
-
-function lastQuery(server: Awaited<ReturnType<typeof renderUnits>>['server'], path: string): Record<string, string> {
-  return Object.fromEntries(new URL(server.requestsTo('GET', path).at(-1)?.url ?? '').searchParams);
-}
-
-/** A row's action, chosen from its menu; `name` is what the menu says it is for. */
-async function chooseAction(user: User, within_: HTMLElement, name: string, action: string): Promise<void> {
-  await user.click(within(within_).getByRole('button', {
-    name: (accessibleName) => plain(accessibleName) === `Actions for ${name}` }));
-  await user.click(within(await screen.findByRole('menuitem', { name: action })).getByText(action));
-}
-
-async function answerDeletion(user: User, name: string): Promise<void> {
-  const question = await screen.findByRole('alertdialog', { name: (title) => plain(title) === `Delete “${name}”?` });
-  await user.click(within(question).getByRole('button', { name: 'Delete' }));
-}
-
 async function openNewUnit(user: User) {
   await user.click(screen.getByRole('button', { name: 'New unit' }));
   return within(await screen.findByRole('dialog', { name: 'New unit' }));
@@ -96,33 +67,8 @@ async function openNewConversion(user: User, button = 'New conversion') {
   return dialog;
 }
 
-/** Holds the answers of `GET`/`POST … path` until `open()`; `only` picks the requests held. */
-function holdAnswers(method: string, path: string, only: (request: Request) => boolean = () => true) {
-  let open: () => void = () => undefined;
-  const gate = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return {
-    open: () => open(),
-    before: (server: FakeServer) => {
-      const answer = server.handlerFor(method, path);
-      server.on(method, path, async (request) => {
-        if (only(request)) {
-          await gate;
-        }
-        return answer(request);
-      });
-    },
-  };
-}
-
 /** The request for all units to choose from (the list asks for smaller pages). */
 const asksForChoices = (request: Request) => new URL(request.url).searchParams.get('size') === '500';
-
-async function replace(user: User, field: HTMLElement, text: string): Promise<void> {
-  await user.clear(field);
-  await user.type(field, text);
-}
 
 /**
  * The "edit" actions of the global conversions as functions, taken from the menus beforehand: they run also while a
@@ -1125,7 +1071,7 @@ describe('permissions (W07, Q-SEC-7)', () => {
     await vi.waitFor(() => expect(equations(unitConversions())).toHaveLength(2));
     await vi.waitFor(() => expect(equations(globalConversions())).toHaveLength(2));
     expect(screen.getByText(/Changing them needs the permission “Edit master data”/)).toBeInTheDocument();
-    expect([...document.querySelectorAll('.unit-panel__facts dd')].map((entry) => entry.textContent))
+    expect([...document.querySelectorAll('.record-panel__facts dd')].map((entry) => entry.textContent))
       .toEqual(['Package', 'Packages', 'pkg', 'Package', '1', 'Content differs per product', 'Yes']);
     expect(panel('Package').queryByRole('textbox')).toBeNull();
     for (const name of [/^New /, /^Actions for/, 'Save']) {
