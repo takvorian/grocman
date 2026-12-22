@@ -196,6 +196,10 @@ public final class ErrorCodes {
     public static final String ACTION_IN_USE = "ACTION_IN_USE";
     /** Field: no record with this id exists. */
     public static final String FIELD_UNKNOWN_ID = "UNKNOWN_ID";
+    /** Field: a value is missing; the code of {@code @NotNull}, for values only the service can require. */
+    public static final String FIELD_NOT_NULL = "NOT_NULL";
+    /** Field: a single-line text contains a control, invisible, private-use or unassigned character. */
+    public static final String FIELD_TEXT_INVALID_CHARACTER = "TEXT_INVALID_CHARACTER";
     /** Field: a text that is compared line by line (a receipt text, FM-L-4) contains a line break or tab. */
     public static final String FIELD_TEXT_NOT_SINGLE_LINE = "TEXT_NOT_SINGLE_LINE";
     /** Field: the referenced record is inactive and cannot be chosen any more. */

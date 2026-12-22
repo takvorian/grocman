@@ -3,7 +3,6 @@ package de.tiktak.grocman.masterdata.api;
 import de.tiktak.grocman.common.validation.Colors;
 import de.tiktak.grocman.common.validation.StorableText;
 import de.tiktak.grocman.masterdata.domain.OrderedRecord;
-import de.tiktak.grocman.masterdata.domain.Store;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -20,6 +19,6 @@ import org.jspecify.annotations.Nullable;
 public record StoreUpdateRequest(@NotNull String name,
         @Nullable @Size(max = OrderedRecord.DESCRIPTION_MAX_LENGTH) @StorableText String description,
         @NotNull @Pattern(regexp = Colors.PATTERN) String color,
-        @Nullable @Size(max = Store.RECEIPT_TEXT_MAX_LENGTH) @StorableText String receiptText,
+        @Nullable @StorableText String receiptText,
         @NotNull Boolean active, @Nullable Long version) {
 }

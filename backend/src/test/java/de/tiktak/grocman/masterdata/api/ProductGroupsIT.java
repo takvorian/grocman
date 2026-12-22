@@ -194,7 +194,7 @@ class ProductGroupsIT {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_DUPLICATE));
             List<Map<String, Object>> unknown = new ArrayList<>(entries);
-            unknown.set(0, body("id", -3L));
+            unknown.set(0, body("id", -3L, "version", 0L));
             api.putJson(path, body("productGroups", unknown), WRITER)
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value(ErrorCodes.ORDER_MISMATCH));
@@ -232,10 +232,20 @@ class ProductGroupsIT {
         api.putJson(GROUP_ORDER, body("productGroups", defaults), WRITER)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
-        List<Map<String, Object>> withoutVersion = new ArrayList<>(entries(api.getJson(GROUP_ORDER)));
-        withoutVersion.set(0, body("id", withoutVersion.getFirst().get("id")));
-        api.putJson(GROUP_ORDER, body("productGroups", withoutVersion), WRITER)
-                .andExpect(status().isConflict());
+    }
+
+    @Test // FM-L-3, API-C-6: in the default order every entry needs its version; a missing one is a field error
+    void defaultOrderEntryWithoutVersion_isAFieldError() throws Exception {
+        createGroup();
+        createGroup();
+        List<Map<String, Object>> entries = entries(api.getJson(GROUP_ORDER));
+        entries.set(1, body("id", entries.get(1).get("id")));
+
+        api.putJson(GROUP_ORDER, body("productGroups", entries), WRITER)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("productGroups[1].version"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NOT_NULL));
     }
 
     @Test // FM-L-3: the default order's entry version is the group's: a rename between loading and saving conflicts

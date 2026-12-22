@@ -55,7 +55,7 @@ public class Store extends OrderedRecord {
     }
 
     /** The receipt text as stored: trimmed, inner spaces collapsed to one, blank as none. */
-    private static @Nullable String singleLine(@Nullable String text) {
+    static @Nullable String singleLine(@Nullable String text) {
         String trimmed = optionalText(text);
         return trimmed == null ? null : SPACES.matcher(trimmed).replaceAll(" ");
     }

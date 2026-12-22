@@ -110,15 +110,13 @@ class StoresIT {
         api.postJson(STORES, store(unique("Marks"), "#000000", "REWE\u202EMarkt"), WRITER)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("receiptText"))
-                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_INVALID_CHARACTER));
-        api.postJson(STORES, store(unique("Long"), "#000000", "x".repeat(101)), WRITER)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("receiptText"));
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_INVALID_CHARACTER));
         JsonNode created = createStore();
         api.putJson(STORES + "/" + created.get("id").asLong(), withVersion(store(created.get("name").asString(),
                         "#000000", "a\u200Bb"), 0), WRITER)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("receiptText"));
+                .andExpect(jsonPath("$.errors[0].field").value("receiptText"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_INVALID_CHARACTER));
     }
 
     @Test // FM-L-4: the receipt text is one line: line breaks and tabs are refused, inner spaces collapsed
@@ -137,6 +135,21 @@ class StoresIT {
                         "#000000", "Edeka\nCenter"), 0), WRITER)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_NOT_SINGLE_LINE));
+    }
+
+    @Test // FM-L-4: the limit of 100 characters counts what is stored: trimmed, inner spaces collapsed
+    void receiptText_isMeasuredAsStored() throws Exception {
+        String half = "x".repeat(50);
+        api.postJson(STORES, store(unique("Spaced"), "#000000", " " + half + " ".repeat(60) + "y "), WRITER)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.receiptText").value(half + " y"));
+        api.postJson(STORES, store(unique("Full"), "#000000", half + half), WRITER)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.receiptText").value(half + half));
+        api.postJson(STORES, store(unique("Long"), "#000000", half + half + "x"), WRITER)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("receiptText"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_TEXT_TOO_LONG));
     }
 
     @Test // D11: store names are unique ignoring case and accents

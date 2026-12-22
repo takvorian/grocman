@@ -2,6 +2,8 @@ package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.masterdata.persistence.ProductGroupRepository;
 import de.tiktak.grocman.masterdata.persistence.StoreProductGroupOrderRepository;
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
@@ -11,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,13 +72,15 @@ public class ProductGroupOrderService {
      * @param order every product group exactly once, with the version read ({@link ProductGroupPosition#version()})
      * @return the order now in force
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the store does not exist
-     * @throws de.tiktak.grocman.common.error.ValidationException 400 as {@link Reordering#requireEveryOnce}
+     * @throws de.tiktak.grocman.common.error.ValidationException 400 as {@link Reordering#requireEveryOnce}, or
+     *     {@code NOT_NULL} on {@code productGroups[i].version} for an entry of the default order without version
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when a version does not match: the order was saved
      *     or reset meanwhile
      */
     @Transactional
     public ProductGroupOrderView save(@Nullable Long storeId, List<RecordVersion> order) {
         if (storeId == null) {
+            requireVersions(order);
             Reordering.apply(ORDER_FIELD, order, groupsById());
             groups.flush();
             return defaultOrder();
@@ -139,6 +144,18 @@ public class ProductGroupOrderService {
                     positions.size() + 1, position == null ? null : position.getVersion()));
         }
         return new ProductGroupOrderView(RecordRef.of(store), !placed.isEmpty(), positions);
+    }
+
+    /** Every entry of the default order has a version; only a store's order may leave it out (groups not placed). */
+    private static void requireVersions(List<RecordVersion> order) {
+        List<FieldViolation> missing = IntStream.range(0, order.size())
+                .filter(index -> order.get(index).version() == null)
+                .mapToObj(index -> new FieldViolation(ORDER_FIELD + "[" + index + "].version",
+                        ErrorCodes.FIELD_NOT_NULL))
+                .toList();
+        if (!missing.isEmpty()) {
+            throw new ValidationException(missing);
+        }
     }
 
     /** A group without a position must be sent without version; with one, someone else placed it meanwhile. */

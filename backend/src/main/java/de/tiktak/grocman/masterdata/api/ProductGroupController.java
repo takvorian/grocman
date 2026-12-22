@@ -106,7 +106,8 @@ public class ProductGroupController {
                     + "/product-groups/order (absent where that had none). For the default order (without storeId) "
                     + "that version is the product group's own version: a rename and a reorder of the same group "
                     + "conflict, and the later one gets 409. For a store's own order it is the version of the "
-                    + "group's position there. 400 VALIDATION_FAILED with DUPLICATE or a missing id; 409 "
+                    + "group's position there. 400 VALIDATION_FAILED with DUPLICATE, a missing id "
+                    + "or, for the default order, a missing version; 409 "
                     + "ORDER_MISMATCH when a group was created or deleted meanwhile (reload), 409 "
                     + "CONCURRENT_MODIFICATION when the order or a group changed or the order was reset meanwhile; "
                     + "404 for an unknown store. Returns the order now in force.")

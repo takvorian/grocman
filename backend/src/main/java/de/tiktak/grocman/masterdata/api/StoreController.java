@@ -48,6 +48,9 @@ public class StoreController {
 
     static final String PATH = "/api/v1/stores";
     private static final String SORT_ORDER = "sortOrder";
+    private static final String RECEIPT_TEXT_RULES = "The receipt text is one line of at most 100 characters, counted "
+            + "as stored: trimmed, inner spaces collapsed (400 TEXT_NOT_SINGLE_LINE, TEXT_INVALID_CHARACTER, "
+            + "TEXT_TOO_LONG).";
     private static final String LOGO_ERRORS = " 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, "
             + "GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 "
             + "CONCURRENT_MODIFICATION.";
@@ -88,7 +91,7 @@ public class StoreController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(operationId = "createStore", summary = "Add a store without logo at the end of the order",
-            description = "409 NAME_NOT_UNIQUE.")
+            description = RECEIPT_TEXT_RULES + " 409 NAME_NOT_UNIQUE.")
     public ResponseEntity<StoreResponse> create(@Valid @RequestBody StoreCreateRequest request) {
         StoreView created = stores.create(mapper.toDraft(request));
         return ResponseEntity.created(URI.create(PATH + "/" + created.id())).body(mapper.toResponse(created));
@@ -107,8 +110,8 @@ public class StoreController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateStore",
             summary = "Replace name, description, colour, receipt text and active flag; the logo stays",
-            description = "Deactivate a store in use instead of deleting it. 409 NAME_NOT_UNIQUE, "
-                    + "CONCURRENT_MODIFICATION.")
+            description = "Deactivate a store in use instead of deleting it. " + RECEIPT_TEXT_RULES
+                    + " 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.")
     public StoreResponse update(@PathVariable long id, @Valid @RequestBody StoreUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);

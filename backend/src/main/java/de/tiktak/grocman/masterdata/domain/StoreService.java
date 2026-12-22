@@ -178,18 +178,28 @@ public class StoreService {
 
     /**
      * FM-L-4: the receipt text is matched line by line against a receipt's header, so it is a single line: no line
-     * breaks or tabs ({@code TEXT_NOT_SINGLE_LINE}), otherwise the character rules of names.
+     * breaks or tabs ({@code TEXT_NOT_SINGLE_LINE}) and none of the characters names refuse
+     * ({@code TEXT_INVALID_CHARACTER}). Its length counts as stored, without the spaces that are dropped
+     * ({@code TEXT_TOO_LONG}).
      */
     private static void validate(StoreDraft draft) {
-        String receiptText = draft.receiptText();
-        if (receiptText == null || UniqueNames.displayName(receiptText).isEmpty()) {
+        String stored = Store.singleLine(draft.receiptText());
+        if (stored == null) {
             return;
         }
-        if (!Store.isSingleLine(UniqueNames.displayName(receiptText))) {
-            throw new ValidationException(
-                    new FieldViolation(RECEIPT_TEXT_FIELD, ErrorCodes.FIELD_TEXT_NOT_SINGLE_LINE));
+        if (!Store.isSingleLine(stored)) {
+            throw invalidReceiptText(ErrorCodes.FIELD_TEXT_NOT_SINGLE_LINE);
         }
-        UniqueNames.requireValidFreeName(RECEIPT_TEXT_FIELD, receiptText, Store.RECEIPT_TEXT_MAX_LENGTH);
+        if (!UniqueNames.hasOnlyAllowedCharacters(stored)) {
+            throw invalidReceiptText(ErrorCodes.FIELD_TEXT_INVALID_CHARACTER);
+        }
+        if (stored.length() > Store.RECEIPT_TEXT_MAX_LENGTH) {
+            throw invalidReceiptText(ErrorCodes.FIELD_TEXT_TOO_LONG, Store.RECEIPT_TEXT_MAX_LENGTH);
+        }
+    }
+
+    private static ValidationException invalidReceiptText(String code, Object... args) {
+        return new ValidationException(new FieldViolation(RECEIPT_TEXT_FIELD, code, args));
     }
 
     private StoreView view(Store store) {
