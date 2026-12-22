@@ -41,13 +41,18 @@ function scopeName(scope: ConversionScope): string {
   return t(enumKey('ConversionScope', scope));
 }
 
+/** In rem: a long name or note wraps instead of widening the list beside the units (Q-UX-1). */
+const NAME_WIDTH = 8;
+const NOTE_WIDTH = 10;
+
 const columns = listColumns<Conversion>()([
   { key: 'from', label: textKey('web.units.conversions.from'), value: fromSide, sortField: 'fromUnit',
-    hideable: false },
+    hideable: false, maxWidth: NAME_WIDTH },
   { key: 'to', label: textKey('web.units.conversions.to'), value: toSide, sortField: 'toUnit', hideable: false },
   ...(ofUnit ? [{ key: 'scope', label: textKey('web.units.conversions.scope'),
     value: (conversion: Conversion) => scopeName(conversion.scope) }] : []),
-  { key: 'note', label: textKey('web.units.conversions.note'), value: (conversion) => conversion.note },
+  { key: 'note', label: textKey('web.units.conversions.note'), value: (conversion) => conversion.note,
+    maxWidth: NOTE_WIDTH },
   // the bare number, for sorting and for calculating in the exported file
   { key: 'factor', label: textKey('web.units.conversions.factor'), type: 'number',
     value: (conversion) => conversion.factor, fractionDigits: FACTOR_FRACTION_DIGITS, sortField: 'factor',
@@ -75,6 +80,7 @@ const list = useListView({
   columns,
   rowKey: (conversion) => conversion.id,
   rowName: equation,
+  compact: true,
   rowActions: actions,
   showRowActions: () => props.canWrite,
   filters: ofUnit ? {
@@ -133,6 +139,7 @@ watch(() => props.revision, () => list.reload());
 
 .conversions__heading {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 1.125rem;
 }
 </style>

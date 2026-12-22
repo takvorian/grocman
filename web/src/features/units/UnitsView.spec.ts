@@ -1,9 +1,9 @@
-import { screen, within } from '@testing-library/vue';
+import { fireEvent, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
-import { problemResponse, testUser, withPermissions } from '@/test/fakeServer';
+import { problemResponse, testUser, withPermissions, type FakeServer } from '@/test/fakeServer';
 import {
   CONVERSIONS_PATH, installUnitsServer, invalid, shippedUnits, UNITS_PATH, type UnitsState,
 } from '@/test/units/unitsServer';
@@ -89,12 +89,59 @@ async function openNewUnit(user: User) {
 
 async function openNewConversion(user: User, button = 'New conversion') {
   await user.click(screen.getByRole('button', { name: button }));
-  return within(await screen.findByRole('dialog', { name: 'New global conversion' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'New global conversion' }));
+  await vi.waitFor(() => expect(dialog.queryByRole('option', { name: 'Loading units' })).toBeNull());
+  return dialog;
 }
+
+/** Holds the answers of `GET`/`POST … path` until `open()`; `only` picks the requests held. */
+function holdAnswers(method: string, path: string, only: (request: Request) => boolean = () => true) {
+  let open: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return {
+    open: () => open(),
+    before: (server: FakeServer) => {
+      const answer = server.handlerFor(method, path);
+      server.on(method, path, async (request) => {
+        if (only(request)) {
+          await gate;
+        }
+        return answer(request);
+      });
+    },
+  };
+}
+
+/** The request for all units to choose from (the list asks for smaller pages). */
+const asksForChoices = (request: Request) => new URL(request.url).searchParams.get('size') === '500';
 
 async function replace(user: User, field: HTMLElement, text: string): Promise<void> {
   await user.clear(field);
   await user.type(field, text);
+}
+
+/**
+ * The "edit" actions of the global conversions as functions, taken from the menus beforehand: they run also while a
+ * dialog makes the page behind it inert (two choices closer together than the page can follow).
+ */
+async function editEntries(user: User): Promise<Record<string, () => void>> {
+  const entries: Record<string, () => void> = {};
+  await vi.waitFor(() => expect(equations(globalConversions())).toHaveLength(2));
+  for (const button of within(globalConversions()).getAllByRole('button', { name: /^Actions for/ })) {
+    entries[plain(button.getAttribute('aria-label')).replace('Actions for ', '')] = () => {
+      button.click();
+      void vi.waitFor(() => {
+        const menu = document.getElementById(button.getAttribute('aria-controls') ?? '');
+        const label = [...(menu?.querySelectorAll('span') ?? [])].find((span) => span.textContent === 'Edit');
+        expect(label).toBeDefined();
+        label?.click();
+      });
+    };
+  }
+  await user.keyboard('{Escape}');
+  return entries;
 }
 
 function optionsOf(select: HTMLElement): string[] {
@@ -300,6 +347,130 @@ describe('units (W07.1)', () => {
     expect(panel('Tube').getByText('The unit is not used yet.')).toBeInTheDocument();
   });
 
+  /** Fills the dialog of a new unit "Tube" and sends it. */
+  async function createTube(user: User): Promise<void> {
+    const dialog = await openNewUnit(user);
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Tube');
+    await user.type(dialog.getByRole('textbox', { name: 'Plural' }), 'Tubes');
+    await user.type(dialog.getByRole('textbox', { name: 'Abbreviation' }), 'tb');
+    await user.selectOptions(dialog.getByRole('combobox', { name: 'Kind' }), 'Package');
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+  }
+
+  it('G1, W07.1, W00.7: another unit chosen while a new one is saved wins; the new one is listed all the same',
+    async () => {
+      const save = holdAnswers('POST', UNITS_PATH);
+      const { user, server, router } = await renderUnit(4, 'Package', { before: save.before });
+      await createTube(user);
+      await vi.waitFor(() => expect(server.requestsTo('POST', UNITS_PATH)).toHaveLength(1));
+      const leaving = router.push('/units?unit=1');
+      await settle();
+      expect(router.currentRoute.value.query).toEqual({ unit: '4' }); // waits for the save
+      save.open();
+      await leaving;
+      await screen.findByRole('heading', { name: 'Unit “Gram”' });
+      expect(await screen.findByRole('link', { name: 'Tube' })).toBeInTheDocument();
+      expect(router.currentRoute.value.query).toEqual({ unit: '1' });
+    });
+
+  it('G1, W07.1, W00.7: a link to another page clicked while a new unit is saved wins', async () => {
+    const save = holdAnswers('POST', UNITS_PATH);
+    const { user, server, router } = await renderUnits('/units', { before: save.before });
+    await createTube(user);
+    await vi.waitFor(() => expect(server.requestsTo('POST', UNITS_PATH)).toHaveLength(1));
+    const leaving = router.push('/');
+    await settle();
+    save.open();
+    await leaving;
+    await settle();
+    expect(router.currentRoute.value.fullPath).toBe('/');
+  });
+
+  it('H7, W07.1: after creating, the list starts at its first page', async () => {
+    const state = shippedUnits();
+    for (let id = 1000; id < 1030; id += 1) {
+      state.units.push({ id, version: 0, name: `Unit ${id}`, namePlural: `Units ${id}`, abbreviation: `u${id}`,
+        kind: 'COUNT', decimals: 0, active: true });
+    }
+    const { user, server } = await renderUnits('/units', { state });
+    await user.click(screen.getAllByRole('button', { name: 'Next page' })[0]!);
+    await vi.waitFor(() => expect(unitNames()[0]).toBe('Unit 1018'));
+    await createTube(user);
+    await screen.findByRole('heading', { name: 'Unit “Tube”' });
+    await vi.waitFor(() => expect(unitNames()[0]).toBe('Gram'));
+    expect(lastQuery(server, UNITS_PATH)).toMatchObject({ page: '0' });
+  });
+
+  it('H7, W07.1: a new unit the filter hides is shown in the panel', async () => {
+    const { user } = await renderUnits();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'Weight');
+    await vi.waitFor(() => expect(unitNames()).toEqual(['Gram', 'Kilogram']));
+    await createTube(user);
+    await screen.findByRole('heading', { name: 'Unit “Tube”' });
+    expect(unitNames()).toEqual(['Gram', 'Kilogram']);
+  });
+
+  it('H2, Q-UX-1: choosing a unit puts the focus on its heading, also for the one already shown', async () => {
+    const { user } = await renderUnits();
+    await user.click(screen.getByRole('link', { name: 'Package' }));
+    const heading = await screen.findByRole('heading', { name: 'Unit “Package”' });
+    await vi.waitFor(() => expect(heading).toHaveFocus());
+    await user.click(screen.getByRole('link', { name: 'Package' }));
+    await vi.waitFor(() => expect(heading).toHaveFocus());
+    await createTube(user);
+    await vi.waitFor(() => expect(screen.getByRole('heading', { name: 'Unit “Tube”' })).toHaveFocus());
+  });
+
+  it('H2, Q-UX-1: the unit the page is opened with does not take the focus', async () => {
+    await renderUnit(4, 'Package');
+    await vi.waitFor(() => expect(equations(unitConversions())).toHaveLength(2));
+    expect(screen.getByRole('heading', { name: 'Unit “Package”' })).not.toHaveFocus();
+  });
+
+  it('H1, Q-UX-1: the list beside the panel is compact and wraps long names within a fixed width', async () => {
+    await renderUnits();
+    expect(unitTable()).toHaveClass('data-table__table--compact');
+    const [name, plural, abbreviation] = [...unitTable().querySelectorAll('tbody tr:first-child .data-table__content')];
+    expect([name, plural, abbreviation].map((content) => (content as HTMLElement).style.maxWidth))
+      .toEqual(['6.5rem', '6.5rem', '5rem']);
+  });
+
+  it('H4, W07.1: what someone else changed shows up in the panel after a refresh; input stays', async () => {
+    const { user, state } = await renderUnit(5, 'Tablespoon');
+    await user.type(panel('Tablespoon').getByRole('textbox', { name: 'Plural' }), 'x');
+    Object.assign(state.units[4]!, { name: 'Big spoon', namePlural: 'Big spoons', version: 4 });
+    await chooseAction(user, unitConversions(), '1 Tablespoon = 15 ml', 'Delete');
+    await answerDeletion(user, '1 Tablespoon = 15 ml');
+    await screen.findByRole('heading', { name: 'Unit “Big spoon”' });
+    const fields = panel('Big spoon');
+    expect(fields.getByRole('textbox', { name: 'Name' })).toHaveValue('Big spoon');
+    expect(fields.getByRole('textbox', { name: 'Plural' })).toHaveValue('Tablespoonsx');
+    await user.click(fields.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(state.units[4]).toMatchObject({ name: 'Big spoon', namePlural: 'Tablespoonsx',
+      version: 5 }));
+  });
+
+  it('H4, W07.1: an answer overtaken by a save does not bring the old state back', async () => {
+    let old: ((response: Response) => void) | undefined;
+    const { user, server, state } = await renderUnit(5, 'Tablespoon');
+    await vi.waitFor(() => expect(equations(unitConversions())).toHaveLength(1));
+    const answer = server.handlerFor('GET', `${UNITS_PATH}/5`);
+    const before = await answer(new Request('http://localhost:3000/'));
+    server.on('GET', `${UNITS_PATH}/5`, (request) => (old === undefined ? new Promise<Response>((resolve) => {
+      old = resolve;
+    }) : answer(request)));
+    await chooseAction(user, unitConversions(), '1 Tablespoon = 15 ml', 'Delete');
+    await answerDeletion(user, '1 Tablespoon = 15 ml');
+    await vi.waitFor(() => expect(old).toBeDefined());
+    await user.type(panel('Tablespoon').getByRole('textbox', { name: 'Name' }), ' 2');
+    await user.click(panel('Tablespoon').getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Unit “Tablespoon 2”' });
+    old?.(before);
+    await settle();
+    expect(panel('Tablespoon 2').getByRole('textbox', { name: 'Name' })).toHaveValue('Tablespoon 2');
+    expect(state.units[4]).toMatchObject({ name: 'Tablespoon 2', version: 1 });
+  });
+
   it('W07.1, W00.7: the dialog shows a taken abbreviation at its field; closing it with input asks first', async () => {
     const { user } = await renderUnits();
     const dialog = await openNewUnit(user);
@@ -366,6 +537,21 @@ describe('deleting a unit (W07.4)', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({}));
     expect(await screen.findByText('Choose a unit to see and edit it and its conversions.')).toBeInTheDocument();
   });
+
+  it('F2, W07.4, W00.7: deleting the chosen unit with unsaved input neither asks about it nor reads it again',
+    async () => {
+      const { user, server, router } = await renderUnit(7, 'Crème pot');
+      await user.type(panel('Crème pot').getByRole('textbox', { name: 'Plural' }), 'x');
+      const reads = server.requestsTo('GET', `${UNITS_PATH}/7`).length;
+      await chooseAction(user, unitTable(), 'Crème pot', 'Delete');
+      await answerDeletion(user, 'Crème pot');
+      await vi.waitFor(() => expect(unitNames()).not.toContain('Crème pot'));
+      expect(await screen.findByText('Choose a unit to see and edit it and its conversions.')).toBeInTheDocument();
+      expect(router.currentRoute.value.query).toEqual({});
+      await settle();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(server.requestsTo('GET', `${UNITS_PATH}/7`)).toHaveLength(reads);
+    });
 
   it('W07.4: a unit that came into use meanwhile stays, with the server\'s reason', async () => {
     const { user, state } = await renderUnit(4, 'Package');
@@ -452,6 +638,7 @@ describe('conversions (W07.2, W07.3)', () => {
       user: testUser({ permissions: WRITER, language: 'de' }) });
     await user.click(screen.getByRole('button', { name: 'Neue globale Umrechnung' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Neue globale Umrechnung' }));
+    await dialog.findAllByRole('option', { name: 'Gram (g)' });
     await user.selectOptions(dialog.getByRole('combobox', { name: 'Von Einheit' }), 'Crème pot (pot)');
     await user.selectOptions(dialog.getByRole('combobox', { name: 'Nach Einheit' }), 'Gram (g)');
     await user.type(dialog.getByRole('textbox', { name: 'Faktor' }), '1.250,5');
@@ -520,8 +707,106 @@ describe('conversions (W07.2, W07.3)', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await chooseAction(user, globalConversions(), '1 Pinch = 0.4 g', 'Edit');
     dialog = within(await screen.findByRole('dialog', { name: 'Edit global conversion' }));
+    await dialog.findAllByRole('option', { name: 'Kilogram (kg)' });
     expect(dialog.getByRole('combobox', { name: 'From unit' })).toHaveDisplayValue('Pinch (pn)');
   });
+
+  it('H5, W07.2: a new conversion of an inactive unit starts empty and does not offer it', async () => {
+    const { user } = await renderUnit(6, 'Pinch');
+    const dialog = await openNewConversion(user);
+    for (const name of ['From unit', 'To unit']) {
+      expect(dialog.getByRole('combobox', { name })).toHaveValue('');
+      expect(optionsOf(dialog.getByRole('combobox', { name }))).not.toContain('Pinch (pn)');
+    }
+  });
+
+  it('H5, W07.2: a unit deactivated by someone else meanwhile is no start of a new conversion either', async () => {
+    const { user, state } = await renderUnit(4, 'Package');
+    state.units[3]!.active = false;
+    const dialog = await openNewConversion(user);
+    expect(dialog.getByRole('combobox', { name: 'From unit' })).toHaveValue('');
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull(); // nothing was entered
+  });
+
+  it('G3, W07.2: with more units than one page holds, every unit can be chosen', async () => {
+    const state = shippedUnits();
+    for (let id = 1000; id < 1600; id += 1) {
+      state.units.push({ id, version: 0, name: `Unit ${id}`, namePlural: `Units ${id}`, abbreviation: `u${id}`,
+        kind: 'COUNT', decimals: 0, active: true });
+    }
+    state.units.push({ id: 2000, version: 0, name: 'Zebra', namePlural: 'Zebras', abbreviation: 'zb', kind: 'COUNT',
+      decimals: 0, active: true });
+    state.conversions.push({ id: 30, version: 0, scope: 'GLOBAL', fromUnitId: 2000, toUnitId: 1, factor: 2 });
+    const { user } = await renderUnits('/units', { state });
+    await chooseAction(user, globalConversions(), '1 Zebra = 2 g', 'Edit');
+    const from = within(await screen.findByRole('dialog', { name: 'Edit global conversion' }))
+      .getByLabelText<HTMLSelectElement>('From unit');
+    await vi.waitFor(() => expect(from.options).toHaveLength(608)); // 607 active ones and "please choose"
+    expect(from).toHaveDisplayValue('Zebra (zb)');
+  });
+
+  it('F1, W07.2: a second "edit" while the units load: the dialog shows and overwrites the same conversion',
+    async () => {
+      const choices = holdAnswers('GET', UNITS_PATH, asksForChoices);
+      const { user, server, state } = await renderUnits('/units', { before: choices.before });
+      const edits = await editEntries(user);
+      edits['1 Kilogram = 1,000 g']!();
+      const dialog = within(await screen.findByRole('dialog', { name: 'Edit global conversion' }));
+      edits['1 Tablespoon = 15 ml']!();
+      await vi.waitFor(() => expect(dialog.getByRole('textbox', { name: 'Factor' })).toHaveValue('15'));
+      choices.open();
+      await dialog.findAllByRole('option', { name: 'Package (pkg)' });
+      expect(dialog.getByRole('combobox', { name: 'From unit' })).toHaveDisplayValue('Tablespoon (tbsp)');
+      await user.selectOptions(dialog.getByRole('combobox', { name: 'From unit' }), 'Package (pkg)');
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(server.requestsTo('PUT', `${CONVERSIONS_PATH}/21`)).toHaveLength(0);
+      expect(await sent(server.requestsTo('PUT', `${CONVERSIONS_PATH}/22`)[0]))
+        .toEqual({ fromUnitId: 4, toUnitId: 3, factor: 15, note: 'Weight per product', version: 0 });
+      expect(state.conversions[0]).toMatchObject({ fromUnitId: 2, toUnitId: 1, factor: 1000, version: 0 });
+    });
+
+  it('F1, W07.2: "new" then "edit", and "edit" then "new", while the units load: the latest is what is saved',
+    async () => {
+      const choices = holdAnswers('GET', UNITS_PATH, asksForChoices);
+      const { user, server } = await renderUnits('/units', { before: choices.before });
+      const edits = await editEntries(user);
+      const add = screen.getByRole('button', { name: 'New global conversion' });
+      await fireEvent.click(add);
+      await screen.findByRole('dialog', { name: 'New global conversion' });
+      edits['1 Tablespoon = 15 ml']!();
+      const editDialog = within(await screen.findByRole('dialog', { name: 'Edit global conversion' }));
+      expect(editDialog.getByRole('textbox', { name: 'Factor' })).toHaveValue('15');
+      await fireEvent.click(add);
+      const dialog = within(await screen.findByRole('dialog', { name: 'New global conversion' }));
+      expect(dialog.getByRole('textbox', { name: 'Factor' })).toHaveValue('');
+      expect(dialog.getByRole('combobox', { name: 'From unit' })).toHaveValue('');
+      choices.open();
+      await dialog.findAllByRole('option', { name: 'Package (pkg)' });
+      await user.selectOptions(dialog.getByRole('combobox', { name: 'From unit' }), 'Package (pkg)');
+      await user.selectOptions(dialog.getByRole('combobox', { name: 'To unit' }), 'Gram (g)');
+      await user.type(dialog.getByRole('textbox', { name: 'Factor' }), '3');
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(await sent(server.requestsTo('POST', CONVERSIONS_PATH)[0]))
+        .toEqual({ fromUnitId: 4, toUnitId: 1, factor: 3 });
+      expect(server.requests.filter((request) => request.method === 'PUT' && request.url.includes(CONVERSIONS_PATH)))
+        .toHaveLength(0);
+    });
+
+  it('F1, W07.2: the dialog is open while the units load, so nothing behind it can be started; closing cancels',
+    async () => {
+      const choices = holdAnswers('GET', UNITS_PATH, asksForChoices);
+      const { user, server } = await renderUnits('/units', { before: choices.before });
+      await user.click(screen.getByRole('button', { name: 'New global conversion' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'New global conversion' }));
+      await vi.waitFor(() => expect(unitTable().closest('[inert]')).not.toBeNull());
+      await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(server.requestsTo('GET', UNITS_PATH).find(asksForChoices)?.signal.aborted).toBe(true);
+    });
 
   it('W07.2: editing sends the whole conversion with its version', async () => {
     const { user, server } = await renderUnit(5, 'Tablespoon');
@@ -591,12 +876,21 @@ describe('conversions (W07.2, W07.3)', () => {
     expect(screen.queryByText(/was changed meanwhile/)).toBeNull();
   });
 
-  it('W07.2: when the units to choose from cannot be loaded, the dialog stays closed and a notice says why', async () => {
-    const { user, server, notices } = await renderUnits();
-    server.on('GET', UNITS_PATH, () => problemResponse(500, 'INTERNAL_ERROR', 'Failed.'));
+  it('W07.2: when the units to choose from cannot be loaded, the dialog says so and tries again', async () => {
+    let fails = true;
+    const { user, notices } = await renderUnits('/units', { before: (server) => {
+      const answer = server.handlerFor('GET', UNITS_PATH);
+      server.on('GET', UNITS_PATH, (request) => (fails && asksForChoices(request)
+        ? problemResponse(500, 'INTERNAL_ERROR', 'Failed.') : answer(request)));
+    } });
     await user.click(screen.getByRole('button', { name: 'New global conversion' }));
-    await vi.waitFor(() => expect(notices.notices).toHaveLength(1));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const dialog = within(await screen.findByRole('dialog', { name: 'New global conversion' }));
+    expect(await dialog.findByText('The units to choose from could not be loaded.')).toBeInTheDocument();
+    fails = false;
+    await user.click(dialog.getByRole('button', { name: 'Try again' }));
+    expect(await dialog.findAllByRole('option', { name: 'Gram (g)' })).toHaveLength(2);
+    expect(dialog.queryByText('The units to choose from could not be loaded.')).toBeNull();
+    expect(notices.notices).toEqual([]);
   });
 
   it('W07.2: leaving while the units to choose from are loading reports nothing', async () => {
@@ -610,6 +904,29 @@ describe('conversions (W07.2, W07.3)', () => {
     expect(server.requestsTo('GET', UNITS_PATH).at(-1)?.signal.aborted).toBe(true);
     expect(notices.notices).toEqual([]);
   });
+
+  it('G2, W07.1, W07.2: leaving cancels the unit, the units and the conversions being read; no notice about them',
+    async () => {
+      const { user, server, router, notices } = await renderUnit(5, 'Tablespoon');
+      await vi.waitFor(() => expect(equations(unitConversions())).toHaveLength(1));
+      const before = server.requests.length;
+      const failures: (() => void)[] = [];
+      const paths = [UNITS_PATH, `${UNITS_PATH}/5`, CONVERSIONS_PATH];
+      paths.forEach((path) => server.on('GET', path, () => new Promise((_resolve, reject) => {
+        failures.push(() => reject(new TypeError('offline')));
+      })));
+      await user.type(panel('Tablespoon').getByRole('textbox', { name: 'Plural' }), 'x');
+      await user.click(panel('Tablespoon').getByRole('button', { name: 'Save' }));
+      // the list, the unit, its conversions and the global ones are read again after saving
+      await vi.waitFor(() => expect(failures).toHaveLength(4));
+      await router.push('/');
+      failures.forEach((fail) => fail());
+      await settle();
+      const reads = server.requests.slice(before).filter((request) => request.method === 'GET'
+        && paths.includes(new URL(request.url).pathname));
+      expect(reads.map((request) => request.signal.aborted)).toEqual([true, true, true, true]);
+      expect(notices.notices).toEqual([]);
+    });
 
   it('W07.4, FM-U-3: the page names the order in which conversions are looked up', async () => {
     await renderUnits();

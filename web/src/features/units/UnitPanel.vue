@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, watch } from 'vue';
+import { computed, onMounted, onScopeDispose, ref, useId, watch } from 'vue';
+import { revealHeading } from '@/shared/composables/revealHeading';
 import { FormActions, FormStatus, useForm, useRoutedRecord } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, useText } from '@/shared/i18n';
@@ -18,13 +19,19 @@ const props = defineProps<{
   canWrite: boolean;
   /** Counts the changes of units and conversions on the page: the use count is read again. */
   revision: number;
+  /** The user chose this unit on the page: its heading comes into view with the focus once it is shown (Q-UX-1). */
+  chosenHere: boolean;
 }>();
 const emit = defineEmits<{ changed: [] }>();
 defineSlots<{ default: (scope: { unit: Unit }) => unknown }>();
 const { t } = useText();
 const format = useFormat();
 const headingId = useId();
+const headingElement = ref<HTMLElement | null>(null);
 const unit = ref<Unit>();
+/** Leaving the unit cancels its requests, so a page left behind reports no failure. */
+const leaving = new AbortController();
+onScopeDispose(() => leaving.abort());
 
 const record = useRoutedRecord({
   idParam: props.unitParam,
@@ -49,34 +56,55 @@ const form = useForm({
 });
 
 async function load(): Promise<void> {
-  const loaded = await record.load(() => loadUnit(record.id));
+  const loaded = await record.load(() => loadUnit(record.id, leaving.signal));
   if (loaded !== undefined) {
     unit.value = loaded;
     form.load(unitValues(loaded), loaded.version);
   }
 }
 
-/** Only the use count: the values stay those the form was loaded with, so a conflict is still noticed on saving. */
-async function refreshUsage(): Promise<void> {
+/**
+ * The current state after a change on the page: the use count, and what someone else changed meanwhile. Fields with
+ * input keep it. An answer older than the state shown (a save overtook it) changes nothing.
+ */
+async function refresh(): Promise<void> {
   if (record.state.value !== 'ready') {
     return;
   }
-  const current = await record.run(() => loadUnit(record.id));
-  if (current !== undefined && unit.value !== undefined) {
-    unit.value = { ...unit.value, usageCount: current.usageCount };
+  const current = await record.run(() => loadUnit(record.id, leaving.signal));
+  if (current !== undefined && current.version >= (unit.value?.version ?? 0)) {
+    unit.value = current;
+    form.rebase(unitValues(current), current.version);
   }
 }
+
+/** Puts the focus on the unit's heading and brings it into view. */
+function reveal(focusBefore: Element | null = document.activeElement): void {
+  revealHeading(headingElement.value, focusBefore);
+}
+
+defineExpose({
+  reveal,
+  /** W07.4: the unit was deleted: its input is no change to ask about. */
+  discardInput: () => form.reset(),
+});
 
 const heading = computed(() => (unit.value === undefined || record.unavailable.value ? t('web.units.unit.loading')
   : t('web.units.unit.heading', [unit.value.name])));
 
-onMounted(load);
-watch(() => props.revision, refreshUsage);
+onMounted(async () => {
+  const focusBefore = document.activeElement;
+  await load();
+  if (props.chosenHere) {
+    reveal(focusBefore);
+  }
+});
+watch(() => props.revision, refresh);
 </script>
 
 <template>
   <section class="unit-panel" :aria-labelledby="headingId">
-    <h2 :id="headingId" class="unit-panel__heading">{{ heading }}</h2>
+    <h2 :id="headingId" ref="headingElement" class="unit-panel__heading" tabindex="-1">{{ heading }}</h2>
     <p v-if="record.gone.value" role="alert">{{ t('web.units.unit.notFound') }}</p>
     <div v-else-if="record.unavailable.value" class="unit-panel__failure">
       <span role="alert">{{ t('web.record.failed.text') }}</span>
@@ -129,6 +157,8 @@ watch(() => props.revision, refreshUsage);
 
 .unit-panel__heading {
   margin: 0;
+  scroll-margin-top: var(--app-space-5);
+  overflow-wrap: anywhere;
   font-size: 1.125rem;
 }
 

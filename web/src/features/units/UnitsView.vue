@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
-import { api, call, ErrorCode, isApiError } from '@/api';
+import { api, call } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { useDeletion } from '@/shared/composables/deletion';
 import { confirmLeave, navigateAfterSave, parseRecordId, type LeaveRequests } from '@/shared/form';
@@ -15,7 +15,7 @@ import ConversionDialog from './ConversionDialog.vue';
 import ConversionList from './ConversionList.vue';
 import UnitCreateDialog from './UnitCreateDialog.vue';
 import UnitPanel from './UnitPanel.vue';
-import { deleteUnit, loadAllUnits, type Conversion, type Unit, type UnitKind } from './unitsApi';
+import { deleteUnit, type ConversionEntry, type Unit, type UnitKind } from './unitsApi';
 
 /**
  * W07: the units (W07.1), beside them the chosen one with its conversions (W07.2), the global conversions of all units
@@ -36,19 +36,39 @@ const revision = ref(0);
 const unitParam = computed(() => (typeof route.query.unit === 'string' ? route.query.unit : undefined));
 const selectedId = computed(() => parseRecordId(unitParam.value));
 
+/** What the panel of the chosen unit offers. */
+const panel = ref<{ reveal(): void; discardInput(): void } | null>(null);
+/** Q-UX-1: a unit chosen on the page gets the focus once shown; the one the page was opened with does not. */
+const chosenHere = ref(false);
+watch(unitParam, () => {
+  chosenHere.value = true;
+});
+
+/** The link of the unit already shown changes nothing in the address, but leads to it all the same. */
+function revealAgain(unit: Unit): void {
+  if (unit.id === selectedId.value) {
+    panel.value?.reveal();
+  }
+}
+
 /** W00.7: switching to another unit keeps the page (query), so the question about unsaved changes is asked here. */
 onBeforeRouteUpdate((to, from) => (to.query.unit === from.query.unit ? true : confirmLeave()));
 
+/** In rem: a long name wraps instead of widening the list beside the panel (Q-UX-1). */
+const NAME_WIDTH = 6.5;
+const ABBREVIATION_WIDTH = 5;
+
 const columns = listColumns<Unit>()([
   { key: 'name', label: textKey('web.units.unit.name'), value: (unit) => unit.name, sortField: 'name',
-    hideable: false },
+    hideable: false, maxWidth: NAME_WIDTH },
   // the API cannot sort by the plural
-  { key: 'namePlural', label: textKey('web.units.unit.namePlural'), value: (unit) => unit.namePlural },
+  { key: 'namePlural', label: textKey('web.units.unit.namePlural'), value: (unit) => unit.namePlural,
+    maxWidth: NAME_WIDTH },
   { key: 'abbreviation', label: textKey('web.units.unit.abbreviation'), value: (unit) => unit.abbreviation,
-    sortField: 'abbreviation' },
+    sortField: 'abbreviation', maxWidth: ABBREVIATION_WIDTH },
   { key: 'kind', label: textKey('web.units.unit.kind'), value: (unit) => t(enumKey('UnitKind', unit.kind)),
     sortField: 'kind' },
-  { key: 'decimals', label: textKey('web.units.unit.decimals'), type: 'number', value: (unit) => unit.decimals,
+  { key: 'decimals', label: textKey('web.units.unit.decimalsColumn'), type: 'number', value: (unit) => unit.decimals,
     sortField: 'decimals' },
   { key: 'active', label: textKey('web.units.unit.active'), type: 'boolean', value: (unit) => unit.active,
     sortField: 'active' },
@@ -64,13 +84,15 @@ function actions(unit: Unit): MenuEntry[] {
   return [{ kind: 'action', id: 'delete', label: t('web.units.unit.delete'), icon: 'delete',
     select: () => void deletion.remove({ name: unit.name, version: unit.version,
       send: (headers) => deleteUnit(unit.id, headers),
-      done: () => {
+      done: async () => {
+        // the unit is dropped first: nothing asks about its input or reads it again
         if (selectedId.value === unit.id) {
-          void router.replace({ name: 'units' });
+          panel.value?.discardInput();
+          await router.replace({ name: 'units' });
         }
-        return refresh();
+        await refresh();
       },
-      refresh }) }];
+      refresh: () => refresh() }) }];
 }
 
 const units = useListView({
@@ -79,6 +101,7 @@ const units = useListView({
   search: textKey('web.units.search'),
   columns,
   rowKey: (unit) => unit.id,
+  compact: true,
   isSelected: (unit) => unit.id === selectedId.value,
   rowActions: actions,
   showRowActions: () => canWrite.value,
@@ -95,34 +118,25 @@ const units = useListView({
   })),
 });
 
-function refresh(): Promise<void> {
+function refresh(options?: { toFirstPage: boolean }): Promise<void> {
   revision.value += 1;
-  return units.reload();
+  return units.reload(options);
 }
 
 /** M1-W0 (4): a link or Back the user chose while the dialog saved wins over showing the new unit. */
 async function created(unit: Unit, save: LeaveRequests): Promise<void> {
   creating.value = false;
   await navigateAfterSave(save, router, { name: 'units', query: { unit: String(unit.id) } });
-  await refresh();
+  await refresh({ toFirstPage: true });
 }
 
-/** The conversion dialog: the conversion to change or the unit a new one starts with, and the units to choose from. */
-const editing = ref<{ conversion?: Conversion; fromUnitId?: number; units: Unit[] }>();
+/** What the conversion dialog edits; it is open at once, so nothing else can be started while it loads the units. */
+const editing = ref<ConversionEntry>();
 const conversionGone = ref(false);
-/** Leaving the page cancels its request (the lists do the same), so a page left behind reports no failure. */
-const leaving = new AbortController();
-onScopeDispose(() => leaving.abort());
 
-async function openConversion(entry: { conversion?: Conversion; fromUnitId?: number }): Promise<void> {
+function openConversion(entry: ConversionEntry): void {
   conversionGone.value = false;
-  try {
-    editing.value = { ...entry, units: await loadAllUnits(leaving.signal) };
-  } catch (error) {
-    if (!isApiError(error, ErrorCode.ABORTED)) {
-      throw error;
-    }
-  }
+  editing.value = entry;
 }
 
 function conversionSaved(): Promise<void> {
@@ -155,7 +169,8 @@ function conversionDeleted(): Promise<void> {
       <DataTable :list="units">
         <template #cell-name="{ row, text }">
           <RouterLink :to="{ name: 'units', query: { unit: String(row.id) } }"
-            :aria-current="row.id === selectedId ? 'true' : undefined" class="units__link">
+            :aria-current="row.id === selectedId ? 'true' : undefined" class="units__link"
+            @click.exact="revealAgain(row)">
             {{ text }}
           </RouterLink>
         </template>
@@ -166,23 +181,22 @@ function conversionDeleted(): Promise<void> {
       <UiMessage v-if="conversionGone" :dismiss-label="t('web.list.dismiss')" @dismiss="conversionGone = false">
         {{ t('web.units.conversions.gone') }}
       </UiMessage>
-      <UnitPanel v-if="unitParam !== undefined" :key="unitParam" v-slot="{ unit }" :unit-param="unitParam"
-        :can-write="canWrite" :revision="revision" @changed="refresh">
+      <UnitPanel v-if="unitParam !== undefined" :key="unitParam" ref="panel" v-slot="{ unit }" :unit-param="unitParam"
+        :can-write="canWrite" :revision="revision" :chosen-here="chosenHere" @changed="refresh()">
         <ConversionList :unit="unit" :can-write="canWrite" :revision="revision"
-          @add="openConversion({ fromUnitId: unit.id })" @edit="openConversion({ conversion: $event })"
-          @changed="refresh" />
+          @add="openConversion({ fromUnit: unit })" @edit="openConversion({ conversion: $event })"
+          @changed="refresh()" />
       </UnitPanel>
       <p v-else class="units__choose">{{ t('web.units.choose') }}</p>
       <ConversionList :can-write="canWrite" :revision="revision" @add="openConversion({})"
-        @edit="openConversion({ conversion: $event })" @changed="refresh" />
+        @edit="openConversion({ conversion: $event })" @changed="refresh()" />
       <p class="units__note">{{ t('web.units.conversions.resolution') }}</p>
     </div>
   </div>
   <template v-if="canWrite">
     <UnitCreateDialog :open="creating" @close="creating = false" @created="created" />
-    <ConversionDialog :open="editing !== undefined" :conversion="editing?.conversion"
-      :from-unit-id="editing?.fromUnitId" :units="editing?.units ?? []" @close="editing = undefined"
-      @saved="conversionSaved" @changed="refresh" @gone="conversionDeleted" />
+    <ConversionDialog :entry="editing" @close="editing = undefined" @saved="conversionSaved" @changed="refresh()"
+      @gone="conversionDeleted" />
   </template>
 </template>
 
@@ -193,10 +207,10 @@ function conversionDeleted(): Promise<void> {
   align-items: start;
 }
 
-/* Q-UX-1: side by side where both fit, one above the other below (768 px tablets). */
-@media (min-width: 75rem) {
+/* Q-UX-1: side by side where both fit (the list with all its columns takes the larger share), one above the other below (768 px tablets). */
+@media (min-width: 80rem) {
   .units {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
   }
 }
 
