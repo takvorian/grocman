@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/vue';
+import { cleanup, render, screen } from '@testing-library/vue';
+import { settle } from '@/test/app';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { installUiKit } from './install';
@@ -23,6 +24,26 @@ describe('menu button (W00.6, shared)', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     expect(button).toHaveAttribute('aria-expanded', 'false');
   });
+
+  it('M1-W0b (C3) W00.6: a click before the menu has loaded opens it once it is there; a second click takes it back',
+    async () => {
+      const { user } = renderMenu(false); // a new instance: its menu is loaded asynchronously, also from the cache
+      const button = screen.getByRole('button', { name: 'Actions' });
+      button.click();
+      expect(document.querySelector('.p-menu')).toBeNull();
+      expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      cleanup();
+
+      renderMenu(false);
+      const again = screen.getByRole('button', { name: 'Actions' });
+      again.click();
+      again.click();
+      await settle();
+      expect(screen.queryByRole('menuitem')).toBeNull();
+      await user.click(again); // loaded now: an ordinary click
+      expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    });
 
   it('W00.6: enabled by default', () => {
     renderMenu(false);
