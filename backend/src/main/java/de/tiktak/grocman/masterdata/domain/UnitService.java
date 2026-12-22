@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
@@ -121,10 +122,10 @@ public class UnitService {
     public UnitView create(UnitDraft draft) {
         validate(draft);
         if (units.existsByNormalizedName(UniqueNames.comparisonKey(draft.name()))) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw nameNotUnique();
         }
         if (units.existsByNormalizedAbbreviation(UniqueNames.comparisonKey(draft.abbreviation()))) {
-            throw new ConflictException(ErrorCodes.ABBREVIATION_NOT_UNIQUE);
+            throw abbreviationNotUnique();
         }
         return view(saveAndFlush(new Unit(draft)));
     }
@@ -143,10 +144,10 @@ public class UnitService {
         OptimisticLocking.verify(version, unit);
         validate(draft);
         if (units.existsByNormalizedNameAndIdNot(UniqueNames.comparisonKey(draft.name()), id)) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw nameNotUnique();
         }
         if (units.existsByNormalizedAbbreviationAndIdNot(UniqueNames.comparisonKey(draft.abbreviation()), id)) {
-            throw new ConflictException(ErrorCodes.ABBREVIATION_NOT_UNIQUE);
+            throw abbreviationNotUnique();
         }
         unit.apply(draft);
         return view(saveAndFlush(unit));
@@ -198,17 +199,17 @@ public class UnitService {
 
     /** Saves; a race that only the database's unique constraints catch gets the code of the check before it. */
     private Unit saveAndFlush(Unit unit) {
-        try {
-            return units.saveAndFlush(unit);
-        } catch (DataIntegrityViolationException rejected) {
-            if (UnitConstraints.isViolated(rejected, UnitConstraints.UNIT_NAME)) {
-                throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
-            }
-            if (UnitConstraints.isViolated(rejected, UnitConstraints.UNIT_ABBREVIATION)) {
-                throw new ConflictException(ErrorCodes.ABBREVIATION_NOT_UNIQUE);
-            }
-            throw rejected;
-        }
+        return UniqueViolations.translate(() -> UniqueViolations.translate(() -> units.saveAndFlush(unit),
+                UnitConstraints.UNIT_NAME, UnitService::nameNotUnique),
+                UnitConstraints.UNIT_ABBREVIATION, UnitService::abbreviationNotUnique);
+    }
+
+    private static ConflictException nameNotUnique() {
+        return ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
+    }
+
+    private static ConflictException abbreviationNotUnique() {
+        return ConflictException.onField(ABBREVIATION_FIELD, ErrorCodes.FIELD_ABBREVIATION_NOT_UNIQUE);
     }
 
     private Unit find(long id) {

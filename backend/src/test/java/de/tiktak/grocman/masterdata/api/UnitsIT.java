@@ -126,16 +126,20 @@ class UnitsIT {
 
         api.postJson(UNITS, unit(" LOFFEL " + suffix.toUpperCase(), "x" + suffix), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
         api.postJson(UNITS, unit("Messer " + suffix, "LO" + suffix), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.ABBREVIATION_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.ABBREVIATION_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("abbreviation"));
         api.putJson(UNITS + "/" + other, withVersion(unit("löffel " + suffix, "Ga" + suffix), 0), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
         api.putJson(UNITS + "/" + other, withVersion(unit("Gabel " + suffix, "lö" + suffix), 0), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.ABBREVIATION_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.ABBREVIATION_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("abbreviation"));
         // the same text as name of one unit and abbreviation of another is allowed (Tasse/Tasse)
         api.postJson(UNITS, unit("Gb" + suffix, "Gabel " + suffix), WRITER).andExpect(status().isCreated());
     }
@@ -152,6 +156,9 @@ class UnitsIT {
         assertThat(results).filteredOn(node -> node.has("id")).hasSize(1);
         assertThat(results).filteredOn(node -> !node.has("id")).allSatisfy(node -> assertThat(
                 node.get("code").asString()).isIn(ErrorCodes.NAME_NOT_UNIQUE, ErrorCodes.CONCURRENT_MODIFICATION));
+        // M1-B0 (4): more than two inserts at once may also end in a deadlock on MariaDB, which names no field
+        assertThat(results).filteredOn(node -> node.path("code").asString("").equals(ErrorCodes.NAME_NOT_UNIQUE))
+                .allSatisfy(node -> assertThat(node.at("/errors/0/field").asString()).isEqualTo("name"));
     }
 
     @Test // W07.1: search by name or abbreviation ignoring case and accents, filters by active and kind, sorting

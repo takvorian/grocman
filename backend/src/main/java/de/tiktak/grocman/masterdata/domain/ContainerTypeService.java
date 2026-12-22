@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
@@ -74,7 +75,7 @@ public class ContainerTypeService {
     public ContainerTypeView create(ContainerTypeDraft draft) {
         Unit capacityUnit = validate(draft);
         if (containerTypes.existsByNormalizedName(UniqueNames.comparisonKey(draft.name()))) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw nameNotUnique();
         }
         // Two concurrent creations may get the same position; no lock is needed: every order (the list, the order
         // endpoint) breaks the tie by id, so the order stays deterministic, and the next reorder renumbers them.
@@ -97,7 +98,7 @@ public class ContainerTypeService {
         OptimisticLocking.verify(version, type);
         Unit capacityUnit = validate(draft);
         if (containerTypes.existsByNormalizedNameAndIdNot(UniqueNames.comparisonKey(draft.name()), id)) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw nameNotUnique();
         }
         type.change(draft, capacityUnit);
         return view(saveAndFlush(type));
@@ -178,14 +179,12 @@ public class ContainerTypeService {
 
     /** Saves; a race that only the database's unique constraint catches gets the code of the check before it. */
     private ContainerType saveAndFlush(ContainerType type) {
-        try {
-            return containerTypes.saveAndFlush(type);
-        } catch (DataIntegrityViolationException rejected) {
-            if (UnitConstraints.isViolated(rejected, UnitConstraints.CONTAINER_TYPE_NAME)) {
-                throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
-            }
-            throw rejected;
-        }
+        return UniqueViolations.translate(() -> containerTypes.saveAndFlush(type),
+                UnitConstraints.CONTAINER_TYPE_NAME, ContainerTypeService::nameNotUnique);
+    }
+
+    private static ConflictException nameNotUnique() {
+        return ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
     }
 
     private ContainerType find(long id) {

@@ -1,6 +1,5 @@
 package de.tiktak.grocman.masterdata.domain;
 
-import static de.tiktak.grocman.masterdata.domain.UnitConstraintsTest.rejected;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,11 +9,14 @@ import static org.mockito.Mockito.when;
 
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.util.Optional;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -40,14 +42,16 @@ class UnitRacesTest {
     void unitNameRace_isNameNotUnique() {
         when(units.saveAndFlush(any())).thenThrow(rejected("UK_UNIT_NORMALIZED_NAME"));
 
-        assertConflict(() -> unitService.create(unitDraft()), ErrorCodes.NAME_NOT_UNIQUE);
+        assertFieldConflict(() -> unitService.create(unitDraft()), "name",
+                ErrorCodes.NAME_NOT_UNIQUE);
     }
 
     @Test // D11
     void unitAbbreviationRace_isAbbreviationNotUnique() {
         when(units.saveAndFlush(any())).thenThrow(rejected("uk_unit_normalized_abbreviation"));
 
-        assertConflict(() -> unitService.create(unitDraft()), ErrorCodes.ABBREVIATION_NOT_UNIQUE);
+        assertFieldConflict(() -> unitService.create(unitDraft()), "abbreviation",
+                ErrorCodes.ABBREVIATION_NOT_UNIQUE);
     }
 
     @Test // W07.4: a use added while the unit is deleted is refused by a foreign key
@@ -72,7 +76,8 @@ class UnitRacesTest {
     void containerTypeNameRace_isNameNotUnique() {
         when(containerTypes.saveAndFlush(any())).thenThrow(rejected("uk_container_type_normalized_name"));
 
-        assertConflict(() -> containerTypeService.create(containerTypeDraft()), ErrorCodes.NAME_NOT_UNIQUE);
+        assertFieldConflict(() -> containerTypeService.create(containerTypeDraft()), "name",
+                ErrorCodes.NAME_NOT_UNIQUE);
     }
 
     @Test // FM-CT-1: a use added while the container type is deleted is refused by a foreign key
@@ -119,6 +124,18 @@ class UnitRacesTest {
 
     private static ContainerTypeDraft containerTypeDraft() {
         return new ContainerTypeDraft("Race", BigDecimal.ONE, null, null, null, true);
+    }
+
+    private static void assertFieldConflict(Runnable action, String field, String code) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(ConflictException.class, conflict -> {
+            assertThat(conflict.getCode()).isEqualTo(code);
+            assertThat(conflict.getFieldViolations()).containsExactly(new FieldViolation(field, code)); // M1-B0 (4)
+        });
+    }
+
+    private static DataIntegrityViolationException rejected(String constraintName) {
+        return new DataIntegrityViolationException("rejected", new ConstraintViolationException("duplicate",
+                new SQLException("duplicate", "23505"), constraintName));
     }
 
     private static void assertConflict(Runnable action, String code) {

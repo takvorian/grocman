@@ -8,6 +8,8 @@ import de.tiktak.grocman.common.api.NameLength;
 import de.tiktak.grocman.i18n.domain.Language;
 import de.tiktak.grocman.key.domain.BookingKey;
 import de.tiktak.grocman.key.domain.KeyType;
+import de.tiktak.grocman.masterdata.domain.ContainerType;
+import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.security.domain.AccessToken;
 import de.tiktak.grocman.security.domain.PasswordPolicy;
 import de.tiktak.grocman.security.domain.Role;
@@ -46,7 +48,15 @@ class RequestLimitsOpenApiIT {
         "KeyTypeCreateRequest, name, KEY_TYPE",
         "KeyTypeUpdateRequest, name, KEY_TYPE",
         "KeyCreateRequest, name, KEY",
-        "KeyUpdateRequest, name, KEY"})
+        "KeyUpdateRequest, name, KEY",
+        "UnitCreateRequest, name, UNIT",
+        "UnitCreateRequest, namePlural, UNIT",
+        "UnitCreateRequest, abbreviation, ABBREVIATION",
+        "UnitUpdateRequest, name, UNIT",
+        "UnitUpdateRequest, namePlural, UNIT",
+        "UnitUpdateRequest, abbreviation, ABBREVIATION",
+        "ContainerTypeCreateRequest, name, CONTAINER_TYPE",
+        "ContainerTypeUpdateRequest, name, CONTAINER_TYPE"})
     void names_haveTheirMaximumLength(String schema, String property, String kind) throws Exception {
         mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
                 .andExpect(status().isOk())
@@ -72,6 +82,9 @@ class RequestLimitsOpenApiIT {
             case "ROLE" -> Role.NAME_MAX_LENGTH;
             case "TOKEN" -> AccessToken.NAME_MAX_LENGTH;
             case "LANGUAGE" -> Language.NAME_MAX_LENGTH;
+            case "UNIT" -> Unit.NAME_MAX_LENGTH;
+            case "ABBREVIATION" -> Unit.ABBREVIATION_MAX_LENGTH;
+            case "CONTAINER_TYPE" -> ContainerType.NAME_MAX_LENGTH;
             case "KEY_TYPE" -> KeyType.NAME_MAX_LENGTH;
             default -> BookingKey.NAME_MAX_LENGTH;
         };

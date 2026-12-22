@@ -1,8 +1,10 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.NameLength;
 import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.StorableText;
 import de.tiktak.grocman.masterdata.domain.ContainerType;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -18,7 +20,10 @@ import org.jspecify.annotations.Nullable;
  * @param active {@code false} retires a container type that is in use
  * @param version the version read; alternatively as {@code If-Match} header (API-C-6)
  */
-public record ContainerTypeUpdateRequest(@NotNull String name, @NotNull @PositiveOrZero @Amount BigDecimal tareWeight,
+public record ContainerTypeUpdateRequest(
+        @Schema(maxLength = ContainerType.NAME_MAX_LENGTH, description = NameLength.RULE)
+        @NotNull String name,
+        @NotNull @PositiveOrZero @Amount BigDecimal tareWeight,
         @Nullable @Positive @Amount BigDecimal capacityAmount, @Nullable Long capacityUnitId,
         @Nullable @Size(max = ContainerType.NOTE_MAX_LENGTH) @StorableText String note, @NotNull Boolean active,
         @Nullable Long version) {

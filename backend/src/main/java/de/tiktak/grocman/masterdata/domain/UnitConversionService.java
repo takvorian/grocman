@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
@@ -13,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -138,14 +138,8 @@ public class UnitConversionService {
 
     /** Saves; a race that only the database's unique constraint catches gets the code of the check before it. */
     private UnitConversion saveAndFlush(UnitConversion conversion) {
-        try {
-            return conversions.saveAndFlush(conversion);
-        } catch (DataIntegrityViolationException rejected) {
-            if (UnitConstraints.isViolated(rejected, UnitConstraints.CONVERSION_PAIR)) {
-                throw new ConflictException(ErrorCodes.CONVERSION_EXISTS);
-            }
-            throw rejected;
-        }
+        return UniqueViolations.translate(() -> conversions.saveAndFlush(conversion), UnitConstraints.CONVERSION_PAIR,
+                () -> new ConflictException(ErrorCodes.CONVERSION_EXISTS));
     }
 
     private UnitConversion find(long id) {

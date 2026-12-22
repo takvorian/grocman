@@ -193,6 +193,8 @@ public final class ErrorCodes {
     // --- units, conversions, container types (FM-U, FM-CT, W07, W08.4) ---------------------------------------------
     /** 409: the abbreviation is already used by another unit, ignoring case and accents. */
     public static final String ABBREVIATION_NOT_UNIQUE = "ABBREVIATION_NOT_UNIQUE";
+    /** Field: another unit has this abbreviation; in the {@code errors} of the 409 {@link #ABBREVIATION_NOT_UNIQUE}. */
+    public static final String FIELD_ABBREVIATION_NOT_UNIQUE = ABBREVIATION_NOT_UNIQUE;
     /** 409: the unit is used (conversions, container types, products, stock …): deactivate it instead. */
     public static final String UNIT_IN_USE = "UNIT_IN_USE";
     /** 409: this scope already has a conversion between the two units, in one direction or the other (FM-U-1). */

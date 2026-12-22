@@ -39,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 @MasterDataUsageCounters
 class ContainerTypesIT {
 
+    private static final int PARALLEL_ROUNDS = 5;
     @Autowired
     private MockMvc mvc;
 
@@ -124,10 +125,27 @@ class ContainerTypesIT {
 
         api.postJson(CONTAINER_TYPES, containerType("SCHRAUBGLÄS " + suffix.toUpperCase(), "1"), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
         api.putJson(CONTAINER_TYPES + "/" + other, withVersion(containerType("schraubglas " + suffix, "1"), 0), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
+    }
+
+    @Test // M1-B0 (4), D11: two creations of the same name at once: one wins, the other gets the answer of the check
+    void parallelCreations_ofTheSameName_createOneContainerType() throws Exception {
+        for (int round = 0; round < PARALLEL_ROUNDS; round++) {
+            String name = unique("Race ");
+            List<JsonNode> results = UnitApi.parallel(2,
+                    () -> api.read(api.postJson(CONTAINER_TYPES, containerType(name, "1"), WRITER)));
+
+            assertThat(results).filteredOn(node -> node.has("id")).hasSize(1);
+            assertThat(results).filteredOn(node -> !node.has("id")).singleElement().satisfies(lost -> {
+                assertThat(lost.path("code").asString()).isEqualTo(ErrorCodes.NAME_NOT_UNIQUE);
+                assertThat(lost.at("/errors/0/field").asString()).isEqualTo("name");
+            });
+        }
     }
 
     @Test // W08.4: drag to reorder sets the order of all container types at once; new ones come last
@@ -185,7 +203,8 @@ class ContainerTypesIT {
         Map<String, Object> stale = order(all);
         api.putJson(path, order(all), WRITER).andExpect(status().isOk());
         JsonNode first = all.getFirst();
-        Map<String, Object> rename = containerType(first.get("name").asString(), "1");
+        // a weight no other test uses: a change that changes nothing would keep the version
+        Map<String, Object> rename = containerType(first.get("name").asString(), "1.2345");
         api.putJson(CONTAINER_TYPES + "/" + first.get("id").asLong(), withVersion(rename,
                 api.getJson(CONTAINER_TYPES + "/" + first.get("id").asLong()).get("version").asLong()), WRITER)
                 .andExpect(status().isOk());
