@@ -17,20 +17,20 @@ class SortableFieldsOpenApiCustomizerTest {
     @Test
     void listOperation_namesItsSortableFields_onACopyOfTheSortParameter() throws NoSuchMethodException {
         Parameter page = new Parameter().name("page").in("query");
-        Parameter sort = new Parameter().name("sort").in("query").description("Sort order.").example("name,asc")
+        Parameter sort = new Parameter().name("sort").in("query").description("Sort order.")
                 .schema(new StringSchema());
         Operation operation = new Operation().parameters(List.of(page, sort));
 
         customizer.customize(operation, handler("list"));
 
         assertThat(operation.getExtensions()).containsEntry(SortableFieldsOpenApiCustomizer.EXTENSION,
-                List.of("name", "id"));
+                List.of("username", "id"));
         assertThat(operation.getParameters().get(0)).isSameAs(page);
         Parameter documented = operation.getParameters().get(1);
-        assertThat(documented.getDescription()).isEqualTo("Sort order. Sortable by: name, id.");
+        assertThat(documented.getDescription()).isEqualTo("Sort order. Sortable by: username, id.");
         assertThat(documented.getExtensions()).containsEntry(SortableFieldsOpenApiCustomizer.EXTENSION,
-                List.of("name", "id"));
-        assertThat(documented.getExample()).isEqualTo("name,asc");
+                List.of("username", "id"));
+        assertThat(documented.getExample()).isEqualTo("username,asc");
         assertThat(documented.getSchema()).isSameAs(sort.getSchema());
         assertThat(sort.getDescription()).as("the shared original stays as it was").isEqualTo("Sort order.");
     }
@@ -52,7 +52,7 @@ class SortableFieldsOpenApiCustomizerTest {
     /** Controller methods of the tests. */
     static class Endpoints {
 
-        @SortableFields({"name", "id"})
+        @SortableFields({"username", "id"})
         public void list(PageQuery query) {
             // fixture
         }

@@ -43,19 +43,23 @@ public final class Paging {
         return toPageable(query, sortableFieldsOfCurrentHandler());
     }
 
-    /** The sort properties a controller method declares with {@link SortableFields}; empty without it. */
-    public static Set<String> sortableFields(HandlerMethod handler) {
+    /**
+     * The sort properties a controller method declares with {@link SortableFields}, in the declared order; empty
+     * without it. The only place that reads the annotation.
+     */
+    static List<String> sortableFields(HandlerMethod handler) {
         SortableFields declared = handler.getMethodAnnotation(SortableFields.class);
-        return declared == null ? Set.of() : Set.of(declared.value());
+        return declared == null ? List.of() : List.of(declared.value());
     }
 
     private static Set<String> sortableFieldsOfCurrentHandler() {
         Object handler = RequestContextHolder.currentRequestAttributes()
                 .getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
-        if (!(handler instanceof HandlerMethod method) || !method.hasMethodAnnotation(SortableFields.class)) {
+        List<String> fields = handler instanceof HandlerMethod method ? sortableFields(method) : List.of();
+        if (fields.isEmpty()) {
             throw new IllegalStateException("A list endpoint needs @SortableFields on its controller method");
         }
-        return sortableFields(method);
+        return Set.copyOf(fields);
     }
 
     /**
