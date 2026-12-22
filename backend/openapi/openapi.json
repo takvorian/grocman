@@ -8,6 +8,7 @@
             "type" : "string"
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           }
@@ -151,6 +152,7 @@
             "type" : "boolean"
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           }
@@ -233,6 +235,7 @@
             "uniqueItems" : true
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -300,6 +303,7 @@
             "uniqueItems" : true
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -327,6 +331,7 @@
             "type" : "boolean"
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -347,6 +352,7 @@
             "type" : "string"
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           }
@@ -430,6 +436,7 @@
             "type" : "boolean"
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -461,6 +468,7 @@
       "MeResponse" : {
         "properties" : {
           "colorScheme" : {
+            "description" : "The colour scheme in effect: the user's own choice, else the installation default. Also answered while a password change is pending, when the settings cannot be read.",
             "enum" : [ "LIGHT", "DARK", "SYSTEM" ],
             "type" : "string"
           },
@@ -763,6 +771,7 @@
             "type" : "string"
           },
           "deviceName" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           }
@@ -877,6 +886,7 @@
       "ProfileUpdateRequest" : {
         "properties" : {
           "displayName" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -914,6 +924,7 @@
       "RoleRequest" : {
         "properties" : {
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -969,6 +980,7 @@
       "RoleUpdateRequest" : {
         "properties" : {
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -1256,6 +1268,7 @@
       "TokenSignInRequest" : {
         "properties" : {
           "deviceName" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -1289,6 +1302,7 @@
       "UserCreateRequest" : {
         "properties" : {
           "displayName" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -1393,6 +1407,7 @@
             "type" : "boolean"
           },
           "displayName" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
           },
@@ -1920,16 +1935,14 @@
           }
         }, {
           "description" : "Sort order field,asc|desc; repeatable. Sortable by: code, name.",
-          "example" : "name,asc",
+          "example" : "code,asc",
           "in" : "query",
           "name" : "sort",
           "required" : false,
           "schema" : {
             "description" : "Sort order field,asc|desc; repeatable.",
-            "example" : "name,asc",
             "items" : {
               "description" : "Sort order field,asc|desc; repeatable.",
-              "example" : "name,asc",
               "type" : "string"
             },
             "type" : "array"
@@ -2041,16 +2054,14 @@
           }
         }, {
           "description" : "Sort order field,asc|desc; repeatable. Sortable by: code, name.",
-          "example" : "name,asc",
+          "example" : "code,asc",
           "in" : "query",
           "name" : "sort",
           "required" : false,
           "schema" : {
             "description" : "Sort order field,asc|desc; repeatable.",
-            "example" : "name,asc",
             "items" : {
               "description" : "Sort order field,asc|desc; repeatable.",
-              "example" : "name,asc",
               "type" : "string"
             },
             "type" : "array"
@@ -2353,16 +2364,14 @@
           }
         }, {
           "description" : "Sort order field,asc|desc; repeatable. Sortable by: key.",
-          "example" : "name,asc",
+          "example" : "key,asc",
           "in" : "query",
           "name" : "sort",
           "required" : false,
           "schema" : {
             "description" : "Sort order field,asc|desc; repeatable.",
-            "example" : "name,asc",
             "items" : {
               "description" : "Sort order field,asc|desc; repeatable.",
-              "example" : "name,asc",
               "type" : "string"
             },
             "type" : "array"
@@ -2801,10 +2810,8 @@
           "required" : false,
           "schema" : {
             "description" : "Sort order field,asc|desc; repeatable.",
-            "example" : "name,asc",
             "items" : {
               "description" : "Sort order field,asc|desc; repeatable.",
-              "example" : "name,asc",
               "type" : "string"
             },
             "type" : "array"
@@ -3104,10 +3111,8 @@
           "required" : false,
           "schema" : {
             "description" : "Sort order field,asc|desc; repeatable.",
-            "example" : "name,asc",
             "items" : {
               "description" : "Sort order field,asc|desc; repeatable.",
-              "example" : "name,asc",
               "type" : "string"
             },
             "type" : "array"
@@ -3611,6 +3616,7 @@
         "x-access" : "authenticated"
       },
       "put" : {
+        "description" : "A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION names the entries changed meanwhile (settings[i].version); when another request stored a value for the first time at the same moment, it names every entry of this request that had no stored value yet. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.",
         "operationId" : "changeMySettings",
         "requestBody" : {
           "content" : {
@@ -3695,10 +3701,8 @@
           "required" : false,
           "schema" : {
             "description" : "Sort order field,asc|desc; repeatable.",
-            "example" : "name,asc",
             "items" : {
               "description" : "Sort order field,asc|desc; repeatable.",
-              "example" : "name,asc",
               "type" : "string"
             },
             "type" : "array"
@@ -4040,10 +4044,8 @@
           "required" : false,
           "schema" : {
             "description" : "Sort order field,asc|desc; repeatable.",
-            "example" : "name,asc",
             "items" : {
               "description" : "Sort order field,asc|desc; repeatable.",
-              "example" : "name,asc",
               "type" : "string"
             },
             "type" : "array"
@@ -4317,6 +4319,7 @@
         "x-access" : "authenticated"
       },
       "put" : {
+        "description" : "A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION names the entries changed meanwhile (settings[i].version); when another request stored a value for the first time at the same moment, it names every entry of this request that had no stored value yet. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.",
         "operationId" : "changeSettings",
         "requestBody" : {
           "content" : {
@@ -4430,16 +4433,14 @@
           }
         }, {
           "description" : "Sort order field,asc|desc; repeatable. Sortable by: username, displayName, active, lastLoginAt, id.",
-          "example" : "name,asc",
+          "example" : "username,asc",
           "in" : "query",
           "name" : "sort",
           "required" : false,
           "schema" : {
             "description" : "Sort order field,asc|desc; repeatable.",
-            "example" : "name,asc",
             "items" : {
               "description" : "Sort order field,asc|desc; repeatable.",
-              "example" : "name,asc",
               "type" : "string"
             },
             "type" : "array"
@@ -4866,10 +4867,8 @@
           "required" : false,
           "schema" : {
             "description" : "Sort order field,asc|desc; repeatable.",
-            "example" : "name,asc",
             "items" : {
               "description" : "Sort order field,asc|desc; repeatable.",
-              "example" : "name,asc",
               "type" : "string"
             },
             "type" : "array"

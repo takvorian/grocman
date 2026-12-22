@@ -671,6 +671,8 @@ export const getMySettings = <ThrowOnError extends boolean = false>(options?: Op
 
 /**
  * Change several of the user's own settings, all or nothing, with the version read with each
+ *
+ * A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION names the entries changed meanwhile (settings[i].version); when another request stored a value for the first time at the same moment, it names every entry of this request that had no stored value yet. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.
  */
 export const changeMySettings = <ThrowOnError extends boolean = false>(options: Options<ChangeMySettingsData, ThrowOnError>): RequestResult<ChangeMySettingsResponses, ChangeMySettingsErrors, ThrowOnError> => (options.client ?? client).put<ChangeMySettingsResponses, ChangeMySettingsErrors, ThrowOnError>({
     security: [
@@ -905,6 +907,8 @@ export const getSettings = <ThrowOnError extends boolean = false>(options?: Opti
 
 /**
  * Change several global settings, all or nothing; each needs its permission (normally SETTINGS_ADMIN, otherwise 403) and the version read with it (otherwise 409)
+ *
+ * A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION names the entries changed meanwhile (settings[i].version); when another request stored a value for the first time at the same moment, it names every entry of this request that had no stored value yet. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.
  */
 export const changeSettings = <ThrowOnError extends boolean = false>(options: Options<ChangeSettingsData, ThrowOnError>): RequestResult<ChangeSettingsResponses, ChangeSettingsErrors, ThrowOnError> => (options.client ?? client).put<ChangeSettingsResponses, ChangeSettingsErrors, ThrowOnError>({
     security: [

@@ -6,6 +6,9 @@ export type ClientOptions = {
 
 export type AccessTokenRequest = {
     expiresAt?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -67,6 +70,9 @@ export type KeyCreateRequest = {
     active: boolean;
     color: string;
     isDefault: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -93,6 +99,9 @@ export type KeyResponse = {
 
 export type KeyTypeCreateRequest = {
     bookingTypes: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'>;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     required: boolean;
     usage: 'BOOKING' | 'PRODUCT';
@@ -112,6 +121,9 @@ export type KeyTypeResponse = {
 
 export type KeyTypeUpdateRequest = {
     bookingTypes: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'>;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     required: boolean;
     version?: number;
@@ -121,6 +133,9 @@ export type KeyUpdateRequest = {
     active: boolean;
     color: string;
     isDefault: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     version?: number;
 };
@@ -128,6 +143,9 @@ export type KeyUpdateRequest = {
 export type LanguageCreateRequest = {
     active: boolean;
     code: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -158,6 +176,9 @@ export type LanguageResponse = {
 export type LanguageUpdateRequest = {
     active: boolean;
     defaultLanguage: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     version?: number;
 };
@@ -169,6 +190,9 @@ export type LoginRequest = {
 };
 
 export type MeResponse = {
+    /**
+     * The colour scheme in effect: the user's own choice, else the installation default. Also answered while a password change is pending, when the settings cannot be read.
+     */
     colorScheme: 'LIGHT' | 'DARK' | 'SYSTEM';
     displayName: string;
     email?: string;
@@ -258,6 +282,9 @@ export type PairingCodeResponse = {
 
 export type PairingRedeemRequest = {
     code: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     deviceName: string;
 };
 
@@ -319,6 +346,9 @@ export type Problem = {
 };
 
 export type ProfileUpdateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     displayName?: string;
     email?: string | null;
     language?: string | null;
@@ -331,6 +361,9 @@ export type Ref = {
 };
 
 export type RoleRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     permissions: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
 };
@@ -347,6 +380,9 @@ export type RoleResponse = {
 };
 
 export type RoleUpdateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name?: string;
     permissions?: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
     version?: number;
@@ -463,6 +499,9 @@ export type TextsResponse = {
 };
 
 export type TokenSignInRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     deviceName: string;
     password: string;
     username: string;
@@ -475,6 +514,9 @@ export type TokenSignInResponse = {
 };
 
 export type UserCreateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     displayName: string;
     email?: string;
     language?: string;
@@ -510,6 +552,9 @@ export type UserResponse = {
 
 export type UserUpdateRequest = {
     active?: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     displayName?: string;
     email?: string | null;
     language?: string | null;
