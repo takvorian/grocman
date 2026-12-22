@@ -323,6 +323,31 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   never digits only. Responses show a unit as `UnitRef` (name, plural, abbreviation, decimals). A shipped unit is
   found again through the enum `ShippedUnit` (`UnitService.findShipped`); it is empty once the user deleted it.
   Shipped units can be deleted, so their first installation is recorded in table `shipped_data`.
+- Master data with a name (`masterdata`, FM-L, FM-ST-1: locations, stores, product groups, states, actions): the
+  services save and delete through `masterdata.domain.NamedRecords` (a taken name is 409 `NAME_NOT_UNIQUE` on
+  `name`; a deletion refused by a foreign key is the record's `*_IN_USE`, or `CONCURRENT_MODIFICATION` if only a
+  store's order row refers to it); lists sort names by the comparison key (`NamedRecords.sorted`) and search with
+  `persistence.RecordFilters` / `LikePatterns`. `common.domain.UniqueViolations` is the only place that recognises a
+  violated constraint by its name: `translate(write, name, conflict)` for unique constraints, `isViolated` also for a
+  foreign key. A module that uses such records declares one bean implementing `masterdata.domain.RecordUseCounter`
+  per `RecordUse` and references the table with a foreign key as well; `RecordUses` sums the counters: a used record
+  is not deleted (409 `LOCATION_IN_USE`, `STORE_IN_USE`, …) but deactivated, and responses show the counts. Counters
+  run one grouped query in the caller's transaction and take no locks (units and container types: `UnitUsageCounter`,
+  `ContainerTypeUsageCounter`). Colours are `#RRGGBB`: requests validate them with
+  `@Pattern(regexp = Colors.PATTERN)` (`common.validation.Colors`), entities store `Colors.normalize(color)` in a
+  `VARCHAR(7)`.
+- Order endpoints: `PUT …/order` takes the complete list with versions (`masterdata.domain.Reordering`): a record
+  twice is 400 `DUPLICATE`, a list that does not name exactly the current records is 409 `ORDER_MISMATCH` (keys:
+  `KEY_ORDER_MISMATCH`), a stale version is 409 `CONCURRENT_MODIFICATION`. `PUT /product-groups/order?storeId=` saves
+  a store's own order, where groups not placed yet are sent without version; `DELETE /product-groups/order?storeId=`
+  returns to the default order and needs no version.
+- Uploaded pictures (FM-L-2): logos go through `masterdata.domain.LogoImages`: type, size, pixels and, for JPEG,
+  segments and scans are checked before `javax.imageio` decodes anything (`JpegSegments` must walk the markers
+  exactly as the JDK's decoder does; a JPEG the decoder keeps in memory as a whole may have at most 12.5 megapixels,
+  400 `IMAGE_TOO_COMPLEX`), and the result is always a PNG of at most `LogoImages.MAX_EDGE` px. `DecodingQueue`
+  decodes one picture at a time; with 4 uploads waiting, or after 20 s, the upload gets 409
+  `CONCURRENT_MODIFICATION`. Decoding happens outside any transaction. Never decode an uploaded picture another way.
+- The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
   `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
