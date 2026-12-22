@@ -65,14 +65,29 @@ class JpegSegmentsTest {
         assertThat(segments.next()).isNull();
     }
 
-    @Test // FM-L-2: the pixels every scan visits come from the frame header, height before width
-    void structure_namesSizeAndScans() {
-        int[] frame = {0xFF, 0xC2, 0, 11, 8, 0x01, 0x02, 0x03, 0x04, 1, 1, 0x11, 0};
+    @Test // FM-L-2: the size comes from the frame header, height before width
+    void structure_namesTheSize() {
+        assertThat(JpegSegments.structureOf(join(START, frame(0xC0, 1), scan(1), END)))
+                .isEqualTo(new Structure(true, new Size(0x0304, 0x0102), false));
+    }
 
-        Structure structure = JpegSegments.structureOf(join(START, frame, SCAN, SCAN, END));
+    @Test // FM-L-2: the decoder decides at the first scan whether it keeps the whole picture in memory
+    void multiScan_isWhatTheDecoderKeepsInMemory() {
+        assertThat(isMultiScan(frame(0xC0, 3), scan(3))).as("one scan of everything").isFalse();
+        assertThat(isMultiScan(frame(0xC0, 3), scan(3), scan(3))).as("two scans").isTrue();
+        assertThat(isMultiScan(frame(0xC0, 3), scan(1))).as("one scan, components missing").isTrue();
+        assertThat(isMultiScan(frame(0xC2, 3), scan(3))).as("progressive, one scan").isTrue();
+        assertThat(isMultiScan(frame(0xCA, 3), scan(3))).as("progressive, arithmetic, one scan").isTrue();
+        assertThat(isMultiScan(frame(0xC0, 3), new int[] {0xFF, 0xDA, 0, 2})).as("scan without content").isTrue();
+    }
 
-        assertThat(structure).isEqualTo(new Structure(true, new Size(0x0304, 0x0102), 2));
-        assertThat(structure.scannedPixels()).isEqualTo(2L * 0x0304 * 0x0102);
+    @Test // FM-L-2: a second frame header (the decoder fails there) can only raise the size, wherever it stands
+    void secondFrame_neverLowersTheSize() {
+        int[] small = {0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0};
+        Size large = new Size(0x0304, 0x0102);
+
+        assertThat(JpegSegments.structureOf(join(START, frame(0xC0, 1), scan(1), small, END)).size()).isEqualTo(large);
+        assertThat(JpegSegments.structureOf(join(START, small, scan(1), frame(0xC0, 1), END)).size()).isEqualTo(large);
     }
 
     @Test // tables are no frame header, and a truncated header has no size (the decoder refuses it)
@@ -82,6 +97,25 @@ class JpegSegmentsTest {
         assertThat(JpegSegments.structureOf(join(START, tables, SCAN, END)).size()).isEqualTo(new Size(0, 0));
         assertThat(JpegSegments.structureOf(join(START, new int[] {0xFF, 0xC2, 0, 11, 8, 1})).size())
                 .isEqualTo(new Size(0, 0));
+    }
+
+    private static boolean isMultiScan(int[]... parts) {
+        return JpegSegments.structureOf(join(START, unsigned(join(parts)), END)).multiScan();
+    }
+
+    /** A frame header of 0x0304 × 0x0102 pixels. */
+    private static int[] frame(int marker, int components) {
+        int[] frame = new int[2 + 8 + 3 * components];
+        int[] head = {0xFF, marker, 0, 8 + 3 * components, 8, 0x01, 0x02, 0x03, 0x04, components};
+        System.arraycopy(head, 0, frame, 0, head.length);
+        return frame;
+    }
+
+    private static int[] scan(int components) {
+        int[] scan = new int[2 + 6 + 2 * components];
+        int[] head = {0xFF, 0xDA, 0, 6 + 2 * components, components};
+        System.arraycopy(head, 0, scan, 0, head.length);
+        return scan;
     }
 
     private static boolean bounded(byte[] jpeg) {

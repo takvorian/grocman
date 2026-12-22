@@ -29,6 +29,9 @@ public final class TestImages {
     /** Largest value of a JPEG segment's length field, which counts itself. */
     private static final int MAX_SEGMENT_LENGTH = 0xFFFF;
 
+    /** A scan without data: one component, first AC coefficients, no refinement. */
+    static final byte[] EMPTY_SCAN = {(byte) 0xFF, (byte) 0xDA, 0, 8, 1, 1, 0, 1, 5, 0};
+
     private TestImages() {
     }
 
@@ -88,9 +91,17 @@ public final class TestImages {
             writer.dispose();
         }
         byte[] jpeg = bytes.toByteArray();
-        // one component, first AC coefficients, no refinement
-        byte[] emptyScan = {(byte) 0xFF, (byte) 0xDA, 0, 8, 1, 1, 0, 1, 5, 0};
-        return repeated(jpeg, jpeg.length - 2, emptyScan, count);
+        return withTail(jpeg, EMPTY_SCAN, count);
+    }
+
+    /** {@code jpeg} without everything behind its first scan but the end of the image. */
+    public static byte[] firstScanOf(byte[] jpeg) {
+        JpegSegments segments = new JpegSegments(jpeg);
+        while (segments.next().marker() != JpegSegments.START_OF_SCAN) {
+            // up to the first scan
+        }
+        int end = segments.next().start() - 4;
+        return ByteBuffer.allocate(end + 2).put(jpeg, 0, end).put(jpeg, jpeg.length - 2, 2).array();
     }
 
     /** A segment of the largest length with this marker: {@code content}, then zeros. */

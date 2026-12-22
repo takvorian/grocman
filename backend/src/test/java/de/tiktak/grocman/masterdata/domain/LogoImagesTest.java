@@ -136,21 +136,27 @@ class LogoImagesTest {
         return IntStream.rangeClosed(0x01, 0xFE);
     }
 
-    @Test // FM-L-2: pixels × scans of a JPEG are limited, exactly; a picture with one scan only by its pixels
-    void scannedPixels_areLimited() {
-        byte[] progressive = TestImages.progressiveJpeg(40, 20, 0);
-        int scans = JpegSegments.structureOf(progressive).scans();
-        byte[] tenScans = TestImages.progressiveJpeg(40, 20, 10 - scans);
+    /**
+     * FM-L-2: the decoder keeps a JPEG in several scans in memory as a whole, so it may have 12.5 megapixels, exactly;
+     * a progressive one even with a single scan. A picture within the limits is decoded (and found damaged, as its data
+     * is that of a small picture).
+     */
+    @Test
+    void multiScanPixels_areLimited() {
+        byte[] twoScans = TestImages.withTail(TestImages.jpeg(40, 20), TestImages.EMPTY_SCAN, 1);
+        byte[] progressive = TestImages.firstScanOf(TestImages.progressiveJpeg(40, 20, 0));
 
-        // 5,000 × 5,000 × 10 is the limit: decoded (and damaged, as the data is that of a small picture)
-        assertThat(code(() -> images.toLogo(TestImages.jpegClaiming(tenScans, 5000, 5000))))
-                .isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
-        assertThat(code(() -> images.toLogo(TestImages.jpegClaiming(tenScans, 5000, 5001))))
-                .isEqualTo(ErrorCodes.FIELD_IMAGE_TOO_COMPLEX);
-        assertThat(code(() -> images.toLogo(TestImages.jpegClaiming(TestImages.jpeg(40, 20), 10_000, 5000))))
-                .isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
-        assertThat(code(() -> images.toLogo(TestImages.jpegClaiming(tenScans, 10_000, 5001))))
-                .isEqualTo(ErrorCodes.FIELD_IMAGE_TOO_LARGE);
+        for (byte[] jpeg : List.of(twoScans, progressive)) {
+            assertThat(claiming(jpeg, 5000, 2500)).isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
+            assertThat(claiming(jpeg, 5000, 2501)).isEqualTo(ErrorCodes.FIELD_IMAGE_TOO_COMPLEX);
+            assertThat(claiming(jpeg, 10_000, 5001)).isEqualTo(ErrorCodes.FIELD_IMAGE_TOO_LARGE);
+        }
+    }
+
+    @Test // FM-L-2: a picture in one scan, as cameras write it, may have 50 megapixels
+    void singleScanPixels_areLimitedLikeAnyPicture() {
+        assertThat(claiming(TestImages.jpeg(40, 20), 10_000, 5000)).isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
+        assertThat(claiming(TestImages.jpeg(40, 20), 10_000, 5001)).isEqualTo(ErrorCodes.FIELD_IMAGE_TOO_LARGE);
     }
 
     @Test // FM-L-2: pictures are decoded one at a time; an upload that waits too long is asked to try again
@@ -207,6 +213,11 @@ class LogoImagesTest {
         assertThat(code(() -> images.toLogo(SampleFiles.JPEG))).isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
         assertThatThrownBy(() -> images.toLogo(new byte[FileService.MAX_SIZE_BYTES + 1]))
                 .isInstanceOf(FileTooLargeException.class);
+    }
+
+    /** The code for {@code jpeg} when its header claims this size. */
+    private String claiming(byte[] jpeg, int width, int height) {
+        return code(() -> images.toLogo(TestImages.jpegClaiming(jpeg, width, height)));
     }
 
     /** The code of a refused picture, empty for an accepted one. */

@@ -42,10 +42,12 @@ final class JpegSegments {
     private static final int EXPAND_REFERENCE = 0xDF;
     private static final int FIRST_RESERVED_EXTENSION = 0xF0;
     private static final int LAST_RESERVED_EXTENSION = 0xFD;
-    /** Content of a frame header: precision (1 byte), height (2), width (2), … */
+    private static final int PROGRESSIVE_FRAME = 0xC2;
+    private static final int ARITHMETIC_PROGRESSIVE_FRAME = 0xCA;
+    /** Content of a frame header: precision (1 byte), height (2), width (2), number of components (1), … */
     private static final int HEIGHT_OFFSET = 1;
     private static final int WIDTH_OFFSET = 3;
-    private static final int FRAME_SIZE_END = 5;
+    private static final int COMPONENTS_OFFSET = 5;
     /** The length field counts itself. */
     private static final int LENGTH_FIELD = 2;
 
@@ -84,15 +86,13 @@ final class JpegSegments {
      *
      * @param bounded at most {@link #MAX_SEGMENTS} segments and {@link #MAX_SCANS} scans, none with an impossible
      *     length (behind it the decoder might see other segments than the walk); if not, the walk ended early
-     * @param size the size in the frame header (the largest one), 0 × 0 without a header
-     * @param scans number of scans
+     * @param size the size in the frame header (the largest one; the decoder uses the first and fails at a second),
+     *     0 × 0 without a header
+     * @param multiScan whether the picture comes in several scans, so that the decoder keeps the coefficients of all of
+     *     it in memory. It decides that at the first scan ({@code initial_setup} in {@code jdinput.c}): the frame is
+     *     progressive or the scan lacks a component, even if no other scan follows. More than one scan counts too.
      */
-    record Structure(boolean bounded, Size size, int scans) {
-
-        /** Pixels the decoder visits: every scan visits all of them. */
-        long scannedPixels() {
-            return size.pixels() * scans;
-        }
+    record Structure(boolean bounded, Size size, boolean multiScan) {
     }
 
     /** Streams of tables only in front of the picture count too, as the decoder reads them as well. */
@@ -101,28 +101,41 @@ final class JpegSegments {
         Size size = Size.NONE;
         int count = 0;
         int scans = 0;
+        int components = 0;
+        boolean multiScan = false;
         for (Segment segment = segments.next(); segment != null; segment = segments.next()) {
             if (segment.marker() == END_OF_IMAGE && scans > 0) {
                 break;
             }
             count += isStandalone(segment.marker()) ? 0 : 1;
-            scans += segment.marker() == START_OF_SCAN ? 1 : 0;
-            if (segment.isMalformed() || count > MAX_SEGMENTS || scans > MAX_SCANS) {
-                return new Structure(false, size, scans);
+            if (segment.marker() == START_OF_SCAN) {
+                scans++;
+                multiScan |= scans > 1 || segments.firstByte(segment) < components;
             }
-            Size frame = segments.frameSize(segment);
-            size = frame.pixels() > size.pixels() ? frame : size;
+            if (segment.isMalformed() || count > MAX_SEGMENTS || scans > MAX_SCANS) {
+                return new Structure(false, size, multiScan);
+            }
+            if (isFrame(segment.marker()) && segment.start() + COMPONENTS_OFFSET < segment.end()) {
+                Size frame = segments.frameSize(segment);
+                size = frame.pixels() > size.pixels() ? frame : size;
+                components = Math.max(components, segments.unsigned(segment.start() + COMPONENTS_OFFSET));
+                multiScan |= isProgressive(segment.marker());
+            }
         }
-        return new Structure(true, size, scans);
+        return new Structure(true, size, multiScan);
     }
 
-    /** The size in a frame header; 0 × 0 for any other segment and for a truncated header. */
-    private Size frameSize(Segment segment) {
-        int start = segment.start();
-        if (!isFrame(segment.marker()) || start + FRAME_SIZE_END > segment.end()) {
-            return Size.NONE;
-        }
-        return new Size(unsigned16(start + WIDTH_OFFSET), unsigned16(start + HEIGHT_OFFSET));
+    private Size frameSize(Segment frame) {
+        return new Size(unsigned16(frame.start() + WIDTH_OFFSET), unsigned16(frame.start() + HEIGHT_OFFSET));
+    }
+
+    /** The first byte of the content (of a scan: its number of components), 0 without content. */
+    private int firstByte(Segment segment) {
+        return segment.start() < segment.end() ? unsigned(segment.start()) : 0;
+    }
+
+    private static boolean isProgressive(int frameMarker) {
+        return frameMarker == PROGRESSIVE_FRAME || frameMarker == ARITHMETIC_PROGRESSIVE_FRAME;
     }
 
     /** The next marker, {@code null} at the end of the content. */
