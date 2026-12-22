@@ -274,7 +274,8 @@ class UnitConversionsIT {
         for (String[] reference : List.of(new String[] {"Lö" + suffix, "dr" + suffix},
                 new String[] {"LO" + suffix.toUpperCase(), "DR" + suffix},
                 new String[] {fromId, "dr" + suffix},
-                new String[] {"lö" + suffix, toId})) {
+                new String[] {"lö" + suffix, toId},
+                new String[] {" " + fromId + " ", " dr" + suffix + "\u00A0"})) {
             JsonNode result = api.read(mvc.perform(get(RESOLVE).param("amount", "2").param("from", reference[0])
                     .param("to", reference[1]).with(READER)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.fromUnit.id").value(from.get("id").asLong())) // inactive: found

@@ -11,7 +11,6 @@ public record UnitSummary(long id, String name, String namePlural, String abbrev
 
     static UnitSummary of(Unit unit) {
         return new UnitSummary(unit.getId(), unit.getName(), unit.getNamePlural(), unit.getAbbreviation(),
-                unit.getDecimals(),
-                unit.isActive());
+                unit.getDecimals(), unit.isActive());
     }
 }

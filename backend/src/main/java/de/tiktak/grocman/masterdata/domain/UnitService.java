@@ -97,11 +97,12 @@ public class UnitService {
         List<UnitSummary> found = new ArrayList<>();
         List<FieldViolation> violations = new ArrayList<>();
         for (UnitReference reference : references) {
-            if (reference.value().isBlank()) {
+            String value = UniqueNames.displayName(reference.value());
+            if (value.isEmpty()) {
                 violations.add(new FieldViolation(reference.field(), ErrorCodes.FIELD_REQUIRED));
                 continue;
             }
-            referenced(reference.value()).map(UnitSummary::of).ifPresentOrElse(found::add,
+            referenced(value).map(UnitSummary::of).ifPresentOrElse(found::add,
                     () -> violations.add(new FieldViolation(reference.field(), ErrorCodes.FIELD_UNIT_UNKNOWN)));
         }
         if (!violations.isEmpty()) {
