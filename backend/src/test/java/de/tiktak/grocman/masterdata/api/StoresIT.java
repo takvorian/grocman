@@ -19,7 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.file.domain.SampleFiles;
-import de.tiktak.grocman.masterdata.domain.LogoImages;
+import de.tiktak.grocman.masterdata.domain.PictureUse;
 import de.tiktak.grocman.masterdata.domain.RecordUse;
 import de.tiktak.grocman.masterdata.domain.TestImages;
 import de.tiktak.grocman.masterdata.domain.TestRecordUses;
@@ -240,8 +240,8 @@ class StoresIT {
                 .andExpect(jsonPath("$.version").value(1)), 200);
 
         BufferedImage logo = logoOf(updated);
-        assertThat(logo.getWidth()).isEqualTo(LogoImages.MAX_EDGE);
-        assertThat(logo.getHeight()).isEqualTo(LogoImages.MAX_EDGE / 2);
+        assertThat(logo.getWidth()).isEqualTo(PictureUse.LOGO.maxEdge());
+        assertThat(logo.getHeight()).isEqualTo(PictureUse.LOGO.maxEdge() / 2);
         assertThat(files.metadata(updated.get("logoFileId").asLong()).contentType()).isEqualTo("image/png");
     }
 

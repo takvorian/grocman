@@ -2,9 +2,7 @@ package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.error.ErrorCodes;
-import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
-import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.file.domain.FileMetadata;
 import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.masterdata.persistence.RecordFilters;
@@ -139,7 +137,7 @@ public class StoreService {
     /**
      * Stores a prepared logo (FM-L-2) and deletes the one it replaces, in one transaction.
      *
-     * @param png the logo as {@link LogoImages#toLogo} made it
+     * @param png the logo as {@link PictureImages#prepare} made it
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the store does not exist
      * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}
      */
@@ -181,23 +179,10 @@ public class StoreService {
      * ({@code TEXT_TOO_LONG}).
      */
     private static void validate(StoreDraft draft) {
-        String stored = Store.singleLine(draft.receiptText());
-        if (stored == null) {
-            return;
-        }
-        if (!Store.isSingleLine(stored)) {
-            throw invalidReceiptText(ErrorCodes.FIELD_TEXT_NOT_SINGLE_LINE);
-        }
-        if (!UniqueNames.hasOnlyAllowedCharacters(stored)) {
-            throw invalidReceiptText(ErrorCodes.FIELD_TEXT_INVALID_CHARACTER);
-        }
-        if (stored.length() > Store.RECEIPT_TEXT_MAX_LENGTH) {
-            throw invalidReceiptText(ErrorCodes.FIELD_TEXT_TOO_LONG, Store.RECEIPT_TEXT_MAX_LENGTH);
-        }
-    }
-
-    private static ValidationException invalidReceiptText(String code, Object... args) {
-        return new ValidationException(new FieldViolation(RECEIPT_TEXT_FIELD, code, args));
+        SingleLineText.violation(RECEIPT_TEXT_FIELD, draft.receiptText(), Store.RECEIPT_TEXT_MAX_LENGTH)
+                .ifPresent(violation -> {
+                    throw new ValidationException(violation);
+                });
     }
 
     private StoreView view(Store store) {

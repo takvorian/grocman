@@ -21,7 +21,7 @@ class ExifOrientationTest {
     private static final int RASTER_HEIGHT = 400;
     private static final int INSET = 12;
 
-    private final LogoImages images = new LogoImages();
+    private final PictureImages images = new PictureImages();
 
     /**
      * FM-L-2: the raster is 800 × 400 with red, green / blue, white quadrants; the logo has the upright picture's size
@@ -44,7 +44,7 @@ class ExifOrientationTest {
                 bigEndian);
         assertThat(ExifOrientation.of(photo)).isEqualTo(orientation);
 
-        BufferedImage logo = TestImages.read(images.toLogo(photo));
+        BufferedImage logo = TestImages.read(images.prepare(PictureUse.LOGO, photo));
 
         assertThat(logo.getWidth()).isEqualTo(width);
         assertThat(logo.getHeight()).isEqualTo(height);
@@ -55,7 +55,7 @@ class ExifOrientationTest {
 
     @Test // FM-L-2: the logo carries no metadata of the photo (no EXIF, no text chunks): only IHDR, IDAT, IEND
     void logo_hasNoMetadata() {
-        byte[] logo = images.toLogo(TestImages.withOrientation(TestImages.quadrantJpeg(300, 200),
+        byte[] logo = images.prepare(PictureUse.LOGO, TestImages.withOrientation(TestImages.quadrantJpeg(300, 200),
                 ExifOrientation.ROTATED_90, false));
 
         assertThat(chunkTypes(logo)).containsOnly("IHDR", "IDAT", "IEND");
@@ -70,7 +70,7 @@ class ExifOrientationTest {
 
         for (byte[] photo : List.of(truncated, lyingOffset, lyingCount)) {
             assertThat(ExifOrientation.of(photo)).isEqualTo(ExifOrientation.NORMAL);
-            BufferedImage logo = TestImages.read(images.toLogo(photo));
+            BufferedImage logo = TestImages.read(images.prepare(PictureUse.LOGO, photo));
             assertThat(logo.getWidth()).isEqualTo(256);
             assertThat(colorAt(logo, INSET, INSET)).isEqualTo("RED");
         }
@@ -109,7 +109,8 @@ class ExifOrientationTest {
         byte[] withXmp = TestImages.withSegments(photo, 0xE1, xmp, 1);
 
         assertThat(ExifOrientation.of(withXmp)).isEqualTo(ExifOrientation.ROTATED_90);
-        assertThat(TestImages.read(images.toLogo(withXmp)).getHeight()).isEqualTo(LogoImages.MAX_EDGE);
+        assertThat(TestImages.read(images.prepare(PictureUse.LOGO, withXmp)).getHeight())
+                .isEqualTo(PictureUse.LOGO.maxEdge());
     }
 
     @Test // FM-L-2: the orientation is exactly one value; another count makes the entry unreadable

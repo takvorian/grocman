@@ -17,9 +17,11 @@ import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
+import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
@@ -28,13 +30,13 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 import org.springframework.stereotype.Component;
 
 /**
- * Turns an uploaded picture into a store logo (FM-L-2): PNG, JPEG or GIF (the first picture of an animation), read
- * with the JDK's {@code javax.imageio}, scaled down to at most {@value #MAX_EDGE} px edge length keeping the aspect
- * ratio (never scaled up), written as PNG.
+ * Turns an uploaded picture into a store logo (FM-L-2) or a product picture (FM-P-9): PNG, JPEG or GIF (the first
+ * picture of an animation), read with the JDK's {@code javax.imageio}, scaled down to at most
+ * {@link PictureUse#maxEdge()} px edge length keeping the aspect ratio (never scaled up), written as PNG or JPEG.
  *
  * <ul>
- *   <li>PNG for every logo: lossless for the flat colours and text of logos, keeps transparency (of PNG and GIF), and
- *       one format for the clients. Writing a new file also drops all metadata of the upload (camera, location).</li>
+ *   <li>PNG for every logo and everything with transparency, JPEG for opaque product pictures ({@link PictureUse}).
+ *       Writing a new file also drops all metadata of the upload (camera, location).</li>
  *   <li>SVG is refused: scripts in SVG would run in the browser (see the file module). WebP is refused because the
  *       JDK cannot decode it.</li>
  *   <li>Decompression bombs: the pixel size is read from the header and refused beyond {@value #MAX_SOURCE_EDGE} px
@@ -45,19 +47,17 @@ import org.springframework.stereotype.Component;
  *       extension blocks are read in under a second.</li>
  *   <li>A JPEG in several scans (progressive, or a scan per colour component) may have at most
  *       {@value #MAX_MULTI_SCAN_PIXELS} pixels: the decoder keeps all its coefficients in memory outside the heap
- *       (about 6 bytes per pixel) and visits every pixel once per scan. One picture is decoded at a time
- *       ({@link DecodingQueue}), so that parallel uploads do not multiply this.</li>
+ *       (about 6 bytes per pixel) and visits every pixel once per scan. One picture is processed at a time, whatever it
+ *       becomes ({@link DecodingQueue}), so that parallel uploads do not multiply this or the decoded pictures.</li>
  *   <li>A JPEG's EXIF orientation (how phones store upright photos) is applied before scaling
- *       ({@link ExifOrientation}); the logo shows the photo as it was taken, and the size limit applies to it.</li>
+ *       ({@link ExifOrientation}); the result shows the photo as it was taken, and the size limit applies to it.</li>
  *   <li>A damaged picture is a 400 {@code IMAGE_UNREADABLE} on the field {@code file}, never a 500; the decoder's
  *       warnings (a truncated JPEG) count as damage.</li>
  * </ul>
  */
 @Component
-public class LogoImages {
+public class PictureImages {
 
-    /** Longest edge of a logo in pixels (FM-L-2). */
-    public static final int MAX_EDGE = 256;
     /** Longest edge of an upload in pixels. */
     public static final int MAX_SOURCE_EDGE = 16_384;
     /** Most pixels of an upload. */
@@ -66,29 +66,32 @@ public class LogoImages {
     public static final long MAX_MULTI_SCAN_PIXELS = 12_500_000L;
     /** How long an upload waits for the pictures before it: several times the slowest single one. */
     static final Duration MAX_WAIT = Duration.ofSeconds(20);
-    /** The formats a logo may be uploaded in, with their {@code javax.imageio} names. */
+    /** The formats a picture may be uploaded in, with their {@code javax.imageio} names. */
     private static final Map<FileType, String> READABLE = Map.of(FileType.PNG, "png", FileType.JPEG, "jpeg",
             FileType.GIF, "gif");
     private static final String ACCEPTED_TYPES = String.join(", ", FileType.PNG.mediaType(),
             FileType.JPEG.mediaType(), FileType.GIF.mediaType());
-    private static final String OUTPUT_FORMAT = "png";
+    private static final String PNG_FORMAT = "png";
+    private static final String JPEG_FORMAT = "jpeg";
+    /** Quality of stored photos: no visible loss at a tenth of the size of a PNG. */
+    private static final float JPEG_QUALITY = 0.88f;
     /** Decoding with subsampling leaves at least twice the target size for a smooth reduction. */
     private static final int DECODE_MARGIN = 2;
 
     private final DecodingQueue queue;
     private final Duration maxWait;
 
-    public LogoImages() {
+    public PictureImages() {
         this(new DecodingQueue(), MAX_WAIT);
     }
 
-    LogoImages(DecodingQueue queue, Duration maxWait) {
+    PictureImages(DecodingQueue queue, Duration maxWait) {
         this.queue = queue;
         this.maxWait = maxWait;
     }
 
     /**
-     * The logo for an upload.
+     * The picture to store for an upload.
      *
      * @throws FileTooLargeException 413 beyond {@link FileService#MAX_SIZE_BYTES}
      * @throws ValidationException 400 on field {@code file}: {@code FILE_EMPTY}, {@code FILE_TYPE_NOT_ALLOWED} (not
@@ -96,7 +99,7 @@ public class LogoImages {
      * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION} when too many
      *     uploads wait for the decoder already or others kept it busy for {@link #MAX_WAIT}: try again
      */
-    public byte[] toLogo(byte[] upload) {
+    public byte[] prepare(PictureUse use, byte[] upload) {
         if (upload.length > FileService.MAX_SIZE_BYTES) {
             throw new FileTooLargeException();
         }
@@ -109,8 +112,10 @@ public class LogoImages {
             requireDecodable(JpegSegments.structureOf(upload));
         }
         int orientation = type == FileType.JPEG ? ExifOrientation.of(upload) : ExifOrientation.NORMAL;
-        Decoded decoded = queue.run(maxWait, () -> decode(upload, READABLE.get(type)));
-        return encode(scale(upright(decoded, orientation)));
+        return queue.run(maxWait, () -> {
+            Decoded decoded = decode(upload, READABLE.get(type), use.maxEdge());
+            return encode(scale(upright(decoded, orientation), use.maxEdge()), use);
+        });
     }
 
     /** The picture turned upright (EXIF orientation of photos), so that the size limit applies to what is shown. */
@@ -124,7 +129,7 @@ public class LogoImages {
     private record Decoded(BufferedImage image, int width, int height) {
     }
 
-    private static Decoded decode(byte[] upload, String format) {
+    private static Decoded decode(byte[] upload, String format, int maxEdge) {
         ImageReader reader = ImageIO.getImageReadersByFormatName(format).next();
         AtomicBoolean damaged = new AtomicBoolean();
         reader.addIIOReadWarningListener((source, warning) -> damaged.set(true));
@@ -134,7 +139,7 @@ public class LogoImages {
             int height = reader.getHeight(0);
             requireDecodable(width, height);
             ImageReadParam param = reader.getDefaultReadParam();
-            int step = Math.max(1, Math.max(width, height) / (DECODE_MARGIN * MAX_EDGE));
+            int step = Math.max(1, Math.max(width, height) / (DECODE_MARGIN * maxEdge));
             param.setSourceSubsampling(step, step, 0, 0);
             BufferedImage image = reader.read(0, param);
             if (damaged.get()) {
@@ -171,8 +176,8 @@ public class LogoImages {
      * Halves the picture while it is more than twice too large, then draws it at its final size, which is computed
      * from the original size (subsampling rounds).
      */
-    private static BufferedImage scale(Decoded decoded) {
-        double factor = Math.min(1.0, (double) MAX_EDGE / Math.max(decoded.width(), decoded.height()));
+    private static BufferedImage scale(Decoded decoded, int maxEdge) {
+        double factor = Math.min(1.0, (double) maxEdge / Math.max(decoded.width(), decoded.height()));
         int width = Math.max(1, (int) Math.round(decoded.width() * factor));
         int height = Math.max(1, (int) Math.round(decoded.height() * factor));
         BufferedImage current = decoded.image();
@@ -197,12 +202,18 @@ public class LogoImages {
         return target;
     }
 
-    private static byte[] encode(BufferedImage image) {
-        ImageWriter writer = ImageIO.getImageWritersByFormatName(OUTPUT_FORMAT).next();
+    private static byte[] encode(BufferedImage image, PictureUse use) {
+        boolean jpeg = use.isPhoto() && !image.getColorModel().hasAlpha();
+        ImageWriter writer = ImageIO.getImageWritersByFormatName(jpeg ? JPEG_FORMAT : PNG_FORMAT).next();
+        ImageWriteParam param = writer.getDefaultWriteParam();
+        if (jpeg) {
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(JPEG_QUALITY);
+        }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ImageOutputStream output = new MemoryCacheImageOutputStream(bytes)) {
             writer.setOutput(output);
-            writer.write(image);
+            writer.write(null, new IIOImage(image, null, null), param);
         } catch (IOException impossible) {
             throw new UncheckedIOException("Writing to memory failed", impossible);
         } finally {
