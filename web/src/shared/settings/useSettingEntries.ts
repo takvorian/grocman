@@ -1,5 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { api, call, ErrorCode, isApiError, type ApiError, type SettingChangeRequest, type SettingResponse } from '@/api';
+import {
+  api, call, ErrorCode, isApiError, type ApiError, type SettingChangeRequest, type SettingResponse,
+} from '@/api';
 import { developerLog } from '@/shared/composables/developerLog';
 import { confirm } from '@/shared/composables/confirmation';
 import {
@@ -140,8 +142,10 @@ export function useSettingEntries(options: SettingEntriesOptions) {
    * messages; unchanged entries follow the server; an entry with the user's unsaved change keeps it and the version it
    * was read with, so that a later save cannot silently overwrite a change made meanwhile.
    */
-  function adopt(settings: readonly SettingResponse[], replaced: (entry: MutableEntry, next: SettingResponse) => boolean):
-    void {
+  function adopt(
+    settings: readonly SettingResponse[],
+    replaced: (entry: MutableEntry, next: SettingResponse) => boolean,
+  ): void {
     const previous = new Map(entries.value.map((entry) => [entry.setting.key, entry]));
     entries.value = withTexts(settings).map(({ setting, texts }) => {
       const entry = previous.get(setting.key);
@@ -349,7 +353,8 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   return {
     entries: computed<readonly SettingEntry[]>(() => entries.value
       .map((entry) => ({ ...entry, errors: stored.fieldMessages(entry.errors) }))),
-    loading, busy, message, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed, canChange: options.canChange,
+    loading, busy, message, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed,
+    canChange: options.canChange,
   };
 }
 
