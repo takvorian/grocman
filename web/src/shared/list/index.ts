@@ -12,6 +12,7 @@ export {
   type ChoiceFilter, type DateRange, type DateRangeFilter, type FilterDefinitions, type FilterValues, type ListFilter,
   type MultiChoiceFilter, type NumberRange, type NumberRangeFilter, type TextFilter,
 } from './filters';
+export { comparisonKey } from './comparisonKey';
 export { containsText, pageLocally, type LocalPageOptions } from './localPage';
 export {
   DEFAULT_PAGE_SIZES, EXPORT_REQUEST_TIMEOUT_MS, EXPORT_ROW_LIMIT, listHeaders, MAX_PAGE_SIZE, pageParams,

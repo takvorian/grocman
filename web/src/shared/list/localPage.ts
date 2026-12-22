@@ -1,4 +1,5 @@
 import { compareText, plainDecimal, type Decimal } from '@/shared/format';
+import { comparisonKey } from './comparisonKey';
 import { columnType, type CellValue, type ListColumn } from './columns';
 import type { FilterDefinitions, FilterValues } from './filters';
 import type { ListQuery, Page } from './useListView';
@@ -24,10 +25,9 @@ function compareValues(left: CellValue, right: CellValue, numeric: boolean, loca
   return compareText(locale, String(left), String(right));
 }
 
-/** Whether a text contains the search text, ignoring case and accents as the server's name search does (`matches`). */
+/** Whether a name contains the search text by the rules of the server's name search (for `matches`). */
 export function containsText(text: string, search: string): boolean {
-  const fold = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss');
-  return fold(text).includes(fold(search));
+  return comparisonKey(text).includes(comparisonKey(search));
 }
 
 /**
