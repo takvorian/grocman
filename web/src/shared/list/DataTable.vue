@@ -5,7 +5,7 @@ import { useText } from '@/shared/i18n';
 import {
   UiButton, UiIcon, UiLiveRegion, UiMenuButton, UiMessage, useAnnouncer, type IconName, type MenuEntry,
 } from '@/shared/ui';
-import { alignsEnd, cellText, type CellFormat, type CellValue, type ListColumn } from './columns';
+import { alignsEnd, cellText, staysOnOneLine, type CellFormat, type CellValue, type ListColumn } from './columns';
 import type { FilterDefinitions } from './filters';
 import ListColumnChooser from './ListColumnChooser.vue';
 import ListExportStatus from './ListExportStatus.vue';
@@ -83,9 +83,21 @@ function sortIcon(column: ListColumn<Row, S>): IconName {
   return state === 'ascending' ? 'sortAscending' : state === 'descending' ? 'sortDescending' : 'sortable';
 }
 
+/** The width that limits a column's content; a value on one line has none. */
+function widthOf(column: ListColumn<Row, S>): ListColumn<Row, S>['width'] {
+  return staysOnOneLine(column) ? undefined : column.width;
+}
+
 function contentStyle(column: ListColumn<Row, S>): { minWidth: string; maxWidth: string } | undefined {
-  return column.width === undefined ? undefined
-    : { minWidth: `${column.width.min}rem`, maxWidth: `${column.width.max}rem` };
+  const width = widthOf(column);
+  return width === undefined ? undefined : { minWidth: `${width.min}rem`, maxWidth: `${width.max}rem` };
+}
+
+function contentClass(column: ListColumn<Row, S>): string | undefined {
+  if (staysOnOneLine(column)) {
+    return 'data-table__content--single-line';
+  }
+  return widthOf(column) === undefined ? undefined : 'data-table__content--limited';
 }
 
 function cellClass(column: ListColumn<Row, S>): string | undefined {
@@ -142,7 +154,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               :class="{ 'data-table__row--selected': list.options.isSelected?.(row) }">
               <component :is="index === 0 ? 'th' : 'td'" v-for="(column, index) in columns" :key="column.key"
                 :scope="index === 0 ? 'row' : undefined" :class="cellClass(column)">
-                <div :class="{ 'data-table__content--limited': column.width !== undefined }" :style="contentStyle(column)">
+                <div :class="contentClass(column)" :style="contentStyle(column)">
                   <slot :name="`cell-${column.key}`" :row="row" :value="column.value(row)"
                     :text="cellText(column, row, cellFormat)">
                     {{ cellText(column, row, cellFormat) || '–' }}
@@ -267,6 +279,10 @@ thead th {
 /* A column with a `width` may break inside a word, so its smallest width is that of the column definition. */
 .data-table__content--limited {
   overflow-wrap: anywhere;
+}
+
+.data-table__content--single-line {
+  white-space: nowrap;
 }
 
 tbody th {

@@ -50,4 +50,17 @@ describe('showing the chosen record (W07.1, Q-UX-1)', () => {
     expect(heading).toHaveFocus();
     expect(() => revealHeading(null, link)).not.toThrow();
   });
+
+  it('N3, W07.1: the focus moves only from where it was at the choice, or from nowhere', () => {
+    const menuItem = document.body.appendChild(document.createElement('div'));
+    menuItem.tabIndex = -1;
+    placeAt(window.innerHeight * 3);
+    menuItem.focus();
+    revealHeading(heading, link);
+    expect(menuItem).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+    menuItem.remove(); // what had the focus is gone: it is on the body
+    revealHeading(heading, link);
+    expect(heading).toHaveFocus();
+  });
 });
