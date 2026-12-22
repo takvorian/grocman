@@ -236,6 +236,29 @@ describe('form building block (W00.7)', () => {
       expect(await screen.findByText('Not possible now.')).toBeInTheDocument(); // back in the answer's language
     });
 
+  it('M1-W0 (6) Q-I18N-3: a switch while the save runs: field and form messages are in the language it was sent in',
+    async () => {
+      const { user, server } = await renderEdit();
+      const held = holdSave(server);
+      await user.type(field('Name'), '!');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+      server.on('PATCH', '/api/v1/me', async (request) => jsonResponse({ ...server.user,
+        language: (await request.json() as { language: string }).language, version: (server.user?.version ?? 0) + 1 }));
+      await user.click(screen.getByRole('radio', { name: 'Deutsch' }));
+      await vi.waitFor(() => expect(document.documentElement.lang).toBe('de'));
+      held.answer(problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors: [
+        { field: 'name', code: 'X', message: 'An English field message.' },
+        { field: 'internal', code: 'X', message: 'An English form message.' }] }));
+      await vi.waitFor(() => expect(field('Name'))
+        .toHaveAccessibleDescription('Bitte prüfen Sie diese Eingabe und speichern Sie erneut.'));
+      expect(screen.getByText(/^Die Begründung des Servers liegt in dieser Sprache nicht vor\./)).toBeInTheDocument();
+      expect(screen.queryByText(/An English/)).toBeNull();
+      await user.click(screen.getByRole('radio', { name: 'English' }));
+      await vi.waitFor(() => expect(field('Name')).toHaveAccessibleDescription('An English field message.'));
+      expect(screen.getByText('An English form message.')).toBeInTheDocument();
+    });
+
   it('W00.7: 409 says that someone else changed it; "reload" shows the current state, never overwrites', async () => {
     const { user, server, items } = await renderEdit();
     Object.assign(items[0] as DemoItem, { name: 'Butter (changed elsewhere)', version: 4 });

@@ -338,6 +338,25 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
     expect(screen.queryByText(/An English reason/)).toBeNull();
   });
 
+  it('M1-W0 (6) Q-I18N-3: the same for the message of a setting (400): it is in the language the save was sent in',
+    async () => {
+      const { user, server } = await openGeneral();
+      let answer: () => void = () => undefined;
+      server.on('PUT', '/api/v1/settings', () => new Promise<Response>((resolve) => {
+        answer = () => resolve(problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors: [
+          { field: 'settings[0].value', code: 'INVALID', message: 'An English field message.' }] }));
+      }));
+      await typeInto(user, 'Currency', 'NOK');
+      await save(user);
+      await switchLanguage(user, server, 'Deutsch');
+      answer();
+      await vi.waitFor(() => expect(field('Währung'))
+        .toHaveAccessibleDescription(/Bitte prüfen Sie diese Eingabe und speichern Sie erneut\./));
+      expect(screen.queryByText('An English field message.')).toBeNull();
+      await switchLanguage(user, server, 'English');
+      expect(field('Currency')).toHaveAccessibleDescription(/An English field message\./);
+    });
+
   it('W00.7: leaving the page with unsaved settings asks first', async () => {
     const { router, user } = await openGeneral();
     await typeInto(user, 'Currency', 'SEK');

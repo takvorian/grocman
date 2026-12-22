@@ -45,6 +45,21 @@ function holdSaves(server: FakeServer, backend: TextsBackend): () => void {
   });
 }
 
+/** Switches the language in the header, as the user does. */
+function languageSwitch(server: FakeServer, user: ReturnType<typeof userEvent.setup>):
+  (name: 'Deutsch' | 'English') => Promise<void> {
+  server.on('PATCH', '/api/v1/me', async (request) => {
+    const { language } = await request.json() as { language: string };
+    server.user = { ...withPermissions('SETTINGS_ADMIN'), language, version: (server.user?.version ?? 0) + 1 };
+    return jsonResponse(server.user);
+  });
+  return async (name) => {
+    await user.click(screen.getByRole('radio', { name }));
+    await screen.findByRole('heading', { level: 1,
+      name: name === 'Deutsch' ? 'Sprachen & Texte' : 'Languages & texts' });
+  };
+}
+
 function textField(key: string, language: string): HTMLElement {
   return screen.getByRole('textbox', { name: `Text of ${key} in ${language}` });
 }
@@ -440,17 +455,8 @@ describe('W25 text table: editing while the server answers', () => {
 
   it('M1-W0 (6) Q-I18N-3: the own and the server\'s messages of a cell follow a language switch, there and back', async () => {
     const { server, user } = await renderTexts();
-    server.on('PATCH', '/api/v1/me', async (request) => {
-      const { language } = await request.json() as { language: string };
-      server.user = { ...withPermissions('SETTINGS_ADMIN'), language, version: (server.user?.version ?? 0) + 1 };
-      return jsonResponse(server.user);
-    });
+    const switchTo = languageSwitch(server, user);
     const german = (): HTMLElement => screen.getByRole('textbox', { name: /web\.nav\.stock/ });
-    async function switchTo(name: 'Deutsch' | 'English'): Promise<void> {
-      await user.click(screen.getByRole('radio', { name }));
-      await screen.findByRole('heading', { level: 1,
-        name: name === 'Deutsch' ? 'Sprachen & Texte' : 'Languages & texts' });
-    }
 
     await user.click(editButton('web.nav.stock', 'Deutsch'));
     await user.clear(german());
@@ -471,6 +477,25 @@ describe('W25 text table: editing while the server answers', () => {
     await switchTo('English');
     expect(german()).toHaveAccessibleDescription(/The text contains characters/);
   });
+
+  it('M1-W0 (6) Q-I18N-3: a switch while a cell is saved: its message is in the language the save was sent in',
+    async () => {
+      const { server, user, backend } = await renderTexts();
+      const switchTo = languageSwitch(server, user);
+      const release = holdSaves(server, backend);
+      const german = (): HTMLElement => screen.getByRole('textbox', { name: /web\.nav\.stock/ });
+      await user.click(editButton('web.nav.stock', 'Deutsch'));
+      await user.type(german(), SERVER_REFUSED);
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(1));
+      await switchTo('Deutsch');
+      release();
+      await vi.waitFor(() => expect(german())
+        .toHaveAccessibleDescription(/Bitte prüfen Sie diese Eingabe und speichern Sie erneut\./));
+      expect(screen.queryByText(/The text contains characters/)).toBeNull();
+      await switchTo('English');
+      expect(german()).toHaveAccessibleDescription(/The text contains characters/);
+    });
 
   it('W00.7: leaving while a save runs that is then refused asks about the text that really was not saved',
     async () => {
