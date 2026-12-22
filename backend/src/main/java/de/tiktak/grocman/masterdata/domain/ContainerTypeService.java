@@ -55,7 +55,8 @@ public class ContainerTypeService {
         Pageable sorted = SortAliases.replace(pageable, SORT_ALIASES);
         Page<ContainerType> page = filter.active() == null ? containerTypes.findAll(sorted)
                 : containerTypes.findByActive(filter.active(), sorted);
-        Map<Long, UseCounts> uses = usages.count(RecordKind.CONTAINER_TYPE, page.getContent().stream().map(ContainerType::getId).toList());
+        Map<Long, UseCounts> uses = usages.count(RecordKind.CONTAINER_TYPE,
+                page.map(ContainerType::getId).getContent());
         return page.map(type -> ContainerTypeView.of(type, uses.get(type.getId()).total()));
     }
 

@@ -3,8 +3,8 @@ package de.tiktak.grocman.masterdata.domain;
 import org.springframework.stereotype.Service;
 
 /**
- * Replaces the logo of a store (FM-L-2): the picture is checked and scaled ({@link PictureImages}) before the transaction
- * starts, so no database connection is held while decoding.
+ * Replaces the logo of a store (FM-L-2): the picture is checked and scaled ({@link PictureImages}) before the
+ * transaction starts, so no database connection is held while decoding.
  */
 @Service
 public class StoreLogoService {

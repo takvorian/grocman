@@ -10,7 +10,8 @@ import org.springframework.context.annotation.Bean;
 /**
  * Stands in for the use counters of later modules (products M1, stock M2, transitions M1-B4): tests add it with
  * {@code @Import(TestRecordUses.class)} and mark records as used with {@link #use}; unmarked records are unused.
- * Uses this module counts itself are reported by the real counters. Every master data integration test imports it, so they share one application context.
+ * Uses this module counts itself are reported by the real counters. Every master data integration test imports it, so
+ * they share one application context.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestRecordUses {
