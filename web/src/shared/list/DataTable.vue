@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string, C">
 import { computed, useId, watch } from 'vue';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import {
@@ -118,7 +119,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
           icon="download"
           :label="t('web.list.export')"
           :disabled="list.exporting.status === 'running' || status !== 'ready'"
-          @click="list.exportCsv()"
+          @click="keepingFocus(() => list.exportCsv())"
         />
       </div>
     </div>

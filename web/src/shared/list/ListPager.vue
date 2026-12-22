@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions">
 import { computed } from 'vue';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiSelectField } from '@/shared/ui';
@@ -13,6 +14,14 @@ const format = useFormat();
 const page = computed(() => props.list.page.value);
 const last = computed(() => props.list.pageCount.value - 1);
 const sizes = computed(() => props.list.pageSizes.map((size) => ({ value: String(size), label: format.number(size) })));
+
+/** Q-UX-1: on the first and last page the pressed button is disabled: the focus stays in the pager. */
+function goTo(target: number): void {
+  void keepingFocus(() => {
+    props.list.setPage(target);
+    return Promise.resolve();
+  });
+}
 </script>
 
 <template>
@@ -26,18 +35,18 @@ const sizes = computed(() => props.list.pageSizes.map((size) => ({ value: String
       :model-value="String(list.size.value)"
       @update:model-value="list.setSize(Number($event))"
     />
-    <nav class="list-pager__pages" :aria-label="t('web.list.pages')">
+    <nav class="list-pager__pages" :aria-label="t('web.list.pages')" tabindex="-1" data-focus-home>
       <UiButton variant="quiet" icon="firstPage" :aria-label="t('web.list.firstPage')" :disabled="page === 0"
-        @click="list.setPage(0)" />
+        @click="goTo(0)" />
       <UiButton variant="quiet" icon="previousPage" :aria-label="t('web.list.previousPage')" :disabled="page === 0"
-        @click="list.setPage(page - 1)" />
+        @click="goTo(page - 1)" />
       <span class="list-pager__position">
         {{ t('web.list.pageOf', [format.number(page + 1), format.number(list.pageCount.value)]) }}
       </span>
       <UiButton variant="quiet" icon="nextPage" :aria-label="t('web.list.nextPage')" :disabled="page >= last"
-        @click="list.setPage(page + 1)" />
+        @click="goTo(page + 1)" />
       <UiButton variant="quiet" icon="lastPage" :aria-label="t('web.list.lastPage')" :disabled="page >= last"
-        @click="list.setPage(last)" />
+        @click="goTo(last)" />
     </nav>
   </div>
 </template>

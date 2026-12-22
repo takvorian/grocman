@@ -711,4 +711,50 @@ describe('list building block (W00.6, Q-UX-2)', () => {
         style.remove();
       }
     });
+
+  it('M1-W0b (N1) W00.6, Q-UX-1: the popups of columns and a multi-choice filter close on Escape, a press beside them '
+    + 'and when the focus leaves', async () => {
+    const { user } = await renderDemo();
+    const columns = { opener: screen.getByRole('button', { name: 'Columns' }), first: 'Category',
+      isOpen: () => screen.getByRole('button', { name: 'Columns' }).getAttribute('aria-expanded') === 'true' };
+    const summary = screen.getByText('Categories: All');
+    const filter = { opener: summary, first: 'Fruit', isOpen: () => summary.closest('details')?.open === true };
+    for (const { opener, first, isOpen } of [columns, filter]) {
+      const inside = () => screen.getByRole('checkbox', { name: first });
+      await user.click(opener);
+      expect(isOpen()).toBe(true);
+      inside().focus();
+      await user.keyboard('{Escape}');
+      expect(isOpen()).toBe(false);
+      expect(opener).toHaveFocus();
+
+      await user.click(opener);
+      inside().focus();
+      await user.click(inside().closest('fieldset')?.querySelector('legend') as Element); // inside: stays open
+      expect(isOpen()).toBe(true);
+      await user.click(screen.getByText(/^Page 1 of/)); // text, takes no focus
+      expect(isOpen()).toBe(false);
+
+      await user.click(opener);
+      inside().focus();
+      screen.getByRole('searchbox', { name: 'Search items' }).focus();
+      await settle();
+      expect(isOpen()).toBe(false);
+      expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveFocus();
+    }
+  });
+
+  it('M1-W0b (N3) W00.6, Q-UX-1: on the last and the first page the focus stays in the pager', async () => {
+    const { user } = await renderDemo();
+    const pages = screen.getByRole('navigation', { name: 'Pages' });
+    for (const [button, position] of [['Last page', 'Page 3 of 3'], ['Previous page', 'Page 2 of 3'],
+      ['Previous page', 'Page 1 of 3'], ['Next page', 'Page 2 of 3'], ['Next page', 'Page 3 of 3'],
+      ['First page', 'Page 1 of 3']] as const) {
+      const pressed = screen.getByRole('button', { name: button });
+      await user.click(pressed);
+      await screen.findByText(position);
+      await settle();
+      expect(pressed.matches(':disabled') ? pages : pressed).toHaveFocus();
+    }
+  });
 });
