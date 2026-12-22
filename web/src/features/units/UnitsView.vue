@@ -132,10 +132,13 @@ async function created(unit: Unit, save: LeaveRequests): Promise<void> {
 
 /** What the conversion dialog edits; it is open at once, so nothing else can be started while it loads the units. */
 const editing = ref<ConversionEntry>();
+/** Counts the openings: each gets a dialog of its own, so an answer meant for one never reaches the next. */
+const opening = ref(0);
 const conversionGone = ref(false);
 
 function openConversion(entry: ConversionEntry): void {
   conversionGone.value = false;
+  opening.value += 1;
   editing.value = entry;
 }
 
@@ -195,8 +198,8 @@ function conversionDeleted(): Promise<void> {
   </div>
   <template v-if="canWrite">
     <UnitCreateDialog :open="creating" @close="creating = false" @created="created" />
-    <ConversionDialog :entry="editing" @close="editing = undefined" @saved="conversionSaved" @changed="refresh()"
-      @gone="conversionDeleted" />
+    <ConversionDialog v-if="editing !== undefined" :key="opening" :entry="editing" @close="editing = undefined"
+      @saved="conversionSaved" @changed="refresh()" @gone="conversionDeleted" />
   </template>
 </template>
 

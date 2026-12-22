@@ -64,18 +64,24 @@ async function load(): Promise<void> {
 }
 
 /**
- * The current state after a change on the page: the use count, and what someone else changed meanwhile. Fields with
- * input keep it. An answer older than the state shown (a save overtook it) changes nothing.
+ * The current state after a change on the page. A form without input follows what someone else changed meanwhile. One
+ * with input keeps its values and its version, so that saving it is answered with the conflict instead of replacing
+ * the other change unseen; only the use count is taken. An answer older than the state shown changes nothing.
  */
 async function refresh(): Promise<void> {
   if (record.state.value !== 'ready') {
     return;
   }
   const current = await record.run(() => loadUnit(record.id, leaving.signal));
-  if (current !== undefined && current.version >= (unit.value?.version ?? 0)) {
-    unit.value = current;
-    form.rebase(unitValues(current), current.version);
+  if (current === undefined || unit.value === undefined || current.version < unit.value.version) {
+    return;
   }
+  if (form.dirty.value) {
+    unit.value = { ...unit.value, usageCount: current.usageCount };
+    return;
+  }
+  unit.value = current;
+  form.rebase(unitValues(current), current.version);
 }
 
 /** Puts the focus on the unit's heading and brings it into view. */

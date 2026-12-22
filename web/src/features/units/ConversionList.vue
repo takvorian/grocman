@@ -43,14 +43,13 @@ function scopeName(scope: ConversionScope): string {
 
 /** In rem: a long name or note wraps instead of widening the list beside the units (Q-UX-1). */
 const FROM_WIDTH = { min: 5.5, max: 14 };
-const TO_WIDTH = { min: 4.5, max: 12 };
 const NOTE_WIDTH = { min: 4, max: 20 };
 
 const columns = listColumns<Conversion>()([
   { key: 'from', label: textKey('web.units.conversions.from'), value: fromSide, sortField: 'fromUnit',
     hideable: false, width: FROM_WIDTH },
   { key: 'to', label: textKey('web.units.conversions.to'), value: toSide, sortField: 'toUnit',
-    hideable: false, width: TO_WIDTH },
+    hideable: false, singleLine: true },
   ...(ofUnit ? [{ key: 'scope', label: textKey('web.units.conversions.scope'),
     value: (conversion: Conversion) => scopeName(conversion.scope) }] : []),
   { key: 'note', label: textKey('web.units.conversions.note'), value: (conversion) => conversion.note,

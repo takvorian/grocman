@@ -50,8 +50,8 @@ export function deleteUnit(id: number, headers: Record<string, string>): Promise
   return call(api.deleteUnit({ path: { id }, headers }));
 }
 
-export function loadConversion(id: number): Promise<Conversion> {
-  return call(api.getUnitConversion({ path: { id } }));
+export function loadConversion(id: number, signal?: AbortSignal): Promise<Conversion> {
+  return call(api.getUnitConversion({ path: { id }, signal }));
 }
 
 /** FM-U-1: the API creates global conversions; those of a product or barcode are maintained with the product. */

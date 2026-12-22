@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
 import { ErrorCode, isApiError } from '@/api';
 import { decimal, FormActions, FormStatus, maxLength, required, useForm, type Validator } from '@/shared/form';
 import { fromApiNumber, isCanonicalDecimal, toApiNumber } from '@/shared/format';
@@ -13,11 +13,11 @@ import {
 /**
  * W07.2, FM-U-1: a global conversion, new or changed: "1 from-unit = factor × to-unit". Both directions follow from
  * the one entry (FM-U-2), so the server refuses a second one for the same two units.
+ *
+ * One instance per opening: the page renders it while the dialog is open, with a new `key` each time. So the fields,
+ * what is sent and every answer belong to this one entry; a late answer finds nothing left to change.
  */
-const props = defineProps<{
-  /** What to edit; the dialog is open while there is something. */
-  entry?: ConversionEntry;
-}>();
+const props = defineProps<{ entry: ConversionEntry }>();
 /** `changed`: the list shows an outdated state; `gone`: someone else deleted the conversion. */
 const emit = defineEmits<{ close: []; saved: []; changed: []; gone: [] }>();
 const { t } = useText();
@@ -36,15 +36,18 @@ const differentUnits: Validator = (value, { values }) => (value !== '' && value 
 const positive: Validator = (value) => (isCanonicalDecimal(value) && (value === '0' || value.startsWith('-'))
   ? { code: 'POSITIVE', key: textKey('web.units.conversion.factorPositive') } : undefined);
 
-/**
- * The entry the fields were filled from; `undefined` conversion = a new one. What is sent (id, version, values) comes
- * from here and the form alone, never from the prop, so it always belongs to one conversion.
- */
-const source = ref<ConversionEntry>({});
+/** The conversion as last loaded; `undefined` = a new one. */
+const conversion = ref(props.entry.conversion);
+/** D31 g: a new conversion does not start with an inactive unit. */
+const startUnit = conversion.value === undefined && props.entry.fromUnit?.active === true ? props.entry.fromUnit
+  : undefined;
+/** Closing the dialog cancels what it still reads. */
+const closed = new AbortController();
+onScopeDispose(() => closed.abort());
 
 const form = useForm({
   id: 'conversion',
-  initial: EMPTY,
+  initial: { ...EMPTY, fromUnitId: startUnit === undefined ? '' : String(startUnit.id) },
   rules: {
     fromUnitId: [required()],
     toUnitId: [required(), differentUnits],
@@ -57,17 +60,20 @@ const form = useForm({
       fromUnitId: Number(values.fromUnitId), toUnitId: Number(values.toUnitId),
       factor: toApiNumber(values.factor) as number, note: values.note.trim() || undefined, // the factor is required
     };
-    const { conversion } = source.value;
-    return conversion === undefined ? createConversion(body) : updateConversion(conversion.id, { ...body, version });
+    return conversion.value === undefined ? createConversion(body)
+      : updateConversion(conversion.value.id, { ...body, version });
   }),
   reload: async () => {
-    const { conversion } = source.value;
-    if (conversion !== undefined) {
-      await noticingGone(async () => edit(await loadConversion(conversion.id)));
+    const id = conversion.value?.id;
+    if (id !== undefined) {
+      await noticingGone(async () => edit(await loadConversion(id, closed.signal)));
       emit('changed');
     }
   },
 });
+if (conversion.value !== undefined) {
+  edit(conversion.value);
+}
 
 /** A 404 means that the conversion is gone: the page closes the dialog and says so. */
 async function noticingGone<T>(request: () => Promise<T>): Promise<T | undefined> {
@@ -85,76 +91,67 @@ async function noticingGone<T>(request: () => Promise<T>): Promise<T | undefined
 
 /** Every unit, by name; `undefined` until loaded: then only those of the entry can be named. */
 const units = ref<readonly Unit[]>();
+const unitsLoading = ref(false);
+/** Stays until the units are there, so that "try again" keeps the focus while it loads. */
 const unitsFailed = ref(false);
-let loading: AbortController | undefined;
-onScopeDispose(() => loading?.abort());
+const failure = ref<HTMLElement | null>(null);
 
 /** D31 g: an inactive unit is offered only where the conversion already has it, never for a new conversion. */
 const options = computed(() => {
-  const { conversion, fromUnit } = source.value;
-  const own = conversion === undefined ? [] : [conversion.fromUnit, conversion.toUnit];
+  const own = conversion.value === undefined ? [] : [conversion.value.fromUnit, conversion.value.toUnit];
   const offered = units.value?.filter((unit) => unit.active || own.some(({ id }) => id === unit.id))
-    ?? (fromUnit === undefined ? own : [fromUnit]);
+    ?? (startUnit === undefined ? own : [startUnit]);
   return offered.map((unit) => ({ value: String(unit.id),
     label: t('web.units.conversion.unitOption', [unit.name, unit.abbreviation]) }));
 });
-const unitPlaceholder = computed(() => (units.value === undefined && !unitsFailed.value
+const unitPlaceholder = computed(() => (unitsLoading.value
   ? t('web.units.conversion.loadingUnits') : t('web.units.conversion.chooseUnit')));
 
-function edit(conversion: Conversion): void {
-  source.value = { conversion };
+function edit(current: Conversion): void {
+  conversion.value = current;
   form.load({
-    fromUnitId: String(conversion.fromUnit.id), toUnitId: String(conversion.toUnit.id),
-    factor: fromApiNumber(conversion.factor), note: conversion.note ?? '',
-  }, conversion.version);
-}
-
-function create(fromUnit?: Unit): void {
-  const start = fromUnit?.active === true ? fromUnit : undefined;
-  source.value = { fromUnit: start };
-  form.load({ ...EMPTY, fromUnitId: start === undefined ? '' : String(start.id) });
+    fromUnitId: String(current.fromUnit.id), toUnitId: String(current.toUnit.id),
+    factor: fromApiNumber(current.factor), note: current.note ?? '',
+  }, current.version);
 }
 
 async function loadUnits(): Promise<void> {
-  loading?.abort();
-  const own = new AbortController();
-  loading = own;
-  unitsFailed.value = false;
-  units.value = undefined;
+  if (unitsLoading.value) {
+    return;
+  }
+  unitsLoading.value = true;
   try {
-    const all = await loadAllUnits(own.signal);
-    if (!own.signal.aborted) {
-      units.value = all;
-      dropStartUnitGone();
-    }
+    units.value = await loadAllUnits(closed.signal);
+    dropStartUnitGone();
+    await endFailure();
   } catch (error) {
     if (!isApiError(error)) {
       throw error;
     }
-    unitsFailed.value = !own.signal.aborted;
+    unitsFailed.value = true;
+  } finally {
+    unitsLoading.value = false;
+  }
+}
+
+/** W00.7: "try again" goes; the focus it had goes on to the first field instead of leaving the dialog. */
+async function endFailure(): Promise<void> {
+  const focused = failure.value?.contains(document.activeElement) === true;
+  unitsFailed.value = false;
+  if (focused) {
+    await nextTick();
+    document.getElementById(form.idOf('fromUnitId'))?.focus();
   }
 }
 
 /** The chosen unit was deactivated or deleted by someone else meanwhile: a new conversion does not start with it. */
 function dropStartUnitGone(): void {
-  const { fromUnit } = source.value;
-  if (fromUnit !== undefined && !options.value.some((option) => option.value === String(fromUnit.id))) {
+  if (startUnit !== undefined && !options.value.some((option) => option.value === String(startUnit.id))) {
     form.rebase(EMPTY);
   }
 }
 
-watch(() => props.entry, (entry) => {
-  if (entry === undefined) {
-    loading?.abort();
-    return;
-  }
-  if (entry.conversion === undefined) {
-    create(entry.fromUnit);
-  } else {
-    edit(entry.conversion);
-  }
-  void loadUnits();
-}, { immediate: true });
+void loadUnits();
 
 /** "Two different units" stands at the second unit, but choosing another first unit mends it too. */
 watch(() => form.values.fromUnitId, () => {
@@ -163,11 +160,12 @@ watch(() => form.values.fromUnitId, () => {
   }
 });
 
-const title = computed(() => (source.value.conversion === undefined ? t('web.units.conversion.newTitle')
+const title = computed(() => (conversion.value === undefined ? t('web.units.conversion.newTitle')
   : t('web.units.conversion.editTitle')));
 
+/** W00.7: not while the save runs: its answer decides (it closes the dialog, or says why it was refused). */
 async function close(): Promise<void> {
-  if (await form.confirmDiscard()) {
+  if (!form.busy.value && await form.confirmDiscard()) {
     emit('close');
   }
 }
@@ -180,11 +178,11 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <UiDialog :open="entry !== undefined" :title="title" :close-label="t('web.dialog.close')" @close="close">
+  <UiDialog open :title="title" :close-label="t('web.dialog.close')" @close="close">
     <form class="conversion-dialog" novalidate @submit.prevent="submit">
       <p class="conversion-dialog__hint">{{ t('web.units.conversion.hint') }}</p>
-      <div v-if="unitsFailed" class="conversion-dialog__failure">
-        <span role="alert">{{ t('web.units.conversion.unitsFailed') }}</span>
+      <div v-if="unitsFailed" ref="failure" class="conversion-dialog__failure">
+        <span v-if="!unitsLoading" role="alert">{{ t('web.units.conversion.unitsFailed') }}</span>
         <UiButton variant="secondary" icon="reload" :label="t('web.record.failed.retry')" @click="loadUnits" />
       </div>
       <UiSelectField v-bind="form.bind('fromUnitId')" :label="t('web.units.conversion.fromUnit')" :options="options"
