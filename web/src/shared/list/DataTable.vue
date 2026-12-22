@@ -83,8 +83,9 @@ function sortIcon(column: ListColumn<Row, S>): IconName {
   return state === 'ascending' ? 'sortAscending' : state === 'descending' ? 'sortDescending' : 'sortable';
 }
 
-function contentStyle(column: ListColumn<Row, S>): { maxWidth: string } | undefined {
-  return column.maxWidth === undefined ? undefined : { maxWidth: `${column.maxWidth}rem` };
+function contentStyle(column: ListColumn<Row, S>): { minWidth: string; maxWidth: string } | undefined {
+  return column.width === undefined ? undefined
+    : { minWidth: `${column.width.min}rem`, maxWidth: `${column.width.max}rem` };
 }
 
 function cellClass(column: ListColumn<Row, S>): string | undefined {
@@ -141,7 +142,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               :class="{ 'data-table__row--selected': list.options.isSelected?.(row) }">
               <component :is="index === 0 ? 'th' : 'td'" v-for="(column, index) in columns" :key="column.key"
                 :scope="index === 0 ? 'row' : undefined" :class="cellClass(column)">
-                <div class="data-table__content" :style="contentStyle(column)">
+                <div :class="{ 'data-table__content--limited': column.width !== undefined }" :style="contentStyle(column)">
                   <slot :name="`cell-${column.key}`" :row="row" :value="column.value(row)"
                     :text="cellText(column, row, cellFormat)">
                     {{ cellText(column, row, cellFormat) || '–' }}
@@ -247,7 +248,11 @@ thead th {
 }
 
 .data-table__table--compact :is(th, td) {
-  padding-inline: var(--app-space-2);
+  padding-inline: 0.375rem;
+}
+
+.data-table__table--compact .data-table__actions {
+  padding-inline: 0;
 }
 
 .data-table__table--compact thead th {
@@ -259,9 +264,9 @@ thead th {
   text-align: start;
 }
 
-/* Breaks inside a word only where a column limits its width (`maxWidth`): otherwise the cell is as wide as the word. */
-.data-table__content {
-  overflow-wrap: break-word;
+/* A column with a `width` may break inside a word, so its smallest width is that of the column definition. */
+.data-table__content--limited {
+  overflow-wrap: anywhere;
 }
 
 tbody th {

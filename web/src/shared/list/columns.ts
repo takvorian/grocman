@@ -33,10 +33,11 @@ export interface ListColumn<Row, S extends string = string> {
   /** Hidden until the user shows it. Default `false`. */
   hiddenByDefault?: boolean;
   /**
-   * The widest the cells of a text column get, in rem: longer text wraps, also within a word, so that one long name
-   * does not widen the table. Default: as wide as the content.
+   * The width of a text column's content in rem: as wide as the text up to `max`, down to `min` where the table is
+   * short of space. Longer text wraps, also within a word, so that one long name does not widen the table. Default: as
+   * wide as the content, never narrower than its longest word.
    */
-  maxWidth?: number;
+  width?: { min: number; max: number };
   /** `number`: the most decimals shown in the table (the export keeps all). */
   fractionDigits?: number;
 }
