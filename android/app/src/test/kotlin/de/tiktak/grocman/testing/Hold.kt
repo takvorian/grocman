@@ -1,8 +1,10 @@
 package de.tiktak.grocman.testing
 
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * One caller held at a point of a fake until the test releases it: the test waits for the caller itself
@@ -19,8 +21,12 @@ class Hold {
     }
 
     internal suspend fun suspendCaller() {
-        arrived.complete(Unit)
-        released.await()
+        suspendCancellableCoroutine { caller ->
+            val registration = released.invokeOnCompletion { caller.resume(Unit) }
+            caller.invokeOnCancellation { registration.dispose() }
+            // Last: whoever sees the arrival can cancel the waiting caller, a release then comes too late.
+            arrived.complete(Unit)
+        }
     }
 
     /** For callers that are threads (the fake server). */

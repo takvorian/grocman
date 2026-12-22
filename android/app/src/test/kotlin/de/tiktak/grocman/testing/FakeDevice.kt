@@ -12,6 +12,7 @@ import de.tiktak.grocman.core.security.UnlockAvailability
 import de.tiktak.grocman.core.security.UnlockOutcome
 import de.tiktak.grocman.core.security.UnlockProblem
 import de.tiktak.grocman.core.security.UnlockPromptTexts
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -39,13 +40,19 @@ class FakeClock(start: Long = 1_000_000L) : MonotonicClock {
 
     private val sleeping = MutableStateFlow(0)
 
+    /** For every sleeper the time it last found too early; a sleeper whose time has come stays unsettled until it left. */
+    private val foundTooEarly = ConcurrentHashMap<Any, Long>()
+
     /** Wakes when the test has moved the clock far enough. */
     override suspend fun sleep(millis: Long) {
         val until = now + millis
+        val sleeper = Any()
+        foundTooEarly[sleeper] = NOT_YET
         sleeping.update { it + 1 }
         try {
-            time.first { it >= until }
+            time.first { current -> (current >= until).also { due -> if (!due) foundTooEarly[sleeper] = current } }
         } finally {
+            foundTooEarly.remove(sleeper)
             sleeping.update { it - 1 }
         }
     }
@@ -53,8 +60,15 @@ class FakeClock(start: Long = 1_000_000L) : MonotonicClock {
     /** Waits until exactly [count] coroutines sleep on this clock: a timer has been started, or stopped. */
     suspend fun awaitSleepers(count: Int) = eventually { sleeping.first { it == count } }
 
+    /** Waits until every sleeper has seen the current time: those still asleep are asleep because it is too early. */
+    suspend fun awaitSettled() = awaitCondition { foundTooEarly.values.all { it == now } }
+
     fun advanceMinutes(minutes: Long) {
         now += minutes * 60_000L
+    }
+
+    private companion object {
+        const val NOT_YET = Long.MIN_VALUE
     }
 }
 
