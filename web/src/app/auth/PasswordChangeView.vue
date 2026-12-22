@@ -7,6 +7,7 @@ import LanguageSwitcher from '@/app/shell/LanguageSwitcher.vue';
 import { useSessionStore } from '@/app/stores/session';
 import BarePage from '@/app/views/BarePage.vue';
 import { usePasswordRules } from '@/shared/account';
+import { serverFieldMessage, TRY_AGAIN, useStoredMessages } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import { AppLogo, UiButton, UiMessage, UiTextField, type FieldMessage } from '@/shared/ui';
 
@@ -21,7 +22,8 @@ const NEW_FIELD = 'newPassword';
 const REPEAT_MISMATCH = 'REPEAT_MISMATCH';
 const REQUIRED = 'REQUIRED';
 
-const { t } = useText();
+const { t, locale } = useText();
+const messages = useStoredMessages();
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
@@ -31,6 +33,8 @@ const newPassword = ref('');
 const repeatedPassword = ref('');
 const busy = ref(false);
 const failure = ref<ApiError | null>(null);
+/** The language of the server's messages in `failure`: the page's when the request was sent (Q-I18N-3). */
+const failureLanguage = ref('');
 const repeatMismatch = ref(false);
 const rules = usePasswordRules('own');
 
@@ -50,9 +54,15 @@ function requiredErrors(id: FieldId): FieldMessage[] {
   return empty.value.includes(id) ? [{ code: REQUIRED, message: t('web.form.required') }] : [];
 }
 
+/** The server's messages of a field in the language of the page now. */
+function serverErrors(field: string): FieldMessage[] {
+  return messages.fieldMessages((failure.value?.errorsOf(field) ?? [])
+    .map((error) => serverFieldMessage(error, failureLanguage.value)));
+}
+
 const currentErrors = computed(() => [...requiredErrors('password-current'),
-  ...failure.value?.errorsOf(CURRENT_FIELD) ?? []]);
-const newErrors = computed(() => [...requiredErrors('password-new'), ...failure.value?.errorsOf(NEW_FIELD) ?? []]);
+  ...serverErrors(CURRENT_FIELD)]);
+const newErrors = computed(() => [...requiredErrors('password-new'), ...serverErrors(NEW_FIELD)]);
 const repeatErrors = computed<FieldMessage[]>(() => (repeatMismatch.value
   ? [{ code: REPEAT_MISMATCH, message: t('web.password.mismatch') }]
   : requiredErrors('password-repeat')));
@@ -72,7 +82,8 @@ const generalMessage = computed(() => {
   if (error === null || error.code === ErrorCode.VALIDATION_FAILED) {
     return '';
   }
-  return error.detail === '' ? t('web.password.unavailable') : error.detail;
+  return error.detail === '' ? t('web.password.unavailable')
+    : messages.text({ text: error.detail, language: failureLanguage.value }, TRY_AGAIN);
 });
 
 async function submit(): Promise<void> {
@@ -86,6 +97,7 @@ async function submit(): Promise<void> {
     return;
   }
   busy.value = true;
+  failureLanguage.value = locale.value;
   try {
     await session.changePassword(currentPassword.value, newPassword.value);
     await router.replace(safeRedirect(route.query[REDIRECT_QUERY]));
