@@ -306,6 +306,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   A shipped key is found again, whatever it is called now, through the enum `key.domain.ShippedKey` (the bootstrap's
   source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
   FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
+- Units (`masterdata`, FM-U): amounts are converted only through `masterdata.domain.UnitConversionResolver`:
+  `resolve` (422 `CONVERSION_NOT_FOUND` without a path, 422 `CONVERSION_OUT_OF_RANGE` beyond `DECIMAL(15,4)` or
+  when an amount would round to 0), `tryResolve` and `tryResolveAll` for display (no exception, one load of the
+  conversions per call however many amounts). Arithmetic is exact and rounded once, half up, to 4 places; there and
+  back use the same path. Never convert by hand or assume 1:1. The one place that chooses between the levels (barcode,
+  product, parent product, global) is `UnitConverter.chooseConversions`. A request names a unit by id or abbreviation
+  (API-C-9): `UnitService.requireReferenced(UnitReference)`; abbreviations are therefore unique by comparison key and
+  never digits only. Responses show a unit as `UnitRef` (name, plural, abbreviation, decimals). A shipped unit is
+  found again through the enum `ShippedUnit` (`UnitService.findShipped`); it is empty once the user deleted it.
+  Shipped units can be deleted, so their first installation is recorded in table `shipped_data`.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
   `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
   regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
@@ -327,6 +337,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   W24.4) are tested with `@OwnDatabaseIntegrationTest` instead: a database of its own on the same database system,
   whose bootstrap administrator may be changed. `security.domain.SecurityFirstStartIT` uses a third database of its
   own (`grocman_first_start`), because it empties users and roles to race first starts; no other test uses it.
+  `masterdata.domain.UnitsFirstStartIT` likewise has its own (`grocman_units_first_start`), because it deletes and
+  re-creates the shipped units; no test of the shared database deletes or re-creates shipped units, other tests may
+  reference them. H2 is the test and development database only: its foreign keys do not see a concurrent
+  transaction's uncommitted rows, so a race that MariaDB and PostgreSQL refuse can pass there; a test of such a race
+  is skipped on H2 through `TestDatabaseInitializer.DATABASE_PROPERTY`, never weakened.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.
 
@@ -484,13 +499,36 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `UiColorMarker`, `UiOrderableList` (order by drag and drop, keyboard and buttons; the page saves on `move` and passes
   `busy`; example `features/keys/KeyTypePanel.vue`). Editing in table
   cells (W25.2) is `features/texts/useInlineEditing.ts` (generic; it moves to `@/shared/list` with its second user).
+- Messages (Q-I18N-3): never keep a message as a finished string. Own texts are stored as key + arguments, server
+  texts with the language their request was sent in (`StoredText`, `serverFieldMessage`), and drawn with
+  `useStoredMessages()` (`@/shared/form`), so that they follow a language switch: a server field message in another
+  language becomes "check this entry and save again", the mark stays. `useForm`, `useSettingEntries` and
+  `useInlineEditing` do this already.
+- After saving, a page goes on with `navigateAfterSave(form, router, to)`, never `router.push`: a navigation the user
+  started during the save wins. A dialog hands its form on with the saved record (`emit('created', record, form)`,
+  type `LeaveRequests`). A page that shows what was saved reads it again in any case: the user's navigation may keep
+  the page (another query, "keep editing"). While leaving waits for a running save the notice area says so; a
+  `settle` of `trackUnsavedChanges` returns `undefined` when no save runs. Edit pages pass
+  `idParam: route.params.id` to `useRoutedRecord` and use `record.id`, never `Number(route.params.id)`: an id
+  that is not a canonical safe positive integer is "not found" without a request.
+- Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
+  marks to repeat a text. A visible message that reports a state, not a failure, is
+  `<UiMessage politeness="polite">`.
+- Build size: `web/package.json` declares the sources free of side effects (`sideEffects`); a module imported only
+  for its effect must be listed there, or the build drops it (visible only in the production build). The theme
+  carries the tokens of only the OpenVue components in use (`COMPONENT_TOKENS` in `shared/ui/theme.ts`); wrapping a
+  new component adds its tokens there (`theme.spec.ts`). The build splits the generated SDK into one module per
+  operation (`tools/apiOperationModules.ts`, build only; it fails on any shape it does not know and on source maps).
+  `npm run check` fails when the JavaScript loaded at start exceeds the budget in `scripts/check-bundle.mjs`; raise
+  it only for code the start really needs.
 - Test servers of features (fakes of their endpoints for `FakeServer`) live in `src/test/<feature>…`, never in the
   feature folder, and answer like the backend (codes, statuses, order of checks).
 - Tests: Vitest and Testing Library next to the source (`*.spec.ts`), identifier in the test name. Pages through the
   whole app: `renderApp(path, { user, features, storedLanguage, before })` (`@/test/app`) against `FakeServer` (real
   wrapper, router, stores, texts; `server.on(method, path, handler)`, also in `before`; `server.requestsTo(…)`);
   store tests `setUpApp()`; test-only features in `features`. Find elements by role and label. Lint rules are tested
-  with snippets in `eslint/grocman-plugin.spec.ts`.
+  with snippets in `eslint/grocman-plugin.spec.ts`. Tests wait for the event itself (the end of a navigation,
+  `aria-expanded` of the button), not for a lazy page or a closing transition within a deadline.
 
 ## Android conventions
 
