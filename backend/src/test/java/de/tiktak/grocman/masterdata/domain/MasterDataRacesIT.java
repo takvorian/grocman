@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import de.tiktak.grocman.common.error.ConcurrencyFailures;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
@@ -166,6 +167,27 @@ class MasterDataRacesIT {
     }
 
     /**
+     * FM-L-3: the same race the other way round: the group is deleted while a store places it for the first time. The
+     * save waits for the deletion and is refused as a concurrent change, whichever way the database reports it. Not on
+     * H2, see {@link #stateDeletion_racingWithANewAction_isStateInUse}.
+     */
+    @Test
+    void firstPlacement_racingWithTheDeletionOfTheGroup_isAConcurrentModification() throws Exception {
+        assumeForeignKeysWaitForOtherTransactions();
+        StoreView store = createStore();
+        ProductGroupView group = lastGroupOf(store);
+        List<RecordVersion> order = currentOrder(store.id());
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<?> deletion = holdOpen(executor, () -> groups.delete(group.id(), group.version()));
+
+            assertThat(errorCode(() -> orders.save(store.id(), order))).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION);
+            deletion.get(WAIT_SECONDS, TimeUnit.SECONDS);
+        }
+        assertThat(groupOrders.findByStoreId(store.id())).isEmpty();
+    }
+
+    /**
      * FM-ST-1: a state chosen by an action saved meanwhile is kept by its foreign key and answers STATE_IN_USE.
      * MariaDB and PostgreSQL make the deletion wait for the other transaction and then refuse it. Not on H2 (test and
      * development database only): its foreign key does not see the other transaction's uncommitted row, both
@@ -221,6 +243,20 @@ class MasterDataRacesIT {
             throw new IllegalStateException("The first transaction did not get to its change");
         }
         return running;
+    }
+
+    /** The code the API answers with: a locking failure of the database becomes CONCURRENT_MODIFICATION there. */
+    private static String errorCode(Runnable change) {
+        try {
+            change.run();
+        } catch (ConflictException conflict) {
+            return conflict.getCode();
+        } catch (RuntimeException failure) {
+            // as GlobalExceptionHandler does
+            return ConcurrencyFailures.classify(failure).map(lost -> ErrorCodes.CONCURRENT_MODIFICATION)
+                    .orElseThrow(() -> failure);
+        }
+        throw new AssertionError("Not refused");
     }
 
     private static void assumeForeignKeysWaitForOtherTransactions() {

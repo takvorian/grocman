@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,7 +76,7 @@ public class ProductGroupOrderService {
      * @throws de.tiktak.grocman.common.error.ValidationException 400 as {@link Reordering#requireEveryOnce}, or
      *     {@code NOT_NULL} on {@code productGroups[i].version} for an entry of the default order without version
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when a version does not match: the order was saved
-     *     or reset meanwhile
+     *     or reset meanwhile, or when a group placed for the first time was deleted meanwhile
      */
     @Transactional
     public ProductGroupOrderView save(@Nullable Long storeId, List<RecordVersion> order) {
@@ -100,7 +101,7 @@ public class ProductGroupOrderService {
                 position.setSortOrder(index + 1);
             }
         }
-        groupOrders.flush();
+        flushPositions();
         return storeOrder(store);
     }
 
@@ -144,6 +145,18 @@ public class ProductGroupOrderService {
                     positions.size() + 1, position == null ? null : position.getVersion()));
         }
         return new ProductGroupOrderView(RecordRef.of(store), !placed.isEmpty(), positions);
+    }
+
+    /** A group deleted since it was read is stopped by the foreign key of its new position. */
+    private void flushPositions() {
+        try {
+            groupOrders.flush();
+        } catch (DataIntegrityViolationException rejected) {
+            if (NamedRecords.isOrderRowReference(rejected)) {
+                throw new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION);
+            }
+            throw rejected;
+        }
     }
 
     /** Every entry of the default order has a version; only a store's order may leave it out (groups not placed). */

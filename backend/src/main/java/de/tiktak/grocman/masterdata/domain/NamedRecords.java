@@ -69,9 +69,14 @@ final class NamedRecords {
             repository.delete(entity);
             repository.flush();
         } catch (DataIntegrityViolationException referenced) {
-            throw new ConflictException(DatabaseConstraints.isViolated(referenced, ORDER_ROW_FOREIGN_KEYS)
+            throw new ConflictException(isOrderRowReference(referenced)
                     ? ErrorCodes.CONCURRENT_MODIFICATION : inUseCode);
         }
+    }
+
+    /** Whether a position in a store's product group order and the deletion of its store or group met. */
+    static boolean isOrderRowReference(DataIntegrityViolationException rejected) {
+        return DatabaseConstraints.isViolated(rejected, ORDER_ROW_FOREIGN_KEYS);
     }
 
     /** @throws NotFoundException 404 when there is no such record */
