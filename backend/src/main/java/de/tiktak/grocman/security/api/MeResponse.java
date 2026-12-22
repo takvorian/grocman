@@ -3,6 +3,7 @@ package de.tiktak.grocman.security.api;
 import de.tiktak.grocman.common.api.Ref;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.setting.domain.ColorScheme;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -20,5 +21,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record MeResponse(Long id, Long version, String username, String displayName, @Nullable String email,
         @Nullable String language, List<Ref> roles, List<Permission> permissions, Boolean mustChangePassword,
+        @Schema(description = "The colour scheme in effect: the user's own choice, else the installation default. Also "
+                + "answered while a password change is pending, when the settings cannot be read.")
         ColorScheme colorScheme) {
 }

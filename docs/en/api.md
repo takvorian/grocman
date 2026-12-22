@@ -25,7 +25,9 @@ and the sign-in, `/swagger-ui` and `/v3/api-docs` require a signed-in user (Q-SE
 - Amounts and prices are JSON numbers, dates `YYYY-MM-DD` (e.g. `2026-12-18`), points in time ISO 8601 in UTC.
 - Lists return `{ content, page, size, totalElements }`; references to other records are `{ id, name }`.
 - Errors are RFC 9457 problem details with a stable `code`; `detail` is in the language of `Accept-Language`.
-  Validation errors list the fields in `errors[{ field, code, message }]`.
+  Answers caused by certain fields list them in `errors[{ field, code, message }]`: validation errors (`400`) and
+  conflicts such as a name already used (`409 NAME_NOT_UNIQUE`) or settings changed meanwhile
+  (`409 CONCURRENT_MODIFICATION`).
 - Concurrent changes are detected with a `version` property; a conflict answers `409`.
 
 ## Available endpoints

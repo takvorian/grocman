@@ -10,7 +10,6 @@ import { jsonResponse, noContent, problemResponse, type FakeServer } from '@/tes
  * `/me` as on the server: name and permissions follow, deactivating, deleting and a password set or removed by an
  * administrator end the session (`/me` answers 401).
  */
-
 export const ADMIN_ROLE_ID = 1;
 export const HOUSEHOLD_ROLE_ID = 2;
 export const ADMIN_USER_ID = 1;

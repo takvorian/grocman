@@ -25,7 +25,9 @@ und Anmeldung erfordern `/swagger-ui` und `/v3/api-docs` einen angemeldeten Benu
 - Mengen und Preise sind JSON-Zahlen, Daten `YYYY-MM-DD` (z. B. `2026-12-18`), Zeitpunkte ISO 8601 in UTC.
 - Listen liefern `{ content, page, size, totalElements }`; Verweise auf andere Datensätze sind `{ id, name }`.
 - Fehler sind Problem-Details nach RFC 9457 mit einem festen `code`; `detail` steht in der Sprache von
-  `Accept-Language`. Prüffehler nennen die Felder in `errors[{ field, code, message }]`.
+  `Accept-Language`. Antworten, die an bestimmten Feldern liegen, nennen sie in
+  `errors[{ field, code, message }]`: Prüffehler (`400`) und Konflikte wie ein bereits vergebener Name
+  (`409 NAME_NOT_UNIQUE`) oder inzwischen geänderte Einstellungen (`409 CONCURRENT_MODIFICATION`).
 - Gleichzeitige Änderungen werden über die Eigenschaft `version` erkannt; ein Konflikt antwortet mit `409`.
 
 ## Vorhandene Endpunkte
