@@ -2,6 +2,7 @@
  * W00.7: the form building block. An edit page calls `useForm({ id, initial, rules, save, … })`, binds its fields with
  * `v-bind="form.bind('name')"` and shows `<FormStatus :form="form" />`; see CLAUDE.md, "How to build an edit page".
  */
+export { conflictAtField } from './conflicts';
 export { default as FormActions } from './FormActions.vue';
 export { default as FormStatus } from './FormStatus.vue';
 export { default as RecordUnavailable } from './RecordUnavailable.vue';

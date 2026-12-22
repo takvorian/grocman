@@ -14,7 +14,8 @@ export function useFormat() {
   const { locale } = useText();
   return {
     number: (value: Decimal, maximumFractionDigits?: number) => formatNumber(locale.value, value, maximumFractionDigits),
-    amount: (value: Decimal, unit: string) => formatAmount(locale.value, value, unit),
+    amount: (value: Decimal, unit: string, maximumFractionDigits?: number) => formatAmount(locale.value, value, unit,
+      maximumFractionDigits),
     /** A price in the installation's currency (Q-NF-5): `1,50 €`. */
     price: (value: Decimal) => formatPrice(locale.value, value, installationCurrency.value),
     /** A `YYYY-MM-DD` date, unchanged by any time zone. */

@@ -37,6 +37,8 @@ describe('formatters (Q-I18N-6)', () => {
   it('amounts carry their unit: de 1.250,5 g', () => {
     expect(formatAmount('de', 1250.5, 'g')).toBe(`1.250,5${NBSP}g`);
     expect(formatAmount('en', 0.25, 'kg')).toBe(`0.25${NBSP}kg`);
+    // a conversion factor (FM-U-1) shows up to six decimals
+    expect(formatAmount('de', 0.000125, 'kg', 6)).toBe(`0,000125${NBSP}kg`);
   });
 
   it('dates: de 18.12.2026, en 12/18/2026; API dates never move to another day', () => {

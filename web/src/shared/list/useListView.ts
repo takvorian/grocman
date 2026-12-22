@@ -70,6 +70,13 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
    * permission gained or lost while the page is open.
    */
   showRowActions?(): boolean;
+  /**
+   * The name of a row for its action menu ("Actions for <name>"), when the first column alone does not name it (the
+   * two sides of a conversion). Default: the text of the first column.
+   */
+  rowName?(row: Row): string;
+  /** The row whose record the page shows beside the list: it is highlighted; read reactively. */
+  isSelected?(row: Row): boolean;
   /** A stable key of a row (its id). */
   rowKey: (row: Row) => string | number;
   /** The order before the user chooses one; its field is the `sortField` of a column (checked by type). */

@@ -21,7 +21,8 @@ import type { ListView } from './useListView';
  *
  * Slots: `cell-<key>` ({ row, value, text }) changes how one column's cells look (the export still writes `value`);
  * `tools` adds buttons next to "columns" and "export". `rowActions` of the list add a last column with a menu per row
- * (`showRowActions` takes it away, e.g. without the permission to change).
+ * (`showRowActions` takes it away, e.g. without the permission to change), named after the first column or `rowName`;
+ * `isSelected` highlights the row whose record the page shows beside the list.
  */
 const props = defineProps<{ list: ListView<Row, F, S, C> }>();
 defineSlots<{
@@ -47,8 +48,11 @@ function actionsOf(row: Row): readonly MenuEntry[] {
   return props.list.options.rowActions?.(row) ?? [];
 }
 
-/** The accessible name of a row's menu: "Actions for <first cell>". */
+/** The accessible name of a row's menu: "Actions for <rowName, or the first cell>". */
 function actionsLabel(row: Row): string {
+  if (props.list.options.rowName !== undefined) {
+    return t('web.list.rowActions', [props.list.options.rowName(row)]);
+  }
   const first = columns.value[0];
   return t('web.list.rowActions', [first === undefined ? '' : cellText(first, row, cellFormat.value)]);
 }
@@ -128,7 +132,8 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
         </thead>
         <tbody>
           <template v-if="status === 'ready'">
-            <tr v-for="row in list.rows.value" :key="list.options.rowKey(row)">
+            <tr v-for="row in list.rows.value" :key="list.options.rowKey(row)"
+              :class="{ 'data-table__row--selected': list.options.isSelected?.(row) }">
               <component :is="index === 0 ? 'th' : 'td'" v-for="(column, index) in columns" :key="column.key"
                 :scope="index === 0 ? 'row' : undefined" :class="cellClass(column)">
                 <slot :name="`cell-${column.key}`" :row="row" :value="column.value(row)"
@@ -236,6 +241,11 @@ thead th {
 
 tbody th {
   font-weight: 600;
+}
+
+/* Only a hint for the eye: the page marks the selected row's link with aria-current. */
+.data-table__row--selected > * {
+  background: color-mix(in srgb, var(--app-selected) 12%, var(--app-surface));
 }
 
 tbody tr:last-child > * {
