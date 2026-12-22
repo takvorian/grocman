@@ -10,7 +10,6 @@ import de.tiktak.grocman.security.persistence.AccessTokenRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,8 +43,6 @@ public class AccessTokenService {
     /** Fields of a token created by the user. */
     public static final String NAME_FIELD = "name";
     public static final String EXPIRES_AT_FIELD = "expiresAt";
-    /** Properties the list of own tokens can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of("name", "createdAt", "lastUsedAt", "expiresAt", "id");
 
     private static final Logger LOG = LoggerFactory.getLogger(AccessTokenService.class);
 

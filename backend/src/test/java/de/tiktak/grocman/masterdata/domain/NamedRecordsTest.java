@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.masterdata.persistence.StateRepository;
 import java.sql.SQLException;
 import java.util.List;
@@ -31,7 +32,11 @@ class NamedRecordsTest {
 
         assertThatThrownBy(() -> NamedRecords.saveAndFlush(repository, state, NAME_CONSTRAINT))
                 .isInstanceOfSatisfying(ConflictException.class,
-                        conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.NAME_NOT_UNIQUE));
+                        conflict -> {
+                            assertThat(conflict.getCode()).isEqualTo(ErrorCodes.NAME_NOT_UNIQUE);
+                            assertThat(conflict.getFieldViolations()).containsExactly(
+                                    new FieldViolation(NamedRecords.NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE));
+                        });
     }
 
     @Test

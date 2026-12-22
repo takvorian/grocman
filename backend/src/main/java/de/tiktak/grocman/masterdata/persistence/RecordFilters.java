@@ -11,13 +11,11 @@ import org.springframework.data.jpa.domain.Specification;
 
 /**
  * Filters of the master data lists (Q-UX-2). The search compares comparison keys ({@link UniqueNames}) with
- * {@code LIKE} and the escape character {@value #ESCAPE}: it ignores case and accents the same on every database
+ * {@code LIKE} ({@link LikePatterns}): it ignores case and accents the same on every database
  * (D11), and {@code %} and {@code _} are no wildcards.
  */
 public final class RecordFilters {
 
-    private static final char ESCAPE = '!';
-    private static final String WILDCARD = "%";
     private static final String NORMALIZED_NAME = "normalizedName";
     private static final String ACTIVE = "active";
 
@@ -34,7 +32,8 @@ public final class RecordFilters {
             List<Predicate> predicates = new ArrayList<>();
             String key = text == null ? "" : UniqueNames.comparisonKey(text);
             if (!key.isEmpty()) {
-                predicates.add(builder.like(root.get(NORMALIZED_NAME), containing(key), ESCAPE));
+                predicates.add(builder.like(root.get(NORMALIZED_NAME), LikePatterns.containing(key),
+                        LikePatterns.ESCAPE));
             }
             if (active != null) {
                 predicates.add(builder.equal(root.get(ACTIVE), active));
@@ -46,13 +45,5 @@ public final class RecordFilters {
             });
             return builder.and(predicates.toArray(Predicate[]::new));
         };
-    }
-
-    /** A {@code LIKE} pattern matching every text that contains {@code part} literally. */
-    private static String containing(String part) {
-        String escaped = part.replace(String.valueOf(ESCAPE), ESCAPE + String.valueOf(ESCAPE))
-                .replace(WILDCARD, ESCAPE + WILDCARD)
-                .replace("_", ESCAPE + "_");
-        return WILDCARD + escaped + WILDCARD;
     }
 }

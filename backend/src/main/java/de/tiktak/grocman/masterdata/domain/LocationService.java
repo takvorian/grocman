@@ -7,7 +7,6 @@ import de.tiktak.grocman.masterdata.persistence.RecordFilters;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -22,8 +21,6 @@ public class LocationService {
 
     /** Field of the reorder request naming the locations in their new order. */
     public static final String ORDER_FIELD = "locations";
-    /** Properties the list can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of("id", "name", "type", "sortOrder", "active");
     private static final String NAME_CONSTRAINT = "uk_location_normalized_name";
     private static final String TYPE_ATTRIBUTE = "type";
 
@@ -46,7 +43,7 @@ public class LocationService {
     public Page<LocationView> list(@Nullable String text, @Nullable Boolean active, @Nullable LocationType type,
             Pageable pageable) {
         Page<Location> page = locations.findAll(RecordFilters.matching(text, active,
-                Collections.singletonMap(TYPE_ATTRIBUTE, type)), pageable);
+                Collections.singletonMap(TYPE_ATTRIBUTE, type)), NamedRecords.sorted(pageable));
         Map<Long, UseCounts> counts = uses.count(RecordKind.LOCATION, page.map(Location::getId).getContent());
         return page.map(location -> LocationView.of(location, counts.get(location.getId())));
     }

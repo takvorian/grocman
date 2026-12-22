@@ -23,7 +23,7 @@ type BookingType = BookingTypeResponse['bookingType'];
 
 function keyType(id: number, name: string, extra: Partial<KeyTypeResponse> = {}): KeyTypeResponse {
   return { id, version: 0, name, usage: 'BOOKING', system: true, required: false, bookingTypes: [], keyCount: 0,
-    ...extra };
+    usageCount: 0, ...extra };
 }
 
 function key(type: KeyTypeResponse, id: number, name: string, color: string, extra: Partial<KeyResponse> = {}):
@@ -66,8 +66,10 @@ function versionOf(request: Request): number | undefined {
   return header === null ? undefined : Number(header.replaceAll('"', ''));
 }
 
-const NOT_UNIQUE = (): Response => problemResponse(409, 'NAME_NOT_UNIQUE',
-  'This name is already used (capitalisation and accents are ignored).');
+const TAKEN = 'This name is already used (capitalisation and accents are ignored).';
+/** As the server: 409 with the code, and the name as the field that caused it (M1-B0). */
+const NOT_UNIQUE = (): Response => problemResponse(409, 'NAME_NOT_UNIQUE', TAKEN,
+  { errors: [{ field: 'name', code: 'NAME_NOT_UNIQUE', message: TAKEN }] });
 const CHANGED = (): Response => problemResponse(409, 'CONCURRENT_MODIFICATION',
   'The data was changed in the meantime. Please reload it.');
 /** The field error as the server words it: its shipped English text. */
@@ -83,7 +85,8 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
   const typeOf = (id: number) => state.types.find((type) => type.id === id);
   const keysOf = (typeId: number) => state.keys.filter((entry) => entry.keyType.id === typeId)
     .sort((left, right) => left.sortOrder - right.sortOrder);
-  const withCount = (type: KeyTypeResponse): KeyTypeResponse => ({ ...type, keyCount: keysOf(type.id).length });
+  const withCount = (type: KeyTypeResponse): KeyTypeResponse => ({ ...type, keyCount: keysOf(type.id).length,
+    usageCount: keysOf(type.id).reduce((sum, entry) => sum + entry.usageCount, 0) });
   const owner = (bookingType: BookingType, except: number) => state.types
     .find((type) => type.id !== except && type.bookingTypes.includes(bookingType));
   const nameTaken = (name: string, except: number) => state.types

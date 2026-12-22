@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.masterdata.domain.ActionService;
 import de.tiktak.grocman.masterdata.domain.ActionView;
@@ -54,14 +55,15 @@ public class ActionController {
     @GetMapping
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "listActions", summary = "Actions with their use counts",
-            description = "Sortable by name, icon, active, id; without sort parameter by name.")
+            description = "Without sort parameter by name.")
+    @SortableFields({"name", "icon", "active", "id"})
     public PageResponse<ActionResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Part of the name, ignoring case and accents, taken literally.")
             @RequestParam(required = false) @Size(max = MasterDataApi.TEXT_FILTER_MAX_LENGTH) @Nullable String q,
             @Parameter(description = "Only active (true) or only inactive (false) actions.")
             @RequestParam(required = false) @Nullable Boolean active) {
         return PageResponse.of(actions.list(q, active,
-                Paging.toPageable(SortDefaults.orDefault(query, NAME), ActionService.SORTABLE_FIELDS)),
+                Paging.toPageable(SortDefaults.orDefault(query, NAME))),
                 mapper::toResponse);
     }
 
@@ -75,7 +77,7 @@ public class ActionController {
     @PostMapping
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(operationId = "createAction", summary = "Add a action", description = "409 NAME_NOT_UNIQUE.")
+    @Operation(operationId = "createAction", summary = "Add an action", description = "409 NAME_NOT_UNIQUE.")
     public ResponseEntity<ActionResponse> create(@Valid @RequestBody ActionCreateRequest request) {
         ActionView created = actions.create(mapper.toDraft(request));
         return ResponseEntity.created(URI.create(PATH + "/" + created.id())).body(mapper.toResponse(created));
@@ -84,7 +86,7 @@ public class ActionController {
     @PutMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateAction", summary = "Replace name, symbol, proposed state and active flag",
-            description = "Deactivate a action in use instead of deleting it. 409 NAME_NOT_UNIQUE, "
+            description = "Deactivate an action in use instead of deleting it. 409 NAME_NOT_UNIQUE, "
                     + "CONCURRENT_MODIFICATION.")
     public ActionResponse update(@PathVariable long id, @Valid @RequestBody ActionUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
@@ -95,7 +97,7 @@ public class ActionController {
     @DeleteMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(operationId = "deleteAction", summary = "Delete a action that nothing uses",
+    @Operation(operationId = "deleteAction", summary = "Delete an action that nothing uses",
             description = "409 ACTION_IN_USE when transitions use it (deactivate it instead), "
                     + "409 CONCURRENT_MODIFICATION.")
     public void delete(@PathVariable long id,

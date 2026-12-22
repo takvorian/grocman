@@ -1,9 +1,11 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string, C">
-import { computed, useId } from 'vue';
+import { computed, useId, watch } from 'vue';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
-import { UiButton, UiIcon, UiMenuButton, UiMessage, type IconName, type MenuEntry } from '@/shared/ui';
-import { alignsEnd, cellText, type CellFormat, type CellValue, type ListColumn } from './columns';
+import {
+  UiButton, UiIcon, UiLiveRegion, UiMenuButton, UiMessage, useAnnouncer, type IconName, type MenuEntry,
+} from '@/shared/ui';
+import { alignsEnd, cellText, staysOnOneLine, type CellFormat, type CellValue, type ListColumn } from './columns';
 import type { FilterDefinitions } from './filters';
 import ListColumnChooser from './ListColumnChooser.vue';
 import ListExportStatus from './ListExportStatus.vue';
@@ -19,7 +21,8 @@ import type { ListView } from './useListView';
  *
  * Slots: `cell-<key>` ({ row, value, text }) changes how one column's cells look (the export still writes `value`);
  * `tools` adds buttons next to "columns" and "export". `rowActions` of the list add a last column with a menu per row
- * (`showRowActions` takes it away, e.g. without the permission to change).
+ * (`showRowActions` takes it away, e.g. without the permission to change), named after the first column or `rowName`;
+ * `isSelected` highlights the row whose record the page shows beside the list.
  */
 const props = defineProps<{ list: ListView<Row, F, S, C> }>();
 defineSlots<{
@@ -45,15 +48,24 @@ function actionsOf(row: Row): readonly MenuEntry[] {
   return props.list.options.rowActions?.(row) ?? [];
 }
 
-/** The accessible name of a row's menu: "Actions for <first cell>". */
+/** The accessible name of a row's menu: "Actions for <rowName, or the first cell>". */
 function actionsLabel(row: Row): string {
+  if (props.list.options.rowName !== undefined) {
+    return t('web.list.rowActions', [props.list.options.rowName(row)]);
+  }
   const first = columns.value[0];
   return t('web.list.rowActions', [first === undefined ? '' : cellText(first, row, cellFormat.value)]);
 }
 const empty = computed(() => status.value === 'ready' && props.list.rows.value.length === 0);
-/** Announced politely after each load (screen readers), not while typing. */
-const announcement = computed(() => (status.value === 'ready' && !props.list.loading.value
-  ? t('web.list.count', [format.number(props.list.total.value)]) : ''));
+/** Announced politely after each completed load (screen readers), not while typing; the same count again too. */
+const announcer = useAnnouncer();
+watch(() => status.value === 'ready' && !props.list.loading.value, (loaded) => {
+  if (loaded) {
+    announcer.announce(t('web.list.count', [format.number(props.list.total.value)]));
+  } else {
+    announcer.clear();
+  }
+}, { immediate: true });
 
 function ariaSort(column: ListColumn<Row, S>): 'ascending' | 'descending' | 'none' | undefined {
   if (column.sortField === undefined) {
@@ -69,6 +81,23 @@ function ariaSort(column: ListColumn<Row, S>): 'ascending' | 'descending' | 'non
 function sortIcon(column: ListColumn<Row, S>): IconName {
   const state = ariaSort(column);
   return state === 'ascending' ? 'sortAscending' : state === 'descending' ? 'sortDescending' : 'sortable';
+}
+
+/** The width that limits a column's content; a value on one line has none. */
+function widthOf(column: ListColumn<Row, S>): ListColumn<Row, S>['width'] {
+  return staysOnOneLine(column) ? undefined : column.width;
+}
+
+function contentStyle(column: ListColumn<Row, S>): { minWidth: string; maxWidth: string } | undefined {
+  const width = widthOf(column);
+  return width === undefined ? undefined : { minWidth: `${width.min}rem`, maxWidth: `${width.max}rem` };
+}
+
+function contentClass(column: ListColumn<Row, S>): string | undefined {
+  if (staysOnOneLine(column)) {
+    return 'data-table__content--single-line';
+  }
+  return widthOf(column) === undefined ? undefined : 'data-table__content--limited';
 }
 
 function cellClass(column: ListColumn<Row, S>): string | undefined {
@@ -98,9 +127,10 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
       :dismiss-label="t('web.list.dismiss')" @dismiss="list.dismissRememberFailure()">
       {{ t('web.list.viewNotSaved') }}
     </UiMessage>
-    <p class="visually-hidden" role="status">{{ announcement }}</p>
+    <UiLiveRegion :announcer="announcer" />
     <div class="data-table__region" role="region" :aria-labelledby="captionId" tabindex="0">
-      <table class="data-table__table" :aria-busy="list.loading.value ? 'true' : 'false'">
+      <table class="data-table__table" :class="{ 'data-table__table--compact': list.options.compact }"
+        :aria-busy="list.loading.value ? 'true' : 'false'">
         <caption :id="captionId" class="visually-hidden">{{ t(list.options.title) }}</caption>
         <thead>
           <tr>
@@ -120,13 +150,16 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
         </thead>
         <tbody>
           <template v-if="status === 'ready'">
-            <tr v-for="row in list.rows.value" :key="list.options.rowKey(row)">
+            <tr v-for="row in list.rows.value" :key="list.options.rowKey(row)"
+              :class="{ 'data-table__row--selected': list.options.isSelected?.(row) }">
               <component :is="index === 0 ? 'th' : 'td'" v-for="(column, index) in columns" :key="column.key"
                 :scope="index === 0 ? 'row' : undefined" :class="cellClass(column)">
-                <slot :name="`cell-${column.key}`" :row="row" :value="column.value(row)"
-                  :text="cellText(column, row, cellFormat)">
-                  {{ cellText(column, row, cellFormat) || '–' }}
-                </slot>
+                <div :class="contentClass(column)" :style="contentStyle(column)">
+                  <slot :name="`cell-${column.key}`" :row="row" :value="column.value(row)"
+                    :text="cellText(column, row, cellFormat)">
+                    {{ cellText(column, row, cellFormat) || '–' }}
+                  </slot>
+                </div>
               </component>
               <td v-if="hasActions" class="data-table__actions">
                 <UiMenuButton v-if="actionsOf(row).length > 0" :id="`${id}-actions-${list.options.rowKey(row)}`"
@@ -226,8 +259,39 @@ thead th {
   background: var(--app-background);
 }
 
+.data-table__table--compact :is(th, td) {
+  padding-inline: 0.375rem;
+}
+
+.data-table__table--compact .data-table__actions {
+  padding-inline: 0;
+}
+
+.data-table__table--compact thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.data-table__table--compact .data-table__sort {
+  text-align: start;
+}
+
+/* A column with a `width` may break inside a word, so its smallest width is that of the column definition. */
+.data-table__content--limited {
+  overflow-wrap: anywhere;
+}
+
+.data-table__content--single-line {
+  white-space: nowrap;
+}
+
 tbody th {
   font-weight: 600;
+}
+
+/* Only a hint for the eye: the page marks the selected row's link with aria-current. */
+.data-table__row--selected > * {
+  background: color-mix(in srgb, var(--app-selected) 12%, var(--app-surface));
 }
 
 tbody tr:last-child > * {

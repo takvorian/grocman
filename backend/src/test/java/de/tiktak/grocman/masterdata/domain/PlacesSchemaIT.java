@@ -3,7 +3,7 @@ package de.tiktak.grocman.masterdata.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tiktak.grocman.common.error.DatabaseConstraints;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.masterdata.persistence.ActionRepository;
 import de.tiktak.grocman.masterdata.persistence.LocationRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductGroupRepository;
@@ -112,6 +112,6 @@ class PlacesSchemaIT {
     private void assertViolated(String constraint, Consumer<Object> change) {
         assertThatThrownBy(() -> transaction.executeWithoutResult(change::accept))
                 .isInstanceOfSatisfying(DataIntegrityViolationException.class,
-                        rejected -> assertThat(DatabaseConstraints.isViolated(rejected, constraint)).isTrue());
+                        rejected -> assertThat(UniqueViolations.isViolated(rejected, constraint)).isTrue());
     }
 }

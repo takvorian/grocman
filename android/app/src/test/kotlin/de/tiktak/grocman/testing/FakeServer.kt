@@ -65,6 +65,9 @@ class FakeServer : AutoCloseable {
 
 /** JSON as the real server sends it. */
 object ServerJson {
+    /** The languages the backend ships texts in (`LanguageResponse.shipped`). */
+    private val SHIPPED_LANGUAGES = setOf("en", "de")
+
     fun me(
         id: Long = 7,
         displayName: String = "Alex Example",
@@ -77,7 +80,7 @@ object ServerJson {
         val languageJson = language?.let { ""","language":"$it"""" }.orEmpty()
         val permissionsJson = permissions.joinToString(",") { "\"$it\"" }
         return """{"id":$id,"version":$version,"username":"$username","displayName":"$displayName","roles":[{"id":1,"name":"Household"}],""" +
-            """"permissions":[$permissionsJson],"mustChangePassword":$mustChangePassword$languageJson}"""
+            """"permissions":[$permissionsJson],"mustChangePassword":$mustChangePassword,"colorScheme":"SYSTEM"$languageJson}"""
     }
 
     fun tokenSignIn(token: String = "gms_secret", tokenId: Long = 42, me: String = me()): String =
@@ -85,7 +88,7 @@ object ServerJson {
 
     fun languages(vararg languages: Pair<String, String>): String {
         val content = languages.joinToString(",") { (code, name) ->
-            """{"code":"$code","name":"$name","active":true,"defaultLanguage":${code == "en"}}"""
+            """{"code":"$code","name":"$name","active":true,"defaultLanguage":${code == "en"},"shipped":${code in SHIPPED_LANGUAGES}}"""
         }
         return """{"content":[$content],"page":0,"size":500,"totalElements":${languages.size}}"""
     }

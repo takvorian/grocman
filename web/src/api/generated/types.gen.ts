@@ -6,6 +6,9 @@ export type ClientOptions = {
 
 export type AccessTokenRequest = {
     expiresAt?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -22,6 +25,9 @@ export type ActionCreateRequest = {
     active: boolean;
     defaultStateId?: number;
     icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -39,6 +45,9 @@ export type ActionUpdateRequest = {
     active: boolean;
     defaultStateId?: number;
     icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     version?: number;
 };
@@ -62,8 +71,97 @@ export type BookingTypeResponse = {
     required: boolean;
 };
 
+export type ContainerTypeCreateRequest = {
+    active: boolean;
+    capacityAmount?: number;
+    capacityUnitId?: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    note?: string;
+    tareWeight: number;
+};
+
+export type ContainerTypeOrderEntry = {
+    id: number;
+    version: number;
+};
+
+export type ContainerTypeOrderRequest = {
+    containerTypes: Array<ContainerTypeOrderEntry>;
+};
+
+export type ContainerTypeResponse = {
+    active: boolean;
+    capacityAmount?: number;
+    capacityUnit?: UnitRef;
+    id: number;
+    name: string;
+    note?: string;
+    sortOrder: number;
+    tareWeight: number;
+    usageCount: number;
+    version: number;
+};
+
+export type ContainerTypeUpdateRequest = {
+    active: boolean;
+    capacityAmount?: number;
+    capacityUnitId?: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    note?: string;
+    tareWeight: number;
+    version?: number;
+};
+
+export type ConversionCreateRequest = {
+    factor: number;
+    fromUnitId: number;
+    note?: string;
+    toUnitId: number;
+};
+
+export type ConversionResolutionResponse = {
+    amount: number;
+    fromUnit: UnitRef;
+    result: number;
+    steps: Array<ConversionStepResponse>;
+    toUnit: UnitRef;
+};
+
+export type ConversionResponse = {
+    factor: number;
+    fromUnit: UnitRef;
+    id: number;
+    note?: string;
+    scope: 'GLOBAL' | 'PRODUCT' | 'BARCODE';
+    toUnit: UnitRef;
+    version: number;
+};
+
+export type ConversionStepResponse = {
+    conversionId: number;
+    factor: number;
+    fromUnit: UnitRef;
+    inverse: boolean;
+    level: 'BARCODE' | 'PRODUCT' | 'PARENT_PRODUCT' | 'GLOBAL';
+    toUnit: UnitRef;
+};
+
+export type ConversionUpdateRequest = {
+    factor: number;
+    fromUnitId: number;
+    note?: string;
+    toUnitId: number;
+    version?: number;
+};
+
 /**
- * One invalid field of a VALIDATION_FAILED problem.
+ * One invalid field of a VALIDATION_FAILED problem, or the field that caused a conflict.
  */
 export type FieldError = {
     /**
@@ -97,6 +195,9 @@ export type KeyCreateRequest = {
     active: boolean;
     color: string;
     isDefault: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -123,6 +224,9 @@ export type KeyResponse = {
 
 export type KeyTypeCreateRequest = {
     bookingTypes: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'>;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     required: boolean;
     usage: 'BOOKING' | 'PRODUCT';
@@ -136,11 +240,15 @@ export type KeyTypeResponse = {
     required: boolean;
     system: boolean;
     usage: 'BOOKING' | 'PRODUCT';
+    usageCount: number;
     version: number;
 };
 
 export type KeyTypeUpdateRequest = {
     bookingTypes: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'>;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     required: boolean;
     version?: number;
@@ -150,6 +258,9 @@ export type KeyUpdateRequest = {
     active: boolean;
     color: string;
     isDefault: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     version?: number;
 };
@@ -157,6 +268,9 @@ export type KeyUpdateRequest = {
 export type LanguageCreateRequest = {
     active: boolean;
     code: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -165,6 +279,7 @@ export type LanguageDetailsResponse = {
     code: string;
     defaultLanguage: boolean;
     name: string;
+    shipped: boolean;
     version: number;
 };
 
@@ -180,11 +295,15 @@ export type LanguageResponse = {
     code: string;
     defaultLanguage: boolean;
     name: string;
+    shipped: boolean;
 };
 
 export type LanguageUpdateRequest = {
     active: boolean;
     defaultLanguage: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     version?: number;
 };
@@ -192,6 +311,9 @@ export type LanguageUpdateRequest = {
 export type LocationCreateRequest = {
     active: boolean;
     description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     type: 'NORMAL' | 'COOLING' | 'FREEZER';
 };
@@ -214,6 +336,9 @@ export type LocationResponse = {
 export type LocationUpdateRequest = {
     active: boolean;
     description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     type: 'NORMAL' | 'COOLING' | 'FREEZER';
     version?: number;
@@ -233,6 +358,10 @@ export type LoginRequest = {
 };
 
 export type MeResponse = {
+    /**
+     * The colour scheme in effect: the user's own choice, else the installation default. Also answered while a password change is pending, when the settings cannot be read.
+     */
+    colorScheme: 'LIGHT' | 'DARK' | 'SYSTEM';
     displayName: string;
     email?: string;
     id: number;
@@ -260,6 +389,20 @@ export type PageResponseActionResponse = {
 
 export type PageResponseBookingTypeResponse = {
     content: Array<BookingTypeResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseContainerTypeResponse = {
+    content: Array<ContainerTypeResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseConversionResponse = {
+    content: Array<ConversionResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -342,6 +485,13 @@ export type PageResponseTextKeyResponse = {
     totalElements: number;
 };
 
+export type PageResponseUnitResponse = {
+    content: Array<UnitResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseUserResponse = {
     content: Array<UserResponse>;
     page: number;
@@ -356,11 +506,17 @@ export type PairingCodeResponse = {
 
 export type PairingRedeemRequest = {
     code: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     deviceName: string;
 };
 
 export type PasswordChangeRequest = {
     currentPassword: string;
+    /**
+     * At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).
+     */
     newPassword: string;
 };
 
@@ -392,7 +548,7 @@ export type Problem = {
      */
     detail: string;
     /**
-     * Invalid fields; only for VALIDATION_FAILED.
+     * Invalid fields: for VALIDATION_FAILED, and for a conflict caused by the value of a field (e.g. NAME_NOT_UNIQUE on name, with the same code).
      */
     errors?: Array<FieldError>;
     /**
@@ -416,6 +572,9 @@ export type Problem = {
 export type ProductGroupCreateRequest = {
     active: boolean;
     description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -453,6 +612,9 @@ export type ProductGroupResponse = {
 export type ProductGroupUpdateRequest = {
     active: boolean;
     description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     version?: number;
 };
@@ -463,6 +625,9 @@ export type ProductGroupUsageResponse = {
 };
 
 export type ProfileUpdateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     displayName?: string;
     email?: string | null;
     language?: string | null;
@@ -480,6 +645,9 @@ export type Ref = {
 };
 
 export type RoleRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     permissions: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
 };
@@ -496,6 +664,9 @@ export type RoleResponse = {
 };
 
 export type RoleUpdateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name?: string;
     permissions?: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
     version?: number;
@@ -515,6 +686,10 @@ export type SettingChangeRequest = {
 
 export type SettingResponse = {
     allowedValues?: Array<string>;
+    /**
+     * Whether the signed-in user may change it: holds the setting's permission (global settings), always true for the own settings. A change without it is 403.
+     */
+    changeable: boolean;
     /**
      * Same JSON type as value
      */
@@ -541,6 +716,9 @@ export type SettingsUpdateRequest = {
 export type StateCreateRequest = {
     active: boolean;
     color: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -556,6 +734,9 @@ export type StateResponse = {
 export type StateUpdateRequest = {
     active: boolean;
     color: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     version?: number;
 };
@@ -571,6 +752,9 @@ export type StoreCreateRequest = {
     active: boolean;
     color: string;
     description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     receiptText?: string;
 };
@@ -596,6 +780,9 @@ export type StoreUpdateRequest = {
     active: boolean;
     color: string;
     description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     receiptText?: string;
     version?: number;
@@ -612,6 +799,21 @@ export type SystemInfoResponse = {
     defaultTimeZone: string;
     serverTime: string;
     version: string;
+};
+
+export type TextAreaResponse = {
+    /**
+     * Second key segment, as in the area filter.
+     */
+    area: string;
+    /**
+     * Number of keys in the area.
+     */
+    keyCount: number;
+    /**
+     * Key scope, as in the scope filter.
+     */
+    scope: 'web' | 'android' | 'server' | 'common';
 };
 
 export type TextChangeRequest = {
@@ -661,6 +863,9 @@ export type TextsResponse = {
 };
 
 export type TokenSignInRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     deviceName: string;
     password: string;
     username: string;
@@ -672,16 +877,85 @@ export type TokenSignInResponse = {
     user: MeResponse;
 };
 
+export type UnitCreateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    abbreviation: string;
+    active: boolean;
+    decimals: number;
+    description?: string;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    namePlural: string;
+};
+
+export type UnitRef = {
+    abbreviation: string;
+    decimals: number;
+    id: number;
+    name: string;
+    namePlural: string;
+};
+
+export type UnitResponse = {
+    abbreviation: string;
+    active: boolean;
+    decimals: number;
+    description?: string;
+    id: number;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    name: string;
+    namePlural: string;
+    usageCount: number;
+    version: number;
+};
+
+export type UnitUpdateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    abbreviation: string;
+    active: boolean;
+    decimals: number;
+    description?: string;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    namePlural: string;
+    version?: number;
+};
+
 export type UserCreateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     displayName: string;
     email?: string;
     language?: string;
+    /**
+     * At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).
+     */
     password?: string;
     roleIds: Array<number>;
     username: string;
 };
 
 export type UserPasswordRequest = {
+    /**
+     * At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).
+     */
     password: string;
     version?: number;
 };
@@ -702,6 +976,9 @@ export type UserResponse = {
 
 export type UserUpdateRequest = {
     active?: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     displayName?: string;
     email?: string | null;
     language?: string | null;
@@ -1045,6 +1322,190 @@ export type ListBookingTypesResponses = {
 };
 
 export type ListBookingTypesResponse = ListBookingTypesResponses[keyof ListBookingTypesResponses];
+
+export type ListContainerTypesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only active or only inactive container types.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/container-types';
+};
+
+export type ListContainerTypesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListContainerTypesError = ListContainerTypesErrors[keyof ListContainerTypesErrors];
+
+export type ListContainerTypesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseContainerTypeResponse;
+};
+
+export type ListContainerTypesResponse = ListContainerTypesResponses[keyof ListContainerTypesResponses];
+
+export type CreateContainerTypeData = {
+    body: ContainerTypeCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/container-types';
+};
+
+export type CreateContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateContainerTypeError = CreateContainerTypeErrors[keyof CreateContainerTypeErrors];
+
+export type CreateContainerTypeResponses = {
+    /**
+     * Created
+     */
+    201: ContainerTypeResponse;
+};
+
+export type CreateContainerTypeResponse = CreateContainerTypeResponses[keyof CreateContainerTypeResponses];
+
+export type ReorderContainerTypesData = {
+    body: ContainerTypeOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/container-types/order';
+};
+
+export type ReorderContainerTypesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReorderContainerTypesError = ReorderContainerTypesErrors[keyof ReorderContainerTypesErrors];
+
+export type ReorderContainerTypesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseContainerTypeResponse;
+};
+
+export type ReorderContainerTypesResponse = ReorderContainerTypesResponses[keyof ReorderContainerTypesResponses];
+
+export type DeleteContainerTypeData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/container-types/{id}';
+};
+
+export type DeleteContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteContainerTypeError = DeleteContainerTypeErrors[keyof DeleteContainerTypeErrors];
+
+export type DeleteContainerTypeResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteContainerTypeResponse = DeleteContainerTypeResponses[keyof DeleteContainerTypeResponses];
+
+export type GetContainerTypeData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/container-types/{id}';
+};
+
+export type GetContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetContainerTypeError = GetContainerTypeErrors[keyof GetContainerTypeErrors];
+
+export type GetContainerTypeResponses = {
+    /**
+     * OK
+     */
+    200: ContainerTypeResponse;
+};
+
+export type GetContainerTypeResponse = GetContainerTypeResponses[keyof GetContainerTypeResponses];
+
+export type UpdateContainerTypeData = {
+    body: ContainerTypeUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/container-types/{id}';
+};
+
+export type UpdateContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateContainerTypeError = UpdateContainerTypeErrors[keyof UpdateContainerTypeErrors];
+
+export type UpdateContainerTypeResponses = {
+    /**
+     * OK
+     */
+    200: ContainerTypeResponse;
+};
+
+export type UpdateContainerTypeResponse = UpdateContainerTypeResponses[keyof UpdateContainerTypeResponses];
 
 export type UploadData = {
     body?: {
@@ -1436,6 +1897,31 @@ export type SaveTextsResponses = {
 
 export type SaveTextsResponse = SaveTextsResponses[keyof SaveTextsResponses];
 
+export type ListTextAreasData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/i18n/texts/areas';
+};
+
+export type ListTextAreasErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListTextAreasError = ListTextAreasErrors[keyof ListTextAreasErrors];
+
+export type ListTextAreasResponses = {
+    /**
+     * OK
+     */
+    200: Array<TextAreaResponse>;
+};
+
+export type ListTextAreasResponse = ListTextAreasResponses[keyof ListTextAreasResponses];
+
 export type ExportTextsData = {
     body?: never;
     path?: never;
@@ -1460,18 +1946,21 @@ export type ExportTextsError = ExportTextsErrors[keyof ExportTextsErrors];
 
 export type ExportTextsResponses = {
     /**
-     * OK
+     * One flat JSON object: text key to text, every value a string.
      */
     200: {
-        [key: string]: unknown;
+        [key: string]: string;
     };
 };
 
 export type ExportTextsResponse = ExportTextsResponses[keyof ExportTextsResponses];
 
 export type ImportTextsData = {
+    /**
+     * One flat JSON object: text key to text, every value a string.
+     */
     body: {
-        [key: string]: unknown;
+        [key: string]: string;
     };
     path?: never;
     query: {
@@ -1528,6 +2017,12 @@ export type ResetTextsResponse = ResetTextsResponses[keyof ResetTextsResponses];
 
 export type TextsData = {
     body?: never;
+    headers?: {
+        /**
+         * The ETag of the texts the client holds: 304 when they are still current.
+         */
+        'If-None-Match'?: string | null;
+    };
     path: {
         /**
          * Language code such as de or pt-BR.
@@ -3334,6 +3829,374 @@ export type GetSystemInfoResponses = {
 
 export type GetSystemInfoResponse = GetSystemInfoResponses[keyof GetSystemInfoResponses];
 
+export type ListUnitConversionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only conversions with this unit on either side (W07.2).
+         */
+        unitId?: number | null;
+        /**
+         * Only conversions of this scope (W07.3: GLOBAL).
+         */
+        scope?: 'GLOBAL' | 'PRODUCT' | 'BARCODE';
+    };
+    url: '/api/v1/unit-conversions';
+};
+
+export type ListUnitConversionsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListUnitConversionsError = ListUnitConversionsErrors[keyof ListUnitConversionsErrors];
+
+export type ListUnitConversionsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseConversionResponse;
+};
+
+export type ListUnitConversionsResponse = ListUnitConversionsResponses[keyof ListUnitConversionsResponses];
+
+export type CreateUnitConversionData = {
+    body: ConversionCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/unit-conversions';
+};
+
+export type CreateUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateUnitConversionError = CreateUnitConversionErrors[keyof CreateUnitConversionErrors];
+
+export type CreateUnitConversionResponses = {
+    /**
+     * Created
+     */
+    201: ConversionResponse;
+};
+
+export type CreateUnitConversionResponse = CreateUnitConversionResponses[keyof CreateUnitConversionResponses];
+
+export type ResolveUnitConversionData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The amount in the unit from; at most 11 digits before and 4 after the decimal point.
+         */
+        amount: number;
+        /**
+         * The unit of the amount: its id (digits only) or its abbreviation.
+         */
+        from: string;
+        /**
+         * The unit to convert to: its id (digits only) or its abbreviation.
+         */
+        to: string;
+    };
+    url: '/api/v1/unit-conversions/resolve';
+};
+
+export type ResolveUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ResolveUnitConversionError = ResolveUnitConversionErrors[keyof ResolveUnitConversionErrors];
+
+export type ResolveUnitConversionResponses = {
+    /**
+     * OK
+     */
+    200: ConversionResolutionResponse;
+};
+
+export type ResolveUnitConversionResponse = ResolveUnitConversionResponses[keyof ResolveUnitConversionResponses];
+
+export type DeleteUnitConversionData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/unit-conversions/{id}';
+};
+
+export type DeleteUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteUnitConversionError = DeleteUnitConversionErrors[keyof DeleteUnitConversionErrors];
+
+export type DeleteUnitConversionResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteUnitConversionResponse = DeleteUnitConversionResponses[keyof DeleteUnitConversionResponses];
+
+export type GetUnitConversionData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/unit-conversions/{id}';
+};
+
+export type GetUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetUnitConversionError = GetUnitConversionErrors[keyof GetUnitConversionErrors];
+
+export type GetUnitConversionResponses = {
+    /**
+     * OK
+     */
+    200: ConversionResponse;
+};
+
+export type GetUnitConversionResponse = GetUnitConversionResponses[keyof GetUnitConversionResponses];
+
+export type UpdateUnitConversionData = {
+    body: ConversionUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/unit-conversions/{id}';
+};
+
+export type UpdateUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateUnitConversionError = UpdateUnitConversionErrors[keyof UpdateUnitConversionErrors];
+
+export type UpdateUnitConversionResponses = {
+    /**
+     * OK
+     */
+    200: ConversionResponse;
+};
+
+export type UpdateUnitConversionResponse = UpdateUnitConversionResponses[keyof UpdateUnitConversionResponses];
+
+export type ListUnitsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name or the abbreviation, ignoring case and accents.
+         */
+        q?: string | null;
+        /**
+         * Only active or only inactive units.
+         */
+        active?: boolean | null;
+        /**
+         * Only units of this kind.
+         */
+        kind?: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    };
+    url: '/api/v1/units';
+};
+
+export type ListUnitsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListUnitsError = ListUnitsErrors[keyof ListUnitsErrors];
+
+export type ListUnitsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseUnitResponse;
+};
+
+export type ListUnitsResponse = ListUnitsResponses[keyof ListUnitsResponses];
+
+export type CreateUnitData = {
+    body: UnitCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/units';
+};
+
+export type CreateUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateUnitError = CreateUnitErrors[keyof CreateUnitErrors];
+
+export type CreateUnitResponses = {
+    /**
+     * Created
+     */
+    201: UnitResponse;
+};
+
+export type CreateUnitResponse = CreateUnitResponses[keyof CreateUnitResponses];
+
+export type DeleteUnitData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/units/{id}';
+};
+
+export type DeleteUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteUnitError = DeleteUnitErrors[keyof DeleteUnitErrors];
+
+export type DeleteUnitResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteUnitResponse = DeleteUnitResponses[keyof DeleteUnitResponses];
+
+export type GetUnitData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/units/{id}';
+};
+
+export type GetUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetUnitError = GetUnitErrors[keyof GetUnitErrors];
+
+export type GetUnitResponses = {
+    /**
+     * OK
+     */
+    200: UnitResponse;
+};
+
+export type GetUnitResponse = GetUnitResponses[keyof GetUnitResponses];
+
+export type UpdateUnitData = {
+    body: UnitUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/units/{id}';
+};
+
+export type UpdateUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateUnitError = UpdateUnitErrors[keyof UpdateUnitErrors];
+
+export type UpdateUnitResponses = {
+    /**
+     * OK
+     */
+    200: UnitResponse;
+};
+
+export type UpdateUnitResponse = UpdateUnitResponses[keyof UpdateUnitResponses];
+
 export type ListUsersData = {
     body?: never;
     path?: never;
@@ -3358,6 +4221,10 @@ export type ListUsersData = {
          * Only active (true) or only inactive (false) users.
          */
         active?: boolean | null;
+        /**
+         * Only users holding at least one of these roles (W24.1); repeatable (roleId=2&roleId=5). An unknown id matches nobody.
+         */
+        roleId?: Array<number> | null;
     };
     url: '/api/v1/users';
 };

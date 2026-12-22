@@ -84,6 +84,19 @@ class ErrorHandlingIT {
                 .allSatisfy(line -> assertThat(line).doesNotContain("deadlock detected", "lock wait timeout"));
     }
 
+    @Test // M1-B0 (9): a lock failure answered with the fields concerned is just as visible in the log
+    void lockFailureWithFields_isLoggedAtWarnToo(CapturedOutput output) throws Exception {
+        int start = output.getOut().length();
+        mvc.perform(post(ITEMS + "/concurrency-failure/deadlock-with-fields"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION))
+                .andExpect(jsonPath("$.errors[0].field").value("entries[0].version"));
+
+        assertThat(output.getOut().substring(start).lines().filter(line -> line.contains("WARN"))).singleElement()
+                .asString().contains("Lock failure answered with 409: deadlock (SQLState 40001, vendor code 1213)")
+                .doesNotContain("deadlock found");
+    }
+
     @Test // H-a: 40003 (connection lost during commit, outcome unknown) is not a conflict
     void commitOutcomeUnknown_isInternalError(CapturedOutput output) throws Exception {
         int start = output.getOut().length();

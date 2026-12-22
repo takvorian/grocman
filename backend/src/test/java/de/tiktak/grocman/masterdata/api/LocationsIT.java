@@ -130,6 +130,17 @@ class LocationsIT {
         api.getAs(LOCATIONS + "?q=" + "x".repeat(101), READER).andExpect(status().isBadRequest());
     }
 
+    @Test // D11: sorting by name follows the comparison key, so it is the same on every database
+    void list_sortsNamesIgnoringCaseAndAccents() throws Exception {
+        String marker = unique("Sorted").replace(" ", "");
+        for (String name : List.of("b", "Äa", "C", "ab")) {
+            api.create(LOCATIONS, location(marker + " " + name, "NORMAL", true));
+        }
+
+        assertThat(names(LOCATIONS + "?q=" + marker + "&sort=name"))
+                .containsExactly(marker + " Äa", marker + " ab", marker + " b", marker + " C");
+    }
+
     @Test // D11: names are unique ignoring case and accents
     void nameVariants_areConflicts() throws Exception {
         String suffix = unique("").strip();
@@ -138,11 +149,15 @@ class LocationsIT {
 
         api.postJson(LOCATIONS, location(" SPEISEKÄMMER  " + suffix.toUpperCase(), "NORMAL", true), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         api.putJson(LOCATIONS + "/" + other.get("id").asLong(), withVersion(location("speisekammer " + suffix,
                         "NORMAL", true), 0), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         api.postJson(LOCATIONS, location("\u200Bx", "NORMAL", true), WRITER)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("name"))

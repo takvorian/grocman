@@ -4,6 +4,7 @@ import {
   api, call, ErrorCode, isApiError, type LanguageDetailsResponse, type TextKeyResponse, type TextResponse,
 } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
+import { useStoredMessages } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import {
   choiceFilter, DataTable, listHeaders, pageParams, textFilter, useListView, type ListColumn,
@@ -28,6 +29,7 @@ import { useInlineEditing } from './useInlineEditing';
 const props = defineProps<{ languages: readonly LanguageDetailsResponse[] }>();
 const emit = defineEmits<{ changed: [] }>();
 const { t } = useText();
+const messages = useStoredMessages();
 
 const SCOPES = ['web', 'android', 'server', 'common'] as const;
 type Scope = (typeof SCOPES)[number];
@@ -218,7 +220,7 @@ defineExpose({ reload: () => list.reload() });
           <li v-for="[id, edit] in pendingElsewhere" :key="id">
             <span class="text-table__pending-name">{{ pendingLabel(id) }}</span>
             <span class="text-table__pending-draft">{{ edit.draft }}</span>
-            <span v-for="(problem, index) in edit.errors" :key="index" class="text-table__pending-error">
+            <span v-for="(problem, index) in messages.fieldMessages(edit.errors)" :key="index" class="text-table__pending-error">
               {{ problem.message }}
             </span>
             <span v-if="edit.conflict !== undefined" class="text-table__pending-error">

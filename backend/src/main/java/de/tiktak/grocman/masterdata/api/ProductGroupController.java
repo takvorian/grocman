@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.masterdata.domain.ProductGroupOrderService;
 import de.tiktak.grocman.masterdata.domain.ProductGroupService;
@@ -59,15 +60,16 @@ public class ProductGroupController {
     @GetMapping
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "listProductGroups", summary = "Product groups with their use counts",
-            description = "Sortable by name, sortOrder, active, id; without sort parameter in the default order "
+            description = "Without sort parameter in the default order "
                     + "(sortOrder). The order of a store: GET /product-groups/order?storeId=.")
+    @SortableFields({"name", "sortOrder", "active", "id"})
     public PageResponse<ProductGroupResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Part of the name, ignoring case and accents, taken literally.")
             @RequestParam(required = false) @Size(max = MasterDataApi.TEXT_FILTER_MAX_LENGTH) @Nullable String q,
             @Parameter(description = "Only active (true) or only inactive (false) product groups.")
             @RequestParam(required = false) @Nullable Boolean active) {
         return PageResponse.of(groups.list(q, active,
-                Paging.toPageable(SortDefaults.orDefault(query, SORT_ORDER), ProductGroupService.SORTABLE_FIELDS)),
+                Paging.toPageable(SortDefaults.orDefault(query, SORT_ORDER))),
                 mapper::toResponse);
     }
 

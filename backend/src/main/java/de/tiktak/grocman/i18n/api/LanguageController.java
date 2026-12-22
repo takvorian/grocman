@@ -3,6 +3,7 @@ package de.tiktak.grocman.i18n.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.i18n.domain.LanguageInfo;
 import de.tiktak.grocman.i18n.domain.LanguageService;
@@ -14,7 +15,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.util.Set;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpHeaders;
@@ -38,7 +38,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class LanguageController {
 
     static final String PATH = "/api/v1/i18n/languages";
-    private static final Set<String> SORTABLE = Set.of("code", "name");
 
     private final LanguageService languages;
     private final I18nMapper mapper;
@@ -52,9 +51,10 @@ public class LanguageController {
     @PublicEndpoint
     @Operation(summary = "The active languages",
             description = "Public: the sign-in page offers them. No versions; the maintenance list is "
-                    + "/i18n/languages/maintenance. Sortable by code and name.")
+                    + "/i18n/languages/maintenance.")
+    @SortableFields({"code", "name"})
     public PageResponse<LanguageResponse> languages(@ParameterObject PageQuery query) {
-        return PageResponse.of(languages.listActive(Paging.toPageable(query, SORTABLE)), mapper::toResponse);
+        return PageResponse.of(languages.listActive(Paging.toPageable(query)), mapper::toResponse);
     }
 
     @GetMapping("/{code}")
@@ -68,10 +68,10 @@ public class LanguageController {
 
     @GetMapping("/maintenance")
     @RequiresPermission(Permission.SETTINGS_ADMIN)
-    @Operation(summary = "All languages, active or not, with versions (W25.3)",
-            description = "Sortable by code and name.")
+    @Operation(summary = "All languages, active or not, with versions (W25.3)")
+    @SortableFields({"code", "name"})
     public PageResponse<LanguageDetailsResponse> maintainedLanguages(@ParameterObject PageQuery query) {
-        return PageResponse.of(languages.listAll(Paging.toPageable(query, SORTABLE)), mapper::toDetails);
+        return PageResponse.of(languages.listAll(Paging.toPageable(query)), mapper::toDetails);
     }
 
     @GetMapping("/progress")

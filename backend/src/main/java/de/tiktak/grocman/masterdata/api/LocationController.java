@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.masterdata.domain.LocationService;
 import de.tiktak.grocman.masterdata.domain.LocationType;
@@ -56,8 +57,9 @@ public class LocationController {
     @GetMapping
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "listLocations", summary = "Storage locations with their use counts",
-            description = "Sortable by name, type, sortOrder, active, id; without sort parameter in their order "
+            description = "Without sort parameter in their order "
                     + "(sortOrder).")
+    @SortableFields({"name", "type", "sortOrder", "active", "id"})
     public PageResponse<LocationResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Part of the name, ignoring case and accents, taken literally.")
             @RequestParam(required = false) @Size(max = MasterDataApi.TEXT_FILTER_MAX_LENGTH) @Nullable String q,
@@ -66,7 +68,7 @@ public class LocationController {
             @Parameter(description = "Only locations of this type.")
             @RequestParam(required = false) @Nullable LocationType type) {
         return PageResponse.of(locations.list(q, active, type,
-                Paging.toPageable(SortDefaults.orDefault(query, SORT_ORDER), LocationService.SORTABLE_FIELDS)),
+                Paging.toPageable(SortDefaults.orDefault(query, SORT_ORDER))),
                 mapper::toResponse);
     }
 

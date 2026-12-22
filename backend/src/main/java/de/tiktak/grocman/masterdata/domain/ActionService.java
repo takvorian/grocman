@@ -9,7 +9,6 @@ import de.tiktak.grocman.masterdata.persistence.RecordFilters;
 import de.tiktak.grocman.masterdata.persistence.StateRepository;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,8 +21,6 @@ public class ActionService {
 
     /** Field of the proposed state, as named in the requests. */
     public static final String DEFAULT_STATE_FIELD = "defaultStateId";
-    /** Properties the list can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of("id", "name", "icon", "active");
     private static final String NAME_CONSTRAINT = "uk_action_normalized_name";
 
     private final ActionRepository actions;
@@ -44,7 +41,8 @@ public class ActionService {
      */
     @Transactional(readOnly = true)
     public Page<ActionView> list(@Nullable String text, @Nullable Boolean active, Pageable pageable) {
-        Page<Action> page = actions.findAll(RecordFilters.matching(text, active, Map.of()), pageable);
+        Page<Action> page = actions.findAll(RecordFilters.matching(text, active, Map.of()),
+                NamedRecords.sorted(pageable));
         Map<Long, UseCounts> counts = uses.count(RecordKind.ACTION, page.map(Action::getId).getContent());
         return page.map(action -> ActionView.of(action, counts.get(action.getId())));
     }

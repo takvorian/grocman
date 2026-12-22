@@ -76,7 +76,11 @@ class RolesIT {
         mvc.perform(get(ROLES + "/" + id).with(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(0));
         create("  " + name.toUpperCase() + " ", List.of()).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name")) // M1-B0 (4)
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].message").value(
+                        "This name is already used (capitalisation and accents are ignored)."));
         create("Empty " + UUID.randomUUID(), List.of()).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.permissions").isEmpty());
         create(" ", List.of()).andExpect(status().isBadRequest())
@@ -128,9 +132,12 @@ class RolesIT {
                 .andExpect(jsonPath("$.name").value("Cooks")).andExpect(jsonPath("$.permissions").isEmpty());
         update(id, Map.of("name", "COOKS", "version", 2)).andExpect(status().isOk());
         update(id, Map.of("name", other.toLowerCase(), "version", 3)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name")) // M1-B0 (4)
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         update(id, Map.of("name", "Stale", "version", 0)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION))
+                .andExpect(absent("$", "errors")); // M1-B0 (4): only a conflict caused by a field names one
         mvc.perform(patch(ROLES + "/" + id).with(admin).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":null,\"permissions\":null,\"version\":3}"))
                 .andExpect(status().isBadRequest());

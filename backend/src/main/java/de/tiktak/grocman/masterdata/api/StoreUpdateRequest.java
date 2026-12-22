@@ -1,8 +1,11 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.NameLength;
 import de.tiktak.grocman.common.validation.Colors;
 import de.tiktak.grocman.common.validation.StorableText;
+import de.tiktak.grocman.masterdata.domain.NamedRecord;
 import de.tiktak.grocman.masterdata.domain.OrderedRecord;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -16,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  * @param active {@code false} retires a store in use
  * @param version the version read; alternatively as {@code If-Match} header (API-C-6)
  */
-public record StoreUpdateRequest(@NotNull String name,
+public record StoreUpdateRequest(
+        @Schema(maxLength = NamedRecord.NAME_MAX_LENGTH, description = NameLength.RULE) @NotNull String name,
         @Nullable @Size(max = OrderedRecord.DESCRIPTION_MAX_LENGTH) @StorableText String description,
         @NotNull @Pattern(regexp = Colors.PATTERN) String color,
         @Nullable @StorableText String receiptText,

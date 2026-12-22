@@ -1,6 +1,7 @@
 package de.tiktak.grocman.key.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
@@ -53,11 +54,11 @@ public class KeyTypeService {
     public Page<KeyTypeView> list(@Nullable KeyUsage usage, Pageable pageable) {
         Page<KeyType> page = usage == null ? keyTypes.findAll(pageable) : keyTypes.findByUsage(usage, pageable);
         List<Long> ids = page.getContent().stream().map(KeyType::getId).toList();
-        Map<Long, Long> keyCounts = keyCounts(ids);
+        Map<Long, KeyCounts> counts = counts(ids);
         Map<Long, Set<BookingType>> bookingTypes = bookingTypesOf(ids);
         return page.map(type -> KeyTypeView.of(type,
                 bookingTypes.getOrDefault(type.getId(), EnumSet.noneOf(BookingType.class)),
-                keyCounts.getOrDefault(type.getId(), 0L)));
+                counts.getOrDefault(type.getId(), KeyCounts.NONE)));
     }
 
     /** @throws NotFoundException 404 when the key type does not exist */
@@ -84,7 +85,7 @@ public class KeyTypeService {
             throw new BusinessRuleException(ErrorCodes.REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY);
         }
         if (keyTypes.existsByNormalizedName(UniqueNames.comparisonKey(draft.name()))) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
         }
         requireFree(bookingTypes, NO_ID);
         KeyType type = new KeyType(draft.name(), draft.usage());
@@ -113,7 +114,7 @@ public class KeyTypeService {
             throw new BusinessRuleException(ErrorCodes.REQUIRED_KEY_TYPE_WITHOUT_ACTIVE_KEY);
         }
         if (keyTypes.existsByNormalizedNameAndIdNot(UniqueNames.comparisonKey(change.name()), id)) {
-            throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
         }
         requireFree(bookingTypes, id);
         type.rename(change.name());
@@ -182,26 +183,29 @@ public class KeyTypeService {
         try {
             return keyTypes.saveAndFlush(type);
         } catch (DataIntegrityViolationException rejected) {
-            if (UniqueConstraints.isViolated(rejected, UniqueConstraints.BOOKING_TYPE)) {
+            if (UniqueViolations.isViolated(rejected, UniqueConstraints.BOOKING_TYPE)) {
                 throw new ConflictException(ErrorCodes.BOOKING_TYPE_ALREADY_ASSIGNED);
             }
-            if (UniqueConstraints.isViolated(rejected, UniqueConstraints.KEY_TYPE_NAME)) {
-                throw new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+            if (UniqueViolations.isViolated(rejected, UniqueConstraints.KEY_TYPE_NAME)) {
+                throw ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
             }
             throw rejected;
         }
     }
 
     private KeyTypeView view(KeyType type) {
-        return KeyTypeView.of(type, keyCounts(List.of(type.getId())).getOrDefault(type.getId(), 0L));
+        return KeyTypeView.of(type, counts(List.of(type.getId())).getOrDefault(type.getId(), KeyCounts.NONE));
     }
 
-    private Map<Long, Long> keyCounts(List<Long> keyTypeIds) {
+    /** Keys and their uses per key type (W22.1, FM-K-3); key types without keys are absent. */
+    private Map<Long, KeyCounts> counts(List<Long> keyTypeIds) {
         if (keyTypeIds.isEmpty()) {
             return Map.of();
         }
-        return keys.countByKeyTypes(keyTypeIds).stream()
-                .collect(Collectors.toMap(KeyCount::keyTypeId, KeyCount::count));
+        List<KeyOfType> ofTypes = keys.findKeysOfTypes(keyTypeIds);
+        Map<Long, Long> uses = usages.count(ofTypes.stream().map(KeyOfType::keyId).toList());
+        return ofTypes.stream().collect(Collectors.toMap(KeyOfType::keyTypeId,
+                key -> new KeyCounts(1, uses.get(key.keyId())), KeyCounts::plus));
     }
 
     /** H9: changes of key type definitions are serialised; see {@link KeyTypeRepository#lockAllInIdOrder()}. */

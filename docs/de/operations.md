@@ -129,6 +129,12 @@ Containervariable. Bei MariaDB hängt die App `useServerPrepStmts=true` an `GROC
 oder Backslash-Bytes das `max_allowed_packet` des Servers überschreiten und scheitern, und die App meldet beim Start
 eine Warnung.
 
+Betrieben wird GrocMan mit MariaDB (so liefert es die Compose-Datei) oder PostgreSQL; gegen beide laufen alle
+Integrationstests. H2, die Datenbank im Speicher des Profils `dev`, ist nur für Tests und Entwicklung gedacht: Ihre
+Fremdschlüssel sehen die noch nicht festgeschriebenen Zeilen einer gleichzeitig laufenden Transaktion nicht, sodass
+zwei gleichzeitige Änderungen einen Verweis auf einen gelöschten Datensatz hinterlassen können, den MariaDB und
+PostgreSQL ablehnen.
+
 Der Test-Stack `deploy/docker-compose.dev.yml` verwendet feste Entwicklungs-Zugangsdaten. Seine einzigen Variablen
 sind `GROCMAN_DEV_HTTP_PORT` (Standard `18080`), `GROCMAN_DEV_ADMINER_PORT` (`18081`), `GROCMAN_DEV_MAILPIT_PORT`
 (`18025`) und `GROCMAN_INSTALL_LANGUAGE`. Er übergibt der App `GROCMAN_SMTP_HOST` und `GROCMAN_SMTP_PORT` (Mailpit);

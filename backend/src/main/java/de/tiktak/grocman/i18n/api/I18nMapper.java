@@ -3,6 +3,7 @@ package de.tiktak.grocman.i18n.api;
 import de.tiktak.grocman.i18n.domain.ImportResult;
 import de.tiktak.grocman.i18n.domain.LanguageInfo;
 import de.tiktak.grocman.i18n.domain.LanguageProgress;
+import de.tiktak.grocman.i18n.domain.TextArea;
 import de.tiktak.grocman.i18n.domain.TextChange;
 import de.tiktak.grocman.i18n.domain.TextEntry;
 import de.tiktak.grocman.i18n.domain.TextKeyEntries;
@@ -15,12 +16,13 @@ import org.springframework.stereotype.Component;
 public class I18nMapper {
 
     public LanguageResponse toResponse(LanguageInfo language) {
-        return new LanguageResponse(language.code(), language.name(), language.active(), language.defaultLanguage());
+        return new LanguageResponse(language.code(), language.name(), language.active(), language.defaultLanguage(),
+                language.shipped());
     }
 
     public LanguageDetailsResponse toDetails(LanguageInfo language) {
         return new LanguageDetailsResponse(language.code(), language.name(), language.active(),
-                language.defaultLanguage(), language.version());
+                language.defaultLanguage(), language.shipped(), language.version());
     }
 
     public LanguageProgressResponse toResponse(LanguageProgress progress) {
@@ -35,6 +37,10 @@ public class I18nMapper {
 
     public TextKeyResponse toResponse(TextKeyEntries row) {
         return new TextKeyResponse(row.key(), row.texts().stream().map(this::toResponse).toList());
+    }
+
+    public TextAreaResponse toResponse(TextArea area) {
+        return new TextAreaResponse(area.scope().parameterValue(), area.area(), area.keys());
     }
 
     public TextsResponse toResponse(List<TextEntry> entries) {

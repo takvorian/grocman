@@ -1,8 +1,11 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.NameLength;
 import de.tiktak.grocman.common.validation.Colors;
 import de.tiktak.grocman.common.validation.StorableText;
+import de.tiktak.grocman.masterdata.domain.NamedRecord;
 import de.tiktak.grocman.masterdata.domain.OrderedRecord;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -18,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  *     tabs, 400 {@code TEXT_NOT_SINGLE_LINE}), inner spaces stored collapsed, at most 100 characters as
  *     stored (checked by the service); blank is none, and then the name counts
  */
-public record StoreCreateRequest(@NotNull String name,
+public record StoreCreateRequest(
+        @Schema(maxLength = NamedRecord.NAME_MAX_LENGTH, description = NameLength.RULE) @NotNull String name,
         @Nullable @Size(max = OrderedRecord.DESCRIPTION_MAX_LENGTH) @StorableText String description,
         @NotNull @Pattern(regexp = Colors.PATTERN) String color,
         @Nullable @StorableText String receiptText,

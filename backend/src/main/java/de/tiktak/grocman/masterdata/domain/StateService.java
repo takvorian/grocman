@@ -5,7 +5,6 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.masterdata.persistence.RecordFilters;
 import de.tiktak.grocman.masterdata.persistence.StateRepository;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,8 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StateService {
 
-    /** Properties the list can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of("id", "name", "active");
     private static final String NAME_CONSTRAINT = "uk_state_normalized_name";
 
     private final StateRepository states;
@@ -36,7 +33,8 @@ public class StateService {
      */
     @Transactional(readOnly = true)
     public Page<StateView> list(@Nullable String text, @Nullable Boolean active, Pageable pageable) {
-        Page<State> page = states.findAll(RecordFilters.matching(text, active, Map.of()), pageable);
+        Page<State> page = states.findAll(RecordFilters.matching(text, active, Map.of()),
+                NamedRecords.sorted(pageable));
         Map<Long, UseCounts> counts = uses.count(RecordKind.STATE, page.map(State::getId).getContent());
         return page.map(state -> StateView.of(state, counts.get(state.getId())));
     }

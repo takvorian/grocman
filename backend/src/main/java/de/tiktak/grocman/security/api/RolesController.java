@@ -3,6 +3,7 @@ package de.tiktak.grocman.security.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
@@ -52,9 +53,10 @@ public class RolesController {
 
     @GetMapping
     @RequiresPermission(Permission.USER_ADMIN)
-    @Operation(summary = "List roles with their permissions and number of users", description = "Sortable by name, id.")
+    @Operation(summary = "List roles with their permissions and number of users")
+    @SortableFields({"name", "id"})
     public PageResponse<RoleResponse> listRoles(@ParameterObject PageQuery query) {
-        return PageResponse.of(roles.list(Paging.toPageable(query, RoleService.SORTABLE_FIELDS)), mapper::toResponse);
+        return PageResponse.of(roles.list(Paging.toPageable(query)), mapper::toResponse);
     }
 
     @GetMapping("/{id}")

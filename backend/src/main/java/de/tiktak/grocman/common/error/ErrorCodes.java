@@ -103,8 +103,18 @@ public final class ErrorCodes {
     /** Field: the list cannot be sorted by field {0}. */
     public static final String FIELD_NOT_SORTABLE = "NOT_SORTABLE";
 
+    /**
+     * Field: this entry was changed by someone else since the client read it; named in the {@code errors} of the 409
+     * {@link #CONCURRENT_MODIFICATION} of a request that changes several records at once ({@code PUT /settings}).
+     */
+    public static final String FIELD_CONCURRENT_MODIFICATION = CONCURRENT_MODIFICATION;
     /** Field: the name contains a control, invisible, private-use or unassigned character ({@code UniqueNames}). */
     public static final String FIELD_NAME_INVALID_CHARACTER = "NAME_INVALID_CHARACTER";
+    /**
+     * Field: the name is already used, ignoring case and accents; named in the {@code errors} of the 409
+     * {@link #NAME_NOT_UNIQUE}, with the same code.
+     */
+    public static final String FIELD_NAME_NOT_UNIQUE = NAME_NOT_UNIQUE;
     /** Field: the name is too long for its column or its comparison key ({@code UniqueNames}). */
     public static final String FIELD_NAME_TOO_LONG = "NAME_TOO_LONG";
     /** Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, ł, Cyrillic: no), digits and . _ - @. */
@@ -124,6 +134,8 @@ public final class ErrorCodes {
     /** Field: the language is not one of the languages texts exist in. */
     public static final String FIELD_LANGUAGE_NOT_SUPPORTED = "LANGUAGE_NOT_SUPPORTED";
 
+    /** Field: a language with this code exists already; in the {@code errors} of the 409 {@link #LANGUAGE_EXISTS}. */
+    public static final String FIELD_LANGUAGE_EXISTS = LANGUAGE_EXISTS;
     /** Field: not a language code with optional region such as {@code de} or {@code pt-BR} (W25.3). */
     public static final String FIELD_LANGUAGE_CODE_INVALID = "LANGUAGE_CODE_INVALID";
     /** Field: no language has this code. */
@@ -182,6 +194,30 @@ public final class ErrorCodes {
     public static final String FIELD_FILE_EMPTY = "FILE_EMPTY";
     /** Field: the content of the file is not one of the allowed types {0}. */
     public static final String FIELD_FILE_TYPE_NOT_ALLOWED = "FILE_TYPE_NOT_ALLOWED";
+
+    // --- units, conversions, container types (FM-U, FM-CT, W07, W08.4) ---------------------------------------------
+    /** 409: the abbreviation is already used by another unit, ignoring case and accents. */
+    public static final String ABBREVIATION_NOT_UNIQUE = "ABBREVIATION_NOT_UNIQUE";
+    /** Field: another unit has this abbreviation; in the {@code errors} of the 409 {@link #ABBREVIATION_NOT_UNIQUE}. */
+    public static final String FIELD_ABBREVIATION_NOT_UNIQUE = ABBREVIATION_NOT_UNIQUE;
+    /** 409: the unit is used (conversions, container types, products, stock …): deactivate it instead. */
+    public static final String UNIT_IN_USE = "UNIT_IN_USE";
+    /** 409: this scope already has a conversion between the two units, in one direction or the other (FM-U-1). */
+    public static final String CONVERSION_EXISTS = "CONVERSION_EXISTS";
+    /** 422: no chain of conversions leads from unit {0} to unit {1} (FM-U-4). */
+    public static final String CONVERSION_NOT_FOUND = "CONVERSION_NOT_FOUND";
+    /** 422: the amount converted from unit {0} to unit {1} is too large or too small to be stored. */
+    public static final String CONVERSION_OUT_OF_RANGE = "CONVERSION_OUT_OF_RANGE";
+    /** 409: the container type is used by stock entries or products: deactivate it instead (FM-CT-1). */
+    public static final String CONTAINER_TYPE_IN_USE = "CONTAINER_TYPE_IN_USE";
+    /** Field: no unit has this id or abbreviation (API-C-9). */
+    public static final String FIELD_UNIT_UNKNOWN = "UNIT_UNKNOWN";
+    /** Field: a conversion connects two different units. */
+    public static final String FIELD_SAME_UNIT = "SAME_UNIT";
+    /** Field: an abbreviation of digits only would be read as a unit id (API-C-9). */
+    public static final String FIELD_ABBREVIATION_NUMERIC = "ABBREVIATION_NUMERIC";
+    /** Field: a capacity needs both an amount and a unit. */
+    public static final String FIELD_CAPACITY_INCOMPLETE = "CAPACITY_INCOMPLETE";
 
     // --- master data: locations, stores, product groups, states, actions (FM-L, FM-ST, W08-W10) ----------------
     /** 409: the location is used by stock or products: deactivate it instead (FM conventions, W08.3). */

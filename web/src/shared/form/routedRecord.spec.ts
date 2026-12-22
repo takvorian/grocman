@@ -7,7 +7,7 @@ import { renderApp, withSetup } from '@/test/app';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { demoItem, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import { testUser } from '@/test/fakeServer';
-import { useRoutedRecord } from './routedRecord';
+import { NO_RECORD_ID, parseRecordId, useRoutedRecord } from './routedRecord';
 
 const GONE_TEXT = 'This entry does not exist (any more); someone may have deleted it.';
 
@@ -85,4 +85,34 @@ describe('routed record of an edit page (W00.7)', () => {
       await invalid.load(() => Promise.reject(new ApiError(400, ErrorCode.VALIDATION_FAILED, 'Invalid.')));
       expect(invalid.state.value).toBe('gone');
     });
+
+  it('M1-W0 (8) W00.7: a route id is a safe positive integer in canonical form, never a rounded number', () => {
+    expect(parseRecordId('7')).toBe(7);
+    expect(parseRecordId('9007199254740991')).toBe(Number.MAX_SAFE_INTEGER);
+    for (const invalid of ['99999999999999999999', '9007199254740992', '007', '0', '-1', '1.5', '1e3', ' 7', '7 ', '',
+      '０７', undefined, ['7'], 7]) {
+      expect(parseRecordId(invalid)).toBeUndefined();
+    }
+  });
+
+  it('M1-W0 (8) W00.7: a record whose id parameter is not canonical is gone at once and sends nothing', async () => {
+    const onGone = vi.fn();
+    const request = vi.fn(() => Promise.resolve(1));
+    const record = withSetup(() => useRoutedRecord({ idParam: '99999999999999999999', reload: vi.fn(), onGone }));
+    expect(record.state.value).toBe('gone');
+    expect(record.unavailable.value).toBe(true);
+    expect(record.id).toBe(NO_RECORD_ID);
+    expect(await record.load(request)).toBeUndefined();
+    expect(await record.run(request)).toBeUndefined();
+    // M1-W0 (8): through the same path as a 404 answer of the server.
+    await expect(record.guard(request)).rejects.toMatchObject({ status: 404, code: ErrorCode.NOT_FOUND });
+    expect(request).not.toHaveBeenCalled();
+    expect(onGone).not.toHaveBeenCalled(); // nothing was loaded into the page yet
+    const valid = withSetup(() => useRoutedRecord({ idParam: '42', reload: vi.fn() }));
+    expect(valid.id).toBe(42);
+    expect(valid.state.value).toBe('loading');
+    const creating = withSetup(() => useRoutedRecord({ reload: vi.fn() }));
+    expect(creating.id).toBe(NO_RECORD_ID);
+    expect(creating.state.value).toBe('loading');
+  });
 });

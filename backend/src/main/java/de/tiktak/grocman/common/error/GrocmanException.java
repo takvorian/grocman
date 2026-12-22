@@ -40,6 +40,14 @@ public abstract class GrocmanException extends RuntimeException {
         return args;
     }
 
+    /**
+     * The fields the error belongs to, rendered as {@code errors} like those of a validation error, so that a form can
+     * show the message at the field (e.g. {@code NAME_NOT_UNIQUE} at {@code name}); none unless a subclass names them.
+     */
+    public List<FieldViolation> getFieldViolations() {
+        return List.of();
+    }
+
     /** Additional response headers, e.g. {@code Retry-After}; none unless a subclass overrides this. */
     public HttpHeaders getHeaders() {
         return HttpHeaders.EMPTY;

@@ -79,7 +79,9 @@ class StatesAndActionsIT {
                 .andExpect(jsonPath("$.active").value(false));
         api.postJson(STATES, state(" " + name.toUpperCase() + " HART", "#000000", true), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         api.postJson(STATES, state(unique("bad"), "lilac", true), WRITER)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("color"));
@@ -110,7 +112,9 @@ class StatesAndActionsIT {
                 .andExpect(jsonPath("$.active").value(false));
         api.postJson(ACTIONS, action(name.toLowerCase(), "CUT", null, true), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         api.postJson(ACTIONS, action(unique("Flambieren"), "FLAMBE", null, true), WRITER)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("icon"));

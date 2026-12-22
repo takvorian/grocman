@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, call, type UserResponse } from '@/api';
 import { useDeletion } from '@/shared/composables/deletion';
+import { navigateAfterSave, type LeaveRequests } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import { booleanFilter, DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
 import { UiButton, UiMessage, UiPageHeader, type MenuEntry } from '@/shared/ui';
@@ -83,9 +84,10 @@ const list = useListView({
   })),
 });
 
-async function created(user: UserResponse): Promise<void> {
+/** M1-W0 (4): a link or Back the user chose while the dialog saved wins over opening the new user. */
+async function created(user: UserResponse, save: LeaveRequests): Promise<void> {
   creating.value = false;
-  await router.push({ name: UsersRoute.USER_EDIT, params: { id: user.id } });
+  await navigateAfterSave(save, router, { name: UsersRoute.USER_EDIT, params: { id: user.id } });
 }
 </script>
 

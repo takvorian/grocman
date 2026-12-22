@@ -41,9 +41,12 @@ export function formatNumber(locale: string, value: Decimal, maximumFractionDigi
     () => new Intl.NumberFormat(locale, { maximumFractionDigits })).format(value);
 }
 
-/** An amount with its unit symbol: `1.250,5 g`. The symbol is user data (Q-I18N-7) and is not translated. */
-export function formatAmount(locale: string, value: Decimal, unit: string): string {
-  return `${formatNumber(locale, value)}\u00a0${unit}`;
+/**
+ * An amount with its unit symbol: `1.250,5 g`. The symbol is user data (Q-I18N-7) and is not translated. A conversion
+ * factor shown as an amount passes its own number of decimals (6), so that nothing stored is hidden.
+ */
+export function formatAmount(locale: string, value: Decimal, unit: string, maximumFractionDigits?: number): string {
+  return `${formatNumber(locale, value, maximumFractionDigits)}\u00a0${unit}`;
 }
 
 /**

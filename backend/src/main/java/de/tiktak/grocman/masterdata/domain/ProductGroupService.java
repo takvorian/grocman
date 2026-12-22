@@ -8,7 +8,6 @@ import de.tiktak.grocman.masterdata.persistence.StoreProductGroupOrderRepository
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,8 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProductGroupService {
 
-    /** Properties the list can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of("id", "name", "sortOrder", "active");
     private static final String NAME_CONSTRAINT = "uk_product_group_normalized_name";
 
     private final ProductGroupRepository groups;
@@ -45,7 +42,8 @@ public class ProductGroupService {
      */
     @Transactional(readOnly = true)
     public Page<ProductGroupView> list(@Nullable String text, @Nullable Boolean active, Pageable pageable) {
-        Page<ProductGroup> page = groups.findAll(RecordFilters.matching(text, active, Map.of()), pageable);
+        Page<ProductGroup> page = groups.findAll(RecordFilters.matching(text, active, Map.of()),
+                NamedRecords.sorted(pageable));
         Map<Long, UseCounts> counts = uses.count(RecordKind.PRODUCT_GROUP, page.map(ProductGroup::getId).getContent());
         return page.map(group -> ProductGroupView.of(group, counts.get(group.getId())));
     }

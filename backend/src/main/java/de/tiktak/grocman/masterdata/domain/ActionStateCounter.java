@@ -23,6 +23,6 @@ class ActionStateCounter implements RecordUseCounter {
 
     @Override
     public Map<Long, Long> countUses(Collection<Long> ids) {
-        return actions.countByDefaultStates(ids).stream().collect(Collectors.toMap(IdCount::id, IdCount::count));
+        return actions.countByDefaultStates(ids).stream().collect(Collectors.toMap(UsageCount::id, UsageCount::count));
     }
 }

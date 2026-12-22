@@ -11,10 +11,11 @@ import java.util.Set;
 
 /**
  * The checks of a text entered by the user, shared by W25.1 save and W25.4 import, in this order: not blank (like
- * {@code @NotBlank}, same code), storable, not too long, braces only in placeholders, the same placeholders as the
- * shipped English text (Q-I18N-5). The request of a save checks the first three with its annotations already. The
- * English default is the reference, also when the English text itself is edited: the code passes exactly those
- * arguments.
+ * {@code @NotBlank}, same code; also a text of nothing but invisible characters such as U+200B,
+ * {@link TextPattern#isBlank}), storable, not too long, braces only in placeholders, the same placeholders as the
+ * shipped English text (Q-I18N-5). The request of a save checks the first three with its annotations already (blank
+ * there only for white space). The English default is the reference, also when the English text itself is edited:
+ * the code passes exactly those arguments.
  */
 final class TextRules {
 
@@ -26,7 +27,7 @@ final class TextRules {
 
     /** The first rule {@code text} breaks, as field error of {@code field}. */
     static Optional<FieldViolation> violation(String field, String text, Set<Integer> englishPlaceholders) {
-        if (text.isBlank()) {
+        if (TextPattern.isBlank(text)) {
             return Optional.of(new FieldViolation(field, NOT_BLANK));
         }
         if (!StorableTextValidator.isStorable(text)) {

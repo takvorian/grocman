@@ -3,6 +3,7 @@ package de.tiktak.grocman.key.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.KeyView;
@@ -15,7 +16,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageImpl;
@@ -45,7 +45,6 @@ public class BookingKeyController {
 
     static final String PATH = "/api/v1/key-types/{keyTypeId}/keys";
     private static final String SORT_ORDER = "sortOrder";
-    private static final Set<String> SORTABLE = Set.of("id", "name", SORT_ORDER);
 
     private final BookingKeyService keys;
     private final KeyMapper mapper;
@@ -59,11 +58,12 @@ public class BookingKeyController {
     @AuthenticatedEndpoint
     @Operation(operationId = "listKeys", summary = "Keys of a key type, active or not, with their use count",
             description = "Without sort parameter in their order (sortOrder).")
+    @SortableFields({"name", SORT_ORDER, "id"})
     public PageResponse<KeyResponse> list(@PathVariable long keyTypeId, @ParameterObject PageQuery query) {
         PageQuery ordered = query.sort() == null || query.sort().isEmpty()
                 ? new PageQuery(query.page(), query.size(), List.of(SORT_ORDER))
                 : query;
-        return PageResponse.of(keys.list(keyTypeId, Paging.toPageable(ordered, SORTABLE)), mapper::toResponse);
+        return PageResponse.of(keys.list(keyTypeId, Paging.toPageable(ordered)), mapper::toResponse);
     }
 
     @GetMapping("/{id}")

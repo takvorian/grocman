@@ -202,7 +202,7 @@ class AccessControlIT {
         TestSession admin = users.loginAsBootstrapAdministrator();
 
         for (String path : new String[] {"/api/v1/no-such-endpoint", "/swagger-ui/index.html", "/v3/api-docs",
-                "/api/v1/test-unannotated/none"}) {
+                "/swagger-ui.html", "/api/v1/test-unannotated/none"}) {
             mvc.perform(get(path).with(admin)).andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value(ErrorCodes.PASSWORD_CHANGE_REQUIRED));
         }

@@ -81,7 +81,9 @@ class ProductGroupsIT {
                 .andExpect(jsonPath("$.active").value(false));
         api.postJson(PRODUCT_GROUPS, group(name.toUpperCase() + " FRESH", true), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         assertThat(api.list(PRODUCT_GROUPS + "?active=false&q=" + name.substring(name.length() - 8)))
                 .singleElement().satisfies(node -> assertThat(node.get("id").asLong()).isEqualTo(id));
 

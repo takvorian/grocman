@@ -22,6 +22,31 @@ class TextPatternTest {
         assertThat(TextPattern.isValid(text)).isFalse();
     }
 
+    @ParameterizedTest // M1-B0 (5), Q-I18N: texts are never blank, also not when only invisible characters remain
+    @ValueSource(strings = {"", " ", "\t\n", "\u00A0", "\u2003\u3000", "\u200B", "\u200B\u200C\u200D", "\u2060",
+        "\uFEFF", "\u200E\u200F", "\u202A\u202C", "\u00AD", "\u0007", "\u034F", "\u3164", "\uFFA0", "\uFE0F",
+        "\u180E", "\uDB40\uDC20", "\uDB40\uDD00", " \u200B\u00A0 "})
+    void blankTexts(String text) {
+        assertThat(TextPattern.isBlank(text)).isTrue();
+    }
+
+    @ParameterizedTest // M1-B0 (5): characters that look empty although Unicode calls them letters, marks or symbols
+    @ValueSource(ints = {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0})
+    void invisibleFillers_areBlankAloneAndCombined(int filler) {
+        String text = Character.toString(filler);
+
+        assertThat(TextPattern.INVISIBLE_FILLERS).contains(filler);
+        assertThat(TextPattern.isBlank(text)).isTrue();
+        assertThat(TextPattern.isBlank(" " + text + text + "\u200B")).isTrue();
+        assertThat(TextPattern.isBlank(text + "a")).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a", " a ", "\u200Bx", ".", "{0}", "\u00E4", "\u0301", "\uD83D\uDE00", "\u2800x"})
+    void visibleTexts(String text) {
+        assertThat(TextPattern.isBlank(text)).isFalse();
+    }
+
     @Test
     void placeholders_areTheIndexes() {
         assertThat(TextPattern.placeholders("{1} and {0} and {1}")).containsExactly(0, 1);

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.domain;
 
+import static de.tiktak.grocman.testsupport.RejectedChanges.assertViolates;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -13,7 +14,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 
 /** Role names are unique ignoring case and accents, identically on H2, MariaDB and PostgreSQL. */
 @IntegrationTest
@@ -44,8 +44,7 @@ class UniqueRoleNamesIT {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         roles.saveAndFlush(new Role("Küche " + suffix, Set.of()));
 
-        assertThatThrownBy(() -> roles.saveAndFlush(new Role("KUCHE " + suffix, Set.of())))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        assertViolates(() -> roles.saveAndFlush(new Role("KUCHE " + suffix, Set.of())), RoleService.NAME_CONSTRAINT);
     }
 
     @Test // N1: names differing by characters a collation may ignore or equate are different names everywhere

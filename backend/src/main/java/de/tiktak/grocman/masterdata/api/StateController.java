@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.masterdata.domain.StateService;
 import de.tiktak.grocman.masterdata.domain.StateView;
@@ -54,14 +55,15 @@ public class StateController {
     @GetMapping
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "listStates", summary = "States of stock entries with their use counts",
-            description = "Sortable by name, active, id; without sort parameter by name.")
+            description = "Without sort parameter by name.")
+    @SortableFields({"name", "active", "id"})
     public PageResponse<StateResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Part of the name, ignoring case and accents, taken literally.")
             @RequestParam(required = false) @Size(max = MasterDataApi.TEXT_FILTER_MAX_LENGTH) @Nullable String q,
             @Parameter(description = "Only active (true) or only inactive (false) states.")
             @RequestParam(required = false) @Nullable Boolean active) {
         return PageResponse.of(states.list(q, active,
-                Paging.toPageable(SortDefaults.orDefault(query, NAME), StateService.SORTABLE_FIELDS)),
+                Paging.toPageable(SortDefaults.orDefault(query, NAME))),
                 mapper::toResponse);
     }
 

@@ -138,7 +138,7 @@ class TextRepositoryTest {
         val (texts, _) = repository()
         val page = ServerJson.languages("en" to "English", "de" to "Deutsch", "fr" to "Français")
             .replace("""{"code":"fr","name":"Français","active":true""", """{"code":"fr","name":"Français","active":false""")
-        server.on("GET", "/api/v1/i18n/languages", FakeServer.json(200, page.replace("]", """,{"code":"it","name":"Italiano","active":true,"defaultLanguage":false}]""")))
+        server.on("GET", "/api/v1/i18n/languages", FakeServer.json(200, page.replace("]", """,{"code":"it","name":"Italiano","active":true,"defaultLanguage":false,"shipped":false}]""")))
 
         assertEquals(listOf("de", "en"), texts.selectableLanguages(null).map { it.code })
         assertEquals(listOf("de", "en", "it"), texts.selectableLanguages(server.address).map { it.code })

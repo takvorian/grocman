@@ -12,7 +12,6 @@ import de.tiktak.grocman.masterdata.persistence.StoreProductGroupOrderRepository
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -29,8 +28,6 @@ public class StoreService {
     public static final String ORDER_FIELD = "stores";
     /** Field of the receipt text, as named in the requests. */
     public static final String RECEIPT_TEXT_FIELD = "receiptText";
-    /** Properties the list can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of("id", "name", "sortOrder", "active");
     /** Name of every stored logo file (the content is always a PNG, whatever was uploaded). */
     static final String LOGO_FILE_NAME = "store-logo.png";
     private static final String NAME_CONSTRAINT = "uk_store_normalized_name";
@@ -56,7 +53,8 @@ public class StoreService {
      */
     @Transactional(readOnly = true)
     public Page<StoreView> list(@Nullable String text, @Nullable Boolean active, Pageable pageable) {
-        Page<Store> page = stores.findAll(RecordFilters.matching(text, active, Map.of()), pageable);
+        Page<Store> page = stores.findAll(RecordFilters.matching(text, active, Map.of()),
+                NamedRecords.sorted(pageable));
         Map<Long, UseCounts> counts = uses.count(RecordKind.STORE, page.map(Store::getId).getContent());
         return page.map(store -> StoreView.of(store, counts.get(store.getId())));
     }

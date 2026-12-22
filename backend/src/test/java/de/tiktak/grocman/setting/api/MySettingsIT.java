@@ -13,14 +13,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.setting.domain.ColorScheme;
+import de.tiktak.grocman.setting.domain.GeneralSettings;
 import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.setting.domain.ViewStateService;
 import de.tiktak.grocman.setting.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.ParallelRequests;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestToken;
 import de.tiktak.grocman.testsupport.TestSettings;
 import de.tiktak.grocman.testsupport.TestUsers;
+import de.tiktak.grocman.testsupport.TestUsers.CreatedUser;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +33,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -68,6 +73,7 @@ class MySettingsIT {
                 .andExpect(jsonPath("$[1].type").value("ENUM"))
                 .andExpect(jsonPath("$[1].enumName").value("ColorScheme"))
                 .andExpect(jsonPath("$[1].allowedValues[*]").value(contains("LIGHT", "DARK", "SYSTEM")))
+                .andExpect(jsonPath("$[*].changeable").value(contains(true, true))) // M1-B0 (9): own settings
                 .andExpect(absent("$[1]", "value"))
                 .andExpect(absent("$[1]", "defaultValue"))
                 .andExpect(jsonPath("$[0].defaultValue").value(5));
@@ -97,6 +103,40 @@ class MySettingsIT {
                 .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].stored").value(contains(false)))
                 .andExpect(jsonPath("$[?(@.key == 'user.colorScheme')].version").value(contains(1)));
         assertThat(settings.colorScheme(anna.userId())).isEqualTo(ColorScheme.SYSTEM);
+    }
+
+    @Test // M1-B0 (9), Q-NF-2: a lost race names the entry here too, for a first write and for a change
+    void parallelChanges_nameTheEntry() throws Exception {
+        TestSession user = users.loginWithPermissions();
+        for (Long version : new Long[] {null, 0L, 1L, 2L}) {
+            String entry = "{\"key\":\"test.userNumber\",\"value\":%d,\"version\":" + version + "}";
+            int value = version == null ? 10 : 20 + 2 * version.intValue();
+            List<MockHttpServletResponse> responses = ParallelRequests.run(List.of(
+                    () -> putMine(user, entry.formatted(value)).andReturn().getResponse(),
+                    () -> putMine(user, entry.formatted(value + 1)).andReturn().getResponse()));
+
+            assertThat(responses).extracting(MockHttpServletResponse::getStatus)
+                    .containsExactlyInAnyOrder(200, 409);
+            assertThat(responses).filteredOn(response -> response.getStatus() == 409).singleElement()
+                    .satisfies(lost -> assertThat(lost.getContentAsString()).contains("settings[0].version"));
+        }
+    }
+
+    @Test // M1-B0 (14), Q-UX-6, W01.3: /me carries the scheme in effect, also while the password change is pending
+    void me_carriesTheColourSchemeInEffect() throws Exception {
+        String installationDefault = settings.value(GeneralSettings.COLOR_SCHEME).name();
+        TestSession anna = users.loginWithPermissions();
+        mvc.perform(get("/api/v1/me").with(anna)).andExpect(jsonPath("$.colorScheme").value(installationDefault));
+        putMine(anna, "{\"key\":\"user.colorScheme\",\"value\":\"DARK\",\"version\":null}").andExpect(status().isOk());
+        mvc.perform(get("/api/v1/me").with(anna)).andExpect(jsonPath("$.colorScheme").value("DARK"));
+
+        CreatedUser pending = users.createUser(true);
+        TestSession session = users.login(pending.username(), TestUsers.PASSWORD, false);
+        mvc.perform(get(MY_SETTINGS).with(session)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.PASSWORD_CHANGE_REQUIRED));
+        mvc.perform(get("/api/v1/me").with(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.mustChangePassword").value(true))
+                .andExpect(jsonPath("$.colorScheme").value(installationDefault));
     }
 
     @Test // Q-NF-2, API-C-6 (review F5): per-user setting: read v0, reset, set again; the old v0 must not win

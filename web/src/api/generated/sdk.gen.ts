@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, CreateActionData, CreateActionErrors, CreateActionResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateLocationData, CreateLocationErrors, CreateLocationResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateProductGroupData, CreateProductGroupErrors, CreateProductGroupResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStoreData, CreateStoreErrors, CreateStoreResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteActionData, DeleteActionErrors, DeleteActionResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteLocationData, DeleteLocationErrors, DeleteLocationResponses, DeleteProductGroupData, DeleteProductGroupErrors, DeleteProductGroupResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStoreData, DeleteStoreErrors, DeleteStoreResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, GetActionData, GetActionErrors, GetActionResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetLocationData, GetLocationErrors, GetLocationResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetProductGroupData, GetProductGroupErrors, GetProductGroupOrderData, GetProductGroupOrderErrors, GetProductGroupOrderResponses, GetProductGroupResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStoreData, GetStoreErrors, GetStoreResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListActionsData, ListActionsErrors, ListActionsResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListLocationsData, ListLocationsErrors, ListLocationsResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListProductGroupsData, ListProductGroupsErrors, ListProductGroupsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListStatesData, ListStatesErrors, ListStatesResponses, ListStoresData, ListStoresErrors, ListStoresResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PutViewData, PutViewErrors, PutViewResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveStoreLogoData, RemoveStoreLogoErrors, RemoveStoreLogoResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ReorderLocationsData, ReorderLocationsErrors, ReorderLocationsResponses, ReorderStoresData, ReorderStoresErrors, ReorderStoresResponses, ReplaceStoreLogoData, ReplaceStoreLogoErrors, ReplaceStoreLogoResponses, ResetProductGroupOrderData, ResetProductGroupOrderErrors, ResetProductGroupOrderResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveProductGroupOrderData, SaveProductGroupOrderErrors, SaveProductGroupOrderResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TextsData, TextsErrors, TextsResponses, UpdateActionData, UpdateActionErrors, UpdateActionResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateLocationData, UpdateLocationErrors, UpdateLocationResponses, UpdateProductGroupData, UpdateProductGroupErrors, UpdateProductGroupResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStoreData, UpdateStoreErrors, UpdateStoreResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
+import type { ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, CreateActionData, CreateActionErrors, CreateActionResponses, CreateContainerTypeData, CreateContainerTypeErrors, CreateContainerTypeResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateLocationData, CreateLocationErrors, CreateLocationResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateProductGroupData, CreateProductGroupErrors, CreateProductGroupResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStoreData, CreateStoreErrors, CreateStoreResponses, CreateUnitConversionData, CreateUnitConversionErrors, CreateUnitConversionResponses, CreateUnitData, CreateUnitErrors, CreateUnitResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteActionData, DeleteActionErrors, DeleteActionResponses, DeleteContainerTypeData, DeleteContainerTypeErrors, DeleteContainerTypeResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteLocationData, DeleteLocationErrors, DeleteLocationResponses, DeleteProductGroupData, DeleteProductGroupErrors, DeleteProductGroupResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStoreData, DeleteStoreErrors, DeleteStoreResponses, DeleteUnitConversionData, DeleteUnitConversionErrors, DeleteUnitConversionResponses, DeleteUnitData, DeleteUnitErrors, DeleteUnitResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, GetActionData, GetActionErrors, GetActionResponses, GetContainerTypeData, GetContainerTypeErrors, GetContainerTypeResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetLocationData, GetLocationErrors, GetLocationResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetProductGroupData, GetProductGroupErrors, GetProductGroupOrderData, GetProductGroupOrderErrors, GetProductGroupOrderResponses, GetProductGroupResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStoreData, GetStoreErrors, GetStoreResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUnitConversionData, GetUnitConversionErrors, GetUnitConversionResponses, GetUnitData, GetUnitErrors, GetUnitResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListActionsData, ListActionsErrors, ListActionsResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListContainerTypesData, ListContainerTypesErrors, ListContainerTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListLocationsData, ListLocationsErrors, ListLocationsResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListProductGroupsData, ListProductGroupsErrors, ListProductGroupsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListStatesData, ListStatesErrors, ListStatesResponses, ListStoresData, ListStoresErrors, ListStoresResponses, ListTextAreasData, ListTextAreasErrors, ListTextAreasResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUnitConversionsData, ListUnitConversionsErrors, ListUnitConversionsResponses, ListUnitsData, ListUnitsErrors, ListUnitsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PutViewData, PutViewErrors, PutViewResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveStoreLogoData, RemoveStoreLogoErrors, RemoveStoreLogoResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderContainerTypesData, ReorderContainerTypesErrors, ReorderContainerTypesResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ReorderLocationsData, ReorderLocationsErrors, ReorderLocationsResponses, ReorderStoresData, ReorderStoresErrors, ReorderStoresResponses, ReplaceStoreLogoData, ReplaceStoreLogoErrors, ReplaceStoreLogoResponses, ResetProductGroupOrderData, ResetProductGroupOrderErrors, ResetProductGroupOrderResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, ResolveUnitConversionData, ResolveUnitConversionErrors, ResolveUnitConversionResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveProductGroupOrderData, SaveProductGroupOrderErrors, SaveProductGroupOrderResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TextsData, TextsErrors, TextsResponses, UpdateActionData, UpdateActionErrors, UpdateActionResponses, UpdateContainerTypeData, UpdateContainerTypeErrors, UpdateContainerTypeResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateLocationData, UpdateLocationErrors, UpdateLocationResponses, UpdateProductGroupData, UpdateProductGroupErrors, UpdateProductGroupResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStoreData, UpdateStoreErrors, UpdateStoreResponses, UpdateUnitConversionData, UpdateUnitConversionErrors, UpdateUnitConversionResponses, UpdateUnitData, UpdateUnitErrors, UpdateUnitResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -21,7 +21,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 /**
  * Actions with their use counts
  *
- * Sortable by name, icon, active, id; without sort parameter by name.
+ * Without sort parameter by name.
  */
 export const listActions = <ThrowOnError extends boolean = false>(options?: Options<ListActionsData, ThrowOnError>): RequestResult<ListActionsResponses, ListActionsErrors, ThrowOnError> => (options?.client ?? client).get<ListActionsResponses, ListActionsErrors, ThrowOnError>({
     security: [{
@@ -34,7 +34,7 @@ export const listActions = <ThrowOnError extends boolean = false>(options?: Opti
 });
 
 /**
- * Add a action
+ * Add an action
  *
  * 409 NAME_NOT_UNIQUE.
  */
@@ -57,7 +57,7 @@ export const createAction = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Delete a action that nothing uses
+ * Delete an action that nothing uses
  *
  * 409 ACTION_IN_USE when transitions use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.
  */
@@ -91,7 +91,7 @@ export const getAction = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Replace name, symbol, proposed state and active flag
  *
- * Deactivate a action in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ * Deactivate an action in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
  */
 export const updateAction = <ThrowOnError extends boolean = false>(options: Options<UpdateActionData, ThrowOnError>): RequestResult<UpdateActionResponses, UpdateActionErrors, ThrowOnError> => (options.client ?? client).put<UpdateActionResponses, UpdateActionErrors, ThrowOnError>({
     security: [
@@ -200,6 +200,122 @@ export const listBookingTypes = <ThrowOnError extends boolean = false>(options?:
 });
 
 /**
+ * Container types, active or not, with their use count
+ *
+ * Without sort parameter in their order (sortOrder); equal positions (two container types created at the same moment) by id, like every sort.
+ */
+export const listContainerTypes = <ThrowOnError extends boolean = false>(options?: Options<ListContainerTypesData, ThrowOnError>): RequestResult<ListContainerTypesResponses, ListContainerTypesErrors, ThrowOnError> => (options?.client ?? client).get<ListContainerTypesResponses, ListContainerTypesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/container-types',
+    ...options
+});
+
+/**
+ * Add a container type at the end of the order
+ *
+ * 400 CAPACITY_INCOMPLETE when only one of capacity amount and unit is given, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE.
+ */
+export const createContainerType = <ThrowOnError extends boolean = false>(options: Options<CreateContainerTypeData, ThrowOnError>): RequestResult<CreateContainerTypeResponses, CreateContainerTypeErrors, ThrowOnError> => (options.client ?? client).post<CreateContainerTypeResponses, CreateContainerTypeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/container-types',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set the order of all container types
+ *
+ * 400 DUPLICATE on containerTypes when the list names one twice, 409 ORDER_MISMATCH when the list does not name exactly the current container types, 409 CONCURRENT_MODIFICATION when one was changed since it was read. Returns all container types in the new order.
+ */
+export const reorderContainerTypes = <ThrowOnError extends boolean = false>(options: Options<ReorderContainerTypesData, ThrowOnError>): RequestResult<ReorderContainerTypesResponses, ReorderContainerTypesErrors, ThrowOnError> => (options.client ?? client).put<ReorderContainerTypesResponses, ReorderContainerTypesErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/container-types/order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a container type that is not in use
+ *
+ * 409 CONTAINER_TYPE_IN_USE when stock entries or products use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteContainerType = <ThrowOnError extends boolean = false>(options: Options<DeleteContainerTypeData, ThrowOnError>): RequestResult<DeleteContainerTypeResponses, DeleteContainerTypeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteContainerTypeResponses, DeleteContainerTypeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/container-types/{id}',
+    ...options
+});
+
+/**
+ * One container type
+ */
+export const getContainerType = <ThrowOnError extends boolean = false>(options: Options<GetContainerTypeData, ThrowOnError>): RequestResult<GetContainerTypeResponses, GetContainerTypeErrors, ThrowOnError> => (options.client ?? client).get<GetContainerTypeResponses, GetContainerTypeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/container-types/{id}',
+    ...options
+});
+
+/**
+ * Replace every field of a container type but its position
+ *
+ * Deactivate a container type that is in use instead of deleting it. 400 CAPACITY_INCOMPLETE, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateContainerType = <ThrowOnError extends boolean = false>(options: Options<UpdateContainerTypeData, ThrowOnError>): RequestResult<UpdateContainerTypeResponses, UpdateContainerTypeErrors, ThrowOnError> => (options.client ?? client).put<UpdateContainerTypeResponses, UpdateContainerTypeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/container-types/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Upload one file (multipart part 'file'), at most 10 MiB; JPEG, PNG, WebP, GIF, PDF or audio (MP4, Ogg, WebM, MP3, WAV), recognised from the content
  */
 export const upload = <ThrowOnError extends boolean = false>(options?: Options<UploadData, ThrowOnError>): RequestResult<UploadResponses, UploadErrors, ThrowOnError> => (options?.client ?? client).post<UploadResponses, UploadErrors, ThrowOnError>({
@@ -250,7 +366,7 @@ export const metadata = <ThrowOnError extends boolean = false>(options: Options<
 /**
  * The active languages
  *
- * Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance. Sortable by code and name.
+ * Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance.
  */
 export const languages = <ThrowOnError extends boolean = false>(options?: Options<LanguagesData, ThrowOnError>): RequestResult<LanguagesResponses, LanguagesErrors, ThrowOnError> => (options?.client ?? client).get<LanguagesResponses, LanguagesErrors, ThrowOnError>({ url: '/api/v1/i18n/languages', ...options });
 
@@ -279,8 +395,6 @@ export const createLanguage = <ThrowOnError extends boolean = false>(options: Op
 
 /**
  * All languages, active or not, with versions (W25.3)
- *
- * Sortable by code and name.
  */
 export const maintainedLanguages = <ThrowOnError extends boolean = false>(options?: Options<MaintainedLanguagesData, ThrowOnError>): RequestResult<MaintainedLanguagesResponses, MaintainedLanguagesErrors, ThrowOnError> => (options?.client ?? client).get<MaintainedLanguagesResponses, MaintainedLanguagesErrors, ThrowOnError>({
     security: [{
@@ -365,7 +479,7 @@ export const updateLanguage = <ThrowOnError extends boolean = false>(options: Op
 /**
  * Text keys with their texts per language (W25.1)
  *
- * Paged by key; sortable only by key. The search ignores case but not accents and looks at the key and the texts of the shown languages; it behaves the same on every database.
+ * Paged by key. The search ignores case but not accents and looks at the key and the texts of the shown languages; it behaves the same on every database.
  */
 export const listTexts = <ThrowOnError extends boolean = false>(options?: Options<ListTextsData, ThrowOnError>): RequestResult<ListTextsResponses, ListTextsErrors, ThrowOnError> => (options?.client ?? client).get<ListTextsResponses, ListTextsErrors, ThrowOnError>({
     security: [{
@@ -380,7 +494,7 @@ export const listTexts = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Save several texts, all or nothing (W25.1, Q-I18N-5)
  *
- * A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, REQUIRED (version), PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).
+ * A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated, and when a text sent without version exists: someone created it meanwhile). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, NOT_BLANK, PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).
  */
 export const saveTexts = <ThrowOnError extends boolean = false>(options: Options<SaveTextsData, ThrowOnError>): RequestResult<SaveTextsResponses, SaveTextsErrors, ThrowOnError> => (options.client ?? client).patch<SaveTextsResponses, SaveTextsErrors, ThrowOnError>({
     security: [
@@ -398,6 +512,21 @@ export const saveTexts = <ThrowOnError extends boolean = false>(options: Options
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * The areas of the text keys with their number of keys (W25.1)
+ *
+ * Every scope.area that has keys, sorted by scope and area; the values the filters scope and area of the text list take. Not paged: there are a few dozen.
+ */
+export const listTextAreas = <ThrowOnError extends boolean = false>(options?: Options<ListTextAreasData, ThrowOnError>): RequestResult<ListTextAreasResponses, ListTextAreasErrors, ThrowOnError> => (options?.client ?? client).get<ListTextAreasResponses, ListTextAreasErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/i18n/texts/areas',
+    ...options
 });
 
 /**
@@ -441,7 +570,7 @@ export const importTexts = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Reset texts to the shipped default (W25.2)
  *
- * A text without shipped default is removed (status MISSING).
+ * A text without shipped default is removed (status MISSING). Every entry needs the version read; 409 CONCURRENT_MODIFICATION when it is outdated or the text no longer exists.
  */
 export const resetTexts = <ThrowOnError extends boolean = false>(options: Options<ResetTextsData, ThrowOnError>): RequestResult<ResetTextsResponses, ResetTextsErrors, ThrowOnError> => (options.client ?? client).post<ResetTextsResponses, ResetTextsErrors, ThrowOnError>({
     security: [
@@ -680,7 +809,7 @@ export const updateKey = <ThrowOnError extends boolean = false>(options: Options
 /**
  * Storage locations with their use counts
  *
- * Sortable by name, type, sortOrder, active, id; without sort parameter in their order (sortOrder).
+ * Without sort parameter in their order (sortOrder).
  */
 export const listLocations = <ThrowOnError extends boolean = false>(options?: Options<ListLocationsData, ThrowOnError>): RequestResult<ListLocationsResponses, ListLocationsErrors, ThrowOnError> => (options?.client ?? client).get<ListLocationsResponses, ListLocationsErrors, ThrowOnError>({
     security: [{
@@ -867,6 +996,8 @@ export const getMySettings = <ThrowOnError extends boolean = false>(options?: Op
 
 /**
  * Change several of the user's own settings, all or nothing, with the version read with each
+ *
+ * A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION always names entries (settings[i].version): those whose version is outdated or, when another request changed a setting at the same moment, every entry of this request whose value it would have changed. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.
  */
 export const changeMySettings = <ThrowOnError extends boolean = false>(options: Options<ChangeMySettingsData, ThrowOnError>): RequestResult<ChangeMySettingsResponses, ChangeMySettingsErrors, ThrowOnError> => (options.client ?? client).put<ChangeMySettingsResponses, ChangeMySettingsErrors, ThrowOnError>({
     security: [
@@ -889,7 +1020,7 @@ export const changeMySettings = <ThrowOnError extends boolean = false>(options: 
 /**
  * The own access tokens: name, created, last used, expiry; never the token itself
  *
- * current marks the token of this request. Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked.
+ * current marks the token of this request. Expired tokens are listed until revoked.
  */
 export const listOwnTokens = <ThrowOnError extends boolean = false>(options?: Options<ListOwnTokensData, ThrowOnError>): RequestResult<ListOwnTokensResponses, ListOwnTokensErrors, ThrowOnError> => (options?.client ?? client).get<ListOwnTokensResponses, ListOwnTokensErrors, ThrowOnError>({
     security: [{
@@ -1010,7 +1141,7 @@ export const listPermissions = <ThrowOnError extends boolean = false>(options?: 
 /**
  * Product groups with their use counts
  *
- * Sortable by name, sortOrder, active, id; without sort parameter in the default order (sortOrder). The order of a store: GET /product-groups/order?storeId=.
+ * Without sort parameter in the default order (sortOrder). The order of a store: GET /product-groups/order?storeId=.
  */
 export const listProductGroups = <ThrowOnError extends boolean = false>(options?: Options<ListProductGroupsData, ThrowOnError>): RequestResult<ListProductGroupsResponses, ListProductGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListProductGroupsResponses, ListProductGroupsErrors, ThrowOnError>({
     security: [{
@@ -1159,8 +1290,6 @@ export const updateProductGroup = <ThrowOnError extends boolean = false>(options
 
 /**
  * List roles with their permissions and number of users
- *
- * Sortable by name, id.
  */
 export const listRoles = <ThrowOnError extends boolean = false>(options?: Options<ListRolesData, ThrowOnError>): RequestResult<ListRolesResponses, ListRolesErrors, ThrowOnError> => (options?.client ?? client).get<ListRolesResponses, ListRolesErrors, ThrowOnError>({
     security: [{
@@ -1253,6 +1382,8 @@ export const getSettings = <ThrowOnError extends boolean = false>(options?: Opti
 
 /**
  * Change several global settings, all or nothing; each needs its permission (normally SETTINGS_ADMIN, otherwise 403) and the version read with it (otherwise 409)
+ *
+ * A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION always names entries (settings[i].version): those whose version is outdated or, when another request changed a setting at the same moment, every entry of this request whose value it would have changed. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.
  */
 export const changeSettings = <ThrowOnError extends boolean = false>(options: Options<ChangeSettingsData, ThrowOnError>): RequestResult<ChangeSettingsResponses, ChangeSettingsErrors, ThrowOnError> => (options.client ?? client).put<ChangeSettingsResponses, ChangeSettingsErrors, ThrowOnError>({
     security: [
@@ -1275,7 +1406,7 @@ export const changeSettings = <ThrowOnError extends boolean = false>(options: Op
 /**
  * States of stock entries with their use counts
  *
- * Sortable by name, active, id; without sort parameter by name.
+ * Without sort parameter by name.
  */
 export const listStates = <ThrowOnError extends boolean = false>(options?: Options<ListStatesData, ThrowOnError>): RequestResult<ListStatesResponses, ListStatesErrors, ThrowOnError> => (options?.client ?? client).get<ListStatesResponses, ListStatesErrors, ThrowOnError>({
     security: [{
@@ -1368,7 +1499,7 @@ export const updateState = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Stores with their use counts
  *
- * Sortable by name, sortOrder, active, id; without sort parameter in their order (sortOrder).
+ * Without sort parameter in their order (sortOrder).
  */
 export const listStores = <ThrowOnError extends boolean = false>(options?: Options<ListStoresData, ThrowOnError>): RequestResult<ListStoresResponses, ListStoresErrors, ThrowOnError> => (options?.client ?? client).get<ListStoresResponses, ListStoresErrors, ThrowOnError>({
     security: [{
@@ -1538,9 +1669,210 @@ export const getSystemInfo = <ThrowOnError extends boolean = false>(options?: Op
 });
 
 /**
+ * Unit conversions of every scope
+ *
+ * Without sort parameter in creation order; fromUnit and toUnit sort by the unit's name ignoring case and accents (W07.3).
+ */
+export const listUnitConversions = <ThrowOnError extends boolean = false>(options?: Options<ListUnitConversionsData, ThrowOnError>): RequestResult<ListUnitConversionsResponses, ListUnitConversionsErrors, ThrowOnError> => (options?.client ?? client).get<ListUnitConversionsResponses, ListUnitConversionsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/unit-conversions',
+    ...options
+});
+
+/**
+ * Create a global unit conversion
+ *
+ * 400 UNIT_UNKNOWN, SAME_UNIT; 409 CONVERSION_EXISTS when a global conversion between the two units exists in either direction (FM-U-1).
+ */
+export const createUnitConversion = <ThrowOnError extends boolean = false>(options: Options<CreateUnitConversionData, ThrowOnError>): RequestResult<CreateUnitConversionResponses, CreateUnitConversionErrors, ThrowOnError> => (options.client ?? client).post<CreateUnitConversionResponses, CreateUnitConversionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/unit-conversions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Convert an amount with its calculation path
+ *
+ * FM-U-3: per pair of units the most specific conversion counts, then the shortest chain is used; the result is rounded once, half up, to four decimal places. A unit is named by its id or its abbreviation (API-C-9; that is why abbreviations are unique ignoring case and accents, and never digits only). 400 UNIT_UNKNOWN on from or to; 422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.
+ */
+export const resolveUnitConversion = <ThrowOnError extends boolean = false>(options: Options<ResolveUnitConversionData, ThrowOnError>): RequestResult<ResolveUnitConversionResponses, ResolveUnitConversionErrors, ThrowOnError> => (options.client ?? client).get<ResolveUnitConversionResponses, ResolveUnitConversionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/unit-conversions/resolve',
+    ...options
+});
+
+/**
+ * Delete a unit conversion
+ *
+ * Amounts stored earlier are not affected. 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteUnitConversion = <ThrowOnError extends boolean = false>(options: Options<DeleteUnitConversionData, ThrowOnError>): RequestResult<DeleteUnitConversionResponses, DeleteUnitConversionErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUnitConversionResponses, DeleteUnitConversionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/unit-conversions/{id}',
+    ...options
+});
+
+/**
+ * One unit conversion
+ */
+export const getUnitConversion = <ThrowOnError extends boolean = false>(options: Options<GetUnitConversionData, ThrowOnError>): RequestResult<GetUnitConversionResponses, GetUnitConversionErrors, ThrowOnError> => (options.client ?? client).get<GetUnitConversionResponses, GetUnitConversionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/unit-conversions/{id}',
+    ...options
+});
+
+/**
+ * Replace units, factor and note of a conversion
+ *
+ * The scope stays. 400 UNIT_UNKNOWN, SAME_UNIT; 409 CONVERSION_EXISTS, CONCURRENT_MODIFICATION.
+ */
+export const updateUnitConversion = <ThrowOnError extends boolean = false>(options: Options<UpdateUnitConversionData, ThrowOnError>): RequestResult<UpdateUnitConversionResponses, UpdateUnitConversionErrors, ThrowOnError> => (options.client ?? client).put<UpdateUnitConversionResponses, UpdateUnitConversionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/unit-conversions/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Units, active or not, with their use count
+ *
+ * Without sort parameter in creation order (the shipped ones first). Sorting by name or abbreviation ignores case and accents.
+ */
+export const listUnits = <ThrowOnError extends boolean = false>(options?: Options<ListUnitsData, ThrowOnError>): RequestResult<ListUnitsResponses, ListUnitsErrors, ThrowOnError> => (options?.client ?? client).get<ListUnitsResponses, ListUnitsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/units',
+    ...options
+});
+
+/**
+ * Create a unit
+ *
+ * 409 NAME_NOT_UNIQUE, ABBREVIATION_NOT_UNIQUE (ignoring case and accents).
+ */
+export const createUnit = <ThrowOnError extends boolean = false>(options: Options<CreateUnitData, ThrowOnError>): RequestResult<CreateUnitResponses, CreateUnitErrors, ThrowOnError> => (options.client ?? client).post<CreateUnitResponses, CreateUnitErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/units',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a unit that is not in use
+ *
+ * 409 UNIT_IN_USE when conversions, container types, products, stock or recipes use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteUnit = <ThrowOnError extends boolean = false>(options: Options<DeleteUnitData, ThrowOnError>): RequestResult<DeleteUnitResponses, DeleteUnitErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUnitResponses, DeleteUnitErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/units/{id}',
+    ...options
+});
+
+/**
+ * One unit
+ */
+export const getUnit = <ThrowOnError extends boolean = false>(options: Options<GetUnitData, ThrowOnError>): RequestResult<GetUnitResponses, GetUnitErrors, ThrowOnError> => (options.client ?? client).get<GetUnitResponses, GetUnitErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/units/{id}',
+    ...options
+});
+
+/**
+ * Replace every field of a unit
+ *
+ * Deactivate a unit that is in use instead of deleting it. 409 NAME_NOT_UNIQUE, ABBREVIATION_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateUnit = <ThrowOnError extends boolean = false>(options: Options<UpdateUnitData, ThrowOnError>): RequestResult<UpdateUnitResponses, UpdateUnitErrors, ThrowOnError> => (options.client ?? client).put<UpdateUnitResponses, UpdateUnitErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/units/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * List users
  *
- * Sortable by username, displayName, active, lastLoginAt (never signed in counts as the earliest), id.
+ * Sorting by lastLoginAt counts never signed in as the earliest sign-in.
  */
 export const listUsers = <ThrowOnError extends boolean = false>(options?: Options<ListUsersData, ThrowOnError>): RequestResult<ListUsersResponses, ListUsersErrors, ThrowOnError> => (options?.client ?? client).get<ListUsersResponses, ListUsersErrors, ThrowOnError>({
     security: [{
@@ -1655,7 +1987,7 @@ export const setUserPassword = <ThrowOnError extends boolean = false>(options: O
 /**
  * The access tokens of a user: name, created, last used, expiry; never the token itself
  *
- * Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked; current is always false. 404 for an unknown user.
+ * Expired tokens are listed until revoked; current is always false. 404 for an unknown user.
  */
 export const listUserTokens = <ThrowOnError extends boolean = false>(options: Options<ListUserTokensData, ThrowOnError>): RequestResult<ListUserTokensResponses, ListUserTokensErrors, ThrowOnError> => (options.client ?? client).get<ListUserTokensResponses, ListUserTokensErrors, ThrowOnError>({
     security: [{

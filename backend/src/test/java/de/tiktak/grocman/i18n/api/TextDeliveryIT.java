@@ -109,6 +109,19 @@ class TextDeliveryIT {
                 anonymousTag)).andExpect(status().isOk());
     }
 
+    @Test // M1-B0 (16), Q-I18N-3: the contract shows If-None-Match, the 304 and the ETag of both answers
+    void contract_showsTheConditionalRequest() throws Exception {
+        JsonNode operation = json.readTree(mvc.perform(get("/v3/api-docs").with(SIGNED_IN))
+                .andReturn().getResponse().getContentAsString()).at("/paths/~1api~1v1~1i18n~1{locale}/get");
+        assertThat(operation.get("parameters").valueStream()
+                .filter(parameter -> parameter.get("in").asString().equals("header"))
+                .map(parameter -> parameter.get("name").asString())).containsExactly(HttpHeaders.IF_NONE_MATCH);
+        for (String status : List.of("200", "304")) {
+            assertThat(operation.at("/responses/" + status + "/headers").propertyNames())
+                    .contains(HttpHeaders.ETAG, HttpHeaders.CONTENT_LANGUAGE);
+        }
+    }
+
     @Test // W25.5: an edited text is in the next load, with a new ETag
     void editedText_isVisibleOnTheNextLoad() throws Exception {
         MockHttpServletResponse before = mvc.perform(get(I18N + "de").param("scope", "web").with(SIGNED_IN))

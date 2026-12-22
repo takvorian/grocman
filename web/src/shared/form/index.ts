@@ -2,12 +2,21 @@
  * W00.7: the form building block. An edit page calls `useForm({ id, initial, rules, save, … })`, binds its fields with
  * `v-bind="form.bind('name')"` and shows `<FormStatus :form="form" />`; see CLAUDE.md, "How to build an edit page".
  */
+export { conflictAtField } from './conflicts';
 export { default as FormActions } from './FormActions.vue';
 export { default as FormStatus } from './FormStatus.vue';
 export { default as RecordUnavailable } from './RecordUnavailable.vue';
+export { navigateAfterSave, type LeaveRequests } from './navigation';
 export { patchBody } from './patch';
-export { useRoutedRecord, type RecordState, type RoutedRecord, type RoutedRecordOptions } from './routedRecord';
-export { confirmDiscard, confirmLeave, guardUnsavedChanges, hasUnsavedChanges, trackUnsavedChanges } from './unsavedChanges';
+export {
+  NO_RECORD_ID, parseRecordId, useRoutedRecord, type RecordState, type RoutedRecord, type RoutedRecordOptions,
+} from './routedRecord';
+export {
+  serverFieldMessage, useStoredMessages, type StoredFieldMessage, type StoredMessages, type StoredText,
+} from './storedMessages';
+export {
+  confirmDiscard, confirmLeave, guardUnsavedChanges, hasUnsavedChanges, leaveWaitsForSave, trackUnsavedChanges,
+} from './unsavedChanges';
 export {
   useForm, type FieldBinding, type Form, type FormMessage, type FormOptions, type FormState, type SaveContext,
 } from './useForm';

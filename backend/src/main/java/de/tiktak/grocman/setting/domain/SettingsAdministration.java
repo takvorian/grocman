@@ -1,5 +1,6 @@
 package de.tiktak.grocman.setting.domain;
 
+import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -11,9 +12,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
@@ -45,6 +48,7 @@ public class SettingsAdministration {
     private static final String ENTRY = "settings[%d].";
     private static final String KEY_FIELD = "key";
     private static final String VALUE_FIELD = "value";
+    private static final String VERSION_FIELD = "version";
 
     private final SettingRepository repository;
     private final SettingRegistry registry;
@@ -67,7 +71,7 @@ public class SettingsAdministration {
         AuthenticatedUser user = currentUser.require();
         List<SettingDefinition<?>> visible = registry.ofScope(SettingScope.GLOBAL).stream()
                 .filter(definition -> canRead(user, definition)).toList();
-        return states(visible, Setting.GLOBAL_OWNER);
+        return states(visible, Setting.GLOBAL_OWNER, definition -> canChange(user, definition));
     }
 
     /**
@@ -75,7 +79,8 @@ public class SettingsAdministration {
      *
      * @throws ValidationException 400 for unknown or repeated keys and invalid values
      * @throws AccessDeniedException 403 when the user lacks the permission of one of the settings
-     * @throws de.tiktak.grocman.common.error.ConflictException 409 when a version does not match
+     * @throws ConflictException 409 when a version does not match, with a field error {@code settings[i].version}
+     *     per such entry; when another request changed one of them at the same moment, per entry this change writes
      */
     @Transactional
     public List<SettingState> changeGlobalSettings(List<SettingChange> changes) {
@@ -89,7 +94,7 @@ public class SettingsAdministration {
     /** The signed-in user's own settings, ordered by key. */
     @Transactional(readOnly = true)
     public List<SettingState> userSettings() {
-        return states(registry.ofScope(SettingScope.USER), currentUser.require().id());
+        return states(registry.ofScope(SettingScope.USER), currentUser.require().id(), definition -> true);
     }
 
     /** Changes the signed-in user's own settings, all or nothing; errors as for global settings. */
@@ -105,8 +110,12 @@ public class SettingsAdministration {
                 || user.permissions().contains(definition.writePermission());
     }
 
+    private static boolean canChange(AuthenticatedUser user, SettingDefinition<?> definition) {
+        return user.permissions().contains(definition.writePermission());
+    }
+
     private static void requireWritePermission(AuthenticatedUser user, SettingDefinition<?> definition) {
-        if (!user.permissions().contains(definition.writePermission())) {
+        if (!canChange(user, definition)) {
             throw new AccessDeniedException("Missing permission for setting " + definition.key());
         }
     }
@@ -140,13 +149,23 @@ public class SettingsAdministration {
         }
         List<String> keys = newValues.stream().map(newValue -> newValue.definition().key()).toList();
         Map<String, Setting> rows = byKey(repository.findByOwnerIdAndSettingKeyIn(owner, keys));
-        for (NewValue newValue : newValues) {
-            Setting row = rows.get(newValue.definition().key());
-            SettingRows.verifyVersion(row, newValue.version());
-            write(newValue, row, owner);
+        List<FieldViolation> conflicts = conflicts(newValues, newValue -> !SettingRows.versionMatches(
+                rows.get(newValue.definition().key()), newValue.version()));
+        if (!conflicts.isEmpty()) {
+            throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, conflicts);
         }
-        SettingRows.flush(repository);
+        List<NewValue> written = newValues.stream()
+                .filter(newValue -> write(newValue, rows.get(newValue.definition().key()), owner)).toList();
+        SettingRows.flush(repository, conflicts(written, newValue -> true));
         settings.reloadAfterCommit();
+    }
+
+    /** The entries {@code affected} selects, as conflicts of their version. */
+    private static List<FieldViolation> conflicts(List<NewValue> newValues, Predicate<NewValue> affected) {
+        return newValues.stream().filter(affected)
+                .map(newValue -> new FieldViolation(field(newValue.index(), VERSION_FIELD),
+                        ErrorCodes.FIELD_CONCURRENT_MODIFICATION))
+                .toList();
     }
 
     /** Canonical new values (absent secrets skipped); all invalid values at once as field errors. */
@@ -164,7 +183,7 @@ public class SettingsAdministration {
             }
             try {
                 String canonical = change.value() == null ? null : definition.codec().canonicalize(change.value());
-                newValues.add(new NewValue(definition, canonical, change.version()));
+                newValues.add(new NewValue(index, definition, canonical, change.version()));
             } catch (InvalidSettingValueException invalid) {
                 violations.add(new FieldViolation(field(index, VALUE_FIELD), invalid.code(), invalid.args()));
             }
@@ -175,27 +194,29 @@ public class SettingsAdministration {
         return newValues;
     }
 
-    private void write(NewValue newValue, @Nullable Setting row, long owner) {
+    /** @return whether there is something to write: the stored value changes or is the first one */
+    private boolean write(NewValue newValue, @Nullable Setting row, long owner) {
         String key = newValue.definition().key();
-        if (newValue.canonical() == null) {
-            if (row != null) {
-                row.changeValue(null);
-            }
-            return;
+        String stored = newValue.canonical() != null && newValue.definition().isSecret()
+                ? cipher.encrypt(newValue.canonical(), key) : newValue.canonical();
+        if (Objects.equals(stored, row == null ? null : row.getSettingValue())) {
+            return false;
         }
-        String stored = newValue.definition().isSecret() ? cipher.encrypt(newValue.canonical(), key)
-                : newValue.canonical();
         if (row != null) {
             row.changeValue(stored);
         } else {
             repository.save(owner == Setting.GLOBAL_OWNER ? Setting.global(key, stored)
                     : Setting.ofUser(key, owner, stored));
         }
+        return true;
     }
 
-    private List<SettingState> states(List<SettingDefinition<?>> definitions, long owner) {
+    private List<SettingState> states(List<SettingDefinition<?>> definitions, long owner,
+            Predicate<SettingDefinition<?>> changeable) {
         Map<String, Setting> rows = rows(owner, definitions);
-        return definitions.stream().map(definition -> state(definition, rows.get(definition.key()))).toList();
+        return definitions.stream()
+                .map(definition -> state(definition, rows.get(definition.key()), changeable.test(definition)))
+                .toList();
     }
 
     private Map<String, Setting> rows(long owner, List<SettingDefinition<?>> definitions) {
@@ -210,7 +231,7 @@ public class SettingsAdministration {
         return rows.stream().collect(Collectors.toMap(Setting::getSettingKey, Function.identity()));
     }
 
-    private SettingState state(SettingDefinition<?> definition, @Nullable Setting row) {
+    private SettingState state(SettingDefinition<?> definition, @Nullable Setting row, boolean changeable) {
         SettingCodec<?> codec = definition.codec();
         String storedValue = row == null ? null : row.getSettingValue();
         boolean stored = storedValue != null && settings.isUsable(definition, storedValue);
@@ -218,15 +239,16 @@ public class SettingsAdministration {
         String defaultCanonical = definition.defaultCanonical();
         return new SettingState(definition.key(), definition.type(), value,
                 defaultCanonical == null ? null : codec.toApi(defaultCanonical), codec.allowedValues(),
-                codec.enumName(), definition.isSecret(), stored, row == null ? null : row.getVersion());
+                codec.enumName(), definition.isSecret(), stored, row == null ? null : row.getVersion(), changeable);
     }
 
     private static String field(int index, String name) {
         return ENTRY.formatted(index) + name;
     }
 
-    /** A validated change: canonical value, {@code null} to reset. Never printed with its value. */
-    private record NewValue(SettingDefinition<?> definition, @Nullable String canonical, @Nullable Long version) {
+    /** A validated change of entry {@code index}: canonical value, {@code null} to reset. Never printed with value. */
+    private record NewValue(int index, SettingDefinition<?> definition, @Nullable String canonical,
+            @Nullable Long version) {
 
         @Override
         public String toString() {

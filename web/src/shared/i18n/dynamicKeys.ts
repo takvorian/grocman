@@ -1,6 +1,6 @@
 import {
-  PERMISSIONS, type BookingTypeResponse, type KeyTypeResponse, type PermissionAreaResponse, type PermissionEntryResponse,
-  type TextResponse,
+  PERMISSIONS, type BookingTypeResponse, type ConversionResponse, type KeyTypeResponse, type PermissionAreaResponse,
+  type PermissionEntryResponse, type TextResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -40,6 +40,20 @@ type MissingKeyUsage = Exclude<KeyTypeResponse['usage'], (typeof KEY_USAGES)[num
 const everyKeyUsageListed: [MissingKeyUsage] extends [never] ? true : never = true;
 void everyKeyUsageListed;
 
+/** W07.1: what a unit measures, in the order of the contract; the type check fails when the contract changes. */
+export const UNIT_KINDS = ['WEIGHT', 'VOLUME', 'COUNT', 'PACKAGE', 'KITCHEN'] as const satisfies
+  readonly UnitResponse['kind'][];
+type MissingUnitKind = Exclude<UnitResponse['kind'], (typeof UNIT_KINDS)[number]>;
+const everyUnitKindListed: [MissingUnitKind] extends [never] ? true : never = true;
+void everyUnitKindListed;
+
+/** FM-U-1, W07.2: where a conversion applies; the type check fails when the contract gains or loses one. */
+export const CONVERSION_SCOPES = ['GLOBAL', 'PRODUCT', 'BARCODE'] as const satisfies
+  readonly ConversionResponse['scope'][];
+type MissingConversionScope = Exclude<ConversionResponse['scope'], (typeof CONVERSION_SCOPES)[number]>;
+const everyConversionScopeListed: [MissingConversionScope] extends [never] ? true : never = true;
+void everyConversionScopeListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -56,6 +70,8 @@ export const DECLARED_ENUMS = {
   TextStatus: TEXT_STATUSES,
   BookingType: BOOKING_TYPES,
   KeyUsage: KEY_USAGES,
+  UnitKind: UNIT_KINDS,
+  ConversionScope: CONVERSION_SCOPES,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

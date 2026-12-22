@@ -1,13 +1,16 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
-import de.tiktak.grocman.common.error.DatabaseConstraints;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.persistence.NamedRecordRepository;
+import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Pageable;
 
 /** What the services of {@link NamedRecord}s share: name rules, lookup, saving with the name's unique constraint. */
 final class NamedRecords {
@@ -15,10 +18,18 @@ final class NamedRecords {
     /** Field of the name, as named in the requests. */
     static final String NAME_FIELD = "name";
 
-    /** Common start of the foreign keys of {@code store_product_group_order} (to its store and its product group). */
-    private static final String ORDER_ROW_FOREIGN_KEYS = "fk_store_product_group_order_";
+    /** Sorting by name sorts by the comparison key (same order on every database, D11). */
+    private static final Map<String, String> SORT_ALIASES = Map.of(NAME_FIELD, "normalizedName");
+    /** The foreign keys of {@code store_product_group_order} to its store and its product group. */
+    private static final List<String> ORDER_ROW_FOREIGN_KEYS = List.of("fk_store_product_group_order_store",
+            "fk_store_product_group_order_group");
 
     private NamedRecords() {
+    }
+
+    /** {@code pageable} as the list queries need it. */
+    static Pageable sorted(Pageable pageable) {
+        return SortAliases.replace(pageable, SORT_ALIASES);
     }
 
     /**
@@ -45,14 +56,8 @@ final class NamedRecords {
      */
     static <T extends NamedRecord> T saveAndFlush(NamedRecordRepository<T> repository, T entity,
             String nameConstraint) {
-        try {
-            return repository.saveAndFlush(entity);
-        } catch (DataIntegrityViolationException rejected) {
-            if (DatabaseConstraints.isViolated(rejected, nameConstraint)) {
-                throw nameNotUnique();
-            }
-            throw rejected;
-        }
+        return UniqueViolations.translate(() -> repository.saveAndFlush(entity), nameConstraint,
+                NamedRecords::nameNotUnique);
     }
 
     /**
@@ -76,7 +81,7 @@ final class NamedRecords {
 
     /** Whether a position in a store's product group order and the deletion of its store or group met. */
     static boolean isOrderRowReference(DataIntegrityViolationException rejected) {
-        return DatabaseConstraints.isViolated(rejected, ORDER_ROW_FOREIGN_KEYS);
+        return ORDER_ROW_FOREIGN_KEYS.stream().anyMatch(name -> UniqueViolations.isViolated(rejected, name));
     }
 
     /** @throws NotFoundException 404 when there is no such record */
@@ -96,6 +101,6 @@ final class NamedRecords {
     }
 
     private static ConflictException nameNotUnique() {
-        return new ConflictException(ErrorCodes.NAME_NOT_UNIQUE);
+        return ConflictException.onField(NAME_FIELD, ErrorCodes.FIELD_NAME_NOT_UNIQUE);
     }
 }
