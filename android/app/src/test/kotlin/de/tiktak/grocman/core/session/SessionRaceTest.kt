@@ -14,6 +14,7 @@ import de.tiktak.grocman.testing.ServerJson
 import de.tiktak.grocman.testing.SessionFixture
 import de.tiktak.grocman.testing.eventually
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -446,7 +447,7 @@ class SessionRaceTest {
         val reading = next.sessionData.beforeRead.holdNext()
         val first = launch { next.session.start() }
         reading.awaitArrival()
-        val second = launch { next.session.start() }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { next.session.start() }
         next.awaitRoundTrips()
 
         reading.release()
@@ -481,7 +482,7 @@ class SessionRaceTest {
         f.signedInWithUnlocking()
         val forgetting = f.holdEndBy401()
         var notice: SignOutNotice? = null
-        val signingOut = launch { notice = f.session.signOut() }
+        val signingOut = launch(start = CoroutineStart.UNDISPATCHED) { notice = f.session.signOut() }
         f.awaitRoundTrips()
         assertNull("returned before the session had ended", notice)
 
@@ -501,7 +502,7 @@ class SessionRaceTest {
         val first = launch { f.session.signOut() }
         forgetting.awaitArrival()
         var notice: SignOutNotice? = null
-        val second = launch { notice = f.session.signOut() }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { notice = f.session.signOut() }
         f.awaitRoundTrips()
 
         forgetting.release()
@@ -520,7 +521,7 @@ class SessionRaceTest {
         val givingUp = launch { f.session.signInWithPasswordInstead() }
         forgetting.awaitArrival()
         var result: UnlockResult? = null
-        val unlocking = launch { result = f.session.unlock() }
+        val unlocking = launch(start = CoroutineStart.UNDISPATCHED) { result = f.session.unlock() }
         f.awaitRoundTrips()
         assertNull("returned before the session had ended", result)
 
@@ -537,7 +538,7 @@ class SessionRaceTest {
         f.signedInWithUnlocking()
         val forgetting = f.holdEndBy401()
         val signIns = f.server.requestsTo("POST", SIGN_IN).size
-        val signingIn = launch { f.signInAsSam() }
+        val signingIn = launch(start = CoroutineStart.UNDISPATCHED) { f.signInAsSam() }
         f.awaitRoundTrips()
         assertEquals("sign-in requests during the end", signIns, f.server.requestsTo("POST", SIGN_IN).size)
 
@@ -636,7 +637,7 @@ class SessionRaceTest {
         answer.awaitArrival()
         abandoned.cancel()
         var result: SignInResult? = null
-        val second = launch { result = f.session.signIn(f.address, "alex", "secret") }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { result = f.session.signIn(f.address, "alex", "secret") }
         f.awaitRoundTrips()
 
         answer.release()
@@ -986,8 +987,7 @@ class SessionRaceTest {
         f.changePassword()
         // Subscribed after the session manager: what arrives here has been handled there.
         val reported = CompletableDeferred<Unit>()
-        backgroundScope.launch { f.events.flow.collect { reported.complete(Unit) } }
-        f.awaitRoundTrips()
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { f.events.flow.collect { reported.complete(Unit) } }
 
         answer.release()
         eventually { slow.join() }
@@ -1145,9 +1145,9 @@ class SessionRaceTest {
     }
 
     /**
-     * Several complete requests: every coroutine started before has run as far as it could without the test, and a
-     * request it should not have sent has reached the server meanwhile, also over a new connection. Correct code passes
-     * whatever the speed; only a violation could be missed.
+     * Several complete requests: a request that should not have been sent has reached the server meanwhile, also over a
+     * new connection. Correct code passes whatever the speed; only a violation could be missed. It does not make a
+     * launched coroutine run: start one that must have reached its waiting point `UNDISPATCHED`.
      */
     private suspend fun SessionFixture.awaitRoundTrips() = repeat(ROUND_TRIPS) {
         caller.call(authenticated = false) { apis.forServer(address).i18n.languages(page = 0, size = 1, sort = null) }
