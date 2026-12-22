@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.domain;
 
+import de.tiktak.grocman.common.domain.ReadCommitted;
 import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.security.persistence.PairingCodeRepository;
