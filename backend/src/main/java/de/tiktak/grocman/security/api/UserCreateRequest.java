@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.api;
 
+import de.tiktak.grocman.common.api.NameLength;
 import de.tiktak.grocman.common.validation.StorableText;
 import de.tiktak.grocman.security.domain.PasswordPolicy;
 import de.tiktak.grocman.security.domain.UserAccount;
@@ -25,7 +26,8 @@ import org.jspecify.annotations.Nullable;
  */
 public record UserCreateRequest(
         @NotNull @Size(max = LoginRequest.USERNAME_MAX_LENGTH) String username,
-        @Schema(maxLength = UserAccount.DISPLAY_NAME_MAX_LENGTH) @NotNull String displayName,
+        @Schema(maxLength = UserAccount.DISPLAY_NAME_MAX_LENGTH, description = NameLength.RULE)
+        @NotNull String displayName,
         @Nullable @Email @Size(max = UserAccount.EMAIL_MAX_LENGTH) @StorableText String email,
         @Nullable @Size(max = UserAccount.LANGUAGE_MAX_LENGTH) String language,
         @NotNull @NotEmpty List<@NotNull Long> roleIds,

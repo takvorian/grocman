@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import de.tiktak.grocman.common.api.NameLength;
 import de.tiktak.grocman.i18n.domain.Language;
 import de.tiktak.grocman.key.domain.BookingKey;
 import de.tiktak.grocman.key.domain.KeyType;
@@ -50,7 +51,9 @@ class RequestLimitsOpenApiIT {
         mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(SCHEMAS + schema + ".properties." + property + ".maxLength")
-                        .value(maxLength(kind)));
+                        .value(maxLength(kind)))
+                .andExpect(jsonPath(SCHEMAS + schema + ".properties." + property + ".description")
+                        .value(NameLength.RULE));
     }
 
     @ParameterizedTest // the maximum is 72 bytes in UTF-8: maxLength is its bound in characters, the text says so
