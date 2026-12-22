@@ -39,6 +39,9 @@ import org.springframework.stereotype.Component;
  *   <li>Decompression bombs: the pixel size is read from the header and refused beyond {@value #MAX_SOURCE_EDGE} px
  *       per side or {@value #MAX_SOURCE_PIXELS} pixels before anything is decoded; large pictures are decoded with
  *       subsampling, so memory stays small whatever the upload.</li>
+ *   <li>A small crafted JPEG can keep the decoder busy for minutes, so its segments and scans are limited before the
+ *       decoder sees it ({@link JpegSegments}). PNG and GIF need no such limit: 10 MiB of tiny chunks or extension
+ *       blocks are read in under a second.</li>
  *   <li>A JPEG's EXIF orientation (how phones store upright photos) is applied before scaling
  *       ({@link ExifOrientation}); the logo shows the photo as it was taken, and the size limit applies to it.</li>
  *   <li>A damaged picture is a 400 {@code IMAGE_UNREADABLE} on the field {@code file}, never a 500; the decoder's
@@ -79,6 +82,9 @@ public class LogoImages {
         }
         FileType type = FileType.detect(upload).filter(READABLE::containsKey)
                 .orElseThrow(() -> invalidFile(ErrorCodes.FIELD_FILE_TYPE_NOT_ALLOWED, ACCEPTED_TYPES));
+        if (type == FileType.JPEG && !JpegSegments.areBounded(upload)) {
+            throw invalidFile(ErrorCodes.FIELD_IMAGE_UNREADABLE);
+        }
         int orientation = type == FileType.JPEG ? ExifOrientation.of(upload) : ExifOrientation.NORMAL;
         return encode(scale(upright(decode(upload, READABLE.get(type)), orientation)));
     }

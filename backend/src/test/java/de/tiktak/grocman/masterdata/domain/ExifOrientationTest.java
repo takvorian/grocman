@@ -101,6 +101,29 @@ class ExifOrientationTest {
         assertThat(ExifOrientation.upright(TestImages.read(raster), ExifOrientation.NORMAL).getWidth()).isEqualTo(40);
     }
 
+    @Test // FM-L-2: phones write an XMP segment (APP1 as well) before or after the EXIF one; the orientation is found
+    void exifBehindAnotherApp1Segment_isFound() {
+        byte[] photo = TestImages.withOrientation(TestImages.quadrantJpeg(RASTER_WIDTH, RASTER_HEIGHT),
+                ExifOrientation.ROTATED_90, true);
+        byte[] xmp = "http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>".getBytes(StandardCharsets.US_ASCII);
+        byte[] withXmp = TestImages.withSegments(photo, 0xE1, xmp, 1);
+
+        assertThat(ExifOrientation.of(withXmp)).isEqualTo(ExifOrientation.ROTATED_90);
+        assertThat(TestImages.read(images.toLogo(withXmp)).getHeight()).isEqualTo(LogoImages.MAX_EDGE);
+    }
+
+    @Test // FM-L-2: the orientation is exactly one value; another count makes the entry unreadable
+    void orientationWithAnotherValueCount_isNormal() {
+        byte[] photo = TestImages.withOrientation(TestImages.quadrantJpeg(40, 20), ExifOrientation.ROTATED_90, true);
+        // SOI 2, APP1 marker and length 4, "Exif" 6, TIFF header 8, entry count 2, tag 2, type 2
+        ByteBuffer count = ByteBuffer.wrap(photo).position(26).slice();
+        assertThat(count.getInt(0)).isEqualTo(1);
+        for (int wrong : new int[] {0, 2, -1}) {
+            count.putInt(0, wrong);
+            assertThat(ExifOrientation.of(photo)).isEqualTo(ExifOrientation.NORMAL);
+        }
+    }
+
     @Test // FM-L-2: turning keeps transparency
     void transparentPictures_turnWithAlpha() {
         BufferedImage turned = ExifOrientation.upright(TestImages.read(TestImages.transparentPng(4, 2)),

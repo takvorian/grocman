@@ -2,6 +2,7 @@ package de.tiktak.grocman.masterdata.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
@@ -10,6 +11,8 @@ import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.file.domain.FileTooLargeException;
 import de.tiktak.grocman.file.domain.SampleFiles;
 import java.awt.image.BufferedImage;
+import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** FM-L-2: logos are PNGs of at most 256 px edge length, made from PNG, JPEG or GIF. */
@@ -55,6 +58,45 @@ class LogoImagesTest {
                 .isEqualTo(ErrorCodes.FIELD_IMAGE_TOO_LARGE);
         assertThat(code(() -> images.toLogo(TestImages.pngClaiming(10_000, 10_000))))
                 .isEqualTo(ErrorCodes.FIELD_IMAGE_TOO_LARGE);
+    }
+
+    @Test // FM-L-2: 167 KB of empty segments keep the JDK's decoder busy for a minute; refused before it sees them
+    void jpegWithTooManySegments_isRefusedAtOnce() {
+        images.toLogo(TestImages.jpeg(40, 20));
+        byte[] crafted = TestImages.withSegments(TestImages.jpeg(40, 20), JpegSegments.APP1, new byte[0], 40_000);
+
+        String code = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> code(() -> images.toLogo(crafted)));
+
+        assertThat(code).isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
+    }
+
+    @Test // FM-L-2: every scan of a progressive JPEG visits all pixels again, so a few KB of scans cost minutes
+    void jpegWithTooManyScans_isRefusedAtOnce() {
+        images.toLogo(TestImages.jpeg(40, 20));
+        byte[] crafted = TestImages.progressiveJpeg(3000, 3000, 1000);
+
+        String code = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> code(() -> images.toLogo(crafted)));
+
+        assertThat(code).isEqualTo(ErrorCodes.FIELD_IMAGE_UNREADABLE);
+    }
+
+    @Test // FM-L-2: progressive photos and photos with many segments are still accepted
+    void ordinaryStructures_areAccepted() {
+        assertThat(TestImages.read(images.toLogo(TestImages.progressiveJpeg(600, 300, 0))).getWidth())
+                .isEqualTo(LogoImages.MAX_EDGE);
+        assertThat(TestImages.read(images.toLogo(TestImages.withSegments(TestImages.jpeg(40, 20), JpegSegments.APP1,
+                new byte[100], 200))).getWidth()).isEqualTo(40);
+    }
+
+    @Test // FM-L-2: PNG chunks and GIF extensions cost linear time: 10 MiB of them are read quickly without a limit
+    void pngAndGifWithManyBlocks_areReadQuickly() {
+        byte[] png = TestImages.pngWithChunks((FileService.MAX_SIZE_BYTES - 1000) / 12);
+        byte[] gif = TestImages.gifWithExtensions((FileService.MAX_SIZE_BYTES - 1000) / 3);
+
+        for (byte[] content : List.of(png, gif)) {
+            byte[] logo = assertTimeoutPreemptively(Duration.ofSeconds(15), () -> images.toLogo(content));
+            assertThat(TestImages.read(logo).getWidth()).isEqualTo(40);
+        }
     }
 
     @Test // FM-L-2, E6: only PNG, JPEG and GIF; damaged content is a field error, never an unexpected one

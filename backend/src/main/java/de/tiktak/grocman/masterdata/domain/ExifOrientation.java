@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.masterdata.domain.JpegSegments.Segment;
 import java.awt.image.BufferedImage;
 
 /**
@@ -31,15 +32,6 @@ final class ExifOrientation {
     static final int ROTATED_270 = 8;
 
     private static final int BYTE_MASK = 0xFF;
-    private static final int MARKER = 0xFF;
-    private static final int START_OF_IMAGE = 0xD8;
-    private static final int START_OF_SCAN = 0xDA;
-    private static final int END_OF_IMAGE = 0xD9;
-    private static final int APP1 = 0xE1;
-    /** Marker (2 bytes) and length (2 bytes) in front of a segment's content. */
-    private static final int SEGMENT_HEADER = 4;
-    /** The length field counts itself. */
-    private static final int LENGTH_FIELD = 2;
     private static final byte[] EXIF_HEADER = {'E', 'x', 'i', 'f', 0, 0};
     private static final int LITTLE_ENDIAN = 0x4949;
     private static final int BIG_ENDIAN = 0x4D4D;
@@ -59,25 +51,14 @@ final class ExifOrientation {
 
     /** The orientation of a JPEG, 1 to 8; {@link #NORMAL} without (readable) tag. */
     static int of(byte[] jpeg) {
-        if (unsigned(jpeg, 0) != MARKER || unsigned(jpeg, 1) != START_OF_IMAGE) {
-            return NORMAL;
-        }
-        int offset = 2;
-        while (offset + SEGMENT_HEADER <= jpeg.length && unsigned(jpeg, offset) == MARKER) {
-            int marker = unsigned(jpeg, offset + 1);
-            if (marker == START_OF_SCAN || marker == END_OF_IMAGE) {
+        JpegSegments segments = new JpegSegments(jpeg);
+        for (Segment segment = segments.next(); segment != null; segment = segments.next()) {
+            if (segment.marker() == JpegSegments.START_OF_SCAN || segment.marker() == JpegSegments.END_OF_IMAGE) {
                 return NORMAL;
             }
-            int length = (unsigned(jpeg, offset + 2) << Byte.SIZE) | unsigned(jpeg, offset + 3);
-            if (length < LENGTH_FIELD) {
-                return NORMAL;
+            if (segment.marker() == JpegSegments.APP1 && hasExifHeader(jpeg, segment.start(), segment.end())) {
+                return fromTiff(new Tiff(jpeg, segment.start() + EXIF_HEADER.length, segment.end()));
             }
-            int start = offset + SEGMENT_HEADER;
-            int end = Math.min(offset + LENGTH_FIELD + length, jpeg.length);
-            if (marker == APP1 && hasExifHeader(jpeg, start, end)) {
-                return fromTiff(new Tiff(jpeg, start + EXIF_HEADER.length, end));
-            }
-            offset += LENGTH_FIELD + length;
         }
         return NORMAL;
     }
@@ -157,10 +138,6 @@ final class ExifOrientation {
         }
         int value = tiff.u16(entry + ENTRY_VALUE_OFFSET);
         return value >= NORMAL && value <= ROTATED_270 ? value : NORMAL;
-    }
-
-    private static int unsigned(byte[] bytes, int index) {
-        return index < bytes.length ? bytes[index] & BYTE_MASK : -1;
     }
 
     /** The TIFF structure inside the APP1 segment: offsets count from its start, reads past its end give -1. */

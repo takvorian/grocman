@@ -9,9 +9,14 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.zip.CRC32;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 /** Real pictures for logo tests (FM-L-2), generated with {@code javax.imageio}. */
 public final class TestImages {
@@ -55,6 +60,58 @@ public final class TestImages {
                 .putShort((short) 0x0112).putShort((short) 3).putInt(1).putShort((short) orientation)
                 .putShort((short) 0).putInt(0);
         return withExif(jpeg, tiff.array());
+    }
+
+    /** {@code jpeg} with {@code count} segments of this marker and content directly behind the start of the image. */
+    public static byte[] withSegments(byte[] jpeg, int marker, byte[] content, int count) {
+        ByteBuffer segment = ByteBuffer.allocate(4 + content.length).put((byte) 0xFF).put((byte) marker)
+                .putShort((short) (2 + content.length)).put(content);
+        return repeated(jpeg, 2, segment.array(), count);
+    }
+
+    /** A progressive JPEG (about ten scans) with {@code count} more scans that carry no data. */
+    public static byte[] progressiveJpeg(int width, int height, int count) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ImageWriteParam param = writer.getDefaultWriteParam();
+        param.setProgressiveMode(ImageWriteParam.MODE_DEFAULT);
+        try (MemoryCacheImageOutputStream output = new MemoryCacheImageOutputStream(bytes)) {
+            writer.setOutput(output);
+            writer.write(null, new IIOImage(halves(width, height, BufferedImage.TYPE_INT_RGB, Color.RED, Color.BLUE),
+                    null, null), param);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            writer.dispose();
+        }
+        byte[] jpeg = bytes.toByteArray();
+        // one component, first AC coefficients, no refinement
+        byte[] emptyScan = {(byte) 0xFF, (byte) 0xDA, 0, 8, 1, 1, 0, 1, 5, 0};
+        return repeated(jpeg, jpeg.length - 2, emptyScan, count);
+    }
+
+    /** A PNG with {@code count} empty text chunks before the picture data. */
+    public static byte[] pngWithChunks(int count) {
+        ByteBuffer chunk = ByteBuffer.allocate(12).putInt(0).put("tEXt".getBytes(StandardCharsets.US_ASCII));
+        CRC32 crc = new CRC32();
+        crc.update(chunk.array(), 4, 4);
+        chunk.putInt((int) crc.getValue());
+        return repeated(png(40, 20), 8 + 12 + IHDR_DATA_LENGTH, chunk.array(), count);
+    }
+
+    /** A GIF with {@code count} empty comment extensions before the picture. */
+    public static byte[] gifWithExtensions(int count) {
+        byte[] gif = gif(40, 20);
+        int colours = (gif[10] & 0x80) == 0 ? 0 : 3 * (2 << (gif[10] & 7));
+        return repeated(gif, 13 + colours, new byte[] {0x21, (byte) 0xFE, 0}, count);
+    }
+
+    private static byte[] repeated(byte[] content, int offset, byte[] piece, int count) {
+        ByteBuffer result = ByteBuffer.allocate(content.length + piece.length * count).put(content, 0, offset);
+        for (int index = 0; index < count; index++) {
+            result.put(piece);
+        }
+        return result.put(content, offset, content.length - offset).array();
     }
 
     /** {@code jpeg} with its JFIF segment replaced by an APP1 segment of "Exif\0\0" and {@code tiff}. */

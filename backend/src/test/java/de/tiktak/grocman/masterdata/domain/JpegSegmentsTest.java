@@ -1,0 +1,96 @@
+package de.tiktak.grocman.masterdata.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tiktak.grocman.masterdata.domain.JpegSegments.Segment;
+import java.io.ByteArrayOutputStream;
+import org.junit.jupiter.api.Test;
+
+/** FM-L-2: the limits on the structure of an uploaded JPEG, checked before the decoder sees it. */
+class JpegSegmentsTest {
+
+    private static final int[] START = {0xFF, 0xD8};
+    private static final int[] APP1 = {0xFF, 0xE1, 0, 2};
+    private static final int[] SCAN = {0xFF, 0xDA, 0, 2, 0x12, 0xFF, 0x00, 0xFF, 0xD0, 0x34};
+    private static final int[] END = {0xFF, 0xD9};
+
+    @Test
+    void segments_areLimited() {
+        assertThat(JpegSegments.areBounded(jpeg(JpegSegments.MAX_SEGMENTS - 1, 1))).isTrue();
+        assertThat(JpegSegments.areBounded(jpeg(JpegSegments.MAX_SEGMENTS, 1))).isFalse();
+    }
+
+    @Test
+    void scans_areLimited() {
+        assertThat(JpegSegments.areBounded(jpeg(0, JpegSegments.MAX_SCANS))).isTrue();
+        assertThat(JpegSegments.areBounded(jpeg(0, JpegSegments.MAX_SCANS + 1))).isFalse();
+    }
+
+    @Test // a stream of tables only comes first in some files and the decoder goes on behind its end
+    void streamOfTablesInFront_hidesNothing() {
+        byte[] picture = jpeg(JpegSegments.MAX_SEGMENTS + 1, 1);
+
+        assertThat(JpegSegments.areBounded(join(START, APP1, END, unsigned(picture)))).isFalse();
+    }
+
+    @Test // what follows the picture (a phone's motion photo) is never decoded
+    void contentBehindThePicture_doesNotCount() {
+        byte[] trailing = jpeg(JpegSegments.MAX_SEGMENTS + 1, 1);
+
+        assertThat(JpegSegments.areBounded(join(unsigned(jpeg(1, 1)), unsigned(trailing)))).isTrue();
+    }
+
+    @Test
+    void impossibleLength_isRefused() {
+        assertThat(JpegSegments.areBounded(join(START, new int[] {0xFF, 0xE1, 0, 1}, SCAN, END))).isFalse();
+    }
+
+    @Test // the decoder reports a truncated file itself
+    void truncatedContent_endsTheWalk() {
+        assertThat(JpegSegments.areBounded(new byte[0])).isTrue();
+        assertThat(JpegSegments.areBounded(join(START, new int[] {0xFF}))).isTrue();
+        assertThat(JpegSegments.areBounded(join(START, new int[] {0xFF, 0xE1, 0}))).isTrue();
+        assertThat(JpegSegments.areBounded(join(START, new int[] {0xFF, 0xE1, 0x7F, 0xFF, 1}))).isTrue();
+    }
+
+    @Test // fill bytes in front of a marker and stray bytes are skipped like the decoder does
+    void fillBytes_areSkipped() {
+        JpegSegments segments = new JpegSegments(join(START, new int[] {0x00, 0xFF, 0xFF, 0xFF, 0xE1, 0, 3, 7}, END));
+
+        assertThat(segments.next()).isEqualTo(new Segment(0xD8, 2, 2));
+        assertThat(segments.next()).isEqualTo(new Segment(JpegSegments.APP1, 9, 10));
+        assertThat(segments.next()).isEqualTo(new Segment(JpegSegments.END_OF_IMAGE, 12, 12));
+        assertThat(segments.next()).isNull();
+    }
+
+    private static byte[] jpeg(int segments, int scans) {
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        content.writeBytes(join(START));
+        for (int index = 0; index < segments; index++) {
+            content.writeBytes(join(APP1));
+        }
+        for (int index = 0; index < scans; index++) {
+            content.writeBytes(join(SCAN));
+        }
+        content.writeBytes(join(END));
+        return content.toByteArray();
+    }
+
+    private static byte[] join(int[]... parts) {
+        ByteArrayOutputStream content = new ByteArrayOutputStream();
+        for (int[] part : parts) {
+            for (int value : part) {
+                content.write(value);
+            }
+        }
+        return content.toByteArray();
+    }
+
+    private static int[] unsigned(byte[] content) {
+        int[] values = new int[content.length];
+        for (int index = 0; index < content.length; index++) {
+            values[index] = content[index] & 0xFF;
+        }
+        return values;
+    }
+}
