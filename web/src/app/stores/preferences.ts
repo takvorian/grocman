@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { api, call, ErrorCode, isApiError, type SettingResponse } from '@/api';
+import { api, call, ErrorCode, isApiError, type MeResponse, type SettingResponse } from '@/api';
 import { isChoice, useColorScheme, type ColorSchemeChoice } from '@/shared/composables/useColorScheme';
 import {
   DEFAULT_CURRENCY, DEFAULT_TIME_ZONE, DEFAULT_WEEK_START, isWeekDay, setInstallationCurrency, setInstallationTimeZone,
@@ -44,6 +44,10 @@ export const usePreferencesStore = defineStore('preferences', () => {
   /** Version of `user.colorScheme` (API-C-6); `undefined` = never stored. */
   let colorSchemeVersion: number | undefined;
 
+  function adoptFrom(user: MeResponse): void {
+    colorScheme.adopt(toChoice(user.colorScheme) ?? 'system', false);
+  }
+
   function applySettings(settings: readonly SettingResponse[]): void {
     const timeZone = valueOf(settings, SettingKey.TIME_ZONE);
     const currency = valueOf(settings, SettingKey.CURRENCY);
@@ -81,8 +85,11 @@ export const usePreferencesStore = defineStore('preferences', () => {
     colorScheme.adopt(toChoice(valueOf(installation, SettingKey.COLOR_SCHEME_DEFAULT)) ?? 'system', false);
   }
 
-  /** After the session is known: reads both lists at once; a failure keeps the defaults (the next start retries). */
-  async function load(): Promise<void> {
+  /**
+   * After the session is known: reads both lists at once; a failure keeps the defaults (the next start retries), and
+   * the scheme of `/me` when the user's own settings are the ones that failed.
+   */
+  async function load(user: MeResponse): Promise<void> {
     signedIn = true;
     colorScheme.followUser(true);
     const [installation, own] = await Promise.allSettled([call(api.getSettings()), call(api.getMySettings())]);
@@ -90,18 +97,18 @@ export const usePreferencesStore = defineStore('preferences', () => {
     applySettings(installationSettings);
     if (own.status === 'fulfilled') {
       applyUserSettings(own.value, installationSettings);
+    } else {
+      adoptFrom(user);
     }
   }
 
   /**
    * Q-UX-6: a user with a pending password change can read no setting (the server answers 403
-   * `PASSWORD_CHANGE_REQUIRED` to `GET /settings` and `GET /me/settings`). The scheme kept from the previous user must
-   * not apply to this one: until the own choice can be read (after the change, `load`), the choice made in this browser
-   * while signed out applies, else `system` (the installation's default cannot be read either).
+   * `PASSWORD_CHANGE_REQUIRED` to `GET /settings` and `GET /me/settings`), but `/me` names the scheme that applies: the
+   * own choice, else the installation's default. It does not say which of the two, so nothing is kept in the browser.
    */
-  function applyPending(): void {
-    const browser = colorScheme.browserChoice;
-    colorScheme.adopt(browser ?? 'system', browser !== undefined);
+  function applyPending(user: MeResponse): void {
+    adoptFrom(user);
   }
 
   /** After sign-out: the defaults again (the anonymous pages cannot read the settings); the browser's choice stays. */
