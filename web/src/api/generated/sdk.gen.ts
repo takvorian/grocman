@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, CreateActionData, CreateActionErrors, CreateActionResponses, CreateContainerTypeData, CreateContainerTypeErrors, CreateContainerTypeResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateLocationData, CreateLocationErrors, CreateLocationResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateProductGroupData, CreateProductGroupErrors, CreateProductGroupResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStoreData, CreateStoreErrors, CreateStoreResponses, CreateUnitConversionData, CreateUnitConversionErrors, CreateUnitConversionResponses, CreateUnitData, CreateUnitErrors, CreateUnitResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteActionData, DeleteActionErrors, DeleteActionResponses, DeleteContainerTypeData, DeleteContainerTypeErrors, DeleteContainerTypeResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteLocationData, DeleteLocationErrors, DeleteLocationResponses, DeleteProductGroupData, DeleteProductGroupErrors, DeleteProductGroupResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStoreData, DeleteStoreErrors, DeleteStoreResponses, DeleteUnitConversionData, DeleteUnitConversionErrors, DeleteUnitConversionResponses, DeleteUnitData, DeleteUnitErrors, DeleteUnitResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, GetActionData, GetActionErrors, GetActionResponses, GetContainerTypeData, GetContainerTypeErrors, GetContainerTypeResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetLocationData, GetLocationErrors, GetLocationResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetProductGroupData, GetProductGroupErrors, GetProductGroupOrderData, GetProductGroupOrderErrors, GetProductGroupOrderResponses, GetProductGroupResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStoreData, GetStoreErrors, GetStoreResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUnitConversionData, GetUnitConversionErrors, GetUnitConversionResponses, GetUnitData, GetUnitErrors, GetUnitResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListActionsData, ListActionsErrors, ListActionsResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListContainerTypesData, ListContainerTypesErrors, ListContainerTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListLocationsData, ListLocationsErrors, ListLocationsResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListProductGroupsData, ListProductGroupsErrors, ListProductGroupsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListStatesData, ListStatesErrors, ListStatesResponses, ListStoresData, ListStoresErrors, ListStoresResponses, ListTextAreasData, ListTextAreasErrors, ListTextAreasResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUnitConversionsData, ListUnitConversionsErrors, ListUnitConversionsResponses, ListUnitsData, ListUnitsErrors, ListUnitsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PutViewData, PutViewErrors, PutViewResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveStoreLogoData, RemoveStoreLogoErrors, RemoveStoreLogoResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderContainerTypesData, ReorderContainerTypesErrors, ReorderContainerTypesResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ReorderLocationsData, ReorderLocationsErrors, ReorderLocationsResponses, ReorderStoresData, ReorderStoresErrors, ReorderStoresResponses, ReplaceStoreLogoData, ReplaceStoreLogoErrors, ReplaceStoreLogoResponses, ResetProductGroupOrderData, ResetProductGroupOrderErrors, ResetProductGroupOrderResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, ResolveUnitConversionData, ResolveUnitConversionErrors, ResolveUnitConversionResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveProductGroupOrderData, SaveProductGroupOrderErrors, SaveProductGroupOrderResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TextsData, TextsErrors, TextsResponses, UpdateActionData, UpdateActionErrors, UpdateActionResponses, UpdateContainerTypeData, UpdateContainerTypeErrors, UpdateContainerTypeResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateLocationData, UpdateLocationErrors, UpdateLocationResponses, UpdateProductGroupData, UpdateProductGroupErrors, UpdateProductGroupResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStoreData, UpdateStoreErrors, UpdateStoreResponses, UpdateUnitConversionData, UpdateUnitConversionErrors, UpdateUnitConversionResponses, UpdateUnitData, UpdateUnitErrors, UpdateUnitResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
+import type { ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, CreateActionData, CreateActionErrors, CreateActionResponses, CreateContainerTypeData, CreateContainerTypeErrors, CreateContainerTypeResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateLocationData, CreateLocationErrors, CreateLocationResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateProductData, CreateProductErrors, CreateProductGroupData, CreateProductGroupErrors, CreateProductGroupResponses, CreateProductResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStoreData, CreateStoreErrors, CreateStoreResponses, CreateUnitConversionData, CreateUnitConversionErrors, CreateUnitConversionResponses, CreateUnitData, CreateUnitErrors, CreateUnitResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteActionData, DeleteActionErrors, DeleteActionResponses, DeleteContainerTypeData, DeleteContainerTypeErrors, DeleteContainerTypeResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteLocationData, DeleteLocationErrors, DeleteLocationResponses, DeleteProductData, DeleteProductErrors, DeleteProductGroupData, DeleteProductGroupErrors, DeleteProductGroupResponses, DeleteProductResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStoreData, DeleteStoreErrors, DeleteStoreResponses, DeleteUnitConversionData, DeleteUnitConversionErrors, DeleteUnitConversionResponses, DeleteUnitData, DeleteUnitErrors, DeleteUnitResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, GetActionData, GetActionErrors, GetActionResponses, GetContainerTypeData, GetContainerTypeErrors, GetContainerTypeResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetLocationData, GetLocationErrors, GetLocationResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetProductData, GetProductErrors, GetProductGroupData, GetProductGroupErrors, GetProductGroupOrderData, GetProductGroupOrderErrors, GetProductGroupOrderResponses, GetProductGroupResponses, GetProductResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStoreData, GetStoreErrors, GetStoreResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUnitConversionData, GetUnitConversionErrors, GetUnitConversionResponses, GetUnitData, GetUnitErrors, GetUnitResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListActionsData, ListActionsErrors, ListActionsResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListContainerTypesData, ListContainerTypesErrors, ListContainerTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListLocationsData, ListLocationsErrors, ListLocationsResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListProductGroupsData, ListProductGroupsErrors, ListProductGroupsResponses, ListProductsData, ListProductsErrors, ListProductsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListStatesData, ListStatesErrors, ListStatesResponses, ListStoresData, ListStoresErrors, ListStoresResponses, ListTextAreasData, ListTextAreasErrors, ListTextAreasResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUnitConversionsData, ListUnitConversionsErrors, ListUnitConversionsResponses, ListUnitsData, ListUnitsErrors, ListUnitsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PutViewData, PutViewErrors, PutViewResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveProductPictureData, RemoveProductPictureErrors, RemoveProductPictureResponses, RemoveStoreLogoData, RemoveStoreLogoErrors, RemoveStoreLogoResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderContainerTypesData, ReorderContainerTypesErrors, ReorderContainerTypesResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ReorderLocationsData, ReorderLocationsErrors, ReorderLocationsResponses, ReorderStoresData, ReorderStoresErrors, ReorderStoresResponses, ReplaceProductPictureData, ReplaceProductPictureErrors, ReplaceProductPictureResponses, ReplaceStoreLogoData, ReplaceStoreLogoErrors, ReplaceStoreLogoResponses, ResetProductGroupOrderData, ResetProductGroupOrderErrors, ResetProductGroupOrderResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, ResolveUnitConversionData, ResolveUnitConversionErrors, ResolveUnitConversionResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveProductGroupOrderData, SaveProductGroupOrderErrors, SaveProductGroupOrderResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TextsData, TextsErrors, TextsResponses, UpdateActionData, UpdateActionErrors, UpdateActionResponses, UpdateContainerTypeData, UpdateContainerTypeErrors, UpdateContainerTypeResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateLocationData, UpdateLocationErrors, UpdateLocationResponses, UpdateProductData, UpdateProductErrors, UpdateProductGroupData, UpdateProductGroupErrors, UpdateProductGroupResponses, UpdateProductResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStoreData, UpdateStoreErrors, UpdateStoreResponses, UpdateUnitConversionData, UpdateUnitConversionErrors, UpdateUnitConversionResponses, UpdateUnitData, UpdateUnitErrors, UpdateUnitResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -1284,6 +1284,142 @@ export const updateProductGroup = <ThrowOnError extends boolean = false>(options
     ...options,
     headers: {
         'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Products, active or not, with their use counts
+ *
+ * Without sort parameter by name. Selection lists ask for active=true. Products without a value of the sort property come last. nutrition.warnings is absent in lists.
+ */
+export const listProducts = <ThrowOnError extends boolean = false>(options?: Options<ListProductsData, ThrowOnError>): RequestResult<ListProductsResponses, ListProductsErrors, ThrowOnError> => (options?.client ?? client).get<ListProductsResponses, ListProductsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products',
+    ...options
+});
+
+/**
+ * Create a product without picture
+ *
+ * 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays. Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE.
+ */
+export const createProduct = <ThrowOnError extends boolean = false>(options: Options<CreateProductData, ThrowOnError>): RequestResult<CreateProductResponses, CreateProductErrors, ThrowOnError> => (options.client ?? client).post<CreateProductResponses, CreateProductErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a product that nothing uses, with its picture
+ *
+ * 409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteProduct = <ThrowOnError extends boolean = false>(options: Options<DeleteProductData, ThrowOnError>): RequestResult<DeleteProductResponses, DeleteProductErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProductResponses, DeleteProductErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}',
+    ...options
+});
+
+/**
+ * One product, active or not, with its nutrition warnings
+ */
+export const getProduct = <ThrowOnError extends boolean = false>(options: Options<GetProductData, ThrowOnError>): RequestResult<GetProductResponses, GetProductErrors, ThrowOnError> => (options.client ?? client).get<GetProductResponses, GetProductErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{id}',
+    ...options
+});
+
+/**
+ * Replace every field of a product; the picture stays
+ *
+ * Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays. Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateProduct = <ThrowOnError extends boolean = false>(options: Options<UpdateProductData, ThrowOnError>): RequestResult<UpdateProductResponses, UpdateProductErrors, ThrowOnError> => (options.client ?? client).put<UpdateProductResponses, UpdateProductErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Remove the picture
+ *
+ * Returns the product. 409 CONCURRENT_MODIFICATION.
+ */
+export const removeProductPicture = <ThrowOnError extends boolean = false>(options: Options<RemoveProductPictureData, ThrowOnError>): RequestResult<RemoveProductPictureResponses, RemoveProductPictureErrors, ThrowOnError> => (options.client ?? client).delete<RemoveProductPictureResponses, RemoveProductPictureErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}/picture',
+    ...options
+});
+
+/**
+ * Upload the picture (multipart part 'file'): PNG, JPEG or GIF, scaled down to at most 1024 px edge length and stored as JPEG, or as PNG when it has transparency; the previous picture is deleted
+ *
+ * Returns the product with its new pictureFileId. 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG with several scans: pixels), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other uploads keep the picture decoder busy for too long (try again).
+ */
+export const replaceProductPicture = <ThrowOnError extends boolean = false>(options: Options<ReplaceProductPictureData, ThrowOnError>): RequestResult<ReplaceProductPictureResponses, ReplaceProductPictureErrors, ThrowOnError> => (options.client ?? client).put<ReplaceProductPictureResponses, ReplaceProductPictureErrors, ThrowOnError>({
+    ...formDataBodySerializer,
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}/picture',
+    ...options,
+    headers: {
+        'Content-Type': null,
         ...options.headers
     }
 });

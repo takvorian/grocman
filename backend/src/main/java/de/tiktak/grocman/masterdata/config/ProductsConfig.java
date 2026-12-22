@@ -1,0 +1,59 @@
+package de.tiktak.grocman.masterdata.config;
+
+import de.tiktak.grocman.masterdata.domain.ProductSettings;
+import de.tiktak.grocman.masterdata.domain.RecordUse;
+import de.tiktak.grocman.masterdata.domain.RecordUseCounter;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.setting.domain.SettingDefinition;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/** Wiring of the products: their default settings (FM-SET, FM-P-1) and what they use of other master data (FM-P-8). */
+@Configuration(proxyBeanMethods = false)
+public class ProductsConfig {
+
+    @Bean
+    SettingDefinition<Long> defaultUnitSetting() {
+        return ProductSettings.DEFAULT_UNIT;
+    }
+
+    @Bean
+    SettingDefinition<Long> defaultLocationSetting() {
+        return ProductSettings.DEFAULT_LOCATION;
+    }
+
+    @Bean
+    RecordUseCounter productUnitUses(ProductRepository products) {
+        return RecordUseCounter.of(RecordUse.UNIT_PRODUCTS, products::countByUnits);
+    }
+
+    @Bean
+    RecordUseCounter productContainerTypeUses(ProductRepository products) {
+        return RecordUseCounter.of(RecordUse.CONTAINER_TYPE_PRODUCTS, products::countByContainerTypes);
+    }
+
+    @Bean
+    RecordUseCounter productGroupUses(ProductRepository products) {
+        return RecordUseCounter.of(RecordUse.PRODUCT_GROUP_PRODUCTS, products::countByProductGroups);
+    }
+
+    @Bean
+    RecordUseCounter productDefaultLocationUses(ProductRepository products) {
+        return RecordUseCounter.of(RecordUse.LOCATION_DEFAULT_FOR_PRODUCTS, products::countByDefaultLocations);
+    }
+
+    @Bean
+    RecordUseCounter productConsumeLocationUses(ProductRepository products) {
+        return RecordUseCounter.of(RecordUse.LOCATION_CONSUME_FOR_PRODUCTS, products::countByConsumeLocations);
+    }
+
+    @Bean
+    RecordUseCounter productStoreUses(ProductRepository products) {
+        return RecordUseCounter.of(RecordUse.STORE_PRODUCTS, products::countByDefaultStores);
+    }
+
+    @Bean
+    RecordUseCounter productChildUses(ProductRepository products) {
+        return RecordUseCounter.of(RecordUse.PRODUCT_CHILDREN, products::countByParents);
+    }
+}

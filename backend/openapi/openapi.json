@@ -986,6 +986,109 @@
         "required" : [ "colorScheme", "displayName", "id", "mustChangePassword", "permissions", "roles", "username", "version" ],
         "type" : "object"
       },
+      "NutritionRequest" : {
+        "properties" : {
+          "carbohydrates" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "energyKcal" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "fat" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "fibre" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "protein" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "refAmount" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "refUnitId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "salt" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "saturatedFat" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "sugar" : {
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "NutritionResponse" : {
+        "properties" : {
+          "carbohydrates" : {
+            "type" : "number"
+          },
+          "energyKcal" : {
+            "type" : "number"
+          },
+          "energyKj" : {
+            "type" : "number"
+          },
+          "fat" : {
+            "type" : "number"
+          },
+          "fibre" : {
+            "type" : "number"
+          },
+          "protein" : {
+            "type" : "number"
+          },
+          "refAmount" : {
+            "type" : "number"
+          },
+          "refUnit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          },
+          "salt" : {
+            "type" : "number"
+          },
+          "saturatedFat" : {
+            "type" : "number"
+          },
+          "sugar" : {
+            "type" : "number"
+          },
+          "warnings" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NutritionWarningResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "refAmount", "refUnit" ],
+        "type" : "object"
+      },
+      "NutritionWarningResponse" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "SATURATED_FAT_EXCEEDS_FAT", "SUGAR_EXCEEDS_CARBOHYDRATES", "SUM_EXCEEDS_REFERENCE" ],
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "field" ],
+        "type" : "object"
+      },
       "PageResponseAccessTokenResponse" : {
         "properties" : {
           "content" : {
@@ -1255,6 +1358,30 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/ProductGroupResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseProductResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProductResponse"
             },
             "type" : "array"
           },
@@ -1549,6 +1676,146 @@
         "required" : [ "code", "detail", "instance", "status", "type" ],
         "type" : "object"
       },
+      "ProductCreateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "checkStockInRecipes" : {
+            "type" : "boolean"
+          },
+          "chillDays" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "chillMode" : {
+            "enum" : [ "NONE", "DAYS_BEFORE_DUE", "DAYS_AFTER_PURCHASE" ],
+            "type" : "string"
+          },
+          "consumeLocationId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "consumeUnitId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "defaultContainerTypeId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "defaultDueDays" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "defaultLocationId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "defaultStoreId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "dueDaysAfterFreezing" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "dueDaysAfterOpen" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "dueDaysAfterThawing" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "dueType" : {
+            "enum" : [ "BEST_BEFORE", "USE_BY" ],
+            "type" : "string"
+          },
+          "freezable" : {
+            "type" : "boolean"
+          },
+          "keyIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "kind" : {
+            "enum" : [ "FOOD", "DISH" ],
+            "type" : "string"
+          },
+          "labelText" : {
+            "type" : "string"
+          },
+          "minStockAmount" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "moveOnOpen" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
+            "type" : "string"
+          },
+          "nutrition" : {
+            "$ref" : "#/components/schemas/NutritionRequest"
+          },
+          "openedCountsAsMissing" : {
+            "type" : "boolean"
+          },
+          "parentProductId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productGroupId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "purchaseUnitId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "quickConsumeAmount" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "stockTracked" : {
+            "type" : "boolean"
+          },
+          "stockUnitId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tareWeight" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "useDefaults" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
+      },
       "ProductGroupCreateRequest" : {
         "properties" : {
           "active" : {
@@ -1695,6 +1962,321 @@
           }
         },
         "required" : [ "products", "total" ],
+        "type" : "object"
+      },
+      "ProductKeyResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "color" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "color", "id", "name" ],
+        "type" : "object"
+      },
+      "ProductResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "checkStockInRecipes" : {
+            "type" : "boolean"
+          },
+          "chillDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "chillMode" : {
+            "enum" : [ "NONE", "DAYS_BEFORE_DUE", "DAYS_AFTER_PURCHASE" ],
+            "type" : "string"
+          },
+          "consumeLocation" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "consumeUnit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          },
+          "defaultContainerType" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "defaultDueDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "defaultLocation" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "defaultStore" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "dueDaysAfterFreezing" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dueDaysAfterOpen" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dueDaysAfterThawing" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dueType" : {
+            "enum" : [ "BEST_BEFORE", "USE_BY" ],
+            "type" : "string"
+          },
+          "freezable" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "keys" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProductKeyResponse"
+            },
+            "type" : "array"
+          },
+          "kind" : {
+            "enum" : [ "FOOD", "DISH" ],
+            "type" : "string"
+          },
+          "labelText" : {
+            "type" : "string"
+          },
+          "minStockAmount" : {
+            "type" : "number"
+          },
+          "moveOnOpen" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "nutrition" : {
+            "$ref" : "#/components/schemas/NutritionResponse"
+          },
+          "openedCountsAsMissing" : {
+            "type" : "boolean"
+          },
+          "parentProduct" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "pictureFileId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productGroup" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "purchaseUnit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          },
+          "quickConsumeAmount" : {
+            "type" : "number"
+          },
+          "stockTracked" : {
+            "type" : "boolean"
+          },
+          "stockUnit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          },
+          "tareWeight" : {
+            "type" : "number"
+          },
+          "usage" : {
+            "$ref" : "#/components/schemas/ProductUsageResponse"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "checkStockInRecipes", "chillMode", "dueType", "freezable", "id", "keys", "kind", "moveOnOpen", "name", "openedCountsAsMissing", "stockTracked", "stockUnit", "usage", "version" ],
+        "type" : "object"
+      },
+      "ProductUpdateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "checkStockInRecipes" : {
+            "type" : "boolean"
+          },
+          "chillDays" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "chillMode" : {
+            "enum" : [ "NONE", "DAYS_BEFORE_DUE", "DAYS_AFTER_PURCHASE" ],
+            "type" : "string"
+          },
+          "consumeLocationId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "consumeUnitId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "defaultContainerTypeId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "defaultDueDays" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "defaultLocationId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "defaultStoreId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "dueDaysAfterFreezing" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "dueDaysAfterOpen" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "dueDaysAfterThawing" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "dueType" : {
+            "enum" : [ "BEST_BEFORE", "USE_BY" ],
+            "type" : "string"
+          },
+          "freezable" : {
+            "type" : "boolean"
+          },
+          "keyIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "kind" : {
+            "enum" : [ "FOOD", "DISH" ],
+            "type" : "string"
+          },
+          "labelText" : {
+            "type" : "string"
+          },
+          "minStockAmount" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "moveOnOpen" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
+            "type" : "string"
+          },
+          "nutrition" : {
+            "$ref" : "#/components/schemas/NutritionRequest"
+          },
+          "openedCountsAsMissing" : {
+            "type" : "boolean"
+          },
+          "parentProductId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productGroupId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "purchaseUnitId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "quickConsumeAmount" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "stockTracked" : {
+            "type" : "boolean"
+          },
+          "stockUnitId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tareWeight" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "checkStockInRecipes", "chillMode", "dueType", "freezable", "keyIds", "kind", "moveOnOpen", "name", "openedCountsAsMissing", "stockTracked", "stockUnitId" ],
+        "type" : "object"
+      },
+      "ProductUsageResponse" : {
+        "properties" : {
+          "bookings" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "children" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "recipes" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shoppingItems" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stockEntries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bookings", "children", "recipes", "shoppingItems", "stockEntries", "total" ],
         "type" : "object"
       },
       "ProfileUpdateRequest" : {
@@ -6642,6 +7224,520 @@
         } ],
         "summary" : "Replace name, description and active flag",
         "tags" : [ "product-groups" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      }
+    },
+    "/api/v1/products" : {
+      "get" : {
+        "description" : "Without sort parameter by name. Selection lists ask for active=true. Products without a value of the sort property come last. nutrition.warnings is absent in lists.",
+        "operationId" : "listProducts",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: name, kind, productGroup, defaultLocation, defaultStore, stockTracked, minStockAmount, active, id.",
+          "example" : "name,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "x-sortable-fields" : [ "name", "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked", "minStockAmount", "active", "id" ]
+        }, {
+          "description" : "Part of the name, ignoring case and accents, taken literally.",
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Only active (true) or only inactive (false) products.",
+          "in" : "query",
+          "name" : "active",
+          "required" : false,
+          "schema" : {
+            "type" : [ "boolean", "null" ]
+          }
+        }, {
+          "description" : "Only products of this kind.",
+          "in" : "query",
+          "name" : "kind",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "FOOD", "DISH" ],
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Only products of this product group.",
+          "in" : "query",
+          "name" : "productGroupId",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only the children of this product.",
+          "in" : "query",
+          "name" : "parentProductId",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only products without (true) or with (false) a parent.",
+          "in" : "query",
+          "name" : "topLevel",
+          "required" : false,
+          "schema" : {
+            "type" : [ "boolean", "null" ]
+          }
+        }, {
+          "description" : "Only products with this tag.",
+          "in" : "query",
+          "name" : "keyId",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only products with this default location.",
+          "in" : "query",
+          "name" : "locationId",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only products with this default store.",
+          "in" : "query",
+          "name" : "storeId",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only products whose stock is (true) or is not (false) tracked.",
+          "in" : "query",
+          "name" : "stockTracked",
+          "required" : false,
+          "schema" : {
+            "type" : [ "boolean", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Products, active or not, with their use counts",
+        "tags" : [ "products" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ",
+        "x-sortable-fields" : [ "name", "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked", "minStockAmount", "active", "id" ]
+      },
+      "post" : {
+        "description" : "400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays. Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE.",
+        "operationId" : "createProduct",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Create a product without picture",
+        "tags" : [ "products" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      }
+    },
+    "/api/v1/products/{id}" : {
+      "delete" : {
+        "description" : "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items (deactivate it instead), 409 CONCURRENT_MODIFICATION.",
+        "operationId" : "deleteProduct",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The version read; alternatively as If-Match header.",
+          "in" : "query",
+          "name" : "version",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Delete a product that nothing uses, with its picture",
+        "tags" : [ "products" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      },
+      "get" : {
+        "operationId" : "getProduct",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "One product, active or not, with its nutrition warnings",
+        "tags" : [ "products" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      },
+      "put" : {
+        "description" : "Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays. Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
+        "operationId" : "updateProduct",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Replace every field of a product; the picture stays",
+        "tags" : [ "products" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      }
+    },
+    "/api/v1/products/{id}/picture" : {
+      "delete" : {
+        "description" : "Returns the product. 409 CONCURRENT_MODIFICATION.",
+        "operationId" : "removeProductPicture",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The version read; alternatively as If-Match header.",
+          "in" : "query",
+          "name" : "version",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Remove the picture",
+        "tags" : [ "products" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      },
+      "put" : {
+        "description" : "Returns the product with its new pictureFileId. 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG with several scans: pixels), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other uploads keep the picture decoder busy for too long (try again).",
+        "operationId" : "replaceProductPicture",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The version read; alternatively as If-Match header.",
+          "in" : "query",
+          "name" : "version",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Upload the picture (multipart part 'file'): PNG, JPEG or GIF, scaled down to at most 1024 px edge length and stored as JPEG, or as PNG when it has transparency; the previous picture is deleted",
+        "tags" : [ "products" ],
         "x-access" : "permission",
         "x-required-permission" : "MASTERDATA_WRITE"
       }

@@ -1,0 +1,45 @@
+package de.tiktak.grocman.masterdata.domain;
+
+import de.tiktak.grocman.masterdata.persistence.LocationRepository;
+import de.tiktak.grocman.masterdata.persistence.UnitRepository;
+import de.tiktak.grocman.setting.domain.SettingsService;
+import java.math.BigDecimal;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/** What a product gets when nothing is said (FM-P-1, FM-NU-2). */
+@Component
+class ProductDefaults {
+
+    /** FM-NU-2: values are given per 100 g or 100 ml. */
+    static final BigDecimal NUTRITION_REF_AMOUNT = BigDecimal.valueOf(100);
+
+    private final SettingsService settings;
+    private final UnitRepository units;
+    private final LocationRepository locations;
+
+    ProductDefaults(SettingsService settings, UnitRepository units, LocationRepository locations) {
+        this.settings = settings;
+        this.units = units;
+        this.locations = locations;
+    }
+
+    /** FM-P-1: fills the stock unit and the default location from the settings where {@code links} names none. */
+    ProductLinks applyTo(ProductLinks links) {
+        Long unit = units.findById(settings.value(ProductSettings.DEFAULT_UNIT)).filter(Unit::isActive)
+                .map(Unit::getId).orElse(null);
+        Long location = locations.findById(settings.value(ProductSettings.DEFAULT_LOCATION))
+                .filter(Location::isActive).map(Location::getId).orElse(null);
+        return links.withDefaults(unit, location);
+    }
+
+    /**
+     * FM-NU-2: gram, or millilitre for liquids, i.e. products counted in a volume unit; empty when the user deleted
+     * that shipped unit.
+     */
+    Optional<Unit> nutritionRefUnit(@Nullable Unit stockUnit) {
+        boolean liquid = stockUnit != null && stockUnit.getKind() == UnitKind.VOLUME;
+        return units.findByShippedUnit(liquid ? ShippedUnit.MILLILITRE : ShippedUnit.GRAM);
+    }
+}
