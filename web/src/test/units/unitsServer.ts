@@ -2,13 +2,15 @@ import type {
   ConversionCreateRequest, ConversionResponse, ConversionUpdateRequest, UnitCreateRequest, UnitRef, UnitResponse,
   UnitUpdateRequest,
 } from '@/api';
+import { plainDecimal } from '@/shared/format';
 import { jsonResponse, noContent, problemResponse, type FakeServer } from '@/test/fakeServer';
 import { shippedTexts } from '@/test/shippedTexts';
 
 /**
  * Test support only: the units and conversions API of the backend (UnitController, UnitConversionController and their
  * services) as a stand-in for `FakeServer`: filters, sorting by the allowed fields, paging, versions, codes and the
- * order of the checks. The state is plain data the tests read and change; `usageCount` of a unit counts its
+ * order of the checks: the request itself (400), its version (400 when missing), the record (404), its version (409),
+ * then the rules. The state is plain data the tests read and change; `usageCount` of a unit counts its
  * conversions plus the uses set in `otherUses` (container types, products), like the server.
  */
 export const UNITS_PATH = '/api/v1/units';
@@ -94,7 +96,54 @@ export function invalid(...violations: Violation[]): Response {
 
 /** The comparison key of the backend (`UniqueNames.comparisonKey`), as far as the tests need it. */
 function comparisonKey(text: string): string {
-  return text.normalize('NFKD').toLowerCase().replace(/(\p{L})[\u0300-\u036f]+/gu, '$1').trim().replace(/\s+/g, ' ');
+  return text.normalize('NFKD').toLowerCase().replaceAll('ß', 'ss').replaceAll('ς', 'σ').replace(/(\p{L})[\u0300-\u036f]+/gu, '$1').trim().replace(/\s+/g, ' ');
+}
+
+const NAME_LENGTH = 100;
+const ABBREVIATION_LENGTH = 20;
+const TEXT_LENGTH = 500;
+const MAX_DECIMALS = 3;
+
+/** Bean validation of a request (`@NotNull`): the missing properties. */
+function missing<T extends object>(body: T, ...fields: (keyof T & string)[]): Violation[] {
+  return fields.filter((field) => body[field] === undefined || body[field] === null)
+    .map((field) => ({ field, code: 'NOT_NULL' }));
+}
+
+function tooLong(field: string, text: string | undefined): Violation[] {
+  return (text ?? '').length > TEXT_LENGTH ? [{ field, code: 'SIZE', args: [String(TEXT_LENGTH), '0'] }] : [];
+}
+
+/** UnitCreateRequest, UnitUpdateRequest. */
+function unitViolations(body: UnitCreateRequest): Violation[] {
+  const { decimals } = body;
+  return [
+    ...missing(body, 'name', 'namePlural', 'abbreviation', 'kind', 'decimals', 'active'),
+    ...(decimals < 0 ? [{ field: 'decimals', code: 'MIN', args: ['0'] }] : []),
+    ...(decimals > MAX_DECIMALS ? [{ field: 'decimals', code: 'MAX', args: [String(MAX_DECIMALS)] }] : []),
+    ...tooLong('description', body.description),
+  ];
+}
+
+/** ConversionCreateRequest, ConversionUpdateRequest: the factor is positive with at most 12 and 6 digits. */
+function conversionViolations(body: ConversionCreateRequest): Violation[] {
+  const { factor } = body;
+  const fits = factor === undefined || /^-?\d{1,12}(\.\d{1,6})?$/.test(plainDecimal(factor));
+  return [
+    ...missing(body, 'fromUnitId', 'toUnitId', 'factor'),
+    ...(factor <= 0 ? [{ field: 'factor', code: 'POSITIVE' }] : []),
+    ...(fits ? [] : [{ field: 'factor', code: 'FACTOR' }]),
+    ...tooLong('note', body.note),
+  ];
+}
+
+/** `UniqueNames.requireValidName`: the first violation, as the service throws them one by one. */
+function nameViolation(field: string, text: string, maxLength: number): Violation[] {
+  const name = text.trim();
+  if (name === '') {
+    return [{ field, code: 'REQUIRED' }];
+  }
+  return name.length > maxLength ? [{ field, code: 'NAME_TOO_LONG' }] : [];
 }
 
 type SortKeys<T> = Record<string, (entry: T) => string | number | boolean>;
@@ -118,6 +167,8 @@ function page<T extends { id: number }>(entries: readonly T[], params: URLSearch
     totalElements: sorted.length });
 }
 
+const NO_VERSION: Violation = { field: 'version', code: 'REQUIRED' };
+
 function versionOf(request: Request): number | undefined {
   const header = request.headers.get('If-Match');
   return header === null ? undefined : Number(header.replaceAll('"', ''));
@@ -136,10 +187,16 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
   const conversionResponse = ({ fromUnitId, toUnitId, ...entry }: StoredConversion): ConversionResponse => ({ ...entry,
     fromUnit: unitRef(fromUnitId), toUnit: unitRef(toUnitId) });
 
-  /** UnitService: the abbreviation's form, then the name, then the abbreviation taken by another unit. */
+  /** UnitService: names and lengths, the abbreviation's form, then the name, then the abbreviation taken by another unit. */
   function refusedUnit(body: UnitCreateRequest, ownId?: number): Response | undefined {
     const taken = (property: 'name' | 'abbreviation') => state.units.some((entry) => entry.id !== ownId
       && comparisonKey(entry[property]) === comparisonKey(body[property]));
+    const [violation] = [...nameViolation('name', body.name, NAME_LENGTH),
+      ...nameViolation('namePlural', body.namePlural, NAME_LENGTH),
+      ...nameViolation('abbreviation', body.abbreviation, ABBREVIATION_LENGTH)];
+    if (violation !== undefined) {
+      return invalid(violation);
+    }
     if (/^[0-9]+$/.test(comparisonKey(body.abbreviation))) {
       return invalid({ field: 'abbreviation', code: 'ABBREVIATION_NUMERIC' });
     }
@@ -183,6 +240,10 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
   });
   server.on('POST', UNITS_PATH, async (request) => {
     const body = await request.json() as UnitCreateRequest;
+    const violations = unitViolations(body);
+    if (violations.length > 0) {
+      return invalid(...violations);
+    }
     const refused = refusedUnit(body);
     if (refused !== undefined) {
       return refused;
@@ -199,6 +260,10 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
   });
   server.on('PUT', UNIT, async (request, match) => {
     const { version, ...body } = await request.json() as UnitUpdateRequest;
+    const violations = unitViolations(body);
+    if (violations.length > 0 || version === undefined) {
+      return invalid(...(violations.length > 0 ? violations : [NO_VERSION]));
+    }
     const entry = unitOf(Number(match[1]));
     if (entry === undefined) {
       return problem(404, 'NOT_FOUND');
@@ -215,6 +280,9 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
     return jsonResponse(unitResponse(entry));
   });
   server.on('DELETE', UNIT, (request, match) => {
+    if (versionOf(request) === undefined) {
+      return invalid(NO_VERSION);
+    }
     const entry = unitOf(Number(match[1]));
     if (entry === undefined) {
       return problem(404, 'NOT_FOUND');
@@ -241,6 +309,10 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
   });
   server.on('POST', CONVERSIONS_PATH, async (request) => {
     const body = await request.json() as ConversionCreateRequest;
+    const violations = conversionViolations(body);
+    if (violations.length > 0) {
+      return invalid(...violations);
+    }
     const refused = refusedConversion(body, 'GLOBAL');
     if (refused !== undefined) {
       return refused;
@@ -258,6 +330,10 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
   });
   server.on('PUT', CONVERSION, async (request, match) => {
     const { version, ...body } = await request.json() as ConversionUpdateRequest;
+    const violations = conversionViolations(body);
+    if (violations.length > 0 || version === undefined) {
+      return invalid(...(violations.length > 0 ? violations : [NO_VERSION]));
+    }
     const entry = conversionOf(match);
     if (entry === undefined) {
       return problem(404, 'NOT_FOUND');
@@ -273,6 +349,9 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
     return jsonResponse(conversionResponse(entry));
   });
   server.on('DELETE', CONVERSION, (request, match) => {
+    if (versionOf(request) === undefined) {
+      return invalid(NO_VERSION);
+    }
     const entry = conversionOf(match);
     if (entry === undefined) {
       return problem(404, 'NOT_FOUND');
