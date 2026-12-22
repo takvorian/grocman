@@ -99,6 +99,8 @@
             "type" : "integer"
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
             "type" : "string"
           },
           "note" : {
@@ -195,6 +197,8 @@
             "type" : "integer"
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
             "type" : "string"
           },
           "note" : {
@@ -1633,6 +1637,8 @@
       "UnitCreateRequest" : {
         "properties" : {
           "abbreviation" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 20,
             "type" : "string"
           },
           "active" : {
@@ -1654,9 +1660,13 @@
             "type" : "string"
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
             "type" : "string"
           },
           "namePlural" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
             "type" : "string"
           }
         },
@@ -1730,6 +1740,8 @@
       "UnitUpdateRequest" : {
         "properties" : {
           "abbreviation" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 20,
             "type" : "string"
           },
           "active" : {
@@ -1751,9 +1763,13 @@
             "type" : "string"
           },
           "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
             "type" : "string"
           },
           "namePlural" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
             "type" : "string"
           },
           "version" : {
@@ -4423,7 +4439,7 @@
         "x-access" : "authenticated"
       },
       "put" : {
-        "description" : "A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION names the entries changed meanwhile (settings[i].version); when another request stored a value for the first time at the same moment, it names every entry of this request that had no stored value yet. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.",
+        "description" : "A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION always names entries (settings[i].version): those whose version is outdated or, when another request changed a setting at the same moment, every entry of this request whose value it would have changed. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.",
         "operationId" : "changeMySettings",
         "requestBody" : {
           "content" : {
@@ -5126,7 +5142,7 @@
         "x-access" : "authenticated"
       },
       "put" : {
-        "description" : "A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION names the entries changed meanwhile (settings[i].version); when another request stored a value for the first time at the same moment, it names every entry of this request that had no stored value yet. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.",
+        "description" : "A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION always names entries (settings[i].version): those whose version is outdated or, when another request changed a setting at the same moment, every entry of this request whose value it would have changed. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.",
         "operationId" : "changeSettings",
         "requestBody" : {
           "content" : {

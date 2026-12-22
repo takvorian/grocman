@@ -39,6 +39,9 @@ export type ContainerTypeCreateRequest = {
     active: boolean;
     capacityAmount?: number;
     capacityUnitId?: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     note?: string;
     tareWeight: number;
@@ -70,6 +73,9 @@ export type ContainerTypeUpdateRequest = {
     active: boolean;
     capacityAmount?: number;
     capacityUnitId?: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     note?: string;
     tareWeight: number;
@@ -618,12 +624,21 @@ export type TokenSignInResponse = {
 };
 
 export type UnitCreateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     abbreviation: string;
     active: boolean;
     decimals: number;
     description?: string;
     kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     namePlural: string;
 };
 
@@ -649,12 +664,21 @@ export type UnitResponse = {
 };
 
 export type UnitUpdateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     abbreviation: string;
     active: boolean;
     decimals: number;
     description?: string;
     kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     namePlural: string;
     version?: number;
 };
