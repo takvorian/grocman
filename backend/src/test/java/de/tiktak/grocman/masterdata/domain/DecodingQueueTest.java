@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -21,6 +22,8 @@ import org.junit.jupiter.api.Timeout;
 class DecodingQueueTest {
 
     private static final Duration PATIENT = Duration.ofSeconds(30);
+    /** Far below {@link #PATIENT}: whoever waits for the decoder is not back by then. */
+    private static final Duration AT_ONCE = Duration.ofSeconds(5);
     private static final Duration IMPATIENT = Duration.ofMillis(20);
 
     private final DecodingQueue queue = new DecodingQueue();
@@ -34,16 +37,41 @@ class DecodingQueueTest {
             Future<Boolean> first = startFirst(executor);
             Future<Boolean> second = executor.submit(() -> queue.run(PATIENT, () -> events.add("second")));
             try {
-                awaitWaiting();
+                awaitWaiting(1);
                 assertRefused(() -> queue.run(IMPATIENT, () -> events.add("third")));
                 assertThat(events).containsExactly("first starts");
             } finally {
                 firstMayEnd.countDown();
             }
-            assertThat(first.get()).isTrue();
-            assertThat(second.get()).isTrue();
+            assertThat(first.get(PATIENT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+            assertThat(second.get(PATIENT.toSeconds(), TimeUnit.SECONDS)).isTrue();
         }
         assertThat(events).containsExactly("first starts", "first ends", "second");
+    }
+
+    @Test // each waiting upload keeps its file in memory: beyond the bound the next one is refused without waiting
+    void fullQueue_refusesAtOnce() throws Exception {
+        try (ExecutorService executor = Executors.newCachedThreadPool()) {
+            Future<Boolean> first = startFirst(executor);
+            List<Future<Boolean>> waiting = new ArrayList<>();
+            try {
+                for (int index = 0; index < DecodingQueue.MAX_WAITING; index++) {
+                    waiting.add(executor.submit(() -> queue.run(PATIENT, () -> events.add("waited"))));
+                    awaitWaiting(index + 1);
+                }
+                Future<?> next = executor.submit(
+                        () -> assertRefused(() -> queue.run(PATIENT, () -> events.add("one too many"))));
+                next.get(AT_ONCE.toSeconds(), TimeUnit.SECONDS);
+                assertThat(events).containsExactly("first starts");
+            } finally {
+                firstMayEnd.countDown();
+            }
+            assertThat(first.get(PATIENT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+            for (Future<Boolean> upload : waiting) {
+                assertThat(upload.get(PATIENT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+            }
+        }
+        assertThat(events).hasSize(2 + DecodingQueue.MAX_WAITING).doesNotContain("one too many");
     }
 
     @Test // a damaged picture does not block the next one
@@ -67,13 +95,13 @@ class DecodingQueueTest {
                 }
             });
             try {
-                awaitWaiting();
+                awaitWaiting(1);
                 waiting.interrupt();
                 assertThat(await(handled)).isTrue();
             } finally {
                 firstMayEnd.countDown();
             }
-            assertThat(first.get()).isTrue();
+            assertThat(first.get(PATIENT.toSeconds(), TimeUnit.SECONDS)).isTrue();
         }
         assertThat(queue.<String>run(IMPATIENT, () -> "next")).isEqualTo("next");
         assertThat(events).containsExactly("first starts", "first ends");
@@ -100,10 +128,11 @@ class DecodingQueueTest {
         return first;
     }
 
-    private void awaitWaiting() {
+    private void awaitWaiting(int count) {
         long deadline = System.nanoTime() + PATIENT.toNanos();
-        while (!queue.hasWaiting()) {
-            assertThat(System.nanoTime()).as("Nobody waits for the decoder").isLessThan(deadline);
+        while (queue.waiting() < count) {
+            assertThat(System.nanoTime()).as("Uploads waiting for the decoder: %d", queue.waiting())
+                    .isLessThan(deadline);
             Thread.onSpinWait();
         }
     }
