@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /** The resolution core (FM-U-2, FM-U-3, FM-U-4) with conversions of every level held in memory. */
@@ -24,6 +25,8 @@ class UnitConverterTest {
     private static final long X = 20;
     private static final long Y = 21;
     private static final long Z = 22;
+    private static final int RANDOM_UNITS = 8;
+    private static final int RANDOM_CONVERSIONS = 12;
 
     private static final CandidateConversion KG_G = global(101, KILOGRAM, GRAM, "1000");
     private static final CandidateConversion TBSP_ML = global(102, TABLESPOON, MILLILITRE, "15");
@@ -156,6 +159,51 @@ class UnitConverterTest {
                 .amount()).isEqualByComparingTo("6"); // the product's step comes first
     }
 
+    @Test // FM-U-2: there and back use the same path, also between equally short, contradicting ones
+    void thereAndBack_useTheSamePath() {
+        List<CandidateConversion> contradicting = List.of(global(811, 1, 10, "2"), global(812, 10, 21, "3"),
+                global(813, 21, 2, "5"), global(814, 1, 11, "7"), global(815, 11, 20, "11"), global(816, 20, 2, "13"));
+
+        assertThat(converted("1", 1, 2, contradicting).amount()).isEqualByComparingTo("30");
+        assertThat(converted("30", 2, 1, contradicting).amount()).isEqualByComparingTo("1");
+        assertThat(converted("30", 2, 1, contradicting).steps())
+                .isEqualTo(mirrored(converted("1", 1, 2, contradicting).steps()));
+    }
+
+    @Test // FM-U-2, FM-U-3: the same with levels: each end alone would prefer the product's conversion next to it
+    void thereAndBack_useTheSamePathAcrossLevels() {
+        List<CandidateConversion> levels = List.of(candidate(821, 1, 10, "2", ResolutionLevel.PRODUCT),
+                global(822, 10, 2, "3"), global(823, 1, 11, "5"),
+                candidate(824, 11, 2, "7", ResolutionLevel.PRODUCT));
+
+        assertThat(converted("1", 1, 2, levels).amount()).isEqualByComparingTo("6");
+        assertThat(converted("6", 2, 1, levels).amount()).isEqualByComparingTo("1");
+    }
+
+    @Test // FM-U-2: in any graph, converting there and back returns the amount within the two roundings
+    void thereAndBack_returnTheAmountInRandomGraphs() {
+        Random random = new Random(20261222);
+        BigDecimal amount = new BigDecimal("1000");
+        int longPaths = 0;
+        for (int round = 0; round < 50; round++) {
+            List<CandidateConversion> graph = randomGraph(random);
+            UnitConverter converter = UnitConverter.over(graph);
+            for (long from = 1; from <= RANDOM_UNITS; from++) {
+                for (long to = 1; to <= RANDOM_UNITS; to++) {
+                    if (converter.convert(amount, from, to) instanceof ConversionOutcome.Converted there) {
+                        ConversionOutcome.Converted back = converted(there.amount().toPlainString(), to, from, graph);
+                        double backFactor = amount.doubleValue() / there.amount().doubleValue();
+                        assertThat(back.steps()).isEqualTo(mirrored(there.steps()));
+                        assertThat(back.amount().subtract(amount).abs().doubleValue())
+                                .isLessThanOrEqualTo(0.000051 * (backFactor + 1));
+                        longPaths += there.steps().size() > 1 ? 1 : 0;
+                    }
+                }
+            }
+        }
+        assertThat(longPaths).as("paths of several steps").isGreaterThan(100);
+    }
+
     @Test // FM-U-3: cycles do no harm; inconsistent cycles resolve by the shortest path
     void cycles_areHarmless() {
         List<CandidateConversion> cycle = List.of(global(901, X, Y, "2"), global(902, Y, Z, "2"),
@@ -250,6 +298,25 @@ class UnitConverterTest {
         assertThat(UnitConverter.chooseConversions(List.of(KG_G, product, barcode, otherGlobal, TSP_ML)))
                 .containsExactlyInAnyOrder(barcode, TSP_ML);
         assertThat(UnitConverter.chooseConversions(List.of(KG_G, otherGlobal))).containsExactly(otherGlobal);
+    }
+
+    /** Random conversions between {@value #RANDOM_UNITS} units, most pairs unconnected, factors 2 to 5. */
+    private static List<CandidateConversion> randomGraph(Random random) {
+        List<CandidateConversion> graph = new ArrayList<>();
+        ResolutionLevel[] levels = ResolutionLevel.values();
+        for (int id = 1; id <= RANDOM_CONVERSIONS; id++) {
+            long from = random.nextInt(1, RANDOM_UNITS + 1);
+            long to = random.nextInt(1, RANDOM_UNITS + 1);
+            if (from != to) {
+                graph.add(candidate(id, from, to, Integer.toString(random.nextInt(2, 6)),
+                        levels[random.nextInt(levels.length)]));
+            }
+        }
+        return graph;
+    }
+
+    private static List<ConversionStep> mirrored(List<ConversionStep> steps) {
+        return steps.reversed().stream().map(step -> new ConversionStep(step.conversion(), !step.inverse())).toList();
     }
 
     private static ConversionOutcome.Converted converted(String amount, long from, long to,

@@ -23,9 +23,11 @@ import java.util.Optional;
  *   <li><b>Shortest path:</b> over the kept conversions, each usable in both directions (FM-U-2), the path from A to
  *       B with the fewest steps is used (chains such as package → g → kg). Cycles do no harm: every unit is visited
  *       once.</li>
- *   <li><b>Ties:</b> among several shortest paths the one is taken whose steps, from A onwards, come from the more
- *       specific level, then lead to the unit with the smaller id, then use the conversion with the smaller id. The
- *       result therefore depends only on the data, never on the order the conversions were read in.</li>
+ *   <li><b>Ties:</b> among several shortest paths the one is taken whose steps come from the more specific level, then
+ *       lead to the unit with the smaller id, then use the conversion with the smaller id. The steps are compared from
+ *       the unit with the smaller id onwards, whichever way the amount is converted: B → A uses the conversions of
+ *       A → B in reverse (FM-U-2), also when several paths contradict each other. The result depends only on the
+ *       data, never on the order the conversions were read in.</li>
  *   <li><b>Arithmetic:</b> exact: the amount is multiplied by every factor used forwards and divided once by the
  *       product of the factors used backwards, rounded half up to {@value #AMOUNT_SCALE} decimal places
  *       ({@code DECIMAL(15,4)}). There is no rounding along the path, so g → kg → g in one resolution returns the
@@ -65,7 +67,7 @@ public final class UnitConverter {
 
     /** The conversions that take part, as a graph: every unit with the conversions it is on. */
     private final Map<Long, List<Edge>> graph;
-    /** Paths found so far, by {@code [from, to]}: many amounts of one list mostly share a few pairs. */
+    /** Paths found so far, by {@code [smaller id, larger id]}: many amounts of one list mostly share a few pairs. */
     private final Map<List<Long>, Optional<List<ConversionStep>>> paths = new HashMap<>();
 
     private UnitConverter(Collection<CandidateConversion> candidates) {
@@ -90,8 +92,7 @@ public final class UnitConverter {
 
     /** Converts {@code amount} from one unit to another (FM-U-3). */
     public ConversionOutcome convert(BigDecimal amount, long fromUnitId, long toUnitId) {
-        Optional<List<ConversionStep>> path = paths.computeIfAbsent(List.of(fromUnitId, toUnitId),
-                pair -> shortestPath(fromUnitId, toUnitId));
+        Optional<List<ConversionStep>> path = path(fromUnitId, toUnitId);
         if (path.isEmpty()) {
             return new ConversionOutcome.NoPath();
         }
@@ -115,6 +116,19 @@ public final class UnitConverter {
             winners.merge(pair, candidate, (kept, other) -> PRECEDENCE.compare(kept, other) <= 0 ? kept : other);
         }
         return winners.values();
+    }
+
+    /** The path between two units, always searched from the smaller id, so that there and back use the same one. */
+    private Optional<List<ConversionStep>> path(long fromUnitId, long toUnitId) {
+        long low = Math.min(fromUnitId, toUnitId);
+        long high = Math.max(fromUnitId, toUnitId);
+        Optional<List<ConversionStep>> path = paths.computeIfAbsent(List.of(low, high),
+                pair -> shortestPath(low, high));
+        return fromUnitId == low ? path : path.map(UnitConverter::reversed);
+    }
+
+    private static List<ConversionStep> reversed(List<ConversionStep> steps) {
+        return steps.reversed().stream().map(step -> new ConversionStep(step.conversion(), !step.inverse())).toList();
     }
 
     /**
