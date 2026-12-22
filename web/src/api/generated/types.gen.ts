@@ -635,6 +635,7 @@ export type ProductCreateRequest = {
      * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
      */
     name: string;
+    neverExpires?: boolean;
     nutrition?: NutritionRequest;
     openedCountsAsMissing?: boolean;
     parentProductId?: number;
@@ -733,6 +734,7 @@ export type ProductResponse = {
     minStockAmount?: number;
     moveOnOpen: boolean;
     name: string;
+    neverExpires: boolean;
     nutrition?: NutritionResponse;
     openedCountsAsMissing: boolean;
     parentProduct?: Ref;
@@ -773,6 +775,7 @@ export type ProductUpdateRequest = {
      * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
      */
     name: string;
+    neverExpires: boolean;
     nutrition?: NutritionRequest;
     openedCountsAsMissing: boolean;
     parentProductId?: number;
