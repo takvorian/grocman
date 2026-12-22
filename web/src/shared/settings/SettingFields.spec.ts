@@ -60,7 +60,7 @@ const TestPage = defineComponent({
     const settings = useSettingEntries({ include: (setting) => setting.key.startsWith('test.'), texts: TEXTS,
       applied: (answer) => applied.push(answer) });
     onMounted(() => settings.load());
-    return () => (settings.loading.value ? h('p', '…') : h(SettingEntriesForm, { settings, legend: '–' }));
+    return () => [h('h1', '–'), settings.loading.value ? h('p', '…') : h(SettingEntriesForm, { settings, legend: '–' })];
   },
 });
 const testFeature = defineFeature({ name: 'testSettings', routes: [
@@ -340,5 +340,23 @@ describe('secrets (W23.4, Q-SEC-9)', () => {
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() => expect(within(secretGroup()).getByText('Not stored')).toBeInTheDocument());
     expect(screen.getByRole('textbox', { name: 'Greeting' })).toHaveValue('Kept');
+  });
+
+  it('M1-W0b (N7) FM-SET, Q-UX-1: after "discard" the first setting the user may change has the focus', async () => {
+    const { user } = await open(['test.greeting']);
+    const count = screen.getByRole('textbox', { name: 'Count' });
+    await user.type(count, '1');
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await vi.waitFor(() => expect(screen.getByRole('textbox', { name: 'Count' })).toHaveFocus());
+  });
+
+  it('M1-W0b (N7) FM-SET, Q-UX-1: without a field to go to (only a secret can change) the heading has it', async () => {
+    const { user } = await open(SETTINGS.map((setting) => setting.key).filter((key) => key !== 'test.password'));
+    await user.click(within(screen.getByRole('group', { name: 'Mail password' })).getByRole('button', { name: 'Change' }));
+    await user.keyboard('new-secret');
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('H1'));
   });
 });

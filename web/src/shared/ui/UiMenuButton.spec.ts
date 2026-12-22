@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/vue';
 import { settle } from '@/test/app';
+import { attributeSet } from '@/test/events';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
@@ -15,11 +16,11 @@ function press(name: string): void {
 }
 
 /** Opening and choosing are tested through the pages that use it (keys, lists); here only what it adds. */
-function renderMenu(disabled: boolean) {
+function renderMenu(disabled: boolean, stubs: Record<string, boolean> = {}) {
   const select = vi.fn();
   const entries: MenuEntry[] = [{ kind: 'action', id: 'edit', label: 'Edit', select }];
   const { rerender } = render(UiMenuButton, { props: { id: 'menu', label: 'Actions', entries, disabled },
-    global: { plugins: [{ install: installUiKit }] } });
+    global: { plugins: [{ install: installUiKit }], stubs } });
   return { select, rerender, user: userEvent.setup() };
 }
 
@@ -92,5 +93,17 @@ describe('menu button (W00.6, shared)', () => {
     await settle();
     expect(document.querySelector('.p-menu')).toBeNull();
     expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('M1-W0b (N8) W00.6, Q-UX-1: closed by a press on nothing, the menu gives the focus back to its button', async () => {
+    renderMenu(false, { transition: false }); // with the real transition: the menu reports that it closes
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: 'Actions' });
+    await user.click(button);
+    await screen.findByRole('menuitem', { name: 'Edit' });
+    await attributeSet(button, 'aria-expanded', 'true');
+    await user.click(document.body);
+    await attributeSet(button, 'aria-expanded', 'false');
+    expect(button).toHaveFocus();
   });
 });

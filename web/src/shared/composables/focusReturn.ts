@@ -22,18 +22,20 @@ function pageHeading(): HTMLElement | null {
  * Q-UX-1, W00.7: an action that may remove or disable the control it started from (deleting a row through its menu)
  * calls this before it starts and the returned function when it is done. If the focus was lost meanwhile it goes back
  * to that control, else to the enclosing element marked with `data-focus-home` (the list), else to the page's heading:
- * never to `body`, where keyboard users would start again at the top. A focus the user has moved on stays.
+ * never to `body`, where keyboard users would start again at the top. A focus the user has moved on stays. The way back
+ * never scrolls: who scrolled on while the action ran stays there. `returnTo`: an element that comes before all these
+ * (closing a message: where the user came from).
  */
-export function rememberFocus(): () => Promise<void> {
+export function rememberFocus(returnTo: HTMLElement | null = null): () => Promise<void> {
   const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const home = origin?.closest<HTMLElement>(HOME) ?? null;
+  const home = origin?.closest<HTMLElement>(HOME) ?? returnTo?.closest<HTMLElement>(HOME) ?? null;
   return async () => {
     await nextTick();
-    for (const target of [() => origin, () => home, pageHeading]) {
+    for (const target of [() => returnTo, () => origin, () => home, pageHeading]) {
       if (!isFocusLost()) {
         return;
       }
-      target()?.focus(); // does nothing on an element that is gone or disabled
+      target()?.focus({ preventScroll: true }); // does nothing on an element that is gone or disabled
     }
   };
 }
@@ -42,7 +44,7 @@ export function rememberFocus(): () => Promise<void> {
  * Q-UX-1, W00.7: runs an action whose pressed control is disabled or removed while it runs (`busy`): the browser takes
  * the focus from it, and in a dialog Escape would no longer reach it. Afterwards the focus is never on `body`: it is
  * where the action or the user put it, else on the message that says why the action was refused (`messageId`, asked
- * afterwards, `undefined` when there is none; the element needs `tabindex="-1"`), else where `rememberFocus` returns it.
+ * afterwards, `undefined` when there is none; the element needs `tabindex="-1"` and scrolls into view), else where `rememberFocus` returns it.
  * A refusal takes the focus from the pressed button too, never from a field. `useForm`, `useSettingEntries` and
  * `useDialogRequest` do this for every save.
  */

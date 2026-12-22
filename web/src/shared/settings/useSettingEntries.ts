@@ -2,7 +2,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId } from 'vue
 import {
   api, call, ErrorCode, isApiError, type ApiError, type SettingChangeRequest, type SettingResponse,
 } from '@/api';
-import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
+import { isFocusLost, keepingFocus, rememberFocus } from '@/shared/composables/focusReturn';
 import { developerLog } from '@/shared/composables/developerLog';
 import { confirm } from '@/shared/composables/confirmation';
 import {
@@ -204,15 +204,18 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     }
   }
 
-  /** The "discard" button is disabled now: the focus goes to the first field, which shows the state again (Q-UX-1). */
+  /** The "discard" button is disabled now: the focus goes to the first field the user may change (Q-UX-1). */
   async function discard(): Promise<void> {
+    const restoreFocus = rememberFocus();
     entries.value = entries.value.map((entry) => fresh(entry.setting, entry.texts));
     message.value = undefined;
     await nextTick();
     if (isFocusLost()) {
-      entries.value.map((entry) => document.getElementById(settingFieldId(entry.setting.key)))
+      entries.value.filter((entry) => entry.setting.changeable)
+        .map((entry) => document.getElementById(settingFieldId(entry.setting.key)))
         .find((field) => field !== null)?.focus();
     }
+    await restoreFocus();
   }
 
   function changeFor(entry: MutableEntry): SettingChangeRequest {

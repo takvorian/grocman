@@ -31,7 +31,7 @@ onMounted(() => {
     observer.observe(observed);
   }
 });
-/** Dismissing removes the focused button: the focus goes back into an open modal (else it stays as before). */
+/** Dismissing removes the focused button: the focus goes back into an open modal (else `UiMessage` returns it). */
 async function dismiss(id: number): Promise<void> {
   const hadFocus = area.value?.contains(document.activeElement) ?? false;
   notices.dismiss(id);

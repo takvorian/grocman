@@ -106,6 +106,9 @@ describe('users (W24.1)', () => {
     await remove('admin'); // the last administrator (W24.4)
     expect(await screen.findByText(/This is the last active administrator/)).toBeInTheDocument();
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Actions for admin' })).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'Close message' })); // N2: closing the message returns there
+    await vi.waitFor(() => expect(screen.queryByText(/This is the last active administrator/)).toBeNull());
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Actions for admin' })).toHaveFocus());
     await remove('family');
     await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'family' })).toBeNull());
     await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Users' })).toHaveFocus());

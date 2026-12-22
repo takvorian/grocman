@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keepingFocus, rememberFocus } from './focusReturn';
 
 function page(html: string): void {
@@ -95,4 +95,30 @@ describe('where the focus goes after an action (Q-UX-1, W00.7)', () => {
     await keepingFocus(() => Promise.resolve(), () => 'message');
     expect(byId('field')).toHaveFocus();
   });
+
+  it('M1-W0b (N4) Q-UX-1: the way back to the control or its list does not scroll; a refusal comes into view', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const lastCall = () => [focus.mock.contexts.at(-1), focus.mock.calls.at(-1)?.[0]];
+    page(DIALOG);
+    byId('save').focus();
+    await keepingFocus(save);
+    expect(lastCall()).toEqual([byId('save'), { preventScroll: true }]);
+    await keepingFocus(save, () => 'message');
+    expect(lastCall()).toEqual([byId('message'), undefined]);
+    page(LIST);
+    byId('row').focus();
+    const restore = rememberFocus();
+    byId('row').remove();
+    await restore();
+    expect(lastCall()).toEqual([byId('list'), { preventScroll: true }]);
+    focus.mockRestore();
+  });
+
+  it('M1-W0b (N8) Q-UX-1: a refusal answered before the browser took the focus from the button moves it to the message',
+    async () => {
+      page(DIALOG);
+      byId('save').focus();
+      await keepingFocus(() => Promise.resolve(), () => 'message');
+      expect(byId('message')).toHaveFocus();
+    });
 });
