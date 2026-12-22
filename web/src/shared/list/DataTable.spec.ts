@@ -757,4 +757,40 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       expect(pressed.matches(':disabled') ? pages : pressed).toHaveFocus();
     }
   });
+
+  it('M1-W2a W00.6, Q-UX-1: "reset filters" beside the filters and in the empty list goes, the focus stays in the list',
+    async () => {
+      const { user } = await renderDemo();
+      const search = screen.getByRole('searchbox', { name: 'Search items' });
+      await user.type(search, 'Item 01');
+      await vi.waitFor(() => expect(rowNames()).toEqual(['Item 01']));
+      await user.click(screen.getByRole('button', { name: 'Reset filters' }));
+      await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Reset filters' })).toBeNull());
+      await vi.waitFor(() => expect(screen.getByRole('search')).toHaveFocus());
+      await vi.waitFor(() => expect(rowNames()).toHaveLength(25));
+      await user.type(search, 'nothing like this');
+      await screen.findByText('No entries match the search and the filters.');
+      await user.click(within(screen.getByRole('table')).getByRole('button', { name: 'Reset filters' }));
+      await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Demo items' })).toHaveFocus());
+      await vi.waitFor(() => expect(rowNames()).toHaveLength(25));
+    });
+
+  it('M1-W2a W00.6, Q-UX-1: "try again" keeps the focus while it fails and leaves it on the list once it works',
+    async () => {
+      let fails = true;
+      const { user, server } = await renderDemo(manyItems(), { before: (fake) => {
+        const answer = fake.handlerFor('GET', DEMO_PATH);
+        fake.on('GET', DEMO_PATH, (request) => (fails ? problemResponse(500, 'INTERNAL_ERROR', 'Failed.')
+          : answer(request)));
+      } });
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      await user.click(retry);
+      await vi.waitFor(() => expect(server.requestsTo('GET', DEMO_PATH)).toHaveLength(2));
+      await settle();
+      expect(retry).toHaveFocus();
+      fails = false;
+      await user.click(retry);
+      await vi.waitFor(() => expect(rowNames()).toHaveLength(25));
+      await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Demo items' })).toHaveFocus());
+    });
 });

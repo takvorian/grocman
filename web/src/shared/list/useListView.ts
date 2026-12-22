@@ -70,6 +70,8 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
    * permission gained or lost while the page is open.
    */
   showRowActions?(): boolean;
+  /** Blocks the menus of `rowActions` visibly while a change of the records runs (`RecordActions.busy`). */
+  rowActionsDisabled?(): boolean;
   /**
    * The name of a row for its action menu ("Actions for <name>"), when the first column alone does not name it (the
    * two sides of a conversion). Default: the text of the first column.

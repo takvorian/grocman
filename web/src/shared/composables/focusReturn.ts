@@ -48,7 +48,7 @@ export function rememberFocus(returnTo: HTMLElement | null = null): () => Promis
  * A refusal takes the focus from the pressed button too, never from a field. `useForm`, `useSettingEntries` and
  * `useDialogRequest` do this for every save.
  */
-export async function keepingFocus<T>(action: () => Promise<T>, messageId?: () => string | undefined): Promise<T> {
+export async function keepingFocus<T>(action: () => Promise<T> | T, messageId?: () => string | undefined): Promise<T> {
   const pressed = document.activeElement;
   const restore = rememberFocus();
   try {

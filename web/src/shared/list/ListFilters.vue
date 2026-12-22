@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions">
 import { computed } from 'vue';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useText } from '@/shared/i18n';
 import { useFormat } from '@/shared/format';
 import { UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextField, type ChoiceOption } from '@/shared/ui';
@@ -10,7 +11,10 @@ import {
 import type { FieldMessage } from '@/shared/ui';
 import type { ListView } from './useListView';
 
-/** W00.6, Q-UX-2: the search field and the filter controls a list declares, with "reset filters". */
+/**
+ * W00.6, Q-UX-2: the search field and the filter controls a list declares, with "reset filters", which goes when it is
+ * pressed and leaves the focus here (Q-UX-1).
+ */
 const props = defineProps<{ list: ListView<Row, F>; idPrefix: string }>();
 const { t } = useText();
 const format = useFormat();
@@ -95,7 +99,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
 </script>
 
 <template>
-  <div class="list-filters" role="search">
+  <div class="list-filters" role="search" tabindex="-1" data-focus-home>
     <UiTextField
       v-if="list.options.search !== undefined"
       :id="`${idPrefix}-search`"
@@ -190,7 +194,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
       variant="quiet"
       icon="resetFilters"
       :label="t('web.list.resetFilters')"
-      @click="list.resetFilters()"
+      @click="keepingFocus(() => list.resetFilters())"
     />
   </div>
 </template>

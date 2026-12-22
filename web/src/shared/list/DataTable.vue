@@ -164,7 +164,8 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               </component>
               <td v-if="hasActions" class="data-table__actions">
                 <UiMenuButton v-if="actionsOf(row).length > 0" :id="`${id}-actions-${list.options.rowKey(row)}`"
-                  :label="actionsLabel(row)" :entries="actionsOf(row)">
+                  :label="actionsLabel(row)" :entries="actionsOf(row)"
+                  :disabled="list.options.rowActionsDisabled?.()">
                   <UiIcon name="more" />
                 </UiMenuButton>
               </td>
@@ -175,12 +176,13 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               <span v-if="status === 'starting'">{{ t('web.list.loading') }}</span>
               <span v-else-if="status === 'error'" class="data-table__failure">
                 <span role="alert">{{ list.failure.value ?? t('web.list.loadFailed') }}</span>
-                <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')" @click="list.reload()" />
+                <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')"
+                  @click="keepingFocus(() => list.reload())" />
               </span>
               <span v-else-if="list.narrowed.value" class="data-table__failure">
                 {{ t('web.list.noMatch') }}
                 <UiButton variant="secondary" icon="resetFilters" :label="t('web.list.resetFilters')"
-                  @click="list.resetFilters()" />
+                  @click="keepingFocus(() => list.resetFilters())" />
               </span>
               <span v-else>{{ t('web.list.empty') }}</span>
             </td>
