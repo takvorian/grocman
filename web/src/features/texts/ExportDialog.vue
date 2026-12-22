@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, shallowRef, watch } from 'vue';
-import { isApiError, type LanguageDetailsResponse } from '@/api';
+import { ErrorCode, isApiError, type LanguageDetailsResponse } from '@/api';
 import { TRY_AGAIN, useDialogRequest, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import { downloadText } from '@/shared/list/csv';
@@ -9,7 +9,8 @@ import { exportTexts, FALLBACK, TRANSFER_FORMATS, type TransferFormat } from './
 
 /**
  * W25.4: export the texts of one language as properties or JSON, for translating outside the application. The file
- * is downloaded as the server sent it, under its name (`texts_<code>.<format>`).
+ * is downloaded as the server sent it, under its name (`texts_<code>.<format>`). Closing the dialog aborts a running
+ * export: it changes nothing on the server.
  */
 const props = defineProps<{ open: boolean; languages: readonly LanguageDetailsResponse[] }>();
 const emit = defineEmits<{ close: [] }>();
@@ -20,7 +21,7 @@ const format = ref<TransferFormat>('properties');
 const failure = shallowRef<StoredText>();
 const MESSAGE_ID = 'texts-export-message';
 const { busy, run, close } = useDialogRequest({ messageId: MESSAGE_ID, refused: () => failure.value !== undefined,
-  close: () => emit('close') });
+  close: () => emit('close'), abortable: true });
 const FORMAT_LABELS = { properties: 'web.texts.formatProperties', json: 'web.texts.formatJson' } as const;
 
 watch(() => props.open, (open) => {
@@ -29,15 +30,15 @@ watch(() => props.open, (open) => {
   }
 });
 
-async function download(): Promise<void> {
+async function download(signal: AbortSignal): Promise<void> {
   failure.value = undefined;
   const pageLanguage = locale.value; // of the server's message in the answer
   try {
-    const file = await exportTexts(language.value, format.value);
+    const file = await exportTexts(language.value, format.value, signal);
     downloadText(file.fileName, file.content, file.mimeType);
     emit('close');
   } catch (error) {
-    if (!isApiError(error)) {
+    if (!isApiError(error) || error.code === ErrorCode.ABORTED) {
       throw error;
     }
     failure.value = error.detail === '' ? { key: textKey('web.texts.transferFailed') }

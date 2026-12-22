@@ -63,8 +63,9 @@ export interface ExportedFile {
 }
 
 /** W25.4: the texts of a language as a file, passed through unchanged; the name from `Content-Disposition`. */
-export async function exportTexts(language: string, format: TransferFormat): Promise<ExportedFile> {
-  const { text, response } = await callForText(api.exportTexts({ query: { language, format }, parseAs: 'text',
+export async function exportTexts(language: string, format: TransferFormat, signal: AbortSignal):
+  Promise<ExportedFile> {
+  const { text, response } = await callForText(api.exportTexts({ query: { language, format }, parseAs: 'text', signal,
     headers: requestTimeout(TRANSFER_TIMEOUT_MS) }));
   const named = FILE_NAME.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
   return { fileName: named ?? `texts_${language}.${format}`, content: text,

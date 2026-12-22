@@ -313,32 +313,53 @@ describe('W25.4 export and import', () => {
       await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
-  it('M1-W0b (C1) W00.7: neither dialog closes while its request runs, so a late refusal is seen', async () => {
+  it('M1-W0b (C1) W00.7, W25.4: the import does not close while it runs, so a late refusal is seen', async () => {
     const { server, user } = await renderTexts();
     let answer: () => void = () => undefined;
-    const held = () => new Promise<Response>((resolve) => {
+    server.on('POST', `${TEXTS_PATH}/import`, () => new Promise<Response>((resolve) => {
       answer = () => resolve(problemResponse(422, 'RULE', 'Not possible now.'));
-    });
-    server.on('GET', `${TEXTS_PATH}/export`, held);
-    server.on('POST', `${TEXTS_PATH}/import`, held);
-    async function refusedLate(dialog: HTMLElement, submit: string, method: string, path: string): Promise<void> {
-      await user.click(within(dialog).getByRole('button', { name: submit }));
-      await vi.waitFor(() => expect(server.requestsTo(method, path)).toHaveLength(1));
-      await user.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
-      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-      await user.keyboard('{Escape}');
-      await settle();
-      expect(dialog).toBeInTheDocument();
-      answer();
-      expect(await within(dialog).findByText(/Not possible now\./)).toBeInTheDocument();
-      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    }
-    await user.click(screen.getByRole('button', { name: 'Export' }));
-    await refusedLate(await screen.findByRole('dialog', { name: 'Export texts' }), 'Download', 'GET',
-      `${TEXTS_PATH}/export`);
+    }));
     const dialog = await openImport(user, 'de');
     await user.upload(within(dialog).getByLabelText('File'), new File(['a=b'], 'de.properties'));
-    await refusedLate(dialog, 'Import', 'POST', `${TEXTS_PATH}/import`);
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await vi.waitFor(() => expect(server.requestsTo('POST', `${TEXTS_PATH}/import`)).toHaveLength(1));
+    await user.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.keyboard('{Escape}');
+    await settle();
+    expect(dialog).toBeInTheDocument();
+    expect(server.requestsTo('POST', `${TEXTS_PATH}/import`)[0]?.signal.aborted).toBe(false);
+    answer();
+    expect(await within(dialog).findByText(/Not possible now\./)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
+
+  it('M1-W0b (N6) W25.4: "cancel", the close button and Escape abort a running export and close; nothing is said',
+    async () => {
+      const { server, user, notices } = await renderTexts();
+      vi.mocked(downloadText).mockClear();
+      server.on('GET', `${TEXTS_PATH}/export`, (request) => new Promise<Response>((_, reject) => {
+        request.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      }));
+      const ways = [(dialog: HTMLElement) => user.click(within(dialog).getByRole('button', { name: 'Cancel' })),
+        (dialog: HTMLElement) => user.click(within(dialog).getByRole('button', { name: 'Close dialog' })),
+        async (dialog: HTMLElement) => {
+          within(dialog).getByLabelText('Format').focus();
+          await user.keyboard('{Escape}');
+        }];
+      for (const [index, leave] of ways.entries()) {
+        await user.click(screen.getByRole('button', { name: 'Export' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Export texts' });
+        await user.click(within(dialog).getByRole('button', { name: 'Download' }));
+        await vi.waitFor(() => expect(server.requestsTo('GET', `${TEXTS_PATH}/export`)).toHaveLength(index + 1));
+        await leave(dialog);
+        await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(server.requestsTo('GET', `${TEXTS_PATH}/export`)[index]?.signal.aborted).toBe(true);
+        await settle();
+        expect(screen.getByRole('button', { name: 'Export' })).toHaveFocus();
+      }
+      expect(downloadText).not.toHaveBeenCalled();
+      expect(notices.notices).toEqual([]);
+    });
 });
