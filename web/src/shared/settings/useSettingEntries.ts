@@ -5,10 +5,9 @@ import {
 import { developerLog } from '@/shared/composables/developerLog';
 import { confirm } from '@/shared/composables/confirmation';
 import {
-  serverFieldMessage, trackUnsavedChanges, useStoredMessages, type StoredFieldMessage,
+  serverFieldMessage, trackUnsavedChanges, useStoredMessages, type StoredArgument, type StoredFieldMessage,
 } from '@/shared/form';
-import { useFormat } from '@/shared/format';
-import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
 import { knowsValues } from './settingDisplay';
 import type { SettingText, SettingTexts } from './settingTexts';
@@ -49,7 +48,7 @@ interface MutableEntry {
 export interface SettingsMessage {
   tone: 'error' | 'info';
   key: TextKey;
-  args?: readonly TextArgument[];
+  args?: readonly StoredArgument[];
   /** The language of a server text among the arguments (`StoredText`). */
   language?: string;
 }
@@ -59,8 +58,6 @@ export interface SettingEntriesOptions {
   include: (setting: SettingResponse) => boolean;
   /** The texts of the settings, by key (the rule of `settingTexts.ts`); a setting without texts is not shown. */
   texts: SettingTexts;
-  /** Whether the user may change a setting; others are shown read-only and never sent. */
-  canChange: (setting: SettingResponse) => boolean;
   /**
    * Called with every list of settings the server answered after a save or a conflict, so that the running UI follows
    * (the settings pages pass `usePreferencesStore().applySettings`: time zone, currency, week start, Q-NF-5).
@@ -88,13 +85,13 @@ export function settingFieldId(key: string): string {
  * FM-SET, W23.1, W23.4: the settings of one page with a version per entry. Only changed entries are sent, each with the
  * version read with it; a 409 is resolved per entry (the entries someone else changed meanwhile show the current
  * value with a message, the user's other changes stay); field errors land at their entry. After saving, the answer
- * goes to `options.applied`, so that time zone, currency and week start apply at once. A setting without texts, or
+ * goes to `options.applied`, so that time zone, currency and week start apply at once. A setting the user may not
+ * change (`changeable` of the contract) is shown read-only and never sent. A setting without texts, or
  * with an enum the web app does not declare (`shared/i18n/dynamicKeys.ts`), is not shown (never a raw key).
  */
 export function useSettingEntries(options: SettingEntriesOptions) {
   const { t, locale } = useText();
   const stored = useStoredMessages();
-  const format = useFormat();
   const entries = ref<MutableEntry[]>([]);
   const loading = ref(true);
   const busy = ref(false);
@@ -224,7 +221,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   }
 
   function problemMessage(problem: EditorProblem): StoredFieldMessage {
-    return { code: problem, key: PROBLEM_TEXTS[problem], args: [format.number(MAX_INTEGER_DIGITS)] };
+    return { code: problem, key: PROBLEM_TEXTS[problem], args: [{ number: MAX_INTEGER_DIGITS }] };
   }
 
   /**
@@ -244,12 +241,17 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     return toSend.every((entry) => entry.errors.length === 0);
   }
 
-  /** 400: the errors of `settings[i].…` belong to the i-th sent entry; others are the message of the page. */
+  /** The sent entry a field error names: `settings[i].…` is the i-th one. */
+  function entryOf(field: string, sent: readonly MutableEntry[]): MutableEntry | undefined {
+    const index = ENTRY_FIELD.exec(field)?.[1];
+    return index === undefined ? undefined : sent[Number(index)];
+  }
+
+  /** 400, 422: the errors of an entry are shown there; others are the message of the page. */
   function showFieldErrors(error: ApiError, sent: readonly MutableEntry[], language: string): void {
     let unplaced = error.fieldErrors.length === 0;
     for (const fieldError of error.fieldErrors) {
-      const index = ENTRY_FIELD.exec(fieldError.field)?.[1];
-      const entry = index === undefined ? undefined : sent[Number(index)];
+      const entry = entryOf(fieldError.field, sent);
       if (entry === undefined) {
         unplaced = true;
       } else {
@@ -262,9 +264,10 @@ export function useSettingEntries(options: SettingEntriesOptions) {
 
   /**
    * 409: someone else saved meanwhile. The settings are read again; every sent entry whose version moved shows the
-   * current value with a message, every other change of the user stays to be saved again.
+   * current value with a message. An entry the server names although its version is still the one sent (both saved at
+   * the same moment) keeps the input and shows the server's reason; every other change stays to be saved again.
    */
-  async function resolveConflict(sent: readonly MutableEntry[]): Promise<void> {
+  async function resolveConflict(error: ApiError, sent: readonly MutableEntry[], language: string): Promise<void> {
     const current = await call(api.getSettings());
     const sentKeys = new Set(sent.map((entry) => entry.setting.key));
     const conflicting = new Set(current.filter((setting) => sentKeys.has(setting.key)
@@ -276,8 +279,17 @@ export function useSettingEntries(options: SettingEntriesOptions) {
         entry.errors = [{ code: CONFLICT_CODE, key: textKey('web.settings.conflict.field') }];
       }
     }
+    let marked = conflicting.size > 0;
+    for (const fieldError of error.fieldErrors) {
+      const key = entryOf(fieldError.field, sent)?.setting.key;
+      const entry = key === undefined || conflicting.has(key) ? undefined : find(key);
+      if (entry !== undefined) {
+        entry.errors = [...entry.errors, serverFieldMessage(fieldError, language)];
+        marked = true;
+      }
+    }
     options.applied(current);
-    message.value = { tone: 'error', key: conflicting.size > 0 ? textKey('web.settings.conflict.some')
+    message.value = { tone: 'error', key: marked ? textKey('web.settings.conflict.some')
       : textKey('web.settings.conflict.retry') };
   }
 
@@ -303,8 +315,9 @@ export function useSettingEntries(options: SettingEntriesOptions) {
       return true;
     } catch (error) {
       if (isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
-        await resolveConflict(sent);
-      } else if (isApiError(error) && error.status === BAD_REQUEST) {
+        await resolveConflict(error, sent, language);
+      } else if (isApiError(error) && (error.status === BAD_REQUEST
+        || (error.status === UNPROCESSABLE && error.fieldErrors.length > 0))) {
         showFieldErrors(error, sent, language);
       } else if (isApiError(error) && error.status === UNPROCESSABLE) {
         // M1-W0 (9): a business rule refused the change; the server says which (plain text, shown literally)
@@ -324,7 +337,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     if (busy.value) {
       return false;
     }
-    const toSend = entries.value.filter((entry) => changed(entry) && options.canChange(entry.setting));
+    const toSend = entries.value.filter((entry) => changed(entry) && entry.setting.changeable);
     if (!checkInputs(toSend)) {
       message.value = { tone: 'error', key: textKey('web.settings.invalid.fields') };
       await focusFirstError();
@@ -354,7 +367,6 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     entries: computed<readonly SettingEntry[]>(() => entries.value
       .map((entry) => ({ ...entry, errors: stored.fieldMessages(entry.errors) }))),
     loading, busy, message, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed,
-    canChange: options.canChange,
   };
 }
 

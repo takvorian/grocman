@@ -1,4 +1,4 @@
-export { currencyName, knownCurrencies, knownTimeZones } from './catalogues';
+export { currencyName } from './catalogues';
 export { dayRangeInstants, isCalendarDate, isDateRange, MAX_DATE, MIN_DATE, startOfDay } from './calendarDate';
 export {
   compareText, dateIn, decimalSeparator, formatAmount, formatDate, formatDateTime, formatNumber, formatPrice, formatRelativeDuration,

@@ -16,7 +16,7 @@ const props = defineProps<{ settings: SettingEntries; legend: string }>();
 const { t } = useText();
 const stored = useStoredMessages();
 const changeable = computed(() => props.settings.entries.value
-  .some((entry) => props.settings.canChange(entry.setting)));
+  .some((entry) => entry.setting.changeable));
 
 async function discard(): Promise<void> {
   if (await confirmDiscard()) {
@@ -34,10 +34,10 @@ function submit(): void {
     <fieldset class="setting-entries__group">
       <legend class="setting-entries__legend">{{ legend }}</legend>
       <template v-for="entry in settings.entries.value" :key="entry.setting.key">
-        <SecretSettingField v-if="entry.setting.secret" :entry="entry" :readonly="!settings.canChange(entry.setting)"
+        <SecretSettingField v-if="entry.setting.secret" :entry="entry" :readonly="!entry.setting.changeable"
           @secret-input="settings.setSecretInput(entry.setting.key, $event)"
           @delete="settings.deleteSecret(entry.setting.key)" />
-        <SettingField v-else :entry="entry" :readonly="!settings.canChange(entry.setting)"
+        <SettingField v-else :entry="entry" :readonly="!entry.setting.changeable"
           @input="settings.setInput(entry.setting.key, $event)" @reset="settings.resetToDefault(entry.setting.key)" />
       </template>
     </fieldset>

@@ -61,6 +61,12 @@ export interface StoredView {
   version: number;
 }
 
+/** What the server suggests for a time zone and a currency (`allowedValues`; it accepts others too). */
+const SUGGESTIONS: Record<string, string[]> = {
+  'general.timeZone': ['America/New_York', 'Asia/Tokyo', 'Europe/Berlin', 'UTC'],
+  'general.currency': ['CHF', 'EUR', 'GBP', 'USD'],
+};
+
 /** The global settings every signed-in user reads (backend GeneralSettings), with the backend's defaults. */
 export function installationSettings(overrides: Partial<Record<string, unknown>> = {}): SettingResponse[] {
   const values: Record<string, unknown> = {
@@ -73,7 +79,7 @@ export function installationSettings(overrides: Partial<Record<string, unknown>>
   };
   return Object.entries(values).map(([key, value]) => ({
     key, value: value as SettingResponse['value'], type: types[key] ?? 'TEXT', secret: false, stored: false,
-    changeable: false,
+    changeable: false, ...(SUGGESTIONS[key] === undefined ? {} : { allowedValues: SUGGESTIONS[key] }),
   }));
 }
 
@@ -88,6 +94,8 @@ export class FakeServer {
   csrfToken = 'token-1';
   /** `general.*` settings of the installation (GET /settings). */
   settings: SettingResponse[] = installationSettings();
+  /** Settings that need another permission than the signed-in administrator's (`changeable: false`). */
+  readonly lockedSettings = new Set<string>();
   /** The user's colour scheme (`user.colorScheme`): value `null` and no version = never chosen. */
   userColorScheme: { value: string | null; version?: number } = { value: null };
   /** Texts of test-only features, delivered with the shipped ones when signed in. */
@@ -173,8 +181,9 @@ export class FakeServer {
 
   /** The global settings as the signed-in user gets them: changeable with SETTINGS_ADMIN (M1-B0 (9)). */
   settingsForCaller(): SettingResponse[] {
-    const changeable = this.user?.permissions.includes('SETTINGS_ADMIN') ?? false;
-    return this.settings.map((setting) => ({ ...setting, changeable }));
+    const administrator = this.user?.permissions.includes('SETTINGS_ADMIN') ?? false;
+    return this.settings.map((setting) => ({ ...setting,
+      changeable: administrator && !this.lockedSettings.has(setting.key) }));
   }
 
   private userSettings(): SettingResponse[] {

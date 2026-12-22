@@ -90,12 +90,14 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
     expect(reportedMissingKeys()).toEqual(new Set());
   });
 
-  it('FM-SET, Q-NF-5: time zones and currencies are suggested; a historic currency or an alias can be typed',
+  it('FM-SET, Q-NF-5: time zones and currencies are suggested; a historic currency or an alias can be typed (M1-W0b A3)',
     async () => {
       const { settings, user } = await openGeneral();
       const zones = document.getElementById(`${field('Time zone').id}-options`) as HTMLElement;
       expect(zones.querySelector('option[value="America/New_York"]')).not.toBeNull();
-      expect(zones.querySelector('option[value="UTC"]')).not.toBeNull();
+      // the server's `allowedValues`, not the browser's own list (which knows more)
+      expect([...zones.querySelectorAll('option')].map((option) => option.value))
+        .toEqual(['America/New_York', 'Asia/Tokyo', 'Europe/Berlin', 'UTC']);
       const currencies = document.getElementById(`${field('Currency').id}-options`) as HTMLElement;
       expect(currencies.querySelector('option[value="USD"]')).toHaveAttribute('label', 'USD – US Dollar');
 

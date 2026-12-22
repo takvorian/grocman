@@ -55,28 +55,27 @@ const TEXTS: Record<string, SettingText> = {
 const EXTRA_TEXTS = Object.fromEntries(Object.entries(NAMES).flatMap(([name, label]) => [
   [`web.test.${name}.label`, label], [`web.test.${name}.help`, `Help for ${label}.`]]));
 
-function testPage(canChange: boolean) {
-  return defineComponent({
-    setup() {
-      const settings = useSettingEntries({ include: (setting) => setting.key.startsWith('test.'), texts: TEXTS,
-        canChange: () => canChange, applied: (answer) => applied.push(answer) });
-      onMounted(() => settings.load());
-      return () => (settings.loading.value ? h('p', '…') : h(SettingEntriesForm, { settings, legend: '–' }));
-    },
-  });
-}
+const TestPage = defineComponent({
+  setup() {
+    const settings = useSettingEntries({ include: (setting) => setting.key.startsWith('test.'), texts: TEXTS,
+      applied: (answer) => applied.push(answer) });
+    onMounted(() => settings.load());
+    return () => (settings.loading.value ? h('p', '…') : h(SettingEntriesForm, { settings, legend: '–' }));
+  },
+});
 const testFeature = defineFeature({ name: 'testSettings', routes: [
-  { path: 'settings/stock', name: 'settingsStock', component: testPage(true) },
-  { path: 'settings/read-only', name: 'settingsShopping', component: testPage(false) },
+  { path: 'settings/stock', name: 'settingsStock', component: TestPage },
 ] });
 
-async function open(path = '/settings/stock') {
+/** `locked`: the settings the signed-in user may not change (`changeable: false`). */
+async function open(locked: readonly string[] = []) {
   applied.length = 0;
   let settingsServer: SettingsServer | undefined;
-  const app = await renderApp(path, { user: withPermissions('SETTINGS_ADMIN'), features: [testFeature],
+  const app = await renderApp('/settings/stock', { user: withPermissions('SETTINGS_ADMIN'), features: [testFeature],
     before: (server) => {
       settingsServer = installSettingsServer(server, SETTINGS);
       settingsServer.secrets.set('test.password', 'old-secret');
+      locked.forEach((key) => server.lockedSettings.add(key));
       server.extraTexts = { en: EXTRA_TEXTS, de: EXTRA_TEXTS };
     } });
   await screen.findByRole('group', { name: '–' });
@@ -211,7 +210,7 @@ describe('setting fields (FM-SET)', () => {
     });
 
   it('Q-SEC-7: settings the user may not change are shown read-only and nothing can be saved', async () => {
-    await open('/settings/read-only');
+    await open(SETTINGS.map((setting) => setting.key));
     const form = within(screen.getByRole('main'));
     expect(form.queryByRole('textbox')).not.toBeInTheDocument();
     expect(form.queryByRole('checkbox')).not.toBeInTheDocument();
@@ -221,6 +220,44 @@ describe('setting fields (FM-SET)', () => {
     expect(screen.getByText('No')).toBeInTheDocument();
     expect(screen.getByText('Monday')).toBeInTheDocument();
     expect(screen.getByText('Stored')).toBeInTheDocument();
+  });
+
+  it('M1-W0b (A3) W23, Q-SEC-7: the server says per setting who may change it; the others stay changeable', async () => {
+    const { user, settings } = await open(['test.count', 'test.password']);
+    expect(screen.queryByRole('textbox', { name: 'Count' })).toBeNull();
+    expect(screen.getByText('5')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    await user.type(screen.getByRole('textbox', { name: 'Greeting' }), '!');
+    await save(user);
+    expect(await settings.putBodies()).toEqual([{ settings: [{ key: 'test.greeting', value: 'Hello!' }] }]);
+  });
+
+  it('M1-W0b (A3) FM-SET, API-C-6: a 409 that names an entry whose version is still the one sent shows the reason '
+    + 'there; the input stays', async () => {
+    const { user, server } = await open();
+    server.on('PUT', '/api/v1/settings', () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed.', { errors: [
+      { field: 'settings[1].version', code: 'CONCURRENT_MODIFICATION', message: 'Saved by someone else just now.' }] }));
+    await user.type(screen.getByRole('textbox', { name: 'Greeting' }), '!');
+    await user.clear(screen.getByRole('textbox', { name: 'Count' }));
+    await user.type(screen.getByRole('textbox', { name: 'Count' }), '7');
+    await save(user);
+    const count = screen.getByRole('textbox', { name: 'Count' });
+    expect(count).toHaveAccessibleDescription(/Saved by someone else just now\./);
+    expect(count).toHaveValue('7');
+    expect(count).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Greeting' })).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByText(/^Some settings were changed by someone else meanwhile/)).toBeInTheDocument();
+  });
+
+  it('M1-W0b (A3) FM-SET: a 422 that names an entry shows the reason there', async () => {
+    const { user, server } = await open();
+    server.on('PUT', '/api/v1/settings', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Refused.', { errors: [
+      { field: 'settings[0].value', code: 'BUSINESS_RULE_VIOLATED', message: 'Not while bookings are open.' }] }));
+    await user.type(screen.getByRole('textbox', { name: 'Greeting' }), '!');
+    await save(user);
+    expect(screen.getByRole('textbox', { name: 'Greeting' }))
+      .toHaveAccessibleDescription(/Not while bookings are open\./);
+    expect(screen.getByRole('textbox', { name: 'Greeting' })).toHaveValue('Hello!');
   });
 });
 
