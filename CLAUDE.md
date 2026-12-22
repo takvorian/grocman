@@ -117,7 +117,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Unicode version assigns may differ between JDK versions; that is accepted. Keys are
   printable ASCII, so no collation can equate two different keys: never compare names through the collation, only
   by key. The service validates the name (above), checks the key before saving and throws
-  `ConflictException(ErrorCodes.NAME_NOT_UNIQUE)` (409). User names use the
+  `ConflictException.onField("name", ErrorCodes.FIELD_NAME_NOT_UNIQUE)` (409 that names the field in `errors`, so a
+  form shows it there). The save itself goes through `common.domain.UniqueViolations.translate(write, constraintName,
+  conflict)`, which turns the violation of that unique constraint (matched by its whole name) into the same answer
+  when two requests race; tests pin a constraint with `testsupport.RejectedChanges.assertViolates`. The description
+  of every name property with a `maxLength` ends with `common.api.NameLength.RULE`. User names use the
   same key (`normalized_username`), which must consist of `a-z 0-9 . _ - @` (`Usernames.isValid`).
 - Records holding a secret (component named `*password*`, `*secret*`, `*token*`) override `toString` without it
   (`SecretRecordsTest`).
@@ -177,7 +181,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `MessageResolver.defaultLocale()`: the default language of the installation if it is active, else English. A key
   without text in that language still falls back to English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
   requests it rejects before any servlet (undecodable URL, oversized header) are not problem details.
-- Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
+- Lists: `@ParameterObject PageQuery query`, `@SortableFields({…})` on the controller method (the sort properties,
+  shown in the contract as `x-sortable-fields`) and `Paging.toPageable(query)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
   `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`). Exception:
   records whose version changes without user action, such as an access token whenever its last use is recorded, are
@@ -252,7 +257,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   concurrency failure (optimistic or pessimistic lock, lock timeout, deadlock, serialisation or snapshot-isolation
   conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
   a 500): save an entity with the version it was checked against instead of
-  reloading it.
+  reloading it. A write that a concurrent change can refuse and that should name its entries throws
+  `ConflictException.concurrentWrite(fields, cause)`; the cause keeps the WARN line for lock waits and deadlocks.
+  Races are tested with `testsupport.ParallelRequests.run(…)`.
 - Settings (FM-SET): a module declares each setting as a `@Bean` of `setting.domain.SettingDefinition` in its
   `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
   `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
@@ -601,6 +608,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Session: `core.session.SessionManager` owns sign-in, token, unlock, re-lock and sign-out; screens follow its
   `SessionState`. Data that must survive a lost token registers a `SessionEndListener` (`@IntoSet`, A01.2). The token
   is stored only encrypted (`TokenVault`, keystore AES-GCM); the password never.
+- Inside `SessionManager` an action belongs to the session it started in, compared by identity: `DeviceSession`
+  (sign-in to end) or `OpenSession` (one unlocked stretch with its token). After a suspension, signed-in states are
+  shown only through `show`, sessions end only through `endSession` (once; later callers and `signIn` wait), and
+  stored data changes only under a condition checked inside the store's transaction. Check the session before every
+  further request of an action: it would carry the next user's token. Work that needs the token runs in
+  `OpenSession.work` (locking cancels it), other work of the session in `DeviceSession.work`. Steps that must not
+  come apart run in `NonCancellable`: the app start, a sign-in from its request on, a password change, token +
+  setting + key, the end of a session (every step runs, the first failure surfaces afterwards). A 401 or 403 counts
+  only if its request was sent with the token in force; answers from before the last password change are ignored. A
+  demanded password change is taken back only by a successful change or by an answer about the user to a request
+  sent after the latest demand; while the password screen shows, the app asks on every return to the foreground.
+  View models outside the shell
+  (sign-in, password, unlock) outlive the session: they clear typed passwords when it ends.
 - Device functions sit behind interfaces in `core.device` and `core.security` (`MonotonicClock`, `AppVisibility`,
   `DeviceInfo`, `KeyStoreGateway`, `DeviceAuthenticator`), bound in `core.di.DeviceModule`; their thin Android
   implementations are annotated `@DeviceAdapter`. Tests replace the module with `testing.FakeDeviceModule` (D7).
@@ -637,7 +657,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   lives in a `SaveableStateHolder`, so the back stack and everything kept with `rememberSaveable` survive unlocking
   (keep screen state that must survive in `rememberSaveable` or a view model). Back on the lock screen moves the app
   to the background. A system unlock dialog runs inside `AppLock.whilePrompting`: the background phase it causes
-  (PIN screen on Android 11+) never counts for the lock. Every unlock and key decision lives in `UnlockPolicy` and `TokenVault`, not in
+  (PIN screen on Android 11+) never counts for the lock. Lock settings that change in the background apply at once,
+  measured from leaving; a dialog confirmed in the background (unlocking or switching unlocking on,
+  `AppLock.onAuthenticated`) starts the count anew and locks after `AppLock.RETURN_GRACE_MILLIS` at the earliest.
+  Every unlock and key decision lives in `UnlockPolicy` and `TokenVault`, not in
   the `@DeviceAdapter` classes.
 - Effects and events (A00.11): every effect of a screen runs again after each unlock and after recreating the
   activity (the shell is composed anew). Loads and one-shot actions therefore belong in the view model (start them in
@@ -655,7 +678,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `src/test/kotlin/…/testing` (`SessionFixture` wires the whole session layer against `FakeServer`, a MockWebServer
   that answers like the backend); wait for asynchronous results with `eventually { … }`, never with a virtual
   timeout. JVM tests use `testing.InMemoryDataStore` (the file-based DataStore cannot replace its file on a Windows
-  JVM); the Robolectric UI tests use the real one. `FakeClock.sleep` wakes when the test moves the clock. Compose UI tests run on Robolectric with Hilt (`@HiltAndroidTest`, `@Config(application =
+  JVM); the Robolectric UI tests use the real one. `FakeClock.sleep` wakes when the test moves the clock. Race tests hold a caller with `Hold` / `HoldPoint`
+  (`testing`) at a point of a fake, never with a delay; `launch` only queues, so a coroutine that must have reached
+  its waiting point before the test goes on is awaited with `awaitArrival()` or started `UNDISPATCHED`;
+  `FakeClock.awaitSettled()` proves that a timer has seen the new time, `awaitSleepers(n)` alone does not. Compose UI tests run on Robolectric with Hilt (`@HiltAndroidTest`, `@Config(application =
   HiltTestApplication::class)`, `AppDriver` drives the real app). Kover enforces ≥ 90 % lines (Q-QA-2) on everything
   except composables and the `ui` packages, generated code, Hilt modules, the entry points and `@DeviceAdapter`
   classes; never add other exclusions. Compiler warnings and Lint warnings fail the build; `MissingTranslation` is an
