@@ -8,8 +8,8 @@
  * (notifications, scanner). Measured against it (M1-W0 rework): the whole UI kit in the entry (no `sideEffects`
  * in package.json) gives 447.7 kB, the Aura tokens of all components 459.1 kB, so each fails at once; all API
  * operations in the entry (the SDK not split) give only 396.1 kB (+9.4 kB today, growing with the API) and stay
- * within it: that split is guarded by the tests of tools/apiOperationModules.ts, not by the budget. Raise the budget
- * only for code the start really needs.
+ * within it: not the budget but tools/apiOperationModules.spec.ts guards that split (the split itself, and that
+ * vite.config.ts builds with it). Raise the budget only for code the start really needs.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';

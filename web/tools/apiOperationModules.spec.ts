@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
+import { resolveConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { operationModule, reexports, requireNoSourceMaps, SDK_MODULE, splitSdk } from './apiOperationModules.ts';
 
 const SDK_FILE = fileURLToPath(new URL('../src/api/generated/sdk.gen.ts', import.meta.url));
 const SDK = readFileSync(SDK_FILE, 'utf8');
+const VITE_CONFIG = fileURLToPath(new URL('../vite.config.ts', import.meta.url));
 const EXPORTED_OPERATION = /^export const (\w+) = /gm;
 
 describe('one module per API operation in the build (M1-W0 (1))', () => {
@@ -53,6 +55,13 @@ describe('one module per API operation in the build (M1-W0 (1))', () => {
         requireNoSourceMaps(setting);
       }).toThrow(/no source maps/);
     }
+  });
+
+  it('M1-W0 (1) the build of the application (vite.config.ts) uses the split and refuses source maps', async () => {
+    const config = await resolveConfig({ configFile: VITE_CONFIG }, 'build');
+    expect(config.plugins.map((plugin) => plugin.name)).toContain('grocman:api-operation-modules');
+    await expect(resolveConfig({ configFile: VITE_CONFIG, build: { sourcemap: true } }, 'build'))
+      .rejects.toThrow(/no source maps/);
   });
 
   it('M1-W0 (1) applies to the generated SDK only', () => {
