@@ -77,6 +77,8 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
   rowName?(row: Row): string;
   /** The row whose record the page shows beside the list: it is highlighted; read reactively. */
   isSelected?(row: Row): boolean;
+  /** For a list that shares the width with a panel beside it: narrower cells, column heads wrap. Default: `false`. */
+  compact?: boolean;
   /** A stable key of a row (its id). */
   rowKey: (row: Row) => string | number;
   /** The order before the user chooses one; its field is the `sortField` of a column (checked by type). */

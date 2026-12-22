@@ -83,6 +83,10 @@ function sortIcon(column: ListColumn<Row, S>): IconName {
   return state === 'ascending' ? 'sortAscending' : state === 'descending' ? 'sortDescending' : 'sortable';
 }
 
+function contentStyle(column: ListColumn<Row, S>): { maxWidth: string } | undefined {
+  return column.maxWidth === undefined ? undefined : { maxWidth: `${column.maxWidth}rem` };
+}
+
 function cellClass(column: ListColumn<Row, S>): string | undefined {
   return alignsEnd(column) ? 'data-table__cell--end' : undefined;
 }
@@ -112,7 +116,8 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
     </UiMessage>
     <UiLiveRegion :announcer="announcer" />
     <div class="data-table__region" role="region" :aria-labelledby="captionId" tabindex="0">
-      <table class="data-table__table" :aria-busy="list.loading.value ? 'true' : 'false'">
+      <table class="data-table__table" :class="{ 'data-table__table--compact': list.options.compact }"
+        :aria-busy="list.loading.value ? 'true' : 'false'">
         <caption :id="captionId" class="visually-hidden">{{ t(list.options.title) }}</caption>
         <thead>
           <tr>
@@ -136,10 +141,12 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               :class="{ 'data-table__row--selected': list.options.isSelected?.(row) }">
               <component :is="index === 0 ? 'th' : 'td'" v-for="(column, index) in columns" :key="column.key"
                 :scope="index === 0 ? 'row' : undefined" :class="cellClass(column)">
-                <slot :name="`cell-${column.key}`" :row="row" :value="column.value(row)"
-                  :text="cellText(column, row, cellFormat)">
-                  {{ cellText(column, row, cellFormat) || '–' }}
-                </slot>
+                <div class="data-table__content" :style="contentStyle(column)">
+                  <slot :name="`cell-${column.key}`" :row="row" :value="column.value(row)"
+                    :text="cellText(column, row, cellFormat)">
+                    {{ cellText(column, row, cellFormat) || '–' }}
+                  </slot>
+                </div>
               </component>
               <td v-if="hasActions" class="data-table__actions">
                 <UiMenuButton v-if="actionsOf(row).length > 0" :id="`${id}-actions-${list.options.rowKey(row)}`"
@@ -237,6 +244,24 @@ thead th {
   color: var(--app-text-muted);
   white-space: nowrap;
   background: var(--app-background);
+}
+
+.data-table__table--compact :is(th, td) {
+  padding-inline: var(--app-space-2);
+}
+
+.data-table__table--compact thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.data-table__table--compact .data-table__sort {
+  text-align: start;
+}
+
+/* Breaks inside a word only where a column limits its width (`maxWidth`): otherwise the cell is as wide as the word. */
+.data-table__content {
+  overflow-wrap: break-word;
 }
 
 tbody th {
