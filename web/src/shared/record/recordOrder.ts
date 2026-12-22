@@ -32,8 +32,8 @@ export interface RecordOrder<R> {
 /**
  * W08.1, W10.3, W22.2: the order of records by dragging, saved when dropped. The new order is shown at once. A refusal
  * (someone else changed, added or deleted one) says so and `changes.refresh` shows the records as they are now; any
- * other failure puts the previous order back. Reading and moving never overlap: a move waits for no answer that could
- * put the old order back, and is not sent with versions a running read is about to replace.
+ * other failure puts the previous order back. Reading and moving never overlap: while the records are being read moves
+ * are blocked (`busy`), because their versions may be outdated, and so no late answer can put the old order back.
  */
 export function useRecordOrder<R>({ changes, load, save, saved }: RecordOrderOptions<R>): RecordOrder<R> {
   const { t } = useText();
