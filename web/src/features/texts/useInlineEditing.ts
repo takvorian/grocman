@@ -1,8 +1,7 @@
 import { computed, onScopeDispose, reactive, type ComputedRef } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
-import { trackUnsavedChanges, type Validator } from '@/shared/form';
-import { useText } from '@/shared/i18n';
-import type { FieldMessage } from '@/shared/ui';
+import { serverFieldMessage, trackUnsavedChanges, type StoredFieldMessage, type Validator } from '@/shared/form';
+import { textKey, useText } from '@/shared/i18n';
 
 /**
  * W25.1, W00.7: editing single cells of a table in place, independent of the table's rows. An edit is opened for a
@@ -42,8 +41,8 @@ export interface CellEdit<C> {
   /** The text when the edit was opened. */
   original: string;
   draft: string;
-  /** Messages of the rules or of the server for this cell. */
-  errors: FieldMessage[];
+  /** Messages of the rules or of the server for this cell; the page draws them with `useStoredMessages`. */
+  errors: StoredFieldMessage[];
   /** After a 409: the cell as someone else left it (`current: undefined` = it no longer exists). */
   conflict?: { current: C | undefined };
   busy: boolean;
@@ -73,7 +72,7 @@ export interface InlineEditing<C, R> {
 const SESSION_CODES = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
 
 export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): InlineEditing<C, R> {
-  const { t, locale } = useText();
+  const { locale } = useText();
   const edits = reactive(new Map<string, CellEdit<C>>()) as Map<string, CellEdit<C>>;
   const dirty = computed(() => [...edits.values()].some((edit) => edit.draft !== edit.original));
   const isConflict = options.isConflict ?? ((error: ApiError) => error.code === ErrorCode.CONCURRENT_MODIFICATION);
@@ -88,18 +87,18 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
     const context = { locale: locale.value, values: { text: edit.draft } };
     const failure = options.rules(edit.cell).map((rule) => rule(edit.draft, context))
       .find((message) => message !== undefined);
-    edit.errors = failure === undefined ? [] : [{ code: failure.code, message: t(failure.key, failure.args) }];
+    edit.errors = failure === undefined ? [] : [failure];
     return failure === undefined;
   }
 
-  function messagesOf(error: ApiError): FieldMessage[] {
+  function messagesOf(error: ApiError, language: string): StoredFieldMessage[] {
     if (error.code === ErrorCode.NETWORK || error.code === ErrorCode.TIMEOUT) {
-      return [{ code: error.code, message: t('web.form.unreachable') }];
+      return [{ code: error.code, key: textKey('web.form.unreachable') }];
     }
     // One cell is one entry of the request: every field error of it concerns this cell.
     return error.fieldErrors.length > 0
-      ? error.fieldErrors.map((fieldError) => ({ code: fieldError.code, message: fieldError.message }))
-      : [{ code: error.code, message: error.detail }];
+      ? error.fieldErrors.map((fieldError) => serverFieldMessage(fieldError, language))
+      : [{ code: error.code, text: error.detail, language }];
   }
 
   async function conflicted(edit: CellEdit<C>): Promise<void> {
@@ -131,6 +130,7 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
   async function send(id: string, edit: CellEdit<C>): Promise<R | undefined> {
     edit.busy = true;
     const sent = edit.draft;
+    const language = locale.value; // of the server's messages in the answer
     try {
       const result = await options.send(edit.cell, sent);
       succeeded(id, edit, sent, result);
@@ -142,7 +142,7 @@ export function useInlineEditing<C, R>(options: InlineEditingOptions<C, R>): Inl
       if (isConflict(error)) {
         await conflicted(edit);
       } else if (!SESSION_CODES.some((code) => error.code === code)) {
-        edit.errors = messagesOf(error);
+        edit.errors = messagesOf(error, language);
       }
       return undefined;
     } finally {

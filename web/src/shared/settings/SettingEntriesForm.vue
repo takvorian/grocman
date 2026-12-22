@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { confirmDiscard } from '@/shared/form';
+import { confirmDiscard, useStoredMessages } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiMessage } from '@/shared/ui';
 import SecretSettingField from './SecretSettingField.vue';
@@ -14,6 +14,7 @@ import type { SettingEntries } from './useSettingEntries';
  */
 const props = defineProps<{ settings: SettingEntries; legend: string }>();
 const { t } = useText();
+const stored = useStoredMessages();
 const changeable = computed(() => props.settings.entries.value
   .some((entry) => props.settings.canChange(entry.setting)));
 
@@ -42,7 +43,7 @@ function submit(): void {
     </fieldset>
     <div class="setting-entries__status" aria-live="polite">
       <UiMessage v-if="settings.message.value !== undefined" :tone="settings.message.value.tone">
-        {{ t(settings.message.value.key, settings.message.value.args) }}
+        {{ stored.text(settings.message.value) }}
       </UiMessage>
     </div>
     <div v-if="changeable" class="setting-entries__actions">

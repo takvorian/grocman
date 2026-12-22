@@ -2,11 +2,12 @@ import {
   computed, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type Ref, type VNode,
 } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
-import { textKey, useText, type TextArgument, type TextKey } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
 import { copyValues, sameValues } from './equality';
 import { rulePathOf, setValueAt, valueAt } from './paths';
 import { afterPointerInteraction, watchPointerPresses } from './pointerInteraction';
+import { serverFieldMessage, useStoredMessages, type StoredFieldMessage, type StoredText } from './storedMessages';
 import { confirmDiscard, leaveRequestCount, trackUnsavedChanges } from './unsavedChanges';
 import type { FormRules, ValidationMessage } from './validators';
 
@@ -122,7 +123,7 @@ export interface Form<T extends object, R> {
 }
 
 type ClientErrors = Map<string, ValidationMessage>;
-type ServerErrors = Map<string, FieldMessage[]>;
+type ServerErrors = Map<string, StoredFieldMessage[]>;
 
 /** Answers that the application handles itself: cancelled, the session ended or needs a password change. */
 const SESSION_CODES = [ErrorCode.ABORTED, ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
@@ -159,19 +160,9 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   const busy = ref(false);
   const clientErrors = reactive<ClientErrors>(new Map());
   const serverErrors = reactive<ServerErrors>(new Map());
-  /**
-   * A form-level message: a text key (own) or a text of the server (`detail`, plain text) in the language it was
-   * written in.
-   */
-  const formMessage = shallowRef<{
-    key?: TextKey; args?: readonly TextArgument[]; text?: string; language?: string; conflict: boolean;
-  }>();
-  /**
-   * M1-W0 (6), Q-I18N-3: the language of the server's field messages (the language the save was sent in). The web
-   * has no texts for the server's codes, so after a language switch a field keeps its mark with a translated
-   * "please check" instead of a text in the old language (switching back shows the server's text again).
-   */
-  const serverLanguage = ref<string>();
+  /** A form-level message, own or of the server (`detail`); like the field messages it follows the language. */
+  const formMessage = shallowRef<StoredText & { conflict: boolean }>();
+  const stored = useStoredMessages();
   /** Fields on the page now (mounted field component → its path); errors of other fields go to the form's message. */
   const mountedFields = new Map<object, string>();
   /** Stable `v-for` keys of the rows of each array field. */
@@ -209,15 +200,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   function errorsOf(path: string): readonly FieldMessage[] {
     const client = clientErrors.get(path);
     const own = client === undefined ? [] : [{ code: client.code, message: t(client.key, client.args) }];
-    return [...own, ...serverMessagesOf(path)];
-  }
-
-  function serverMessagesOf(path: string): readonly FieldMessage[] {
-    const messages = serverErrors.get(path) ?? [];
-    if (serverLanguage.value === locale.value) {
-      return messages;
-    }
-    return messages.slice(0, 1).map(({ code }) => ({ code, message: t('web.form.checkEntry') }));
+    return [...own, ...stored.fieldMessages(serverErrors.get(path) ?? [])];
   }
 
   function set(path: string, value: unknown): void {
@@ -381,14 +364,13 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   }
 
   function showFailure(error: ApiError, language: string): void {
-    serverLanguage.value = language;
     if (error.code === ErrorCode.CONCURRENT_MODIFICATION) {
       formMessage.value = { key: textKey('web.form.conflict'), conflict: true };
       return;
     }
     for (const fieldError of error.fieldErrors) {
       const messages = serverErrors.get(fieldError.field) ?? [];
-      serverErrors.set(fieldError.field, [...messages, { code: fieldError.code, message: fieldError.message }]);
+      serverErrors.set(fieldError.field, [...messages, serverFieldMessage(fieldError, language)]);
     }
     const unshown = error.fieldErrors.filter((fieldError) => !isShown(fieldError.field));
     if (error.code === ErrorCode.NETWORK || error.code === ErrorCode.TIMEOUT) {
@@ -451,15 +433,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
 
   const message = computed<FormMessage | undefined>(() => {
     const current = formMessage.value;
-    if (current === undefined) {
-      return undefined;
-    }
-    if (current.key !== undefined) {
-      return { text: t(current.key, current.args), conflict: current.conflict };
-    }
-    // M1-W0 (6): the server's text in another language than the page's now: the reason comes again with a new save
-    const text = current.language === locale.value ? current.text ?? '' : t('web.form.saveAgain');
-    return { text, conflict: current.conflict };
+    return current === undefined ? undefined : { text: stored.text(current), conflict: current.conflict };
   });
 
   return {

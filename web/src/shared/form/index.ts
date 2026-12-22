@@ -11,6 +11,9 @@ export {
   NO_RECORD_ID, parseRecordId, useRoutedRecord, type RecordState, type RoutedRecord, type RoutedRecordOptions,
 } from './routedRecord';
 export {
+  serverFieldMessage, useStoredMessages, type StoredFieldMessage, type StoredMessages, type StoredText,
+} from './storedMessages';
+export {
   confirmDiscard, confirmLeave, guardUnsavedChanges, hasUnsavedChanges, leaveWaitsForSave, trackUnsavedChanges,
 } from './unsavedChanges';
 export {

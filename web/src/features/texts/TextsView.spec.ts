@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
-import { withPermissions, type FakeServer } from '@/test/fakeServer';
+import { jsonResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { installTextsBackend, SERVER_REFUSED, TEXTS_PATH, type TextsBackend } from '@/test/textsServer';
 
 const WAIT = { timeout: 4000 };
@@ -436,6 +436,40 @@ describe('W25 text table: editing while the server answers', () => {
     expect(router.currentRoute.value.path).toBe('/');
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Bestand!');
+  });
+
+  it('M1-W0 (6) Q-I18N-3: the own and the server\'s messages of a cell follow a language switch, there and back', async () => {
+    const { server, user } = await renderTexts();
+    server.on('PATCH', '/api/v1/me', async (request) => {
+      const { language } = await request.json() as { language: string };
+      server.user = { ...withPermissions('SETTINGS_ADMIN'), language, version: (server.user?.version ?? 0) + 1 };
+      return jsonResponse(server.user);
+    });
+    const german = (): HTMLElement => screen.getByRole('textbox', { name: /web\.nav\.stock/ });
+    async function switchTo(name: 'Deutsch' | 'English'): Promise<void> {
+      await user.click(screen.getByRole('radio', { name }));
+      await screen.findByRole('heading', { level: 1,
+        name: name === 'Deutsch' ? 'Sprachen & Texte' : 'Languages & texts' });
+    }
+
+    await user.click(editButton('web.nav.stock', 'Deutsch'));
+    await user.clear(german());
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(german()).toHaveAccessibleDescription(/Please fill in this field\./));
+    await switchTo('Deutsch');
+    expect(german()).toHaveAccessibleDescription(/Bitte füllen Sie dieses Feld aus\./);
+    await switchTo('English');
+    expect(german()).toHaveAccessibleDescription(/Please fill in this field\./);
+
+    await user.type(german(), SERVER_REFUSED);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(german()).toHaveAccessibleDescription(/The text contains characters/));
+    await switchTo('Deutsch');
+    expect(german()).toHaveAttribute('aria-invalid', 'true');
+    expect(german()).toHaveAccessibleDescription(/Bitte prüfen Sie diese Eingabe und speichern Sie erneut\./);
+    expect(screen.queryByText(/The text contains characters/)).toBeNull();
+    await switchTo('English');
+    expect(german()).toHaveAccessibleDescription(/The text contains characters/);
   });
 
   it('W00.7: leaving while a save runs that is then refused asks about the text that really was not saved',

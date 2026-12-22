@@ -232,6 +232,8 @@ describe('form building block (W00.7)', () => {
       expect(await screen.findByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte speichern '
         + 'Sie erneut, um sie zu sehen.')).toBeInTheDocument();
       expect(screen.queryByText('Not possible now.')).toBeNull();
+      await user.click(screen.getByRole('radio', { name: 'English' }));
+      expect(await screen.findByText('Not possible now.')).toBeInTheDocument(); // back in the answer's language
     });
 
   it('W00.7: 409 says that someone else changed it; "reload" shows the current state, never overwrites', async () => {
