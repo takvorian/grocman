@@ -79,7 +79,8 @@ public class SettingsAdministration {
      * @throws ValidationException 400 for unknown or repeated keys and invalid values
      * @throws AccessDeniedException 403 when the user lacks the permission of one of the settings
      * @throws ConflictException 409 when a version does not match, with a field error {@code settings[i].version}
-     *     per such entry
+     *     per such entry; when another request stored one of them for the first time meanwhile, per entry that had no
+     *     stored value yet
      */
     @Transactional
     public List<SettingState> changeGlobalSettings(List<SettingChange> changes) {
@@ -148,18 +149,23 @@ public class SettingsAdministration {
         }
         List<String> keys = newValues.stream().map(newValue -> newValue.definition().key()).toList();
         Map<String, Setting> rows = byKey(repository.findByOwnerIdAndSettingKeyIn(owner, keys));
-        List<FieldViolation> conflicts = newValues.stream()
-                .filter(newValue -> !SettingRows.versionMatches(rows.get(newValue.definition().key()),
-                        newValue.version()))
-                .map(newValue -> new FieldViolation(field(newValue.index(), VERSION_FIELD),
-                        ErrorCodes.FIELD_CONCURRENT_MODIFICATION))
-                .toList();
+        List<FieldViolation> conflicts = conflicts(newValues, newValue -> !SettingRows.versionMatches(
+                rows.get(newValue.definition().key()), newValue.version()));
         if (!conflicts.isEmpty()) {
             throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, conflicts);
         }
         newValues.forEach(newValue -> write(newValue, rows.get(newValue.definition().key()), owner));
-        SettingRows.flush(repository);
+        SettingRows.flush(repository, conflicts(newValues, newValue -> newValue.canonical() != null
+                && !rows.containsKey(newValue.definition().key())));
         settings.reloadAfterCommit();
+    }
+
+    /** The entries {@code affected} selects, as conflicts of their version. */
+    private static List<FieldViolation> conflicts(List<NewValue> newValues, Predicate<NewValue> affected) {
+        return newValues.stream().filter(affected)
+                .map(newValue -> new FieldViolation(field(newValue.index(), VERSION_FIELD),
+                        ErrorCodes.FIELD_CONCURRENT_MODIFICATION))
+                .toList();
     }
 
     /** Canonical new values (absent secrets skipped); all invalid values at once as field errors. */

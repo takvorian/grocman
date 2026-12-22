@@ -41,7 +41,8 @@ public class SettingsController {
     @PutMapping
     @AuthenticatedEndpoint
     @Operation(summary = "Change several global settings, all or nothing; each needs its permission (normally "
-            + "SETTINGS_ADMIN, otherwise 403) and the version read with it (otherwise 409)")
+            + "SETTINGS_ADMIN, otherwise 403) and the version read with it (otherwise 409)",
+            description = SettingsUpdateRequest.ERRORS)
     public List<SettingResponse> changeSettings(@Valid @RequestBody SettingsUpdateRequest request) {
         return mapper.toResponses(administration.changeGlobalSettings(mapper.toChanges(request)));
     }

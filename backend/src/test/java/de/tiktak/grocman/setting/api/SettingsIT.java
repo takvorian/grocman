@@ -20,6 +20,7 @@ import de.tiktak.grocman.setting.domain.Setting;
 import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.setting.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.ParallelRequests;
 import de.tiktak.grocman.testsupport.TestSession;
 import de.tiktak.grocman.testsupport.TestSettings;
 import de.tiktak.grocman.testsupport.TestToken;
@@ -28,16 +29,9 @@ import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +42,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -387,9 +382,9 @@ class SettingsIT {
             // Values new in every round: writing the stored value again changes nothing and is no conflict.
             String first = Integer.toString(2 * round + 1);
             String second = Integer.toString(2 * round + 2);
-            List<Integer> statuses = inParallel(
+            List<Integer> statuses = ParallelRequests.run(List.of(
                     () -> putStatus(entry("test.counterA", first, version)),
-                    () -> putStatus(entry("test.counterA", second, version)));
+                    () -> putStatus(entry("test.counterA", second, version))));
 
             assertThat(statuses).as("round %d", round).containsExactlyInAnyOrder(200, 409);
         }
@@ -399,14 +394,48 @@ class SettingsIT {
     void parallelFirstWritesOfOneSetting_createOneRow() throws Exception {
         for (int round = 0; round < PARALLEL_ROUNDS; round++) {
             resetGlobalSettings();
-            List<Integer> statuses = inParallel(
+            List<Integer> statuses = ParallelRequests.run(List.of(
                     () -> putStatus(entry("test.counterA", "1", null)),
-                    () -> putStatus(entry("test.counterA", "2", null)));
+                    () -> putStatus(entry("test.counterA", "2", null))));
 
             assertThat(statuses).as("round %d", round).containsExactlyInAnyOrder(200, 409);
             assertThat(repository.findAll().stream().filter(row -> row.getSettingKey().equals("test.counterA")))
                     .hasSize(1);
         }
+    }
+
+    @Test // M1-B0 (9), Q-NF-2: whoever loses the race for a first write learns which entries it was about
+    void parallelFirstWrites_nameTheEntriesWithoutStoredValue() throws Exception {
+        for (int round = 0; round < PARALLEL_ROUNDS; round++) {
+            resetGlobalSettings();
+            putSettings(ADMIN, entry("test.flag", "true", null)).andExpect(status().isOk());
+            Long flag = currentVersion("test.flag");
+            List<MockHttpServletResponse> responses = ParallelRequests.run(List.of(
+                    () -> firstWrites("1", flag), () -> firstWrites("2", flag)));
+
+            assertThat(responses).as("round %d", round).extracting(MockHttpServletResponse::getStatus)
+                    .containsExactlyInAnyOrder(200, 409);
+            MockHttpServletResponse lost = responses.stream().filter(response -> response.getStatus() == 409)
+                    .findFirst().orElseThrow();
+            JsonNode problem = json.readTree(lost.getContentAsString());
+            assertThat(problem.path("code").asString()).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION);
+            assertThat(problem.path("errors")).extracting(error -> error.path("field").asString())
+                    .containsExactly("settings[0].version", "settings[2].version");
+        }
+    }
+
+    /** Two entries without a stored value and one whose value stays as it is (no write, so no conflict). */
+    private MockHttpServletResponse firstWrites(String value, Long flagVersion) throws Exception {
+        return putSettings(ADMIN, entry("test.counterA", value, null), entry("test.flag", "true", flagVersion),
+                entry("test.counterB", value, null)).andReturn().getResponse();
+    }
+
+    @Test // M1-B0 (9): an invalid entry wins over a stale one: 400 names it, the conflict shows with the next request
+    void invalidAndStaleEntry_isAValidationErrorOfTheInvalidOne() throws Exception {
+        putSettings(ADMIN, entry("test.integer", "5", 7L), entry("general.currency", "\"NOPE\"", null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("settings[1].value"));
     }
 
     @Test // Q-NF-2: writers of different settings do not disturb each other
@@ -415,9 +444,9 @@ class SettingsIT {
             Long versionA = currentVersion("test.counterA");
             Long versionB = currentVersion("test.counterB");
             String value = Integer.toString(round + 1);
-            List<Integer> statuses = inParallel(
+            List<Integer> statuses = ParallelRequests.run(List.of(
                     () -> putStatus(entry("test.counterA", value, versionA)),
-                    () -> putStatus(entry("test.counterB", value, versionB)));
+                    () -> putStatus(entry("test.counterB", value, versionB))));
 
             assertThat(statuses).as("round %d", round).containsExactly(200, 200);
             assertThat(settings.value(TestSettings.COUNTER_A)).isEqualTo(round + 1L);
@@ -431,29 +460,6 @@ class SettingsIT {
 
     private int putStatus(String entry) throws Exception {
         return putSettings(ADMIN, entry).andReturn().getResponse().getStatus();
-    }
-
-    @SafeVarargs
-    private static List<Integer> inParallel(Callable<Integer>... requests) throws Exception {
-        ExecutorService executor = Executors.newFixedThreadPool(requests.length);
-        try {
-            CountDownLatch start = new CountDownLatch(1);
-            List<Future<Integer>> results = new ArrayList<>();
-            for (Callable<Integer> request : requests) {
-                results.add(executor.submit(() -> {
-                    start.await();
-                    return request.call();
-                }));
-            }
-            start.countDown();
-            List<Integer> statuses = new ArrayList<>();
-            for (Future<Integer> result : results) {
-                statuses.add(result.get(30, TimeUnit.SECONDS));
-            }
-            return statuses;
-        } finally {
-            executor.shutdownNow();
-        }
     }
 
     private ResultActions putSettings(RequestPostProcessor user, String... entries) throws Exception {
