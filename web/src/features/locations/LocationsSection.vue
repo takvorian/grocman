@@ -35,7 +35,7 @@ const columns = listColumns<Location>()([
   { key: 'type', label: textKey('web.locations.location.type'), value: (location) =>
     t(enumKey('LocationType', location.type)), sortField: 'type' },
   { key: 'description', label: textKey('web.locations.location.description'), value: (location) => location.description,
-    width: { min: 8, max: 14 } },
+    width: { min: 6.5, max: 14 } },
   { key: 'stockEntries', label: textKey('web.locations.stockEntries'), type: 'number',
     value: ({ usage }) => usage.stockEntries },
   { key: 'consumeLocation', label: textKey('web.locations.location.consumeLocation'), type: 'number',

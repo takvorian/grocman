@@ -275,7 +275,9 @@ thead th {
   vertical-align: bottom;
 }
 
+/* Where the width is short, the sort symbol goes below the word instead of widening the column ("Bezeichnung"). */
 .data-table__table--compact .data-table__sort {
+  flex-wrap: wrap;
   text-align: start;
 }
 

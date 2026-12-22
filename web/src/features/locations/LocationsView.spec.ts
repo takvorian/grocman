@@ -413,10 +413,16 @@ describe('the order of the locations (W08.1)', () => {
   });
 
   it('W08.1, Q-UX-1: moving a location someone else deleted leaves the focus in the list', async () => {
-    const { user, state } = await renderPage();
+    let hold = false;
+    const orders = holdAnswers('GET', LOCATIONS_PATH, ({ url }) => hold && new URL(url).searchParams.get('size') === '500');
+    const { user, state } = await renderPage('/locations', { before: orders.before });
     await openOrder(user, 'Locations');
     state.locations.splice(2, 1);
+    hold = true; // the table answers before the order
     await user.click(screen.getByRole('button', { name: 'Move “Pantry” up' }));
+    await screen.findByText(CONFLICT);
+    await settle();
+    orders.open();
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Move “Pantry”' })).toBeNull());
     await settle();
     expect(document.body).not.toHaveFocus();

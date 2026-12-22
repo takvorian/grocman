@@ -39,7 +39,7 @@ const columns = listColumns<ContainerType>()([
     value: ({ capacityAmount, capacityUnit }) => (capacityAmount === undefined || capacityUnit === undefined ? undefined
       : format.amount(capacityAmount, capacityUnit.abbreviation)) },
   { key: 'note', label: textKey('web.locations.containerType.note'), value: (type) => type.note,
-    width: { min: 8, max: 14 } },
+    width: { min: 6.5, max: 14 } },
   // the contract gives one count of all uses, not the stock entries alone
   { key: 'usageCount', label: textKey('web.locations.containerType.usageCount'), type: 'number',
     value: (type) => type.usageCount },
