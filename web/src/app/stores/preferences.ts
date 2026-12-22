@@ -105,7 +105,8 @@ export const usePreferencesStore = defineStore('preferences', () => {
   /**
    * Q-UX-6: a user with a pending password change can read no setting (the server answers 403
    * `PASSWORD_CHANGE_REQUIRED` to `GET /settings` and `GET /me/settings`), but `/me` names the scheme that applies: the
-   * own choice, else the installation's default. It does not say which of the two, so nothing is kept in the browser.
+   * own choice, else the installation's default. Decided (M1-W0b, A5): it wins over a choice made in this browser while
+   * signed out, because `/me` does not say which of the two it is; for the same reason nothing is kept in the browser.
    */
   function applyPending(user: MeResponse): void {
     adoptFrom(user);

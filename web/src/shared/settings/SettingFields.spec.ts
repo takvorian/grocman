@@ -310,7 +310,7 @@ describe('secrets (W23.4, Q-SEC-9)', () => {
     expect(server.requestsTo('PUT', '/api/v1/settings')).toHaveLength(0);
   });
 
-  it('W23.4, Q-SEC-9: "Delete" asks, then sends null with the version; cancelling sends nothing', async () => {
+  it('W23.4, Q-SEC-9, Q-UX-1: "Delete" asks, then sends null with the version; cancelling sends nothing', async () => {
     const { user, settings, server } = await open();
     await user.click(within(secretGroup()).getByRole('button', { name: 'Delete' }));
     const question = await screen.findByRole('alertdialog', { name: 'Delete the stored value?' });
@@ -326,6 +326,9 @@ describe('secrets (W23.4, Q-SEC-9)', () => {
     expect(await settings.putBodies()).toEqual([{ settings: [{ key: 'test.password', value: null, version: 2 }] }]);
     expect(settings.secrets.has('test.password')).toBe(false);
     expect(within(secretGroup()).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    // M1-W0b (C2) Q-UX-1: the button is gone, its secret has the focus
+    await settle();
+    expect(secretGroup()).toHaveFocus();
     expect(within(secretGroup()).getByRole('button', { name: 'Enter' })).toBeInTheDocument();
   });
 

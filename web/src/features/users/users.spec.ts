@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/vue';
+import { cleanup, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp, settle, type AppOptions } from '@/test/app';
@@ -109,6 +109,25 @@ describe('users (W24.1)', () => {
     await remove('family');
     await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'family' })).toBeNull());
     await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Users' })).toHaveFocus());
+  });
+
+  it('M1-W0b (C2) W24.1, W24.4, Q-UX-1: after a refused "remove password" the reason has the focus, after a removal '
+    + 'its section', async () => {
+    const { user } = await renderUser(ADMIN_USER_ID);
+    async function removePassword(): Promise<void> {
+      await user.click(screen.getByRole('button', { name: 'Remove password' }));
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove password' }));
+    }
+    await removePassword();
+    const reason = await screen.findByText(/This is the last active administrator/);
+    await vi.waitFor(() => expect(document.activeElement).toContainElement(reason));
+    expect(document.activeElement).toHaveAttribute('id', 'user-password-message');
+    cleanup();
+    const { user: other } = await renderUser(2);
+    await other.click(screen.getByRole('button', { name: 'Remove password' }));
+    await other.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove password' }));
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Remove password' })).toBeNull());
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Password' })).toHaveFocus());
   });
 
   it('M1-W0b (D) Q-I18N-3, W24.4: the reasons of refused actions follow a language switch', async () => {

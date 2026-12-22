@@ -31,7 +31,7 @@ async function startChange(): Promise<void> {
 </script>
 
 <template>
-  <div class="secret-field" role="group" :aria-labelledby="`${id}-label`">
+  <div class="secret-field" role="group" :aria-labelledby="`${id}-label`" tabindex="-1" data-focus-home>
     <span :id="`${id}-label`" class="secret-field__label">{{ label }}</span>
     <p :id="statusId" class="secret-field__status">
       {{ stored ? t('web.settings.secret.stored') : t('web.settings.secret.notStored') }}

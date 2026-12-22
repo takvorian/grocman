@@ -20,7 +20,7 @@ const changeable = computed(() => props.settings.entries.value
 
 async function discard(): Promise<void> {
   if (await confirmDiscard()) {
-    props.settings.discard();
+    await props.settings.discard();
   }
 }
 
@@ -41,7 +41,7 @@ function submit(): void {
           @input="settings.setInput(entry.setting.key, $event)" @reset="settings.resetToDefault(entry.setting.key)" />
       </template>
     </fieldset>
-    <div class="setting-entries__status" aria-live="polite">
+    <div :id="settings.statusId" class="setting-entries__status" tabindex="-1" aria-live="polite">
       <UiMessage v-if="settings.message.value !== undefined" :tone="settings.message.value.tone">
         {{ stored.text(settings.message.value) }}
       </UiMessage>

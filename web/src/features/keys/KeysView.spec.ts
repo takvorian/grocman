@@ -1066,4 +1066,62 @@ describe('shared behaviour on the keys page (W22, W00.7)', () => {
     await switchLanguage(server, user, 'English');
     expect(screen.getByText('An English reason.')).toBeInTheDocument();
   });
+
+  it('M1-W0b (C2) W22.2, Q-UX-1: a deletion cancelled or refused leaves the focus on the row menu', async () => {
+    const { user, server } = await renderType('Spoilage reason');
+    await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+    const menu = () => screen.getByRole('button', { name: 'Actions for Dropped' });
+    await chooseKeyAction(user, 'Dropped', 'Delete');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    await settle();
+    expect(menu()).toHaveFocus();
+    server.on('DELETE', `${KEYS_PATH}/3/keys/33`, () => problemResponse(409, 'KEY_IN_USE', 'It is used.'));
+    await chooseKeyAction(user, 'Dropped', 'Delete');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('It is used.')).toBeInTheDocument();
+    await settle();
+    expect(menu()).toHaveFocus();
+  });
+
+  it('M1-W0b (C2) W22.2, Q-UX-1: after a change through the row menu the focus is on the row menu', async () => {
+    const { user, server } = await renderType('Spoilage reason');
+    await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+    for (const [action, shown] of [['Make default', 'Default'], ['Deactivate', 'Inactive']] as const) {
+      await chooseKeyAction(user, 'Dropped', action);
+      await vi.waitFor(() => expect(within(keyRow('Dropped')).getByText(shown)).toBeInTheDocument());
+      await settle();
+      expect(screen.getByRole('button', { name: 'Actions for Dropped' })).toHaveFocus();
+    }
+    server.on('PUT', `${KEYS_PATH}/3/keys/33`, () => problemResponse(422, 'RULE', 'Not possible now.'));
+    await chooseKeyAction(user, 'Dropped', 'Activate');
+    expect(await screen.findByText('Not possible now.')).toBeInTheDocument();
+    await settle();
+    expect(screen.getByRole('button', { name: 'Actions for Dropped' })).toHaveFocus();
+  });
+
+  it('M1-W0b (C2) W22.2, Q-UX-1: after saving the key type in place the focus is on "save"', async () => {
+    const { user, server } = await renderType('Spoilage reason');
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Key type “Spoilage reason!”' });
+    expect(server.requestsTo('PUT', `${KEYS_PATH}/3`)).toHaveLength(1);
+    await settle();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W22.2: a reason counts as written in the language of its request, not of its arrival',
+    async () => {
+      const held = holdAnswers('PUT', `${KEYS_PATH}/3/keys/33`);
+      const { user, server } = await renderType('Spoilage reason', { before: (fake) => {
+        fake.on('PUT', `${KEYS_PATH}/3/keys/33`, () => problemResponse(422, 'RULE', 'An English reason.'));
+        held.before?.(fake);
+      } });
+      await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+      await chooseKeyAction(user, 'Dropped', 'Deactivate');
+      await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/33`)).toHaveLength(1));
+      await switchLanguage(server, user, 'Deutsch');
+      held.open();
+      expect(await screen.findByText(/^Die Begründung des Servers liegt in dieser Sprache nicht vor\./)).toBeInTheDocument();
+      expect(screen.queryByText('An English reason.')).toBeNull();
+    });
 });

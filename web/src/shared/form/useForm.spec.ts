@@ -1,14 +1,19 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
+import { defineFeature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { demoFeature } from '@/test/demo/demoFeature';
 import {
   DEMO_PATH, demoItem, installDemoServer, TAKEN_NAME, UNSHOWN_FIELD_TRIGGER, type DemoItem,
 } from '@/test/demo/demoServer';
-import { api, call } from '@/api';
+import { api, ApiError, call } from '@/api';
+import { UiTextField } from '@/shared/ui';
+import FormActions from './FormActions.vue';
+import FormStatus from './FormStatus.vue';
+import { useForm } from './useForm';
 import { RELEASE_WITHOUT_CLICK_MS } from './pointerInteraction';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
 
@@ -723,6 +728,39 @@ describe('focus and closing around a save (W00.7, Q-UX-1)', () => {
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await vi.waitFor(() => expect(field('Name')).toHaveFocus());
   });
+
+  it('M1-W0b (C2) W00.7, Q-UX-1: after any save in place the focus is never on the page: done, refused or failed',
+    async () => {
+      let answer: () => Promise<unknown> = () => Promise.resolve({});
+      const Page = defineComponent({
+        setup() {
+          const form = useForm({ id: 'place', initial: { name: 'Milk' }, save: () => answer() });
+          return () => h('form', { onSubmit: (event: Event) => {
+            event.preventDefault();
+            void form.submit().catch(() => undefined);
+          } }, [h(UiTextField, { ...form.bind('name'), label: '–' }), h(FormStatus, { form }), h(FormActions, { form })]);
+        },
+      });
+      await renderApp('/place', { user: testUser(),
+        features: [defineFeature({ name: 'place', routes: [{ path: 'place', name: 'place', component: Page }] })] });
+      const user = userEvent.setup();
+      const save = await screen.findByRole('button', { name: 'Save' });
+      const problem = new ApiError(422, 'RULE', 'Not possible now.');
+      for (const [next, focused] of [[() => Promise.resolve({}), save], [() => Promise.reject(problem), 'message'],
+        [() => Promise.reject(new Error('broken')), save]] as const) {
+        let settled = false;
+        answer = async () => {
+          await settle(); // the browser has taken the focus from the disabled button by now
+          expect(document.body).toHaveFocus();
+          settled = true;
+          return next();
+        };
+        await user.click(save);
+        await vi.waitFor(() => expect(settled).toBe(true));
+        await vi.waitFor(() => expect(focused === 'message' ? document.getElementById('place-status') : focused)
+          .toHaveFocus());
+      }
+    });
 });
 
 describe('messages of a form in the language of the page (Q-I18N-3)', () => {

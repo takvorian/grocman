@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { rememberFocus } from './focusReturn';
+import { keepingFocus, rememberFocus } from './focusReturn';
 
 function page(html: string): void {
   document.body.innerHTML = html;
@@ -56,5 +56,43 @@ describe('where the focus goes after an action (Q-UX-1, W00.7)', () => {
     page('');
     await restore();
     expect(document.body).toHaveFocus();
+  });
+
+  const DIALOG = '<main><h1>Units</h1><input id="field"><button id="save">Save</button>'
+    + '<div id="message" tabindex="-1">Refused.</div></main>';
+
+  /** As a save does: the pressed button is disabled while it runs (the test setup then takes the focus from it). */
+  async function save(): Promise<void> {
+    byId('save').setAttribute('disabled', '');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.body).toHaveFocus();
+    byId('save').removeAttribute('disabled');
+  }
+
+  it('M1-W0b (C2) Q-UX-1: after an action the focus is on its button again, after a refusal on the message', async () => {
+    page(DIALOG);
+    byId('save').focus();
+    await keepingFocus(save, () => undefined);
+    expect(byId('save')).toHaveFocus();
+    await keepingFocus(save, () => 'message');
+    expect(byId('message')).toHaveFocus();
+  });
+
+  it('M1-W0b (C2) Q-UX-1: also when the action fails; without its message element the button has the focus', async () => {
+    page(DIALOG);
+    byId('save').focus();
+    await expect(keepingFocus(async () => {
+      await save();
+      throw new Error('failed');
+    }, () => 'missing')).rejects.toThrow('failed');
+    expect(byId('save')).toHaveFocus();
+  });
+
+  it('M1-W0b (C2) Q-UX-1: a refusal takes the focus from no field', async () => {
+    page(DIALOG);
+    byId('field').focus();
+    await keepingFocus(() => Promise.resolve(), () => 'message');
+    expect(byId('field')).toHaveFocus();
   });
 });

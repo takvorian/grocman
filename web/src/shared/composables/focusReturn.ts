@@ -37,3 +37,27 @@ export function rememberFocus(): () => Promise<void> {
     }
   };
 }
+
+/**
+ * Q-UX-1, W00.7: runs an action whose pressed control is disabled or removed while it runs (`busy`): the browser takes
+ * the focus from it, and in a dialog Escape would no longer reach it. Afterwards the focus is never on `body`: it is
+ * where the action or the user put it, else on the message that says why the action was refused (`messageId`, asked
+ * afterwards, `undefined` when there is none; the element needs `tabindex="-1"`), else where `rememberFocus` returns it.
+ * A refusal takes the focus from the pressed button too, never from a field. `useForm`, `useSettingEntries` and
+ * `useDialogRequest` do this for every save.
+ */
+export async function keepingFocus<T>(action: () => Promise<T>, messageId?: () => string | undefined): Promise<T> {
+  const pressed = document.activeElement;
+  const restore = rememberFocus();
+  try {
+    return await action();
+  } finally {
+    await nextTick();
+    const message = messageId?.();
+    const onButton = pressed instanceof HTMLButtonElement && document.activeElement === pressed;
+    if (message !== undefined && (isFocusLost() || onButton)) {
+      document.getElementById(message)?.focus();
+    }
+    await restore();
+  }
+}

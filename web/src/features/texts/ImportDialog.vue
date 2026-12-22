@@ -3,7 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { ErrorCode, isApiError, type ApiError, type LanguageDetailsResponse, type TextImportResponse } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
 import {
-  serverFieldMessage, TRY_AGAIN, useStoredMessages, type StoredFieldMessage, type StoredText,
+  serverFieldMessage, TRY_AGAIN, useDialogRequest, useStoredMessages, type StoredFieldMessage, type StoredText,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -40,7 +40,6 @@ const languageFromFile = ref(false);
 const languageErrors = ref<StoredFieldMessage[]>([]);
 const file = ref<File | null>(null);
 const fileErrors = ref<StoredFieldMessage[]>([]);
-const busy = ref(false);
 const result = ref<TextImportResponse>();
 /** Nothing was imported: why, and the rejected texts by key with the server's reasons (in `language`). */
 interface Refusal {
@@ -49,6 +48,9 @@ interface Refusal {
   language: string;
 }
 const refusal = shallowRef<Refusal>();
+const MESSAGE_ID = 'texts-import-message';
+const { busy, run, close } = useDialogRequest({ messageId: MESSAGE_ID, refused: () => refusal.value !== undefined,
+  close: () => emit('close') });
 /** Q-I18N-3: the reasons are in another language than the page now: the keys alone are listed. */
 const foreignReasons = computed(() => refusal.value !== undefined && refusal.value.rejected.length > 0
   && refusal.value.language !== locale.value);
@@ -148,13 +150,16 @@ async function upload(): Promise<void> {
       args: [{ number: IMPORT_MAX_BYTES / BYTES_PER_MEBIBYTE }] }];
     return;
   }
-  if (!(await confirmLanguage(file.value))) {
-    return;
+  const chosen = file.value;
+  if (await confirmLanguage(chosen)) {
+    await run(() => send(chosen));
   }
-  busy.value = true;
+}
+
+async function send(chosen: File): Promise<void> {
   const pageLanguage = locale.value; // of the server's messages in the answer
   try {
-    result.value = await importTexts(language.value, file.value);
+    result.value = await importTexts(language.value, chosen);
     emit('imported');
   } catch (error) {
     if (!isApiError(error) || error.code === ErrorCode.UNAUTHENTICATED || error.code === ErrorCode.ABORTED) {
@@ -167,14 +172,12 @@ async function upload(): Promise<void> {
       return;
     }
     refused(error, pageLanguage);
-  } finally {
-    busy.value = false;
   }
 }
 </script>
 
 <template>
-  <UiDialog :open="open" :title="t('web.texts.importTitle')" :close-label="t('web.dialog.close')" @close="emit('close')">
+  <UiDialog :open="open" :title="t('web.texts.importTitle')" :close-label="t('web.dialog.close')" @close="close">
     <form class="texts-transfer" novalidate @submit.prevent="upload">
       <UiSelectField id="texts-import-language" :model-value="language" :label="t('web.texts.language')" required
         :placeholder="t('web.texts.chooseLanguage')" :errors="messages.fieldMessages(languageErrors, TRY_AGAIN)" :options="languages.map((entry) => ({ value: entry.code, label: t('web.texts.languageColumn', [entry.name, entry.code]) }))"
@@ -191,20 +194,22 @@ async function upload(): Promise<void> {
           <span>{{ t('web.texts.importUnknown', [format.number(result.unknownKeys)]) }}</span>
         </span>
       </UiMessage>
-      <UiMessage v-if="refusal !== undefined">
-        <span class="texts-transfer__result">
-          <span>{{ refusal.reasons.map((reason) => messages.text(reason, TRY_AGAIN)).join(' ') }}</span>
-          <span v-if="foreignReasons">{{ t(TRY_AGAIN) }}</span>
-          <ul v-if="refusal.rejected.length > 0" class="texts-transfer__rejected">
-            <li v-for="entry in refusal.rejected" :key="entry.key">
-              {{ foreignReasons ? entry.key : t('web.texts.importRejectedEntry', [entry.key, entry.message]) }}
-            </li>
-          </ul>
-        </span>
-      </UiMessage>
+      <div v-if="refusal !== undefined" :id="MESSAGE_ID" tabindex="-1">
+        <UiMessage>
+          <span class="texts-transfer__result">
+            <span>{{ refusal.reasons.map((reason) => messages.text(reason, TRY_AGAIN)).join(' ') }}</span>
+            <span v-if="foreignReasons">{{ t(TRY_AGAIN) }}</span>
+            <ul v-if="refusal.rejected.length > 0" class="texts-transfer__rejected">
+              <li v-for="entry in refusal.rejected" :key="entry.key">
+                {{ foreignReasons ? entry.key : t('web.texts.importRejectedEntry', [entry.key, entry.message]) }}
+              </li>
+            </ul>
+          </span>
+        </UiMessage>
+      </div>
       <div :class="['texts-transfer__actions', DIALOG_ACTIONS_CLASS]">
         <UiButton variant="secondary" :label="result === undefined ? t('web.form.cancel') : t('web.texts.importClose')"
-          @click="emit('close')" />
+          @click="close" />
         <UiButton type="submit" icon="upload" :label="t('web.texts.importStart')" :busy="busy" />
       </div>
     </form>

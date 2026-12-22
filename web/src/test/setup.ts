@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/vue';
 import { afterEach } from 'vitest';
+import { dropFocusOfDisabledElements } from './browserFocus';
 
 /** jsdom has no matchMedia: a light system scheme that never changes, as a default for tests. */
 if (typeof window !== 'undefined' && window.matchMedia === undefined) {
@@ -31,6 +32,10 @@ if (typeof window !== 'undefined' && window.ResizeObserver === undefined) {
       disconnect(): void {}
     },
   });
+}
+
+if (typeof document !== 'undefined') {
+  dropFocusOfDisabledElements();
 }
 
 afterEach(() => {

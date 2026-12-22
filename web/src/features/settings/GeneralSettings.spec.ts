@@ -365,4 +365,24 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
     void router.push('/formats');
     expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeInTheDocument();
   });
+
+  it('M1-W0b (C2) W23, Q-UX-1: after a save the focus is on "save", after a refusal without entry on the message, '
+    + 'after discarding on the first field', async () => {
+    const { user, server } = await openGeneral();
+    const button = () => screen.getByRole('button', { name: 'Save' });
+    await typeInto(user, 'Currency', 'NOK');
+    await save(user);
+    expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
+    expect(button()).toHaveFocus();
+    server.on('PUT', '/api/v1/settings', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Not possible now.'));
+    await typeInto(user, 'Currency', 'EUR');
+    await save(user);
+    const message = await screen.findByText(/Not possible now\./);
+    expect(document.activeElement).toHaveAttribute('tabindex', '-1');
+    expect(document.activeElement).toContainElement(message);
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await settle();
+    expect(document.activeElement?.id).toMatch(/^setting-general-/);
+  });
 });

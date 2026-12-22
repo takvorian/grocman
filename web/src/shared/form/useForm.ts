@@ -2,7 +2,7 @@ import {
   computed, nextTick, onScopeDispose, reactive, readonly, ref, shallowRef, type ComputedRef, type Ref, type VNode,
 } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
-import { isFocusLost } from '@/shared/composables/focusReturn';
+import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
 import { copyValues, sameValues } from './equality';
@@ -404,33 +404,21 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     focusFirst(error.fieldErrors.map((fieldError) => fieldError.field).filter(isShown));
   }
 
-  /**
-   * Q-UX-1: a refused save whose message belongs to no field: the save button was disabled while the save ran, so the
-   * browser took the focus from it, and in a dialog Escape would no longer reach it. The focus goes to the message.
-   */
-  async function keepFocus(pressed: Element | null): Promise<void> {
-    await nextTick();
-    if (isFocusLost() || (pressed instanceof HTMLButtonElement && document.activeElement === pressed)) {
-      document.getElementById(statusId)?.focus();
-    }
-  }
-
+  /** After any save the focus is never on `body` (`keepingFocus`): the save button was disabled while it ran. */
   async function submit(): Promise<R | undefined> {
     if (busy.value) {
       return undefined;
     }
-    const pressed = document.activeElement;
     leaveRequestsAtSave = leaveRequestCount();
-    const running = attemptSave();
-    saving = running.catch(() => undefined);
-    try {
-      return await running;
-    } finally {
-      saving = undefined;
-      if (formMessage.value !== undefined) {
-        await keepFocus(pressed);
+    return keepingFocus(async () => {
+      const running = attemptSave();
+      saving = running.catch(() => undefined);
+      try {
+        return await running;
+      } finally {
+        saving = undefined;
       }
-    }
+    }, () => (formMessage.value === undefined ? undefined : statusId));
   }
 
   async function attemptSave(): Promise<R | undefined> {

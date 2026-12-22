@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, watch } from 'vue';
 import { isApiError, type LanguageDetailsResponse } from '@/api';
-import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
+import { TRY_AGAIN, useDialogRequest, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import { downloadText } from '@/shared/list/csv';
 import { DIALOG_ACTIONS_CLASS, UiButton, UiDialog, UiMessage, UiSelectField } from '@/shared/ui';
@@ -17,8 +17,10 @@ const { t, locale } = useText();
 const messages = useStoredMessages();
 const language = ref(FALLBACK);
 const format = ref<TransferFormat>('properties');
-const busy = ref(false);
 const failure = shallowRef<StoredText>();
+const MESSAGE_ID = 'texts-export-message';
+const { busy, run, close } = useDialogRequest({ messageId: MESSAGE_ID, refused: () => failure.value !== undefined,
+  close: () => emit('close') });
 const FORMAT_LABELS = { properties: 'web.texts.formatProperties', json: 'web.texts.formatJson' } as const;
 
 watch(() => props.open, (open) => {
@@ -28,7 +30,6 @@ watch(() => props.open, (open) => {
 });
 
 async function download(): Promise<void> {
-  busy.value = true;
   failure.value = undefined;
   const pageLanguage = locale.value; // of the server's message in the answer
   try {
@@ -41,24 +42,24 @@ async function download(): Promise<void> {
     }
     failure.value = error.detail === '' ? { key: textKey('web.texts.transferFailed') }
       : { text: error.detail, language: pageLanguage };
-  } finally {
-    busy.value = false;
   }
 }
 </script>
 
 <template>
-  <UiDialog :open="open" :title="t('web.texts.exportTitle')" :close-label="t('web.dialog.close')" @close="emit('close')">
-    <form id="texts-export" class="texts-transfer" novalidate @submit.prevent="download">
+  <UiDialog :open="open" :title="t('web.texts.exportTitle')" :close-label="t('web.dialog.close')" @close="close">
+    <form id="texts-export" class="texts-transfer" novalidate @submit.prevent="run(download)">
       <UiSelectField id="texts-export-language" v-model="language" :label="t('web.texts.language')"
         :options="languages.map((entry) => ({ value: entry.code, label: t('web.texts.languageColumn', [entry.name, entry.code]) }))" />
       <UiSelectField id="texts-export-format" :model-value="format" :label="t('web.texts.format')"
         :options="TRANSFER_FORMATS.map((value) => ({ value, label: t(FORMAT_LABELS[value]) }))"
         @update:model-value="format = $event as TransferFormat" />
       <p class="texts-transfer__hint">{{ t('web.texts.exportHint') }}</p>
-      <UiMessage v-if="failure !== undefined">{{ messages.text(failure, TRY_AGAIN) }}</UiMessage>
+      <div v-if="failure !== undefined" :id="MESSAGE_ID" tabindex="-1">
+        <UiMessage>{{ messages.text(failure, TRY_AGAIN) }}</UiMessage>
+      </div>
       <div :class="['texts-transfer__actions', DIALOG_ACTIONS_CLASS]">
-        <UiButton variant="secondary" :label="t('web.form.cancel')" @click="emit('close')" />
+        <UiButton variant="secondary" :label="t('web.form.cancel')" @click="close" />
         <UiButton type="submit" icon="download" :label="t('web.texts.download')" :busy="busy" />
       </div>
     </form>

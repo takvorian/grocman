@@ -1,7 +1,8 @@
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId } from 'vue';
 import {
   api, call, ErrorCode, isApiError, type ApiError, type SettingChangeRequest, type SettingResponse,
 } from '@/api';
+import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
 import { developerLog } from '@/shared/composables/developerLog';
 import { confirm } from '@/shared/composables/confirmation';
 import {
@@ -86,7 +87,8 @@ export function settingFieldId(key: string): string {
  * version read with it; a 409 is resolved per entry (the entries someone else changed meanwhile show the current
  * value with a message, the user's other changes stay); field errors land at their entry. After saving, the answer
  * goes to `options.applied`, so that time zone, currency and week start apply at once. A setting the user may not
- * change (`changeable` of the contract) is shown read-only and never sent. A setting without texts, or
+ * change (`changeable` of the contract) is shown read-only, so it never differs from the
+ * stored value and is never sent. A setting without texts, or
  * with an enum the web app does not declare (`shared/i18n/dynamicKeys.ts`), is not shown (never a raw key).
  */
 export function useSettingEntries(options: SettingEntriesOptions) {
@@ -96,6 +98,8 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   const loading = ref(true);
   const busy = ref(false);
   const message = shallowRef<SettingsMessage | undefined>();
+  /** The id of the element around the message; it has the focus after a refusal that belongs to no entry. */
+  const statusId = useId();
 
   function changed(entry: Omit<SettingEntry, 'errors'>): boolean {
     if (entry.setting.secret) {
@@ -200,9 +204,15 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     }
   }
 
-  function discard(): void {
+  /** The "discard" button is disabled now: the focus goes to the first field, which shows the state again (Q-UX-1). */
+  async function discard(): Promise<void> {
     entries.value = entries.value.map((entry) => fresh(entry.setting, entry.texts));
     message.value = undefined;
+    await nextTick();
+    if (isFocusLost()) {
+      entries.value.map((entry) => document.getElementById(settingFieldId(entry.setting.key)))
+        .find((field) => field !== null)?.focus();
+    }
   }
 
   function changeFor(entry: MutableEntry): SettingChangeRequest {
@@ -293,14 +303,17 @@ export function useSettingEntries(options: SettingEntriesOptions) {
       : textKey('web.settings.conflict.retry') };
   }
 
-  async function send(sent: MutableEntry[]): Promise<boolean> {
-    const running = sendNow(sent);
-    saving = running.catch(() => undefined);
-    try {
-      return await running;
-    } finally {
-      saving = undefined;
-    }
+  /** After any save the focus is never on `body` (`keepingFocus`): the pressed button was disabled while it ran. */
+  function send(sent: MutableEntry[]): Promise<boolean> {
+    return keepingFocus(async () => {
+      const running = sendNow(sent);
+      saving = running.catch(() => undefined);
+      try {
+        return await running;
+      } finally {
+        saving = undefined;
+      }
+    }, () => (message.value?.tone === 'error' ? statusId : undefined));
   }
 
   async function sendNow(sent: MutableEntry[]): Promise<boolean> {
@@ -337,7 +350,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
     if (busy.value) {
       return false;
     }
-    const toSend = entries.value.filter((entry) => changed(entry) && entry.setting.changeable);
+    const toSend = entries.value.filter(changed);
     if (!checkInputs(toSend)) {
       message.value = { tone: 'error', key: textKey('web.settings.invalid.fields') };
       await focusFirstError();
@@ -366,7 +379,7 @@ export function useSettingEntries(options: SettingEntriesOptions) {
   return {
     entries: computed<readonly SettingEntry[]>(() => entries.value
       .map((entry) => ({ ...entry, errors: stored.fieldMessages(entry.errors) }))),
-    loading, busy, message, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed,
+    loading, busy, message, statusId, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed,
   };
 }
 
