@@ -36,12 +36,21 @@ interface ListSource {
   local: boolean;
 }
 
-/** What a file says about its lists; `sortField` and the field of `defaultSort`, both literals. */
-function readList(file: string): ListSource {
+/**
+ * What a file says about its lists; `sortField` and the field of `defaultSort`, both literals: a field that comes from
+ * elsewhere (`{ sortField }`, a variable) could not be checked and is refused.
+ */
+function readList(file: string, codes: readonly string[] = codeOf(file)): ListSource {
   const found: ListSource = { sortFields: [], operations: [], local: false };
+  const isInDefaultSort = (node: ts.Node): boolean => ts.isPropertyAssignment(node.parent.parent)
+    && node.parent.parent.name.getText() === 'defaultSort';
   const visit = (node: ts.Node): void => {
+    if (ts.isShorthandPropertyAssignment(node) && (node.name.text === 'sortField' || node.name.text === 'defaultSort'
+      || (node.name.text === 'field' && isInDefaultSort(node)))) {
+      throw new Error(`${file}: { ${node.name.text} } is not a literal`);
+    }
     if (ts.isPropertyAssignment(node) && (node.name.getText() === 'sortField' || (node.name.getText() === 'field'
-      && ts.isPropertyAssignment(node.parent.parent) && node.parent.parent.name.getText() === 'defaultSort'))) {
+      && isInDefaultSort(node)))) {
       expect(ts.isStringLiteral(node.initializer), `${file}: ${node.getText()} is a literal`).toBe(true);
       found.sortFields.push((node.initializer as ts.StringLiteral).text);
     }
@@ -54,7 +63,7 @@ function readList(file: string): ListSource {
     }
     ts.forEachChild(node, visit);
   };
-  codeOf(file).forEach((code) => visit(ts.createSourceFile('source.ts', code, ts.ScriptTarget.Latest, true)));
+  codes.forEach((code) => visit(ts.createSourceFile('source.ts', code, ts.ScriptTarget.Latest, true)));
   return { ...found, operations: INDIRECT[file] ?? found.operations };
 }
 
@@ -73,6 +82,17 @@ describe('sort fields of the lists (W00.6, API-C-4)', () => {
   it('M1-W0b (A6) API-C-4: the lists of the features are found', () => {
     expect(lists).toEqual(expect.arrayContaining(['features/users/UserListView.vue', 'features/keys/KeysView.vue',
       'shared/account/AccessTokens.vue']));
+  });
+
+  it('M1-W0b (A6) API-C-4: a sort field that is no literal is refused, also as a shorthand property', () => {
+    const list = (code: string) => () => readList('Snippet.vue', [code]);
+    expect(list("columns([{ key: 'a', sortField: 'name' }]); useListView({ defaultSort: { field: 'id' } })")().sortFields)
+      .toEqual(['name', 'id']);
+    for (const code of ["columns([{ key: 'a', sortField }])", 'useListView({ defaultSort: { field } })',
+      'useListView({ defaultSort })', "columns([{ key: 'a', sortField: other }])"]) {
+      expect(list(code), code).toThrow(/literal/);
+    }
+    expect(list('call({ field })'), 'another field').not.toThrow();
   });
 
   it.each(lists)('M1-W0b (A6) W00.6, API-C-4: %s sorts only by fields its endpoint can sort by', (file) => {
