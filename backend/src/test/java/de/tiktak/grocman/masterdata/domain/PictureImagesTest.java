@@ -12,10 +12,17 @@ import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.file.domain.FileTooLargeException;
 import de.tiktak.grocman.file.domain.FileType;
 import de.tiktak.grocman.file.domain.SampleFiles;
+import java.awt.Color;
+import java.awt.color.ColorSpace;
+import java.awt.color.ICC_Profile;
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,6 +45,18 @@ class PictureImagesTest {
     /** Most bytes of a segment behind its length field. */
     private static final int MAX_CONTENT = 0xFFFF - 2;
     private static final Duration QUICKLY = Duration.ofSeconds(2);
+
+    /** JPEG markers: what a stored photo consists of, and segments that carry metadata. */
+    private static final int START_OF_IMAGE = 0xD8;
+    private static final int JFIF = 0xE0;
+    private static final int QUANTIZATION = 0xDB;
+    private static final int FRAME = 0xC0;
+    private static final int HUFFMAN = 0xC4;
+    private static final int ICC = 0xE2;
+    private static final int PHOTOSHOP = 0xED;
+    private static final int COMMENT = 0xFE;
+    /** Stands for what a photo tells about its owner. */
+    private static final String SECRET = "Position-of-the-kitchen";
 
     private final PictureImages images = new PictureImages();
 
@@ -83,6 +102,94 @@ class PictureImagesTest {
         assertThat(FileType.detect(picture)).contains(FileType.PNG);
         assertThat(TestImages.read(picture).getColorModel().hasAlpha()).isTrue();
         assertThat(TestImages.read(picture).getWidth()).isEqualTo(1024);
+    }
+
+    @Test // FM-P-9: an alpha channel nobody uses does not make a photo a PNG; one translucent pixel does
+    void alphaChannel_countsOnlyWhenUsed() {
+        for (int width : new int[] {40, 2000}) {
+            byte[] opaque = images.prepare(PictureUse.PRODUCT, TestImages.opaquePngWithAlpha(width, width / 2));
+            assertThat(FileType.detect(opaque)).as("opaque, %d px", width).contains(FileType.JPEG);
+            BufferedImage picture = TestImages.read(opaque);
+            assertThat(picture.getWidth()).isEqualTo(Math.min(width, PictureUse.PRODUCT.maxEdge()));
+            assertThat((picture.getRGB(2, 2) >> 16) & 0xFF).isGreaterThan(200);
+            assertThat(picture.getRGB(picture.getWidth() - 3, 2) & 0xFF).isGreaterThan(200);
+        }
+
+        byte[] translucent = images.prepare(PictureUse.PRODUCT, TestImages.pngWithOneTranslucentPixel(40, 20));
+        assertThat(FileType.detect(translucent)).contains(FileType.PNG);
+        assertThat(TestImages.read(translucent).getRGB(39, 19) >>> 24).isEqualTo(0xFE);
+        assertThat(FileType.detect(logo(TestImages.opaquePngWithAlpha(40, 20)))).contains(FileType.PNG);
+    }
+
+    /**
+     * FM-P-9: a stored photo says nothing about where, when and with what it was taken: position (EXIF), XMP, comments
+     * and every other metadata segment are gone, only what is needed to draw it is left.
+     */
+    @Test
+    void productPhoto_hasNoMetadata() {
+        byte[] photo = TestImages.withOrientation(TestImages.jpeg(300, 200), ExifOrientation.NORMAL, true);
+        photo = TestImages.withSegments(photo, COMMENT, ascii(SECRET + " comment"), 1);
+        photo = TestImages.withSegments(photo, PHOTOSHOP, ascii("Photoshop 3.0\0" + SECRET), 1);
+        photo = TestImages.withSegments(photo, JpegSegments.APP1, ascii("http://ns.adobe.com/xap/1.0/\0" + SECRET), 1);
+        photo = TestImages.withSegments(photo, JpegSegments.APP1, gpsExif(), 1);
+        assertThat(text(photo)).contains(SECRET, "Exif");
+
+        byte[] stored = images.prepare(PictureUse.PRODUCT, photo);
+
+        assertThat(FileType.detect(stored)).contains(FileType.JPEG);
+        assertThat(text(stored)).doesNotContain(SECRET, "Exif", "ns.adobe.com", "Photoshop", "ICC_PROFILE");
+        assertThat(markers(stored))
+                .containsOnly(START_OF_IMAGE, JFIF, QUANTIZATION, FRAME, HUFFMAN, JpegSegments.START_OF_SCAN);
+    }
+
+    /** FM-P-9: the colour profile of a photo is applied to its colours, then dropped like all other metadata. */
+    @Test
+    void colourProfile_isAppliedAndDropped() {
+        byte[] profile = ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB).getData();
+        byte[] segment = ByteBuffer.allocate(14 + profile.length).put(ascii("ICC_PROFILE\0")).put((byte) 1)
+                .put((byte) 1).put(profile).array();
+        byte[] plain = TestImages.plainJpeg(64, 64, new Color(100, 100, 100));
+        int jfifEnd = 2 + 2 + ByteBuffer.wrap(plain).getShort(4);
+        byte[] rest = Arrays.copyOfRange(plain, jfifEnd, plain.length);
+        byte[] tail = TestImages.withSegments(ByteBuffer.allocate(2 + rest.length).put(plain, 0, 2).put(rest).array(),
+                ICC, segment, 1);
+        byte[] photo = ByteBuffer.allocate(jfifEnd + tail.length - 2).put(plain, 0, jfifEnd)
+                .put(tail, 2, tail.length - 2).array();
+
+        byte[] stored = images.prepare(PictureUse.PRODUCT, photo);
+
+        assertThat(TestImages.read(stored).getRGB(32, 32) & 0xFF).as("linear 100 in sRGB").isBetween(160, 176);
+        assertThat(markers(stored)).doesNotContain(ICC);
+    }
+
+    /** An EXIF segment with a GPS directory that holds a position note. */
+    private static byte[] gpsExif() {
+        byte[] note = ascii(SECRET + "\0");
+        ByteBuffer exif = ByteBuffer.allocate(6 + 8 + 18 + 18 + note.length).put(ascii("Exif\0\0"));
+        exif.put(ascii("MM")).putShort((short) 42).putInt(8);
+        exif.putShort((short) 1).putShort((short) 0x8825).putShort((short) 4).putInt(1).putInt(26).putInt(0);
+        exif.putShort((short) 1).putShort((short) 0x001C).putShort((short) 7).putInt(note.length).putInt(44).putInt(0);
+        return exif.put(note).array();
+    }
+
+    private static byte[] ascii(String text) {
+        return text.getBytes(StandardCharsets.US_ASCII);
+    }
+
+    private static String text(byte[] content) {
+        return new String(content, StandardCharsets.ISO_8859_1);
+    }
+
+    /** The markers of {@code jpeg} before its picture data. */
+    private static Set<Integer> markers(byte[] jpeg) {
+        JpegSegments segments = new JpegSegments(jpeg);
+        Set<Integer> markers = new HashSet<>();
+        int marker;
+        do {
+            marker = segments.next().marker();
+            markers.add(marker);
+        } while (marker != JpegSegments.START_OF_SCAN);
+        return markers;
     }
 
     @Test // FM-P-9: product pictures pass the same safety checks as logos

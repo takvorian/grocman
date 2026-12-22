@@ -6,6 +6,7 @@ import static de.tiktak.grocman.masterdata.api.ProductFixtures.PRODUCTS;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.id;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -68,9 +69,8 @@ class ProductPicturesIT {
         JsonNode photo = api.expect(upload(product, 0, TestImages.jpeg(2048, 1024), WRITER), 200);
         assertThat(photo.get("version").asLong()).isEqualTo(1);
         long photoFile = photo.get("pictureFileId").asLong();
-        BufferedImage stored = TestImages.read(mvc.perform(org.springframework.test.web.servlet.request
-                .MockMvcRequestBuilders.get("/api/v1/files/" + photoFile).with(READER)).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsByteArray());
+        BufferedImage stored = TestImages.read(mvc.perform(get("/api/v1/files/" + photoFile).with(READER))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
         assertThat(stored.getWidth()).isEqualTo(1024);
         assertThat(stored.getHeight()).isEqualTo(512);
         FileMetadata metadata = files.metadata(photoFile);
@@ -100,6 +100,20 @@ class ProductPicturesIT {
                 .asLong();
         api.deleteAs(path, 4, WRITER).andExpect(status().isNoContent());
         assertThat(files.exists(second)).isFalse();
+    }
+
+    @Test // FM-P-9, API-C-6: a picture is only removed by someone who has seen the product as it is
+    void removal_checksTheVersion() throws Exception {
+        JsonNode product = fixtures.createProduct();
+        String path = PRODUCTS + "/" + id(product);
+        long picture = api.expect(upload(product, 0, TestImages.png(20, 20), WRITER), 200).get("pictureFileId")
+                .asLong();
+
+        mvc.perform(delete(path + "/picture").param("version", "0").with(WRITER)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.CONCURRENT_MODIFICATION));
+
+        api.getAs(path, READER).andExpect(jsonPath("$.pictureFileId").value(picture));
+        assertThat(files.exists(picture)).isTrue();
     }
 
     @Test // FM-P-9, D30: the checks of the logos apply; version and permission are needed

@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -171,6 +172,23 @@ public final class TestImages {
         return write(halves(width, height, BufferedImage.TYPE_INT_ARGB, new Color(0, 0, 0, 0), Color.GREEN), "png");
     }
 
+    /** An opaque PNG that carries an alpha channel all the same, as screenshots do. */
+    public static byte[] opaquePngWithAlpha(int width, int height) {
+        return write(halves(width, height, BufferedImage.TYPE_INT_ARGB, Color.RED, Color.BLUE), "png");
+    }
+
+    /** A PNG that is opaque except for one pixel, the last one, which lets a little through. */
+    public static byte[] pngWithOneTranslucentPixel(int width, int height) {
+        BufferedImage image = halves(width, height, BufferedImage.TYPE_INT_ARGB, Color.RED, Color.BLUE);
+        image.setRGB(width - 1, height - 1, 0xFE0000FF);
+        return write(image, "png");
+    }
+
+    /** An opaque JPEG of one colour. */
+    public static byte[] plainJpeg(int width, int height, Color color) {
+        return write(halves(width, height, BufferedImage.TYPE_INT_RGB, color, color), "jpeg");
+    }
+
     /** An opaque PNG. */
     public static byte[] png(int width, int height) {
         return write(halves(width, height, BufferedImage.TYPE_INT_RGB, Color.RED, Color.BLUE), "png");
@@ -215,7 +233,7 @@ public final class TestImages {
     private static BufferedImage halves(int width, int height, int type, Color left, Color right) {
         BufferedImage image = new BufferedImage(width, height, type);
         Graphics2D graphics = image.createGraphics();
-        graphics.setComposite(java.awt.AlphaComposite.Src);
+        graphics.setComposite(AlphaComposite.Src);
         graphics.setColor(left);
         graphics.fillRect(0, 0, width / 2, height);
         graphics.setColor(right);

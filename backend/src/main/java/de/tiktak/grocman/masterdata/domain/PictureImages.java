@@ -15,6 +15,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.imageio.IIOImage;
@@ -35,8 +36,8 @@ import org.springframework.stereotype.Component;
  * {@link PictureUse#maxEdge()} px edge length keeping the aspect ratio (never scaled up), written as PNG or JPEG.
  *
  * <ul>
- *   <li>PNG for every logo and everything with transparency, JPEG for opaque product pictures ({@link PictureUse}).
- *       Writing a new file also drops all metadata of the upload (camera, location).</li>
+ *   <li>PNG for every logo and everything with transparent pixels, JPEG for product pictures without any
+ *       ({@link PictureUse}). Writing a new file also drops all metadata of the upload (camera, location).</li>
  *   <li>SVG is refused: scripts in SVG would run in the browser (see the file module). WebP is refused because the
  *       JDK cannot decode it.</li>
  *   <li>Decompression bombs: the pixel size is read from the header and refused beyond {@value #MAX_SOURCE_EDGE} px
@@ -75,6 +76,9 @@ public class PictureImages {
     private static final String JPEG_FORMAT = "jpeg";
     /** Quality of stored photos: no visible loss at a tenth of the size of a PNG. */
     private static final float JPEG_QUALITY = 0.88f;
+    /** Position and highest value of the alpha part of an ARGB pixel. */
+    private static final int ALPHA_SHIFT = 24;
+    private static final int OPAQUE = 0xFF;
     /** Decoding with subsampling leaves at least twice the target size for a smooth reduction. */
     private static final int DECODE_MARGIN = 2;
 
@@ -203,7 +207,7 @@ public class PictureImages {
     }
 
     private static byte[] encode(BufferedImage image, PictureUse use) {
-        boolean jpeg = use.isPhoto() && !image.getColorModel().hasAlpha();
+        boolean jpeg = use.isPhoto() && isOpaque(image);
         ImageWriter writer = ImageIO.getImageWritersByFormatName(jpeg ? JPEG_FORMAT : PNG_FORMAT).next();
         ImageWriteParam param = writer.getDefaultWriteParam();
         if (jpeg) {
@@ -213,13 +217,43 @@ public class PictureImages {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ImageOutputStream output = new MemoryCacheImageOutputStream(bytes)) {
             writer.setOutput(output);
-            writer.write(null, new IIOImage(image, null, null), param);
+            writer.write(null, new IIOImage(jpeg ? withoutAlpha(image) : image, null, null), param);
         } catch (IOException impossible) {
             throw new UncheckedIOException("Writing to memory failed", impossible);
         } finally {
             writer.dispose();
         }
         return bytes.toByteArray();
+    }
+
+    /** Whether every pixel is opaque; many PNGs (screenshots, exports) carry an alpha channel without using it. */
+    private static boolean isOpaque(BufferedImage image) {
+        if (!image.getColorModel().hasAlpha()) {
+            return true;
+        }
+        int[] row = new int[image.getWidth()];
+        for (int y = 0; y < image.getHeight(); y++) {
+            image.getRGB(0, y, row.length, 1, row, 0, row.length);
+            if (Arrays.stream(row).anyMatch(pixel -> pixel >>> ALPHA_SHIFT != OPAQUE)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The JPEG writer refuses pictures with an alpha channel. */
+    private static BufferedImage withoutAlpha(BufferedImage opaque) {
+        if (!opaque.getColorModel().hasAlpha()) {
+            return opaque;
+        }
+        BufferedImage copy = new BufferedImage(opaque.getWidth(), opaque.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = copy.createGraphics();
+        try {
+            graphics.drawImage(opaque, 0, 0, null);
+        } finally {
+            graphics.dispose();
+        }
+        return copy;
     }
 
     private static ValidationException invalidFile(String code, Object... args) {
