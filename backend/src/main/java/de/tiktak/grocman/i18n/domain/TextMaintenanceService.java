@@ -48,7 +48,6 @@ public class TextMaintenanceService {
     private static final String LANGUAGE = ".language";
     private static final String TEXT = ".text";
 
-
     private final LanguageRepository languages;
     private final UiTextRepository texts;
     private final ApplicationEventPublisher events;

@@ -30,6 +30,17 @@ class TextPatternTest {
         assertThat(TextPattern.isBlank(text)).isTrue();
     }
 
+    @ParameterizedTest // M1-B0 (5): characters that look empty although Unicode calls them letters, marks or symbols
+    @ValueSource(ints = {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0})
+    void invisibleFillers_areBlankAloneAndCombined(int filler) {
+        String text = Character.toString(filler);
+
+        assertThat(TextPattern.INVISIBLE_FILLERS).contains(filler);
+        assertThat(TextPattern.isBlank(text)).isTrue();
+        assertThat(TextPattern.isBlank(" " + text + text + "\u200B")).isTrue();
+        assertThat(TextPattern.isBlank(text + "a")).isFalse();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"a", " a ", "\u200Bx", ".", "{0}", "\u00E4", "\u0301", "\uD83D\uDE00", "\u2800x"})
     void visibleTexts(String text) {
