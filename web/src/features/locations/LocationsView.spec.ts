@@ -67,7 +67,7 @@ describe('locations (W08.1)', () => {
       const { server } = await renderPage();
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Locations & containers');
       expect(within(locationTable()).getAllByRole('columnheader').map((head) => plain(head.textContent))).toEqual([
-        'Name', 'Position', 'Type', 'Description', 'Stock entries', 'Consume location for products', 'Active', 'Actions']);
+        'Name', 'No.', 'Type', 'Description', 'Stock entries', 'Consume location for products', 'Active', 'Actions']);
       expect(rowsOf(locationTable())).toEqual([
         ['Fridge', '1', 'Cooling', 'Kitchen', '24', '31', 'Yes'],
         ['Freezer', '2', 'Freezer', '–', '18', '0', 'Yes'],
@@ -270,6 +270,25 @@ describe('deleting and deactivating (W08.3)', () => {
     expect(document.body).not.toHaveFocus();
   });
 
+  it('W08.3, Q-I18N-3: a shown refusal follows a language switch: own texts are translated, server texts step back',
+    async () => {
+      const { user, server, state } = await renderPage();
+      state.locations[2]!.version = 4;
+      await chooseAction(user, locationTable(), 'Pantry', 'Deactivate');
+      await screen.findByText(CONFLICT);
+      await switchLanguage(server, user, 'Deutsch');
+      expect(await screen.findByText(/^Diese Einträge wurden inzwischen von jemand anderem geändert/)).toBeInTheDocument();
+      await switchLanguage(server, user, 'English');
+      state.locations[2]!.usage.stockEntries = 1;
+      await chooseAction(user, locationTable(), 'Pantry', 'Delete');
+      await answerDeletion(user, 'Pantry');
+      await screen.findByText(IN_USE);
+      await switchLanguage(server, user, 'Deutsch');
+      expect(await screen.findByText(/^Die Begründung des Servers liegt in dieser Sprache nicht vor/)).toBeInTheDocument();
+      expect(screen.queryByText(IN_USE)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Deaktivieren' })).toBeInTheDocument();
+    });
+
   it('W08.3, W00.7: deactivating a location someone else changed says so and shows the current one', async () => {
     const { user, state } = await renderPage();
     Object.assign(state.locations[2]!, { name: 'Store room', version: 4 });
@@ -361,7 +380,7 @@ describe('container types (W08.4)', () => {
   it('W08.4, FM-CT-1: name, empty weight in grams, capacity, note, uses and active, in the user\'s order', async () => {
     await renderPage();
     expect(within(containerTable()).getAllByRole('columnheader').map((head) => plain(head.textContent))).toEqual([
-      'Name', 'Position', 'Empty weight (g)', 'Capacity', 'Note', 'Uses', 'Active', 'Actions']);
+      'Name', 'No.', 'Empty weight (g)', 'Capacity', 'Note', 'Uses', 'Active', 'Actions']);
     expect(rowsOf(containerTable())).toEqual([
       ['Clip jar 1 l', '1', '345', '1,000 ml', 'With a rubber ring', '12', 'Yes'],
       ['Screw jar', '2', '240.5', '–', '–', '0', 'Yes'],

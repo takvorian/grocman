@@ -37,11 +37,11 @@ const columns = listColumns<ContainerType>()([
     sortField: 'sortOrder' },
   { key: 'tareWeight', label: textKey('web.locations.containerType.tareWeight'), type: 'number',
     value: (type) => type.tareWeight, sortField: 'tareWeight', fractionDigits: AMOUNT_FRACTION_DIGITS },
-  { key: 'capacity', label: textKey('web.locations.containerType.capacity'), singleLine: true,
+  { key: 'capacity', label: textKey('web.locations.containerType.capacityColumn'), singleLine: true,
     value: ({ capacityAmount, capacityUnit }) => (capacityAmount === undefined || capacityUnit === undefined ? undefined
       : format.amount(capacityAmount, capacityUnit.abbreviation)) },
   { key: 'note', label: textKey('web.locations.containerType.note'), value: (type) => type.note,
-    width: { min: 6, max: 14 } },
+    width: { min: 5, max: 14 } },
   // the contract gives one count of all uses, not the stock entries alone
   { key: 'usageCount', label: textKey('web.locations.containerType.usageCount'), type: 'number',
     value: (type) => type.usageCount },

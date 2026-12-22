@@ -31,13 +31,13 @@ const chosen = useChosenRecord('locations', 'location', useTemplateRef<RecordPan
 
 const columns = listColumns<Location>()([
   { key: 'name', label: textKey('web.locations.location.name'), value: (location) => location.name, sortField: 'name',
-    hideable: false, width: { min: 6, max: 14 } },
+    hideable: false, width: { min: 7, max: 14 } },
   { key: 'sortOrder', label: textKey('web.locations.sortOrder'), type: 'number', value: (location) => location.sortOrder,
     sortField: 'sortOrder' },
   { key: 'type', label: textKey('web.locations.location.type'), value: (location) =>
     t(enumKey('LocationType', location.type)), sortField: 'type' },
   { key: 'description', label: textKey('web.locations.location.description'), value: (location) => location.description,
-    width: { min: 6, max: 14 } },
+    width: { min: 5, max: 14 } },
   { key: 'stockEntries', label: textKey('web.locations.stockEntries'), type: 'number',
     value: ({ usage }) => usage.stockEntries },
   { key: 'consumeLocation', label: textKey('web.locations.location.consumeLocation'), type: 'number',
