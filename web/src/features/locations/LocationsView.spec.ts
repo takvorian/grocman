@@ -1,0 +1,524 @@
+import { screen, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { Permission } from '@/api';
+import { renderApp, settle, type AppOptions } from '@/test/app';
+import { testUser, withPermissions } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
+import {
+  CONTAINER_TYPES_PATH, household, installLocationsServer, LOCATIONS_PATH,
+} from '@/test/locations/locationsServer';
+import {
+  answerDeletion, chooseAction, holdAnswers, lastQuery, plain, replace, rowsOf, sent, type User,
+} from '@/test/pageActions';
+
+const READER: Permission[] = ['MASTERDATA_READ'];
+const WRITER: Permission[] = ['MASTERDATA_READ', 'MASTERDATA_WRITE'];
+const IN_USE = 'The location is in use and cannot be deleted. Deactivate it instead.';
+const CONFLICT = /^Someone else has changed these entries in the meantime/;
+
+interface PageOptions extends AppOptions {
+  permissions?: Permission[];
+}
+
+async function renderPage(path = '/locations', options: PageOptions = {}) {
+  const state = household();
+  const app = await renderApp(path, {
+    ...options, user: options.user ?? withPermissions(...(options.permissions ?? WRITER)),
+    before: (server) => {
+      installLocationsServer(server, state);
+      options.before?.(server);
+    },
+  });
+  await screen.findByRole('link', { name: 'Fridge' });
+  await screen.findByRole('link', { name: 'Screw jar' });
+  return { ...app, state, user: userEvent.setup({ delay: null }) };
+}
+
+async function renderChosen(kind: 'Location' | 'Container type', id: number, name: string, options: PageOptions = {}) {
+  const parameter = kind === 'Location' ? 'location' : 'containerType';
+  const app = await renderPage(`/locations?${parameter}=${id}`, options);
+  await screen.findByRole('heading', { name: `${kind} “${name}”` });
+  return app;
+}
+
+const locationTable = () => screen.getByRole('table', { name: 'Locations' });
+const containerTable = () => screen.getByRole('table', { name: 'Container types' });
+const panel = (title: string) => within(screen.getByRole('region', { name: title }));
+const section = (name: string) => within(screen.getByRole('group', { name }));
+const names = (table: HTMLElement) => within(table).queryAllByRole('rowheader').map((cell) => plain(cell.textContent));
+const orderList = (name: string) => screen.getByRole('list', { name });
+/** The names in the order list, read from the handles. */
+const orderOf = (list: HTMLElement) => within(list).getAllByRole('button', { name: /^Move “[^”]*”$/ })
+  .map((handle) => (handle.getAttribute('aria-label') ?? handle.textContent).trim().slice('Move “'.length, -1));
+
+async function openOrder(user: User, part: 'Locations' | 'Container types') {
+  const head = screen.getAllByRole('button', { name: 'Change order' })[part === 'Locations' ? 0 : 1]!;
+  await user.click(head);
+  return screen.findByRole('list', { name: `${part} in their order` });
+}
+
+const readyToMove = (name: string) => vi.waitFor(() => expect(screen.getByRole('button', { name }))
+  .not.toHaveAttribute('aria-disabled'));
+
+describe('locations (W08.1)', () => {
+  it('W08.1: type, description, stock entries, "consume location for n products" and active, in the user\'s order',
+    async () => {
+      const { server } = await renderPage();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Locations & containers');
+      expect(within(locationTable()).getAllByRole('columnheader').map((head) => plain(head.textContent))).toEqual([
+        'Name', 'Position', 'Type', 'Description', 'Stock entries', 'Consume location for products', 'Active', 'Actions']);
+      expect(rowsOf(locationTable())).toEqual([
+        ['Fridge', '1', 'Cooling', 'Kitchen', '24', '31', 'Yes'],
+        ['Freezer', '2', 'Freezer', '–', '18', '0', 'Yes'],
+        ['Pantry', '3', 'Normal', 'Tins, vegetables', '0', '0', 'Yes'],
+        ['Café shelf', '4', 'Normal', '–', '0', '0', 'No'],
+      ]);
+      expect(lastQuery(server, LOCATIONS_PATH)).toMatchObject({ sort: 'sortOrder,asc' });
+    });
+
+  it('W08.1, W00.3: the page in German', async () => {
+    await renderPage('/locations', { user: { ...withPermissions(...WRITER), language: 'de' }, storedLanguage: 'de' });
+    const table = await screen.findByRole('table', { name: 'Lagerorte' });
+    expect(rowsOf(table)[0]).toEqual(['Fridge', '1', 'Kühlung', 'Kitchen', '24', '31', 'Ja']);
+    expect(rowsOf(screen.getByRole('table', { name: 'Behälterarten' }))[1]?.slice(0, 3)).toEqual(['Screw jar', '2', '240,5']);
+  });
+
+  it('W08.1: search, type and active narrow the list on the server', async () => {
+    const { user, server } = await renderPage();
+    const list = section('Locations');
+    await user.type(list.getByRole('searchbox', { name: 'Search name' }), 'cafe');
+    await vi.waitFor(() => expect(names(locationTable())).toEqual(['Café shelf']));
+    await user.clear(list.getByRole('searchbox', { name: 'Search name' }));
+    await user.selectOptions(list.getByRole('combobox', { name: 'Type' }), 'Normal');
+    await user.selectOptions(list.getByRole('combobox', { name: 'Active' }), 'Active only');
+    await vi.waitFor(() => expect(names(locationTable())).toEqual(['Pantry']));
+    expect(lastQuery(server, LOCATIONS_PATH)).toMatchObject({ type: 'NORMAL', active: 'true' });
+  });
+
+  it('W08.1: a new location is created in a dialog, stands at the end and is chosen', async () => {
+    const { user, server, router } = await renderPage();
+    await user.click(screen.getByRole('button', { name: 'New location' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New location' }));
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(dialog.getByRole('textbox', { name: 'Name' }))
+      .toHaveAccessibleDescription('Please fill in this field.'));
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'fridge');
+    await user.selectOptions(dialog.getByRole('combobox', { name: 'Type' }), 'Cooling');
+    expect(dialog.queryByText(/^Cooling: stock here/)).toBeNull(); // nothing changes for a new location
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(dialog.getByRole('textbox', { name: 'Name' }))
+      .toHaveAccessibleDescription(/This name is already used/));
+    await replace(user, dialog.getByRole('textbox', { name: 'Name' }), 'Cellar');
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    const heading = await screen.findByRole('heading', { name: 'Location “Cellar”' });
+    expect(await sent(server.requestsTo('POST', LOCATIONS_PATH).at(-1)))
+      .toEqual({ name: 'Cellar', type: 'COOLING', active: true });
+    expect(router.currentRoute.value.query).toEqual({ location: '100' });
+    await vi.waitFor(() => expect(names(locationTable()).at(-1)).toBe('Cellar'));
+    await vi.waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it('W08.1: saving sends every property with the version; the list follows and the focus stays', async () => {
+    const { user, server } = await renderChosen('Location', 3, 'Pantry');
+    const fields = panel('Location “Pantry”');
+    await replace(user, fields.getByRole('textbox', { name: 'Name' }), ' Larder ');
+    await user.clear(fields.getByRole('textbox', { name: 'Description' }));
+    await user.click(fields.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Location “Larder”' });
+    expect(await sent(server.requestsTo('PUT', `${LOCATIONS_PATH}/3`)[0]))
+      .toEqual({ name: 'Larder', type: 'NORMAL', active: true, version: 0 });
+    await vi.waitFor(() => expect(names(locationTable())).toContain('Larder'));
+    await settle();
+    expect(panel('Location “Larder”').getByRole('button', { name: 'Save' })).toHaveFocus();
+  });
+
+  it('W08.1, W00.7: too long texts and a taken name are shown at their fields', async () => {
+    const { user, server } = await renderChosen('Location', 3, 'Pantry');
+    const fields = panel('Location “Pantry”');
+    const name = fields.getByRole('textbox', { name: 'Name' });
+    await user.click(name);
+    await user.paste('x'.repeat(101));
+    await user.click(fields.getByRole('textbox', { name: 'Description' }));
+    await user.paste('x'.repeat(501));
+    await user.click(fields.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(name).toHaveAccessibleDescription(/At most 100 characters/));
+    expect(fields.getByRole('textbox', { name: 'Description' })).toHaveAccessibleDescription(/At most 500 characters/);
+    expect(server.requestsTo('PUT', `${LOCATIONS_PATH}/3`)).toHaveLength(0);
+    await user.click(fields.getByRole('button', { name: 'Cancel' }));
+    await replace(user, name, 'FRIDGE');
+    await user.click(fields.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(name).toHaveAccessibleDescription(/This name is already used/));
+    expect(name).toHaveFocus();
+  });
+
+  it('W08.1, W00.7: a location changed by someone else is not overwritten; "reload" shows the current one', async () => {
+    const { user, state } = await renderChosen('Location', 3, 'Pantry');
+    Object.assign(state.locations[2]!, { name: 'Store room', version: 3 });
+    await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), 'x');
+    await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
+    await user.click(await panel('Location “Pantry”').findByRole('button', { name: 'Reload' }));
+    await screen.findByRole('heading', { name: 'Location “Store room”' });
+    expect(state.locations[2]).toMatchObject({ name: 'Store room', version: 3 });
+  });
+
+  it('W08.1: a location that does not exist says so', async () => {
+    await renderPage('/locations?location=999');
+    expect(await screen.findByText('This location no longer exists.')).toBeInTheDocument();
+  });
+
+  it('W08.1, Q-SEC-7: without the permission to change, everything is shown and nothing can be changed', async () => {
+    await renderChosen('Location', 1, 'Fridge', { permissions: READER });
+    expect(screen.getByText(/Changing them needs the permission “Edit master data”/)).toBeInTheDocument();
+    const facts = panel('Location “Fridge”');
+    expect(facts.getAllByRole('definition').map((entry) => entry.textContent))
+      .toEqual(['Fridge', 'Cooling', 'Kitchen', 'Yes']);
+    expect(facts.getByText(/^Stock entries: 24\. Consume location for products: 31\./)).toBeInTheDocument();
+    for (const name of [/^New /, 'Change order', /^Actions for/, 'Save']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(facts.queryByRole('textbox')).toBeNull();
+    expect(within(locationTable()).queryByRole('columnheader', { name: 'Actions' })).toBeNull();
+    expect(within(containerTable()).queryByRole('columnheader', { name: 'Actions' })).toBeNull();
+  });
+
+  it('W08, W00.2: without the permission to read, the address shows "no access" and nothing is requested', async () => {
+    const { server } = await renderApp('/locations', { user: testUser({ permissions: ['STOCK_READ'] }),
+      before: (fake) => void installLocationsServer(fake, household()) });
+    expect(await screen.findByRole('heading', { level: 1, name: /access/i })).toBeInTheDocument();
+    expect(server.requestsTo('GET', LOCATIONS_PATH)).toHaveLength(0);
+  });
+});
+
+describe('the type of a location (W08.2)', () => {
+  const COOLING = /^Cooling: stock here counts as leftovers/;
+  const FREEZER = /^Freezer: when stock is moved in or out/;
+  const DATES = 'The due dates of the stock already here stay as they are.';
+
+  it('W08.2, FM-L-1: a change to or from cooling or freezer explains what follows, also after a language switch',
+    async () => {
+      const { user, server } = await renderChosen('Location', 1, 'Fridge');
+      const type = panel('Location “Fridge”').getByRole('combobox', { name: 'Type' });
+      expect(screen.queryByText(DATES)).toBeNull();
+      await user.selectOptions(type, 'Normal');
+      expect(screen.getByText(COOLING)).toBeInTheDocument();
+      expect(screen.queryByText(FREEZER)).toBeNull();
+      expect(screen.getByText(DATES).closest('[role="status"]')).not.toBeNull();
+      await user.selectOptions(type, 'Freezer');
+      expect(screen.getByText(COOLING)).toBeInTheDocument();
+      expect(screen.getByText(FREEZER)).toBeInTheDocument();
+      await switchLanguage(server, user, 'Deutsch');
+      expect(await screen.findByText(/^Gefrier: Beim Ein- und Auslagern/)).toBeInTheDocument();
+      await user.selectOptions(type, 'Kühlung');
+      expect(screen.queryByText(/^Gefrier: Beim/)).toBeNull();
+    });
+
+  it('W08.2: the new type is saved like any other property; the hint goes', async () => {
+    const { user, state } = await renderChosen('Location', 3, 'Pantry');
+    await user.selectOptions(panel('Location “Pantry”').getByRole('combobox', { name: 'Type' }), 'Freezer');
+    expect(screen.queryByText(COOLING)).toBeNull();
+    await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(rowsOf(locationTable())[2]?.[2]).toBe('Freezer'));
+    expect(state.locations[2]?.type).toBe('FREEZER');
+    expect(screen.queryByText(DATES)).toBeNull();
+  });
+});
+
+describe('deleting and deactivating (W08.3)', () => {
+  it('W08.3: an unused location is deleted; the chosen one leaves the page without a choice, the focus stays',
+    async () => {
+      const { user, server, router } = await renderChosen('Location', 3, 'Pantry');
+      await chooseAction(user, locationTable(), 'Pantry', 'Delete');
+      await answerDeletion(user, 'Pantry');
+      await vi.waitFor(() => expect(names(locationTable())).not.toContain('Pantry'));
+      expect(server.requestsTo('DELETE', `${LOCATIONS_PATH}/3`)[0]?.headers.get('If-Match')).toBe('"0"');
+      await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({}));
+      await settle();
+      expect(document.body).not.toHaveFocus();
+    });
+
+  it('W08.3: a location in use offers no "delete", but can be deactivated and activated again', async () => {
+    const { user, server } = await renderPage();
+    await user.click(within(locationTable()).getByRole('button', { name: /Actions for Fridge/ }));
+    await screen.findByRole('menuitem', { name: 'Deactivate' });
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await chooseAction(user, locationTable(), 'Fridge', 'Deactivate');
+    await vi.waitFor(() => expect(rowsOf(locationTable())[0]?.at(-1)).toBe('No'));
+    expect(await sent(server.requestsTo('PUT', `${LOCATIONS_PATH}/1`)[0]))
+      .toEqual({ name: 'Fridge', type: 'COOLING', description: 'Kitchen', active: false, version: 0 });
+    await settle();
+    expect(document.body).not.toHaveFocus();
+    await chooseAction(user, locationTable(), 'Fridge', 'Activate');
+    await vi.waitFor(() => expect(rowsOf(locationTable())[0]?.at(-1)).toBe('Yes'));
+  });
+
+  it('W08.3: a location that came into use meanwhile stays, with the server\'s reason and "deactivate"', async () => {
+    const { user, state } = await renderPage();
+    state.locations[2]!.usage.stockEntries = 2;
+    await chooseAction(user, locationTable(), 'Pantry', 'Delete');
+    await answerDeletion(user, 'Pantry');
+    const message = (await screen.findByText(IN_USE)).closest('[role="alert"]') as HTMLElement;
+    const deactivate = within(message).getByRole('button', { name: 'Deactivate' });
+    await vi.waitFor(() => expect(deactivate).toBeEnabled()); // the list is read again first
+    await user.click(deactivate);
+    await vi.waitFor(() => expect(state.locations[2]?.active).toBe(false));
+    await vi.waitFor(() => expect(screen.queryByText(IN_USE)).toBeNull());
+    await vi.waitFor(() => expect(rowsOf(locationTable())[2]).toEqual(
+      ['Pantry', '3', 'Normal', 'Tins, vegetables', '2', '0', 'No']));
+    await settle();
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it('W08.3, W00.7: deactivating a location someone else changed says so and shows the current one', async () => {
+    const { user, state } = await renderPage();
+    Object.assign(state.locations[2]!, { name: 'Store room', version: 4 });
+    await chooseAction(user, locationTable(), 'Pantry', 'Deactivate');
+    expect(await screen.findByText(CONFLICT)).toBeInTheDocument();
+    await vi.waitFor(() => expect(names(locationTable())).toContain('Store room'));
+    expect(state.locations[2]?.active).toBe(true);
+  });
+
+  it('W08.3, W00.7: deactivating the location being edited keeps the input and saves it without a conflict', async () => {
+    const { user, state } = await renderChosen('Location', 3, 'Pantry');
+    const name = panel('Location “Pantry”').getByRole('textbox', { name: 'Name' });
+    await user.type(name, ' 2');
+    await chooseAction(user, locationTable(), 'Pantry', 'Deactivate');
+    await vi.waitFor(() => expect(panel('Location “Pantry”').getByRole('checkbox', { name: 'Active' })).not.toBeChecked());
+    expect(name).toHaveValue('Pantry 2');
+    await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Location “Pantry 2”' });
+    expect(state.locations[2]).toMatchObject({ name: 'Pantry 2', active: false, version: 2 });
+  });
+});
+
+describe('the order of the locations (W08.1)', () => {
+  const ORDER_PATH = `${LOCATIONS_PATH}/order`;
+
+  it('W08.1, Q-UX-1: keyboard only – pick up, move, put down: the order of all is sent, the focus stays', async () => {
+    const { user, server } = await renderPage();
+    const list = await openOrder(user, 'Locations');
+    expect(orderOf(list)).toEqual(['Fridge', 'Freezer', 'Pantry', 'Café shelf']);
+    const handle = screen.getByRole('button', { name: 'Move “Pantry”' });
+    handle.focus();
+    await user.keyboard(' {ArrowUp}{ArrowUp} ');
+    await vi.waitFor(() => expect(server.requestsTo('PUT', ORDER_PATH)).toHaveLength(1));
+    expect(await sent(server.requestsTo('PUT', ORDER_PATH)[0])).toEqual({ locations: [
+      { id: 3, version: 0 }, { id: 1, version: 0 }, { id: 2, version: 0 }, { id: 4, version: 0 }] });
+    await readyToMove('Move “Pantry” down');
+    expect(orderOf(orderList('Locations in their order'))).toEqual(['Pantry', 'Fridge', 'Freezer', 'Café shelf']);
+    expect(screen.getByRole('button', { name: 'Move “Pantry”' })).toHaveFocus();
+  });
+
+  it('W08.1, Q-UX-1: with the buttons; "done" shows the table in the new order and keeps the focus', async () => {
+    const { user, server } = await renderPage();
+    await openOrder(user, 'Locations');
+    await user.click(screen.getByRole('button', { name: 'Move “Fridge” down' }));
+    await readyToMove('Move “Fridge” down');
+    expect(screen.getByRole('button', { name: 'Move “Fridge” down' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Move “Fridge” down' }));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', ORDER_PATH)).toHaveLength(2));
+    await readyToMove('Move “Fridge” down');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await vi.waitFor(() => expect(names(locationTable())).toEqual(['Freezer', 'Pantry', 'Fridge', 'Café shelf']));
+    expect(screen.getAllByRole('button', { name: 'Change order' })[0]).toHaveFocus();
+  });
+
+  it('W08.1: a stale version and an added location (ORDER_MISMATCH) are refused, the current order is shown', async () => {
+    const { user, state } = await renderPage();
+    await openOrder(user, 'Locations');
+    state.locations[1]!.version = 5;
+    await user.click(screen.getByRole('button', { name: 'Move “Pantry” up' }));
+    expect(await screen.findByText(CONFLICT)).toBeInTheDocument();
+    await readyToMove('Move “Pantry” up');
+    expect(orderOf(orderList('Locations in their order'))).toEqual(['Fridge', 'Freezer', 'Pantry', 'Café shelf']);
+    state.locations.push({ ...state.locations[2]!, id: 50, name: 'Attic', sortOrder: 9 });
+    await user.click(screen.getByRole('button', { name: 'Move “Pantry” up' }));
+    await screen.findByRole('button', { name: 'Move “Attic”' });
+    expect(screen.getByText(CONFLICT)).toBeInTheDocument();
+    await readyToMove('Move “Pantry” up');
+    await user.click(screen.getByRole('button', { name: 'Move “Pantry” up' }));
+    await vi.waitFor(() => expect(state.locations[2]?.sortOrder).toBe(2));
+    await vi.waitFor(() => expect(screen.queryByText(CONFLICT)).toBeNull());
+  });
+
+  it('W08.1, W00.7: moving the location being edited keeps the input and saves it without a conflict', async () => {
+    const { user, state } = await renderChosen('Location', 3, 'Pantry');
+    await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), '!');
+    await openOrder(user, 'Locations');
+    await user.click(screen.getByRole('button', { name: 'Move “Pantry” up' }));
+    await readyToMove('Move “Pantry” up');
+    await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Location “Pantry!”' });
+    expect(state.locations[2]).toMatchObject({ name: 'Pantry!', version: 2, sortOrder: 2 });
+    await screen.findByRole('button', { name: 'Move “Pantry!”' }); // the order follows the saved name
+  });
+});
+
+describe('container types (W08.4)', () => {
+  const tare = (title: string) => panel(title).getByRole('textbox', { name: 'Empty weight (g)' });
+
+  it('W08.4, FM-CT-1: name, empty weight in grams, capacity, note, uses and active, in the user\'s order', async () => {
+    await renderPage();
+    expect(within(containerTable()).getAllByRole('columnheader').map((head) => plain(head.textContent))).toEqual([
+      'Name', 'Position', 'Empty weight (g)', 'Capacity', 'Note', 'Uses', 'Active', 'Actions']);
+    expect(rowsOf(containerTable())).toEqual([
+      ['Clip jar 1 l', '1', '345', '1,000 ml', 'With a rubber ring', '12', 'Yes'],
+      ['Screw jar', '2', '240.5', '–', '–', '0', 'Yes'],
+      ['Émail bowl', '3', '1,188', '2.5 pn', '–', '0', 'Yes'],
+      ['Box', '4', '60', '–', '–', '0', 'No'],
+    ]);
+  });
+
+  it('W08.4: search (ignoring accents), active and the column heads narrow and sort the list', async () => {
+    const { user } = await renderPage();
+    const search = section('Container types').getByRole('searchbox', { name: 'Search name' });
+    await user.type(search, 'email');
+    await vi.waitFor(() => expect(names(containerTable())).toEqual(['Émail bowl']));
+    await user.clear(search);
+    await user.selectOptions(section('Container types').getByRole('combobox', { name: 'Active' }), 'Active only');
+    await user.click(within(containerTable()).getByRole('button', { name: 'Empty weight (g)' }));
+    await vi.waitFor(() => expect(names(containerTable())).toEqual(['Screw jar', 'Clip jar 1 l', 'Émail bowl']));
+  });
+
+  it('W08.4: a new container type with its capacity; the numbers are typed in the user\'s language', async () => {
+    const { user, server, router } = await renderPage();
+    await user.click(screen.getByRole('button', { name: 'New container type' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New container type' }));
+    const unit = dialog.getByRole('combobox', { name: 'Unit of the capacity' });
+    await vi.waitFor(() => expect(within(unit).getAllByRole('option').map((option) => option.textContent.trim()))
+      .toEqual(['None', 'Crème pot (pot)', 'Gram (g)', 'Kilogram (kg)', 'Millilitre (ml)', 'Package (pkg)',
+        'Tablespoon (tbsp)']));
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Tin');
+    await user.type(dialog.getByRole('textbox', { name: 'Empty weight (g)' }), '1,188.25');
+    await user.type(dialog.getByRole('textbox', { name: 'Capacity' }), '0.75');
+    await user.selectOptions(unit, 'Kilogram (kg)');
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    await screen.findByRole('heading', { name: 'Container type “Tin”' });
+    expect(await sent(server.requestsTo('POST', CONTAINER_TYPES_PATH)[0])).toEqual({ name: 'Tin', tareWeight: 1188.25,
+      capacityAmount: 0.75, capacityUnitId: 2, active: true });
+    expect(router.currentRoute.value.query).toEqual({ containerType: '100' });
+    await vi.waitFor(() => expect(names(containerTable()).at(-1)).toBe('Tin'));
+  });
+
+  it('W08.4: a missing or negative empty weight, half a capacity and a capacity of 0 are refused at their fields',
+    async () => {
+      const { user, server } = await renderChosen('Container type', 2, 'Screw jar');
+      const fields = panel('Container type “Screw jar”');
+      const amount = fields.getByRole('textbox', { name: 'Capacity' });
+      const unit = fields.getByRole('combobox', { name: 'Unit of the capacity' });
+      await user.clear(tare('Container type “Screw jar”'));
+      await user.type(amount, '5');
+      await user.click(fields.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(tare('Container type “Screw jar”'))
+        .toHaveAccessibleDescription(/Please fill in this field/));
+      expect(unit).toHaveAccessibleDescription(/needs both an amount and a unit/);
+      await user.type(tare('Container type “Screw jar”'), '-1');
+      await user.clear(amount); // no capacity at all is fine again
+      await vi.waitFor(() => expect(unit).not.toHaveAccessibleDescription(/needs both/));
+      await vi.waitFor(() => expect(within(unit).getAllByRole('option').length).toBeGreaterThan(1));
+      await user.selectOptions(unit, 'Gram (g)');
+      await user.click(fields.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(amount).toHaveAccessibleDescription(/needs both an amount and a unit/));
+      expect(tare('Container type “Screw jar”')).toHaveAccessibleDescription(/0/);
+      await user.type(amount, '0');
+      await user.click(fields.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(amount).toHaveAccessibleDescription('The capacity must be greater than 0.'));
+      expect(server.requestsTo('PUT', `${CONTAINER_TYPES_PATH}/2`)).toHaveLength(0);
+    });
+
+  it('W08.4: saving sends the whole container type; its inactive capacity unit stays on offer', async () => {
+    const { user, server } = await renderChosen('Container type', 3, 'Émail bowl');
+    const fields = panel('Container type “Émail bowl”');
+    const unit = fields.getByRole('combobox', { name: 'Unit of the capacity' });
+    await vi.waitFor(() => expect(within(unit).getByRole('option', { name: 'Gram (g)' })).toBeInTheDocument());
+    expect(unit).toHaveDisplayValue('Pinch (pn)');
+    await replace(user, tare('Container type “Émail bowl”'), '1200');
+    await user.type(fields.getByRole('textbox', { name: 'Note' }), 'Blue');
+    await user.click(fields.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(rowsOf(containerTable())[2]?.slice(2, 5)).toEqual(['1,200', '2.5 pn', 'Blue']));
+    expect(await sent(server.requestsTo('PUT', `${CONTAINER_TYPES_PATH}/3`)[0])).toEqual({ name: 'Émail bowl',
+      tareWeight: 1200, capacityAmount: 2.5, capacityUnitId: 6, note: 'Blue', active: true, version: 0 });
+  });
+
+  it('W08.4, W00.7: when the units cannot be loaded, the form says so; "try again" leads to the field', async () => {
+    let fails = true;
+    const { user } = await renderChosen('Container type', 1, 'Clip jar 1 l', { before: (server) => {
+      const answer = server.handlerFor('GET', '/api/v1/units');
+      server.on('GET', '/api/v1/units', (request) => (fails ? Promise.reject(new TypeError('offline')) : answer(request)));
+    } });
+    expect(await screen.findByText('The units to choose from could not be loaded.')).toBeInTheDocument();
+    const unit = panel('Container type “Clip jar 1 l”').getByRole('combobox', { name: 'Unit of the capacity' });
+    expect(unit).toHaveDisplayValue('Millilitre (ml)');
+    fails = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await vi.waitFor(() => expect(unit).toHaveFocus());
+  });
+
+  it('W08.4, FM-CT-1: only an unused container type is deleted; one that came into use offers to deactivate', async () => {
+    const { user, state } = await renderPage();
+    await chooseAction(user, containerTable(), 'Screw jar', 'Delete');
+    await answerDeletion(user, 'Screw jar');
+    await vi.waitFor(() => expect(names(containerTable())).not.toContain('Screw jar'));
+    const bowl = state.containerTypes.find(({ id }) => id === 3)!;
+    bowl.usageCount = 1;
+    await chooseAction(user, containerTable(), 'Émail bowl', 'Delete');
+    await answerDeletion(user, 'Émail bowl');
+    const message = (await screen.findByText('The container type is in use and cannot be deleted. Deactivate it instead.'))
+      .closest('[role="alert"]') as HTMLElement;
+    const deactivate = within(message).getByRole('button', { name: 'Deactivate' });
+    await vi.waitFor(() => expect(deactivate).toBeEnabled()); // the list is read again first
+    await user.click(deactivate);
+    await vi.waitFor(() => expect(bowl).toMatchObject({ active: false, capacityAmount: 2.5, capacityUnitId: 6 }));
+  });
+
+  it('W08.4: the order of all container types is saved when one is dropped', async () => {
+    const { user, server } = await renderPage();
+    await openOrder(user, 'Container types');
+    await user.click(screen.getByRole('button', { name: 'Move “Box” up' }));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', `${CONTAINER_TYPES_PATH}/order`)).toHaveLength(1));
+    expect(await sent(server.requestsTo('PUT', `${CONTAINER_TYPES_PATH}/order`)[0])).toEqual({ containerTypes: [
+      { id: 1, version: 0 }, { id: 2, version: 0 }, { id: 4, version: 0 }, { id: 3, version: 0 }] });
+    await readyToMove('Move “Box” up');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await vi.waitFor(() => expect(names(containerTable())).toEqual(['Clip jar 1 l', 'Screw jar', 'Box', 'Émail bowl']));
+  });
+
+  it('W08.4: without the permission to change, the container type is shown as text', async () => {
+    await renderChosen('Container type', 1, 'Clip jar 1 l', { permissions: READER });
+    const facts = panel('Container type “Clip jar 1 l”');
+    expect(facts.getAllByRole('definition').map((entry) => plain(entry.textContent)))
+      .toEqual(['Clip jar 1 l', '345', '1,000 ml', 'With a rubber ring', 'Yes']);
+    expect(facts.getByText(/^Uses: 12\./)).toBeInTheDocument();
+  });
+});
+
+describe('two lists on one page (W08, W00.7)', () => {
+  it('W08, W00.7: one record of the page is chosen; leaving a dirty form for the other list asks once', async () => {
+    const { user, router } = await renderChosen('Location', 3, 'Pantry');
+    await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), 'x');
+    await user.click(screen.getByRole('link', { name: 'Screw jar' }));
+    let question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+    await user.click(within(question).getByRole('button', { name: 'Keep editing' }));
+    await settle();
+    expect(router.currentRoute.value.query).toEqual({ location: '3' });
+    await user.click(screen.getByRole('link', { name: 'Screw jar' }));
+    question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+    await user.click(within(question).getByRole('button', { name: 'Discard changes' }));
+    const heading = await screen.findByRole('heading', { name: 'Container type “Screw jar”' });
+    await vi.waitFor(() => expect(heading).toHaveFocus());
+    expect(router.currentRoute.value.query).toEqual({ containerType: '2' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByText('Choose a location to see and edit it.')).toBeInTheDocument();
+  });
+
+  it('W08.1, W00.7: while a location is changed from its menu, the other menus of the list are blocked', async () => {
+    const save = holdAnswers('PUT', `${LOCATIONS_PATH}/1`);
+    const { user } = await renderPage('/locations', { before: save.before });
+    await chooseAction(user, locationTable(), 'Fridge', 'Deactivate');
+    const menu = within(locationTable()).getByRole('button', { name: /Actions for Pantry/ });
+    await vi.waitFor(() => expect(menu).toBeDisabled());
+    save.open();
+    await vi.waitFor(() => expect(menu).toBeEnabled());
+  });
+});

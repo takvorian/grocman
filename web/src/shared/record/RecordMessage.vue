@@ -8,6 +8,8 @@ import { UiButton, UiMessage } from '@/shared/ui';
  */
 defineProps<{ changes: {
   readonly message: { readonly value: string | undefined };
+  /** The list is still read again after the refusal: the offer waits for it. */
+  readonly busy: { readonly value: boolean };
   dismiss(): void;
   readonly deactivateInstead?: { readonly value: (() => Promise<void>) | undefined };
 }; }>();
@@ -20,7 +22,7 @@ const { t } = useText();
     <span class="record-message">
       <span>{{ changes.message.value }}</span>
       <UiButton v-if="changes.deactivateInstead?.value !== undefined" variant="secondary"
-        :label="t('web.record.deactivate')" @click="changes.deactivateInstead.value()" />
+        :label="t('web.record.deactivate')" :disabled="changes.busy.value" @click="changes.deactivateInstead.value()" />
     </span>
   </UiMessage>
 </template>

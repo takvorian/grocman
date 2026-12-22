@@ -24,6 +24,12 @@ function compareValues(left: CellValue, right: CellValue, numeric: boolean, loca
   return compareText(locale, String(left), String(right));
 }
 
+/** Whether a text contains the search text, ignoring case and accents as the server's name search does (`matches`). */
+export function containsText(text: string, search: string): boolean {
+  const fold = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss');
+  return fold(text).includes(fold(search));
+}
+
 /**
  * W00.6 for lists the API returns whole (a handful of keys, the languages): searches, filters, sorts and pages them in
  * the browser like the server would, so the same list building block serves both. Use it inside a loader:

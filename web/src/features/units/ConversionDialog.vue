@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { ErrorCode, isApiError } from '@/api';
-import { decimal, FormActions, FormStatus, maxLength, required, useForm, type Validator } from '@/shared/form';
-import { fromApiNumber, isCanonicalDecimal, toApiNumber } from '@/shared/format';
+import { decimal, FormActions, FormStatus, maxLength, positive, required, useForm, type Validator } from '@/shared/form';
+import { fromApiNumber, toApiNumber } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { ReferenceFailure, useReferenceList } from '@/shared/record';
 import { UiDecimalField, UiDialog, UiSelectField, UiTextArea } from '@/shared/ui';
@@ -35,8 +35,6 @@ const EMPTY: ConversionForm = { fromUnitId: '', toUnitId: '', factor: '', note: 
 
 const differentUnits: Validator = (value, { values }) => (value !== '' && value === (values as ConversionForm).fromUnitId
   ? { code: 'SAME_UNIT', key: textKey('web.units.conversion.sameUnit') } : undefined);
-const positive: Validator = (value) => (isCanonicalDecimal(value) && (value === '0' || value.startsWith('-'))
-  ? { code: 'POSITIVE', key: textKey('web.units.conversion.factorPositive') } : undefined);
 
 /** The conversion as last loaded; `undefined` = a new one. */
 const conversion = ref(props.entry.conversion);
@@ -54,7 +52,7 @@ const form = useForm({
     fromUnitId: [required()],
     toUnitId: [required(), differentUnits],
     factor: [required(), decimal({ fractionDigits: FACTOR_FRACTION_DIGITS, integerDigits: FACTOR_INTEGER_DIGITS }),
-      positive],
+      positive(textKey('web.units.conversion.factorPositive'))],
     note: [maxLength(CONVERSION_NOTE_MAX_LENGTH)],
   },
   save: (values, { version }) => noticingGone(() => {
