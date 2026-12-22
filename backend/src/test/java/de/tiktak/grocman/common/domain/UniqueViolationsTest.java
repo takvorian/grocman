@@ -15,13 +15,23 @@ class UniqueViolationsTest {
     private static final String NAME = "uk_key_type_normalized_name";
 
     @Test
-    void constraintName_isMatchedCaseInsensitivelyAsPart() {
+    void constraintName_isMatchedCaseInsensitivelyWithSchemaAndIndexSuffix() {
         assertThat(UniqueViolations.isViolated(rejected("PUBLIC.UK_KEY_TYPE_BOOKING_TYPE_INDEX_3"),
                 BOOKING_TYPE)).isTrue();
         assertThat(UniqueViolations.isViolated(rejected("uk_key_type_normalized_name"),
                 BOOKING_TYPE)).isFalse();
         assertThat(UniqueViolations.isViolated(rejected("uk_key_type_normalized_name"),
                 NAME)).isTrue();
+    }
+
+    @Test // a longer name that begins or ends like the constraint is another constraint
+    void onlyTheWholeName_isMatched() {
+        for (String other : new String[] {NAME + "_y", "x_" + NAME, "PUBLIC." + NAME + "_Y_INDEX_3", NAME + "2"}) {
+            assertThat(UniqueViolations.isViolated(rejected(other), NAME)).as(other).isFalse();
+        }
+        for (String same : new String[] {NAME, "key_type." + NAME, "PUBLIC." + NAME + "_INDEX_A", NAME + "_INDEX_A_0"}) {
+            assertThat(UniqueViolations.isViolated(rejected(same), NAME)).as(same).isTrue();
+        }
     }
 
     @Test
