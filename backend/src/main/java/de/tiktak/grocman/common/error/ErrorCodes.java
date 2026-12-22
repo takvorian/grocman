@@ -242,6 +242,8 @@ public final class ErrorCodes {
     public static final String FIELD_KEY_NOT_FOR_PRODUCTS = "KEY_NOT_FOR_PRODUCTS";
     /** Field: a minimum stock needs a product whose stock is tracked (FM-P-3). */
     public static final String FIELD_STOCK_NOT_TRACKED = "STOCK_NOT_TRACKED";
+    /** Field: a product that never expires has no due date, which this value needs (FM-P, D35). */
+    public static final String FIELD_NEVER_EXPIRES = "NEVER_EXPIRES";
     /** Field: no record with this id exists. */
     public static final String FIELD_UNKNOWN_ID = "UNKNOWN_ID";
     /** Field: a value is missing; the code of {@code @NotNull}, for values only the service can require. */

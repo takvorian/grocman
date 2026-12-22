@@ -96,6 +96,32 @@ class ProductDefaultsIT {
                 "stockUnitId:NOT_NULL");
     }
 
+    @Test // FM-P-1: an inactive default unit is not used
+    void inactiveDefaultUnit_countsAsNone() throws Exception {
+        long unit = new UnitApi(mvc, json).createUnitId();
+        setDefaults(unit, id(fixtures.location()));
+        fixtures.deactivate(UnitApi.UNITS + "/" + unit);
+
+        fixtures.assertViolations(api.postJson(PRODUCTS, body("name", unique("Egg")), WRITER), "stockUnitId:NOT_NULL");
+    }
+
+    @Test // FM-NU-2: an inactive default nutrition unit is not used either: the request must name the unit
+    void inactiveNutritionUnit_mustBeNamed() throws Exception {
+        long litre = fixtures.unit(ShippedUnit.LITRE);
+        String millilitre = UnitApi.UNITS + "/" + fixtures.unit(ShippedUnit.MILLILITRE);
+        Object[] liquid = {"stockUnitId", litre, "nutrition", body("fat", 1)};
+        fixtures.deactivate(millilitre);
+        try {
+            fixtures.assertViolations(api.postJson(PRODUCTS, ProductFixtures.with(fixtures.product(unique("Milk")),
+                    liquid), WRITER), "nutrition.refUnitId:NOT_NULL");
+            fixtures.createProduct("stockUnitId", litre, "nutrition", body("refUnitId", litre, "fat", 1));
+            fixtures.createProduct("nutrition", body("fat", 1)); // per 100 g
+        } finally {
+            fixtures.setActive(millilitre, true);
+        }
+        assertThat(fixtures.createProduct(liquid).get("nutrition").get("refUnit")).isNotNull();
+    }
+
     @Test // FM-P-1: a default that is inactive or gone counts as none
     void unusableDefaults_countAsNone() throws Exception {
         JsonNode location = fixtures.location();

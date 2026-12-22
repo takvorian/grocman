@@ -15,11 +15,13 @@ import static de.tiktak.grocman.masterdata.api.ProductFixtures.PRODUCTS;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.id;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.with;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.ProductFilter;
 import de.tiktak.grocman.masterdata.domain.ProductService;
 import de.tiktak.grocman.masterdata.domain.RecordUse;
@@ -29,12 +31,18 @@ import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.stream.LongStream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
@@ -82,7 +90,7 @@ class ProductsIT {
 
         api.postJson(PRODUCTS, fixtures.product("  " + name + " "), WRITER)
                 .andExpect(status().isCreated())
-                .andExpect(header().string(HttpHeaders.LOCATION, org.hamcrest.Matchers.startsWith(PRODUCTS + "/")))
+                .andExpect(header().string(HttpHeaders.LOCATION, startsWith(PRODUCTS + "/")))
                 .andExpect(jsonPath("$.name").value(name))
                 .andExpect(jsonPath("$.version").value(0))
                 .andExpect(jsonPath("$.kind").value("FOOD"))
@@ -94,10 +102,11 @@ class ProductsIT {
                 .andExpect(jsonPath("$.openedCountsAsMissing").value(false))
                 .andExpect(jsonPath("$.moveOnOpen").value(false))
                 .andExpect(jsonPath("$.dueType").value("BEST_BEFORE"))
+                .andExpect(jsonPath("$.neverExpires").value(false))
                 .andExpect(jsonPath("$.chillMode").value("NONE"))
                 .andExpect(jsonPath("$.keys").isEmpty())
                 .andExpect(jsonPath("$.usage.total").value(0))
-                .andExpect(jsonPath("$.length()").value(15)); // nothing else: absent, never null
+                .andExpect(jsonPath("$.length()").value(16)); // nothing else: absent, never null
     }
 
     @Test // FM-P-1: both are required; every missing or wrong value is reported
@@ -169,7 +178,7 @@ class ProductsIT {
         api.putJson(PRODUCTS + "/" + id(created), fixtures.update(created), WRITER)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1))
-                .andExpect(jsonPath("$.length()").value(15)); // everything optional is gone
+                .andExpect(jsonPath("$.length()").value(16)); // everything optional is gone
     }
 
     @Test // FM-P-1: the update names every switch; amounts and days have their limits
@@ -178,8 +187,8 @@ class ProductsIT {
         fixtures.assertViolations(api.putJson(PRODUCTS + "/" + id(product),
                 body("name", "x", "version", 0), WRITER), "kind:NOT_NULL", "active:NOT_NULL", "stockUnitId:NOT_NULL",
                 "stockTracked:NOT_NULL", "checkStockInRecipes:NOT_NULL", "freezable:NOT_NULL",
-                "openedCountsAsMissing:NOT_NULL", "moveOnOpen:NOT_NULL", "dueType:NOT_NULL", "chillMode:NOT_NULL",
-                "keyIds:NOT_NULL");
+                "openedCountsAsMissing:NOT_NULL", "moveOnOpen:NOT_NULL", "dueType:NOT_NULL", "neverExpires:NOT_NULL",
+                "chillMode:NOT_NULL", "keyIds:NOT_NULL");
         fixtures.assertViolations(api.postJson(PRODUCTS, with(fixtures.product(unique("Bad")), "quickConsumeAmount", 0,
                 "minStockAmount", -1, "tareWeight", -1, "defaultDueDays", -1, "dueDaysAfterOpen", 36_501,
                 "nutrition", body("refAmount", 0, "fat", -1, "salt", new BigDecimal("0.00001"))), WRITER),
@@ -194,11 +203,50 @@ class ProductsIT {
                 "DAYS_AFTER_PURCHASE"), WRITER), "chillDays:NOT_NULL");
     }
 
+    @Test // FM-P, D35: a product may keep without limit; its days until a due date are absent, never a far-off date
+    void neverExpires_isStoredAndReplaced() throws Exception {
+        JsonNode salt = fixtures.createProduct("neverExpires", true, "chillMode", "DAYS_AFTER_PURCHASE",
+                "chillDays", 3);
+
+        assertThat(api.getJson(PRODUCTS + "/" + id(salt))).isEqualTo(salt);
+        assertThat(salt.get("neverExpires").asBoolean()).isTrue();
+        assertThat(salt.get("chillMode").asString()).isEqualTo("DAYS_AFTER_PURCHASE");
+        for (String days : List.of("defaultDueDays", "dueDaysAfterOpen", "dueDaysAfterFreezing",
+                "dueDaysAfterThawing")) {
+            assertThat(salt.get(days)).as(days).isNull();
+        }
+        api.putJson(PRODUCTS + "/" + id(salt), fixtures.update(salt, "defaultDueDays", 30), WRITER)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.neverExpires").value(false))
+                .andExpect(jsonPath("$.defaultDueDays").value(30));
+    }
+
+    @Test // FM-P, D35: what needs a due date is refused for a product without one, also 0 days, in both languages
+    void neverExpires_refusesWhatNeedsADueDate() throws Exception {
+        JsonNode product = fixtures.createProduct();
+        Object[] refused = {"neverExpires", true, "defaultDueDays", 0, "dueDaysAfterOpen", 2, "dueDaysAfterFreezing",
+                90, "dueDaysAfterThawing", 1, "chillMode", "DAYS_BEFORE_DUE", "chillDays", 14};
+        String[] violations = {"defaultDueDays:NEVER_EXPIRES", "dueDaysAfterOpen:NEVER_EXPIRES",
+                "dueDaysAfterFreezing:NEVER_EXPIRES", "dueDaysAfterThawing:NEVER_EXPIRES", "chillMode:NEVER_EXPIRES"};
+
+        fixtures.assertViolations(api.postJson(PRODUCTS, with(fixtures.product(unique("Salt")), refused), WRITER),
+                violations);
+        fixtures.assertViolations(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(product, refused), WRITER),
+                violations);
+    }
+
+    @ParameterizedTest // FM-P, D35: each value alone is refused at its own field
+    @CsvSource({"defaultDueDays, 5", "dueDaysAfterOpen, 5", "dueDaysAfterFreezing, 5", "dueDaysAfterThawing, 5"})
+    void neverExpires_refusesEachNumberOfDays(String field, int days) throws Exception {
+        fixtures.assertViolations(api.postJson(PRODUCTS, with(fixtures.product(unique("Salt")), "neverExpires", true,
+                field, days), WRITER), field + ":NEVER_EXPIRES");
+    }
+
     @Test // FM-P, D11: the name is unique ignoring case and accents, also under concurrent creation
     void names_areUnique() throws Exception {
         String name = unique("Cr\u00e8me");
         JsonNode first = fixtures.createProduct("name", name);
-        api.postJson(PRODUCTS, fixtures.product(name.toUpperCase(java.util.Locale.ROOT).replace("\u00c8", "E")), WRITER)
+        api.postJson(PRODUCTS, fixtures.product(name.toUpperCase(Locale.ROOT).replace("\u00c8", "E")), WRITER)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
         api.putJson(PRODUCTS + "/" + id(first), fixtures.update(first), WRITER).andExpect(status().isOk());
@@ -240,6 +288,67 @@ class ProductsIT {
         fixtures.assertViolations(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(product,
                 "defaultLocationId", id(location), "consumeLocationId", id(location)), WRITER),
                 "consumeLocationId:REFERENCE_INACTIVE");
+    }
+
+    /** Every reference of a product, with the way to create, use and deactivate its record. */
+    private enum Reference {
+        PRODUCT_GROUP("productGroupId"), PARENT("parentProductId"), STOCK_UNIT("stockUnitId"),
+        PURCHASE_UNIT("purchaseUnitId"), CONSUME_UNIT("consumeUnitId"), CONTAINER_TYPE("defaultContainerTypeId"),
+        DEFAULT_LOCATION("defaultLocationId"), CONSUME_LOCATION("consumeLocationId"), STORE("defaultStoreId"),
+        NUTRITION_UNIT("nutrition.refUnitId");
+
+        private final String field;
+
+        Reference(String field) {
+            this.field = field;
+        }
+
+        /** The property and value of a request that refers to {@code id}. */
+        Object[] to(long id) {
+            return this == NUTRITION_UNIT ? new Object[] {"nutrition", body("refUnitId", id)}
+                    : new Object[] {field, id};
+        }
+    }
+
+    private long createReferenced(Reference reference) throws Exception {
+        return switch (reference) {
+            case PRODUCT_GROUP -> id(fixtures.group());
+            case PARENT -> id(fixtures.createProduct());
+            case STOCK_UNIT, PURCHASE_UNIT, CONSUME_UNIT, NUTRITION_UNIT -> new UnitApi(mvc, json).createUnitId();
+            case CONTAINER_TYPE -> id(fixtures.containerType());
+            case DEFAULT_LOCATION, CONSUME_LOCATION -> id(fixtures.location());
+            case STORE -> id(fixtures.store());
+        };
+    }
+
+    private void deactivate(Reference reference, long id) throws Exception {
+        String path = switch (reference) {
+            case PRODUCT_GROUP -> PRODUCT_GROUPS;
+            case PARENT -> PRODUCTS;
+            case STOCK_UNIT, PURCHASE_UNIT, CONSUME_UNIT, NUTRITION_UNIT -> UnitApi.UNITS;
+            case CONTAINER_TYPE -> CONTAINER_TYPES;
+            case DEFAULT_LOCATION, CONSUME_LOCATION -> LOCATIONS;
+            case STORE -> STORES;
+        };
+        fixtures.deactivate(path + "/" + id);
+    }
+
+    @ParameterizedTest // FM-P-1, FM-P-2, FM-P-8: every reference: an inactive record stays, but is not chosen anew
+    @EnumSource(Reference.class)
+    void inactiveRecord_isKeptOnlyWhereItIs(Reference reference) throws Exception {
+        long referenced = createReferenced(reference);
+        JsonNode product = fixtures.createProduct(reference.to(referenced));
+        JsonNode other = fixtures.createProduct(reference.to(createReferenced(reference)));
+        deactivate(reference, referenced);
+
+        api.putJson(PRODUCTS + "/" + id(product), with(fixtures.update(product, "description", "Edited"),
+                reference.to(referenced)), WRITER).andExpect(status().isOk());
+
+        String refused = reference.field + ":REFERENCE_INACTIVE";
+        fixtures.assertViolations(api.postJson(PRODUCTS, with(fixtures.product(unique("New")),
+                reference.to(referenced)), WRITER), refused);
+        fixtures.assertViolations(api.putJson(PRODUCTS + "/" + id(other), fixtures.update(other,
+                reference.to(referenced)), WRITER), refused);
     }
 
     // --- FM-P-2, FM-P-3 -----------------------------------------------------------------------------------------
@@ -423,7 +532,7 @@ class ProductsIT {
     }
 
     private static List<String> warnings(JsonNode product) {
-        List<String> warnings = new java.util.ArrayList<>();
+        List<String> warnings = new ArrayList<>();
         product.get("nutrition").get("warnings").forEach(warning -> warnings.add(warning.get("field").asString() + ":"
                 + warning.get("code").asString()));
         return warnings;
@@ -485,6 +594,28 @@ class ProductsIT {
                 List.of(tag, reason, tag)), WRITER), "keyIds:DUPLICATE", "keyIds[1]:KEY_NOT_FOR_PRODUCTS");
     }
 
+    @Test // FM-K-4: the number of tags is limited, before anything is looked up
+    void tooManyTags_areAFieldError() throws Exception {
+        List<Long> tooMany = LongStream.rangeClosed(1, Product.MAX_KEYS + 1L).boxed().toList();
+        JsonNode product = fixtures.createProduct();
+
+        fixtures.assertViolations(api.postJson(PRODUCTS, with(fixtures.product(unique("Tagged")), "keyIds", tooMany),
+                WRITER), "keyIds:SIZE");
+        fixtures.assertViolations(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(product, "keyIds",
+                tooMany), WRITER), "keyIds:SIZE");
+    }
+
+    @Test // FM-K-4: the largest allowed number of tags can be stored
+    void mostTags_areStored() throws Exception {
+        long type = fixtures.keyType("PRODUCT");
+        List<Long> most = new ArrayList<>();
+        for (int index = 0; index < Product.MAX_KEYS; index++) {
+            most.add(id(fixtures.key(type, "Tag " + index)));
+        }
+
+        assertThat(fixtures.createProduct("keyIds", most).get("keys")).hasSize(Product.MAX_KEYS);
+    }
+
     // --- API-MD /products: list ----------------------------------------------------------------------------------
 
     @Test // API-MD, W03 to W06: every filter alone and combined
@@ -498,7 +629,7 @@ class ProductsIT {
                 "defaultLocationId", id(location), "defaultStoreId", id(store), "stockTracked", false);
         JsonNode dish = fixtures.createProduct("name", marker + " D\u00edsh 100%", "kind", "DISH", "active", false);
 
-        String base = PRODUCTS + "?q=" + marker.toUpperCase(java.util.Locale.ROOT);
+        String base = PRODUCTS + "?q=" + marker.toUpperCase(Locale.ROOT);
         assertThat(api.list(base)).containsExactly(child, dish, withChildren(parent)); // by name
         assertFound(base + "&active=false", dish);
         assertFound(base + "&kind=DISH", dish);

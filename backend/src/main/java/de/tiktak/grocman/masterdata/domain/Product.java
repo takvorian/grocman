@@ -28,6 +28,8 @@ public class Product extends NamedRecord {
     public static final int DESCRIPTION_MAX_LENGTH = 2000;
     /** Longest label text (column {@code label_text}). */
     public static final int LABEL_TEXT_MAX_LENGTH = 100;
+    /** Most tags of one product (FM-K-4). */
+    public static final int MAX_KEYS = 100;
     private static final int KIND_LENGTH = 20;
     /** Products of one list page whose tags are loaded by one query. */
     private static final int KEYS_BATCH_SIZE = 200;

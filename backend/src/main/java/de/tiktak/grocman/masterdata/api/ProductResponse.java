@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param stockTracked {@code false}: no stock and no bookings (FM-P-3)
  * @param quickConsumeAmount in the stock unit, like {@code minStockAmount}
  * @param tareWeight in grams
+ * @param neverExpires the product has no due date (D35); {@code dueType} then has no effect
  * @param nutrition absent without nutrition table
  * @param keys the tags (FM-K-4)
  */
@@ -27,7 +28,7 @@ public record ProductResponse(Long id, Long version, String name, @Nullable Stri
         @Nullable Ref defaultContainerType, @Nullable Ref defaultLocation, @Nullable Ref consumeLocation,
         @Nullable Ref defaultStore, Boolean stockTracked, Boolean checkStockInRecipes, Boolean freezable,
         Boolean openedCountsAsMissing, Boolean moveOnOpen, @Nullable BigDecimal quickConsumeAmount,
-        @Nullable BigDecimal minStockAmount, @Nullable BigDecimal tareWeight, DueType dueType,
+        @Nullable BigDecimal minStockAmount, @Nullable BigDecimal tareWeight, DueType dueType, Boolean neverExpires,
         @Nullable Integer defaultDueDays, @Nullable Integer dueDaysAfterOpen, @Nullable Integer dueDaysAfterFreezing,
         @Nullable Integer dueDaysAfterThawing, ChillMode chillMode, @Nullable Integer chillDays,
         @Nullable NutritionResponse nutrition, List<ProductKeyResponse> keys, ProductUsageResponse usage) {

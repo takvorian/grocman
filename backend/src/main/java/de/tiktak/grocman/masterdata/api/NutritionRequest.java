@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
  * amount. An absent value is unknown, not 0.
  *
  * @param refAmount the amount the values are for; absent = 100
- * @param refUnitId its unit, any unit; absent = gram, for a product with a volume unit as stock unit millilitre
+ * @param refUnitId its unit, any unit; absent = gram, for a product with a volume unit as stock unit millilitre;
+ *     required ({@code NOT_NULL}) when that unit was deleted or deactivated
  */
 public record NutritionRequest(@Nullable @Positive @Amount BigDecimal refAmount, @Nullable Long refUnitId,
         @Nullable @PositiveOrZero @Amount BigDecimal energyKcal,

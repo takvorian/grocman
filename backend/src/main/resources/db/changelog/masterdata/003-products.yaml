@@ -181,6 +181,13 @@ databaseChangeLog:
                   type: VARCHAR(30)
                   constraints:
                     nullable: false
+              # true: stock gets no due date, and all days until one are NULL (D35).
+              - column:
+                  name: never_expires
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
               - column:
                   name: default_due_days
                   type: INT

@@ -35,11 +35,13 @@ class ProductDefaults {
     }
 
     /**
-     * FM-NU-2: gram, or millilitre for liquids, i.e. products counted in a volume unit; empty when the user deleted
-     * that shipped unit.
+     * FM-NU-2: gram, or millilitre for liquids, i.e. products counted in a volume unit. Empty when the user deleted
+     * or deactivated that shipped unit, like an unusable default of {@link #applyTo}: the request must then name the
+     * unit. A liquid never falls back to gram, which would change what the values mean.
      */
     Optional<Unit> nutritionRefUnit(@Nullable Unit stockUnit) {
         boolean liquid = stockUnit != null && stockUnit.getKind() == UnitKind.VOLUME;
-        return units.findByShippedUnit(liquid ? ShippedUnit.MILLILITRE : ShippedUnit.GRAM);
+        return units.findByShippedUnit(liquid ? ShippedUnit.MILLILITRE : ShippedUnit.GRAM)
+                .filter(Unit::isActive);
     }
 }

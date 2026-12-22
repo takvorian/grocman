@@ -142,9 +142,11 @@ public class KeyTypeService {
         if (usages.anyInUse(ownKeys.stream().map(BookingKey::getId).toList())) {
             throw new ConflictException(ErrorCodes.KEY_TYPE_IN_USE);
         }
-        keys.deleteAll(ownKeys);
-        keyTypes.delete(type);
-        keyTypes.flush();
+        usages.deleteUnused(() -> {
+            keys.deleteAll(ownKeys);
+            keyTypes.delete(type);
+            keyTypes.flush();
+        }, ErrorCodes.KEY_TYPE_IN_USE);
     }
 
     /** @return the booking types as a set, once each was found to be named only once (H4) */

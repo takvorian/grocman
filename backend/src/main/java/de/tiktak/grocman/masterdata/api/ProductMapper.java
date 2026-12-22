@@ -49,9 +49,10 @@ public class ProductMapper {
                         orElse(request.openedCountsAsMissing(), defaults.openedCountsAsMissing()),
                         orElse(request.moveOnOpen(), defaults.moveOnOpen())),
                 new ProductAmounts(request.quickConsumeAmount(), request.minStockAmount(), request.tareWeight()),
-                new ShelfLife(orElse(request.dueType(), DueType.BEST_BEFORE), request.defaultDueDays(),
-                        request.dueDaysAfterOpen(), request.dueDaysAfterFreezing(), request.dueDaysAfterThawing(),
-                        orElse(request.chillMode(), ChillMode.NONE), request.chillDays()),
+                new ShelfLife(orElse(request.dueType(), DueType.BEST_BEFORE), orElse(request.neverExpires(), false),
+                        request.defaultDueDays(), request.dueDaysAfterOpen(), request.dueDaysAfterFreezing(),
+                        request.dueDaysAfterThawing(), orElse(request.chillMode(), ChillMode.NONE),
+                        request.chillDays()),
                 toDraft(request.nutrition()), orElse(request.keyIds(), List.of()));
     }
 
@@ -64,9 +65,9 @@ public class ProductMapper {
                 new ProductBehaviour(request.stockTracked(), request.checkStockInRecipes(), request.freezable(),
                         request.openedCountsAsMissing(), request.moveOnOpen()),
                 new ProductAmounts(request.quickConsumeAmount(), request.minStockAmount(), request.tareWeight()),
-                new ShelfLife(request.dueType(), request.defaultDueDays(), request.dueDaysAfterOpen(),
-                        request.dueDaysAfterFreezing(), request.dueDaysAfterThawing(), request.chillMode(),
-                        request.chillDays()),
+                new ShelfLife(request.dueType(), request.neverExpires(), request.defaultDueDays(),
+                        request.dueDaysAfterOpen(), request.dueDaysAfterFreezing(), request.dueDaysAfterThawing(),
+                        request.chillMode(), request.chillDays()),
                 toDraft(request.nutrition()), request.keyIds());
     }
 
@@ -81,7 +82,7 @@ public class ProductMapper {
                 ref(view.consumeLocation()), ref(view.defaultStore()), behaviour.stockTracked(),
                 behaviour.checkStockInRecipes(), behaviour.freezable(), behaviour.openedCountsAsMissing(),
                 behaviour.moveOnOpen(), amounts.quickConsumeAmount(), amounts.minStockAmount(), amounts.tareWeight(),
-                shelfLife.dueType(), shelfLife.defaultDueDays(), shelfLife.dueDaysAfterOpen(),
+                shelfLife.dueType(), shelfLife.neverExpires(), shelfLife.defaultDueDays(), shelfLife.dueDaysAfterOpen(),
                 shelfLife.dueDaysAfterFreezing(), shelfLife.dueDaysAfterThawing(), shelfLife.chillMode(),
                 shelfLife.chillDays(), toResponse(view.nutrition()), view.keys().stream()
                         .map(key -> new ProductKeyResponse(key.id(), key.name(), key.color(), key.active())).toList(),

@@ -54,9 +54,13 @@ public class ProductController {
     private static final String RULES = "400 names every violated rule: NOT_NULL on stockUnitId (none given and no "
             + "default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), "
             + "PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, "
-            + "KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays. "
+            + "KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, "
+            + "NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES "
+            + "on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode "
+            + "DAYS_BEFORE_DUE (neverExpires: such a product has no due date). "
             + "Implausible nutrition values are saved and reported in nutrition.warnings of the answer. "
-            + "409 NAME_NOT_UNIQUE";
+            + "409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted "
+            + "meanwhile)";
     private static final String PICTURE_ERRORS = " 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, "
             + "JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG with several scans: pixels), "
             + "IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other "
@@ -125,7 +129,7 @@ public class ProductController {
     @PutMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateProduct", summary = "Replace every field of a product; the picture stays",
-            description = "Deactivate a product in use instead of deleting it. " + RULES + ", CONCURRENT_MODIFICATION.")
+            description = "Deactivate a product in use instead of deleting it. " + RULES + ".")
     public ProductResponse update(@PathVariable long id, @Valid @RequestBody ProductUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);

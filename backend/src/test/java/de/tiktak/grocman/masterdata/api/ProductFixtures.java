@@ -3,6 +3,7 @@ package de.tiktak.grocman.masterdata.api;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.LOCATIONS;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.PRODUCT_GROUPS;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.STORES;
+import static de.tiktak.grocman.masterdata.api.MasterDataClient.WRITER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.body;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.unique;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
@@ -26,6 +28,9 @@ final class ProductFixtures {
     static final String CONTAINER_TYPES = "/api/v1/container-types";
     static final String KEY_TYPES = "/api/v1/key-types";
     static final RequestPostProcessor KEY_WRITER = TestUsers.withPermissions(Permission.KEYS_WRITE);
+
+    /** Properties of the answers that no request has. */
+    private static final Set<String> READ_ONLY = Set.of("id", "sortOrder", "usageCount", "logoFileId");
 
     private final MasterDataClient api;
     private final UnitService units;
@@ -65,8 +70,8 @@ final class ProductFixtures {
     Map<String, Object> update(JsonNode product, Object... namesAndValues) {
         Map<String, Object> body = with(product(product.get("name").asString()), "kind", "FOOD", "active", true,
                 "stockTracked", true, "checkStockInRecipes", true, "freezable", true, "openedCountsAsMissing", false,
-                "moveOnOpen", false, "dueType", "BEST_BEFORE", "chillMode", "NONE", "keyIds", List.of(), "version",
-                product.get("version").asLong());
+                "moveOnOpen", false, "dueType", "BEST_BEFORE", "neverExpires", false, "chillMode", "NONE", "keyIds",
+                List.of(), "version", product.get("version").asLong());
         return with(body, namesAndValues);
     }
 
@@ -84,6 +89,23 @@ final class ProductFixtures {
 
     JsonNode containerType() throws Exception {
         return api.create(CONTAINER_TYPES, body("name", unique("Tin"), "tareWeight", 250, "active", true));
+    }
+
+    void deactivate(String path) throws Exception {
+        setActive(path, false);
+    }
+
+    /** (De)activates a record of this module, whatever its kind: what was read is sent back as a request. */
+    void setActive(String path, boolean active) throws Exception {
+        JsonNode record = api.getJson(path);
+        Map<String, Object> request = record.has("stockUnit") ? update(record) : new LinkedHashMap<>();
+        if (request.isEmpty()) {
+            record.properties().stream().filter(property -> property.getValue().isValueNode())
+                    .filter(property -> !READ_ONLY.contains(property.getKey()))
+                    .forEach(property -> request.put(property.getKey(), property.getValue()));
+        }
+        request.put("active", active);
+        api.expect(api.putJson(path, request, WRITER), 200);
     }
 
     long keyType(String usage) throws Exception {

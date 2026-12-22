@@ -155,8 +155,10 @@ public class BookingKeyService {
         if (usages.anyInUse(List.of(keyId))) {
             throw new ConflictException(ErrorCodes.KEY_IN_USE);
         }
-        keys.delete(key);
-        keys.flush();
+        usages.deleteUnused(() -> {
+            keys.delete(key);
+            keys.flush();
+        }, ErrorCodes.KEY_IN_USE);
     }
 
     /**

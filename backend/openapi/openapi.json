@@ -1755,13 +1755,17 @@
               "format" : "int64",
               "type" : "integer"
             },
-            "type" : "array"
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array",
+            "uniqueItems" : true
           },
           "kind" : {
             "enum" : [ "FOOD", "DISH" ],
             "type" : "string"
           },
           "labelText" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "minStockAmount" : {
@@ -1775,6 +1779,9 @@
             "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
+          },
+          "neverExpires" : {
+            "type" : "boolean"
           },
           "nutrition" : {
             "$ref" : "#/components/schemas/NutritionRequest"
@@ -2066,6 +2073,9 @@
           "name" : {
             "type" : "string"
           },
+          "neverExpires" : {
+            "type" : "boolean"
+          },
           "nutrition" : {
             "$ref" : "#/components/schemas/NutritionResponse"
           },
@@ -2105,7 +2115,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "active", "checkStockInRecipes", "chillMode", "dueType", "freezable", "id", "keys", "kind", "moveOnOpen", "name", "openedCountsAsMissing", "stockTracked", "stockUnit", "usage", "version" ],
+        "required" : [ "active", "checkStockInRecipes", "chillMode", "dueType", "freezable", "id", "keys", "kind", "moveOnOpen", "name", "neverExpires", "openedCountsAsMissing", "stockTracked", "stockUnit", "usage", "version" ],
         "type" : "object"
       },
       "ProductUpdateRequest" : {
@@ -2187,13 +2197,17 @@
               "format" : "int64",
               "type" : "integer"
             },
-            "type" : "array"
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : "array",
+            "uniqueItems" : true
           },
           "kind" : {
             "enum" : [ "FOOD", "DISH" ],
             "type" : "string"
           },
           "labelText" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "minStockAmount" : {
@@ -2207,6 +2221,9 @@
             "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
             "maxLength" : 100,
             "type" : "string"
+          },
+          "neverExpires" : {
+            "type" : "boolean"
           },
           "nutrition" : {
             "$ref" : "#/components/schemas/NutritionRequest"
@@ -2246,7 +2263,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "active", "checkStockInRecipes", "chillMode", "dueType", "freezable", "keyIds", "kind", "moveOnOpen", "name", "openedCountsAsMissing", "stockTracked", "stockUnitId" ],
+        "required" : [ "active", "checkStockInRecipes", "chillMode", "dueType", "freezable", "keyIds", "kind", "moveOnOpen", "name", "neverExpires", "openedCountsAsMissing", "stockTracked", "stockUnitId" ],
         "type" : "object"
       },
       "ProductUsageResponse" : {
@@ -2593,6 +2610,7 @@
             "type" : "string"
           },
           "receiptText" : {
+            "maxLength" : 100,
             "type" : "string"
           }
         },
@@ -2672,6 +2690,7 @@
             "type" : "string"
           },
           "receiptText" : {
+            "maxLength" : 100,
             "type" : "string"
           },
           "version" : {
@@ -7395,7 +7414,7 @@
         "x-sortable-fields" : [ "name", "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked", "minStockAmount", "active", "id" ]
       },
       "post" : {
-        "description" : "400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays. Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE.",
+        "description" : "400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).",
         "operationId" : "createProduct",
         "requestBody" : {
           "content" : {
@@ -7540,7 +7559,7 @@
         "x-required-permission" : "MASTERDATA_READ"
       },
       "put" : {
-        "description" : "Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays. Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
+        "description" : "Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).",
         "operationId" : "updateProduct",
         "parameters" : [ {
           "in" : "path",

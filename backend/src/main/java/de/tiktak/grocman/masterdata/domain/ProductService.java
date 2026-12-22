@@ -1,6 +1,9 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.common.domain.ReadCommitted;
+import de.tiktak.grocman.common.domain.UniqueViolations;
+import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -17,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -31,15 +35,22 @@ import org.springframework.transaction.annotation.Transactional;
  * uses of {@link RecordUse} and a foreign key to {@code product(id)}.
  *
  * <p>Changes run in {@code READ_COMMITTED}: the check of the one-level hierarchy (FM-P-2) must see what another
- * transaction committed while this one waited for its lock.
+ * transaction committed while this one waited for its lock. A caller with a transaction of its own must start it with
+ * that isolation; in any other the changes refuse to run ({@link ReadCommitted}).
  */
 @Service
 public class ProductService {
 
     static final String LABEL_TEXT_FIELD = "labelText";
     static final String MIN_STOCK_FIELD = "minStockAmount";
-    static final String CHILL_DAYS_FIELD = "chillDays";
+    /** Foreign key of a product's tag to its key (FM-K-4). */
+    static final String TAG_FOREIGN_KEY = "fk_product_key_booking_key";
     private static final String NAME_CONSTRAINT = "uk_product_normalized_name";
+    /** The foreign keys to everything a product refers to. */
+    private static final List<String> REFERENCE_FOREIGN_KEYS = List.of(TAG_FOREIGN_KEY, "fk_product_product_group",
+            "fk_product_parent_product", "fk_product_stock_unit", "fk_product_purchase_unit",
+            "fk_product_consume_unit", "fk_product_container_type", "fk_product_default_location",
+            "fk_product_consume_location", "fk_product_default_store", "fk_product_nutrition_ref_unit");
     /**
      * Sort properties of the API that are not attributes: names sort by comparison key (D11), and products without a
      * value come last on every database.
@@ -94,14 +105,15 @@ public class ProductService {
      * @param useDefaults whether a missing stock unit and default location come from the settings
      *     ({@link ProductSettings})
      * @throws ValidationException 400 with every violated rule
-     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code NAME_NOT_UNIQUE}
+     * @throws ConflictException 409 {@code NAME_NOT_UNIQUE}, or {@code CONCURRENT_MODIFICATION} when a record the
+     *     product refers to was deleted meanwhile
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductView create(ProductDraft entered, boolean useDefaults) {
         ProductDraft draft = useDefaults ? entered.withLinks(defaults.applyTo(entered.links())) : entered;
         lockHierarchy(draft.links().parentProductId(), null);
         ProductReferences found = check(draft, null);
-        return view(NamedRecords.saveAndFlush(products, new Product(draft, found), NAME_CONSTRAINT));
+        return view(save(new Product(draft, found)));
     }
 
     /**
@@ -109,8 +121,8 @@ public class ProductService {
      *
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product does not exist
      * @throws ValidationException 400 with every violated rule
-     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION},
-     *     {@code NAME_NOT_UNIQUE}
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} (also when a record the product refers to was
+     *     deleted meanwhile), {@code NAME_NOT_UNIQUE}
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductView update(long id, long version, ProductDraft draft) {
@@ -119,14 +131,14 @@ public class ProductService {
         OptimisticLocking.verify(version, product);
         ProductReferences found = check(draft, product);
         product.change(draft, found);
-        return view(NamedRecords.saveAndFlush(products, product, NAME_CONSTRAINT));
+        return view(save(product));
     }
 
     /**
      * Deletes a product that nothing uses, with its tags and its picture (FM-P-8).
      *
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product does not exist
-     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}, or
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION}, or
      *     {@code PRODUCT_IN_USE}: deactivate it instead
      */
     @Transactional
@@ -146,7 +158,7 @@ public class ProductService {
      * transaction (FM-P-9).
      *
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product does not exist
-     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION}
      */
     @Transactional
     public ProductView attachPicture(long id, long version, PreparedPicture picture) {
@@ -159,13 +171,25 @@ public class ProductService {
      * Removes the picture. Without one nothing changes.
      *
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product does not exist
-     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION}
      */
     @Transactional
     public ProductView removePicture(long id, long version) {
         Product product = NamedRecords.find(products, id);
         OptimisticLocking.verify(version, product);
         return replacePicture(product, null);
+    }
+
+    /** Saves; a referenced record deleted since {@link #check} asks for a retry, which then names the field. */
+    private Product save(Product product) {
+        try {
+            return NamedRecords.saveAndFlush(products, product, NAME_CONSTRAINT);
+        } catch (DataIntegrityViolationException rejected) {
+            if (REFERENCE_FOREIGN_KEYS.stream().anyMatch(name -> UniqueViolations.isViolated(rejected, name))) {
+                throw new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION);
+            }
+            throw rejected;
+        }
     }
 
     private ProductView replacePicture(Product product, @Nullable Long picture) {
@@ -183,6 +207,7 @@ public class ProductService {
      * would build a second level together (A below B, B below C) both need the row of B and run one after the other.
      */
     private void lockHierarchy(@Nullable Long parentId, @Nullable Long ownId) {
+        ReadCommitted.require("Changing a product (FM-P-2)");
         if (parentId != null) {
             products.findLockedByIdIn(ownId == null ? List.of(parentId) : List.of(parentId, ownId));
         }
@@ -197,9 +222,7 @@ public class ProductService {
         if (!draft.behaviour().stockTracked() && isPositive(draft)) { // FM-P-3
             violations.add(new FieldViolation(MIN_STOCK_FIELD, ErrorCodes.FIELD_STOCK_NOT_TRACKED));
         }
-        if (draft.shelfLife().chillMode() != ChillMode.NONE && draft.shelfLife().chillDays() == null) { // FM-CH-1
-            violations.add(new FieldViolation(CHILL_DAYS_FIELD, ErrorCodes.FIELD_NOT_NULL));
-        }
+        violations.addAll(draft.shelfLife().violations());
         ProductReferences found = references.find(draft, current, violations);
         references.checkKeys(draft.keyIds(), current, violations);
         if (!violations.isEmpty()) {

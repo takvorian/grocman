@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.validation.Colors;
 import de.tiktak.grocman.common.validation.StorableText;
 import de.tiktak.grocman.masterdata.domain.NamedRecord;
 import de.tiktak.grocman.masterdata.domain.OrderedRecord;
+import de.tiktak.grocman.masterdata.domain.Store;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -23,6 +24,6 @@ public record StoreUpdateRequest(
         @Schema(maxLength = NamedRecord.NAME_MAX_LENGTH, description = NameLength.RULE) @NotNull String name,
         @Nullable @Size(max = OrderedRecord.DESCRIPTION_MAX_LENGTH) @StorableText String description,
         @NotNull @Pattern(regexp = Colors.PATTERN) String color,
-        @Nullable @StorableText String receiptText,
+        @Schema(maxLength = Store.RECEIPT_TEXT_MAX_LENGTH) @Nullable @StorableText String receiptText,
         @NotNull Boolean active, @Nullable Long version) {
 }
