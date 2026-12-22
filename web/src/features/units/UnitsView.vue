@@ -55,17 +55,17 @@ function revealAgain(unit: Unit): void {
 onBeforeRouteUpdate((to, from) => (to.query.unit === from.query.unit ? true : confirmLeave()));
 
 /** In rem: a long name wraps instead of widening the list beside the panel (Q-UX-1). */
-const NAME_WIDTH = 6.5;
-const ABBREVIATION_WIDTH = 5;
+const NAME_WIDTH = { min: 5.5, max: 14 };
+const ABBREVIATION_WIDTH = { min: 4, max: 8 };
 
 const columns = listColumns<Unit>()([
   { key: 'name', label: textKey('web.units.unit.name'), value: (unit) => unit.name, sortField: 'name',
-    hideable: false, maxWidth: NAME_WIDTH },
+    hideable: false, width: NAME_WIDTH },
   // the API cannot sort by the plural
   { key: 'namePlural', label: textKey('web.units.unit.namePlural'), value: (unit) => unit.namePlural,
-    maxWidth: NAME_WIDTH },
+    width: NAME_WIDTH },
   { key: 'abbreviation', label: textKey('web.units.unit.abbreviation'), value: (unit) => unit.abbreviation,
-    sortField: 'abbreviation', maxWidth: ABBREVIATION_WIDTH },
+    sortField: 'abbreviation', width: ABBREVIATION_WIDTH },
   { key: 'kind', label: textKey('web.units.unit.kind'), value: (unit) => t(enumKey('UnitKind', unit.kind)),
     sortField: 'kind' },
   { key: 'decimals', label: textKey('web.units.unit.decimalsColumn'), type: 'number', value: (unit) => unit.decimals,
@@ -210,7 +210,7 @@ function conversionDeleted(): Promise<void> {
 /* Q-UX-1: side by side where both fit (the list with all its columns takes the larger share), one above the other below (768 px tablets). */
 @media (min-width: 80rem) {
   .units {
-    grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 

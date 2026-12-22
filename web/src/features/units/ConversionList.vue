@@ -42,17 +42,19 @@ function scopeName(scope: ConversionScope): string {
 }
 
 /** In rem: a long name or note wraps instead of widening the list beside the units (Q-UX-1). */
-const NAME_WIDTH = 8;
-const NOTE_WIDTH = 10;
+const FROM_WIDTH = { min: 5.5, max: 14 };
+const TO_WIDTH = { min: 4.5, max: 12 };
+const NOTE_WIDTH = { min: 4, max: 20 };
 
 const columns = listColumns<Conversion>()([
   { key: 'from', label: textKey('web.units.conversions.from'), value: fromSide, sortField: 'fromUnit',
-    hideable: false, maxWidth: NAME_WIDTH },
-  { key: 'to', label: textKey('web.units.conversions.to'), value: toSide, sortField: 'toUnit', hideable: false },
+    hideable: false, width: FROM_WIDTH },
+  { key: 'to', label: textKey('web.units.conversions.to'), value: toSide, sortField: 'toUnit',
+    hideable: false, width: TO_WIDTH },
   ...(ofUnit ? [{ key: 'scope', label: textKey('web.units.conversions.scope'),
     value: (conversion: Conversion) => scopeName(conversion.scope) }] : []),
   { key: 'note', label: textKey('web.units.conversions.note'), value: (conversion) => conversion.note,
-    maxWidth: NOTE_WIDTH },
+    width: NOTE_WIDTH },
   // the bare number, for sorting and for calculating in the exported file
   { key: 'factor', label: textKey('web.units.conversions.factor'), type: 'number',
     value: (conversion) => conversion.factor, fractionDigits: FACTOR_FRACTION_DIGITS, sortField: 'factor',

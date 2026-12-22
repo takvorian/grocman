@@ -430,9 +430,11 @@ describe('units (W07.1)', () => {
   it('H1, Q-UX-1: the list beside the panel is compact and wraps long names within a fixed width', async () => {
     await renderUnits();
     expect(unitTable()).toHaveClass('data-table__table--compact');
-    const [name, plural, abbreviation] = [...unitTable().querySelectorAll('tbody tr:first-child .data-table__content')];
-    expect([name, plural, abbreviation].map((content) => (content as HTMLElement).style.maxWidth))
-      .toEqual(['6.5rem', '6.5rem', '5rem']);
+    const [name, plural, abbreviation] = [...unitTable().querySelectorAll('tbody tr:first-child .data-table__content--limited')];
+    expect([name, plural, abbreviation].map((content) => (content as HTMLElement).style.cssText)).toEqual([
+      'min-width: 5.5rem; max-width: 14rem;', 'min-width: 5.5rem; max-width: 14rem;',
+      'min-width: 4rem; max-width: 8rem;',
+    ]);
   });
 
   it('H4, W07.1: what someone else changed shows up in the panel after a refresh; input stays', async () => {
@@ -465,8 +467,11 @@ describe('units (W07.1)', () => {
     await user.type(panel('Tablespoon').getByRole('textbox', { name: 'Name' }), ' 2');
     await user.click(panel('Tablespoon').getByRole('button', { name: 'Save' }));
     await screen.findByRole('heading', { name: 'Unit “Tablespoon 2”' });
+    expect(await screen.findByText('The unit is not used yet.')).toBeInTheDocument(); // the newer answer is shown
     old?.(before);
+    await vi.waitFor(() => expect(before.bodyUsed).toBe(true));
     await settle();
+    expect(screen.getByRole('heading', { name: 'Unit “Tablespoon 2”' })).toBeInTheDocument();
     expect(panel('Tablespoon 2').getByRole('textbox', { name: 'Name' })).toHaveValue('Tablespoon 2');
     expect(state.units[4]).toMatchObject({ name: 'Tablespoon 2', version: 1 });
   });
@@ -712,8 +717,15 @@ describe('conversions (W07.2, W07.3)', () => {
   });
 
   it('H5, W07.2: a new conversion of an inactive unit starts empty and does not offer it', async () => {
-    const { user } = await renderUnit(6, 'Pinch');
-    const dialog = await openNewConversion(user);
+    const choices = holdAnswers('GET', UNITS_PATH, asksForChoices);
+    const { user } = await renderUnit(6, 'Pinch', { before: choices.before });
+    await user.click(screen.getByRole('button', { name: 'New conversion' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New global conversion' }));
+    const from = dialog.getByRole('combobox', { name: 'From unit' });
+    expect(from).toHaveValue('');
+    expect(optionsOf(from)).toEqual(['Loading units']);
+    choices.open();
+    await dialog.findAllByRole('option', { name: 'Gram (g)' });
     for (const name of ['From unit', 'To unit']) {
       expect(dialog.getByRole('combobox', { name })).toHaveValue('');
       expect(optionsOf(dialog.getByRole('combobox', { name }))).not.toContain('Pinch (pn)');
