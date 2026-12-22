@@ -123,6 +123,11 @@ container variable. With MariaDB the app adds `useServerPrepStmts=true` to `GROC
 `useServerPrepStmts=false` itself is kept, but then uploads of files with many NUL, quote or backslash bytes can
 exceed the server's `max_allowed_packet` and fail, and the app logs a warning at start.
 
+GrocMan is run on MariaDB (as the Compose file ships it) or PostgreSQL; all integration tests run against both.
+H2, the in-memory database of profile `dev`, is for tests and development only: its foreign keys do not see the
+uncommitted rows of a transaction running at the same time, so two simultaneous changes can leave a reference to a
+deleted record behind, which MariaDB and PostgreSQL refuse.
+
 The test stack `deploy/docker-compose.dev.yml` uses fixed development credentials. Its only variables are
 `GROCMAN_DEV_HTTP_PORT` (default `18080`), `GROCMAN_DEV_ADMINER_PORT` (`18081`), `GROCMAN_DEV_MAILPIT_PORT`
 (`18025`) and `GROCMAN_INSTALL_LANGUAGE`. It passes `GROCMAN_SMTP_HOST` and `GROCMAN_SMTP_PORT` (Mailpit) to the app;
