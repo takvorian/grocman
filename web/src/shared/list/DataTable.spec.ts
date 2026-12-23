@@ -255,17 +255,22 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(screen.getByRole('button', { name: 'Columns' })).toHaveFocus();
   });
 
-  it('W00.6: the panel of columns starts at the button where ending there would leave the viewport', async () => {
+  it.each([
+    ['starts at the button, not over the navigation', { left: 225, right: 1000 }, 264, false],
+    ['ends at the button where it would leave the content', { left: 225, right: 1000 }, 800, true],
+    ['ends at the button where it would leave the viewport', { left: 0, right: 2000 }, 900, true],
+    ['starts at the button where neither side has room', { left: 0, right: 300 }, 100, false],
+  ])('W00.6: the panel of columns %s', async (_case, content, button, ends) => {
     const { user } = await renderDemo();
-    const rect = vi.spyOn(HTMLFieldSetElement.prototype, 'getBoundingClientRect')
-      .mockReturnValue(new DOMRect(-120, 300, 224, 200));
-    await user.click(screen.getByRole('button', { name: 'Columns' }));
-    const panel = screen.getByRole('checkbox', { name: 'Price' }).closest('fieldset');
-    expect(panel).toHaveClass('list-columns__panel--start');
-    rect.mockReturnValue(new DOMRect(400, 300, 224, 200));
-    await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Columns' }));
-    expect(panel).not.toHaveClass('list-columns__panel--start');
+    const opener = screen.getByRole('button', { name: 'Columns' });
+    const place = (element: Element | null, left: number, width: number) =>
+      vi.spyOn(element!, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 300, width, 40));
+    place(screen.getByRole('main'), content.left, content.right - content.left);
+    place(opener.closest('.list-columns'), button, 100);
+    vi.spyOn(HTMLFieldSetElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(button, 340, 224, 200));
+    await user.click(opener);
+    expect(screen.getByRole('checkbox', { name: 'Price' }).closest('fieldset')?.classList
+      .contains('list-columns__panel--end')).toBe(ends);
   });
 
   it('W00: the popups of a list (columns, multi-choice filter, row menu) lie above the notices', async () => {
