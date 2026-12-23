@@ -230,6 +230,20 @@ public final class ErrorCodes {
     public static final String STATE_IN_USE = "STATE_IN_USE";
     /** 409: the action is used by transitions: deactivate it instead (FM-ST-1). */
     public static final String ACTION_IN_USE = "ACTION_IN_USE";
+    /** 409: the product has stock, bookings, recipes, shopping items or children: deactivate it instead (FM-P-8). */
+    public static final String PRODUCT_IN_USE = "PRODUCT_IN_USE";
+    /** Field: a product cannot be its own parent (FM-P-2). */
+    public static final String FIELD_PARENT_IS_SELF = "PARENT_IS_SELF";
+    /** Field: the parent has a parent itself; there is only one level (FM-P-2). */
+    public static final String FIELD_PARENT_IS_CHILD = "PARENT_IS_CHILD";
+    /** Field: a product with children cannot get a parent; there is only one level (FM-P-2). */
+    public static final String FIELD_PRODUCT_HAS_CHILDREN = "PRODUCT_HAS_CHILDREN";
+    /** Field: the key belongs to a key type for bookings, not for products (FM-K-4). */
+    public static final String FIELD_KEY_NOT_FOR_PRODUCTS = "KEY_NOT_FOR_PRODUCTS";
+    /** Field: a minimum stock needs a product whose stock is tracked (FM-P-3). */
+    public static final String FIELD_STOCK_NOT_TRACKED = "STOCK_NOT_TRACKED";
+    /** Field: a product that never expires has no due date, which this value needs (FM-P, D35). */
+    public static final String FIELD_NEVER_EXPIRES = "NEVER_EXPIRES";
     /** Field: no record with this id exists. */
     public static final String FIELD_UNKNOWN_ID = "UNKNOWN_ID";
     /** Field: a value is missing; the code of {@code @NotNull}, for values only the service can require. */

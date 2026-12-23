@@ -16,8 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
-import de.tiktak.grocman.masterdata.domain.MasterDataUsageCounters;
-import de.tiktak.grocman.masterdata.domain.TestUnitUsageCounter;
+import de.tiktak.grocman.masterdata.domain.RecordUse;
+import de.tiktak.grocman.masterdata.domain.TestRecordUses;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
@@ -27,6 +27,7 @@ import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
@@ -34,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Units through the API (W07.1, W07.4, FM-U, D11). */
 @IntegrationTest
-@MasterDataUsageCounters
+@Import(TestRecordUses.class)
 class UnitsIT {
 
     private static final int PARALLEL_REQUESTS = 6;
@@ -44,9 +45,6 @@ class UnitsIT {
 
     @Autowired
     private JsonMapper json;
-
-    @Autowired
-    private TestUnitUsageCounter usageCounter;
 
     private UnitApi api;
 
@@ -188,7 +186,7 @@ class UnitsIT {
         JsonNode used = api.createUnit();
         long id = used.get("id").asLong();
         String path = UNITS + "/" + id;
-        usageCounter.use(id, 7);
+        TestRecordUses.use(RecordUse.UNIT_OTHER, id, 7);
 
         api.getAs(UNITS + "?q=" + used.get("abbreviation").asString(), READER)
                 .andExpect(jsonPath("$.content[0].usageCount").value(7));

@@ -10,8 +10,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The one place that knows how often master records are used: the sum per {@link RecordUse} over every
- * {@link RecordUseCounter} bean of the application. Until the products and stock modules add their counters, only the
- * actions of this module count (a state proposed by an action).
+ * {@link RecordUseCounter} bean of the application. This module counts its own uses (conversions, container types,
+ * actions, products); stock, recipes and shopping add theirs.
  */
 @Component
 public class RecordUses {

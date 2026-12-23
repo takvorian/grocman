@@ -8,12 +8,17 @@ import org.springframework.stereotype.Component;
 
 /** Conversions use both of their units (W07.4): a unit with a conversion of any scope cannot be deleted. */
 @Component
-class ConversionUnitUsage implements UnitUsageCounter {
+class ConversionUnitUsage implements RecordUseCounter {
 
     private final UnitConversionRepository conversions;
 
     ConversionUnitUsage(UnitConversionRepository conversions) {
         this.conversions = conversions;
+    }
+
+    @Override
+    public RecordUse use() {
+        return RecordUse.UNIT_CONVERSIONS;
     }
 
     @Override

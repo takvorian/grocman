@@ -8,6 +8,20 @@ package de.tiktak.grocman.masterdata.domain;
  * dialogs do not name count as {@code …_OTHER}.
  */
 public enum RecordUse {
+    /** Conversions of any scope from or to the unit (this module; W07.4). */
+    UNIT_CONVERSIONS(RecordKind.UNIT),
+    /** Container types whose capacity is given in the unit (this module). */
+    UNIT_CONTAINER_TYPES(RecordKind.UNIT),
+    /** Products with the unit as stock, purchase, consume or nutrition reference unit (this module). */
+    UNIT_PRODUCTS(RecordKind.UNIT),
+    /** Any other use: barcodes, bookings, recipe ingredients, shopping list items. */
+    UNIT_OTHER(RecordKind.UNIT),
+
+    /** Products proposing the container type (this module; FM-CT-2). */
+    CONTAINER_TYPE_PRODUCTS(RecordKind.CONTAINER_TYPE),
+    /** Any other use, above all stock entries (stock, M2; W08.4). */
+    CONTAINER_TYPE_OTHER(RecordKind.CONTAINER_TYPE),
+
     /** Stock entries in the location (stock, M2). */
     LOCATION_STOCK_ENTRIES(RecordKind.LOCATION),
     /** Products whose default location it is (products, M1). */
@@ -35,7 +49,20 @@ public enum RecordUse {
     /** Product transitions of the action (M1-B4; FM-ST-1). */
     ACTION_TRANSITIONS(RecordKind.ACTION),
     /** Any other use. */
-    ACTION_OTHER(RecordKind.ACTION);
+    ACTION_OTHER(RecordKind.ACTION),
+
+    /** Products whose parent it is (this module; FM-P-2). */
+    PRODUCT_CHILDREN(RecordKind.PRODUCT),
+    /** Stock entries of the product, open or closed (stock, M2; FM-P-8). */
+    PRODUCT_STOCK_ENTRIES(RecordKind.PRODUCT),
+    /** Bookings of the product (stock, M2; FM-P-8). */
+    PRODUCT_BOOKINGS(RecordKind.PRODUCT),
+    /** Recipe ingredients assigned to the product (recipes; FM-P-8). */
+    PRODUCT_RECIPES(RecordKind.PRODUCT),
+    /** Shopping list items of the product (shopping; FM-P-8). */
+    PRODUCT_SHOPPING_ITEMS(RecordKind.PRODUCT),
+    /** Any other use that forbids deleting the product. */
+    PRODUCT_OTHER(RecordKind.PRODUCT);
 
     private final RecordKind kind;
 

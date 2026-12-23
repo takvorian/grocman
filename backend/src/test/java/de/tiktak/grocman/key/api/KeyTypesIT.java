@@ -53,8 +53,8 @@ class KeyTypesIT {
     /** Each round releases what it claimed, leaving index entries that MariaDB purges later: the deadlock case. */
     private static final int CLAIM_ROUNDS = 20;
     private static final int LIST_PAGE_SIZE = 10;
-    /** Page, count, booking types, key counts. */
-    private static final int MAX_LIST_STATEMENTS = 4;
+    /** Page, count, booking types, key counts, and one for each module that counts uses (KeyUsageCounter: products). */
+    private static final int MAX_LIST_STATEMENTS = 5;
 
     @Autowired
     private MockMvc mvc;

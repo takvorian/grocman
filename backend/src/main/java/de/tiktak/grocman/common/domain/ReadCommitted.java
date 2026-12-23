@@ -1,4 +1,4 @@
-package de.tiktak.grocman.security.domain;
+package de.tiktak.grocman.common.domain;
 
 import java.sql.Connection;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -9,13 +9,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * what concurrent transactions committed (MariaDB defaults to {@code REPEATABLE READ}, which reads from an older
  * snapshot) checks it at run time instead of trusting the annotation.
  */
-final class ReadCommitted {
+public final class ReadCommitted {
 
     private ReadCommitted() {
     }
 
     /** @throws IllegalStateException when no transaction is active or it was not started as {@code READ_COMMITTED} */
-    static void require(String purpose) {
+    public static void require(String purpose) {
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
         if (!TransactionSynchronizationManager.isActualTransactionActive() || isolation == null
                 || isolation != Connection.TRANSACTION_READ_COMMITTED) {

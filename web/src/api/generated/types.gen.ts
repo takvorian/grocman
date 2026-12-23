@@ -373,6 +373,39 @@ export type MeResponse = {
     version: number;
 };
 
+export type NutritionRequest = {
+    carbohydrates?: number;
+    energyKcal?: number;
+    fat?: number;
+    fibre?: number;
+    protein?: number;
+    refAmount?: number;
+    refUnitId?: number;
+    salt?: number;
+    saturatedFat?: number;
+    sugar?: number;
+};
+
+export type NutritionResponse = {
+    carbohydrates?: number;
+    energyKcal?: number;
+    energyKj?: number;
+    fat?: number;
+    fibre?: number;
+    protein?: number;
+    refAmount: number;
+    refUnit: UnitRef;
+    salt?: number;
+    saturatedFat?: number;
+    sugar?: number;
+    warnings?: Array<NutritionWarningResponse>;
+};
+
+export type NutritionWarningResponse = {
+    code: 'SATURATED_FAT_EXCEEDS_FAT' | 'SUGAR_EXCEEDS_CARBOHYDRATES' | 'SUM_EXCEEDS_REFERENCE';
+    field: string;
+};
+
 export type PageResponseAccessTokenResponse = {
     content: Array<AccessTokenResponse>;
     page: number;
@@ -452,6 +485,13 @@ export type PageResponseLocationResponse = {
 
 export type PageResponseProductGroupResponse = {
     content: Array<ProductGroupResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseProductResponse = {
+    content: Array<ProductResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -569,6 +609,45 @@ export type Problem = {
     type: string;
 };
 
+export type ProductCreateRequest = {
+    active?: boolean;
+    checkStockInRecipes?: boolean;
+    chillDays?: number;
+    chillMode?: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
+    consumeLocationId?: number;
+    consumeUnitId?: number;
+    defaultContainerTypeId?: number;
+    defaultDueDays?: number;
+    defaultLocationId?: number;
+    defaultStoreId?: number;
+    description?: string;
+    dueDaysAfterFreezing?: number;
+    dueDaysAfterOpen?: number;
+    dueDaysAfterThawing?: number;
+    dueType?: 'BEST_BEFORE' | 'USE_BY';
+    freezable?: boolean;
+    keyIds?: Array<number>;
+    kind?: 'FOOD' | 'DISH';
+    labelText?: string;
+    minStockAmount?: number;
+    moveOnOpen?: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    neverExpires?: boolean;
+    nutrition?: NutritionRequest;
+    openedCountsAsMissing?: boolean;
+    parentProductId?: number;
+    productGroupId?: number;
+    purchaseUnitId?: number;
+    quickConsumeAmount?: number;
+    stockTracked?: boolean;
+    stockUnitId?: number;
+    tareWeight?: number;
+    useDefaults?: boolean;
+};
+
 export type ProductGroupCreateRequest = {
     active: boolean;
     description?: string;
@@ -621,6 +700,100 @@ export type ProductGroupUpdateRequest = {
 
 export type ProductGroupUsageResponse = {
     products: number;
+    total: number;
+};
+
+export type ProductKeyResponse = {
+    active: boolean;
+    color: string;
+    id: number;
+    name: string;
+};
+
+export type ProductResponse = {
+    active: boolean;
+    checkStockInRecipes: boolean;
+    chillDays?: number;
+    chillMode: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
+    consumeLocation?: Ref;
+    consumeUnit?: UnitRef;
+    defaultContainerType?: Ref;
+    defaultDueDays?: number;
+    defaultLocation?: Ref;
+    defaultStore?: Ref;
+    description?: string;
+    dueDaysAfterFreezing?: number;
+    dueDaysAfterOpen?: number;
+    dueDaysAfterThawing?: number;
+    dueType: 'BEST_BEFORE' | 'USE_BY';
+    freezable: boolean;
+    id: number;
+    keys: Array<ProductKeyResponse>;
+    kind: 'FOOD' | 'DISH';
+    labelText?: string;
+    minStockAmount?: number;
+    moveOnOpen: boolean;
+    name: string;
+    neverExpires: boolean;
+    nutrition?: NutritionResponse;
+    openedCountsAsMissing: boolean;
+    parentProduct?: Ref;
+    pictureFileId?: number;
+    productGroup?: Ref;
+    purchaseUnit?: UnitRef;
+    quickConsumeAmount?: number;
+    stockTracked: boolean;
+    stockUnit: UnitRef;
+    tareWeight?: number;
+    usage: ProductUsageResponse;
+    version: number;
+};
+
+export type ProductUpdateRequest = {
+    active: boolean;
+    checkStockInRecipes: boolean;
+    chillDays?: number;
+    chillMode: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
+    consumeLocationId?: number;
+    consumeUnitId?: number;
+    defaultContainerTypeId?: number;
+    defaultDueDays?: number;
+    defaultLocationId?: number;
+    defaultStoreId?: number;
+    description?: string;
+    dueDaysAfterFreezing?: number;
+    dueDaysAfterOpen?: number;
+    dueDaysAfterThawing?: number;
+    dueType: 'BEST_BEFORE' | 'USE_BY';
+    freezable: boolean;
+    keyIds: Array<number>;
+    kind: 'FOOD' | 'DISH';
+    labelText?: string;
+    minStockAmount?: number;
+    moveOnOpen: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    neverExpires: boolean;
+    nutrition?: NutritionRequest;
+    openedCountsAsMissing: boolean;
+    parentProductId?: number;
+    productGroupId?: number;
+    purchaseUnitId?: number;
+    quickConsumeAmount?: number;
+    stockTracked: boolean;
+    stockUnitId: number;
+    tareWeight?: number;
+    version?: number;
+};
+
+export type ProductUsageResponse = {
+    bookings: number;
+    children: number;
+    recipes: number;
+    shoppingItems: number;
+    stockEntries: number;
     total: number;
 };
 
@@ -3180,6 +3353,273 @@ export type UpdateProductGroupResponses = {
 };
 
 export type UpdateProductGroupResponse = UpdateProductGroupResponses[keyof UpdateProductGroupResponses];
+
+export type ListProductsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) products.
+         */
+        active?: boolean | null;
+        /**
+         * Only products of this kind.
+         */
+        kind?: 'FOOD' | 'DISH';
+        /**
+         * Only products of this product group.
+         */
+        productGroupId?: number | null;
+        /**
+         * Only the children of this product.
+         */
+        parentProductId?: number | null;
+        /**
+         * Only products without (true) or with (false) a parent.
+         */
+        topLevel?: boolean | null;
+        /**
+         * Only products with this tag.
+         */
+        keyId?: number | null;
+        /**
+         * Only products with this default location.
+         */
+        locationId?: number | null;
+        /**
+         * Only products with this default store.
+         */
+        storeId?: number | null;
+        /**
+         * Only products whose stock is (true) or is not (false) tracked.
+         */
+        stockTracked?: boolean | null;
+    };
+    url: '/api/v1/products';
+};
+
+export type ListProductsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListProductsError = ListProductsErrors[keyof ListProductsErrors];
+
+export type ListProductsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseProductResponse;
+};
+
+export type ListProductsResponse = ListProductsResponses[keyof ListProductsResponses];
+
+export type CreateProductData = {
+    body: ProductCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/products';
+};
+
+export type CreateProductErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateProductError = CreateProductErrors[keyof CreateProductErrors];
+
+export type CreateProductResponses = {
+    /**
+     * Created
+     */
+    201: ProductResponse;
+};
+
+export type CreateProductResponse = CreateProductResponses[keyof CreateProductResponses];
+
+export type DeleteProductData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{id}';
+};
+
+export type DeleteProductErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteProductError = DeleteProductErrors[keyof DeleteProductErrors];
+
+export type DeleteProductResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteProductResponse = DeleteProductResponses[keyof DeleteProductResponses];
+
+export type GetProductData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}';
+};
+
+export type GetProductErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductError = GetProductErrors[keyof GetProductErrors];
+
+export type GetProductResponses = {
+    /**
+     * OK
+     */
+    200: ProductResponse;
+};
+
+export type GetProductResponse = GetProductResponses[keyof GetProductResponses];
+
+export type UpdateProductData = {
+    body: ProductUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}';
+};
+
+export type UpdateProductErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateProductError = UpdateProductErrors[keyof UpdateProductErrors];
+
+export type UpdateProductResponses = {
+    /**
+     * OK
+     */
+    200: ProductResponse;
+};
+
+export type UpdateProductResponse = UpdateProductResponses[keyof UpdateProductResponses];
+
+export type RemoveProductPictureData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{id}/picture';
+};
+
+export type RemoveProductPictureErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RemoveProductPictureError = RemoveProductPictureErrors[keyof RemoveProductPictureErrors];
+
+export type RemoveProductPictureResponses = {
+    /**
+     * OK
+     */
+    200: ProductResponse;
+};
+
+export type RemoveProductPictureResponse = RemoveProductPictureResponses[keyof RemoveProductPictureResponses];
+
+export type ReplaceProductPictureData = {
+    body?: {
+        file: Blob | File;
+    };
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{id}/picture';
+};
+
+export type ReplaceProductPictureErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReplaceProductPictureError = ReplaceProductPictureErrors[keyof ReplaceProductPictureErrors];
+
+export type ReplaceProductPictureResponses = {
+    /**
+     * OK
+     */
+    200: ProductResponse;
+};
+
+export type ReplaceProductPictureResponse = ReplaceProductPictureResponses[keyof ReplaceProductPictureResponses];
 
 export type ListRolesData = {
     body?: never;

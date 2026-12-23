@@ -25,3 +25,5 @@ databaseChangeLog:
       file: db/changelog/masterdata/001-units.yaml
   - include:
       file: db/changelog/masterdata/002-places.yaml
+  - include:
+      file: db/changelog/masterdata/003-products.yaml

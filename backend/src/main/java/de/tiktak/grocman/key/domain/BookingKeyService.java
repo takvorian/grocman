@@ -11,6 +11,7 @@ import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.key.persistence.BookingKeyRepository;
 import de.tiktak.grocman.key.persistence.KeyTypeRepository;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -154,8 +155,10 @@ public class BookingKeyService {
         if (usages.anyInUse(List.of(keyId))) {
             throw new ConflictException(ErrorCodes.KEY_IN_USE);
         }
-        keys.delete(key);
-        keys.flush();
+        usages.deleteUnused(() -> {
+            keys.delete(key);
+            keys.flush();
+        }, ErrorCodes.KEY_IN_USE);
     }
 
     /**
@@ -204,6 +207,16 @@ public class BookingKeyService {
     @Transactional(readOnly = true)
     public Optional<KeyView> findShipped(ShippedKey shipped) {
         return keys.findByKeyTypeShippedKeyAndShippedKey(shipped.keyType(), shipped.code()).map(this::view);
+    }
+
+    /**
+     * The keys with these ids, whatever their key type, for modules that refer to keys (product tags, FM-K-4).
+     *
+     * @return in the order of the key types' ids and of the keys; unknown ids are missing
+     */
+    @Transactional(readOnly = true)
+    public List<KeyTag> findTags(Collection<Long> keyIds) {
+        return keyIds.isEmpty() ? List.of() : keys.findWithKeyType(keyIds).stream().map(KeyTag::of).toList();
     }
 
     /** FM-BK-4: a required key type keeps at least one active key, otherwise none of its bookings is possible. */

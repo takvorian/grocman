@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -27,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * or re-creates shipped units: other tests reference them; the first installation is {@code UnitsFirstStartIT}.
  */
 @IntegrationTest
-@MasterDataUsageCounters
+@Import(TestRecordUses.class)
 class ShippedUnitsIT {
 
     @Autowired

@@ -1,0 +1,178 @@
+package de.tiktak.grocman.masterdata.api;
+
+import de.tiktak.grocman.common.api.PageQuery;
+import de.tiktak.grocman.common.api.PageResponse;
+import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
+import de.tiktak.grocman.common.domain.OptimisticLocking;
+import de.tiktak.grocman.file.domain.FileService;
+import de.tiktak.grocman.masterdata.domain.ProductFilter;
+import de.tiktak.grocman.masterdata.domain.ProductKind;
+import de.tiktak.grocman.masterdata.domain.ProductPictureService;
+import de.tiktak.grocman.masterdata.domain.ProductService;
+import de.tiktak.grocman.masterdata.domain.ProductView;
+import de.tiktak.grocman.security.domain.Permission;
+import de.tiktak.grocman.security.domain.RequiresPermission;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+import java.io.IOException;
+import java.net.URI;
+import org.jspecify.annotations.Nullable;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+/**
+ * Products (FM-P, W03 to W06). Read with {@code MASTERDATA_READ} (as FM-PR-9 says), changed with
+ * {@code MASTERDATA_WRITE}.
+ */
+@RestController
+@RequestMapping(ProductController.PATH)
+@Tag(name = "products")
+public class ProductController {
+
+    static final String PATH = "/api/v1/products";
+    private static final String NAME = "name";
+    private static final String RULES = "400 names every violated rule: NOT_NULL on stockUnitId (none given and no "
+            + "default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), "
+            + "PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, "
+            + "KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, "
+            + "NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES "
+            + "on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode "
+            + "DAYS_BEFORE_DUE (neverExpires: such a product has no due date). "
+            + "Implausible nutrition values are saved and reported in nutrition.warnings of the answer. "
+            + "409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted "
+            + "meanwhile)";
+    private static final String PICTURE_ERRORS = " 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, "
+            + "JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG with several scans: pixels), "
+            + "IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other "
+            + "uploads keep the picture decoder busy for too long (try again).";
+
+    private final ProductService products;
+    private final ProductPictureService pictures;
+    private final ProductMapper mapper;
+
+    public ProductController(ProductService products, ProductPictureService pictures, ProductMapper mapper) {
+        this.products = products;
+        this.pictures = pictures;
+        this.mapper = mapper;
+    }
+
+    @GetMapping
+    @RequiresPermission(Permission.MASTERDATA_READ)
+    @Operation(operationId = "listProducts", summary = "Products, active or not, with their use counts",
+            description = "Without sort parameter by name. Selection lists ask for active=true. Products without a "
+                    + "value of the sort property come last. nutrition.warnings is absent in lists.")
+    @SortableFields({NAME, "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked",
+        "minStockAmount", "active", "id"})
+    public PageResponse<ProductResponse> list(@ParameterObject PageQuery query,
+            @Parameter(description = "Part of the name, ignoring case and accents, taken literally.")
+            @RequestParam(required = false) @Size(max = MasterDataApi.TEXT_FILTER_MAX_LENGTH) @Nullable String q,
+            @Parameter(description = "Only active (true) or only inactive (false) products.")
+            @RequestParam(required = false) @Nullable Boolean active,
+            @Parameter(description = "Only products of this kind.")
+            @RequestParam(required = false) @Nullable ProductKind kind,
+            @Parameter(description = "Only products of this product group.")
+            @RequestParam(required = false) @Nullable Long productGroupId,
+            @Parameter(description = "Only the children of this product.")
+            @RequestParam(required = false) @Nullable Long parentProductId,
+            @Parameter(description = "Only products without (true) or with (false) a parent.")
+            @RequestParam(required = false) @Nullable Boolean topLevel,
+            @Parameter(description = "Only products with this tag.")
+            @RequestParam(required = false) @Nullable Long keyId,
+            @Parameter(description = "Only products with this default location.")
+            @RequestParam(required = false) @Nullable Long locationId,
+            @Parameter(description = "Only products with this default store.")
+            @RequestParam(required = false) @Nullable Long storeId,
+            @Parameter(description = "Only products whose stock is (true) or is not (false) tracked.")
+            @RequestParam(required = false) @Nullable Boolean stockTracked) {
+        ProductFilter filter = new ProductFilter(q, active, kind, productGroupId, parentProductId, topLevel, keyId,
+                locationId, storeId, stockTracked);
+        return PageResponse.of(products.list(filter, Paging.toPageable(SortDefaults.orDefault(query, NAME))),
+                mapper::toResponse);
+    }
+
+    @GetMapping("/{id}")
+    @RequiresPermission(Permission.MASTERDATA_READ)
+    @Operation(operationId = "getProduct", summary = "One product, active or not, with its nutrition warnings")
+    public ProductResponse get(@PathVariable long id) {
+        return mapper.toResponse(products.get(id));
+    }
+
+    @PostMapping
+    @RequiresPermission(Permission.MASTERDATA_WRITE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "createProduct", summary = "Create a product without picture", description = RULES + ".")
+    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductCreateRequest request) {
+        ProductView created = products.create(mapper.toDraft(request), !Boolean.FALSE.equals(request.useDefaults()));
+        return ResponseEntity.created(URI.create(PATH + "/" + created.id())).body(mapper.toResponse(created));
+    }
+
+    @PutMapping("/{id}")
+    @RequiresPermission(Permission.MASTERDATA_WRITE)
+    @Operation(operationId = "updateProduct", summary = "Replace every field of a product; the picture stays",
+            description = "Deactivate a product in use instead of deleting it. " + RULES + ".")
+    public ProductResponse update(@PathVariable long id, @Valid @RequestBody ProductUpdateRequest request,
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
+        long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
+        return mapper.toResponse(products.update(id, version, mapper.toDraft(request)));
+    }
+
+    @DeleteMapping("/{id}")
+    @RequiresPermission(Permission.MASTERDATA_WRITE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "deleteProduct", summary = "Delete a product that nothing uses, with its picture",
+            description = "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items "
+                    + "(deactivate it instead), 409 CONCURRENT_MODIFICATION.")
+    public void delete(@PathVariable long id,
+            @Parameter(description = MasterDataApi.VERSION_DESCRIPTION)
+            @RequestParam(required = false) @Nullable Long version,
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
+        products.delete(id, OptimisticLocking.requestedVersion(version, ifMatch));
+    }
+
+    @PutMapping(path = "/{id}/picture", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequiresPermission(Permission.MASTERDATA_WRITE)
+    @Operation(operationId = "replaceProductPicture", summary = "Upload the picture (multipart part 'file'): PNG, JPEG "
+            + "or GIF, scaled down to at most 1024 px edge length and stored as JPEG, or as PNG when it has "
+            + "transparency; the previous picture is deleted",
+            description = "Returns the product with its new pictureFileId." + PICTURE_ERRORS)
+    public ProductResponse replacePicture(@PathVariable long id,
+            @RequestPart(FileService.FILE_FIELD) MultipartFile file,
+            @Parameter(description = MasterDataApi.VERSION_DESCRIPTION)
+            @RequestParam(required = false) @Nullable Long version,
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch)
+            throws IOException {
+        long requested = OptimisticLocking.requestedVersion(version, ifMatch);
+        return mapper.toResponse(pictures.replace(id, requested, file.getBytes()));
+    }
+
+    @DeleteMapping("/{id}/picture")
+    @RequiresPermission(Permission.MASTERDATA_WRITE)
+    @Operation(operationId = "removeProductPicture", summary = "Remove the picture",
+            description = "Returns the product. 409 CONCURRENT_MODIFICATION.")
+    public ProductResponse removePicture(@PathVariable long id,
+            @Parameter(description = MasterDataApi.VERSION_DESCRIPTION)
+            @RequestParam(required = false) @Nullable Long version,
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
+        return mapper.toResponse(products.removePicture(id, OptimisticLocking.requestedVersion(version, ifMatch)));
+    }
+}

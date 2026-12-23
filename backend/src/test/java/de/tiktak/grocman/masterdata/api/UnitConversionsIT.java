@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
-import de.tiktak.grocman.masterdata.domain.MasterDataUsageCounters;
+import de.tiktak.grocman.masterdata.domain.TestRecordUses;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
@@ -35,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Unit conversions and their resolution through the API (FM-U-1 to FM-U-4, W07.2 to W07.4). */
 @IntegrationTest
-@MasterDataUsageCounters
+@Import(TestRecordUses.class)
 class UnitConversionsIT {
 
     private static final int PARALLEL_REQUESTS = 6;

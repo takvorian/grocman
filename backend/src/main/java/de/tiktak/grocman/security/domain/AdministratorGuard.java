@@ -1,5 +1,6 @@
 package de.tiktak.grocman.security.domain;
 
+import de.tiktak.grocman.common.domain.ReadCommitted;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.security.persistence.RoleRepository;

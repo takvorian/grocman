@@ -1,9 +1,12 @@
 package de.tiktak.grocman.key.domain;
 
+import de.tiktak.grocman.common.domain.UniqueViolations;
+import de.tiktak.grocman.common.error.ConflictException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,5 +38,26 @@ public class KeyUsages {
     /** Whether at least one of the keys is used anywhere. */
     public boolean anyInUse(Collection<Long> keyIds) {
         return count(keyIds).values().stream().anyMatch(uses -> uses > 0);
+    }
+
+    /** Whether the database refused a deletion because a key got a use after the count (FM-K-3). */
+    private boolean isUse(DataIntegrityViolationException rejected) {
+        return counters.orderedStream().flatMap(counter -> counter.foreignKeys().stream())
+                .anyMatch(foreignKey -> UniqueViolations.isViolated(rejected, foreignKey));
+    }
+
+    /**
+     * Runs {@code deletion}, which must flush; one refused because a key is used meanwhile is the conflict
+     * {@code inUseCode}, like a use that was counted before.
+     */
+    void deleteUnused(Runnable deletion, String inUseCode) {
+        try {
+            deletion.run();
+        } catch (DataIntegrityViolationException rejected) {
+            if (isUse(rejected)) {
+                throw new ConflictException(inUseCode);
+            }
+            throw rejected;
+        }
     }
 }

@@ -15,8 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.masterdata.domain.ContainerType;
-import de.tiktak.grocman.masterdata.domain.MasterDataUsageCounters;
-import de.tiktak.grocman.masterdata.domain.TestContainerTypeUsageCounter;
+import de.tiktak.grocman.masterdata.domain.RecordUse;
+import de.tiktak.grocman.masterdata.domain.TestRecordUses;
 import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -28,6 +28,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -36,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Container types through the API (FM-CT-1, W08.4). */
 @IntegrationTest
-@MasterDataUsageCounters
+@Import(TestRecordUses.class)
 class ContainerTypesIT {
 
     private static final int PARALLEL_ROUNDS = 5;
@@ -45,9 +46,6 @@ class ContainerTypesIT {
 
     @Autowired
     private JsonMapper json;
-
-    @Autowired
-    private TestContainerTypeUsageCounter usageCounter;
 
     @Autowired
     private ContainerTypeRepository containerTypeRepository;
@@ -217,7 +215,7 @@ class ContainerTypesIT {
     void usedContainerType_isDeactivatedNotDeleted() throws Exception {
         JsonNode used = api.createContainerType(containerType(unique("Used "), "100"));
         long id = used.get("id").asLong();
-        usageCounter.use(id, 12);
+        TestRecordUses.use(RecordUse.CONTAINER_TYPE_OTHER, id, 12);
 
         api.getAs(CONTAINER_TYPES + "/" + id, READER).andExpect(jsonPath("$.usageCount").value(12));
         api.deleteAs(CONTAINER_TYPES + "/" + id, 0, WRITER)

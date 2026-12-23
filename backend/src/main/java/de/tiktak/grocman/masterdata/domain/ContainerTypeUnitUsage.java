@@ -8,12 +8,17 @@ import org.springframework.stereotype.Component;
 
 /** Container types use the unit of their capacity: such a unit cannot be deleted. */
 @Component
-class ContainerTypeUnitUsage implements UnitUsageCounter {
+class ContainerTypeUnitUsage implements RecordUseCounter {
 
     private final ContainerTypeRepository containerTypes;
 
     ContainerTypeUnitUsage(ContainerTypeRepository containerTypes) {
         this.containerTypes = containerTypes;
+    }
+
+    @Override
+    public RecordUse use() {
+        return RecordUse.UNIT_CONTAINER_TYPES;
     }
 
     @Override

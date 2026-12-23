@@ -39,6 +39,10 @@ public interface BookingKeyRepository extends JpaRepository<BookingKey, Long> {
             + "where k.keyType.id in :keyTypeIds")
     List<KeyOfType> findKeysOfTypes(@Param("keyTypeIds") Collection<Long> keyTypeIds);
 
+    /** The keys with their key type, in display order. */
+    @Query("select k from BookingKey k join fetch k.keyType t where k.id in :ids order by t.id, k.sortOrder, k.id")
+    List<BookingKey> findWithKeyType(@Param("ids") Collection<Long> ids);
+
     /** The active keys of the key types, in sort order per key type. */
     @Query("select k from BookingKey k where k.keyType.id in :keyTypeIds and k.active = true "
             + "order by k.sortOrder, k.id")
