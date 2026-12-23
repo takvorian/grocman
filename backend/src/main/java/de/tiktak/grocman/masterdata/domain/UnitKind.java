@@ -2,7 +2,7 @@ package de.tiktak.grocman.masterdata.domain;
 
 /**
  * What a unit measures (FM-U, W07.1); label {@code common.enum.UnitKind.<VALUE>}. It decides the default reference
- * unit of nutrition values ({@link ProductDefaults}) and whether a purchase unit stands for a package
+ * unit of nutrition values ({@link ProductDefaults}) and whether a purchase or stock unit stands for a package
  * ({@link BarcodeConversions}), and which global conversions tell that two units measure the same
  * ({@link UnitConverter}).
  */

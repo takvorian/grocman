@@ -253,7 +253,7 @@ class BarcodesIT {
                 .hasSize(2);
     }
 
-    @Test // FM-P-4, FM-U-1: without a purchase unit the product is bought in its stock unit, here a can
+    @Test // FM-P-4, FM-U-1, D40: without a purchase unit a stock unit of kind PACKAGE takes its place, here a can
     void conversion_followsTheStockUnitWithoutPurchaseUnit() throws Exception {
         long can = fixtures.unit(ShippedUnit.CAN);
         long jar = fixtures.unit(ShippedUnit.JAR);
@@ -273,6 +273,27 @@ class BarcodesIT {
         api.expect(api.putJson(path, fixtures.update(again, "stockUnitId", fixtures.unit(ShippedUnit.GRAM)), WRITER),
                 200);
         assertThat(conversions(product)).as("1 g is no package").isEmpty();
+    }
+
+    @Test // FM-P-4, D40: a stock unit of kind COUNT is no package; the conversions come and go with the purchase unit
+    void conversion_ofAProductInPieces_needsAPurchaseUnit() throws Exception {
+        long piece = fixtures.unit(ShippedUnit.PIECE);
+        long bulb = fixtures.unit(ShippedUnit.BULB);
+        JsonNode product = fixtures.createProduct("stockUnitId", piece, "purchaseUnitId", bulb, "barcodes",
+                List.of(grams(code(), 600)));
+        JsonNode barcode = api.create(barcodes(product), grams(code(), 300));
+        String path = PRODUCTS + "/" + id(product);
+        assertBoughtIn(product, bulb); // a purchase unit of kind COUNT counts
+
+        JsonNode cleared = api.expect(api.putJson(path, fixtures.update(product, "stockUnitId", piece), WRITER), 200);
+        assertThat(conversions(product)).isEmpty();
+        api.expect(api.putJson(barcodes(product) + "/" + id(barcode), withVersion(grams(code(), 250), 0), WRITER),
+                200);
+        assertThat(conversions(product)).as("saving a barcode follows the same rule").isEmpty();
+
+        api.expect(api.putJson(path, fixtures.update(cleared, "stockUnitId", piece, "purchaseUnitId", bulb), WRITER),
+                200);
+        assertBoughtIn(product, bulb);
     }
 
     private void assertBoughtIn(JsonNode product, long unitId) throws Exception {

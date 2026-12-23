@@ -241,6 +241,18 @@ class ProductConversionsIT {
                 .decimalValue()).isEqualByComparingTo("360");
     }
 
+    @Test // FM-P-4, FM-U-3, D40: a bag of 600 g of a product in pieces of 60 g is 10 pieces, not one
+    void bagOfAProductInPieces_keepsTheWeightOfAPiece() throws Exception {
+        String code = code();
+        JsonNode rolls = fixtures.createProduct("stockUnitId", fixtures.unit(ShippedUnit.PIECE), "barcodes",
+                List.of(body("barcode", code, "amount", 600, "unitId", fixtures.unit(ShippedUnit.GRAM))));
+        convert(rolls, ShippedUnit.PIECE, "60", ShippedUnit.GRAM);
+
+        assertThat(api.list(CONVERSIONS + "?scope=BARCODE&productId=" + id(rolls))).isEmpty();
+        assertThat(resolved("1", ShippedUnit.PIECE, ShippedUnit.GRAM, "barcode", code)).isEqualByComparingTo("60");
+        assertThat(resolved("600", ShippedUnit.GRAM, ShippedUnit.PIECE, "barcode", code)).isEqualByComparingTo("10");
+    }
+
     @Test // FM-U-4: without a path the product is named
     void resolve_withoutPath_namesTheProduct() throws Exception {
         String code = code();

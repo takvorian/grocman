@@ -135,8 +135,8 @@ public class ProductController {
     @PutMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateProduct", summary = "Replace every field of a product; picture and barcodes stay",
-            description = "The conversions of the barcodes follow the purchase unit, without one the stock unit "
-                    + "(FM-P-4). Deactivate a product in use instead of deleting it. " + RULES + ".")
+            description = "The conversions of the barcodes follow the purchase unit, without one a stock unit of "
+                    + "kind PACKAGE (FM-P-4). Deactivate a product in use instead of deleting it. " + RULES + ".")
     public ProductResponse update(@PathVariable long id, @Valid @RequestBody ProductUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);

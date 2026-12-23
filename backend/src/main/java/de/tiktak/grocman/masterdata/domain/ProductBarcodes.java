@@ -134,7 +134,7 @@ class ProductBarcodes {
         return saved;
     }
 
-    /** The product was saved: the conversions of its barcodes follow the unit it is bought in and the unit's kind. */
+    /** The product was saved: the conversions of its barcodes follow its units and their kinds. */
     void productChanged(Product product) {
         updateConversions(product, barcodes.findByProductId(product.getId()));
     }
