@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
+import { flushViewSaves } from '@/shared/list';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
@@ -97,7 +98,8 @@ describe('the page of states and actions (W09.1)', () => {
     expect(rowOf(actionTable(), 'Bless')?.[1]).toBe('Other');
     await user.keyboard('{Escape}');
     await user.selectOptions(section('States').getByRole('combobox', { name: 'Active' }), 'Active only');
-    await vi.waitFor(() => expect([...server.views.keys()].sort()).toEqual(['states.actions', 'states.states']));
+    await flushViewSaves(); // now, not after the pause that follows the last change
+    expect([...server.views.keys()].sort()).toEqual(['states.actions', 'states.states']);
   });
 
   it.each([
