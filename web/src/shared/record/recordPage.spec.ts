@@ -265,6 +265,32 @@ describe('content of the panel beside the form (W10.1)', () => {
       await vi.waitFor(() => expect(screen.queryByText(/The change to “One”/)).toBeNull());
     });
 
+  it('W10.1, W00.7: a refusal read in the panel is not said on the sign-in page after the session ended', async () => {
+    things.saveLogo = () => Promise.reject(tooLarge());
+    const { user, router } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.click(logo());
+    expect(await screen.findByText('The file is too large.')).toBeInTheDocument();
+    await useSessionStore().expire();
+    await router.push('/login');
+    await settle();
+    expect(screen.queryByRole('heading', { level: 2, name: 'One' })).toBeNull();
+    expect(screen.queryByText(/The file is too large/)).toBeNull();
+  });
+
+  it('W10.1, W00.7: nothing beside the form is sent while the form is being saved', async () => {
+    const saveLogo = vi.spyOn(things, 'saveLogo');
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.type(nameField(), '!');
+    const button = logo();
+    screen.getByRole('button', { name: 'Save' }).click();
+    button.click(); // before the page has drawn the button as disabled
+    await heading('One!');
+    await settle();
+    expect(saveLogo).not.toHaveBeenCalled();
+  });
+
   it('W10.1, W00.7: a refusal the user has read in the panel is not said again when leaving', async () => {
     things.saveLogo = () => Promise.reject(tooLarge());
     const { user } = await renderRecords('/records?first=1');
@@ -285,6 +311,7 @@ describe('content of the panel beside the form (W10.1)', () => {
       await user.type(nameField(), '!');
       await user.click(logo());
       await user.click(screen.getByRole('link', { name: 'first 2' }));
+      await screen.findByText(/^Saving\. The page changes/);
       open();
       let question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
       await user.click(within(question).getByRole('button', { name: 'Keep editing' }));
