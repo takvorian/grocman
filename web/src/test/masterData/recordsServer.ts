@@ -6,8 +6,8 @@ import {
 } from './masterDataServer';
 
 /**
- * Test support only: the endpoints of one kind of ordered master data (backend `NamedRecords`, `Reordering`), shared by
- * the test servers of the pages (locations and container types, stores and product groups).
+ * Test support only: the endpoints of one kind of master data (backend `NamedRecords`, `Reordering`), shared by the test
+ * servers of the pages (locations and container types, stores and product groups, states and actions).
  */
 
 /** The answer to an invalid name, which the services check before anything else of a record. */
@@ -24,28 +24,45 @@ function nameTaken(records: readonly { id: number; name: string }[], name: strin
 export const bySortOrder = <T extends { sortOrder: number; id: number }>(records: readonly T[]) =>
   [...records].sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id);
 
-export interface Endpoints<R extends { id: number; version: number; name: string; sortOrder: number }, B> {
+interface NamedRecord {
+  id: number;
+  version: number;
+  name: string;
+}
+
+/** One kind of records without an order of its own. */
+export interface NamedEndpoints<R extends NamedRecord, B> {
   path: string;
-  /** Property of the order request. */
-  orderField: string;
-  records: R[];
+  /** Read each time: the tests may replace the records. */
+  records: () => R[];
   inUseCode: string;
   violations: (body: B) => Violation[];
   /** The rules after the version, before the name is compared. */
   refused: (body: B) => Response | undefined;
+  /** The rules after the name was compared; `current` is the record that is changed. */
+  refusedAfterName?: (body: B, current?: R) => Response | undefined;
   store: (body: B) => Partial<R>;
   uses: (record: R) => number;
   response: (record: R) => unknown;
   nextId: () => number;
+  created: (id: number, body: B) => R;
+}
+
+export interface Endpoints<R extends NamedRecord & { sortOrder: number }, B>
+  extends Omit<NamedEndpoints<R, B>, 'records' | 'created'> {
+  /** Property of the order request. */
+  orderField: string;
+  records: R[];
   created: (id: number, sortOrder: number, body: B) => R;
 }
 
-/** Creating, reading, changing, deleting and ordering: the same for every kind of ordered records. */
-export function installRecords<R extends { id: number; version: number; name: string; sortOrder: number },
-  B extends { name: string }>(server: FakeServer, options: Endpoints<R, B>): void {
+/** Creating, reading, changing and deleting: the same for every kind of records with a name. */
+export function installNamedRecords<R extends NamedRecord, B extends { name: string }>(server: FakeServer,
+  options: NamedEndpoints<R, B>): void {
   const { path, records, response } = options;
-  const find = (match: RegExpExecArray) => records.find((entry) => entry.id === Number(match[1]));
-  const refused = (body: B, ownId?: number) => options.refused(body) ?? nameTaken(records, body.name, ownId);
+  const find = (match: RegExpExecArray) => records().find((entry) => entry.id === Number(match[1]));
+  const refused = (body: B, current?: R) => options.refused(body) ?? nameTaken(records(), body.name, current?.id)
+    ?? options.refusedAfterName?.(body, current);
   const RECORD = new RegExp(`^${path}/(\\d+)$`);
 
   server.on('POST', path, async (request) => {
@@ -58,8 +75,8 @@ export function installRecords<R extends { id: number; version: number; name: st
     if (refusal !== undefined) {
       return refusal;
     }
-    const record = options.created(options.nextId(), Math.max(0, ...records.map(({ sortOrder }) => sortOrder)) + 1, body);
-    records.push(record);
+    const record = options.created(options.nextId(), body);
+    records().push(record);
     return jsonResponse(response(record), { status: 201 });
   });
   server.on('GET', RECORD, (_request, match) => {
@@ -73,7 +90,7 @@ export function installRecords<R extends { id: number; version: number; name: st
       return invalid(...violations);
     }
     const record = find(match);
-    const refusal = refusedVersion(version, record) ?? refused(body as unknown as B, record?.id);
+    const refusal = refusedVersion(version, record) ?? refused(body as unknown as B, record);
     if (record === undefined || refusal !== undefined) {
       return refusal ?? problem(404, 'NOT_FOUND');
     }
@@ -89,9 +106,17 @@ export function installRecords<R extends { id: number; version: number; name: st
     if (options.uses(record) > 0) {
       return problem(409, options.inUseCode);
     }
-    records.splice(records.indexOf(record), 1);
+    records().splice(records().indexOf(record), 1);
     return noContent();
   });
+}
+
+/** The same for records with an order of their own, and the endpoint of that order. */
+export function installRecords<R extends NamedRecord & { sortOrder: number }, B extends { name: string }>(
+  server: FakeServer, options: Endpoints<R, B>): void {
+  const { path, records, response } = options;
+  installNamedRecords<R, B>(server, { ...options, records: () => records,
+    created: (id, body) => options.created(id, Math.max(0, ...records.map(({ sortOrder }) => sortOrder)) + 1, body) });
   server.on('PUT', `${path}/order`, async (request) => {
     const body = await request.json() as Record<string, { id: number; version: number }[]>;
     return reorder(options.orderField, records, body[options.orderField] ?? [])
