@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
+import { isFocusLost } from '@/shared/composables/focusReturn';
+import { revealHeading } from '@/shared/composables/revealHeading';
 import { RecordUnavailable } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { RecordMessage, useRecordActions, useRecordChanges, useRecordPanel } from '@/shared/record';
 import { UiBadge, UiButton, UiMessage, UiPageHeader, UiTabs, type MenuAction } from '@/shared/ui';
 import { useProductChoices, type ProductChoices } from './productChoices';
+import { useProductEntries } from './productEntries';
 import {
   NEW_PRODUCT, PRODUCT_LABELS, productBody, productRules, productValues, type ProductForm,
 } from './productForm';
@@ -85,7 +88,13 @@ const current = computed(() => (product.value !== undefined && newest.value !== 
   && newest.value.version > product.value.version ? newest.value : product.value));
 const choices: ProductChoices | undefined = canWrite ? useProductChoices(() => panel.form, () => product.value)
   : undefined;
-const page: ProductPage = { panel, canWrite, choices };
+/** W04.1: the numbers in the tabs; saving the product can change them, as its units decide on conversions (FM-P-4). */
+const entries = useProductEntries(routed.id);
+watch(() => current.value?.version, (version) => {
+  if (version !== undefined) {
+    void entries.load();
+  }
+});
 
 const actions = useRecordActions<Product>({
   chosen: {
@@ -119,13 +128,28 @@ const retire = computed<MenuAction | undefined>(() => {
 
 const tab = computed(() => PRODUCT_TABS.find(({ name }) => name === route.query.tab) ?? PRODUCT_TABS[0]);
 const tabs = computed(() => PRODUCT_TABS.map(({ name, label, count }) => {
-  const entries = product.value === undefined ? undefined : count?.(product.value);
-  return { value: name, label: t(label), count: entries === undefined ? undefined : format.number(entries) };
+  const number = product.value === undefined ? undefined : count?.(product.value, entries);
+  return { value: name, label: t(label), count: number === undefined ? undefined : format.number(number) };
 }));
 
 function showTab(name: string): void {
-  void router.push({ query: { ...route.query, tab: name === PRODUCT_TABS[0].name ? undefined : name } });
+  void router.push({ query: { tab: name === PRODUCT_TABS[0].name ? undefined : name } });
 }
+
+const openedWith = tab.value;
+let changedTab = false;
+watch(tab, (now) => {
+  changedTab ||= now !== openedWith;
+}, { flush: 'sync' });
+const page: ProductPage = {
+  panel, canWrite, choices,
+  entriesChanged: () => void entries.load(),
+  arrived(target) {
+    if (changedTab && isFocusLost()) {
+      revealHeading(target, document.activeElement);
+    }
+  },
+};
 </script>
 
 <template>

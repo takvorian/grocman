@@ -2,4 +2,5 @@
 export { default as ConversionDialog } from './ConversionDialog.vue';
 export { default as ConversionList } from './ConversionList.vue';
 export { useConversionText, type Conversion, type ConversionEntry, type ConversionScope } from './conversions';
+export { FACTOR_FRACTION_DIGITS } from './limits';
 export { loadAllUnits } from './units';

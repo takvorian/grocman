@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { barcodeOf, isBarcode, validBarcode } from './barcodeCodes';
+
+describe('the codes of packages (FM-P-4, D40 (a))', () => {
+  it('FM-P-4: white space is no part of a code, wherever it stands', () => {
+    expect(barcodeOf(' 400 1234\t567893\r\n')).toBe('4001234567893');
+    expect(barcodeOf('400\u00a01234')).toBe('4001234');
+  });
+
+  it.each(['4001234567893', 'MILK-2', 'a', 'https:x?y=1&z#1', '1'.repeat(64)])('FM-P-4: %s can be a barcode', (code) => {
+    expect(isBarcode(code)).toBe(true);
+    expect(validBarcode(code, { values: {} })).toBeUndefined();
+  });
+
+  it.each(['a/b', 'a\\b', 'a;b', '50%', '..', '---', 'Käse', '1'.repeat(65)])(
+    'D40 (a), Q-SEC-7: %s cannot, so it never gets into the path of a request', (code) => {
+      expect(isBarcode(code)).toBe(false);
+      expect(validBarcode(code, { values: {} })).toMatchObject({ code: 'BARCODE_INVALID', args: [{ number: 64 }] });
+    });
+
+  it('an empty field is not an invalid code', () => {
+    expect(isBarcode('')).toBe(false);
+    expect(validBarcode(' ', { values: {} })).toBeUndefined();
+  });
+});

@@ -11,6 +11,8 @@ export interface Fact {
 export interface FactGroup {
   title: string;
   facts: Fact[];
+  /** The nutrition table: its values per stock unit stand below it. */
+  isNutrition?: boolean;
 }
 
 /** W04.2, Q-SEC-7: the master data as text for a user who may not change them; what is not set is left out. */
@@ -84,6 +86,6 @@ export function useProductFacts(): (product: Product) => FactGroup[] {
     { title: t('web.products.amounts.title'), facts: amounts(product) },
     { title: t('web.products.storage.title'), facts: storage(product) },
     { title: t('web.products.shelfLife.title'), facts: shelfLife(product) },
-    { title: t('web.products.nutrition.title'), facts: nutrition(product) },
+    { title: t('web.products.nutrition.title'), facts: nutrition(product), isNutrition: true },
   ].filter(({ facts }) => facts.length > 0);
 }

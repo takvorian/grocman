@@ -13,3 +13,7 @@ export const PICTURE_MAX_BYTES = PICTURE_MAX_MEBIBYTES * 1024 * 1024;
 export const PICTURE_ACCEPT = '.png,.jpg,.jpeg,.gif,image/png,image/jpeg,image/gif';
 /** An upload may take longer than an ordinary request, and the server lets it wait for its picture decoder. */
 export const PICTURE_TIMEOUT_MS = 120_000;
+/** A price as the server stores it: DECIMAL(12,4) (backend `@Price`). */
+export const PRICE = { fractionDigits: 4, integerDigits: 8 } as const;
+/** The longest note of a barcode (backend `ProductBarcode.NOTE_MAX_LENGTH`). */
+export const BARCODE_NOTE_MAX_LENGTH = 500;
