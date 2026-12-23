@@ -259,7 +259,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   a 500): save an entity with the version it was checked against instead of
   reloading it. A write that a concurrent change can refuse and that should name its entries throws
   `ConflictException.concurrentWrite(fields, cause)`; the cause keeps the WARN line for lock waits and deadlocks.
-  Races are tested with `testsupport.ParallelRequests.run(…)`.
+  Races are tested with `testsupport.ParallelRequests.run(…)`. A check that must see what others committed while it
+  waited for a lock runs in `@Transactional(isolation = READ_COMMITTED)` and calls
+  `common.domain.ReadCommitted.require(purpose)`, which refuses (`IllegalStateException`) to run in a joined
+  transaction of another isolation. Used by `AdministratorGuard`, `PairingService` and `ProductService.create` /
+  `update`; a caller with an outer transaction (bulk change, import) starts it as `READ_COMMITTED`.
 - Settings (FM-SET): a module declares each setting as a `@Bean` of `setting.domain.SettingDefinition` in its
   `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
   `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
@@ -309,7 +313,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Keys (`key`): booking types are the enum `key.domain.BookingType`; a booking dialog reads
   `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
   bookings) declares a bean implementing `key.domain.KeyUsageCounter`: the key module then refuses to delete used
-  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well.
+  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well and
+  name that foreign key in `KeyUsageCounter.foreignKeys()`: a deletion it refuses because of a concurrent use is
+  then `KEY_IN_USE` / `KEY_TYPE_IN_USE` too, not the generic `CONSTRAINT_VIOLATION`.
   A shipped key is found again, whatever it is called now, through the enum `key.domain.ShippedKey` (the bootstrap's
   source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
   FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
@@ -329,11 +335,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   store's order row refers to it); lists sort names by the comparison key (`NamedRecords.sorted`) and search with
   `persistence.RecordFilters` / `LikePatterns`. `common.domain.UniqueViolations` is the only place that recognises a
   violated constraint by its name: `translate(write, name, conflict)` for unique constraints, `isViolated` also for a
-  foreign key. A module that uses such records declares one bean implementing `masterdata.domain.RecordUseCounter`
-  per `RecordUse` and references the table with a foreign key as well; `RecordUses` sums the counters: a used record
-  is not deleted (409 `LOCATION_IN_USE`, `STORE_IN_USE`, …) but deactivated, and responses show the counts. Counters
-  run one grouped query in the caller's transaction and take no locks (units and container types: `UnitUsageCounter`,
-  `ContainerTypeUsageCounter`). Colours are `#RRGGBB`: requests validate them with
+  foreign key. A module that uses master records (units, container types, locations, stores, product groups, states,
+  actions, products) declares one bean of `masterdata.domain.RecordUseCounter` per `RecordUse`
+  (`RecordUseCounter.of(use, groupedQuery)`) and references the table with a foreign key as well; `RecordUses` sums
+  the counters: a used record is not deleted (409 `UNIT_IN_USE`, `LOCATION_IN_USE`, `PRODUCT_IN_USE`, …) but
+  deactivated, and responses show the counts. Counters run one grouped query in the caller's transaction and take no
+  locks. Colours are `#RRGGBB`: requests validate them with
   `@Pattern(regexp = Colors.PATTERN)` (`common.validation.Colors`), entities store `Colors.normalize(color)` in a
   `VARCHAR(7)`.
 - Order endpoints: `PUT …/order` takes the complete list with versions (`masterdata.domain.Reordering`): a record
@@ -341,12 +348,25 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `KEY_ORDER_MISMATCH`), a stale version is 409 `CONCURRENT_MODIFICATION`. `PUT /product-groups/order?storeId=` saves
   a store's own order, where groups not placed yet are sent without version; `DELETE /product-groups/order?storeId=`
   returns to the default order and needs no version.
-- Uploaded pictures (FM-L-2): logos go through `masterdata.domain.LogoImages`: type, size, pixels and, for JPEG,
+- Uploaded pictures (FM-L-2, FM-P-9): logos and product pictures go through
+  `masterdata.domain.PictureImages.prepare(PictureUse, bytes)`: type, size, pixels and, for JPEG,
   segments and scans are checked before `javax.imageio` decodes anything (`JpegSegments` must walk the markers
   exactly as the JDK's decoder does; a JPEG the decoder keeps in memory as a whole may have at most 12.5 megapixels,
-  400 `IMAGE_TOO_COMPLEX`), and the result is always a PNG of at most `LogoImages.MAX_EDGE` px. `DecodingQueue`
-  decodes one picture at a time; with 4 uploads waiting, or after 20 s, the upload gets 409
-  `CONCURRENT_MODIFICATION`. Decoding happens outside any transaction. Never decode an uploaded picture another way.
+  400 `IMAGE_TOO_COMPLEX`), and the result is written anew without metadata, at most `PictureUse.maxEdge()` px:
+  logos (256) always PNG, product pictures (1,024) JPEG, or PNG when the scaled picture has a pixel that is not fully
+  opaque. `DecodingQueue` decodes, scales and encodes one picture at a time for all uses; with 4 uploads waiting, or
+  after 20 s, the upload gets 409 `CONCURRENT_MODIFICATION`. Decoding happens outside any transaction. Never decode
+  an uploaded picture another way.
+- Products (`masterdata`, FM-P): a record chosen anew must be active (400 `REFERENCE_INACTIVE`), the one a product
+  already has may be inactive. A referenced record deleted while the product is saved is 409
+  `CONCURRENT_MODIFICATION`: a new foreign key of `product` is added to `ProductService.REFERENCE_FOREIGN_KEYS`. The
+  one-level parent rule (FM-P-2) locks parent and product in id order (`READ_COMMITTED`, see `ReadCommitted`).
+  `neverExpires` (D35): the product has no due date; the four day fields must then be absent and the chill mode must
+  not be `DAYS_BEFORE_DUE` (400 `NEVER_EXPIRES` on the field). An empty due date means "never expires"; never store
+  or return a far-off date instead. A picture is prepared with `ProductPictureService.prepare` outside any
+  transaction, then stored with `ProductService.attachPicture`. Other modules read tags with
+  `BookingKeyService.findTags`. Settings that name a record hold its id, 0 = none; a default that is missing or
+  inactive counts as none, also the default nutrition unit.
 - The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
   `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
