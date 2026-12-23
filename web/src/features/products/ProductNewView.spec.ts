@@ -186,11 +186,12 @@ describe('the copy of a product (W04.7)', () => {
     { german: true, field: 'Name', suffix: ' (Kopie)', create: 'Anlegen' },
   ])('W04.7, FM-P-1: the name of a copy fits the limit: the source is shortened, "$suffix" stays',
     async ({ german, field, suffix, create }) => {
-      const long = `${'x'.repeat(98)}\u{1F951}`;
+      const kept = 'x'.repeat(99 - suffix.length); // one place is left: half of the emoji would fit
+      const long = `${kept}\u{1F951}rest`;
       const { user, state } = await renderProducts('/products/2/copy', { german, arrange: ({ products }) => {
         products[1]!.name = long;
       } });
-      const name = `${'x'.repeat(100 - suffix.length)}${suffix}`;
+      const name = `${kept}${suffix}`;
       await vi.waitFor(() => expect(text(field)).toHaveValue(name));
       await settle();
       await user.click(button(create));

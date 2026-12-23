@@ -41,10 +41,16 @@ const changes = useRecordChanges({
   notFound: refresh, // reading it again makes the page say that the product is gone
 });
 
-/** The newest state read, also while the form has input and keeps the one it was loaded with. */
+/**
+ * The newest state read, also while the form has input and keeps the one it was loaded with. Reads may overtake each
+ * other: an older answer that comes later changes nothing.
+ */
 const newest = shallowRef<Product>();
 async function read(id: number, signal?: AbortSignal): Promise<Product> {
-  newest.value = await loadProduct(id, signal);
+  const loaded = await loadProduct(id, signal);
+  if (newest.value === undefined || loaded.version >= newest.value.version) {
+    newest.value = loaded;
+  }
   return newest.value;
 }
 
@@ -66,6 +72,7 @@ const panel = useRecordPanel<Product, ProductForm>({
   },
   values: productValues,
   counts: ({ usage, pictureFileId }) => ({ usage, pictureFileId }),
+  loaded: () => changes.dismiss(),
   changed: () => void refresh(),
   conflict: textKey('web.products.picture.conflict'),
 });

@@ -558,6 +558,51 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
       expect(check('Active')).not.toBeChecked();
     });
 
+  it('W04.7, W00.7: "reload" of the form takes the refusal of an action away, too', async () => {
+    const { user, stored } = await edit(1, 'Milk');
+    await user.type(text('Description'), ' 1 l');
+    Object.assign(stored(), { tareWeight: 5, version: 4 });
+    await user.click(button('Deactivate'));
+    await screen.findByText(/^The product was not changed/);
+    await vi.waitFor(() => expect(button('Save')).toBeEnabled());
+    await user.click(button('Save'));
+    await user.click(await screen.findByRole('button', { name: 'Reload' }));
+    await vi.waitFor(() => expect(text('Tare (g)')).toHaveValue('5'));
+    await vi.waitFor(() => expect(screen.queryByText(/^The product was not changed/)).toBeNull());
+    await expectFocusOnPage();
+  });
+
+  it('W04.7, W00.7: an older answer that comes later does not replace the newer state', async () => {
+    const { user, server, stored, path } = await edit(1, 'Milk');
+    await user.type(text('Description'), ' 1 l');
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const answer = server.handlerFor('GET', path);
+    let held = 0;
+    server.on('GET', path, async (request) => {
+      const response = await answer(request); // the state of now, sent later
+      if (held === 0) {
+        held += 1;
+        await gate;
+      }
+      return response;
+    });
+    Object.assign(stored(), { name: 'Milk A', version: 4 });
+    await user.click(button('Deactivate'));
+    await vi.waitFor(() => expect(held).toBe(1));
+    Object.assign(stored(), { name: 'Milk B', version: 5 });
+    await vi.waitFor(() => expect(button('Deactivate')).toBeEnabled());
+    await user.click(button('Deactivate'));
+    await screen.findByRole('heading', { level: 1, name: 'Milk B' });
+    release();
+    await settle();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Milk B');
+    await user.click(button('Deactivate'));
+    await vi.waitFor(() => expect(stored()).toMatchObject({ active: false, version: 6 }));
+  });
+
   it('W04.7, W00.7: a deletion refused because of a change by someone else succeeds the next time, also with input',
     async () => {
       const { user, stored, state } = await edit(2, 'Flour');

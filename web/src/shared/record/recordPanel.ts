@@ -58,6 +58,11 @@ export interface RecordPanelOptions<R, V extends object> {
   values(record: R): V;
   /** What the form does not edit (use counts, the logo): taken from the current state also while the form has input. */
   counts(current: R): Partial<R>;
+  /**
+   * The record was loaded with a fresh form (opened, "reload", "try again"): what the page said about the state before
+   * is outdated. A page whose `changes` concern only this record dismisses their message here.
+   */
+  loaded?(): void;
   /** The record was saved or is gone: the lists of the page read again. */
   changed(): void;
   /**
@@ -141,6 +146,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
       record.value = loaded;
       form.load(options.values(loaded), loaded.version);
       beside.dismiss(); // a refusal beside the form spoke of the state before
+      options.loaded?.();
     }
   }
 
