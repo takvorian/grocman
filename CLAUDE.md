@@ -484,7 +484,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   parentId })` holds parameters that are not filters (a parent record, a tab): a change goes to page 1, it is never
   remembered. `rowActions: (row) => MenuEntry[]` adds a menu column. `showRowActions: () => boolean` (reactive) takes that
   column away, e.g. without the permission to change. `list.reload()` after a change, `list.reload({
-  toFirstPage: true })` after creating. Slots `#cell-<key>="{ row, value, text }"`, `#tools`. Endpoints without
+  toFirstPage: true })` after creating; it is done when the list shows the current rows, also when a later load
+  overtook it (`latestRun` in `@/shared/composables`), so await it before the focus returns to a row. Slots `#cell-<key>="{ row, value, text }"`, `#tools`. Endpoints without
   paging: `pageLocally(…)`. Remembered per user in `/me/views/{viewKey}`: sort, page size, visible columns, filters;
   not the page number, the search text or the context. The view key is `<feature>.<list>` in camelCase (`users.list`,
   `keys.bookingKeys`), a literal constant per list, never derived from data (the server limits the number per user). A
@@ -498,7 +499,7 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   typed in the user's language) and `UiDateField` (`YYYY-MM-DD`). Convert with `fromApiNumber` / `toApiNumber`
   (`@/shared/format`), never `Number(…)` on input. Paths as the server names them (`lines[2].amount`; rules and labels
   under `lines[].amount`; lint accepts only path-shaped literals); array fields through `form.rows('lines')` (`items`,
-  `key(i)`, `add`, `remove`, `move`; errors move with their row). Rules: `required()`, `maxLength(n)`, `pattern(regex,
+  `key(i)`, `add`, `remove`, `move`; errors move with their row). Rules: `required()`, `maxLength(n)`, `positive(key)`, `pattern(regex,
   key)`, `decimal({ fractionDigits, integerDigits, min, max })`, `wholeNumber({ min, max })`, `calendarDate()` or an
   own `(value, context) => ValidationMessage | undefined`. Only fields on the page are checked, when left and on save
   (focus goes to the first invalid one); a hidden conditional field never blocks saving. Server field errors land at
@@ -553,8 +554,8 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `useLanguageStore().refresh({ languages })` after texts or languages changed in this browser;
   `@/shared/account` (`<AccessTokens :source :view-key>` with a `TokenSource`, account limits, `sameAs`) for token
   lists of a user; `UiQrCode`, `UiBadge`, `UiProgress`, `UiFileField`, `UiComboField`, `UiTimeField`, `UiColorField`,
-  `UiColorMarker`, `UiOrderableList` (order by drag and drop, keyboard and buttons; the page saves on `move` and passes
-  `busy`; example `features/keys/KeyTypePanel.vue`). Editing in table
+  `UiColorMarker`, `UiOrderableList` (order by drag and drop, keyboard and buttons; reading and saving through `useRecordOrder`
+  from `@/shared/record`; example `features/keys/KeyTypePanel.vue`). Editing in table
   cells (W25.2) is `features/texts/useInlineEditing.ts` (generic; it moves to `@/shared/list` with its second user).
 - Messages (Q-I18N-3): never keep a message as a finished string. Own texts are stored as key + arguments, server
   texts with the language their request was sent in (`StoredText`, `serverFieldMessage`), and drawn with
@@ -571,9 +572,37 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `settle` of `trackUnsavedChanges` returns `undefined` when no save runs. Edit pages pass
   `idParam: route.params.id` to `useRoutedRecord` and use `record.id`, never `Number(route.params.id)`: an id
   that is not a canonical safe positive integer is "not found" without a request.
-- How to build a master-data page with a list and a panel beside it (example `features/units/UnitsView.vue`): the
-  chosen record is in the query (`?unit=7`), the panel loads it with `useRoutedRecord({ idParam })`, and the page
-  raises a `revision` counter after every change so that lists and panel read again. The list marks the chosen row
+- How to build a master-data page with a list and a panel beside it: from `@/shared/record` (examples
+  `features/units`, `features/locations` with two lists; every block in the demo page `src/test/record`). Never
+  write these mechanisms again in a feature. `useChosenRecord(route, parameter, panel, { yieldsTo })` holds the record
+  in the query (`?unit=7`); each list of a page has its own parameter and names those of the lists before it in
+  `yieldsTo`, so one record is chosen at most (an empty parameter is absent, a repeated one its first value).
+  `useRecordSection({ chosen, reload })` holds what list, panel, order and create dialog share (`revision`,
+  `changes`, `creating`, `ordering`, `refresh`, `created`, `orderSaved`). `useRecordPanel` + `<RecordPanel>`
+  load, edit and follow the record; the panel takes `:changes="section.changes"`: while it saves, the order and the
+  row menus are blocked, and its save waits for a running change of the list. Further parts: `<RecordSection>`,
+  `<ListAndPanel>` (3 : 2, `equal` for two equal columns), `<RecordLink>`, `<RecordCreateDialog>`, `<PageNote>`.
+  After creating, a list goes to page 1; a list shown in its own order reloads in place. Readers get a text of their
+  own that does not speak of editing.
+- Changes of listed records outside a form run through the section's `changes` (`useRecordChanges`): one at a
+  time, a refusal is said in one `<RecordMessage>` above the list and runs `refresh`. Row menus (delete, activate,
+  deactivate, "deactivate instead"): `useRecordActions`, with `rowActionsDisabled: () => section.changes.busy.value`
+  on the list.
+- Order (W08.1, W10.3, D37): it concerns all records, so `<OrderToggle>` shows `<RecordOrderList>` in place of the
+  table; never drag handles in a filtered or paged table. `load` reads all records (`loadAllPages`), the row's
+  content is the slot `item`; another source (a store) gets a `:key` of its own. `:saved="section.orderSaved"` only
+  when the versions sent are those of the records, never for an order whose entries have versions of their own. A
+  list drawn differently uses `useRecordOrder` with `UiOrderableList` (`features/keys/KeyTypePanel.vue`).
+- A part of a record with a request of its own (a logo) goes into the slot `beside` of `RecordPanel` and is sent
+  with `panel.change((record) => …)`, never through an own `useRecordChanges`: the form keeps its input and takes
+  the new version, leaving waits for the answer, and the panel says a refusal, or the notice area if the user has
+  left (`showPageNotice` from `@/shared/composables/pageNotices` is only for what a page the user has left can no
+  longer say). Text for a conflict: option `conflict` of `useRecordPanel`. Block its controls with `panel.busy`.
+- Choices of a form: `useReferenceList(loadAll)` with `<ReferenceFailure>`; units: `loadAllUnits` from
+  `@/shared/units`. A list the API cannot search: `pageLocally` with `containsText`, which compares names by
+  `comparisonKey` (`@/shared/list`), the same rules as the backend's `UniqueNames.comparisonKey`: change both
+  together.
+- Lists and panels of master data: the list marks the chosen row
   with `isSelected` and names its rows with `rowName`; it sets `compact: true`, and text columns that can hold long
   names get `width: { min, max }` (rem) and wrap. Numbers, prices and dates always stay on one line; a text column
   showing an amount with its unit sets `singleLine: true`. Once a record chosen on the page is shown, the panel calls
@@ -611,7 +640,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `npm run check` fails when the JavaScript loaded at start exceeds the budget in `scripts/check-bundle.mjs`; raise
   it only for code the start really needs.
 - Test servers of features (fakes of their endpoints for `FakeServer`) live in `src/test/<feature>…`, never in the
-  feature folder, and answer like the backend (codes, statuses, order of checks).
+  feature folder, and answer like the backend (codes, statuses, order of checks). What all master-data servers
+  answer alike is in `src/test/masterData`; an unchanged `PUT` keeps the version (`replaceProperties`). Table, menu
+  and held-answer helpers: `src/test/pageActions.ts`. After a merge that changes prop types of shared components,
+  run `npm ci` or `npx vitest --clearCache`: vitest's cache does not notice them.
 - Tests: Vitest and Testing Library next to the source (`*.spec.ts`), identifier in the test name. Pages through the
   whole app: `renderApp(path, { user, features, storedLanguage, before })` (`@/test/app`) against `FakeServer` (real
   wrapper, router, stores, texts; `server.on(method, path, handler)`, also in `before`; `server.requestsTo(…)`);
