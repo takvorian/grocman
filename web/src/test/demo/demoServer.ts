@@ -55,6 +55,8 @@ export const DEMO_TEXTS = {
     'web.demo.delete': 'Delete', 'web.demo.lines': 'Amounts', 'web.demo.addLine': 'Add amount',
     'web.demo.removeLine': 'Remove amount {0}', 'web.demo.moveUp': 'Move amount {0} up',
     'web.demo.categories': 'Categories', 'web.demo.quantityRange': 'Quantity range',
+    'web.demo.storeOrder': 'Order of the store', 'web.demo.otherStore': 'Other store',
+    'web.demo.resetOrder': 'Back to the default order', 'web.demo.logo': 'New logo',
   },
   de: {
     'web.demo.title': 'Demo-Einträge', 'web.demo.search': 'Einträge suchen', 'web.demo.name': 'Name',
@@ -65,6 +67,8 @@ export const DEMO_TEXTS = {
     'web.demo.delete': 'Löschen', 'web.demo.lines': 'Mengen', 'web.demo.addLine': 'Menge hinzufügen',
     'web.demo.removeLine': 'Menge {0} entfernen', 'web.demo.moveUp': 'Menge {0} nach oben',
     'web.demo.categories': 'Kategorien', 'web.demo.quantityRange': 'Mengenbereich',
+    'web.demo.storeOrder': 'Reihenfolge des Ladens', 'web.demo.otherStore': 'Anderer Laden',
+    'web.demo.resetOrder': 'Zurück zur Standardreihenfolge', 'web.demo.logo': 'Neues Logo',
   },
 };
 

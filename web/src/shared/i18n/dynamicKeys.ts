@@ -1,6 +1,6 @@
 import {
-  PERMISSIONS, type BookingTypeResponse, type ConversionResponse, type KeyTypeResponse, type PermissionAreaResponse,
-  type PermissionEntryResponse, type TextResponse, type UnitResponse,
+  PERMISSIONS, type BookingTypeResponse, type ConversionResponse, type KeyTypeResponse, type LocationResponse,
+  type PermissionAreaResponse, type PermissionEntryResponse, type TextResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -54,6 +54,12 @@ type MissingConversionScope = Exclude<ConversionResponse['scope'], (typeof CONVE
 const everyConversionScopeListed: [MissingConversionScope] extends [never] ? true : never = true;
 void everyConversionScopeListed;
 
+/** FM-L-1, W08.1: the types of a location; the type check fails when the contract gains or loses one. */
+export const LOCATION_TYPES = ['NORMAL', 'COOLING', 'FREEZER'] as const satisfies readonly LocationResponse['type'][];
+type MissingLocationType = Exclude<LocationResponse['type'], (typeof LOCATION_TYPES)[number]>;
+const everyLocationTypeListed: [MissingLocationType] extends [never] ? true : never = true;
+void everyLocationTypeListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -72,6 +78,7 @@ export const DECLARED_ENUMS = {
   KeyUsage: KEY_USAGES,
   UnitKind: UNIT_KINDS,
   ConversionScope: CONVERSION_SCOPES,
+  LocationType: LOCATION_TYPES,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

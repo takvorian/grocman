@@ -2,13 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { copyValues, sameValues } from './equality';
 import { patchBody } from './patch';
 import { rulePathOf, segmentsOf, setValueAt, valueAt } from './paths';
-import { calendarDate, decimal, maxLength, pattern, required, wholeNumber, type ValidationContext } from './validators';
+import {
+  calendarDate, decimal, maxLength, pattern, positive, required, wholeNumber, type ValidationContext,
+} from './validators';
 import { fromApiNumber, NOT_A_DECIMAL, toApiNumber } from '@/shared/format';
 import { textKey } from '@/shared/i18n';
 
 const EMPTY: ValidationContext = { values: {} };
 
 describe('form helpers (W00.7)', () => {
+  it('W07.2, W08.4: a factor or a capacity is more than 0; an empty one is not judged', () => {
+    const rule = positive(textKey('web.form.required'));
+    expect(['0', '-1', '-0.5'].map((value) => rule(value, EMPTY)?.code)).toEqual(Array(3).fill('POSITIVE'));
+    expect(['', '0.0001', '5', NOT_A_DECIMAL].map((value) => rule(value, EMPTY))).toEqual(Array(4).fill(undefined));
+  });
+
   it('W00.7: field paths as the server names them, also nested', () => {
     expect(segmentsOf('lines[2].amount')).toEqual(['lines', 2, 'amount']);
     expect(rulePathOf('lines[2].tags[0]')).toBe('lines[].tags[]');

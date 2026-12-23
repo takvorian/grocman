@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { useId, watch } from 'vue';
+import { nextTick, useId, watch } from 'vue';
 import { api, call } from '@/api';
-import { useDeletion } from '@/shared/composables/deletion';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { CONVERSION_SCOPES } from '@/shared/i18n/dynamicKeys';
 import { choiceFilter, DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
-import { UiBadge, UiButton, UiMessage, type MenuEntry } from '@/shared/ui';
+import { RecordMessage, SectionHead, useRecordChanges } from '@/shared/record';
+import { UiBadge, UiButton, type MenuEntry } from '@/shared/ui';
 import { FACTOR_FRACTION_DIGITS } from './limits';
 import { deleteConversion, type Conversion, type ConversionScope, type Unit } from './unitsApi';
 
@@ -19,7 +19,6 @@ const props = defineProps<{ unit?: Unit; canWrite: boolean; revision: number }>(
 const emit = defineEmits<{ add: []; edit: [conversion: Conversion]; changed: [] }>();
 const { t } = useText();
 const format = useFormat();
-const deletion = useDeletion();
 const headingId = useId();
 /** Which of the two lists this is; the parent creates the component anew for another unit. */
 const ofUnit = props.unit !== undefined;
@@ -60,6 +59,15 @@ const columns = listColumns<Conversion>()([
     hiddenByDefault: true },
 ]);
 
+/** The page counts the change (`revision`), which makes this list and the others read again. */
+let reading: Promise<void> = Promise.resolve();
+async function refresh(): Promise<void> {
+  emit('changed');
+  await nextTick(); // the new revision has arrived and started the reading
+  await reading; // only then is the deleted row gone and the focus can be put where it stays (Q-UX-1)
+}
+const changes = useRecordChanges({ refresh });
+
 function actions(conversion: Conversion): MenuEntry[] {
   if (!props.canWrite || conversion.scope !== 'GLOBAL') {
     return [];
@@ -68,10 +76,8 @@ function actions(conversion: Conversion): MenuEntry[] {
     { kind: 'action', id: 'edit', label: t('web.units.conversions.edit'), icon: 'edit',
       select: () => emit('edit', conversion) },
     { kind: 'action', id: 'delete', label: t('web.units.conversions.delete'), icon: 'delete',
-      select: () => void deletion.remove({ name: equation(conversion), version: conversion.version,
-        send: (headers) => deleteConversion(conversion.id, headers),
-        done: () => emit('changed'),
-        refresh: () => emit('changed') }) },
+      select: () => void changes.remove({ name: equation(conversion), version: conversion.version,
+        send: (headers) => deleteConversion(conversion.id, headers), done: refresh, refresh }) },
   ];
 }
 
@@ -84,6 +90,7 @@ const list = useListView({
   compact: true,
   rowActions: actions,
   showRowActions: () => props.canWrite,
+  rowActionsDisabled: () => changes.busy.value,
   filters: ofUnit ? {
     scope: choiceFilter(textKey('web.units.conversions.scope'),
       () => CONVERSION_SCOPES.map((scope) => ({ value: scope, label: scopeName(scope) }))),
@@ -95,24 +102,20 @@ const list = useListView({
   })),
 });
 
-watch(() => props.revision, () => list.reload());
+watch(() => props.revision, () => {
+  reading = list.reload();
+});
 </script>
 
 <template>
   <section class="conversions" :aria-labelledby="headingId">
-    <div class="conversions__head">
-      <h2 :id="headingId" class="conversions__heading">
-        {{ unit === undefined ? t('web.units.conversions.globalTitle')
-          : t('web.units.conversions.heading', [unit.name]) }}
-      </h2>
+    <SectionHead :id="headingId" :title="unit === undefined ? t('web.units.conversions.globalTitle')
+      : t('web.units.conversions.heading', [unit.name])">
       <UiButton v-if="canWrite" variant="secondary" icon="add"
         :label="unit === undefined ? t('web.units.conversions.addGlobal') : t('web.units.conversions.add')"
         @click="emit('add')" />
-    </div>
-    <UiMessage v-if="deletion.message.value !== undefined" :dismiss-label="t('web.list.dismiss')"
-      @dismiss="deletion.dismiss()">
-      {{ deletion.message.value }}
-    </UiMessage>
+    </SectionHead>
+    <RecordMessage :changes="changes" />
     <DataTable :list="list">
       <template #cell-to="{ text }">{{ t('web.units.conversions.equals', [text]) }}</template>
       <template #cell-scope="{ row, text }">
@@ -128,19 +131,5 @@ watch(() => props.revision, () => list.reload());
   flex-direction: column;
   gap: var(--app-space-3);
   min-width: 0;
-}
-
-.conversions__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-}
-
-.conversions__heading {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 1.125rem;
 }
 </style>

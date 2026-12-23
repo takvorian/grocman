@@ -164,7 +164,8 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               </component>
               <td v-if="hasActions" class="data-table__actions">
                 <UiMenuButton v-if="actionsOf(row).length > 0" :id="`${id}-actions-${list.options.rowKey(row)}`"
-                  :label="actionsLabel(row)" :entries="actionsOf(row)">
+                  :label="actionsLabel(row)" :entries="actionsOf(row)"
+                  :disabled="list.options.rowActionsDisabled?.()">
                   <UiIcon name="more" />
                 </UiMenuButton>
               </td>
@@ -175,12 +176,13 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
               <span v-if="status === 'starting'">{{ t('web.list.loading') }}</span>
               <span v-else-if="status === 'error'" class="data-table__failure">
                 <span role="alert">{{ list.failure.value ?? t('web.list.loadFailed') }}</span>
-                <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')" @click="list.reload()" />
+                <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')"
+                  @click="keepingFocus(() => list.reload())" />
               </span>
               <span v-else-if="list.narrowed.value" class="data-table__failure">
                 {{ t('web.list.noMatch') }}
                 <UiButton variant="secondary" icon="resetFilters" :label="t('web.list.resetFilters')"
-                  @click="list.resetFilters()" />
+                  @click="keepingFocus(() => list.resetFilters())" />
               </span>
               <span v-else>{{ t('web.list.empty') }}</span>
             </td>
@@ -273,8 +275,16 @@ thead th {
   vertical-align: bottom;
 }
 
+/* Where the width is short, the sort symbol goes below the word instead of widening the column ("Bezeichnung"). */
 .data-table__table--compact .data-table__sort {
+  flex-wrap: wrap;
   text-align: start;
+}
+
+/* the head of a number column ends where its numbers end, also on several lines */
+.data-table__cell--end .data-table__sort {
+  justify-content: flex-end;
+  text-align: end;
 }
 
 /* A column with a `width` may break inside a word, so its smallest width is that of the column definition. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { textKey } from '@/shared/i18n';
 import { cellText, listColumns, type ListColumn } from './columns';
 import { booleanFilter, choiceFilter, dateRangeFilter, restoreFilterValue, textFilter } from './filters';
-import { pageLocally } from './localPage';
+import { containsText, pageLocally } from './localPage';
 import { useListView, type ListQuery } from './useListView';
 import { decodeView, encodeView } from './viewState';
 
@@ -103,5 +103,13 @@ describe('list helpers (W00.6, Q-UX-2)', () => {
       useListView(options('name')).sortBy('price');
     };
     expect(typeOnly).toBeTypeOf('function');
+  });
+});
+
+describe('searching a list the API returns whole (W00.6, W08.4)', () => {
+  it('W08.4: ignores case and accents like the server; "ß" is "ss"', () => {
+    expect(containsText('Émaillierte Schüssel', 'EMAIL')).toBe(true);
+    expect(containsText('Maßkrug', 'mass')).toBe(true);
+    expect(containsText('Bügelglas', 'glass')).toBe(false);
   });
 });

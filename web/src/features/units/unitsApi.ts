@@ -2,7 +2,6 @@ import {
   api, call, type ConversionCreateRequest, type ConversionResponse, type ConversionUpdateRequest, type UnitCreateRequest,
   type UnitResponse, type UnitUpdateRequest,
 } from '@/api';
-import { MAX_PAGE_SIZE } from '@/shared/list';
 
 /** The resources of W07 under the names the page uses. */
 export type Unit = UnitResponse;
@@ -18,20 +17,6 @@ export interface ConversionEntry {
 
 export function loadUnit(id: number, signal?: AbortSignal): Promise<Unit> {
   return call(api.getUnit({ path: { id }, signal }));
-}
-
-/** All units by name, active or not, page after page, so that none is missing from the choices. */
-export async function loadAllUnits(signal?: AbortSignal): Promise<Unit[]> {
-  /** By id: a unit that moved to the next page meanwhile comes twice. */
-  const units = new Map<number, Unit>();
-  for (let page = 0; ; page += 1) {
-    const { content, totalElements } = await call(api.listUnits({
-      query: { page, size: MAX_PAGE_SIZE, sort: ['name,asc'] }, signal }));
-    content.forEach((unit) => units.set(unit.id, unit));
-    if (content.length === 0 || (page + 1) * MAX_PAGE_SIZE >= totalElements) {
-      return [...units.values()];
-    }
-  }
 }
 
 export function createUnit(body: UnitCreateRequest): Promise<Unit> {

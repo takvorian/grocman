@@ -100,6 +100,12 @@ export function decimal(rule: DecimalRule): Validator {
   };
 }
 
+/** More than 0 (a factor, a capacity), beside `decimal`; the text names what must be positive. */
+export function positive(key: TextKey): Validator {
+  return (value) => (isCanonicalDecimal(value) && (value === '0' || value.startsWith('-'))
+    ? { code: 'POSITIVE', key } : undefined);
+}
+
 /** A date of a `UiDateField` (`YYYY-MM-DD`): a real calendar date between 1900-01-01 and 9999-12-31. */
 export function calendarDate(): Validator {
   return (value) => (value === '' || value === null || value === undefined || isCalendarDate(value)

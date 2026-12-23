@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { FormActions, FormStatus, useForm, type LeaveRequests } from '@/shared/form';
+import { useForm, type LeaveRequests } from '@/shared/form';
 import { useText } from '@/shared/i18n';
-import { UiDialog } from '@/shared/ui';
+import { RecordCreateDialog } from '@/shared/record';
 import UnitFields from './UnitFields.vue';
 import { NEW_UNIT, UNIT_RULES, unitBody } from './unitForm';
 import { createUnit, type Unit } from './unitsApi';
@@ -17,36 +17,11 @@ const form = useForm({
   rules: UNIT_RULES,
   save: (values) => createUnit(unitBody(values)),
 });
-
-async function close(): Promise<void> {
-  if (await form.confirmDiscard()) {
-    emit('close');
-  }
-}
-
-async function submit(): Promise<void> {
-  const unit = await form.submit();
-  if (unit !== undefined) {
-    form.load(NEW_UNIT);
-    emit('created', unit, form);
-  }
-}
 </script>
 
 <template>
-  <UiDialog :open="open" :title="t('web.units.create.title')" :close-label="t('web.dialog.close')" @close="close">
-    <form class="unit-create" novalidate @submit.prevent="submit">
-      <UnitFields :form="form" />
-      <FormStatus :form="form" />
-      <FormActions :form="form" :save-label="t('web.units.create.submit')" @cancel="close" />
-    </form>
-  </UiDialog>
+  <RecordCreateDialog :open="open" :title="t('web.units.create.title')" :form="form" :initial="NEW_UNIT"
+    @close="emit('close')" @created="(unit, save) => emit('created', unit, save)">
+    <UnitFields :form="form" />
+  </RecordCreateDialog>
 </template>
-
-<style scoped>
-.unit-create {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-4);
-}
-</style>

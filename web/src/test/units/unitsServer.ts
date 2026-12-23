@@ -3,8 +3,12 @@ import type {
   UnitUpdateRequest,
 } from '@/api';
 import { plainDecimal } from '@/shared/format';
-import { jsonResponse, noContent, problemResponse, type FakeServer } from '@/test/fakeServer';
-import { shippedTexts } from '@/test/shippedTexts';
+import { comparisonKey } from '@/shared/list';
+import { jsonResponse, noContent, type FakeServer } from '@/test/fakeServer';
+import {
+  invalid, missing, NAME_LENGTH, nameViolation, page, problem, refusedVersion, replaceProperties, takenValue, tooLong,
+  versionOf, type Violation,
+} from '@/test/masterData/masterDataServer';
 
 /**
  * Test support only: the units and conversions API of the backend (UnitController, UnitConversionController and their
@@ -68,57 +72,8 @@ export function shippedUnits(): UnitsState {
   };
 }
 
-/** The server's English text of a code, with its arguments. */
-function serverText(key: string, ...args: string[]): string {
-  const text = shippedTexts('en').get(key);
-  if (text === undefined) {
-    throw new Error(`no text ${key}`);
-  }
-  return args.reduce((filled, arg, index) => filled.replace(`{${index}}`, arg), text);
-}
-
-function problem(status: number, code: string): Response {
-  return problemResponse(status, code, serverText(`server.error.${code}`));
-}
-
-interface Violation {
-  field: string;
-  code: string;
-  args?: string[];
-}
-
-/** 409 for a value another record has: the server names its field (M1-B0). */
-function takenValue(field: string, code: string): Response {
-  const message = serverText(`server.error.${code}`);
-  return problemResponse(409, code, message, { errors: [{ field, code, message }] });
-}
-
-export function invalid(...violations: Violation[]): Response {
-  return problemResponse(400, 'VALIDATION_FAILED', serverText('server.error.VALIDATION_FAILED'), {
-    errors: violations.map(({ field, code, args = [] }) => ({ field, code,
-      message: serverText(`server.validation.${code}`, ...args) })),
-  });
-}
-
-/** The comparison key of the backend (`UniqueNames.comparisonKey`), as far as the tests need it. */
-function comparisonKey(text: string): string {
-  return text.normalize('NFKD').toLowerCase().replaceAll('ß', 'ss').replaceAll('ς', 'σ').replace(/(\p{L})[\u0300-\u036f]+/gu, '$1').trim().replace(/\s+/g, ' ');
-}
-
-const NAME_LENGTH = 100;
 const ABBREVIATION_LENGTH = 20;
-const TEXT_LENGTH = 500;
 const MAX_DECIMALS = 3;
-
-/** Bean validation of a request (`@NotNull`): the missing properties. */
-function missing<T extends object>(body: T, ...fields: (keyof T & string)[]): Violation[] {
-  return fields.filter((field) => body[field] === undefined || body[field] === null)
-    .map((field) => ({ field, code: 'NOT_NULL' }));
-}
-
-function tooLong(field: string, text: string | undefined): Violation[] {
-  return (text ?? '').length > TEXT_LENGTH ? [{ field, code: 'SIZE', args: [String(TEXT_LENGTH), '0'] }] : [];
-}
 
 /** UnitCreateRequest, UnitUpdateRequest. */
 function unitViolations(body: UnitCreateRequest): Violation[] {
@@ -141,43 +96,6 @@ function conversionViolations(body: ConversionCreateRequest): Violation[] {
     ...(fits ? [] : [{ field: 'factor', code: 'FACTOR' }]),
     ...tooLong('note', body.note),
   ];
-}
-
-/** `UniqueNames.requireValidName`: the first violation, as the service throws them one by one. */
-function nameViolation(field: string, text: string, maxLength: number): Violation[] {
-  const name = text.trim();
-  if (name === '') {
-    return [{ field, code: 'REQUIRED' }];
-  }
-  return name.length > maxLength ? [{ field, code: 'NAME_TOO_LONG' }] : [];
-}
-
-type SortKeys<T> = Record<string, (entry: T) => string | number | boolean>;
-
-/** One page (API-C-4): sorted by the allowed fields and always by id last; another field is a 400. */
-function page<T extends { id: number }>(entries: readonly T[], params: URLSearchParams, sortKeys: SortKeys<T>,
-  toResponse: (entry: T) => unknown): Response {
-  const [field = 'id', direction] = (params.get('sort') ?? 'id').split(',');
-  const keyOf = field === 'id' ? (entry: T) => entry.id : sortKeys[field];
-  if (keyOf === undefined) {
-    return invalid({ field: 'sort', code: 'NOT_SORTABLE', args: [field] });
-  }
-  const sign = direction === 'desc' ? -1 : 1;
-  const sorted = [...entries].sort((left, right) => {
-    const [a, b] = [keyOf(left), keyOf(right)];
-    return (a < b ? -sign : a > b ? sign : 0) || left.id - right.id;
-  });
-  const number = Number(params.get('page') ?? 0);
-  const size = Number(params.get('size') ?? 50);
-  return jsonResponse({ content: sorted.slice(number * size, (number + 1) * size).map(toResponse), page: number, size,
-    totalElements: sorted.length });
-}
-
-const NO_VERSION: Violation = { field: 'version', code: 'REQUIRED' };
-
-function versionOf(request: Request): number | undefined {
-  const header = request.headers.get('If-Match');
-  return header === null ? undefined : Number(header.replaceAll('"', ''));
 }
 
 /** Installs the units and conversions API on the fake server; returns the state it works on. */
@@ -267,34 +185,27 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
   server.on('PUT', UNIT, async (request, match) => {
     const { version, ...body } = await request.json() as UnitUpdateRequest;
     const violations = unitViolations(body);
-    if (violations.length > 0 || version === undefined) {
-      return invalid(...(violations.length > 0 ? violations : [NO_VERSION]));
+    if (violations.length > 0) {
+      return invalid(...violations);
     }
     const entry = unitOf(Number(match[1]));
-    if (entry === undefined) {
-      return problem(404, 'NOT_FOUND');
-    }
-    if (version !== entry.version) {
-      return problem(409, 'CONCURRENT_MODIFICATION');
+    const outdated = refusedVersion(version, entry);
+    if (entry === undefined || outdated !== undefined) {
+      return outdated ?? problem(404, 'NOT_FOUND');
     }
     const refused = refusedUnit(body, entry.id);
     if (refused !== undefined) {
       return refused;
     }
     // every field is replaced: an absent description is cleared
-    Object.assign(entry, { ...body, description: body.description, version: entry.version + 1 });
+    replaceProperties(entry, { ...body, description: body.description });
     return jsonResponse(unitResponse(entry));
   });
   server.on('DELETE', UNIT, (request, match) => {
-    if (versionOf(request) === undefined) {
-      return invalid(NO_VERSION);
-    }
     const entry = unitOf(Number(match[1]));
-    if (entry === undefined) {
-      return problem(404, 'NOT_FOUND');
-    }
-    if (versionOf(request) !== entry.version) {
-      return problem(409, 'CONCURRENT_MODIFICATION');
+    const outdated = refusedVersion(versionOf(request), entry);
+    if (entry === undefined || outdated !== undefined) {
+      return outdated ?? problem(404, 'NOT_FOUND');
     }
     if (usesOf(entry.id) > 0) {
       return problem(409, 'UNIT_IN_USE');
@@ -337,33 +248,26 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
   server.on('PUT', CONVERSION, async (request, match) => {
     const { version, ...body } = await request.json() as ConversionUpdateRequest;
     const violations = conversionViolations(body);
-    if (violations.length > 0 || version === undefined) {
-      return invalid(...(violations.length > 0 ? violations : [NO_VERSION]));
+    if (violations.length > 0) {
+      return invalid(...violations);
     }
     const entry = conversionOf(match);
-    if (entry === undefined) {
-      return problem(404, 'NOT_FOUND');
-    }
-    if (version !== entry.version) {
-      return problem(409, 'CONCURRENT_MODIFICATION');
+    const outdated = refusedVersion(version, entry);
+    if (entry === undefined || outdated !== undefined) {
+      return outdated ?? problem(404, 'NOT_FOUND');
     }
     const refused = refusedConversion(body, entry.scope, entry.id);
     if (refused !== undefined) {
       return refused;
     }
-    Object.assign(entry, { ...body, note: body.note, version: entry.version + 1 });
+    replaceProperties(entry, { ...body, note: body.note });
     return jsonResponse(conversionResponse(entry));
   });
   server.on('DELETE', CONVERSION, (request, match) => {
-    if (versionOf(request) === undefined) {
-      return invalid(NO_VERSION);
-    }
     const entry = conversionOf(match);
-    if (entry === undefined) {
-      return problem(404, 'NOT_FOUND');
-    }
-    if (versionOf(request) !== entry.version) {
-      return problem(409, 'CONCURRENT_MODIFICATION');
+    const outdated = refusedVersion(versionOf(request), entry);
+    if (entry === undefined || outdated !== undefined) {
+      return outdated ?? problem(404, 'NOT_FOUND');
     }
     state.conversions.splice(state.conversions.indexOf(entry), 1);
     return noContent();

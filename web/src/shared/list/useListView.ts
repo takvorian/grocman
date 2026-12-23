@@ -4,6 +4,7 @@ import {
 } from 'vue';
 import { ErrorCode, isApiError, requestTimeout, type ApiError } from '@/api';
 import { developerLog } from '@/shared/composables/developerLog';
+import { latestRun } from '@/shared/composables/latestRun';
 import { dateIn, installationTimeZone } from '@/shared/format';
 import { useText, type TextKey } from '@/shared/i18n';
 import type { MenuEntry } from '@/shared/ui';
@@ -70,6 +71,8 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
    * permission gained or lost while the page is open.
    */
   showRowActions?(): boolean;
+  /** Blocks the menus of `rowActions` visibly while a change of the records runs (`RecordActions.busy`). */
+  rowActionsDisabled?(): boolean;
   /**
    * The name of a row for its action menu ("Actions for <name>"), when the first column alone does not name it (the
    * two sides of a conversion). Default: the text of the first column.
@@ -137,7 +140,10 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   setSearch(text: string): void;
   setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void;
   resetFilters(): void;
-  /** Loads the current page again (after a change elsewhere), or the first page with `toFirstPage` (after creating). */
+  /**
+   * Loads the current page again (after a change elsewhere), or the first page with `toFirstPage` (after creating).
+   * Done when the list shows the current rows, also when a later load overtook this one.
+   */
   reload(options?: { toFirstPage?: boolean }): Promise<void>;
   /**
    * W00.6: downloads every row matching the state at the start (at most {@link EXPORT_ROW_LIMIT}, else a message
@@ -261,23 +267,21 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     };
   }
 
-  // Loading: only the answer to the latest request is shown; an outdated request is cancelled.
-  let sequence = 0;
+  // Loading: only the answer to the latest request is shown; an outdated request is cancelled, and who waits for it
+  // waits for the latest one: `reload()` is done when the list shows the current rows.
   let controller: AbortController | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  async function load(): Promise<void> {
+  const load = latestRun(async (isLatest) => {
     clearTimeout(searchTimer);
     controller?.abort();
     const own = new AbortController();
     controller = own;
-    sequence += 1;
-    const current = sequence;
     loading.value = true;
     const language = locale.value;
     try {
       const result = await options.load(query(), own.signal);
-      if (current !== sequence) {
+      if (!isLatest()) {
         return;
       }
       if (result.content.length === 0 && result.totalElements > 0 && page.value > 0) {
@@ -291,7 +295,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       status.value = 'ready';
       failure.value = undefined;
     } catch (error) {
-      if (current !== sequence || isApiError(error, ErrorCode.ABORTED)) {
+      if (!isLatest() || isApiError(error, ErrorCode.ABORTED)) {
         return;
       }
       if (!isApiError(error)) {
@@ -300,11 +304,11 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       }
       await failed(error, language);
     } finally {
-      if (current === sequence) {
+      if (isLatest()) {
         loading.value = false;
       }
     }
-  }
+  });
 
   /**
    * A refused request (4xx with a problem) shows the server's detail. If it was a 400 and carried a remembered state

@@ -17,10 +17,7 @@ const sizes = computed(() => props.list.pageSizes.map((size) => ({ value: String
 
 /** Q-UX-1: on the first and last page the pressed button is disabled: the focus stays in the pager. */
 function goTo(target: number): void {
-  void keepingFocus(() => {
-    props.list.setPage(target);
-    return Promise.resolve();
-  });
+  void keepingFocus(() => props.list.setPage(target));
 }
 </script>
 

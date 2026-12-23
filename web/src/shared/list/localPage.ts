@@ -1,4 +1,5 @@
 import { compareText, plainDecimal, type Decimal } from '@/shared/format';
+import { comparisonKey } from './comparisonKey';
 import { columnType, type CellValue, type ListColumn } from './columns';
 import type { FilterDefinitions, FilterValues } from './filters';
 import type { ListQuery, Page } from './useListView';
@@ -22,6 +23,11 @@ function compareValues(left: CellValue, right: CellValue, numeric: boolean, loca
     return Number(plainDecimal(left as Decimal)) - Number(plainDecimal(right as Decimal));
   }
   return compareText(locale, String(left), String(right));
+}
+
+/** Whether a name contains the search text by the rules of the server's name search (for `matches`). */
+export function containsText(text: string, search: string): boolean {
+  return comparisonKey(text).includes(comparisonKey(search));
 }
 
 /**
