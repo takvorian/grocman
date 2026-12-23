@@ -13,7 +13,8 @@ export interface ActionableRecord {
 }
 
 export interface RecordActionsOptions<R extends ActionableRecord> {
-  chosen: ChosenRecord<R>;
+  /** What shows one record of the list: the panel beside it, or the page of the record itself. */
+  chosen: Pick<ChosenRecord<R>, 'dropDeleted' | 'takeOwnChanges'>;
   /** The list the menus belong to: its `changes` run and block them, its `refresh` follows. */
   section: Pick<RecordSection<R>, 'changes' | 'refresh'>;
   /** A record in use cannot be deleted, so its menu does not offer it (W07.4, W08.3). */

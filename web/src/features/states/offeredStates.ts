@@ -1,20 +1,13 @@
-import { computed, watch, type ComputedRef } from 'vue';
+import type { ComputedRef } from 'vue';
 import type { Ref as RecordRef } from '@/api';
 import { useText } from '@/shared/i18n';
-import type { ReferenceList } from '@/shared/record';
+import { useOfferedRecords, type OfferedRecord, type RecordStatus, type ReferenceList } from '@/shared/record';
 import type { State } from './statesApi';
 
 /** What a proposed state is by now. */
-export type StateStatus = 'active' | 'inactive' | 'deleted';
-
+export type StateStatus = RecordStatus;
 /** A state in the choice of the proposed state. */
-export interface OfferedState {
-  id: number;
-  name: string;
-  status: StateStatus;
-  /** Whether the action may propose it; one that may not is named only while it is chosen. */
-  choosable: boolean;
-}
+export type OfferedState = OfferedRecord;
 
 /** How a state is named: "x", "x (inactive)", "x (deleted)"; the same in the list, the panel and the choice. */
 export function useStateLabel(): (name: string, status: StateStatus) => string {
@@ -46,34 +39,11 @@ export function proposedStateNow(states: readonly State[] | undefined, { id, nam
     : { name: state.name, color: state.color, status: state.active ? 'active' : 'inactive' };
 }
 
-/**
- * The states an action can propose: the active ones, and the one it has now (`saved`) even if inactive, as the server
- * allows; until the states are loaded only that one can be named. A state chosen in the form (`chosen`, its id) and
- * then deactivated or deleted stays named, so that the message at the field has something to refer to, until another
- * one is chosen.
- */
+/** The states an action can propose (`useOfferedRecords`): the active ones, and the one it has now even if inactive. */
 export function useOfferedStates(states: ReferenceList<State>, saved: () => RecordRef | undefined, chosen: () => string):
   ComputedRef<OfferedState[]> {
-  /** Every state read since the form is there: the last name of a deleted one. */
-  const known = new Map<number, string>();
-  watch(states.records, (records) => records?.forEach(({ id, name }) => known.set(id, name)),
-    { immediate: true, flush: 'sync' });
-
-  return computed(() => {
-    const records = states.records.value;
+  return useOfferedRecords(states, () => {
     const current = saved();
-    const offered = (records ?? [])
-      .filter((state) => state.active || state.id === current?.id || String(state.id) === chosen())
-      .map(({ id, name, active }): OfferedState => ({ id, name, status: active ? 'active' : 'inactive',
-        choosable: active || id === current?.id }));
-    if (current !== undefined && !offered.some(({ id }) => id === current.id)) {
-      offered.push({ id: current.id, name: current.name, status: 'active', choosable: true });
-    }
-    const chosenId = Number(chosen());
-    const name = known.get(chosenId);
-    if (name !== undefined && !offered.some(({ id }) => id === chosenId)) {
-      offered.push({ id: chosenId, name, status: 'deleted', choosable: false });
-    }
-    return offered;
-  });
+    return current === undefined ? [] : [current];
+  }, () => (chosen() === '' ? [] : [chosen()]));
 }

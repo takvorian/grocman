@@ -3,7 +3,7 @@ import { revealHeading } from '@/shared/composables/revealHeading';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import {
   leaveRequestCount, TRY_AGAIN, trackUnsavedChanges, useForm, useRecordRefresh, useRoutedRecord, type Form,
-  type FormRules, type RoutedRecord, type SaveContext, type StoredText,
+  type FormOptions, type FormRules, type RoutedRecord, type SaveContext, type StoredText,
 } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
 import { useRecordChanges, type FieldChange, type RecordChanges } from './recordChanges';
@@ -48,6 +48,9 @@ export interface RecordPanelOptions<R, V extends object> {
   /** The values of the form before the record is loaded. */
   initial: V;
   rules: FormRules;
+  /** The labels of fields the panel may hide, and the arrays whose order is no change (`useForm`). */
+  labels?: FormOptions<V, R>['labels'];
+  unordered?: FormOptions<V, R>['unordered'];
   load(id: number, signal: AbortSignal): Promise<R>;
   /** Sends the values; `context.version` is the version to send, `context.changes` what the user changed. */
   save(id: number, values: V, context: SaveContext<V>): Promise<R>;
@@ -121,6 +124,8 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     id: options.id,
     initial: options.initial,
     rules: options.rules,
+    labels: options.labels,
+    unordered: options.unordered,
     save: (values, context) => routed.guard(() => options.save(routed.id, values, context)),
     saved: (saved) => {
       record.value = saved;

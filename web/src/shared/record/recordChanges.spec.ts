@@ -8,7 +8,6 @@ import { settle, setUpApp, withSetup } from '@/test/app';
 import { useRecordActions, type ActionableRecord } from './recordActions';
 import { useRecordChanges, type FieldChange, type RecordChangesOptions } from './recordChanges';
 import { useRecordOrder } from './recordOrder';
-import type { ChosenRecord } from './chosenRecord';
 
 const refusal = (status: number, code: string, detail = `detail of ${code}`) => new ApiError(status, code, detail);
 
@@ -229,7 +228,7 @@ describe('the menu of a listed record (W07.4, W08.3)', () => {
       Promise.resolve({ ...current, active, version: current.version + 1 }));
     const load = vi.fn(() => Promise.resolve({ ...record, version: 8 }));
     const actions = withSetup(() => useRecordActions<ActionableRecord>({
-      chosen: chosen as unknown as ChosenRecord<ActionableRecord>, section: { changes, refresh }, remove, isUsed: ({ id }) => id === 1,
+      chosen, section: { changes, refresh }, remove, isUsed: ({ id }) => id === 1,
       activation: withActivation ? { inUseCode: 'IN_USE', load, save } : undefined }));
     const choose = (id: string, of = record) => {
       const entry = actions.entries(of).find((candidate) => candidate.id === id);

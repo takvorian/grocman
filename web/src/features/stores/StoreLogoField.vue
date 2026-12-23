@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, useId } from 'vue';
-import type { ApiError } from '@/api';
-import { confirm } from '@/shared/composables/confirmation';
-import { serverFieldMessage, TRY_AGAIN, useStoredMessages, type StoredFieldMessage } from '@/shared/form';
+import { computed, useId } from 'vue';
 import { textKey, useText } from '@/shared/i18n';
-import type { FieldChange, RecordPanelState } from '@/shared/record';
+import { usePictureUpload, type RecordPanelState } from '@/shared/record';
 import { UiButton, UiFileField } from '@/shared/ui';
 import { LOGO_ACCEPT, LOGO_MAX_BYTES, LOGO_MAX_MEBIBYTES } from './limits';
 import type { StoreForm } from './storeForm';
@@ -17,58 +14,19 @@ import { removeLogo, uploadLogo, type Store } from './storesApi';
  */
 const props = defineProps<{ panel: RecordPanelState<Store, StoreForm>; store: Store; canWrite: boolean }>();
 const { t } = useText();
-const messages = useStoredMessages();
 const headingId = useId();
-/** Part of the contract: the field that names a refused file. */
-const FILE_FIELD = 'file';
-/** The answer to a file that is too large; a proxy before the server may give it, too, without a code. */
-const PAYLOAD_TOO_LARGE_STATUS = 413;
-
-const file = ref<File | null>(null);
-const uploading = ref(false);
-const errors = shallowRef<readonly StoredFieldMessage[]>([]);
 const label = computed(() => (props.store.logoFileId === undefined ? t('web.stores.logo.choose')
   : t('web.stores.logo.replace')));
 
-const tooLarge: StoredFieldMessage = { code: 'PAYLOAD_TOO_LARGE', key: textKey('web.stores.logo.tooLarge') };
-
-const field: FieldChange = {
-  messagesOf: (error: ApiError, language) => (error.status === PAYLOAD_TOO_LARGE_STATUS ? [tooLarge]
-    : error.errorsOf(FILE_FIELD).map((message) => serverFieldMessage(message, language))),
-  show(shown) {
-    errors.value = shown;
-  },
-};
-
-async function upload(chosen: File | null): Promise<void> {
-  file.value = chosen;
-  if (chosen === null) {
-    return;
-  }
-  if (chosen.size > LOGO_MAX_BYTES) { // the server would refuse it, but only after taking all of it
-    props.panel.besideMessage.dismiss();
-    errors.value = [tooLarge];
-    await nextTick(); // the field has to see the file first, or taking it back changes nothing for it
-    file.value = null;
-    return;
-  }
-  uploading.value = true;
-  try {
-    await props.panel.change((store) => uploadLogo(store, chosen), field);
-  } finally {
-    uploading.value = false;
-    file.value = null; // the same file can be chosen again
-  }
-}
-
-async function remove(): Promise<void> {
-  const confirmed = await confirm({ title: textKey('web.stores.logo.removeTitle'),
-    message: textKey('web.stores.logo.removeMessage'), args: [props.store.name],
-    confirm: textKey('web.stores.logo.remove'), cancel: textKey('web.confirm.cancel'), destructive: true });
-  if (confirmed) {
-    await props.panel.change(removeLogo, field);
-  }
-}
+const upload = usePictureUpload<Store>({
+  panel: props.panel,
+  maxBytes: LOGO_MAX_BYTES,
+  tooLarge: textKey('web.stores.logo.tooLarge'),
+  upload: uploadLogo,
+  remove: removeLogo,
+  question: { title: textKey('web.stores.logo.removeTitle'), message: textKey('web.stores.logo.removeMessage'),
+    confirm: textKey('web.stores.logo.remove') },
+});
 </script>
 
 <template>
@@ -77,12 +35,12 @@ async function remove(): Promise<void> {
     <div class="logo-field__row">
       <StoreLogo :store="store" size="large" :alt="t('web.stores.logo.alt', [store.name])" />
       <div v-if="canWrite" class="logo-field__controls">
-        <UiFileField id="store-logo-file" :model-value="file" :label="label" :accept="LOGO_ACCEPT"
+        <UiFileField id="store-logo-file" :model-value="upload.file.value" :label="label" :accept="LOGO_ACCEPT"
           :hint="t('web.stores.logo.hint', [String(LOGO_MAX_MEBIBYTES)])" :disabled="panel.busy.value"
-          :errors="messages.fieldMessages(errors, TRY_AGAIN)" @update:model-value="upload" />
-        <span class="logo-field__status" role="status">{{ uploading ? t('web.stores.logo.uploading') : '' }}</span>
+          :errors="upload.errors.value" @update:model-value="upload.choose" />
+        <span class="logo-field__status" role="status">{{ upload.uploading.value ? t('web.stores.logo.uploading') : '' }}</span>
         <UiButton v-if="store.logoFileId !== undefined" variant="secondary" icon="delete"
-          :label="t('web.stores.logo.remove')" :disabled="panel.busy.value" @click="remove" />
+          :label="t('web.stores.logo.remove')" :disabled="panel.busy.value" @click="upload.remove(store.name)" />
       </div>
     </div>
   </div>
