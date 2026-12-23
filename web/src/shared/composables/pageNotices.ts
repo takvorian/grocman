@@ -1,10 +1,21 @@
 import { readonly, shallowRef, type ShallowRef } from 'vue';
-import type { StoredText } from '@/shared/form/storedMessages';
+import type { StoredArgument } from '@/shared/form/storedArguments';
+import type { TextKey } from '@/shared/i18n';
 
-/** A message of a page the user has left. */
+/**
+ * A message of a page the user has left, kept as key and arguments so that it follows a language switch. This module and
+ * the notice area name no text of their own (they are on the pages before sign-in, too, H10): the page gives them all.
+ */
+export interface PageMessage {
+  readonly key: TextKey;
+  readonly args: readonly StoredArgument[];
+  /** An argument is a text of the server in this language: in another one `foreign` is shown instead (Q-I18N-3). */
+  readonly server?: { readonly language: string; readonly foreign: TextKey };
+}
+
 export interface PageNotice {
   readonly id: number;
-  readonly message: StoredText;
+  readonly message: PageMessage;
 }
 
 const notices = shallowRef<readonly PageNotice[]>([]);
@@ -14,7 +25,7 @@ let nextId = 1;
  * W00.7: says in the notice area, which is there on every page, what the page that started an action cannot say any
  * more, because the user left it before the answer. Everything else is said where it happened.
  */
-export function showPageNotice(message: StoredText): void {
+export function showPageNotice(message: PageMessage): void {
   notices.value = [...notices.value, { id: nextId, message }];
   nextId += 1;
 }

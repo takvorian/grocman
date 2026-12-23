@@ -2,7 +2,7 @@ import { computed, onMounted, onScopeDispose, ref, shallowRef, watch, type Compu
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import {
-  leaveRequestCount, trackUnsavedChanges, useForm, useRoutedRecord, type Form, type FormRules, type RoutedRecord,
+  leaveRequestCount, TRY_AGAIN, trackUnsavedChanges, useForm, useRoutedRecord, type Form, type FormRules, type RoutedRecord,
   type SaveContext, type StoredText,
 } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
@@ -212,7 +212,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     if (unread?.leaveRequests === leaveRequestCount()) {
       const { message, name } = unread;
       showPageNotice('key' in message ? { key: LEFT, args: [name, { key: message.key }] }
-        : { key: LEFT, args: [name, message.text], language: message.language });
+        : { key: LEFT, args: [name, message.text], server: { language: message.language, foreign: TRY_AGAIN } });
     }
   });
 

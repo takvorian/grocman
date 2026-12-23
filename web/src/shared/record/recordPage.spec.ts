@@ -6,6 +6,7 @@ import { useSessionStore } from '@/app/stores/session';
 import { renderApp, settle } from '@/test/app';
 import { DEMO_TEXTS } from '@/test/demo/demoServer';
 import { testUser } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
 import { recordDemoFeature, resetThings, things, type Place, type Thing } from '@/test/record/recordDemo';
 import ListAndPanel from './ListAndPanel.vue';
 import type { useRecordSection } from './recordSection';
@@ -234,7 +235,7 @@ describe('content of the panel beside the form (W10.1)', () => {
 
   it('W10.1, W00.7: a refusal after the user chose another record is said with the name of the record', async () => {
     const open = holdLogo(tooLarge());
-    const { user } = await renderRecords('/records?first=1');
+    const { user, server } = await renderRecords('/records?first=1');
     await heading('One');
     await user.click(logo());
     await user.click(screen.getByRole('link', { name: 'first 2' }));
@@ -243,6 +244,10 @@ describe('content of the panel beside the form (W10.1)', () => {
     await heading('Two');
     const notice = await screen.findByText('The change to “One” was not saved: The file is too large.');
     expect(screen.getAllByText(/The file is too large/)).toHaveLength(1);
+    await switchLanguage(server, user, 'Deutsch'); // the server's text is English (Q-I18N-3)
+    await vi.waitFor(() => expect(notice).toHaveTextContent(/^Die Begründung des Servers/));
+    await switchLanguage(server, user, 'English');
+    await vi.waitFor(() => expect(notice).toHaveTextContent('The file is too large.'));
     await user.click(within(notice.closest<HTMLElement>('.notice-area__item')!).getByRole('button'));
     expect(screen.queryByText(/The file is too large/)).toBeNull();
   });

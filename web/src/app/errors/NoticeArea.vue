@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useNoticeStore } from '@/app/stores/notices';
-import { dismissPageNotice, pageNotices } from '@/shared/composables/pageNotices';
-import { TRY_AGAIN, useStoredMessages } from '@/shared/form/storedMessages';
+import { dismissPageNotice, pageNotices, type PageMessage } from '@/shared/composables/pageNotices';
+import { useStoredArguments } from '@/shared/form/storedArguments';
 import { leaveWaitsForSave } from '@/shared/form/unsavedChanges';
 import { useText } from '@/shared/i18n';
 import { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, returnFocusToModal, UiMessage } from '@/shared/ui';
@@ -18,10 +18,14 @@ import { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, returnFocusToModal, UiMessag
  * reader): the message goes once the save has its answer. A page the user has left says here what was refused after
  * that (`pageNotices`).
  */
-const { t } = useText();
+const { t, locale } = useText();
 const notices = useNoticeStore();
 const left = pageNotices();
-const messages = useStoredMessages();
+const written = useStoredArguments();
+
+function leftText({ key, args, server }: PageMessage): string {
+  return server !== undefined && server.language !== locale.value ? t(server.foreign) : t(key, written(args));
+}
 const area = ref<HTMLElement | null>(null);
 let observer: ResizeObserver | undefined;
 
@@ -72,7 +76,7 @@ onUnmounted(() => {
         <div v-for="notice in left" :key="`left-${notice.id}`" class="notice-area__item">
           <UiMessage tone="error" :dismiss-label="t('web.login.system.dismiss')"
             @dismiss="dismiss(() => dismissPageNotice(notice.id))">
-            {{ messages.text(notice.message, TRY_AGAIN) }}
+            {{ leftText(notice.message) }}
           </UiMessage>
         </div>
       </div>
