@@ -760,15 +760,15 @@ describe('order failures and running changes (W22.2, W00.7)', () => {
     ['a server error (500)', () => problemResponse(500, 'INTERNAL_ERROR', 'Internal error.'),
       'Something went wrong. Please try again.'],
     ['a lost connection', () => Promise.reject(new TypeError('offline')), 'The server cannot be reached.'],
-  ])('W22.2: after %s the previous order is back, the message is shown and the next move works', async (_name,
+  ])('W22.2: after %s the previous order is back, the keys are read again and the next move works', async (_name,
     failure, message) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { user, server } = await renderType('Spoilage reason', { before: failingOrderOnce(failure) });
     await user.click(screen.getByRole('button', { name: 'Move “Mould” up' }));
     expect(await screen.findByText(message)).toBeInTheDocument();
     await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Mould', 'Dropped']));
-    // nothing was read again: the versions are those of the first load
-    expect(server.requestsTo('GET', `${KEYS_PATH}/3/keys`)).toHaveLength(1);
+    // the server may have saved the order, so the keys are read again, once
+    expect(server.requestsTo('GET', `${KEYS_PATH}/3/keys`)).toHaveLength(2);
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Move “Dropped” up' }))
       .not.toHaveAttribute('aria-disabled'));
     await user.click(screen.getByRole('button', { name: 'Move “Dropped” up' }));
@@ -777,6 +777,31 @@ describe('order failures and running changes (W22.2, W00.7)', () => {
       keys: [{ id: 31, version: 0 }, { id: 33, version: 0 }, { id: 32, version: 0 }],
     });
     await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Dropped', 'Mould']));
+    consoleError.mockRestore();
+  });
+
+  it('W22.2: an order that was saved although its answer was lost is shown, and the next move works', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { user, server } = await renderType('Spoilage reason', { before: (fake) => {
+      const save = fake.handlerFor('PUT', `${KEYS_PATH}/3/keys/order`);
+      let lost = false;
+      fake.on('PUT', `${KEYS_PATH}/3/keys/order`, async (request) => {
+        const saved = await save(request);
+        if (lost) {
+          return saved;
+        }
+        lost = true;
+        throw new TypeError('connection reset');
+      });
+    } });
+    await user.click(screen.getByRole('button', { name: 'Move “Mould” up' }));
+    expect(await screen.findByText('The server cannot be reached.')).toBeInTheDocument();
+    await vi.waitFor(() => expect(keyNames()).toEqual(['Mould', 'Expired', 'Dropped']));
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Move “Dropped” up' }))
+      .not.toHaveAttribute('aria-disabled'));
+    await user.click(screen.getByRole('button', { name: 'Move “Dropped” up' }));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)).toHaveLength(2));
+    await vi.waitFor(() => expect(keyNames()).toEqual(['Mould', 'Dropped', 'Expired']));
     consoleError.mockRestore();
   });
 

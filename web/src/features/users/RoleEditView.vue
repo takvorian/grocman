@@ -5,8 +5,8 @@ import { api, call, type Permission, type PermissionsResponse, type RoleResponse
 import { ROLE_NAME_MAX_LENGTH } from './limits';
 import { useDeletion } from '@/shared/composables/deletion';
 import {
-  FormActions, FormStatus, maxLength, navigateAfterSave, RecordUnavailable, required, useForm, useRoutedRecord,
-  type FormState,
+  FormActions, FormStatus, maxLength, navigateAfterSave, RecordUnavailable, required, useForm, useRecordRefresh,
+  useRoutedRecord, type FormState,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -81,6 +81,16 @@ const form = useForm({
   reload: load,
 });
 
+/** After a deletion that did not happen, or whose answer was lost: the current role, without losing input. */
+const refresh = useRecordRefresh<RoleResponse, RoleForm>({
+  routed: record,
+  record: role,
+  form,
+  read: () => call(api.getRole({ path: { id: record.id } })),
+  values: (response) => toForm(response).values,
+  counts: ({ userCount }) => ({ userCount }),
+});
+
 const title = computed(() => {
   if (id === undefined) {
     return t('web.roles.new');
@@ -108,7 +118,7 @@ function removeRole(): void {
   }
   void deletion.remove({ name: current.name, version: form.version.value ?? current.version,
     send: (headers) => call(api.deleteRole({ path: { id: current.id }, headers })),
-    done: () => router.push({ name: UsersRoute.ROLES }), refresh: load });
+    done: () => router.push({ name: UsersRoute.ROLES }), refresh });
 }
 </script>
 

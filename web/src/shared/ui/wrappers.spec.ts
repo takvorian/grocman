@@ -85,6 +85,10 @@ describe('wrappers of the UI kit (D10, N9)', () => {
     const file = new File(['{}'], 'texts_de.json', { type: 'application/json' });
     await userEvent.upload(input, file);
     expect(changes).toEqual([file]);
+    await field.rerender({ modelValue: file });
+    expect(input).toHaveProperty('files.length', 1);
+    await field.rerender({ modelValue: null }); // the page took it: the same file can be chosen again (W10.1)
+    expect(input).toHaveProperty('files.length', 0);
     field.unmount();
     const progress = render(UiProgress, { props: { value: 12, label: 'Français', text: '12 %' }, global: KIT });
     expect(progress.getByRole('progressbar', { name: 'Français' })).toHaveAttribute('value', '12');

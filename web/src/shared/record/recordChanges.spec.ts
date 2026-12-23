@@ -2,10 +2,11 @@ import { screen } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api';
 import { openConfirmation } from '@/shared/composables/confirmation';
+import { serverFieldMessage } from '@/shared/form';
 import { appI18n, textKey } from '@/shared/i18n';
-import { setUpApp, withSetup } from '@/test/app';
+import { settle, setUpApp, withSetup } from '@/test/app';
 import { useRecordActions, type ActionableRecord } from './recordActions';
-import { useRecordChanges, type RecordChangesOptions } from './recordChanges';
+import { useRecordChanges, type FieldChange, type RecordChangesOptions } from './recordChanges';
 import { useRecordOrder } from './recordOrder';
 import type { ChosenRecord } from './chosenRecord';
 
@@ -68,13 +69,44 @@ describe('changes of listed records (W00.7, W08.1)', () => {
     expect(changes.message.value).toBeUndefined();
   });
 
-  it('W00.7: a server error is not explained here but goes on to the global handler', async () => {
+  it('W00.7: a server error is not explained here but goes on to the global handler; the records are read again', async () => {
     const { changes, refresh } = setUp();
     await expect(changes.run(() => Promise.reject(refusal(500, 'INTERNAL_ERROR')))).rejects.toThrow();
     expect(changes.message.value).toBeUndefined();
     expect(changes.busy.value).toBe(false);
-    expect(refresh).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['network', ApiError.network(), 1], ['timeout', ApiError.timeout(), 1], ['5xx', refusal(503, 'UNAVAILABLE'), 1],
+    ['session ended', refusal(401, 'UNAUTHENTICATED'), 0], ['new password', refusal(403, 'PASSWORD_CHANGE_REQUIRED'), 0],
+    ['a defect', new Error('a defect'), 0],
+  ])('W00.7: after a failure (%s) a change and a deletion read again only if the answer was lost, once', async (_case,
+    failure, times) => {
+    const { changes, refresh } = setUp();
+    await expect(changes.run(() => Promise.reject(failure))).rejects.toBe(failure);
+    expect(refresh).toHaveBeenCalledTimes(times);
+    const milk = { name: 'Milk', version: 0, send: () => Promise.reject(failure), done: vi.fn(), refresh: vi.fn() };
+    const deleted = changes.remove(milk);
+    const outcome = expect(deleted).rejects.toBe(failure);
+    await answer(true);
+    await outcome;
+    expect(milk.refresh).toHaveBeenCalledTimes(times);
+    expect(milk.done).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(times); // the deletion has a reading of its own
+    expect(changes.busy.value).toBe(false);
+  });
+
+  it('W00.7: when the records cannot be read after a lost answer either, only the change fails, and no loop starts',
+    async () => {
+      const refresh = vi.fn(() => Promise.reject(ApiError.network()));
+      const { changes } = setUp({ refresh });
+      const failure = ApiError.network();
+      await expect(changes.run(() => Promise.reject(failure))).rejects.toBe(failure);
+      await settle();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(changes.message.value).toBeUndefined();
+    });
 
   it('Q-I18N-3: after a language switch a server text of the old language is not shown any more', async () => {
     const { changes } = setUp();
@@ -108,6 +140,19 @@ describe('the order of records (W08.1, W10.3, W22.2)', () => {
       save: () => Promise.reject(refusal(500, 'INTERNAL_ERROR')) }));
     await order.read();
     await expect(order.move(0, 1)).rejects.toThrow();
+    expect(order.records.value).toEqual(['a', 'b']);
+  });
+
+  it.each([
+    ['network', ApiError.network(), 1], ['timeout', ApiError.timeout(), 1], ['5xx', refusal(503, 'UNAVAILABLE'), 1],
+    ['session', refusal(401, 'UNAUTHENTICATED'), 0],
+  ])('W10.3: only after a lost answer to an order the records are read again unasked (%s)', async (_case, failure, times) => {
+    const { changes, refresh } = setUp();
+    const order = withSetup(() => useRecordOrder<string>({ changes, load: () => Promise.resolve(['a', 'b']),
+      save: () => Promise.reject(failure) }));
+    await order.read();
+    await order.move(0, 1).catch(() => undefined);
+    expect(refresh).toHaveBeenCalledTimes(times);
     expect(order.records.value).toEqual(['a', 'b']);
   });
 
@@ -256,5 +301,39 @@ describe('the menu of a listed record (W07.4, W08.3)', () => {
     expect(chosen.dropDeleted).toHaveBeenCalledWith(7);
     expect(chosen.dropDeleted.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0] ?? 0);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a change that takes its value from a field (W10.1)', () => {
+  const file = (): { shown: string[]; field: FieldChange } => {
+    const shown: string[] = [];
+    return { shown, field: {
+      messagesOf: (error, language) => error.errorsOf('file').map((message) => serverFieldMessage(message, language)),
+      show: (messages) => void shown.push(messages.map(({ code }) => code).join()),
+    } };
+  };
+  const refusedFile = () => new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [
+    { field: 'file', code: 'FILE_EMPTY', message: 'The file is empty.' }]);
+
+  it('W10.1: a refusal of the value is said at the field only; the records are not read again', async () => {
+    const refused = vi.fn();
+    const { changes, refresh } = setUp({ refused });
+    const { field, shown } = file();
+    await changes.run(() => Promise.reject(refusedFile()), field);
+    expect(shown).toEqual(['', 'FILE_EMPTY']); // taken away at the start, then the new one
+    expect(changes.message.value).toBeUndefined();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(refused).toHaveBeenCalledWith(expect.objectContaining({ text: 'The file is empty.' }));
+    await changes.run(() => Promise.resolve(), field);
+    expect(shown).toEqual(['', 'FILE_EMPTY', '']);
+  });
+
+  it('W10.1: any other refusal is said as always, and the records are read again', async () => {
+    const { changes, refresh } = setUp();
+    const { field, shown } = file();
+    await changes.run(() => Promise.reject(refusal(409, 'CONCURRENT_MODIFICATION')), field);
+    expect(shown).toEqual(['']);
+    expect(changes.message.value).toBe(appI18n.global.t('web.record.change.conflict'));
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,7 @@
 import { computed, onMounted, readonly, ref, watch, type ComputedRef, type Ref } from 'vue';
-import { onBeforeRouteUpdate, useRoute, useRouter, type LocationQuery, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router';
+import {
+  onBeforeRouteUpdate, useRoute, useRouter, type LocationQuery, type RouteLocationNormalized, type RouteLocationRaw,
+} from 'vue-router';
 import { confirmLeave, navigateAfterSave, parseRecordId, type LeaveRequests } from '@/shared/form';
 import type { RecordPanelHandle } from './recordPanel';
 
@@ -25,6 +27,8 @@ export interface ChosenRecord<R> {
 export interface ChosenRecordOptions {
   /** The parameters of the lists before this one on the page: a record they name wins over one of this list. */
   yieldsTo?: readonly string[];
+  /** The part of the page this list is (`#product-groups`): the links to its records name it, too (W00.2). */
+  hash?: string;
 }
 
 /** A parameter of an address: an empty one counts as absent, one given several times as its first value. */
@@ -47,11 +51,13 @@ function askOnce(to: RouteLocationNormalized): Promise<boolean> {
  * about unsaved changes (W00.7) is asked here. Several lists of one page each have a parameter of their own; a link
  * names only its own, so at most one record of the page is chosen, and at most one form is open beside the lists. An
  * address that names several all the same (typed, put together) shows the record of the first list only: each further
- * list names the parameters of those before it in `yieldsTo`, and its own is taken out of the address.
+ * list names the parameters of those before it in `yieldsTo`, and its own is taken out of the address. A part of the
+ * page the address names (its hash) stays: it says where the user is, not which record is shown.
  * `panel` is the panel on the page: `useTemplateRef<RecordPanelHandle<Unit>>('panel')` with `<UnitPanel ref="panel">`.
  */
 export function useChosenRecord<R extends { id: number }>(routeName: string, parameter: string,
-  panel: Readonly<Ref<RecordPanelHandle<R> | null>>, { yieldsTo = [] }: ChosenRecordOptions = {}): ChosenRecord<R> {
+  panel: Readonly<Ref<RecordPanelHandle<R> | null>>, { yieldsTo = [], hash }: ChosenRecordOptions = {}):
+  ChosenRecord<R> {
   const route = useRoute();
   const router = useRouter();
   function chosenIn(query: LocationQuery): string | undefined {
@@ -70,13 +76,14 @@ export function useChosenRecord<R extends { id: number }>(routeName: string, par
     if (parameter in route.query && route.query[parameter] !== param.value) {
       const others = Object.entries(route.query).filter(([name]) => name !== parameter);
       const own = param.value === undefined ? [] : [[parameter, param.value]];
-      await router.replace({ name: routeName, query: Object.fromEntries([...others, ...own]) });
+      await router.replace({ name: routeName, query: Object.fromEntries([...others, ...own]), hash: route.hash });
     }
   }
   onMounted(tidyAddress);
   watch(() => route.query, tidyAddress);
 
-  const linkTo = (recordId: number): RouteLocationRaw => ({ name: routeName, query: { [parameter]: String(recordId) } });
+  const linkTo = (recordId: number): RouteLocationRaw =>
+    ({ name: routeName, query: { [parameter]: String(recordId) }, hash });
   return {
     param,
     id,
@@ -93,7 +100,7 @@ export function useChosenRecord<R extends { id: number }>(routeName: string, par
     async dropDeleted(recordId) {
       if (recordId === id.value) {
         panel.value?.discardInput();
-        await router.replace({ name: routeName });
+        await router.replace({ name: routeName, hash });
       }
     },
     takeOwnChanges(before, saved) {

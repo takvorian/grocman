@@ -2,11 +2,11 @@ import { computed, onMounted, onScopeDispose, ref, shallowRef, watch, type Compu
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import {
-  leaveRequestCount, TRY_AGAIN, trackUnsavedChanges, useForm, useRoutedRecord, type Form, type FormRules, type RoutedRecord,
-  type SaveContext, type StoredText,
+  leaveRequestCount, TRY_AGAIN, trackUnsavedChanges, useForm, useRecordRefresh, useRoutedRecord, type Form,
+  type FormRules, type RoutedRecord, type SaveContext, type StoredText,
 } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
-import { useRecordChanges, type RecordChanges } from './recordChanges';
+import { useRecordChanges, type FieldChange, type RecordChanges } from './recordChanges';
 
 /** A refused change of a record the user has left: its name and the reason. */
 const LEFT = textKey('web.record.change.left');
@@ -20,7 +20,8 @@ export interface RecordPanelProps {
   revision: number;
   /**
    * The changes of the list beside it (`RecordSection.changes`). They and the panel send the version of the same
-   * record, so they never overlap: while the panel saves they are blocked, and the panel's save waits for the one running.
+   * record, so they never overlap: while the panel saves they are blocked, and the panel's save waits for the one that
+   * runs.
    */
   changes: RecordChanges;
   /** The user chose the record on the page: its heading takes the focus once it is shown (Q-UX-1). */
@@ -52,11 +53,14 @@ export interface RecordPanelOptions<R, V extends object> {
   save(id: number, values: V, context: SaveContext<V>): Promise<R>;
   /** The values of a record as the form edits them. */
   values(record: R): V;
-  /** The use counts: taken from the current state also while the form has input. */
+  /** What the form does not edit (use counts, the logo): taken from the current state also while the form has input. */
   counts(current: R): Partial<R>;
   /** The record was saved or is gone: the lists of the page read again. */
   changed(): void;
-  /** What is said when someone else changed the record before a `change` beside the form; default: a text for any record. */
+  /**
+   * What is said when someone else changed the record before a `change` beside the form; default: a text for any
+   * record.
+   */
   conflict?: TextKey;
 }
 
@@ -78,13 +82,16 @@ export interface RecordPanelState<R, V extends object> {
    * `request` gets the record, sends its version and answers it as saved. The form goes on with the new version and
    * keeps its input, as the user changed both; the lists read again. Answers the saved record, or `undefined` when it
    * was not sent (`busy`) or refused. The panel says why it was refused; a failure (network, 5xx) is thrown on to the
-   * global handler. After a conflict a form with input keeps the version it was loaded with, so changes beside it are
-   * refused, too, until the user saves (and is offered "reload") or takes the input back.
+   * global handler, and the record is read again, as the server may have saved the change all the same. After a
+   * conflict a form with input keeps the version it was loaded with, so changes beside it are refused, too, until the
+   * user saves (and is offered "reload") or takes the input back; "reload" takes the message away.
    *
    * Leaving the record or the page waits for the answer, as for a save. If the user has left when it is a refusal, the
    * notice area says so with the name of the record: it is there on every page, the panel and its list are not.
+   *
+   * `field`: the field the change takes its value from (the file of a logo); a refusal of that value is said there.
    */
-  change(request: (record: R) => Promise<R>): Promise<R | undefined>;
+  change(request: (record: R) => Promise<R>, field?: FieldChange): Promise<R | undefined>;
   /** Saves the form, after a running change beside it or of the list: it has the new version then. */
   submit(): Promise<void>;
 }
@@ -93,16 +100,13 @@ export interface RecordPanelState<R, V extends object> {
  * W07.1, W08.1: the chosen record beside its list: loading (gone, failed, "try again"), the form, saving, and following
  * the changes made elsewhere on the page. One instance per record.
  */
-export function useRecordPanel<R extends { name: string; version: number }, V extends object>(props: Readonly<RecordPanelProps>,
-  options: RecordPanelOptions<R, V>): RecordPanelState<R, V> {
+export function useRecordPanel<R extends { name: string; version: number }, V extends object>(
+  props: Readonly<RecordPanelProps>, options: RecordPanelOptions<R, V>): RecordPanelState<R, V> {
   const record = shallowRef<R>();
   const heading = ref<HTMLElement | null>(null);
   /** Leaving the record cancels its requests, so a page left behind reports no failure. */
   const leaving = new AbortController();
   onScopeDispose(() => leaving.abort());
-
-  /** Someone else changed the record while the form has input: its state is read once the input is gone. */
-  let outdated = false;
 
   const routed = useRoutedRecord({
     idParam: props.idParam,
@@ -120,7 +124,6 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     save: (values, context) => routed.guard(() => options.save(routed.id, values, context)),
     saved: (saved) => {
       record.value = saved;
-      outdated = false;
       options.changed();
       return { values: options.values(saved), version: saved.version };
     },
@@ -131,38 +134,14 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     const loaded = await routed.load(() => options.load(routed.id, leaving.signal));
     if (loaded !== undefined) {
       record.value = loaded;
-      outdated = false;
       form.load(options.values(loaded), loaded.version);
+      beside.dismiss(); // a refusal beside the form spoke of the state before
     }
   }
 
-  /**
-   * The current state after a change on the page. A form without input follows what someone else changed meanwhile. One
-   * with input keeps its values and its version, so that saving it is answered with the conflict instead of replacing
-   * the other change unseen; only the counts are taken. An answer older than the state shown changes nothing.
-   */
-  async function refresh(): Promise<void> {
-    if (routed.state.value !== 'ready') {
-      return;
-    }
-    const current = await routed.run(() => options.load(routed.id, leaving.signal));
-    if (current === undefined || record.value === undefined || current.version < record.value.version) {
-      return;
-    }
-    if (form.dirty.value) {
-      outdated = current.version > record.value.version;
-      record.value = { ...record.value, ...options.counts(current) };
-      return;
-    }
-    record.value = current;
-    outdated = false;
-    form.rebase(options.values(current), current.version);
-  }
-  watch(() => form.dirty.value, async (dirty) => {
-    if (!dirty && outdated) {
-      await refresh();
-    }
-  });
+  /** The current state after a change on the page. */
+  const refresh = useRecordRefresh<R, V>({ routed, record, form, read: () => options.load(routed.id, leaving.signal),
+    values: (current) => options.values(current), counts: (current) => options.counts(current) });
 
   function takeOwnChange(before: R, saved: R): void {
     if (!form.busy.value && form.version.value === before.version) {
@@ -171,7 +150,9 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     }
   }
 
-  /** The last refusal whose reason the user may not have seen, as leaving waited for it; and the requests to leave then. */
+  /**
+   * The last refusal whose reason the user may not have seen, as leaving waited for it; and the requests to leave then.
+   */
   let unread: { message: StoredText; name: string; leaveRequests: number } | undefined;
   const beside = useRecordChanges({
     refresh: () => Promise.resolve(options.changed()),
@@ -189,7 +170,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
   onScopeDispose(trackUnsavedChanges(() => false, () => (!discarded && (submitting.value || beside.running.value)
     ? Promise.all([beside.settled(), saving]) : undefined)));
 
-  async function change(request: (current: R) => Promise<R>): Promise<R | undefined> {
+  async function change(request: (current: R) => Promise<R>, field?: FieldChange): Promise<R | undefined> {
     const before = record.value;
     if (before === undefined || busy.value) {
       return undefined;
@@ -200,7 +181,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
       saved = await routed.guard(() => request(before));
       takeOwnChange(before, saved);
       options.changed();
-    });
+    }, field);
     if (unread?.leaveRequests === leaveRequests) {
       unread = undefined; // nobody asked to leave meanwhile: the user reads it here
     }

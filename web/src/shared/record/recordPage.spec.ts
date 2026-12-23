@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { effectScope } from 'vue';
+import { effectScope, nextTick } from 'vue';
 import { ApiError } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { renderApp, settle } from '@/test/app';
@@ -103,12 +103,69 @@ describe('an address with an empty or a repeated parameter (W08)', () => {
 });
 
 describe('the layout of a list and its panel (Q-UX-1)', () => {
-  it('Q-UX-1, W10: the list takes the larger share, or both the same', async () => {
-    const { container, rerender } = render(ListAndPanel);
-    const layout = container.firstElementChild;
-    expect(layout).not.toHaveClass('list-and-panel--equal');
-    await rerender({ equal: true });
-    expect(layout).toHaveClass('list-and-panel--equal');
+  /** The layout with a field in its panel; jsdom has none, so the test says how tall the panel is. */
+  function renderLayout() {
+    let report: () => void = () => undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) {
+        report = callback;
+      }
+      observe = () => undefined;
+      disconnect = () => undefined;
+    });
+    const { container, unmount } = render(ListAndPanel, { slots: { list: '<ul></ul>', panel: '<input><button></button>' } });
+    const column = container.querySelector<HTMLElement>('.list-and-panel__column:last-child')!;
+    let height = 0;
+    vi.spyOn(column, 'offsetHeight', 'get').mockImplementation(() => height);
+    const scroll = vi.fn();
+    screen.getByRole('textbox').scrollIntoView = scroll;
+    return { scroll, unmount, follows: () => column.classList.contains('list-and-panel__column--follows'),
+      grow: async (to: number) => {
+        height = to;
+        report();
+        await nextTick();
+      } };
+  }
+
+  it('W10.3: the panel stays in view beside a long list as long as it fits into the window', async () => {
+    const { follows, grow, scroll, unmount } = renderLayout();
+    await userEvent.type(screen.getByRole('textbox'), 'Milk');
+    expect(follows()).toBe(true);
+    await grow(window.innerHeight - 88);
+    expect(follows()).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+    await grow(window.innerHeight - 87); // its last control could not be reached
+    expect(follows()).toBe(false);
+    expect(scroll).toHaveBeenCalledTimes(1); // the field the user is in stays in view
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    expect(screen.getByRole('textbox')).toHaveValue('Milk');
+    await grow(300);
+    expect(follows()).toBe(true);
+    unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('W10.3: a window that becomes lower or higher counts, too; the page does not move for a user outside the panel',
+    async () => {
+      const { follows, grow, scroll } = renderLayout();
+      await grow(400);
+      const height = window.innerHeight;
+      for (const [inner, expected] of [[450, false], [height, true]] as const) {
+        window.innerHeight = inner;
+        window.dispatchEvent(new Event('resize'));
+        await nextTick();
+        expect(follows()).toBe(expected);
+      }
+      expect(scroll).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
+    });
+});
+
+describe('a part of the page in the address (W10, W00.2)', () => {
+  it('W00.2: tidying the address keeps the part it names', async () => {
+    const { router } = await renderRecords('/records?second=2&first=1#second');
+    await heading('One');
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/records?first=1#second'));
   });
 });
 
@@ -198,6 +255,54 @@ describe('content of the panel beside the form (W10.1)', () => {
       expect(await screen.findByText('new')).toBeInTheDocument();
       expect(screen.queryByText(BESIDE_CONFLICT)).toBeNull();
     });
+
+  it('W10.1, W00.7: "reload" after a refused save takes the refusal beside the form away, too', async () => {
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.type(nameField(), '!');
+    Object.assign(things.records[0]!, { name: 'Uno', version: 1 });
+    await user.click(logo());
+    await screen.findByText(BESIDE_CONFLICT);
+    await vi.waitFor(() => expect(logo()).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(await screen.findByRole('button', { name: 'Reload' }));
+    await heading('Uno');
+    await vi.waitFor(() => expect(screen.queryByText(BESIDE_CONFLICT)).toBeNull());
+  });
+
+  it.each([['network', ApiError.network()], ['timeout', ApiError.timeout()],
+    ['server error', new ApiError(502, 'BAD_GATEWAY', '')]])(
+    'W10.1, W00.7: a lost answer (%s) to a change that was saved: the record is read again, the next one works',
+    async (_case, failure) => {
+      const { user, notices } = await renderRecords('/records?first=1');
+      await heading('One');
+      const saveLogo = things.saveLogo;
+      things.saveLogo = async (thing, value) => {
+        await saveLogo(thing, value);
+        throw failure;
+      };
+      await user.click(logo());
+      expect(await screen.findByText('new')).toBeInTheDocument();
+      await vi.waitFor(() => expect(notices.notices).toHaveLength(1)); // the failure is reported all the same
+      things.saveLogo = (thing) => saveLogo(thing, 'newer');
+      await vi.waitFor(() => expect(logo()).toBeEnabled());
+      await user.click(logo());
+      expect(await screen.findByText('newer')).toBeInTheDocument();
+      expect(screen.queryByText(BESIDE_CONFLICT)).toBeNull();
+    });
+
+  it('W10.1, W00.7: when the record cannot be read after a lost answer either, only the one failure is said', async () => {
+    const { user, notices } = await renderRecords('/records?first=1');
+    await heading('One');
+    things.saveLogo = () => Promise.reject(ApiError.network());
+    const load = vi.fn(() => Promise.reject(ApiError.network()));
+    things.load = load;
+    await user.click(logo());
+    await vi.waitFor(() => expect(load).toHaveBeenCalled());
+    await settle();
+    expect(notices.notices).toHaveLength(1);
+    await heading('One');
+  });
 
   it('W10.1, W00.7: one change at a time; the lists read again once it is saved', async () => {
     const open = holdLogo();

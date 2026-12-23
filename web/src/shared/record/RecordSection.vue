@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId } from 'vue';
+import { computed, useId, useTemplateRef } from 'vue';
 import SectionHead from './SectionHead.vue';
 
 /**
@@ -9,11 +9,13 @@ import SectionHead from './SectionHead.vue';
 defineProps<{ title: string }>();
 defineSlots<{ default: () => unknown; actions?: () => unknown }>();
 const headingId = useId();
+const head = useTemplateRef<InstanceType<typeof SectionHead>>('head');
+defineExpose({ heading: computed(() => head.value?.heading ?? null) });
 </script>
 
 <template>
   <div class="record-section" role="group" :aria-labelledby="headingId" tabindex="-1" data-focus-home>
-    <SectionHead :id="headingId" :title="title">
+    <SectionHead :id="headingId" ref="head" :title="title">
       <template v-if="$slots.actions" #default><slot name="actions" /></template>
     </SectionHead>
     <slot />

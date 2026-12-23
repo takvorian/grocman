@@ -50,4 +50,17 @@ const inputAttributes = computed(() => ({ 'aria-describedby': [props.hint === un
   align-items: center;
   gap: var(--app-space-2);
 }
+
+/* the box loses its fill, but an SVG keeps its own colour, chosen for that fill: the tick would not be seen */
+@media (forced-colors: active) {
+  .ui-checkbox .p-checkbox-icon {
+    forced-color-adjust: auto;
+  }
+
+  .ui-checkbox .p-checkbox.p-disabled .p-checkbox-box,
+  .ui-checkbox .p-checkbox.p-disabled .p-checkbox-box .p-checkbox-icon {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
 </style>

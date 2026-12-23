@@ -8,9 +8,9 @@ import type { RecordPanelState } from './recordPanel';
 
 /**
  * W07.1, W08.1: the chosen record beside its list (`useRecordPanel`): its heading, then the form with `canWrite`, else
- * the facts as text (slot `facts`: `<dt>`/`<dd>` pairs), then the slot `beside` for what is not saved with the form (the
- * logo of a store, changed with `panel.change`, whose refusal is said above it), then the slot `usage`, a sentence on where it is used. A record that is
- * gone or could not be loaded says so instead.
+ * the facts as text (slot `facts`: `<dt>`/`<dd>` pairs), then the slot `beside` for what is not saved with the form
+ * (the logo of a store, changed with `panel.change`, whose refusal is said above it), then the slot `usage`, a sentence
+ * on where it is used. A record that is gone or could not be loaded says so instead.
  */
 const props = defineProps<{
   panel: RecordPanelState<R, V>;

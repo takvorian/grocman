@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RouteLocationNormalized } from 'vue-router';
 import type { Permission } from '@/api';
-import { breadcrumbKeys, requiredPermissions, visibleNavigation } from './access';
+import { breadcrumbKeys, partShown, requiredPermissions, visibleNavigation } from './access';
 import { isGroup, NAVIGATION, type NavigationItem } from './navigation';
 
 function route(name: string, metas: { permissions?: Permission[]; titleKey?: string }[] = [{}]) {
@@ -52,6 +52,15 @@ describe('navigation (W00.2, Q-SEC-7)', () => {
     expect(requiredPermissions(route('bookingSpoil', [{ permissions: ['STOCK_READ'] }])))
       .toEqual([['STOCK_BOOK'], ['STOCK_READ']]);
     expect(requiredPermissions(route('anything'))).toEqual([]);
+  });
+
+  it('W00.1, W10: a part of a page with an entry of its own is named by the hash of the address', () => {
+    const groups = { ...route('stores'), hash: '#product-groups' };
+    expect(partShown(groups)?.route).toBe('productGroups');
+    expect(breadcrumbKeys(groups)).toEqual(['web.nav.masterData', 'web.nav.productGroups']);
+    expect(requiredPermissions(groups)).toEqual([['MASTERDATA_READ']]);
+    expect(breadcrumbKeys({ ...groups, hash: '' })).toEqual(['web.nav.masterData', 'web.nav.stores']);
+    expect(partShown({ name: 'units', hash: '#product-groups' })).toBeUndefined();
   });
 
   it('W00.1: the breadcrumb shows group and page, else the page title', () => {

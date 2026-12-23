@@ -28,6 +28,13 @@ interface Located {
   group?: NavigationGroup;
 }
 
+/** The part of a page the address names (`partOf`), if any. */
+export function partShown(route: Pick<RouteLocationNormalized, 'name' | 'hash'>,
+  items: readonly NavigationItem[] = NAVIGATION): NavigationPage | undefined {
+  return items.flatMap((item) => (isGroup(item) ? item.children : [item])).find(({ partOf }) =>
+    partOf !== undefined && partOf.route === route.name && partOf.hash === route.hash);
+}
+
 function locate(routeName: unknown, items: readonly NavigationItem[]): Located | undefined {
   for (const item of items) {
     if (!isGroup(item)) {
@@ -70,7 +77,7 @@ export function routePermitted(route: RouteLocationNormalized, holdsAny: Permiss
  */
 export function breadcrumbKeys(route: RouteLocationNormalized, items: readonly NavigationItem[] = NAVIGATION,
   sections: readonly TabbedSection[] = TABBED_SECTIONS): TextKey[] {
-  const located = locate(route.name, items);
+  const located = locate(partShown(route, items)?.route ?? route.name, items);
   if (located !== undefined) {
     return located.group === undefined ? [located.entry.key] : [located.group.key, located.entry.key];
   }
