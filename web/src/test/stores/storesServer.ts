@@ -198,6 +198,9 @@ function installOrders(server: FakeServer, state: StoresState): void {
   });
   server.on('DELETE', GROUP_ORDER_PATH, (request) => {
     const id = storeOf(request);
+    if (id === null) {
+      return invalid({ field: 'storeId', code: 'REQUIRED' }); // the default order cannot be reset
+    }
     if (isUnknown(id)) {
       return problem(404, 'NOT_FOUND');
     }

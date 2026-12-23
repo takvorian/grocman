@@ -2,10 +2,11 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { textKey, useText } from '@/shared/i18n';
 import {
-  PageNote, RecordMessage, RecordSection, ReferenceFailure, useChosenRecord, useRecordActions, useRecordSection,
+  PageNote, PinnedPanel, RecordMessage, RecordSection, ReferenceFailure, useChosenRecord, useRecordActions, useRecordSection,
   useReferenceList, type OrderListHandle, type RecordPanelHandle,
 } from '@/shared/record';
 import { UiButton, UiSelectField } from '@/shared/ui';
+import { PRODUCT_GROUPS_HASH } from './addresses';
 import GroupCreateDialog from './GroupCreateDialog.vue';
 import { groupBody, groupValues } from './groupForm';
 import GroupOrderList from './GroupOrderList.vue';
@@ -16,7 +17,7 @@ import {
 
 /**
  * W10.2, W10.3: the product groups, always shown in an order (sketch W10): the default one or that of a chosen store,
- * with the chosen group below them.
+ * with the chosen group below them or, on a wide screen, pinned beside them: there may be many groups, and no pages.
  */
 const props = defineProps<{ canWrite: boolean; /** Counts the changes of the stores beside this list. */
   storesRevision: number; }>();
@@ -31,10 +32,12 @@ const SOURCE_ID = 'product-group-order-source';
 const DEFAULT_ORDER = '';
 
 const chosen = useChosenRecord('stores', 'group', useTemplateRef<RecordPanelHandle<ProductGroup>>('panel'),
-  { yieldsTo: ['store'] });
+  { yieldsTo: ['store'], hash: PRODUCT_GROUPS_HASH });
 const order = useTemplateRef<OrderListHandle>('order');
 const section = useRecordSection<ProductGroup>({ chosen, reload: async () => order.value?.settled() });
 const { creating, revision } = section;
+const part = useTemplateRef<InstanceType<typeof RecordSection>>('part');
+defineExpose({ heading: computed(() => part.value?.heading ?? null) });
 onMounted(async () => {
   await order.value?.settled();
   emit('shown');
@@ -77,7 +80,7 @@ function storeGone(): void {
 </script>
 
 <template>
-  <RecordSection :title="t('web.stores.group.title')">
+  <RecordSection ref="part" :title="t('web.stores.group.title')">
     <template v-if="canWrite" #actions>
       <UiButton icon="add" :label="t('web.stores.group.new')" @click="creating = true" />
     </template>
@@ -87,9 +90,11 @@ function storeGone(): void {
     <RecordMessage :changes="section.changes" :actions="actions" />
     <GroupOrderList :key="source" ref="order" :store="sourceStore" :can-write="canWrite" :chosen="chosen"
       :section="section" :actions="actions" @store-gone="storeGone" />
-    <GroupPanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
-      :id-param="chosen.param.value" :can-write="canWrite" :revision="revision" :changes="section.changes"
-      :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
+    <PinnedPanel v-if="chosen.param.value !== undefined">
+      <GroupPanel :key="chosen.param.value" ref="panel" :id-param="chosen.param.value" :can-write="canWrite"
+        :revision="revision" :changes="section.changes" :chosen-here="chosen.chosenHere.value"
+        @changed="section.refresh()" />
+    </PinnedPanel>
     <PageNote v-else placeholder>{{ canWrite ? t('web.stores.group.choose') : t('web.stores.group.chooseToView') }}</PageNote>
     <PageNote>{{ t('web.stores.order.explanation') }}</PageNote>
     <GroupCreateDialog v-if="canWrite" :open="creating" @close="creating = false" @created="section.created" />

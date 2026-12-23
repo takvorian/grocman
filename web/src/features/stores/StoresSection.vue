@@ -30,11 +30,13 @@ const section = useRecordSection<Store>({ chosen, reload: (): Promise<void> => {
   emit('changed');
   return stores.reload();
 } });
-const { creating, ordering, revision } = section;
+const { creating, ordering, revision, refresh } = section;
+/** Someone else changed the stores, as found out beside this list. */
+defineExpose({ refresh });
 
 const columns = listColumns<Store>()([
   { key: 'name', label: textKey('web.stores.store.name'), value: (store) => store.name, sortField: 'name',
-    hideable: false, width: { min: 6, max: 12 } },
+    hideable: false, width: { min: 8, max: 12 } },
   // the export says whether there is a logo; without one the table shows the name on the colour (FM-L-2)
   { key: 'logo', label: textKey('web.stores.logo.title'), type: 'boolean',
     value: (store) => store.logoFileId !== undefined },
@@ -42,9 +44,9 @@ const columns = listColumns<Store>()([
     sortField: 'sortOrder', hiddenByDefault: true },
   { key: 'color', label: textKey('web.stores.store.color'), value: (store) => store.color, hiddenByDefault: true },
   { key: 'description', label: textKey('web.stores.store.description'), value: (store) => store.description,
-    width: { min: 5.5, max: 12 } },
+    width: { min: 7.5, max: 12 }, hiddenByDefault: true },
   { key: 'receiptText', label: textKey('web.stores.store.receiptText'), value: (store) => store.receiptText,
-    width: { min: 6.5, max: 12 }, hiddenByDefault: true },
+    width: { min: 7.5, max: 12 }, hiddenByDefault: true },
   { key: 'products', label: textKey('web.stores.products'), type: 'number', value: ({ usage }) => usage.products },
   { key: 'active', label: textKey('web.stores.store.active'), type: 'boolean', value: (store) => store.active,
     sortField: 'active' },

@@ -40,7 +40,7 @@ export interface Endpoints<R extends { id: number; version: number; name: string
   created: (id: number, sortOrder: number, body: B) => R;
 }
 
-/** Creating, reading, changing, deleting and ordering: the same for both kinds of records. */
+/** Creating, reading, changing, deleting and ordering: the same for every kind of ordered records. */
 export function installRecords<R extends { id: number; version: number; name: string; sortOrder: number },
   B extends { name: string }>(server: FakeServer, options: Endpoints<R, B>): void {
   const { path, records, response } = options;

@@ -49,6 +49,7 @@ describe('the test server of stores and product groups (FM-L-2, FM-L-3, FM-L-4)'
     expect(await send('PUT', path, order([3, 0], [1, 0], [2, 0], [4, 0]))).toEqual([409, 'CONCURRENT_MODIFICATION']);
     expect((await send('PUT', path, order([3, 0], [1, 0], [4], [2, 0])))[0]).toBe(200);
     expect(state.orders[1]?.map(({ id, version }) => [id, version])).toEqual([[3, 0], [1, 0], [4, 0], [2, 1]]);
+    expect(await send('DELETE', GROUP_ORDER_PATH)).toEqual([400, 'storeId REQUIRED']);
     expect(await send('DELETE', path)).toEqual([204, '']);
     expect(await send('DELETE', path)).toEqual([204, '']); // nothing left to delete is fine
     expect(state.orders[1]).toBeUndefined();

@@ -82,25 +82,25 @@ async function expectFocusOnPage(): Promise<void> {
 }
 
 describe('stores (W10.1)', () => {
-  it('W10.1: logo or name on the colour, description, products and active, in the user\'s order', async () => {
+  it('W10.1: logo or name on the colour, products and active, in the user\'s order', async () => {
     const { server } = await renderPage();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Stores & product groups');
     expect(within(table()).getAllByRole('columnheader').map((head) => plain(head.textContent)))
-      .toEqual(['Name', 'Logo', 'Description', 'Products', 'Active', 'Actions']);
+      .toEqual(['Name', 'Logo', 'Products', 'Active', 'Actions']);
     expect(rowsOf(table())).toEqual([
-      ['ALDI', '', 'Main street', '48', 'Yes'],
-      ['REWE', 'REWE', '–', '17', 'Yes'],
-      ['Market', 'Market', '–', '0', 'Yes'],
-      ['Café', 'Café', '–', '0', 'No'],
+      ['ALDI', '', '48', 'Yes'],
+      ['REWE', 'REWE', '17', 'Yes'],
+      ['Market', 'Market', '0', 'Yes'],
+      ['Café', 'Café', '0', 'No'],
     ]);
     expect(table().querySelector('img')).toHaveAttribute('src', '/api/v1/files/7');
     expect(lastQuery(server, STORES_PATH)).toMatchObject({ sort: 'sortOrder,asc' });
   });
 
-  it('W10.1, W00.6: receipt text, colour and position are columns on demand', async () => {
+  it('W10.1, W00.6: description, receipt text, colour and position are columns on demand', async () => {
     const { user } = await renderPage();
     await user.click(part('Stores').getByRole('button', { name: 'Columns' }));
-    for (const name of ['No.', 'Colour', 'Receipt text']) {
+    for (const name of ['No.', 'Colour', 'Description', 'Receipt text']) {
       const choice = await screen.findByRole('checkbox', { name });
       expect(choice).not.toBeChecked();
       await user.click(choice);
@@ -112,7 +112,7 @@ describe('stores (W10.1)', () => {
     await renderPage('/stores?store=2', { user: { ...withPermissions(...WRITER), language: 'de' }, storedLanguage: 'de' });
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Einkaufsstätten & Produktgruppen');
     expect(rowsOf(await screen.findByRole('table', { name: 'Einkaufsstätten' }))[0]).toEqual(
-      ['ALDI', '', 'Main street', '48', 'Ja']);
+      ['ALDI', '', '48', 'Ja']);
     expect(await screen.findByRole('heading', { name: 'Einkaufsstätte „REWE“' })).toBeInTheDocument();
     expect(screen.getByLabelText('Logo hochladen')).toHaveAccessibleDescription(/^PNG, JPEG oder GIF, höchstens 10 MiB\./);
     expect(screen.getByRole('combobox', { name: 'Reihenfolge für' })).toHaveDisplayValue('Standardreihenfolge');
@@ -425,6 +425,24 @@ describe('the logo of a store (W10.1, FM-L-2)', () => {
     await vi.waitFor(() => expect(state.stores[2]).toMatchObject({ logoFileId: 100, version: 5 }));
   });
 
+  it('W10.1: a logo someone else replaced is shown beside a form with input, which keeps it', async () => {
+    const { user, state } = await renderMarket();
+    await user.type(nameOf('Store “Market”'), ' 2');
+    Object.assign(state.stores[2]!, { logoFileId: 55, version: 4 });
+    await chooseAction(user, table(), 'REWE', 'Deactivate'); // any change on the page reads the stores again
+    await vi.waitFor(() => expect(logoOf('Market')).toHaveAttribute('src', '/api/v1/files/55'));
+    expect(nameOf('Store “Market”')).toHaveValue('Market 2');
+  });
+
+  it('W10.1: an upload may take two minutes, not the usual half', async () => {
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const { user } = await renderMarket();
+    expect(timer.mock.calls.filter(([, milliseconds]) => milliseconds === 120_000)).toHaveLength(0);
+    await user.upload(await input('Upload a logo'), picture());
+    await vi.waitFor(() => expect(logoOf('Market')).not.toBeNull());
+    expect(timer.mock.calls.filter(([, milliseconds]) => milliseconds === 120_000)).toHaveLength(1);
+  });
+
   it('W10.1, W00.7: leaving during an upload waits for it; a refusal is said afterwards with the store\'s name', async () => {
     const answers = holdAnswers('PUT', LOGO);
     const { user, router } = await renderMarket({ before: answers.before });
@@ -463,7 +481,7 @@ describe('product groups (W10.2)', () => {
     const heading = await screen.findByRole('heading', { name: 'Product group “Drinks”' });
     expect(await sent(server.requestsTo('POST', PRODUCT_GROUPS_PATH).at(-1)))
       .toEqual({ name: 'Drinks', description: 'At the back', active: true });
-    expect(router.currentRoute.value.query).toEqual({ group: '100' });
+    expect(router.currentRoute.value).toMatchObject({ query: { group: '100' }, hash: '#product-groups' });
     await vi.waitFor(async () => expect(orderOf(await groupOrder()).at(-1)).toBe('Drinks'));
     await vi.waitFor(() => expect(heading).toHaveFocus());
   });
@@ -685,6 +703,73 @@ describe('the order of the product groups for a store (W10.3, FM-L-3)', () => {
     expect(orderOf(list)).toEqual(['Fruit', 'Bread', 'Frozen', 'Household']);
   });
 
+  it('W10.3, FM-L-3: a store that follows the default order shows the one saved while it was being chosen', async () => {
+    const answers = holdAnswers('PUT', GROUP_ORDER_PATH);
+    const { user, state } = await renderPage('/stores', { before: answers.before });
+    await user.click(screen.getByRole('button', { name: 'Move “Frozen” up' }));
+    const list = await chooseSource(user, 'REWE');
+    expect(orderOf(list)).toEqual(['Fruit', 'Bread', 'Frozen', 'Household']); // the server has not saved it yet
+    answers.open();
+    await vi.waitFor(() => expect(orderOf(list)).toEqual(['Fruit', 'Frozen', 'Bread', 'Household']));
+    await readyToMove('Move “Household” up');
+    await user.click(screen.getByRole('button', { name: 'Move “Household” up' }));
+    await vi.waitFor(() => expect(state.orders[2]?.map(({ id }) => id)).toEqual([1, 3, 4, 2]));
+  });
+
+  it('W10.3: back at the default order while it is still being saved, it is shown as saved and can be moved', async () => {
+    const answers = holdAnswers('PUT', GROUP_ORDER_PATH);
+    const { user, state } = await renderPage('/stores', { before: answers.before });
+    await user.click(screen.getByRole('button', { name: 'Move “Frozen” up' }));
+    await chooseSource(user, 'REWE');
+    await user.selectOptions(source(), 'Default order');
+    const list = await groupOrder();
+    answers.open();
+    await vi.waitFor(() => expect(orderOf(list)).toEqual(['Fruit', 'Frozen', 'Bread', 'Household']));
+    await readyToMove('Move “Household” up');
+    await user.click(screen.getByRole('button', { name: 'Move “Household” up' }));
+    await vi.waitFor(() => expect(state.groups.map(({ sortOrder }) => sortOrder)).toEqual([1, 4, 2, 3]));
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+  });
+
+  it('W10.3: of two readings of one order the later one counts, whichever is answered last', async () => {
+    let held = false;
+    let early: Response | undefined;
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const { user, state } = await renderPage('/stores', { before: (server) => {
+      const answer = server.handlerFor('GET', GROUP_ORDER_PATH);
+      server.on('GET', GROUP_ORDER_PATH, async (request) => {
+        const response = await answer(request); // what the server knew when it was asked
+        if (held && early === undefined) {
+          early = response;
+          await gate;
+        }
+        return response;
+      });
+    } });
+    await chooseSource(user, 'ALDI');
+    await screen.findByText(OWN);
+    held = true;
+    await user.click(screen.getByRole('button', { name: 'New product group' })); // each creation reads the order again
+    const create = async (name: string) => {
+      const dialog = within(await screen.findByRole('dialog', { name: 'New product group' }));
+      await user.type(dialog.getByRole('textbox', { name: 'Name' }), name);
+      await user.click(dialog.getByRole('button', { name: 'Create' }));
+      await screen.findByRole('heading', { name: `Product group “${name}”` });
+    };
+    await create('Drinks');
+    await vi.waitFor(() => expect(early).toBeDefined());
+    delete state.orders[1]; // someone else resets the order before the second reading
+    await user.click(screen.getByRole('button', { name: 'New product group' }));
+    await create('Sweets');
+    expect(await screen.findByText(FOLLOWS)).toBeInTheDocument();
+    open();
+    await settle();
+    expect(screen.queryByText(OWN)).toBeNull();
+  });
+
   it('W10.3: a store deleted meanwhile says so and leads back to the default order, in the user\'s language', async () => {
     const { user, server, state } = await renderPage();
     await within(source()).findByRole('option', { name: 'Market' });
@@ -694,6 +779,7 @@ describe('the order of the product groups for a store (W10.3, FM-L-3)', () => {
     await groupOrder();
     expect(source()).toHaveDisplayValue('Default order');
     await vi.waitFor(() => expect(within(source()).queryByRole('option', { name: 'Market' })).toBeNull());
+    await vi.waitFor(() => expect(names()).not.toContain('Market')); // the stores beside it, too
     await expectFocusOnPage();
     await switchLanguage(server, user, 'Deutsch');
     expect(await screen.findByText(/^Die Einkaufsstätte „Market“ gibt es nicht mehr/)).toBeInTheDocument();
@@ -742,13 +828,64 @@ describe('the order of the product groups for a store (W10.3, FM-L-3)', () => {
 });
 
 describe('the page (W10, W00.2)', () => {
-  it('W00.2: "product groups" in the navigation leads to their part of the page', async () => {
-    const { user, router } = await renderPage();
+  const groupsHeading = () => screen.getByRole('heading', { level: 2, name: 'Product groups' });
+  const link = (name: string) => screen.getByRole('link', { name });
+
+  /** Where the heading of the groups stands, as jsdom has no layout; returns the scrolling. */
+  function placeHeading(top: () => number) {
     const scroll = vi.fn();
-    document.getElementById('product-groups')!.scrollIntoView = scroll; // jsdom has none
-    await user.click(screen.getByRole('link', { name: 'Product groups' }));
-    await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
-    expect(router.currentRoute.value).toMatchObject({ name: 'stores', hash: '#product-groups' });
+    const heading = groupsHeading();
+    heading.scrollIntoView = scroll;
+    vi.spyOn(heading, 'getBoundingClientRect').mockImplementation(() => ({ top: top() }) as DOMRect);
+    return scroll;
+  }
+
+  it('W00.2, Q-UX-1: "product groups" in the navigation leads to them, again and again; the heading has the focus',
+    async () => {
+      const { user, router } = await renderPage();
+      const scroll = placeHeading(() => 3000);
+      for (const times of [1, 2]) { // the second time the address is the same
+        await user.click(link('Product groups'));
+        await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(times));
+        expect(groupsHeading()).toHaveFocus();
+        expect(router.currentRoute.value).toMatchObject({ name: 'stores', hash: '#product-groups' });
+      }
+    });
+
+  it('W00.2: the page does not move when the groups are in view', async () => {
+    const { user } = await renderPage();
+    const scroll = placeHeading(() => 120);
+    await user.click(link('Product groups'));
+    await vi.waitFor(() => expect(groupsHeading()).toHaveFocus());
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('W00.1, W00.2: navigation, breadcrumb and document title say where the user went', async () => {
+    const { user } = await renderPage();
+    const breadcrumb = () => plain(screen.getByRole('navigation', { name: 'Path' }).textContent);
+    const expectPart = async (part: string, other: string) => {
+      await vi.waitFor(() => expect(breadcrumb()).toContain(part));
+      expect(link(part)).toHaveAttribute('aria-current', 'page');
+      expect(link(part)).toHaveClass('app-nav__link--active');
+      expect(link(other)).not.toHaveAttribute('aria-current');
+      expect(link(other)).not.toHaveClass('app-nav__link--active');
+      expect(document.title).toContain(part);
+    };
+    await expectPart('Stores', 'Product groups');
+    await user.click(link('Product groups'));
+    await expectPart('Product groups', 'Stores');
+    await user.click(link('REWE'));
+    await expectPart('Stores', 'Product groups');
+    await user.click(link('Fruit'));
+    await expectPart('Product groups', 'Stores');
+  });
+
+  it('W10, W00.7: an address with a record of each list shows the store and keeps the part of the page', async () => {
+    const { router } = await renderPage('/stores?store=2&group=3#product-groups');
+    await screen.findByRole('heading', { name: 'Store “REWE”' });
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/stores?store=2#product-groups'));
+    expect(screen.queryByRole('heading', { name: /^Product group “/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
   });
 
   it('W00.2: opened by its address, the page waits for the stores above before it shows the groups', async () => {
@@ -758,10 +895,10 @@ describe('the page (W10, W00.2)', () => {
       answers.before(server);
     } });
     await screen.findByRole('link', { name: 'Fruit' });
-    const scroll = vi.fn();
-    document.getElementById('product-groups')!.scrollIntoView = scroll;
+    const scroll = placeHeading(() => 3000);
     await settle();
     expect(scroll).not.toHaveBeenCalled();
+    expect(groupsHeading()).toHaveFocus();
     answers.open();
     await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
     expect(app.router.currentRoute.value.name).toBe('stores');

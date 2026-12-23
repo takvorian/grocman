@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue';
+import { onScopeDispose, ref, useTemplateRef } from 'vue';
 import { ErrorCode, isApiError } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
 import { useFormat } from '@/shared/format';
@@ -62,10 +62,23 @@ const save = async (reordered: readonly GroupPlace[]) => take(await saveGroupOrd
 
 const groupsOf = (places: readonly GroupPlace[]) => places.map(({ group }) => group);
 
-/** Only the default order changes the groups themselves; the places in the order of a store have their own versions. */
+/** The user chose another source meanwhile: this list is gone. */
+let gone = false;
+onScopeDispose(() => {
+  gone = true;
+});
+
+/**
+ * Only the default order changes the groups themselves; the places in the order of a store have their own versions.
+ * The list shown instead of this one may have read the order before it was saved, and an order that follows the default
+ * one shows it: it reads again. Nothing waits for that here, as the change is still running.
+ */
 function saved(before: readonly GroupPlace[], after: readonly GroupPlace[]): void {
   if (props.store === undefined) {
     props.section.orderSaved(groupsOf(before), groupsOf(after));
+  }
+  if (gone) {
+    void refresh();
   }
 }
 
