@@ -96,12 +96,15 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `@Price`).
   The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
   `System.currentTimeMillis()`, `new Date()`, `new GregorianCalendar()` or `Calendar.getInstance()`.
-- Entities extend `common.domain.BaseEntity`: `id` (BIGINT from a sequence `<table>_seq`, increment 50; the table
-  name is the entity name in `snake_case`), `version` (optimistic lock), `created_at`, `created_by`, `updated_at`,
-  `updated_by` (filled automatically; user id or `null` = system). Tables: English, `snake_case`, singular.
-  Liquibase types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`.
-  Amounts `DECIMAL(15,4)`, factors `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time,
-  `LocalDate` for dates, `BigDecimal` for amounts and prices. Foreign keys and uniqueness are enforced in the database.
+- Entities extend `common.domain.BaseEntity`: `id` (BIGINT from a sequence `<table>_seq`, increment 50; the table name
+  is the entity name in `snake_case`), `version` (optimistic lock), `created_at`, `created_by`, `updated_at`,
+  `updated_by` (filled automatically; user id or `null` = system). Tables: English, `snake_case`, singular. Liquibase
+  types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`. Amounts `DECIMAL(15,4)`, factors
+  `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time, `LocalDate` for dates, `BigDecimal` for
+  amounts and prices. Foreign keys and uniqueness are enforced in the database. Entities and mapped superclasses are
+  never `final` and have no `final` methods except private and static ones (`ArchitectureTest`: Hibernate builds no
+  proxy otherwise, `HHH000305`); the constructor of an entity calls private methods only. A list never loads per row:
+  `masterdata.api.StatementCountsIT` counts the statements.
 - Every free-text name is validated with `UniqueNames.requireValidName(field, name, maxLength)`: `REQUIRED` when
   empty after trimming, `NAME_INVALID_CHARACTER` for control, format (zero-width, bidirectional), private-use and
   unassigned characters, unpaired surrogates and line/paragraph separators, `NAME_TOO_LONG` beyond `maxLength`
@@ -255,15 +258,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
   service method, never in `api`. Optimistic locking conflicts return 409. `GlobalExceptionHandler` answers every
   concurrency failure (optimistic or pessimistic lock, lock timeout, deadlock, serialisation or snapshot-isolation
-  conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
-  a 500): save an entity with the version it was checked against instead of
-  reloading it. A write that a concurrent change can refuse and that should name its entries throws
-  `ConflictException.concurrentWrite(fields, cause)`; the cause keeps the WARN line for lock waits and deadlocks.
-  Races are tested with `testsupport.ParallelRequests.run(…)`. A check that must see what others committed while it
-  waited for a lock runs in `@Transactional(isolation = READ_COMMITTED)` and calls
-  `common.domain.ReadCommitted.require(purpose)`, which refuses (`IllegalStateException`) to run in a joined
-  transaction of another isolation. Used by `AdministratorGuard`, `PairingService` and `ProductService.create` /
-  `update`; a caller with an outer transaction (bulk change, import) starts it as `READ_COMMITTED`.
+  conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays a
+  500): save an entity with the version it was checked against instead of reloading it. A write that a concurrent change
+  can refuse and that should name its entries throws `ConflictException.concurrentWrite(fields, cause)`; the cause keeps
+  the WARN line for lock waits and deadlocks. Races are tested with `testsupport.ParallelRequests.run(…)`. A race in
+  which the second transaction must run into a lock of the first: `testsupport.HeldTransactions.race(first, second)`
+  (`readCommitted(…)` for products and barcodes, else `defaultIsolation(…)`); the first stays open until the database
+  reports that the second waits for it (`LockWaits`), never for a fixed time. A check that must see what others
+  committed while it waited for a lock runs in `@Transactional(isolation = READ_COMMITTED)` and calls
+  `common.domain.ReadCommitted.require(purpose)`, which refuses (`IllegalStateException`) to run in a joined transaction
+  of another isolation. Used by `AdministratorGuard`, `PairingService`, `ProductService.create` / `update` and
+  `ProductBarcodeService`; a caller with an outer transaction (bulk change, import) starts it as `READ_COMMITTED`.
 - Settings (FM-SET): a module declares each setting as a `@Bean` of `setting.domain.SettingDefinition` in its
   `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
   `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
@@ -319,16 +324,20 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   A shipped key is found again, whatever it is called now, through the enum `key.domain.ShippedKey` (the bootstrap's
   source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
   FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
-- Units (`masterdata`, FM-U): amounts are converted only through `masterdata.domain.UnitConversionResolver`:
-  `resolve` (422 `CONVERSION_NOT_FOUND` without a path, 422 `CONVERSION_OUT_OF_RANGE` beyond `DECIMAL(15,4)` or
-  when an amount would round to 0), `tryResolve` and `tryResolveAll` for display (no exception, one load of the
-  conversions per call however many amounts). Arithmetic is exact and rounded once, half up, to 4 places; there and
-  back use the same path. Never convert by hand or assume 1:1. The one place that chooses between the levels (barcode,
-  product, parent product, global) is `UnitConverter.chooseConversions`. A request names a unit by id or abbreviation
-  (API-C-9): `UnitService.requireReferenced(UnitReference)`; abbreviations are therefore unique by comparison key and
-  never digits only. Responses show a unit as `UnitRef` (name, plural, abbreviation, decimals). A shipped unit is
-  found again through the enum `ShippedUnit` (`UnitService.findShipped`); it is empty once the user deleted it.
-  Shipped units can be deleted, so their first installation is recorded in table `shipped_data`.
+- Units (`masterdata`, FM-U): amounts are converted only through `masterdata.domain.UnitConversionResolver`: `resolve`
+  (422 `CONVERSION_NOT_FOUND` without a path, 422 `CONVERSION_OUT_OF_RANGE` beyond `DECIMAL(15,4)` or when an amount
+  would round to 0), `tryResolve` and `tryResolveAll` for display (no exception, one load of the conversions per call
+  however many amounts). Arithmetic is exact and rounded once, half up, to 4 places; there and back use the same path.
+  Never convert by hand or assume 1:1. The one place that chooses between the levels (barcode, product, parent product,
+  global) is `UnitConverter.chooseConversions`. A more specific conversion replaces a global one between measures
+  (`UnitKind.isMeasure`) only for exactly the same pair; a global conversion with a COUNT or PACKAGE unit is only an
+  assumption and goes as soon as the more specific conversions, together with the global ones between measures, already
+  connect its two units (D32). Scope, product and barcode of a `UnitConversion` are set by its factory methods and never
+  change. A request names a unit by id or abbreviation (API-C-9): `UnitService.requireReferenced(UnitReference)`;
+  abbreviations are therefore unique by comparison key and never digits only. Responses show a unit as `UnitRef` (name,
+  plural, abbreviation, decimals). A shipped unit is found again through the enum `ShippedUnit`
+  (`UnitService.findShipped`); it is empty once the user deleted it. Shipped units can be deleted, so their first
+  installation is recorded in table `shipped_data`.
 - Master data with a name (`masterdata`, FM-L, FM-ST-1: locations, stores, product groups, states, actions): the
   services save and delete through `masterdata.domain.NamedRecords` (a taken name is 409 `NAME_NOT_UNIQUE` on
   `name`; a deletion refused by a foreign key is the record's `*_IN_USE`, or `CONCURRENT_MODIFICATION` if only a
@@ -358,15 +367,25 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   after 20 s, the upload gets 409 `CONCURRENT_MODIFICATION`. Decoding happens outside any transaction. Never decode
   an uploaded picture another way.
 - Products (`masterdata`, FM-P): a record chosen anew must be active (400 `REFERENCE_INACTIVE`), the one a product
-  already has may be inactive. A referenced record deleted while the product is saved is 409
-  `CONCURRENT_MODIFICATION`: a new foreign key of `product` is added to `ProductService.REFERENCE_FOREIGN_KEYS`. The
-  one-level parent rule (FM-P-2) locks parent and product in id order (`READ_COMMITTED`, see `ReadCommitted`).
-  `neverExpires` (D35): the product has no due date; the four day fields must then be absent and the chill mode must
-  not be `DAYS_BEFORE_DUE` (400 `NEVER_EXPIRES` on the field). An empty due date means "never expires"; never store
-  or return a far-off date instead. A picture is prepared with `ProductPictureService.prepare` outside any
-  transaction, then stored with `ProductService.attachPicture`. Other modules read tags with
-  `BookingKeyService.findTags`. Settings that name a record hold its id, 0 = none; a default that is missing or
-  inactive counts as none, also the default nutrition unit.
+  already has may be inactive. A referenced record deleted while the product is saved is 409 `CONCURRENT_MODIFICATION`:
+  a new foreign key of `product` is added to `ProductService.REFERENCE_FOREIGN_KEYS`. The one-level parent rule (FM-P-2)
+  locks parent and product in id order (`READ_COMMITTED`, see `ReadCommitted`). `neverExpires` (D35): the product has no
+  due date; the four day fields must then be absent and the chill mode must not be `DAYS_BEFORE_DUE` (400
+  `NEVER_EXPIRES` on the field). An empty due date means "never expires"; never store or return a far-off date instead.
+  A picture is prepared with `ProductPictureService.prepare` outside any transaction, then stored with
+  `ProductService.attachPicture`. Other modules read tags with `BookingKeyService.findTags`. Settings that name a record
+  hold its id, 0 = none; a default that is missing or inactive counts as none, also the default nutrition unit. Barcodes
+  (FM-P-4): `BarcodeCodes` alone decides what a barcode is (1 to 64 printable ASCII characters without `/ \ ; %`, at
+  least one letter or digit, white space removed, never `grocman:…` or `grcy:…`) and when two are the same (`key`: case
+  ignored, 12 to 14 digits compared as GTIN-14); check `isValid` before every lookup by `key`, and clients trim, check
+  and percent-encode a scanned text before `GET /barcodes/{code}`. The conversion "1 purchase unit = content" belongs to
+  its barcode and is written only by `BarcodeConversions`, at every save of the product or the barcode: for a purchase
+  unit of kind COUNT or PACKAGE, without a purchase unit only for a stock unit of kind PACKAGE (D40);
+  `/unit-conversions` shows it read-only (422 `BARCODE_CONVERSION_READ_ONLY`). Every change of a product, its barcodes
+  or its conversions locks the product row first (`ProductRepository.findLockedByIdIn`) and runs in `READ_COMMITTED`.
+  `NutritionService.ofAmounts` takes the `ConversionContext` of the same product (another one is an
+  `IllegalArgumentException`), converts unrounded and reports an amount it cannot compute as a `NutritionGap`, not as an
+  error.
 - The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
   `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
