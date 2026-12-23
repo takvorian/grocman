@@ -4,7 +4,7 @@ import type { Permission } from '@/api';
 import { breadcrumbKeys, partShown, requiredPermissions, visibleNavigation } from './access';
 import { isGroup, NAVIGATION, type NavigationItem } from './navigation';
 
-function route(name: string, metas: { permissions?: Permission[]; titleKey?: string }[] = [{}]) {
+function route(name: string, metas: { permissions?: Permission[]; titleKey?: string; under?: string }[] = [{}]) {
   return { name, meta: metas.at(-1) ?? {}, matched: metas.map((meta) => ({ meta })) } as unknown as
     RouteLocationNormalized;
 }
@@ -68,5 +68,17 @@ describe('navigation (W00.2, Q-SEC-7)', () => {
     expect(breadcrumbKeys(route('home'))).toEqual(['web.nav.home']);
     expect(breadcrumbKeys(route('notFound', [{ titleKey: 'web.notFound.title' }]))).toEqual(['web.notFound.title']);
     expect(breadcrumbKeys(route('untitled'))).toEqual([]);
+  });
+
+  it('Q-SEC-7: a page under an entry of the navigation needs the permission of the entry and its own', () => {
+    expect(requiredPermissions(route('productNew', [{ under: 'products', permissions: ['MASTERDATA_WRITE'] }])))
+      .toEqual([['MASTERDATA_READ'], ['MASTERDATA_WRITE']]);
+    expect(requiredPermissions(route('product', [{ under: 'products' }]))).toEqual([['MASTERDATA_READ']]);
+  });
+
+  it('W00.1, W04.1: a page under an entry of the navigation has the path of the entry and its own title', () => {
+    expect(breadcrumbKeys(route('product', [{ under: 'products', titleKey: 'web.products.pageTitle' }])))
+      .toEqual(['web.nav.masterData', 'web.nav.products', 'web.products.pageTitle']);
+    expect(breadcrumbKeys(route('product', [{ under: 'products' }]))).toEqual(['web.nav.masterData', 'web.nav.products']);
   });
 });

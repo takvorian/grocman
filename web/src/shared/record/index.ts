@@ -14,6 +14,8 @@ export { default as RecordPanel } from './RecordPanel.vue';
 export { default as RecordSection } from './RecordSection.vue';
 export { default as ReferenceFailure } from './ReferenceFailure.vue';
 export { default as SectionHead } from './SectionHead.vue';
+export { useOfferedRecords, type OfferedRecord, type RecordStatus } from './offeredRecords';
+export { usePictureUpload, type PictureUpload, type PictureUploadOptions } from './pictureUpload';
 export { useChosenRecord, type ChosenRecord } from './chosenRecord';
 export {
   useRecordActions, type ActionableRecord, type RecordActions, type RecordActionsOptions,

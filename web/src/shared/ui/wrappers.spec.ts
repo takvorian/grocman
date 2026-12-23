@@ -20,6 +20,7 @@ import UiProgress from './UiProgress.vue';
 import UiSegmented from './UiSegmented.vue';
 import UiSelect from './UiSelect.vue';
 import UiSelectField from './UiSelectField.vue';
+import UiTabs from './UiTabs.vue';
 import UiTextArea from './UiTextArea.vue';
 import UiTextField from './UiTextField.vue';
 
@@ -44,6 +45,7 @@ const WRAPPERS: [string, Component, Record<string, unknown>][] = [
   ['UiSegmented', UiSegmented, { modelValue: 'a', options: OPTIONS, label: 's' }],
   ['UiSelect', UiSelect, { modelValue: 'a', options: OPTIONS, label: 's' }],
   ['UiSelectField', UiSelectField, { id: 's', modelValue: 'a', options: OPTIONS, label: 's', placeholder: 'p' }],
+  ['UiTabs', UiTabs, { modelValue: 'a', tabs: OPTIONS, label: 't' }],
   ['UiTextArea', UiTextArea, { id: 'a', label: 'a', modelValue: '' }],
   ['UiTextField', UiTextField, { id: 't', label: 't', modelValue: '' }],
 ];

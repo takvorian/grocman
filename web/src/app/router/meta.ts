@@ -14,6 +14,8 @@ declare module 'vue-router' {
     permissions?: readonly Permission[];
     /** Title (breadcrumb, document title, H5) of a page that is not in the navigation table. */
     titleKey?: TextKey;
+    /** The route of the navigation entry this page belongs to (`products` for one product): its path and its mark. */
+    under?: string;
   }
 }
 

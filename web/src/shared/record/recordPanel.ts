@@ -3,7 +3,7 @@ import { revealHeading } from '@/shared/composables/revealHeading';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import {
   leaveRequestCount, TRY_AGAIN, trackUnsavedChanges, useForm, useRecordRefresh, useRoutedRecord, type Form,
-  type FormRules, type RoutedRecord, type SaveContext, type StoredText,
+  type FormOptions, type FormRules, type RoutedRecord, type SaveContext, type StoredText,
 } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
 import { useRecordChanges, type FieldChange, type RecordChanges } from './recordChanges';
@@ -48,6 +48,9 @@ export interface RecordPanelOptions<R, V extends object> {
   /** The values of the form before the record is loaded. */
   initial: V;
   rules: FormRules;
+  /** The labels of fields the panel may hide, and the arrays whose order is no change (`useForm`). */
+  labels?: FormOptions<V, R>['labels'];
+  unordered?: FormOptions<V, R>['unordered'];
   load(id: number, signal: AbortSignal): Promise<R>;
   /** Sends the values; `context.version` is the version to send, `context.changes` what the user changed. */
   save(id: number, values: V, context: SaveContext<V>): Promise<R>;
@@ -55,6 +58,11 @@ export interface RecordPanelOptions<R, V extends object> {
   values(record: R): V;
   /** What the form does not edit (use counts, the logo): taken from the current state also while the form has input. */
   counts(current: R): Partial<R>;
+  /**
+   * The record was loaded with a fresh form (opened, "reload", "try again"): what the page said about the state before
+   * is outdated. A page whose `changes` concern only this record dismisses their message here.
+   */
+  loaded?(): void;
   /** The record was saved or is gone: the lists of the page read again. */
   changed(): void;
   /**
@@ -121,6 +129,8 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     id: options.id,
     initial: options.initial,
     rules: options.rules,
+    labels: options.labels,
+    unordered: options.unordered,
     save: (values, context) => routed.guard(() => options.save(routed.id, values, context)),
     saved: (saved) => {
       record.value = saved;
@@ -136,6 +146,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
       record.value = loaded;
       form.load(options.values(loaded), loaded.version);
       beside.dismiss(); // a refusal beside the form spoke of the state before
+      options.loaded?.();
     }
   }
 

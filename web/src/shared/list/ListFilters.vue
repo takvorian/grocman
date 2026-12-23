@@ -100,16 +100,16 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
 
 <template>
   <div class="list-filters" role="search" tabindex="-1" data-focus-home>
-    <UiTextField
-      v-if="list.options.search !== undefined"
-      :id="`${idPrefix}-search`"
-      class="list-filters__search"
-      type="search"
-      :label="t(list.options.search)"
-      :model-value="list.search.value"
-      :maxlength="SEARCH_MAX_LENGTH"
-      @update:model-value="list.setSearch"
-    />
+    <div v-if="list.options.search !== undefined" class="list-filters__search">
+      <UiTextField
+        :id="`${idPrefix}-search`"
+        type="search"
+        :label="t(list.options.search)"
+        :model-value="list.search.value"
+        :maxlength="SEARCH_MAX_LENGTH"
+        @update:model-value="list.setSearch"
+      />
+    </div>
     <template v-for="[key, filter] in entries" :key="key">
       <UiTextField
         v-if="filter.kind === 'text'"
@@ -119,24 +119,26 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
         :maxlength="filter.maxLength"
         @update:model-value="set(key, $event)"
       />
-      <UiSelectField
-        v-else-if="filter.kind === 'choice'"
-        :id="`${idPrefix}-filter-${key}`"
-        :label="t(filter.label)"
-        :options="filter.options()"
-        :placeholder="t('web.list.all')"
-        :model-value="text(valueOf(key))"
-        @update:model-value="set(key, $event)"
-      />
-      <UiSelectField
-        v-else-if="filter.kind === 'boolean'"
-        :id="`${idPrefix}-filter-${key}`"
-        :label="t(filter.label)"
-        :options="booleanOptions(filter)"
-        :placeholder="t('web.list.all')"
-        :model-value="booleanText(valueOf(key))"
-        @update:model-value="setBoolean(key, $event)"
-      />
+      <div v-else-if="filter.kind === 'choice'" class="list-filters__choice">
+        <UiSelectField
+          :id="`${idPrefix}-filter-${key}`"
+          :label="t(filter.label)"
+          :options="filter.options()"
+          :placeholder="t('web.list.all')"
+          :model-value="text(valueOf(key))"
+          @update:model-value="set(key, $event)"
+        />
+      </div>
+      <div v-else-if="filter.kind === 'boolean'" class="list-filters__choice">
+        <UiSelectField
+          :id="`${idPrefix}-filter-${key}`"
+          :label="t(filter.label)"
+          :options="booleanOptions(filter)"
+          :placeholder="t('web.list.all')"
+          :model-value="booleanText(valueOf(key))"
+          @update:model-value="setBoolean(key, $event)"
+        />
+      </div>
       <UiMultiSelect
         v-else-if="filter.kind === 'multiChoice'"
         :id="`${idPrefix}-filter-${key}`"
@@ -207,18 +209,28 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
   gap: var(--app-space-3);
 }
 
+/* Widths instead of flex bases: they make up the width the toolbar of the table compares with its own. */
 .list-filters > * {
-  flex: 0 1 12rem;
+  flex: 0 1 auto;
+  width: 10rem;
   min-width: 9rem;
 }
 
+/* As wide as the longest choice: the browser sizes its select by its options. */
+.list-filters__choice {
+  width: auto;
+  min-width: 10rem;
+  max-width: 18rem;
+}
+
 .list-filters__search {
-  flex: 1 1 16rem;
+  flex-grow: 1;
+  width: 16rem;
 }
 
 .list-filters__range {
   display: flex;
-  flex: 0 1 20rem;
+  width: 20rem;
   gap: var(--app-space-2);
   margin: 0;
   padding: 0;
@@ -249,6 +261,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
 
 .list-filters__reset {
   flex: none;
+  width: auto;
   min-width: 0;
 }
 </style>

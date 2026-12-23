@@ -1,6 +1,7 @@
 import {
   PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type KeyTypeResponse,
-  type LocationResponse, type PermissionAreaResponse, type PermissionEntryResponse, type TextResponse, type UnitResponse,
+  type LocationResponse, type NutritionWarningResponse, type PermissionAreaResponse, type PermissionEntryResponse,
+  type ProductResponse, type TextResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -69,6 +70,33 @@ type MissingActionIcon = Exclude<ActionResponse['icon'], (typeof ACTION_ICONS)[n
 const everyActionIconListed: [MissingActionIcon] extends [never] ? true : never = true;
 void everyActionIconListed;
 
+/** FM-P: what a product is; the type check fails when the contract gains or loses one. */
+export const PRODUCT_KINDS = ['FOOD', 'DISH'] as const satisfies readonly ProductResponse['kind'][];
+type MissingProductKind = Exclude<ProductResponse['kind'], (typeof PRODUCT_KINDS)[number]>;
+const everyProductKindListed: [MissingProductKind] extends [never] ? true : never = true;
+void everyProductKindListed;
+
+/** FM-P: what the due date of a product means; the type check fails when the contract gains or loses one. */
+export const DUE_TYPES = ['BEST_BEFORE', 'USE_BY'] as const satisfies readonly ProductResponse['dueType'][];
+type MissingDueType = Exclude<ProductResponse['dueType'], (typeof DUE_TYPES)[number]>;
+const everyDueTypeListed: [MissingDueType] extends [never] ? true : never = true;
+void everyDueTypeListed;
+
+/** FM-CH-1: from when a product is to be chilled; the type check fails when the contract gains or loses one. */
+export const CHILL_MODES = ['NONE', 'DAYS_BEFORE_DUE', 'DAYS_AFTER_PURCHASE'] as const satisfies
+  readonly ProductResponse['chillMode'][];
+type MissingChillMode = Exclude<ProductResponse['chillMode'], (typeof CHILL_MODES)[number]>;
+const everyChillModeListed: [MissingChillMode] extends [never] ? true : never = true;
+void everyChillModeListed;
+
+/** FM-NU-4: the implausible nutrition values; the type check fails when the contract gains or loses one. */
+const NUTRITION_WARNINGS = [
+  'SATURATED_FAT_EXCEEDS_FAT', 'SUGAR_EXCEEDS_CARBOHYDRATES', 'SUM_EXCEEDS_REFERENCE',
+] as const satisfies readonly NutritionWarningResponse['code'][];
+type MissingNutritionWarning = Exclude<NutritionWarningResponse['code'], (typeof NUTRITION_WARNINGS)[number]>;
+const everyNutritionWarningListed: [MissingNutritionWarning] extends [never] ? true : never = true;
+void everyNutritionWarningListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -89,6 +117,10 @@ export const DECLARED_ENUMS = {
   ConversionScope: CONVERSION_SCOPES,
   LocationType: LOCATION_TYPES,
   ActionIcon: ACTION_ICONS,
+  ProductKind: PRODUCT_KINDS,
+  DueType: DUE_TYPES,
+  ChillMode: CHILL_MODES,
+  NutritionWarning: NUTRITION_WARNINGS,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;
