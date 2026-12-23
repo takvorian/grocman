@@ -57,11 +57,15 @@ public class ProductBarcode extends BaseEntity {
     /** A new barcode; the draft and its references have been checked. */
     ProductBarcode(Product product, BarcodeDraft draft, @Nullable Unit unit, @Nullable Store store) {
         this.product = product;
-        change(draft, unit, store);
+        store(draft, unit, store);
     }
 
     /** Replaces everything but the product. */
-    final void change(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore) {
+    void change(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore) {
+        store(draft, newUnit, newStore);
+    }
+
+    private void store(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore) {
         barcode = BarcodeCodes.stored(draft.barcode());
         normalizedBarcode = BarcodeCodes.key(draft.barcode());
         amount = StoredAmount.of(draft.amount());

@@ -119,13 +119,17 @@ public class Product extends NamedRecord {
     /** A new product without picture; the draft and the references have been checked. */
     Product(ProductDraft draft, ProductReferences references) {
         super(draft.name(), draft.active());
-        change(draft, references);
+        store(draft, references);
     }
 
     /** Replaces everything but the picture. */
-    final void change(ProductDraft draft, ProductReferences references) {
+    void change(ProductDraft draft, ProductReferences references) {
         rename(draft.name());
         setActive(draft.active());
+        store(draft, references);
+    }
+
+    private void store(ProductDraft draft, ProductReferences references) {
         description = OrderedRecord.optionalText(draft.description());
         kind = draft.kind();
         labelText = SingleLineText.stored(draft.labelText());

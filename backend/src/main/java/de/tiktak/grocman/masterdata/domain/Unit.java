@@ -73,7 +73,7 @@ public class Unit extends BaseEntity {
 
     /** A unit with the given state. */
     public Unit(UnitDraft draft) {
-        apply(draft);
+        store(draft);
     }
 
     /** A shipped unit (FM-U-7) with its stable code, named in the installation language (Q-I18N-7). */
@@ -84,7 +84,11 @@ public class Unit extends BaseEntity {
     }
 
     /** Replaces the state; names are trimmed ({@link UniqueNames#displayName}). */
-    public final void apply(UnitDraft draft) {
+    public void apply(UnitDraft draft) {
+        store(draft);
+    }
+
+    private void store(UnitDraft draft) {
         this.name = UniqueNames.displayName(draft.name());
         this.normalizedName = UniqueNames.comparisonKey(draft.name());
         this.namePlural = UniqueNames.displayName(draft.namePlural());

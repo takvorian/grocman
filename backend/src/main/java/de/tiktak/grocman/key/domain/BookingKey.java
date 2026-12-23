@@ -62,18 +62,22 @@ public class BookingKey extends BaseEntity {
         this.keyType = keyType;
         this.sortOrder = sortOrder;
         this.active = true;
-        rename(name);
-        recolor(color);
+        storeName(name);
+        this.color = Colors.normalize(color);
     }
 
     /** Sets the name (trimmed); unique within the key type ignoring case and accents ({@link UniqueNames}). */
-    public final void rename(String newName) {
+    public void rename(String newName) {
+        storeName(newName);
+    }
+
+    private void storeName(String newName) {
         this.name = UniqueNames.displayName(newName);
         this.normalizedName = UniqueNames.comparisonKey(newName);
     }
 
     /** Sets the colour, a valid {@link #COLOR_PATTERN}, normalised to upper case. */
-    public final void recolor(String newColor) {
+    public void recolor(String newColor) {
         this.color = Colors.normalize(newColor);
     }
 

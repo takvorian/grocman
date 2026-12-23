@@ -62,7 +62,7 @@ public class KeyType extends BaseEntity {
 
     /** A key type created by a user: never a system type. */
     public KeyType(String name, KeyUsage usage) {
-        rename(name);
+        storeName(name);
         this.usage = usage;
     }
 
@@ -77,7 +77,11 @@ public class KeyType extends BaseEntity {
     }
 
     /** Sets the name (trimmed); unique ignoring case and accents ({@link UniqueNames}). */
-    public final void rename(String newName) {
+    public void rename(String newName) {
+        storeName(newName);
+    }
+
+    private void storeName(String newName) {
         this.name = UniqueNames.displayName(newName);
         this.normalizedName = UniqueNames.comparisonKey(newName);
     }

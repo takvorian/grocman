@@ -8,7 +8,8 @@ import jakarta.persistence.MappedSuperclass;
 /**
  * A master record with a unique name and an active flag: locations, stores, product groups, states and actions
  * (FM-L, FM-ST). The name is unique ignoring case and accents ({@link UniqueNames}, column {@code normalized_name});
- * a record in use is deactivated, not deleted (FM conventions).
+ * a record in use is deactivated, not deleted (FM conventions). Like every entity it has no {@code final} method, or
+ * Hibernate could not build proxies and would load every reference to it at once.
  */
 @MappedSuperclass
 public abstract class NamedRecord extends BaseEntity {
@@ -29,12 +30,16 @@ public abstract class NamedRecord extends BaseEntity {
     }
 
     protected NamedRecord(String name, boolean active) {
-        rename(name);
+        storeName(name);
         this.active = active;
     }
 
     /** Sets the name (trimmed) and its comparison key; the caller has validated it. */
-    public final void rename(String newName) {
+    public void rename(String newName) {
+        storeName(newName);
+    }
+
+    private void storeName(String newName) {
         this.name = UniqueNames.displayName(newName);
         this.normalizedName = UniqueNames.comparisonKey(newName);
     }
@@ -51,7 +56,7 @@ public abstract class NamedRecord extends BaseEntity {
         return active;
     }
 
-    public final void setActive(boolean active) {
+    public void setActive(boolean active) {
         this.active = active;
     }
 }
