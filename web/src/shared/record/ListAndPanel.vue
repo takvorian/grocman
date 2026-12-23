@@ -9,10 +9,6 @@ import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
  * scrolls with the page instead, so that its last control can be reached; no area scrolls in itself, which would cut
  * off the popups in it (column chooser). The width of the window changes only the styles, nothing moves in the page.
  */
-defineProps<{
-  /** Both columns take the same share: two lists side by side, or a panel as wide as its list. */
-  equal?: boolean;
-}>();
 defineSlots<{ list: () => unknown; panel: () => unknown }>();
 
 /** Room above the panel (`top` below) and for a notice under it, in px. */
@@ -55,7 +51,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="list-and-panel" :class="{ 'list-and-panel--equal': equal }">
+  <div class="list-and-panel">
     <div class="list-and-panel__column"><slot name="list" /></div>
     <div ref="panel" class="list-and-panel__column" :class="{ 'list-and-panel__column--follows': fits }">
       <slot name="panel" />
@@ -80,10 +76,6 @@ onBeforeUnmount(() => {
 @media (min-width: 80rem) {
   .list-and-panel {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  }
-
-  .list-and-panel--equal {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .list-and-panel__column--follows {

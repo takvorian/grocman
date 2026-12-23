@@ -103,14 +103,6 @@ describe('an address with an empty or a repeated parameter (W08)', () => {
 });
 
 describe('the layout of a list and its panel (Q-UX-1)', () => {
-  it('Q-UX-1, W10: the list takes the larger share, or both the same', async () => {
-    const { container, rerender } = render(ListAndPanel);
-    const layout = container.firstElementChild;
-    expect(layout).not.toHaveClass('list-and-panel--equal');
-    await rerender({ equal: true });
-    expect(layout).toHaveClass('list-and-panel--equal');
-  });
-
   /** The layout with a field in its panel; jsdom has none, so the test says how tall the panel is. */
   function renderLayout() {
     let report: () => void = () => undefined;

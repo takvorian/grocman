@@ -43,7 +43,7 @@ const resetOrder = (of: string) => changes.run(async () => {
 </script>
 
 <template>
-  <ListAndPanel equal>
+  <ListAndPanel>
     <template #list>
       <nav>
         <RecordLink v-for="id in IDS" :key="id" :chosen="first" :record-id="id">{{ firstName(id) }}</RecordLink>
