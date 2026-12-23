@@ -16,6 +16,7 @@ import cog from '@openvue/openicons/raw-svg/cog.svg?url';
 import database from '@openvue/openicons/raw-svg/database.svg?url';
 import desktop from '@openvue/openicons/raw-svg/desktop.svg?url';
 import download from '@openvue/openicons/raw-svg/download.svg?url&no-inline';
+import drop from '@openvue/openicons/raw-svg/drop.svg?url&no-inline';
 import ellipsis from '@openvue/openicons/raw-svg/ellipsis-v.svg?url&no-inline';
 import filterSlash from '@openvue/openicons/raw-svg/filter-slash.svg?url&no-inline';
 import history from '@openvue/openicons/raw-svg/history.svg?url';
@@ -27,6 +28,7 @@ import plus from '@openvue/openicons/raw-svg/plus.svg?url&no-inline';
 import refresh from '@openvue/openicons/raw-svg/refresh.svg?url&no-inline';
 import shoppingCart from '@openvue/openicons/raw-svg/shopping-cart.svg?url';
 import signOut from '@openvue/openicons/raw-svg/sign-out.svg?url';
+import snowflake from '@openvue/openicons/raw-svg/snowflake.svg?url&no-inline';
 import sortAlt from '@openvue/openicons/raw-svg/sort-alt.svg?url&no-inline';
 import sortDown from '@openvue/openicons/raw-svg/sort-amount-down.svg?url&no-inline';
 import sortUp from '@openvue/openicons/raw-svg/sort-amount-up-alt.svg?url&no-inline';
@@ -38,12 +40,30 @@ import trash from '@openvue/openicons/raw-svg/trash.svg?url&no-inline';
 import undo from '@openvue/openicons/raw-svg/undo.svg?url&no-inline';
 import upload from '@openvue/openicons/raw-svg/upload.svg?url&no-inline';
 import user from '@openvue/openicons/raw-svg/user.svg?url';
+import actionBake from './icons/action-bake.svg?url&no-inline';
+import actionBlanch from './icons/action-blanch.svg?url&no-inline';
+import actionCook from './icons/action-cook.svg?url&no-inline';
+import actionCut from './icons/action-cut.svg?url&no-inline';
+import actionFerment from './icons/action-ferment.svg?url&no-inline';
+import actionFry from './icons/action-fry.svg?url&no-inline';
+import actionGrate from './icons/action-grate.svg?url&no-inline';
+import actionGrill from './icons/action-grill.svg?url&no-inline';
+import actionMarinate from './icons/action-marinate.svg?url&no-inline';
+import actionMix from './icons/action-mix.svg?url&no-inline';
+import actionOpen from './icons/action-open.svg?url&no-inline';
+import actionOther from './icons/action-other.svg?url&no-inline';
+import actionPeel from './icons/action-peel.svg?url&no-inline';
+import actionPickle from './icons/action-pickle.svg?url&no-inline';
+import actionPortion from './icons/action-portion.svg?url&no-inline';
+import actionSteam from './icons/action-steam.svg?url&no-inline';
+import actionThaw from './icons/action-thaw.svg?url&no-inline';
 
 /**
  * D10, H11: the icons of the application under its own names. Only these SVG files of the icon set are bundled (small
  * ones inline); no icon font and no class of the icon set reaches application code. A new icon is added here.
  * Icons of the shell are inlined into the main chunk; icons only list and edit pages show (`?url&no-inline`) stay
  * separate files, so they cost the start nothing and are loaded (and cached) with the first such page.
+ * The symbols of the actions (W09.1) the icon set lacks are drawn for GrocMan (`icons/action-*.svg`: 24 × 24, lines of 1.5).
  */
 export const ICONS = {
   home,
@@ -87,6 +107,26 @@ export const ICONS = {
   moveUp: arrowUp,
   moveDown: arrowDown,
   defaultChoice: starFill,
+  actionCook,
+  actionBake,
+  actionFry,
+  actionGrill,
+  actionSteam,
+  actionBlanch,
+  actionFreeze: snowflake,
+  actionThaw,
+  actionSoak: drop,
+  actionCut,
+  actionPeel,
+  actionGrate,
+  actionMix,
+  actionPortion,
+  actionMarinate,
+  actionPickle,
+  actionFerment,
+  actionDry: sun,
+  actionOpen,
+  actionOther,
 } as const;
 
 export type IconName = keyof typeof ICONS;

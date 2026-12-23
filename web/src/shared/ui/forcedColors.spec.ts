@@ -26,4 +26,9 @@ describe('forced colours (N4, Q-UX-6)', () => {
     const block = forcedColorsBlock('UiSegmented.vue');
     expect(block).toMatch(/:checked \+ \.ui-segmented__label\s*\{[^}]*forced-color-adjust:\s*none;[^}]*background:\s*Highlight;[^}]*color:\s*HighlightText;/);
   });
+
+  it('W09.1, N4: the focus ring of a symbol to choose has a system colour, also on the chosen one', () => {
+    expect(forcedColorsBlock('UiIconChoice.vue'))
+      .toMatch(/__input:focus-visible \+ \.ui-icon-choice__tile\s*\{[^}]*outline-color:\s*CanvasText;/);
+  });
 });

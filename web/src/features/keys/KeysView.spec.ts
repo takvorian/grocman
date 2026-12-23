@@ -5,6 +5,7 @@ import type { MeResponse, Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { problemResponse, testUser, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
+import { chooseFrom, closeMenu, openMenu } from '@/test/pageActions';
 import { installKeysServer, KEYS_PATH, shippedKeys, type KeysState } from '@/test/keys/keysServer';
 
 const WRITER = withPermissions('KEYS_WRITE');
@@ -54,11 +55,10 @@ function keyRow(name: string): HTMLElement {
   return row;
 }
 
-async function chooseKeyAction(user: ReturnType<typeof userEvent.setup>, keyName: string, action: string):
-  Promise<void> {
-  await user.click(screen.getByRole('button', { name: `Actions for ${keyName}` }));
-  const item = await screen.findByRole('menuitem', { name: action });
-  await user.click(within(item).getByText(action));
+const actionsFor = (name: string) => screen.getByRole('button', { name: `Actions for ${name}` });
+
+function chooseKeyAction(user: ReturnType<typeof userEvent.setup>, keyName: string, action: string): Promise<void> {
+  return chooseFrom(user, actionsFor(keyName), action);
 }
 
 function bodyOf(request: Request | undefined): Promise<unknown> {
@@ -381,8 +381,7 @@ describe('keys page (W22)', () => {
     await screen.findByRole('heading', { name: 'Key type “Tags”' });
     expect(screen.queryByRole('button', { name: 'Actions for Purchase kind' })).toBeNull();
     // Tags has a used key: the server refuses with its reason
-    await user.click(screen.getByRole('button', { name: 'Actions for Tags' }));
-    await user.click(within(await screen.findByRole('menuitem', { name: 'Delete' })).getByText('Delete'));
+    await chooseFrom(user, actionsFor('Tags'), 'Delete');
     await user.click(within(await screen.findByRole('alertdialog', { name: 'Delete “Tags”?' }))
       .getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('The key type cannot be deleted because some of its keys are in use.'))
@@ -395,8 +394,7 @@ describe('keys page (W22)', () => {
     state.keys.find((entry) => entry.id === 81)!.usageCount = 0;
     const { user, router } = await renderKeys('/keys?type=8', { state });
     await screen.findByRole('heading', { name: 'Key type “Tags”' });
-    await user.click(screen.getByRole('button', { name: 'Actions for Tags' }));
-    await user.click(within(await screen.findByRole('menuitem', { name: 'Delete' })).getByText('Delete'));
+    await chooseFrom(user, actionsFor('Tags'), 'Delete');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'Tags' })).toBeNull());
     expect(router.currentRoute.value.query).toEqual({});
@@ -535,10 +533,10 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
       expect(await bodyOf(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/31`)[0])).toEqual({
         name: 'Expired', color: '#C0392B', isDefault: false, active: false, version: 0,
       });
-      await user.click(screen.getByRole('button', { name: 'Actions for Expired' }));
-      expect(await screen.findByRole('menuitem', { name: 'Activate' })).toBeInTheDocument();
-      expect(screen.queryByRole('menuitem', { name: 'Make default' })).toBeNull();
-      await user.click(within(screen.getByRole('menuitem', { name: 'Activate' })).getByText('Activate'));
+      const menu = await openMenu(user, actionsFor('Expired'));
+      expect(within(menu).getByRole('menuitem', { name: 'Activate' })).toBeInTheDocument();
+      expect(within(menu).queryByRole('menuitem', { name: 'Make default' })).toBeNull();
+      await user.click(within(within(menu).getByRole('menuitem', { name: 'Activate' })).getByText('Activate'));
       await vi.waitFor(() => expect(within(keyRow('Expired')).queryByText('Inactive')).toBeNull());
     });
 
@@ -553,17 +551,17 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
       await vi.waitFor(() => expect(screen.getByText('“Dropped” is the only active key of this required key type, so '
         + 'it can be neither deactivated nor deleted. Add or activate another key first, or make the key type '
         + 'optional.')).toBeInTheDocument());
-      await user.click(screen.getByRole('button', { name: 'Actions for Dropped' }));
-      expect(await screen.findByRole('menuitem', { name: 'Make default' })).toBeInTheDocument();
-      expect(screen.queryByRole('menuitem', { name: 'Deactivate' })).toBeNull();
-      expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-      await user.keyboard('{Escape}');
+      let menu = await openMenu(user, actionsFor('Dropped'));
+      expect(within(menu).getByRole('menuitem', { name: 'Make default' })).toBeInTheDocument();
+      expect(within(menu).queryByRole('menuitem', { name: 'Deactivate' })).toBeNull();
+      expect(within(menu).queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+      await closeMenu(user, menu);
       // another key active again: both actions come back, the note goes
       await chooseKeyAction(user, 'Mould', 'Activate');
       await vi.waitFor(() => expect(screen.queryByText(/is the only active key/)).toBeNull());
-      await user.click(screen.getByRole('button', { name: 'Actions for Dropped' }));
-      expect(await screen.findByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+      menu = await openMenu(user, actionsFor('Dropped'));
+      expect(within(menu).getByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+      expect(within(menu).getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
     });
 
   it('D18 d: the only active key of a type that is not required can still be deactivated and deleted', async () => {
@@ -571,9 +569,9 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
     state.keys.find((entry) => entry.id === 12)!.active = false; // Purchase kind: only "Weekly shopping" active
     const { user } = await renderType('Purchase kind', { state });
     expect(screen.queryByText(/is the only active key/)).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Actions for Weekly shopping' }));
-    expect(await screen.findByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+    const menu = await openMenu(user, actionsFor('Weekly shopping'));
+    expect(within(menu).getByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
   });
 
   it('D18 d: when someone else deactivated the other keys meanwhile, the server\'s 422 is shown and the list reloads',
@@ -637,10 +635,10 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
 
   it('FM-K-3: a used key has no delete action; an unused one is deleted after the question', async () => {
     const { user, server } = await renderType('Spoilage reason');
-    await user.click(screen.getByRole('button', { name: 'Actions for Mould' }));
-    await screen.findByRole('menuitem', { name: 'Deactivate' });
-    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-    await user.keyboard('{Escape}');
+    const menu = await openMenu(user, actionsFor('Mould'));
+    expect(within(menu).getByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    await closeMenu(user, menu);
     await chooseKeyAction(user, 'Dropped', 'Delete');
     await user.click(within(await screen.findByRole('alertdialog', { name: 'Delete “Dropped”?' }))
       .getByRole('button', { name: 'Delete' }));

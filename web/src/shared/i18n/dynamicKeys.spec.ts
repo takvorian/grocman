@@ -18,6 +18,7 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.UnitKind.KITCHEN');
     expect(allDynamicKeys()).toContain('common.enum.ConversionScope.BARCODE');
     expect(allDynamicKeys()).toContain('common.enum.LocationType.FREEZER');
-    expect(allDynamicKeys()).toHaveLength(17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3);
+    expect(allDynamicKeys()).toContain('common.enum.ActionIcon.MARINATE');
+    expect(allDynamicKeys()).toHaveLength(17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20);
   });
 });

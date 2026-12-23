@@ -5,6 +5,7 @@ import { FEATURES } from '@/app/features/registry';
 import { renderApp, type AppOptions } from '@/test/app';
 import { jsonResponse, problemResponse, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
+import { chooseFrom, closeMenu, openMenu } from '@/test/pageActions';
 import { installTextsBackend, type TextsBackend } from '@/test/textsServer';
 
 const WAIT = { timeout: 4000 };
@@ -32,16 +33,6 @@ function menuButton(code: string): HTMLElement {
   return within(row(code)).getByRole('button', { name: /^(Actions for|Aktionen für) / });
 }
 
-/**
- * Opens the menu of a language and returns it, found through its button: a menu closed just before stays in the page
- * until its closing transition has ended, and its entries have the same names.
- */
-async function openMenu(user: ReturnType<typeof userEvent.setup>, code: string): Promise<HTMLElement> {
-  await user.click(menuButton(code));
-  await vi.waitFor(() => expect(menuButton(code)).toHaveAttribute('aria-expanded', 'true'));
-  return document.getElementById(menuButton(code).getAttribute('aria-controls') ?? '') as HTMLElement;
-}
-
 /** A language that is not shipped, with one translation. */
 function addFrench(backend: TextsBackend): void {
   backend.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, shipped: false,
@@ -49,9 +40,8 @@ function addFrench(backend: TextsBackend): void {
   backend.put('web.nav.stock', 'fr', 'Stock', undefined, 0);
 }
 
-async function chooseAction(user: ReturnType<typeof userEvent.setup>, code: string, action: string): Promise<void> {
-  const item = within(await openMenu(user, code)).getByRole('menuitem', { name: action });
-  await user.click(within(item).getByText(action));
+function chooseAction(user: ReturnType<typeof userEvent.setup>, code: string, action: string): Promise<void> {
+  return chooseFrom(user, menuButton(code), action);
 }
 
 describe('W25.3 languages', () => {
@@ -118,11 +108,11 @@ describe('W25.3 languages', () => {
   it('W25.1, W25.3: English and the default language offer no "delete"; "active" cannot be unticked, the reason is '
     + 'shown; an edit of the name is saved', async () => {
     const { user, backend, language } = await renderLanguages();
-    const menu = within(await openMenu(user, 'en'));
-    expect(menu.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
-    expect(menu.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-    expect(menu.queryByRole('menuitem', { name: 'Make default language' })).toBeNull();
-    await user.keyboard('{Escape}');
+    const menu = await openMenu(user, menuButton('en'));
+    expect(within(menu).getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: 'Make default language' })).toBeNull();
+    await closeMenu(user, menu);
     await chooseAction(user, 'en', 'Edit');
     const dialog = await screen.findByRole('dialog', { name: 'Edit English' });
     const active = within(dialog).getByRole('checkbox', { name: 'Active' });
@@ -159,14 +149,14 @@ describe('W25.3 languages', () => {
         Object.assign(backend.languages[1] ?? {}, { defaultLanguage: true });
       });
       for (const code of ['de', 'en']) {
-        const menu = within(await openMenu(user, code));
-        expect(menu.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
-        expect(menu.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-        await user.keyboard('{Escape}');
+        const menu = await openMenu(user, menuButton(code));
+        expect(within(menu).getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+        expect(within(menu).queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+        await closeMenu(user, menu);
         expect(menuButton(code)).toHaveAttribute('aria-expanded', 'false');
       }
-      const menu = within(await openMenu(user, 'en'));
-      expect(menu.getByRole('menuitem', { name: 'Make default language' })).toBeInTheDocument();
+      const menu = await openMenu(user, menuButton('en'));
+      expect(within(menu).getByRole('menuitem', { name: 'Make default language' })).toBeInTheDocument();
     });
 
   it('M1-W0b (A4) W25, W25.3: a shipped language is marked and offers no "delete"; an added one does', async () => {
@@ -174,11 +164,11 @@ describe('W25.3 languages', () => {
     expect(within(row('de')).getByText('Shipped')).toBeInTheDocument();
     expect(within(row('en')).getByText('Shipped')).toBeInTheDocument();
     expect(within(row('fr')).queryByText('Shipped')).toBeNull();
-    const german = within(await openMenu(user, 'de'));
-    expect(german.getByRole('menuitem', { name: 'Make default language' })).toBeInTheDocument();
-    expect(german.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-    await user.keyboard('{Escape}');
-    expect(within(await openMenu(user, 'fr')).getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+    const german = await openMenu(user, menuButton('de'));
+    expect(within(german).getByRole('menuitem', { name: 'Make default language' })).toBeInTheDocument();
+    expect(within(german).queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    await closeMenu(user, german);
+    expect(within(await openMenu(user, menuButton('fr'))).getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
   });
 
   it('W25.3, M1-W0b (D) Q-I18N-3: a refused deletion shows the server\'s reason until it is dismissed; it follows a '
@@ -222,10 +212,10 @@ describe('W25.3 languages', () => {
       const { user, backend } = await renderLanguages({}, (languages) => {
         languages.languages.push({ code: 'fr', name: 'Français', active: false, defaultLanguage: false, shipped: false, version: 0 });
       });
-      const menu = within(await openMenu(user, 'fr'));
-      expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
-      expect(menu.queryByRole('menuitem', { name: 'Make default language' })).toBeNull();
-      await user.keyboard('{Escape}');
+      const menu = await openMenu(user, menuButton('fr'));
+      expect(within(menu).getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+      expect(within(menu).queryByRole('menuitem', { name: 'Make default language' })).toBeNull();
+      await closeMenu(user, menu);
       Object.assign(backend.languages[1] ?? {}, { active: false, version: 5 }); // German, deactivated in another tab
       await chooseAction(user, 'de', 'Make default language');
       expect(await screen.findByText('Changed meanwhile.')).toBeInTheDocument();

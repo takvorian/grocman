@@ -9,7 +9,7 @@ import {
   CONTAINER_TYPES_PATH, household, installLocationsServer, LOCATIONS_PATH,
 } from '@/test/locations/locationsServer';
 import {
-  answerDeletion, chooseAction, holdAnswers, lastQuery, plain, replace, rowsOf, sent, type User,
+  answerDeletion, chooseAction, closeMenu, holdAnswers, lastQuery, openMenu, plain, replace, rowsOf, sent, type User,
 } from '@/test/pageActions';
 
 const READER: Permission[] = ['MASTERDATA_READ'];
@@ -256,10 +256,10 @@ describe('deleting and deactivating (W08.3)', () => {
 
   it('W08.3: a location in use offers no "delete", but can be deactivated and activated again', async () => {
     const { user, server } = await renderPage();
-    await user.click(within(locationTable()).getByRole('button', { name: /Actions for Fridge/ }));
-    await screen.findByRole('menuitem', { name: 'Deactivate' });
-    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-    await user.keyboard('{Escape}');
+    const menu = await openMenu(user, within(locationTable()).getByRole('button', { name: /Actions for Fridge/ }));
+    expect(within(menu).getByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    await closeMenu(user, menu);
     await chooseAction(user, locationTable(), 'Fridge', 'Deactivate');
     await vi.waitFor(() => expect(rowsOf(locationTable())[0]?.at(-1)).toBe('No'));
     expect(await sent(server.requestsTo('PUT', `${LOCATIONS_PATH}/1`)[0]))
