@@ -305,7 +305,7 @@ describe('creating and editing actions (W09.1)', () => {
   });
 
   it.each(CHANGED_BY_OTHERS)('W09.1: a state someone else %s meanwhile is refused at the field of the dialog; the choice and '
-    + ' the list of the states are read again, the input stays', async (_what, shown, row, change) => {
+    + 'the list of the states are read again, the input stays', async (_what, shown, row, change) => {
     const { user, state } = await renderPage();
     const dialog = await openDialog(user, 'New action');
     const inDialog = () => dialog.getByRole('combobox', { name: 'Proposed state' });
@@ -323,7 +323,7 @@ describe('creating and editing actions (W09.1)', () => {
     expect(choices(inDialog())).toEqual(['None', 'cooked', 'thawed']); // once another one is chosen it is gone
   });
 
-  it.each(CHANGED_BY_OTHERS)('W09.1: the same in the panel: a state someone else %s', async (_what, shown, row, change) => {
+  it.each(CHANGED_BY_OTHERS)('W09.1: a state someone else %s meanwhile is refused the same way at the field of the panel', async (_what, shown, row, change) => {
     const { user, server, state } = await renderChosen('Action', 2, 'Thaw');
     await vi.waitFor(() => expect(choices(proposal('Action “Thaw”'))).toContain('sliced'));
     await user.type(panel('Action “Thaw”').getByRole('textbox', { name: 'Name' }), '!');
