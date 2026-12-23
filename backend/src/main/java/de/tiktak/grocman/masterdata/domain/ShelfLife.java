@@ -36,6 +36,9 @@ public record ShelfLife(
     /** Largest number of days: a hundred years, so that every proposed date can be stored. */
     public static final int MAX_DAYS = 36_500;
     static final int ENUM_LENGTH = 30;
+    /** What a new product gets when nothing else is said (FM-P-1). */
+    static final ShelfLife DEFAULT = new ShelfLife(DueType.BEST_BEFORE, false, null, null, null, null, ChillMode.NONE,
+            null);
 
     /**
      * Every violated rule: {@code NEVER_EXPIRES} on what needs a due date (D35; the chill mode

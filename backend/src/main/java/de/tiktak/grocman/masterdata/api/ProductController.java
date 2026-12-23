@@ -49,7 +49,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class ProductController {
 
     static final String PATH = "/api/v1/products";
-    private static final String NAME = "name";
+    static final String NAME = "name";
     private static final String RULES = "400 names every violated rule: NOT_NULL on stockUnitId (none given and no "
             + "default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), "
             + "PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, "

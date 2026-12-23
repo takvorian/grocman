@@ -60,7 +60,8 @@ public class ProblemResponseFactory {
                 violations.isEmpty() ? null : fieldErrors(violations), instance, exception.getHeaders());
     }
 
-    private List<ProblemResponse.FieldErrorResponse> fieldErrors(List<FieldViolation> violations) {
+    /** The violations with their texts in the language of the request, also for an answer that is no problem. */
+    public List<ProblemResponse.FieldErrorResponse> fieldErrors(List<FieldViolation> violations) {
         Locale locale = LocaleContextHolder.getLocale();
         return violations.stream()
                 .map(violation -> new ProblemResponse.FieldErrorResponse(violation.field(), violation.code(),

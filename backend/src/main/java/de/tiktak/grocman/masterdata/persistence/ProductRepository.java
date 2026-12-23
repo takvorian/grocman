@@ -33,6 +33,11 @@ public interface ProductRepository extends NamedRecordRepository<Product> {
     @Query("select p from Product p where p.id in :ids order by p.id")
     List<Product> findLockedByIdIn(@Param("ids") Collection<Long> ids);
 
+    /** The names of all products. */
+    @Query("select new de.tiktak.grocman.masterdata.domain.ProductNameKey(p.id, p.name, p.normalizedName) "
+            + "from Product p")
+    List<ProductNameKey> findNames();
+
     /** The products with these comparison keys. */
     @Query("select new de.tiktak.grocman.masterdata.domain.ProductNameKey(p.id, p.name, p.normalizedName) "
             + "from Product p where p.normalizedName in :keys")

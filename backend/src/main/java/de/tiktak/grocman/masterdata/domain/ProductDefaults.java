@@ -4,6 +4,7 @@ import de.tiktak.grocman.masterdata.persistence.LocationRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import de.tiktak.grocman.setting.domain.SettingsService;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -32,6 +33,13 @@ class ProductDefaults {
         Long location = locations.findById(settings.value(ProductSettings.DEFAULT_LOCATION))
                 .filter(Location::isActive).map(Location::getId).orElse(null);
         return links.withDefaults(unit, location);
+    }
+
+    /** FM-P-1: a new product of which nothing is said yet; it has no name. */
+    ProductDraft newProduct() {
+        return new ProductDraft("", null, ProductKind.FOOD, null, true,
+                applyTo(new ProductLinks(null, null, null, null, null, null, null, null, null)),
+                ProductBehaviour.DEFAULT, new ProductAmounts(null, null, null), ShelfLife.DEFAULT, null, List.of());
     }
 
     /**

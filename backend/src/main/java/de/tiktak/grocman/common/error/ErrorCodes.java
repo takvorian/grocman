@@ -295,6 +295,26 @@ public final class ErrorCodes {
     public static final String FIELD_STATE_UNCHANGED = "STATE_UNCHANGED";
     /** Field: a transition that keeps the due date has no due days (FM-ST-1). */
     public static final String FIELD_DUE_DATE_KEPT = "DUE_DATE_KEPT";
+    /** 422: the filter finds more than the {0} products a CSV file can have (W06.5). */
+    public static final String EXPORT_TOO_LARGE = "EXPORT_TOO_LARGE";
+    /** Field: the CSV file is not UTF-8 or has misplaced quotes (W06.5). */
+    public static final String FIELD_CSV_UNREADABLE = "CSV_UNREADABLE";
+    /** Field: the name of column number {0} of the CSV file is unknown. */
+    public static final String FIELD_CSV_COLUMN_UNKNOWN = "CSV_COLUMN_UNKNOWN";
+    /** Field: column number {0} of the CSV file is there already. */
+    public static final String FIELD_CSV_COLUMN_TWICE = "CSV_COLUMN_TWICE";
+    /** Field: the CSV file has neither the column {0} nor {1}. */
+    public static final String FIELD_CSV_COLUMN_MISSING = "CSV_COLUMN_MISSING";
+    /** Field: row {0} of the CSV file has more cells than there are columns. */
+    public static final String FIELD_CSV_SURPLUS_CELL = "CSV_SURPLUS_CELL";
+    /** Field: the CSV file has more than {0} rows. */
+    public static final String FIELD_CSV_TOO_MANY_ROWS = "CSV_TOO_MANY_ROWS";
+    /** Field: a cell of a CSV file is no number with the decimal mark {0}. */
+    public static final String FIELD_CSV_NUMBER_FORMAT = "CSV_NUMBER_FORMAT";
+    /** Field: no record has the name in a cell of a CSV file. */
+    public static final String FIELD_NAME_UNKNOWN = "NAME_UNKNOWN";
+    /** Field: several records have the name in a cell of a CSV file. */
+    public static final String FIELD_NAME_AMBIGUOUS = "NAME_AMBIGUOUS";
 
     private ErrorCodes() {
     }

@@ -1,17 +1,12 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
-import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
-import de.tiktak.grocman.masterdata.persistence.ProductSpecifications;
-import de.tiktak.grocman.setting.domain.SettingsService;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +41,6 @@ public class ProductService {
 
     static final String LABEL_TEXT_FIELD = "labelText";
     static final String MIN_STOCK_FIELD = "minStockAmount";
-    static final String CREATED_SINCE_FIELD = "createdSince";
     /** Foreign key of a product's tag to its key (FM-K-4). */
     static final String TAG_FOREIGN_KEY = "fk_product_key_booking_key";
     static final String NAME_CONSTRAINT = "uk_product_normalized_name";
@@ -55,53 +49,34 @@ public class ProductService {
             "fk_product_parent_product", "fk_product_stock_unit", "fk_product_purchase_unit",
             "fk_product_consume_unit", "fk_product_container_type", "fk_product_default_location",
             "fk_product_consume_location", "fk_product_default_store", "fk_product_nutrition_ref_unit");
-    /**
-     * Sort properties of the API that are not attributes: names sort by comparison key (D11), and products without a
-     * value come last on every database.
-     */
-    private static final Map<String, String> SORT_ALIASES = Map.of(
-            "name", "normalizedName",
-            "productGroup", "productGroup.normalizedName",
-            "defaultLocation", "defaultLocation.normalizedName",
-            "defaultStore", "defaultStore.normalizedName",
-            "stockTracked", "behaviour.stockTracked",
-            "minStockAmount", "amounts.minStockAmount");
-
     private final ProductRepository products;
     private final ProductRules rules;
     private final ProductViews views;
     private final ProductDefaults defaults;
-    private final SettingsService settings;
+    private final ProductQuery query;
     private final FileService files;
     private final RecordUses uses;
     private final ProductBarcodes barcodes;
     private final ProductBelongings belongings;
 
     ProductService(ProductRepository products, ProductRules rules, ProductViews views, ProductDefaults defaults,
-            SettingsService settings, FileService files, RecordUses uses, ProductBarcodes barcodes,
+            ProductQuery query, FileService files, RecordUses uses, ProductBarcodes barcodes,
             ProductBelongings belongings) {
         this.products = products;
         this.rules = rules;
         this.views = views;
         this.defaults = defaults;
-        this.settings = settings;
+        this.query = query;
         this.files = files;
         this.uses = uses;
         this.barcodes = barcodes;
         this.belongings = belongings;
     }
 
-    /** The first instant of a day in the time zone of the installation (Q-NF-5). */
-    private @Nullable Instant startOf(@Nullable LocalDate day) {
-        LocalDate storable = TimePrecision.requireStorable(CREATED_SINCE_FIELD, day);
-        return storable == null ? null : storable.atStartOfDay(settings.timeZone()).toInstant();
-    }
-
     /** One page of products, active or not (FM-P-8: selection lists filter by active); without nutrition warnings. */
     @Transactional(readOnly = true)
     public Page<ProductView> list(ProductFilter filter, Pageable pageable) {
-        Page<Product> page = products.findAll(ProductSpecifications.matching(filter, startOf(filter.createdSince())),
-                SortAliases.replaceNullsLast(pageable, SORT_ALIASES));
+        Page<Product> page = query.find(filter, pageable);
         Map<Long, ProductView> found = views.views(page.getContent());
         return page.map(product -> found.get(product.getId()));
     }
