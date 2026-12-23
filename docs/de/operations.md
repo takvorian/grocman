@@ -159,6 +159,39 @@ davorsetzen (z. B. `https://grocman.example.org`) und `GROCMAN_FORWARD_HEADERS_S
 die ursprüngliche Adresse und das Protokoll aus den `X-Forwarded-*`-Kopfzeilen übernimmt. Ohne Proxy bleibt es bei
 `none`.
 
+### Barcode-Suche
+
+Wird ein neues Produkt über einen Barcode angelegt, fragt der Server nacheinander Barcode-Dienste nach Name, Marke,
+Inhalt, Kategorie, Nährwerten und einem Bild. Verwaltet werden die Dienste mit der Berechtigung, Einstellungen zu
+ändern (REST-Ressource `/api/v1/barcode-providers`; die Seite in den Einstellungen folgt). Soll der Server nichts ins
+Internet senden, deaktiviere alle Dienste: Produkte werden dann von Hand angelegt.
+
+- **Mitgelieferte Dienste:** Open Food Facts, Open Beauty Facts, Open Products Facts und Open Pet Food Facts, alle
+  aktiv, ohne Schlüssel. Sie lassen sich deaktivieren und umsortieren, nicht löschen.
+- **Was ein Dienst erfährt:** den Barcode, die öffentliche Adresse deines Internetanschlusses sowie Name und Version
+  von GrocMan mit einem Kontakt, voreingestellt ist die Adresse des Projekts. Trage beim Dienst einen anderen Kontakt
+  ein, wenn du selbst erreichbar sein willst. Gesendet werden nur EAN- und UPC-Codes mit richtiger Prüfziffer.
+- **Grenzen:** Ein Dienst hat 3 Sekunden Zeit zu antworten, dann wird der nächste gefragt. Open Food Facts erlaubt 15
+  Anfragen pro Minute; GrocMan zählt alle vier Dienste zusammen, sendet nicht mehr und pausiert, wenn ein Dienst darum
+  bittet. Antworten werden 30 Tage aufbewahrt, Fehler nie.
+- **Eigene Dienste:** jeder Dienst, der eine `GET`-Anfrage mit JSON beantwortet: eine Adresse mit `{barcode}`,
+  wahlweise Anfrage-Header und je Wert ein Pfad, etwa `$.product.name` oder `$.items[0].title`. Ein Pfad für den Namen
+  ist nötig. Verlangt der Dienst seinen Schlüssel in der Adresse, schreibe dort `{key}` und gib den Schlüssel getrennt
+  ein. Schreibe den Schlüssel nie in die Adresse selbst: Die Adresse wird angezeigt, der Schlüssel nicht. Schlüssel
+  und Header-Werte werden mit `GROCMAN_SECRET_KEY` verschlüsselt gespeichert; führt die Adresse zu einem anderen
+  Server, müssen sie neu eingegeben werden. Der Test mit einem Barcode zeigt die Rohantwort neben den daraus gelesenen
+  Werten.
+- **Welche Adressen erlaubt sind:** Ein eigener Dienst darf im Heimnetz stehen, auch auf demselben Rechner,
+  wenn du dessen Adresse in diesem Netz einträgst. `localhost` und Link-Local-Adressen werden nie gefragt. Bilder werden nur aus dem Internet oder
+  vom Server des eigenen Dienstes geladen. Weiterleitungen wird nicht gefolgt; gib die endgültige Adresse ein.
+
+**Lizenzen:** Die Daten der Dienste von Open Food Facts stehen unter der
+[Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/), ihre Bilder unter
+[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). GrocMan speichert Dienst, Produktseite und Lizenz beim
+Produkt und bei einem übernommenen Bild. Innerhalb des Haushalts ist sonst nichts nötig. Wenn du Daten oder Bilder
+veröffentlichst, nenne die Quelle und behalte die Lizenz bei. Für eigene Dienste gelten deren Nutzungsbedingungen;
+prüfe, ob sie das Speichern der Daten erlauben.
+
 ## Sicherung
 
 Bilder, PDFs und Sprachnotizen liegen in der Datenbank, eine Sicherung enthält also alles. Hochladen ist auf 10 MiB je

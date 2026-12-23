@@ -151,6 +151,38 @@ GrocMan itself speaks plain HTTP. For access from outside the home network put a
 of it (e.g. `https://grocman.example.org`) and set `GROCMAN_FORWARD_HEADERS_STRATEGY=native`, so that the app
 takes the original address and protocol from the `X-Forwarded-*` headers. Without a proxy keep `none`.
 
+### Barcode lookup
+
+When a new product is created from a barcode, the server asks barcode services one after the other for name, brand,
+content, category, nutrition values and a picture. The services are administered with the permission to change
+settings (REST resource `/api/v1/barcode-providers`; the page in the settings follows). If the server must not send
+anything to the internet, deactivate all services: products are then created by hand.
+
+- **Shipped services:** Open Food Facts, Open Beauty Facts, Open Products Facts and Open Pet Food Facts, all active,
+  without key. They can be deactivated and reordered, not deleted.
+- **What a service learns:** the barcode, the public address of your internet connection and the name and version of
+  GrocMan with a contact, by default the address of the project. Enter another contact at the service if you want to
+  be reachable yourself. Only EAN and UPC codes with a correct check digit are sent.
+- **Limits:** a service has 3 seconds to answer, then the next one is asked. Open Food Facts allows 15 requests per
+  minute; GrocMan counts all four services together, does not send more, and pauses when a service asks for it.
+  Answers are kept for 30 days, errors never.
+- **Own services:** any service that answers a `GET` request with JSON: an address with `{barcode}`, optional
+  request headers, and a path for each value, such as `$.product.name` or `$.items[0].title`. A path for the name is
+  required. If the service wants its key in the address, write `{key}` there and enter the key separately. Never type
+  the key into the address itself: the address is shown, the key is not. Keys and header values are stored encrypted
+  with `GROCMAN_SECRET_KEY`; if the address changes to another server, they must be entered again. The test with a
+  barcode shows the raw answer beside the values read from it.
+- **Which addresses are allowed:** an own service may be in the home network, also on the same machine if you
+  enter its address in that network. `localhost` and link-local addresses are never asked. Pictures are loaded only from
+  the internet or from the server of the own service. Redirects are not followed; enter the final address.
+
+**Licences:** the data of the Open Food Facts services are available under the
+[Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/), their pictures under
+[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). GrocMan stores service, product page and licence with
+the product and with a picture taken over. Within the household nothing else is needed. If you publish data or
+pictures, name the source and keep the licence. For own services, their terms of use apply; check whether they allow
+storing the data.
+
 ## Backup
 
 Pictures, PDFs and voice notes are stored in the database, so one dump contains everything. Uploads are limited to
