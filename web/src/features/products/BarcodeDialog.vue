@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, shallowRef, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, shallowRef, watch } from 'vue';
 import { isApiError, type BarcodeCreateRequest } from '@/api';
 import { decimal, maxLength, positive, required, type Validator } from '@/shared/form';
 import { fromApiNumber, installationCurrency, toApiNumber } from '@/shared/format';
@@ -15,11 +15,13 @@ import { AMOUNT, BARCODE_NOTE_MAX_LENGTH, PRICE } from './limits';
 import { loadStores, type Product } from './productsApi';
 import { useRecordChoice } from './recordChoice';
 import { ProductsRoute, ProductTabName } from './routeNames';
+import { scannerInput } from './scannerInput';
 
 /**
- * W04.4, FM-P-4: a barcode of a product, new or changed. A hand scanner types the code and sends Enter: in the field of
- * the code Enter therefore never saves, it goes on to the content; a code that is no barcode stays selected, so that the
- * next scan replaces it. A code that a product has already says which one, once the field is left.
+ * W04.4, FM-P-4: a barcode of a product, new or changed. A hand scanner types the code and sends Enter, wherever the focus
+ * is: Enter in a field therefore never saves, only the button does. In the field of the code it looks the code up, which
+ * stays selected, so that the next scan replaces it; a scan into another field goes to the code, and that field gets back
+ * what it had.
  * One instance per opening (`useRecordEditing`).
  */
 const props = defineProps<{ product: Product; barcode?: Barcode | undefined }>();
@@ -83,7 +85,7 @@ const dialog = useRecordDialog<Barcode, BarcodeForm>({
 const { form, record } = dialog;
 const unitChoice = useRecordChoice(form, 'unitId', units, () => record.value?.unit);
 const storeChoice = useRecordChoice(form, 'storeId', stores, () => record.value?.store);
-defineExpose({ confirmDiscard: () => form.confirmDiscard() });
+defineExpose({ confirmDiscard: dialog.confirmDiscard });
 
 async function noticingRefusal(request: () => Promise<Barcode>): Promise<Barcode> {
   try {
@@ -93,7 +95,7 @@ async function noticingRefusal(request: () => Promise<Barcode>): Promise<Barcode
       unitChoice.refused(error);
       storeChoice.refused(error);
       if (error.code === BARCODE_NOT_UNIQUE) {
-        void findOwner();
+        void findOwner({ again: true });
       }
     }
     throw error;
@@ -108,12 +110,17 @@ const owner = computed(() => (found.value?.code === code.value && found.value.ow
   ? found.value.owner : undefined));
 let search = new AbortController();
 onScopeDispose(() => search.abort());
+let searched = '';
 
 /** Only a help: when it fails, saving says that the code is taken. */
-async function findOwner(): Promise<void> {
-  search.abort();
+async function findOwner({ again = false } = {}): Promise<void> {
   const wanted = code.value;
-  if (!isBarcode(wanted)) {
+  if (!again && wanted === searched) {
+    return; // by Enter, before the field was left
+  }
+  search.abort();
+  searched = wanted;
+  if (!isBarcode(wanted) || wanted === record.value?.barcode) {
     return;
   }
   const current = new AbortController();
@@ -127,6 +134,9 @@ async function findOwner(): Promise<void> {
     if (!isApiError(error)) {
       throw error;
     }
+    if (search === current) {
+      searched = '';
+    }
   }
 }
 
@@ -134,19 +144,49 @@ const codeField = computed(() => {
   const { onBlur, ...binding } = form.bind('barcode');
   return { ...binding, onBlur: () => {
     onBlur();
-    if (code.value !== barcodeOf(record.value?.barcode ?? '')) {
-      void findOwner();
-    }
+    void findOwner();
   } };
 });
 
-/** Enter in the field of the code, also that of a hand scanner. */
-function codeEntered({ target }: KeyboardEvent): void {
-  if (isBarcode(code.value)) {
-    document.getElementById(form.idOf('amount'))?.focus();
-  } else {
-    form.touch('barcode');
-    (target as HTMLInputElement).select();
+const codeInput = (): HTMLInputElement | null => document.getElementById(form.idOf('barcode')) as HTMLInputElement | null;
+
+/** Enter in the field of the code, or a scan. */
+async function codeEntered(): Promise<void> {
+  form.touch('barcode');
+  void findOwner();
+  await nextTick(); // the scanned code has arrived in the field
+  codeInput()?.focus();
+  codeInput()?.select();
+}
+
+const noticeScan = scannerInput<BarcodeForm>({
+  before: () => ({ ...form.values }),
+  scanned(scan, before, target) {
+    if (form.busy.value) {
+      return;
+    }
+    // In its own field the code is what stands there, unless the scan was added to one that was complete before.
+    const isAdded = before.barcode !== '' && [searched, record.value?.barcode].includes(barcodeOf(before.barcode));
+    const scannedCode = target === codeInput() && !isAdded ? form.values.barcode : scan;
+    for (const [field, value] of Object.entries({ ...before, barcode: scannedCode })) {
+      if (form.values[field as keyof BarcodeForm] !== value) {
+        form.set(field, value);
+      }
+    }
+    void codeEntered();
+  },
+});
+
+function keyPressed(event: KeyboardEvent): void {
+  const scan = noticeScan(event);
+  const { key, target } = event;
+  if (scan === 'scanned' || (scan === 'character' && key === ' ' && target instanceof HTMLButtonElement)) {
+    event.preventDefault(); // or the button that has the focus would be pressed
+  } else if (key === 'Enter' && target instanceof HTMLInputElement) {
+    event.preventDefault();
+    if (target === codeInput()) {
+      void codeEntered();
+    }
   }
 }
 
@@ -166,9 +206,9 @@ const contentHint = computed(() => (props.product.purchaseUnit === undefined ? t
 </script>
 
 <template>
-  <RecordDialog :dialog="dialog" :title="title">
+  <RecordDialog :dialog="dialog" :title="title" @key="keyPressed">
     <div class="barcode-dialog__code">
-      <div class="barcode-dialog__field" @keydown.enter.prevent="codeEntered">
+      <div class="barcode-dialog__field">
         <UiTextField v-bind="codeField" :label="t('web.products.barcodes.code')" autocomplete="off"
           autocapitalize="off" :spellcheck="false" :hint="t('web.products.barcodes.codeHint')" required />
       </div>

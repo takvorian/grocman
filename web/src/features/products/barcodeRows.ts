@@ -1,32 +1,43 @@
+import type { UnitResponse } from '@/api';
 import type { Conversion } from '@/shared/units';
 import type { Barcode } from './barcodesApi';
 import { areConvertible } from './productConversionsApi';
 import type { Product } from './productsApi';
 
-/** Why the content of a barcode is no conversion (FM-P-4, D40 (e)). */
-export type NoConversionReason = 'NO_CONTENT' | 'SAME_UNIT' | 'MEASURE' | 'NO_PACKAGE_UNIT';
+/** Why a barcode has no conversion (FM-P-4, D40 (e)). `OUTDATED`: it should have one, and gets it when it is saved. */
+export type NoConversionReason = 'NO_CONTENT' | 'SAME_UNIT' | 'MEASURE' | 'NO_PACKAGE_UNIT' | 'OUTDATED';
 
 /** A barcode with the conversion the server keeps with it, or why there is none. */
 export type BarcodeRow = Barcode & { conversion?: Conversion | undefined; reason?: NoConversionReason | undefined };
 
+const MEASURES: readonly UnitResponse['kind'][] = ['WEIGHT', 'VOLUME', 'KITCHEN'];
+
 /**
- * That there is no conversion says the server; the reason follows from the units of the product and of the content: only
- * a purchase unit that is a measure, or a stock unit that is no package unit in place of a missing one, is left.
+ * That there is no conversion says the server; the reason follows from the units of the product and of the content, with
+ * the kinds the units have now. The server looks at the kinds only when the product or the barcode is saved: where they
+ * would allow a conversion today, a kind was changed since.
  */
-function reasonOf({ unit }: Barcode, { purchaseUnit, stockUnit }: Product): NoConversionReason {
+function reasonOf({ unit }: Barcode, { purchaseUnit, stockUnit }: Product, units: readonly UnitResponse[]):
+  NoConversionReason {
   if (unit === undefined) {
     return 'NO_CONTENT';
   }
-  if (unit.id === (purchaseUnit ?? stockUnit).id) {
+  const packageUnit = purchaseUnit ?? stockUnit;
+  if (unit.id === packageUnit.id) {
     return 'SAME_UNIT';
   }
-  return purchaseUnit === undefined ? 'NO_PACKAGE_UNIT' : 'MEASURE';
+  const kind = units.find(({ id }) => id === packageUnit.id)?.kind;
+  if (purchaseUnit === undefined) {
+    return kind === 'PACKAGE' ? 'OUTDATED' : 'NO_PACKAGE_UNIT';
+  }
+  return kind !== undefined && MEASURES.includes(kind) ? 'MEASURE' : 'OUTDATED';
 }
 
-export function barcodeRows(barcodes: readonly Barcode[], conversions: readonly Conversion[], product: Product): BarcodeRow[] {
+export function barcodeRows(barcodes: readonly Barcode[], conversions: readonly Conversion[], product: Product,
+  units: readonly UnitResponse[]): BarcodeRow[] {
   return barcodes.map((barcode) => {
     const conversion = conversions.find((entry) => entry.barcode?.id === barcode.id);
-    return { ...barcode, conversion, reason: conversion === undefined ? reasonOf(barcode, product) : undefined };
+    return { ...barcode, conversion, reason: conversion === undefined ? reasonOf(barcode, product, units) : undefined };
   });
 }
 

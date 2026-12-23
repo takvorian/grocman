@@ -2,15 +2,16 @@
 import { nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api, call } from '@/api';
+import { useReading } from '@/shared/composables/useReading';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
-import { PageNote, RecordMessage, SectionHead, useRecordChanges, useRecordEditing } from '@/shared/record';
+import { PageNote, RecordMessage, ReferenceFailure, SectionHead, useRecordChanges, useRecordEditing } from '@/shared/record';
 import { UiButton, UiMessage, type MenuEntry } from '@/shared/ui';
-import { useConversionText } from '@/shared/units';
+import { loadAllUnits, useConversionText } from '@/shared/units';
 import BarcodeDialog from './BarcodeDialog.vue';
 import { barcodeRows, lacksConversion, type BarcodeRow } from './barcodeRows';
-import { deleteBarcode, type Barcode } from './barcodesApi';
+import { deleteBarcode, loadBarcodes, type Barcode } from './barcodesApi';
 import { guardTabDialog } from './dialogGuard';
 import { AMOUNT } from './limits';
 import { loadBarcodeConversions } from './productConversionsApi';
@@ -47,6 +48,7 @@ function conversionText({ conversion, reason }: BarcodeRow): string {
   switch (reason) {
     case 'SAME_UNIT': return t('web.products.barcodes.reason.sameUnit', [(purchaseUnit ?? stockUnit).name]);
     case 'MEASURE': return t('web.products.barcodes.reason.measure', [purchaseUnit?.name ?? '']);
+    case 'OUTDATED': return t('web.products.barcodes.reason.outdated');
     case 'NO_PACKAGE_UNIT': return t('web.products.barcodes.reason.noPackageUnit');
     default: return t('web.products.barcodes.reason.noContent');
   }
@@ -68,6 +70,7 @@ const revision = ref(0);
 let reading: Promise<void> = Promise.resolve();
 watch([revision, () => props.product.version], () => {
   reading = list.reload();
+  void lacking.load();
 });
 async function refresh(): Promise<void> {
   revision.value += 1;
@@ -91,8 +94,18 @@ function actions(barcode: BarcodeRow): MenuEntry[] {
   ];
 }
 
-/** D40 (e): a content that cannot be told in the stock unit, as the product lacks a purchase unit or a conversion. */
-const conversionLacking = ref(false);
+/**
+ * D40 (e): a content that cannot be told in the stock unit, as the product lacks a purchase unit or a conversion. Of all
+ * barcodes of the product, whatever page of them the list shows.
+ */
+const lacking = useReading(async (signal) => {
+  const { product } = props;
+  const [barcodes, conversions, units] = await Promise.all([loadBarcodes(product.id, signal),
+    loadBarcodeConversions(product.id, signal), loadAllUnits(signal)]);
+  return lacksConversion(barcodeRows(barcodes, conversions, product, units), product, signal);
+});
+const conversionLacking = lacking.value;
+void lacking.load();
 
 const list = useListView({
   viewKey: 'products.barcodes',
@@ -106,16 +119,11 @@ const list = useListView({
   rowActionsDisabled: () => changes.busy.value,
   load: async (query, signal) => {
     const { product } = props;
-    const [page, conversions] = await Promise.all([
+    const [page, conversions, units] = await Promise.all([
       call(api.listProductBarcodes({ path: { productId: product.id }, query: pageParams(query), signal, headers: listHeaders(query) })),
-      loadBarcodeConversions(product.id, signal),
+      loadBarcodeConversions(product.id, signal), loadAllUnits(signal),
     ]);
-    const rows = barcodeRows(page.content, conversions, product);
-    const lacking = await lacksConversion(rows, product, signal);
-    if (!signal.aborted) {
-      conversionLacking.value = lacking;
-    }
-    return { ...page, content: rows };
+    return { ...page, content: barcodeRows(page.content, conversions, product, units) };
   },
 });
 
@@ -134,6 +142,7 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
     </UiMessage>
     <RecordMessage :changes="changes" />
     <DataTable :list="list" />
+    <ReferenceFailure :list="lacking" :text="t('web.products.barcodes.lackingFailed')" :next-field="headingId" />
     <PageNote v-if="conversionLacking">
       {{ t('web.products.barcodes.lacking', [product.stockUnit.name]) }}
       <template v-if="page.canWrite">

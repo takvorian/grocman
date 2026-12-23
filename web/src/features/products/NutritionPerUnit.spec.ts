@@ -12,6 +12,7 @@ describe('the nutrition values of one stock unit (W04.2, FM-NU-5)', () => {
     await renderProduct(1, 'Milk', { permissions });
     await vi.waitFor(() => expect(facts(MILK)).toContain('0.64'));
     expect(facts(MILK)).toContain('0.035');
+    expect(facts(MILK)).toContain('Energy (kJ)3'); // of 0.64 kcal
   });
 
   it('W04.2, FM-NU-5: they follow a saved table, not the input', async () => {

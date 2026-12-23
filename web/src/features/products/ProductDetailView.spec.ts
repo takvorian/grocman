@@ -61,6 +61,15 @@ describe('the page of a product (W04.1)', () => {
       }
     });
 
+  it('W04.1, FM-P-4: the numbers in the tabs follow a saved product: without a package unit the conversion goes', async () => {
+    const { user } = await edit(1, 'Milk');
+    const label = () => plain(screen.getAllByRole('tab')[1]?.textContent);
+    await vi.waitFor(() => expect(label()).toBe('Units & conversions (1)'));
+    await user.selectOptions(choice('Purchase unit'), 'Kilogram');
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(label()).toBe('Units & conversions (0)'));
+  });
+
   it('W04.1, W00.7: a product that does not exist says so', async () => {
     await renderProducts('/products/999');
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();

@@ -18,6 +18,11 @@ describe('the codes of packages (FM-P-4, D40 (a))', () => {
       expect(validBarcode(code, { values: {} })).toMatchObject({ code: 'BARCODE_INVALID', args: [{ number: 64 }] });
     });
 
+  it.each(['grocman:p:1', 'GRCY:p:1:x'])('FM-P-4, D40: %s is the code of a printed label, no barcode', (code) => {
+    expect(isBarcode(code)).toBe(false);
+    expect(validBarcode(code, { values: {} })).toMatchObject({ code: 'BARCODE_IS_LABEL' });
+  });
+
   it('an empty field is not an invalid code', () => {
     expect(isBarcode('')).toBe(false);
     expect(validBarcode(' ', { values: {} })).toBeUndefined();
