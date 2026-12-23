@@ -11,7 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException;
  * A record that was found by the checks and deleted by someone else before the record referring to it was saved: only
  * the foreign key notices. The answer asks for a retry, whose checks then name the field.
  */
-final class ReferenceDeletions {
+public final class ReferenceDeletions {
 
     private ReferenceDeletions() {
     }
@@ -22,7 +22,7 @@ final class ReferenceDeletions {
      * @param foreignKeys names of the foreign keys to the records the write refers to
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} when one of them rejects the write
      */
-    static <T> T translate(Supplier<T> write, List<String> foreignKeys) {
+    public static <T> T translate(Supplier<T> write, List<String> foreignKeys) {
         try {
             return write.get();
         } catch (DataIntegrityViolationException rejected) {
