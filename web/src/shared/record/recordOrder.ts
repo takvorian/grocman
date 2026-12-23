@@ -15,6 +15,12 @@ export interface RecordOrderOptions<R> {
   saved?: (before: readonly R[], saved: readonly R[]) => void;
 }
 
+/** What a page may ask of its `RecordOrderList`: `useTemplateRef<OrderListHandle>('order')`. */
+export interface OrderListHandle {
+  /** Resolves (never rejects) once the list has read the records again after the latest `revision`. */
+  settled(): Promise<void>;
+}
+
 export interface RecordOrder<R> {
   /** All records in their order. */
   readonly records: Readonly<ShallowRef<readonly R[]>>;

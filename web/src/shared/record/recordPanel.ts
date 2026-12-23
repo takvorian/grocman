@@ -6,7 +6,7 @@ import {
   type SaveContext, type StoredText,
 } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
-import { useRecordChanges, type RecordChanges } from './recordChanges';
+import { useRecordChanges, type FieldChange, type RecordChanges } from './recordChanges';
 
 /** A refused change of a record the user has left: its name and the reason. */
 const LEFT = textKey('web.record.change.left');
@@ -52,7 +52,7 @@ export interface RecordPanelOptions<R, V extends object> {
   save(id: number, values: V, context: SaveContext<V>): Promise<R>;
   /** The values of a record as the form edits them. */
   values(record: R): V;
-  /** The use counts: taken from the current state also while the form has input. */
+  /** What the form does not edit (use counts, the logo): taken from the current state also while the form has input. */
   counts(current: R): Partial<R>;
   /** The record was saved or is gone: the lists of the page read again. */
   changed(): void;
@@ -83,8 +83,10 @@ export interface RecordPanelState<R, V extends object> {
    *
    * Leaving the record or the page waits for the answer, as for a save. If the user has left when it is a refusal, the
    * notice area says so with the name of the record: it is there on every page, the panel and its list are not.
+   *
+   * `field`: the field the change takes its value from (the file of a logo); a refusal of that value is said there.
    */
-  change(request: (record: R) => Promise<R>): Promise<R | undefined>;
+  change(request: (record: R) => Promise<R>, field?: FieldChange): Promise<R | undefined>;
   /** Saves the form, after a running change beside it or of the list: it has the new version then. */
   submit(): Promise<void>;
 }
@@ -189,7 +191,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
   onScopeDispose(trackUnsavedChanges(() => false, () => (!discarded && (submitting.value || beside.running.value)
     ? Promise.all([beside.settled(), saving]) : undefined)));
 
-  async function change(request: (current: R) => Promise<R>): Promise<R | undefined> {
+  async function change(request: (current: R) => Promise<R>, field?: FieldChange): Promise<R | undefined> {
     const before = record.value;
     if (before === undefined || busy.value) {
       return undefined;
@@ -200,7 +202,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
       saved = await routed.guard(() => request(before));
       takeOwnChange(before, saved);
       options.changed();
-    });
+    }, field);
     if (unread?.leaveRequests === leaveRequests) {
       unread = undefined; // nobody asked to leave meanwhile: the user reads it here
     }

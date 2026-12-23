@@ -2,10 +2,11 @@ import { screen } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api';
 import { openConfirmation } from '@/shared/composables/confirmation';
+import { serverFieldMessage } from '@/shared/form';
 import { appI18n, textKey } from '@/shared/i18n';
 import { setUpApp, withSetup } from '@/test/app';
 import { useRecordActions, type ActionableRecord } from './recordActions';
-import { useRecordChanges, type RecordChangesOptions } from './recordChanges';
+import { useRecordChanges, type FieldChange, type RecordChangesOptions } from './recordChanges';
 import { useRecordOrder } from './recordOrder';
 import type { ChosenRecord } from './chosenRecord';
 
@@ -256,5 +257,39 @@ describe('the menu of a listed record (W07.4, W08.3)', () => {
     expect(chosen.dropDeleted).toHaveBeenCalledWith(7);
     expect(chosen.dropDeleted.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0] ?? 0);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a change that takes its value from a field (W10.1)', () => {
+  const file = (): { shown: string[]; field: FieldChange } => {
+    const shown: string[] = [];
+    return { shown, field: {
+      messagesOf: (error, language) => error.errorsOf('file').map((message) => serverFieldMessage(message, language)),
+      show: (messages) => void shown.push(messages.map(({ code }) => code).join()),
+    } };
+  };
+  const refusedFile = () => new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [
+    { field: 'file', code: 'FILE_EMPTY', message: 'The file is empty.' }]);
+
+  it('W10.1: a refusal of the value is said at the field only; the records are not read again', async () => {
+    const refused = vi.fn();
+    const { changes, refresh } = setUp({ refused });
+    const { field, shown } = file();
+    await changes.run(() => Promise.reject(refusedFile()), field);
+    expect(shown).toEqual(['', 'FILE_EMPTY']); // taken away at the start, then the new one
+    expect(changes.message.value).toBeUndefined();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(refused).toHaveBeenCalledWith(expect.objectContaining({ text: 'The file is empty.' }));
+    await changes.run(() => Promise.resolve(), field);
+    expect(shown).toEqual(['', 'FILE_EMPTY', '']);
+  });
+
+  it('W10.1: any other refusal is said as always, and the records are read again', async () => {
+    const { changes, refresh } = setUp();
+    const { field, shown } = file();
+    await changes.run(() => Promise.reject(refusal(409, 'CONCURRENT_MODIFICATION')), field);
+    expect(shown).toEqual(['']);
+    expect(changes.message.value).toBe(appI18n.global.t('web.record.change.conflict'));
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
