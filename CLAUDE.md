@@ -410,9 +410,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - A feature is `src/features/<name>/feature.ts` default-exporting `defineFeature({ name, routes })`, found
   automatically. Routes are child routes of the shell (path without leading `/`, lazy `component: () => import(…)`).
   Navigation entry, icon, breadcrumb, document title and permission come from `src/app/navigation/navigation.ts`
-  (W00.2): an entry appears when its route exists and the user holds one of its `permissions`; without permission
-  the URL shows "no access". Sub-pages add `meta: { permissions, titleKey }`. Never hide only in the template what the
-  route would still open.
+  (W00.2): an entry appears when its route exists and the user holds one of its `permissions`; without permission the
+  URL shows "no access". Sub-pages add `meta: { permissions, titleKey }`. Never hide only in the template what the route
+  would still open. An entry that is a part of another page has a route of its own that redirects to the page with a
+  hash, and names it with `partOf: { route, hash }`: mark, breadcrumb and document title follow the hash. The page leads
+  to the part itself: `<RecordSection>` exposes its `heading`, which takes the focus through `revealHeading` (example
+  `features/stores/StoresView.vue`, also for a second click on the entry).
 - Server calls only through `@/api`: `await call(api.someOperation({ path, query, body }))` returns the data or throws
   `ApiError` (`status`, `code`, `detail`, `fieldErrors`/`errorsOf(field)`, `retryAfterSeconds`; client codes
   `NETWORK`, `TIMEOUT`, `ABORTED`, `UNEXPECTED_RESPONSE` for a 2xx without the expected JSON). The wrapper sends
@@ -467,32 +470,35 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`@/shared/composables/confirmation`), never `window.confirm`; questions queue, an ended session answers "cancel".
   `UiDialog` (`open`, `title`, `closeLabel`, `size`; emits `close` on Escape and the close button; focus trap and
   return; never closed by a click beside it), slots default and `footer`. Deleting: `useDeletion().remove({ name,
-  version, send: (headers) => call(api.deleteX({ path, headers })), done, refresh })`
-  (`@/shared/composables/deletion`) asks with the name, sends `If-Match`, runs `done` (reload or navigate; also after
-  a 404), and after a 409/422 puts the reason into `deletion.message` (show it in a `UiMessage`) and runs `refresh`
-  (pass `list.reload`).
-- Lists (W00.6, Q-UX-2): `useListView(options)` + `<DataTable :list>` from `@/shared/list`; never an own table
-  (details in the doc comments of `DataTable.vue`, `useListView.ts`, `viewState.ts`, `csv.ts`). Columns
+  version, send: (headers) => call(api.deleteX({ path, headers })), done, refresh })` (`@/shared/composables/deletion`)
+  asks with the name, sends `If-Match`, runs `done` (reload or navigate; also after a 404), and after a 409/422 puts the
+  reason into `deletion.message` (show it in a `UiMessage`) and runs `refresh` (pass `list.reload`). After a lost answer
+  (network, timeout, 5xx) `refresh` runs as well, once, and the error goes to the global handler. On an edit page
+  `refresh` is a `useRecordRefresh` (`@/shared/form`), never the page's `load`: `load` discards input and can replace
+  the page by "could not be loaded" (example `features/users/RoleEditView.vue`).
+- Lists (W00.6, Q-UX-2): `useListView(options)` + `<DataTable :list>` from `@/shared/list`; never an own table (details
+  in the doc comments of `DataTable.vue`, `useListView.ts`, `viewState.ts`, `csv.ts`). Columns
   (`listColumns<Row>()([...])`, or a getter for columns known at run time): `key`, `label` (text key), `value(row)`,
-  `type` (`text`, `number`, `price`, `date`, `dateTime`, `boolean`: the table formats, never the page), `sortField`
-  (the API's sort property), `hideable: false` for the column that names the row, `hiddenByDefault`. Filters:
-  `textFilter`, `choiceFilter`, `multiChoiceFilter`, `booleanFilter`, `dateRangeFilter` (inclusive `YYYY-MM-DD`; for
-  an endpoint that filters instants send `dayRangeInstants(installationTimeZone.value, from, to)`),
-  `numberRangeFilter`; invalid ranges are shown at the control and not sent. `load(query, signal)` maps
-  `query.filters` and `query.context` to the endpoint's parameters (`pageParams(query)` gives `page`, `size`, `sort`)
-  and passes `signal` and `headers: listHeaders(query)` (export pages get a longer timeout). `context: () => ({
-  parentId })` holds parameters that are not filters (a parent record, a tab): a change goes to page 1, it is never
-  remembered. `rowActions: (row) => MenuEntry[]` adds a menu column. `showRowActions: () => boolean` (reactive) takes that
-  column away, e.g. without the permission to change. `list.reload()` after a change, `list.reload({
-  toFirstPage: true })` after creating; it is done when the list shows the current rows, also when a later load
-  overtook it (`latestRun` in `@/shared/composables`), so await it before the focus returns to a row. Slots `#cell-<key>="{ row, value, text }"`, `#tools`. Endpoints without
-  paging: `pageLocally(…)`. Remembered per user in `/me/views/{viewKey}`: sort, page size, visible columns, filters;
-  not the page number, the search text or the context. The view key is `<feature>.<list>` in camelCase (`users.list`,
+  `type` (`text`, `number`, `price`, `date`, `dateTime`, `boolean`: the table formats, never the page), `sortField` (the
+  API's sort property), `hideable: false` for the column that names the row, `hiddenByDefault`. Filters: `textFilter`,
+  `choiceFilter`, `multiChoiceFilter`, `booleanFilter`, `dateRangeFilter` (inclusive `YYYY-MM-DD`; for an endpoint that
+  filters instants send `dayRangeInstants(installationTimeZone.value, from, to)`), `numberRangeFilter`; invalid ranges
+  are shown at the control and not sent. `load(query, signal)` maps `query.filters` and `query.context` to the
+  endpoint's parameters (`pageParams(query)` gives `page`, `size`, `sort`) and passes `signal` and `headers:
+  listHeaders(query)` (export pages get a longer timeout). `context: () => ({ parentId })` holds parameters that are not
+  filters (a parent record, a tab): a change goes to page 1, it is never remembered. `rowActions: (row) => MenuEntry[]`
+  adds a menu column. `showRowActions: () => boolean` (reactive) takes that column away, e.g. without the permission to
+  change. `list.reload()` after a change, `list.reload({ toFirstPage: true })` after creating; it is done when the list
+  shows the current rows, also when a later load overtook it (`latestRun` in `@/shared/composables`), so await it before
+  the focus returns to a row. Slots `#cell-<key>="{ row, value, text }"`, `#tools`. Endpoints without paging:
+  `pageLocally(…)`. Remembered per user in `/me/views/{viewKey}`: sort, page size, visible columns, filters; not the
+  page number, the search text or the context. The view key is `<feature>.<list>` in camelCase (`users.list`,
   `keys.bookingKeys`), a literal constant per list, never derived from data (the server limits the number per user). A
-  stored part that no longer fits is dropped; a 400 of the list endpoint on remembered state falls back to the
-  defaults once. CSV export: German `;` and decimal comma, English `,` and decimal point, UTF-8 with BOM, CRLF,
-  formula cells neutralised, at most `EXPORT_ROW_LIMIT` rows. At 768 px the table scrolls inside its region with the
-  first column sticky.
+  stored part that no longer fits is dropped; a 400 of the list endpoint on remembered state falls back to the defaults
+  once. CSV export: German `;` and decimal comma, English `,` and decimal point, UTF-8 with BOM, CRLF, formula cells
+  neutralised, at most `EXPORT_ROW_LIMIT` rows. At 768 px the table scrolls inside its region with the first column
+  sticky. The column chooser is an absolutely positioned popup: no ancestor of a list may clip or scroll in itself,
+  except the table's own region.
 - Forms (W00.7): `useForm({ id, initial, rules, labels, unordered, save, saved, reload })` from `@/shared/form`.
   `form.bind('path')` binds any field: `UiTextField`, `UiTextArea`, `UiSelectField`, `UiCheckbox`, `UiMultiSelect`
   (`string[]`), `UiDecimalField` (`fractionDigits`, `min`, `max`; value a canonical decimal string such as `'1234.5'`,
@@ -572,32 +578,45 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `settle` of `trackUnsavedChanges` returns `undefined` when no save runs. Edit pages pass
   `idParam: route.params.id` to `useRoutedRecord` and use `record.id`, never `Number(route.params.id)`: an id
   that is not a canonical safe positive integer is "not found" without a request.
-- How to build a master-data page with a list and a panel beside it: from `@/shared/record` (examples
-  `features/units`, `features/locations` with two lists; every block in the demo page `src/test/record`). Never
-  write these mechanisms again in a feature. `useChosenRecord(route, parameter, panel, { yieldsTo })` holds the record
-  in the query (`?unit=7`); each list of a page has its own parameter and names those of the lists before it in
-  `yieldsTo`, so one record is chosen at most (an empty parameter is absent, a repeated one its first value).
-  `useRecordSection({ chosen, reload })` holds what list, panel, order and create dialog share (`revision`,
-  `changes`, `creating`, `ordering`, `refresh`, `created`, `orderSaved`). `useRecordPanel` + `<RecordPanel>`
-  load, edit and follow the record; the panel takes `:changes="section.changes"`: while it saves, the order and the
-  row menus are blocked, and its save waits for a running change of the list. Further parts: `<RecordSection>`,
-  `<ListAndPanel>` (3 : 2, `equal` for two equal columns), `<RecordLink>`, `<RecordCreateDialog>`, `<PageNote>`.
-  After creating, a list goes to page 1; a list shown in its own order reloads in place. Readers get a text of their
-  own that does not speak of editing.
-- Changes of listed records outside a form run through the section's `changes` (`useRecordChanges`): one at a
-  time, a refusal is said in one `<RecordMessage>` above the list and runs `refresh`. Row menus (delete, activate,
-  deactivate, "deactivate instead"): `useRecordActions`, with `rowActionsDisabled: () => section.changes.busy.value`
-  on the list.
+- How to build a master-data page with a list and a panel beside it: from `@/shared/record` (examples `features/units`,
+  `features/locations` with two lists; every block in the demo page `src/test/record`). Never write these mechanisms
+  again in a feature. `useChosenRecord(route, parameter, panel, { yieldsTo })` holds the record in the query
+  (`?unit=7`); each list of a page has its own parameter and names those of the lists before it in `yieldsTo`, so one
+  record is chosen at most (an empty parameter is absent, a repeated one its first value). A list that is a part of the
+  page with a navigation entry passes `hash`, so that its links, and the address after creating and deleting, keep it.
+  `useRecordSection({ chosen, reload })` holds what list, panel, order and create dialog share (`revision`, `changes`,
+  `creating`, `ordering`, `refresh`, `created`, `orderSaved`). `useRecordPanel` + `<RecordPanel>` load, edit and follow
+  the record; the panel takes `:changes="section.changes"`: while it saves, the order and the row menus are blocked, and
+  its save waits for a running change of the list. Further parts: `<RecordSection>`, `<ListAndPanel>` (3 : 2; from 80rem
+  the panel stays in view while its list scrolls, and one too tall for the window scrolls with the page; a page with two
+  lists has one `<ListAndPanel>` per section, one below the other), `<RecordLink>`, `<RecordCreateDialog>`,
+  `<PageNote>`. After creating, a list goes to page 1; a list shown in its own order reloads in place. Readers get a
+  text of their own that does not speak of editing.
+- Changes of listed records outside a form run through the section's `changes` (`useRecordChanges`): one at a time, a
+  refusal is said in one `<RecordMessage>` above the list and runs `refresh`. Row menus (delete, activate, deactivate,
+  "deactivate instead"): `useRecordActions`, with `rowActionsDisabled: () => section.changes.busy.value` on the list.
+  After a lost answer (network, timeout, 5xx) nobody knows whether the change was saved: `useRecordChanges` and
+  `useDeletion` read the records again, once, and throw the error on to the global handler (`readAgainAfterLostAnswer`
+  in `@/shared/composables/lostAnswer`); a refusal, a session answer, an aborted request and a defect do not trigger it.
+  Never write this again in a feature.
 - Order (W08.1, W10.3, D37): it concerns all records, so `<OrderToggle>` shows `<RecordOrderList>` in place of the
-  table; never drag handles in a filtered or paged table. `load` reads all records (`loadAllPages`), the row's
-  content is the slot `item`; another source (a store) gets a `:key` of its own. `:saved="section.orderSaved"` only
-  when the versions sent are those of the records, never for an order whose entries have versions of their own. A
-  list drawn differently uses `useRecordOrder` with `UiOrderableList` (`features/keys/KeyTypePanel.vue`).
-- A part of a record with a request of its own (a logo) goes into the slot `beside` of `RecordPanel` and is sent
-  with `panel.change((record) => …)`, never through an own `useRecordChanges`: the form keeps its input and takes
-  the new version, leaving waits for the answer, and the panel says a refusal, or the notice area if the user has
-  left (`showPageNotice` from `@/shared/composables/pageNotices` is only for what a page the user has left can no
-  longer say). Text for a conflict: option `conflict` of `useRecordPanel`. Block its controls with `panel.busy`.
+  table; never drag handles in a filtered or paged table. A list that is always shown whole in its order (product
+  groups, D39) is a `<RecordOrderList>` permanently, with `:editable` for readers and the row's link and menu in the
+  slot `item` (`index`, `busy`); its section waits for it with `reload: async () => order.value?.settled()`. `load`
+  reads all records (`loadAllPages`), the row's content is the slot `item`; another source (a store) gets a `:key` of
+  its own. `:saved="section.orderSaved"` only when the versions sent are those of the records, never for an order whose
+  entries have versions of their own. A list drawn differently uses `useRecordOrder` with `UiOrderableList`
+  (`features/keys/KeyTypePanel.vue`). If the source can be changed while a move is being saved, the list that was left
+  calls `refresh` after the answer, because the one shown may have read the order before
+  (`features/stores/GroupOrderList.vue`).
+- A part of a record with a request of its own (a logo) goes into the slot `beside` of `RecordPanel` and is sent with
+  `panel.change((record) => …)`, never through an own `useRecordChanges`: the form keeps its input and takes the new
+  version, leaving waits for the answer, and the panel says a refusal, or the notice area if the user has left
+  (`showPageNotice` from `@/shared/composables/pageNotices` is only for what a page the user has left can no longer
+  say). Text for a conflict: option `conflict` of `useRecordPanel`. Block its controls with `panel.busy`. A refusal of
+  the chosen value itself is shown at its field: pass a `FieldChange` as second argument. "Reload" of the form clears
+  the message beside it. Files: `UiFileField` (setting `null` empties it), `requestTimeout(ms)` for the upload, pictures
+  through `fileUrl(id)` from `@/api`.
 - Choices of a form: `useReferenceList(loadAll)` with `<ReferenceFailure>`; units: `loadAllUnits` from
   `@/shared/units`. A list the API cannot search: `pageLocally` with `containsText`, which compares names by
   `comparisonKey` (`@/shared/list`), the same rules as the backend's `UniqueNames.comparisonKey`: change both
@@ -651,10 +670,14 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `npm run check` fails when the JavaScript loaded at start exceeds the budget in `scripts/check-bundle.mjs`; raise
   it only for code the start really needs.
 - Test servers of features (fakes of their endpoints for `FakeServer`) live in `src/test/<feature>…`, never in the
-  feature folder, and answer like the backend (codes, statuses, order of checks). What all master-data servers
-  answer alike is in `src/test/masterData`; an unchanged `PUT` keeps the version (`replaceProperties`). Table, menu
-  and held-answer helpers: `src/test/pageActions.ts`. After a merge that changes prop types of shared components,
-  run `npm ci` or `npx vitest --clearCache`: vitest's cache does not notice them.
+  feature folder, and answer like the backend (codes, statuses, order of checks). What all master-data servers answer
+  alike is in `src/test/masterData`; an unchanged `PUT` keeps the version (`replaceProperties`). Table, menu and
+  held-answer helpers: `src/test/pageActions.ts`. Fakes of master data start from `installNamedRecords`, with an order
+  of their own from `installRecords` (`test/masterData/recordsServer.ts`); uploads need `enableUploads()`
+  (`test/uploads.ts`). A test of an action nobody awaits (row menu) whose failure must reach the global handler calls
+  `reportRejectionsToWindow()` (`test/rejections.ts`); do not use it widely, it can hide a defect. After a merge that
+  changes prop types of shared components, run `npm ci` or `npx vitest --clearCache`: vitest's cache does not notice
+  them.
 - Tests: Vitest and Testing Library next to the source (`*.spec.ts`), identifier in the test name. Pages through the
   whole app: `renderApp(path, { user, features, storedLanguage, before })` (`@/test/app`) against `FakeServer` (real
   wrapper, router, stores, texts; `server.on(method, path, handler)`, also in `before`; `server.requestsTo(…)`);
