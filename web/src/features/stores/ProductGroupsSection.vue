@@ -54,7 +54,7 @@ const actions = useRecordActions<ProductGroup>({
 });
 
 const stores = useReferenceList(loadAllStores);
-watch(() => props.storesRevision, () => stores.reload());
+watch(() => props.storesRevision, () => stores.refresh());
 
 const source = ref(DEFAULT_ORDER);
 const sourceStore = computed(() => stores.records.value?.find(({ id }) => String(id) === source.value));

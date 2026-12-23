@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { effectScope } from 'vue';
 import { ApiError } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { renderApp, settle } from '@/test/app';
@@ -10,6 +11,7 @@ import { switchLanguage } from '@/test/languageSwitch';
 import { recordDemoFeature, resetThings, things, type Place, type Thing } from '@/test/record/recordDemo';
 import ListAndPanel from './ListAndPanel.vue';
 import type { useRecordSection } from './recordSection';
+import { useReferenceList } from './referenceList';
 
 async function renderRecords(path = '/records') {
   const app = await renderApp(path, { user: testUser(), features: [recordDemoFeature],
@@ -565,5 +567,27 @@ describe('the choices of a form (W07.2, W08.4)', () => {
     await user.click(retry);
     await vi.waitFor(() => expect(document.getElementById('next')).toHaveFocus());
     expect(screen.queryByText('Categories')).toBeNull();
+  });
+
+  it('W09.1: "refresh" reads again, once more after a read that runs however often it is asked for', async () => {
+    const answers: ((records: string[]) => void)[] = [];
+    const loadAll = vi.fn(() => new Promise<string[]>((resolve) => answers.push(resolve)));
+    const scope = effectScope();
+    const list = scope.run(() => useReferenceList(loadAll))!;
+    const asked = Promise.all([list.refresh(), list.refresh()]);
+    await settle();
+    expect(loadAll).toHaveBeenCalledTimes(1);
+    answers[0]!(['before the change']);
+    await vi.waitFor(() => expect(loadAll).toHaveBeenCalledTimes(2));
+    expect(list.loading.value).toBe(true);
+    answers[1]!(['after it']);
+    await asked;
+    expect(list.records.value).toEqual(['after it']);
+    const later = list.refresh();
+    await vi.waitFor(() => expect(loadAll).toHaveBeenCalledTimes(3));
+    answers[2]!([]);
+    await later;
+    expect(list.records.value).toEqual([]);
+    scope.stop();
   });
 });

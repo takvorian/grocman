@@ -10,8 +10,11 @@ export interface ReferenceList<T> {
   readonly failed: Readonly<Ref<boolean>>;
   /** Loads them (again); a call while it loads is dropped. */
   load(): Promise<void>;
-  /** After a change of these records on the same page: loads them again, once a loading that runs already is done. */
-  reload(): Promise<void>;
+  /**
+   * The records changed on the page (W09.1): reads them again. While a read runs, which may have been answered before
+   * the change, once more after it.
+   */
+  refresh(): Promise<void>;
 }
 
 /**
@@ -25,22 +28,6 @@ export function useReferenceList<T>(loadAll: (signal: AbortSignal) => Promise<T[
   const failed = ref(false);
   const closed = new AbortController();
   onScopeDispose(() => closed.abort());
-
-  let latest: Promise<unknown> = Promise.resolve();
-
-  function load(): Promise<void> {
-    if (loading.value) {
-      return Promise.resolve();
-    }
-    const started = read();
-    latest = started.catch(() => undefined);
-    return started;
-  }
-
-  async function reload(): Promise<void> {
-    await latest;
-    await load();
-  }
 
   async function read(): Promise<void> {
     loading.value = true;
@@ -58,6 +45,25 @@ export function useReferenceList<T>(loadAll: (signal: AbortSignal) => Promise<T[
     }
   }
 
-  void load();
-  return { records, loading: readonly(loading), failed: readonly(failed), load, reload };
+  /** The read a `refresh` waits for or runs; one asked for before it starts serves every caller. */
+  let current: Promise<void> = Promise.resolve();
+  let waiting: Promise<void> | undefined;
+
+  function start(): Promise<void> {
+    if (!loading.value) {
+      current = read();
+    }
+    return current;
+  }
+
+  function refresh(): Promise<void> {
+    waiting ??= current.catch(() => undefined).then(() => {
+      waiting = undefined;
+      return start();
+    });
+    return waiting;
+  }
+
+  void start();
+  return { records, loading: readonly(loading), failed: readonly(failed), load: start, refresh };
 }
