@@ -72,6 +72,17 @@ function bestBefore(end: 'From' | 'To'): HTMLElement {
   return within(screen.getByRole('group', { name: 'Best before' })).getByLabelText(end);
 }
 
+/** The tests load no styles: the rules of the filters themselves, compiled for their scope as the build does. */
+function loadFilterStyles(): HTMLStyleElement {
+  const scope = [...document.querySelector('.list-filters')?.attributes ?? []].map(({ name }) => name)
+    .find((name) => name.startsWith('data-v-')) as string;
+  const css = /<style scoped>([^]*)<\/style>/.exec(readSource('shared/list/ListFilters.vue'))?.[1] ?? '';
+  const style = document.createElement('style');
+  style.textContent = compileStyle({ source: css, filename: 'ListFilters.vue', id: scope, scoped: true }).code;
+  document.head.append(style);
+  return style;
+}
+
 function columnHeads(): string[] {
   // the last head names the row actions (tested on its own)
   return screen.getAllByRole('columnheader').map((head) => head.textContent.trim()).filter((head) => head !== 'Actions');
@@ -693,18 +704,33 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       filters: { quantity: { min: '1.5', max: '12.25' } } }), WAIT);
   });
 
+  it('Q-UX, W00.6: the search takes the room that is left, a choice the width of its options up to a limit', async () => {
+    await renderDemo();
+    const itemOf = (control: HTMLElement) => {
+      const all = [...document.querySelector('.list-filters')?.children ?? []];
+      return getComputedStyle(all.find((item) => item.contains(control)) as Element);
+    };
+    const style = loadFilterStyles();
+    try {
+      const search = itemOf(screen.getByRole('searchbox'));
+      expect([search.flexGrow, search.width]).toEqual(['1', '256px']); // 16 rem
+      const selects = [...document.querySelectorAll<HTMLElement>('.list-filters select')];
+      expect(selects.length).toBeGreaterThan(1); // a choice and a yes/no filter
+      for (const select of selects) {
+        const { width, minWidth, maxWidth } = itemOf(select);
+        expect([width, minWidth, maxWidth]).toEqual(['auto', '160px', '288px']); // 10 to 18 rem
+      }
+    } finally {
+      style.remove();
+    }
+  });
+
   it('M1-W0b W00.6, W24.1: the unfolded choices of a multi-choice filter lie above the list and push nothing down',
     async () => {
       const { user } = await renderDemo();
       const summary = screen.getByText('Categories: All');
       const choices = screen.getByRole('group', { name: 'Categories', hidden: true });
-      // the tests load no styles: the component's own rules, compiled for its scope as the build does
-      const scope = [...summary.closest('.list-filters')?.attributes ?? []].map(({ name }) => name)
-        .find((name) => name.startsWith('data-v-')) as string;
-      const css = /<style scoped>([^]*)<\/style>/.exec(readSource('shared/list/ListFilters.vue'))?.[1] ?? '';
-      const style = document.createElement('style');
-      style.textContent = compileStyle({ source: css, filename: 'ListFilters.vue', id: scope, scoped: true }).code;
-      document.head.append(style);
+      const style = loadFilterStyles();
       try {
         expect(getComputedStyle(choices).position).not.toBe('absolute');
         await user.click(summary);
