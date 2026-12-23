@@ -11,9 +11,4 @@ import org.jspecify.annotations.Nullable;
  */
 public record ConversionFilter(@Nullable Long unitId, @Nullable ConversionScope scope, @Nullable Long productId,
         @Nullable Long barcodeId) {
-
-    /** The conversions of any scope with this unit. */
-    static ConversionFilter ofUnit(long unitId) {
-        return new ConversionFilter(unitId, null, null, null);
-    }
 }
