@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { effectScope } from 'vue';
+import { effectScope, nextTick } from 'vue';
 import { ApiError } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { renderApp, settle } from '@/test/app';
@@ -10,7 +10,6 @@ import { testUser } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { recordDemoFeature, resetThings, things, type Place, type Thing } from '@/test/record/recordDemo';
 import ListAndPanel from './ListAndPanel.vue';
-import PinnedPanel from './PinnedPanel.vue';
 import type { useRecordSection } from './recordSection';
 import { useReferenceList } from './referenceList';
 
@@ -112,27 +111,61 @@ describe('the layout of a list and its panel (Q-UX-1)', () => {
     expect(layout).toHaveClass('list-and-panel--equal');
   });
 
-  it('W10.3: a pinned panel stands beside its long list, below it when narrow; its input stays when the width changes',
-    async () => {
-      const listeners: (() => void)[] = [];
-      const query = { matches: false, addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
-        removeEventListener: () => undefined };
-      vi.spyOn(window, 'matchMedia').mockReturnValue(query as unknown as MediaQueryList);
-      const { container } = render(ListAndPanel, { slots: { list: '<p>Stores</p>',
-        panel: { components: { PinnedPanel }, template: '<ul></ul><PinnedPanel><input></PinnedPanel>' } } });
-      const [first, second] = [...container.querySelectorAll<HTMLElement>('.list-and-panel__column')] as
-        [HTMLElement, HTMLElement];
-      const input = screen.getByRole('textbox');
-      expect(second).toContainElement(input);
-      expect(first).not.toHaveClass('list-and-panel__column--pinned');
-      await userEvent.type(input, 'Milk');
-      for (const [matches, column] of [[true, first], [false, second]] as const) {
-        query.matches = matches;
-        listeners.forEach((listener) => listener());
-        await vi.waitFor(() => expect(column).toContainElement(input));
-        expect(input).toHaveValue('Milk');
-        expect(first.classList.contains('list-and-panel__column--pinned')).toBe(matches);
+  /** The layout with a field in its panel; jsdom has none, so the test says how tall the panel is. */
+  function renderLayout() {
+    let report: () => void = () => undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) {
+        report = callback;
       }
+      observe = () => undefined;
+      disconnect = () => undefined;
+    });
+    const { container, unmount } = render(ListAndPanel, { slots: { list: '<ul></ul>', panel: '<input><button></button>' } });
+    const column = container.querySelector<HTMLElement>('.list-and-panel__column:last-child')!;
+    let height = 0;
+    vi.spyOn(column, 'offsetHeight', 'get').mockImplementation(() => height);
+    const scroll = vi.fn();
+    screen.getByRole('textbox').scrollIntoView = scroll;
+    return { scroll, unmount, follows: () => column.classList.contains('list-and-panel__column--follows'),
+      grow: async (to: number) => {
+        height = to;
+        report();
+        await nextTick();
+      } };
+  }
+
+  it('W10.3: the panel stays in view beside a long list as long as it fits into the window', async () => {
+    const { follows, grow, scroll, unmount } = renderLayout();
+    await userEvent.type(screen.getByRole('textbox'), 'Milk');
+    expect(follows()).toBe(true);
+    await grow(window.innerHeight - 88);
+    expect(follows()).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+    await grow(window.innerHeight - 87); // its last control could not be reached
+    expect(follows()).toBe(false);
+    expect(scroll).toHaveBeenCalledTimes(1); // the field the user is in stays in view
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    expect(screen.getByRole('textbox')).toHaveValue('Milk');
+    await grow(300);
+    expect(follows()).toBe(true);
+    unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('W10.3: a window that becomes lower or higher counts, too; the page does not move for a user outside the panel',
+    async () => {
+      const { follows, grow, scroll } = renderLayout();
+      await grow(400);
+      const height = window.innerHeight;
+      for (const [inner, expected] of [[450, false], [height, true]] as const) {
+        window.innerHeight = inner;
+        window.dispatchEvent(new Event('resize'));
+        await nextTick();
+        expect(follows()).toBe(expected);
+      }
+      expect(scroll).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
     });
 });
 

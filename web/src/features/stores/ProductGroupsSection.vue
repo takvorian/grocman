@@ -2,8 +2,8 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { textKey, useText } from '@/shared/i18n';
 import {
-  PageNote, PinnedPanel, RecordMessage, RecordSection, ReferenceFailure, useChosenRecord, useRecordActions, useRecordSection,
-  useReferenceList, type OrderListHandle, type RecordPanelHandle,
+  ListAndPanel, PageNote, RecordMessage, RecordSection, ReferenceFailure, useChosenRecord, useRecordActions,
+  useRecordSection, useReferenceList, type OrderListHandle, type RecordPanelHandle,
 } from '@/shared/record';
 import { UiButton, UiSelectField } from '@/shared/ui';
 import { PRODUCT_GROUPS_HASH } from './addresses';
@@ -17,9 +17,9 @@ import {
 
 /**
  * W10.2, W10.3: the product groups, always shown in an order (sketch W10): the default one or that of a chosen store,
- * with the chosen group below them or, on a wide screen, pinned beside them: there may be many groups, and no pages.
+ * with the chosen group beside them, in view while the list scrolls: there may be many groups, and no pages.
  */
-const props = defineProps<{ canWrite: boolean; /** Counts the changes of the stores beside this list. */
+const props = defineProps<{ canWrite: boolean; /** Counts the changes of the stores above. */
   storesRevision: number; }>();
 const emit = defineEmits<{
   storeGone: [];
@@ -84,19 +84,24 @@ function storeGone(): void {
     <template v-if="canWrite" #actions>
       <UiButton icon="add" :label="t('web.stores.group.new')" @click="creating = true" />
     </template>
-    <UiSelectField :id="SOURCE_ID" v-model="source" :label="t('web.stores.order.source')" :options="sources"
-      :placeholder="t('web.stores.order.default')" />
-    <ReferenceFailure :list="stores" :text="t('web.stores.order.storesFailed')" :next-field="SOURCE_ID" />
-    <RecordMessage :changes="section.changes" :actions="actions" />
-    <GroupOrderList :key="source" ref="order" :store="sourceStore" :can-write="canWrite" :chosen="chosen"
-      :section="section" :actions="actions" @store-gone="storeGone" />
-    <PinnedPanel v-if="chosen.param.value !== undefined">
-      <GroupPanel :key="chosen.param.value" ref="panel" :id-param="chosen.param.value" :can-write="canWrite"
-        :revision="revision" :changes="section.changes" :chosen-here="chosen.chosenHere.value"
-        @changed="section.refresh()" />
-    </PinnedPanel>
-    <PageNote v-else placeholder>{{ canWrite ? t('web.stores.group.choose') : t('web.stores.group.chooseToView') }}</PageNote>
-    <PageNote>{{ t('web.stores.order.explanation') }}</PageNote>
+    <ListAndPanel>
+      <template #list>
+        <UiSelectField :id="SOURCE_ID" v-model="source" :label="t('web.stores.order.source')" :options="sources"
+          :placeholder="t('web.stores.order.default')" />
+        <ReferenceFailure :list="stores" :text="t('web.stores.order.storesFailed')" :next-field="SOURCE_ID" />
+        <RecordMessage :changes="section.changes" :actions="actions" />
+        <GroupOrderList :key="source" ref="order" :store="sourceStore" :can-write="canWrite" :chosen="chosen"
+          :section="section" :actions="actions" @store-gone="storeGone" />
+      </template>
+      <template #panel>
+        <GroupPanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
+          :id-param="chosen.param.value" :can-write="canWrite" :revision="revision" :changes="section.changes"
+          :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
+        <PageNote v-else placeholder>{{ canWrite ? t('web.stores.group.choose')
+          : t('web.stores.group.chooseToView') }}</PageNote>
+        <PageNote>{{ t('web.stores.order.explanation') }}</PageNote>
+      </template>
+    </ListAndPanel>
     <GroupCreateDialog v-if="canWrite" :open="creating" @close="creating = false" @created="section.created" />
   </RecordSection>
 </template>

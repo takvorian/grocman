@@ -12,8 +12,8 @@ import StoreLogo from './StoreLogo.vue';
 import { removeLogo, uploadLogo, type Store } from './storesApi';
 
 /**
- * W10.1, FM-L-2: the logo of the chosen store, beside its form: a chosen file is uploaded at once, with a request of its
- * own. What is wrong with the file is said at the field, everything else above it by the panel.
+ * W10.1, FM-L-2: the logo of the chosen store, beside its form: a chosen file is uploaded at once, with a request of
+ * its own. What is wrong with the file is said at the field, everything else above it by the panel.
  */
 const props = defineProps<{ panel: RecordPanelState<Store, StoreForm>; store: Store; canWrite: boolean }>();
 const { t } = useText();

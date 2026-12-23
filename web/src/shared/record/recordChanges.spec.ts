@@ -112,6 +112,27 @@ describe('the order of records (W08.1, W10.3, W22.2)', () => {
     expect(order.records.value).toEqual(['a', 'b']);
   });
 
+  it.each([
+    ['network', ApiError.network(), 1], ['timeout', ApiError.timeout(), 1], ['5xx', refusal(503, 'UNAVAILABLE'), 1],
+    ['refusal', refusal(409, 'ORDER_MISMATCH'), 0], ['session', refusal(401, 'UNAUTHENTICATED'), 0],
+  ])('W10.3: only a lost answer to an order is told (%s)', async (_case, failure, times) => {
+    const { changes } = setUp();
+    const answerLost = vi.fn();
+    const order = withSetup(() => useRecordOrder<string>({ changes, load: () => Promise.resolve(['a', 'b']),
+      save: () => Promise.reject(failure), answerLost }));
+    await order.read();
+    await order.move(0, 1).catch(() => undefined);
+    expect(answerLost).toHaveBeenCalledTimes(times);
+  });
+
+  it('W10.3: reading again after a lost answer says nothing more when the server is still away', async () => {
+    const { changes } = setUp({ refresh: () => Promise.reject(ApiError.network()) });
+    await expect(changes.readAgain()).resolves.toBeUndefined();
+    expect(changes.message.value).toBeUndefined();
+    const broken = setUp({ refresh: () => Promise.reject(new Error('a defect')) });
+    await expect(broken.changes.readAgain()).rejects.toThrow('a defect');
+  });
+
   it('W08.1: a move while another change runs changes nothing', async () => {
     const { changes } = setUp();
     void changes.run(() => new Promise<void>(() => undefined));

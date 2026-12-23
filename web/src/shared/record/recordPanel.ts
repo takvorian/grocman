@@ -3,12 +3,12 @@ import { isApiError } from '@/api';
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import {
-  leaveRequestCount, TRY_AGAIN, trackUnsavedChanges, useForm, useRoutedRecord, type Form, type FormRules, type RoutedRecord,
-  type SaveContext, type StoredText,
+  leaveRequestCount, TRY_AGAIN, trackUnsavedChanges, useForm, useRoutedRecord, type Form, type FormRules,
+  type RoutedRecord, type SaveContext, type StoredText,
 } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
 import {
-  isRefusal, isSessionAnswer, useRecordChanges, type FieldChange, type RecordChanges,
+  isAnswerLost, useRecordChanges, type FieldChange, type RecordChanges,
 } from './recordChanges';
 
 /** A refused change of a record the user has left: its name and the reason. */
@@ -23,7 +23,8 @@ export interface RecordPanelProps {
   revision: number;
   /**
    * The changes of the list beside it (`RecordSection.changes`). They and the panel send the version of the same
-   * record, so they never overlap: while the panel saves they are blocked, and the panel's save waits for the one running.
+   * record, so they never overlap: while the panel saves they are blocked, and the panel's save waits for the one that
+   * runs.
    */
   changes: RecordChanges;
   /** The user chose the record on the page: its heading takes the focus once it is shown (Q-UX-1). */
@@ -59,7 +60,10 @@ export interface RecordPanelOptions<R, V extends object> {
   counts(current: R): Partial<R>;
   /** The record was saved or is gone: the lists of the page read again. */
   changed(): void;
-  /** What is said when someone else changed the record before a `change` beside the form; default: a text for any record. */
+  /**
+   * What is said when someone else changed the record before a `change` beside the form; default: a text for any
+   * record.
+   */
   conflict?: TextKey;
 }
 
@@ -81,9 +85,9 @@ export interface RecordPanelState<R, V extends object> {
    * `request` gets the record, sends its version and answers it as saved. The form goes on with the new version and
    * keeps its input, as the user changed both; the lists read again. Answers the saved record, or `undefined` when it
    * was not sent (`busy`) or refused. The panel says why it was refused; a failure (network, 5xx) is thrown on to the
-   * global handler, and the record is read again, as the server may have saved the change all the same. After a conflict a form with input keeps the version it was loaded with, so changes beside it are
-   * refused, too, until the user saves (and is offered "reload") or takes the input back; "reload" takes the message
-   * away.
+   * global handler, and the record is read again, as the server may have saved the change all the same. After a
+   * conflict a form with input keeps the version it was loaded with, so changes beside it are refused, too, until the
+   * user saves (and is offered "reload") or takes the input back; "reload" takes the message away.
    *
    * Leaving the record or the page waits for the answer, as for a save. If the user has left when it is a refusal, the
    * notice area says so with the name of the record: it is there on every page, the panel and its list are not.
@@ -99,8 +103,8 @@ export interface RecordPanelState<R, V extends object> {
  * W07.1, W08.1: the chosen record beside its list: loading (gone, failed, "try again"), the form, saving, and following
  * the changes made elsewhere on the page. One instance per record.
  */
-export function useRecordPanel<R extends { name: string; version: number }, V extends object>(props: Readonly<RecordPanelProps>,
-  options: RecordPanelOptions<R, V>): RecordPanelState<R, V> {
+export function useRecordPanel<R extends { name: string; version: number }, V extends object>(
+  props: Readonly<RecordPanelProps>, options: RecordPanelOptions<R, V>): RecordPanelState<R, V> {
   const record = shallowRef<R>();
   const heading = ref<HTMLElement | null>(null);
   /** Leaving the record cancels its requests, so a page left behind reports no failure. */
@@ -178,7 +182,9 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     }
   }
 
-  /** The last refusal whose reason the user may not have seen, as leaving waited for it; and the requests to leave then. */
+  /**
+   * The last refusal whose reason the user may not have seen, as leaving waited for it; and the requests to leave then.
+   */
   let unread: { message: StoredText; name: string; leaveRequests: number } | undefined;
   const beside = useRecordChanges({
     refresh: () => Promise.resolve(options.changed()),
@@ -227,7 +233,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
         options.changed();
       }, field);
     } catch (error) {
-      if (isApiError(error) && !isRefusal(error) && !isSessionAnswer(error)) {
+      if (isAnswerLost(error)) {
         void readAfterFailure(before);
       }
       throw error;

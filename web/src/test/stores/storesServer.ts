@@ -10,8 +10,8 @@ import {
 import { bySortOrder, installRecords, refusedName } from '@/test/masterData/recordsServer';
 
 /**
- * Test support only: the stores and product groups API of the backend (StoreController, ProductGroupController and their
- * services) as a stand-in for `FakeServer`. Codes and the order of the checks are those of the backend. The state is
+ * Test support only: the stores and product groups API of the backend (StoreController, ProductGroupController and
+ * their services) as a stand-in for `FakeServer`. Codes and the order of the checks are those of the backend. The state is
  * plain data the tests read and change.
  */
 export const STORES_PATH = '/api/v1/stores';
@@ -141,7 +141,9 @@ function installLogos(server: FakeServer, state: StoresState, nextId: () => numb
   server.on('DELETE', LOGO, (request, match) => setLogo(request, find(match), () => undefined));
 }
 
-/** `ProductGroupOrderService`: the default order (versions of the groups) and that of a store (versions of its places). */
+/**
+ * `ProductGroupOrderService`: the default order (versions of the groups) and that of a store (versions of its places).
+ */
 function installOrders(server: FakeServer, state: StoresState): void {
   const storeOf = (request: Request) => new URL(request.url).searchParams.get('storeId');
   const isUnknown = (id: string | null) => id !== null && !state.stores.some((entry) => String(entry.id) === id);

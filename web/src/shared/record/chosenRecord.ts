@@ -1,5 +1,7 @@
 import { computed, onMounted, readonly, ref, watch, type ComputedRef, type Ref } from 'vue';
-import { onBeforeRouteUpdate, useRoute, useRouter, type LocationQuery, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router';
+import {
+  onBeforeRouteUpdate, useRoute, useRouter, type LocationQuery, type RouteLocationNormalized, type RouteLocationRaw,
+} from 'vue-router';
 import { confirmLeave, navigateAfterSave, parseRecordId, type LeaveRequests } from '@/shared/form';
 import type { RecordPanelHandle } from './recordPanel';
 
@@ -54,7 +56,8 @@ function askOnce(to: RouteLocationNormalized): Promise<boolean> {
  * `panel` is the panel on the page: `useTemplateRef<RecordPanelHandle<Unit>>('panel')` with `<UnitPanel ref="panel">`.
  */
 export function useChosenRecord<R extends { id: number }>(routeName: string, parameter: string,
-  panel: Readonly<Ref<RecordPanelHandle<R> | null>>, { yieldsTo = [], hash }: ChosenRecordOptions = {}): ChosenRecord<R> {
+  panel: Readonly<Ref<RecordPanelHandle<R> | null>>, { yieldsTo = [], hash }: ChosenRecordOptions = {}):
+  ChosenRecord<R> {
   const route = useRoute();
   const router = useRouter();
   function chosenIn(query: LocationQuery): string | undefined {
@@ -79,7 +82,8 @@ export function useChosenRecord<R extends { id: number }>(routeName: string, par
   onMounted(tidyAddress);
   watch(() => route.query, tidyAddress);
 
-  const linkTo = (recordId: number): RouteLocationRaw => ({ name: routeName, query: { [parameter]: String(recordId) }, hash });
+  const linkTo = (recordId: number): RouteLocationRaw =>
+    ({ name: routeName, query: { [parameter]: String(recordId) }, hash });
   return {
     param,
     id,

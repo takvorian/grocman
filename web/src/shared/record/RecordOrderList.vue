@@ -9,16 +9,17 @@ import { useRecordOrder, type OrderListHandle } from './recordOrder';
 
 /**
  * W08.1, W10.3: all records of a list in their own order, moved by dragging, with the keyboard or the buttons; saved
- * when dropped. The page shows it in place of the table (`OrderToggle`) or all the time: the order concerns every record,
- * whatever a table filters and sorts. The slot `item` draws a row (`index` counts from 0; `busy`: a change runs or the
- * records are being read, so block the row's own controls, too); without it a row is the record's name.
+ * when dropped. The page shows it in place of the table (`OrderToggle`) or all the time: the order concerns every
+ * record, whatever a table filters and sorts. The slot `item` draws a row (`index` counts from 0; `busy`: a change runs
+ * or the records are being read, so block the row's own controls, too); without it a row is the record's name.
  *
  * A page without a table lets its `RecordSection` wait for this list instead: `reload: () => order.value?.settled() ??
  * Promise.resolve()` (`OrderListHandle`). The menus of the rows then stay blocked until their versions are up to date,
  * and the focus finds them enabled again.
  *
  * `changes` are those of the page (`RecordSection.changes`): a refused order is said in the page's `RecordMessage` and
- * runs the page's `refresh`, whose `revision` makes this list read again, too. Other changes of the same records (back
+ * runs the page's `refresh`, whose `revision` makes this list read again, too; so does one whose answer was lost, also
+ * when the page shows another list by then. Other changes of the same records (back
  * to the default order) run through the same `changes`, so that both block each other and share the message.
  *
  * `load` belongs to one source for the life of the list. For another source (the order of another store) give the list
@@ -50,7 +51,10 @@ const leaving = new AbortController();
 onScopeDispose(() => leaving.abort());
 
 const order = useRecordOrder<R>({ changes: props.changes, load: () => props.load(leaving.signal),
-  save: (reordered) => props.save(reordered), saved: (before, saved) => props.saved?.(before, saved) });
+  save: (reordered) => props.save(reordered), saved: (before, saved) => props.saved?.(before, saved),
+  answerLost: () => {
+    void (isFocusLost() ? props.changes.readAgain() : keepingFocus(() => props.changes.readAgain()));
+  } });
 const { records } = order;
 const status = computed(() => (order.loaded.value ? 'ready' : failed.value ? 'failed' : 'loading'));
 

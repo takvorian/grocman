@@ -82,25 +82,25 @@ async function expectFocusOnPage(): Promise<void> {
 }
 
 describe('stores (W10.1)', () => {
-  it('W10.1: logo or name on the colour, products and active, in the user\'s order', async () => {
+  it('W10.1: logo or name on the colour, description, products and active, in the user\'s order', async () => {
     const { server } = await renderPage();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Stores & product groups');
     expect(within(table()).getAllByRole('columnheader').map((head) => plain(head.textContent)))
-      .toEqual(['Name', 'Logo', 'Products', 'Active', 'Actions']);
+      .toEqual(['Name', 'Logo', 'Description', 'Products', 'Active', 'Actions']);
     expect(rowsOf(table())).toEqual([
-      ['ALDI', '', '48', 'Yes'],
-      ['REWE', 'REWE', '17', 'Yes'],
-      ['Market', 'Market', '0', 'Yes'],
-      ['Café', 'Café', '0', 'No'],
+      ['ALDI', '', 'Main street', '48', 'Yes'],
+      ['REWE', 'REWE', '–', '17', 'Yes'],
+      ['Market', 'Market', '–', '0', 'Yes'],
+      ['Café', 'Café', '–', '0', 'No'],
     ]);
     expect(table().querySelector('img')).toHaveAttribute('src', '/api/v1/files/7');
     expect(lastQuery(server, STORES_PATH)).toMatchObject({ sort: 'sortOrder,asc' });
   });
 
-  it('W10.1, W00.6: description, receipt text, colour and position are columns on demand', async () => {
+  it('W10.1, W00.6: receipt text, colour and position are columns on demand', async () => {
     const { user } = await renderPage();
     await user.click(part('Stores').getByRole('button', { name: 'Columns' }));
-    for (const name of ['No.', 'Colour', 'Description', 'Receipt text']) {
+    for (const name of ['No.', 'Colour', 'Receipt text']) {
       const choice = await screen.findByRole('checkbox', { name });
       expect(choice).not.toBeChecked();
       await user.click(choice);
@@ -112,7 +112,7 @@ describe('stores (W10.1)', () => {
     await renderPage('/stores?store=2', { user: { ...withPermissions(...WRITER), language: 'de' }, storedLanguage: 'de' });
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Einkaufsstätten & Produktgruppen');
     expect(rowsOf(await screen.findByRole('table', { name: 'Einkaufsstätten' }))[0]).toEqual(
-      ['ALDI', '', '48', 'Ja']);
+      ['ALDI', '', 'Main street', '48', 'Ja']);
     expect(await screen.findByRole('heading', { name: 'Einkaufsstätte „REWE“' })).toBeInTheDocument();
     expect(screen.getByLabelText('Logo hochladen')).toHaveAccessibleDescription(/^PNG, JPEG oder GIF, höchstens 10 MiB\./);
     expect(screen.getByRole('combobox', { name: 'Reihenfolge für' })).toHaveDisplayValue('Standardreihenfolge');
@@ -729,6 +729,85 @@ describe('the order of the product groups for a store (W10.3, FM-L-3)', () => {
     await user.click(screen.getByRole('button', { name: 'Move “Household” up' }));
     await vi.waitFor(() => expect(state.groups.map(({ sortOrder }) => sortOrder)).toEqual([1, 4, 2, 3]));
     expect(screen.queryByText(CONFLICT)).toBeNull();
+  });
+
+  /** The server saves the order, but its answer is lost, once; `hold` delays the saving. */
+  function loseAnswer(path: string, hold: Promise<void> = Promise.resolve()) {
+    let lost = false;
+    return (server: FakeServer) => {
+      const answer = server.handlerFor('PUT', path);
+      server.on('PUT', path, async (request) => {
+        if (lost) {
+          return answer(request);
+        }
+        lost = true;
+        await hold;
+        await answer(request);
+        throw new TypeError('connection reset');
+      });
+    };
+  }
+  const UNREACHABLE = 'The server cannot be reached.';
+
+  it('W10.3: a lost answer to a move in the order of a store: it is shown as saved, and the next move works', async () => {
+    const { user, state } = await renderPage('/stores', { before: loseAnswer(GROUP_ORDER_PATH) });
+    const list = await chooseSource(user, 'REWE');
+    await readyToMove('Move “Bread” up');
+    await user.click(screen.getByRole('button', { name: 'Move “Bread” up' }));
+    expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
+    await vi.waitFor(() => expect(orderOf(list)).toEqual(['Bread', 'Fruit', 'Frozen', 'Household']));
+    expect(await screen.findByText(OWN)).toBeInTheDocument();
+    await expectFocusOnPage();
+    await readyToMove('Move “Frozen” up');
+    await user.click(screen.getByRole('button', { name: 'Move “Frozen” up' }));
+    await vi.waitFor(() => expect(state.orders[2]?.map(({ id }) => id)).toEqual([2, 3, 1, 4]));
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+  });
+
+  it('W10.3, FM-L-3: the default order whose answer is lost after a store was chosen is shown there as saved', async () => {
+    let lose: () => void = () => undefined;
+    const { user } = await renderPage('/stores', { before: loseAnswer(GROUP_ORDER_PATH, new Promise((resolve) => {
+      lose = resolve;
+    })) });
+    await user.click(screen.getByRole('button', { name: 'Move “Frozen” up' }));
+    const list = await chooseSource(user, 'REWE');
+    expect(orderOf(list)).toEqual(['Fruit', 'Bread', 'Frozen', 'Household']); // the server has not saved it yet
+    lose();
+    expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
+    await vi.waitFor(() => expect(orderOf(list)).toEqual(['Fruit', 'Frozen', 'Bread', 'Household']));
+  });
+
+  it('W10.1, W10.3: a lost answer to the order of the stores: the stores and the choice of an order are read again',
+    async () => {
+      const { user } = await renderPage('/stores', { before: loseAnswer(`${STORES_PATH}/order`) });
+      await user.click(part('Stores').getByRole('button', { name: 'Change order' }));
+      await user.click(await screen.findByRole('button', { name: 'Move “REWE” up' }));
+      expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
+      await vi.waitFor(() => expect(orderOf(screen.getByRole('list', { name: 'Stores in their order' })).slice(0, 2))
+        .toEqual(['REWE', 'ALDI']));
+      await vi.waitFor(() => expect(within(source()).getAllByRole('option').slice(1, 3).map((option) =>
+        option.textContent?.trim())).toEqual(['REWE', 'ALDI']));
+    });
+
+  it('W10.3: while the server stays away the order is asked for once more, not again and again', async () => {
+    let away = false;
+    const { user, server } = await renderPage('/stores', { before: (fake) => {
+      for (const method of ['GET', 'PUT']) {
+        const answer = fake.handlerFor(method, GROUP_ORDER_PATH);
+        fake.on(method, GROUP_ORDER_PATH, (request) => (away ? Promise.reject(new TypeError('offline')) : answer(request)));
+      }
+    } });
+    const list = await groupOrder();
+    const before = server.requestsTo('GET', GROUP_ORDER_PATH).length;
+    away = true;
+    await user.click(screen.getByRole('button', { name: 'Move “Bread” up' }));
+    expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
+    await vi.waitFor(() => expect(server.requestsTo('GET', GROUP_ORDER_PATH)).toHaveLength(before + 1));
+    await settle();
+    expect(server.requestsTo('GET', GROUP_ORDER_PATH)).toHaveLength(before + 1);
+    expect(screen.getAllByText(UNREACHABLE)).toHaveLength(1);
+    expect(orderOf(list)).toEqual(['Fruit', 'Bread', 'Frozen', 'Household']);
+    await expectFocusOnPage();
   });
 
   it('W10.3: of two readings of one order the later one counts, whichever is answered last', async () => {

@@ -38,7 +38,9 @@ export interface FieldChange {
 }
 
 export interface RecordChanges {
-  /** Changes are blocked: one of these runs, or something else holds them (`blockedBy`). Show the controls as blocked. */
+  /**
+   * Changes are blocked: one of these runs, or something else holds them (`blockedBy`). Show the controls as blocked.
+   */
   readonly busy: ComputedRef<boolean>;
   /** One of these changes or a deletion (its question included) runs. */
   readonly running: ComputedRef<boolean>;
@@ -59,17 +61,27 @@ export interface RecordChanges {
    * a refusal of the value of that field is said there.
    */
   run(change: () => Promise<void>, field?: FieldChange): Promise<void>;
+  /**
+   * Reads the records again (`refresh`) after a change whose answer was lost (`isAnswerLost`). The failure of the
+   * change is reported already, so nothing more is said when the server is still away.
+   */
+  readAgain(): Promise<void>;
   /** `useDeletion().remove`, one at a time with the other changes. */
   remove(request: DeletionRequest): Promise<boolean>;
 }
 
-export function isSessionAnswer(error: unknown): boolean {
+function isSessionAnswer(error: unknown): boolean {
   return SESSION_CODES.some((code) => isApiError(error, code));
 }
 
 /** The server decided against the change (4xx), so it was not made; after any other failure nobody knows. */
-export function isRefusal(error: unknown): error is ApiError {
+function isRefusal(error: unknown): error is ApiError {
   return isApiError(error) && error.status >= BAD_REQUEST && error.status < SERVER_ERROR && !isSessionAnswer(error);
+}
+
+/** Network, timeout, 5xx: whether the change was saved, only the records say. */
+export function isAnswerLost(error: unknown): boolean {
+  return isApiError(error) && !isRefusal(error) && !isSessionAnswer(error);
 }
 
 /**
@@ -163,6 +175,15 @@ export function useRecordChanges(options: RecordChangesOptions): RecordChanges {
         return;
       }
       await follow(keepingFocus(() => send(change, field)));
+    },
+    async readAgain() {
+      try {
+        await options.refresh();
+      } catch (error) {
+        if (!isApiError(error)) {
+          throw error;
+        }
+      }
     },
     async remove(request) {
       if (busy.value) {

@@ -4,8 +4,8 @@ import { api, call } from '@/api';
 import { textKey, useText } from '@/shared/i18n';
 import { booleanFilter, DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
 import {
-  OrderToggle, PageNote, RecordLink, RecordMessage, RecordOrderList, RecordSection, useChosenRecord, useRecordActions,
-  useRecordSection, type RecordPanelHandle,
+  ListAndPanel, OrderToggle, PageNote, RecordLink, RecordMessage, RecordOrderList, RecordSection, useChosenRecord,
+  useRecordActions, useRecordSection, type RecordPanelHandle,
 } from '@/shared/record';
 import { UiBadge, UiButton, UiColorMarker } from '@/shared/ui';
 import StoreCreateDialog from './StoreCreateDialog.vue';
@@ -14,10 +14,10 @@ import StoreLogo from './StoreLogo.vue';
 import StorePanel from './StorePanel.vue';
 import { deleteStore, loadAllStores, loadStore, reorderStores, updateStore, type Store } from './storesApi';
 
-/** W10.1: the stores with the chosen one below them; "change order" shows all of them in their order. */
+/** W10.1: the stores with the chosen one beside them; "change order" shows all of them in their order. */
 const props = defineProps<{ canWrite: boolean }>();
 const emit = defineEmits<{
-  /** The stores or their order have changed: the choice of an order beside them reads them again. */
+  /** The stores or their order have changed: the choice of an order below reads them again. */
   changed: [];
   /** The rows are on the page (once), so what stands below them does not move any more. */
   shown: [];
@@ -31,7 +31,7 @@ const section = useRecordSection<Store>({ chosen, reload: (): Promise<void> => {
   return stores.reload();
 } });
 const { creating, ordering, revision, refresh } = section;
-/** Someone else changed the stores, as found out beside this list. */
+/** Someone else changed the stores, as found out in the product groups. */
 defineExpose({ refresh });
 
 const columns = listColumns<Store>()([
@@ -44,7 +44,7 @@ const columns = listColumns<Store>()([
     sortField: 'sortOrder', hiddenByDefault: true },
   { key: 'color', label: textKey('web.stores.store.color'), value: (store) => store.color, hiddenByDefault: true },
   { key: 'description', label: textKey('web.stores.store.description'), value: (store) => store.description,
-    width: { min: 7.5, max: 12 }, hiddenByDefault: true },
+    width: { min: 7.5, max: 12 } },
   { key: 'receiptText', label: textKey('web.stores.store.receiptText'), value: (store) => store.receiptText,
     width: { min: 7.5, max: 12 }, hiddenByDefault: true },
   { key: 'products', label: textKey('web.stores.products'), type: 'number', value: ({ usage }) => usage.products },
@@ -60,7 +60,8 @@ const actions = useRecordActions<Store>({
   activation: {
     inUseCode: 'STORE_IN_USE',
     load: loadStore,
-    save: (store, active) => updateStore(store.id, { ...storeBody(storeValues(store)), active, version: store.version }),
+    save: (store, active) => updateStore(store.id,
+      { ...storeBody(storeValues(store)), active, version: store.version }),
   },
 });
 
@@ -94,28 +95,35 @@ watch(stores.status, () => emit('shown'), { once: true, flush: 'post' });
       <OrderToggle v-model="ordering" />
       <UiButton icon="add" :label="t('web.stores.store.new')" @click="creating = true" />
     </template>
-    <RecordMessage :changes="section.changes" :actions="actions" />
-    <RecordOrderList v-if="canWrite && ordering" :label="t('web.stores.store.orderTitle')" :load="loadAllStores"
-      :save="reorderStores" :revision="revision" :changes="section.changes" :saved="section.orderSaved">
-      <template #item="{ record }">
-        <StoreLogo v-if="record.logoFileId !== undefined" :store="record" />
-        <UiColorMarker v-else :color="record.color" :label="record.name" />
-        <span v-if="record.logoFileId !== undefined">{{ record.name }}</span>
-        <UiBadge v-if="!record.active" tone="muted">{{ t('web.stores.inactive') }}</UiBadge>
+    <ListAndPanel>
+      <template #list>
+        <RecordMessage :changes="section.changes" :actions="actions" />
+        <RecordOrderList v-if="canWrite && ordering" :label="t('web.stores.store.orderTitle')" :load="loadAllStores"
+          :save="reorderStores" :revision="revision" :changes="section.changes" :saved="section.orderSaved">
+          <template #item="{ record }">
+            <StoreLogo v-if="record.logoFileId !== undefined" :store="record" />
+            <UiColorMarker v-else :color="record.color" :label="record.name" />
+            <span v-if="record.logoFileId !== undefined">{{ record.name }}</span>
+            <UiBadge v-if="!record.active" tone="muted">{{ t('web.stores.inactive') }}</UiBadge>
+          </template>
+        </RecordOrderList>
+        <DataTable v-else :list="stores">
+          <template #cell-name="{ row, text }">
+            <RecordLink :chosen="chosen" :record-id="row.id">{{ text }}</RecordLink>
+          </template>
+          <template #cell-logo="{ row }"><StoreLogo :store="row" /></template>
+          <template #cell-color="{ text }"><UiColorMarker :color="text" :label="text" /></template>
+        </DataTable>
+        <PageNote>{{ t('web.stores.store.deleteHint') }}</PageNote>
       </template>
-    </RecordOrderList>
-    <DataTable v-else :list="stores">
-      <template #cell-name="{ row, text }">
-        <RecordLink :chosen="chosen" :record-id="row.id">{{ text }}</RecordLink>
+      <template #panel>
+        <StorePanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
+          :id-param="chosen.param.value" :can-write="canWrite" :revision="revision" :changes="section.changes"
+          :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
+        <PageNote v-else placeholder>{{ canWrite ? t('web.stores.store.choose')
+          : t('web.stores.store.chooseToView') }}</PageNote>
       </template>
-      <template #cell-logo="{ row }"><StoreLogo :store="row" /></template>
-      <template #cell-color="{ text }"><UiColorMarker :color="text" :label="text" /></template>
-    </DataTable>
-    <StorePanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
-      :id-param="chosen.param.value" :can-write="canWrite" :revision="revision" :changes="section.changes"
-      :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
-    <PageNote v-else placeholder>{{ canWrite ? t('web.stores.store.choose') : t('web.stores.store.chooseToView') }}</PageNote>
-    <PageNote>{{ t('web.stores.store.deleteHint') }}</PageNote>
+    </ListAndPanel>
     <StoreCreateDialog v-if="canWrite" :open="creating" @close="creating = false" @created="section.created" />
   </RecordSection>
 </template>

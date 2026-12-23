@@ -6,7 +6,6 @@
 export { default as ListAndPanel } from './ListAndPanel.vue';
 export { default as OrderToggle } from './OrderToggle.vue';
 export { default as PageNote } from './PageNote.vue';
-export { default as PinnedPanel } from './PinnedPanel.vue';
 export { default as RecordCreateDialog } from './RecordCreateDialog.vue';
 export { default as RecordLink } from './RecordLink.vue';
 export { default as RecordMessage } from './RecordMessage.vue';
