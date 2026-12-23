@@ -27,6 +27,12 @@ export interface ChosenRecordOptions {
   yieldsTo?: readonly string[];
 }
 
+/** A parameter of an address: an empty one counts as absent, one given several times as its first value. */
+function valueIn(query: LocationQuery, parameter: string): string | undefined {
+  const given = query[parameter];
+  return (Array.isArray(given) ? given[0] : given) || undefined;
+}
+
 /** One question per navigation, however many lists of the page watch the address. */
 const questions = new WeakMap<RouteLocationNormalized, Promise<boolean>>();
 
@@ -49,8 +55,7 @@ export function useChosenRecord<R extends { id: number }>(routeName: string, par
   const route = useRoute();
   const router = useRouter();
   function chosenIn(query: LocationQuery): string | undefined {
-    const value = yieldsTo.some((other) => typeof query[other] === 'string') ? undefined : query[parameter];
-    return typeof value === 'string' ? value : undefined;
+    return yieldsTo.some((other) => valueIn(query, other) !== undefined) ? undefined : valueIn(query, parameter);
   }
   const param = computed(() => chosenIn(route.query));
   const id = computed(() => parseRecordId(param.value));
@@ -60,15 +65,16 @@ export function useChosenRecord<R extends { id: number }>(routeName: string, par
   });
   onBeforeRouteUpdate((to, from) => (chosenIn(to.query) === chosenIn(from.query) ? true : askOnce(to)));
 
-  /** The address says what is shown: a record that yields to another list's is not named in it. */
-  async function dropYielded(): Promise<void> {
-    if (param.value === undefined && typeof route.query[parameter] === 'string') {
+  /** The address says what is shown: the record once, and not one that yields to another list's, nor an empty name. */
+  async function tidyAddress(): Promise<void> {
+    if (parameter in route.query && route.query[parameter] !== param.value) {
       const others = Object.entries(route.query).filter(([name]) => name !== parameter);
-      await router.replace({ name: routeName, query: Object.fromEntries(others) });
+      const own = param.value === undefined ? [] : [[parameter, param.value]];
+      await router.replace({ name: routeName, query: Object.fromEntries([...others, ...own]) });
     }
   }
-  onMounted(dropYielded);
-  watch(() => route.query, dropYielded);
+  onMounted(tidyAddress);
+  watch(() => route.query, tidyAddress);
 
   const linkTo = (recordId: number): RouteLocationRaw => ({ name: routeName, query: { [parameter]: String(recordId) } });
   return {
