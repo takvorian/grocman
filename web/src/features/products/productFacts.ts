@@ -70,7 +70,7 @@ export function useProductFacts(): (product: Product) => FactGroup[] {
   }
 
   function nutrition({ nutrition: table }: Product): Fact[] {
-    return table === undefined ? [] : [
+    return table === undefined || NUTRIENTS.every(({ field }) => table[field] === undefined) ? [] : [
       ...fact(t('web.products.nutrition.reference'), format.amount(table.refAmount, table.refUnit.abbreviation)),
       ...NUTRIENTS.flatMap(({ field, label }) => fact(t(label),
         table[field] === undefined ? undefined : format.number(table[field], 4))),

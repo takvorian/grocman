@@ -154,13 +154,27 @@ export function productValues(product: Product): ProductForm {
   };
 }
 
+/** W04.7: the values of a copy: a name of its own, and no label text, so that its label shows that name (W04.8). */
+export function copyValues(source: Product, nameOf: (name: string) => string): ProductForm {
+  return { ...productValues(source), name: copyName(source.name, nameOf), labelText: '' };
+}
+
+/** `nameOf` adds the "(copy)" of the language; a long name of the source is shortened so that the result is valid. */
+function copyName(source: string, nameOf: (name: string) => string): string {
+  const characters = Array.from(source);
+  while (characters.length > 0 && nameOf(characters.join('').trimEnd()).length > NAME_MAX_LENGTH) {
+    characters.pop();
+  }
+  return nameOf(characters.join('').trimEnd());
+}
+
 const idIn = (value: string): number | undefined => (value === '' ? undefined : Number(value));
 const numberIn = (value: string): number | undefined => toApiNumber(value) ?? undefined;
 const textIn = (value: string): string | undefined => value.trim() || undefined;
 
-/** FM-NU: a table with no value at all is none; a missing reference amount or unit gets the server's (FM-NU-2). */
+/** FM-NU-1: a reference without any value is no table; a missing reference amount or unit gets the server's (FM-NU-2). */
 function nutritionBody(form: NutritionForm): NutritionRequest | undefined {
-  return Object.values(form).every((value) => value === '') ? undefined : {
+  return NUTRIENTS.every(({ field }) => form[field] === '') ? undefined : {
     refAmount: numberIn(form.refAmount), refUnitId: idIn(form.refUnitId),
     ...Object.fromEntries(NUTRIENTS.map(({ field }) => [field, numberIn(form[field])])),
   };

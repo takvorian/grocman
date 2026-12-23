@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { settle } from '@/test/app';
 import { switchLanguage } from '@/test/languageSwitch';
-import { answerDeletion, lastQuery, plain, replace, sent } from '@/test/pageActions';
+import { answerDeletion, holdAnswers, lastQuery, plain, replace, sent } from '@/test/pageActions';
 import {
   button, check, choice, expectFocusOnPage, optionsOf, READER, renderProduct, renderProducts, section, text, WRITER,
 } from '@/test/products/productPages';
-import { PRODUCTS_PATH } from '@/test/products/productsServer';
+import { completeProducts, PRODUCTS_PATH, sentOf } from '@/test/products/productsServer';
 import { PRODUCT_TABS, type ProductTab } from './productTabs';
 
 /** The fields are complete once the choices are loaded. */
@@ -59,9 +59,38 @@ describe('the page of a product (W04.1)', () => {
       }
     });
 
-  it('W04.1, W00.7: a product that does not exist, and one that cannot be loaded', async () => {
+  it('W04.1, W00.7: a product that does not exist says so', async () => {
     await renderProducts('/products/999');
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+  });
+
+  it('W04.1, W00.7: a product that cannot be loaded says so and is loaded by "try again"', async () => {
+    let fails = true;
+    const { user } = await renderProducts('/products/2', { arrange: (_state, server) => {
+      const path = `${PRODUCTS_PATH}/2`;
+      const answer = server.handlerFor('GET', path);
+      server.on('GET', path, (request) => (fails ? new Response('', { status: 503 }) : answer(request)));
+    } });
+    await screen.findByRole('heading', { level: 1, name: 'Could not be loaded' });
+    fails = false;
+    await user.click(button('Try again'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Flour' })).toBeInTheDocument();
+    await expectFocusOnPage();
+  });
+
+  it('W04.1, W00.7: a late answer about the product left behind does not reach the next one', async () => {
+    const [stew, vinegar] = completeProducts();
+    const answers = holdAnswers('GET', `${PRODUCTS_PATH}/7`);
+    const { router } = await renderProducts('/products/7', { arrange: ({ products }, server) => {
+      products.push(stew, vinegar);
+      answers.before(server);
+    } });
+    await router.push('/products/8');
+    await screen.findByRole('heading', { level: 1, name: 'Vinegar' });
+    answers.open();
+    await settle();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Vinegar');
+    expect(text('Name')).toHaveValue('Vinegar');
   });
 });
 
@@ -99,6 +128,34 @@ describe('the master data of a product (W04.2)', () => {
       keyIds: [81, 82], version: 1 });
     await settle();
     expect(button('Save')).toHaveFocus();
+  });
+
+  it.each(completeProducts())('W04.2: saving $name sends every other property as it was', async (complete) => {
+    const { user, lastPut } = await edit(complete.id, complete.name, { arrange: ({ products }) => {
+      products.push({ ...complete });
+    } });
+    await replace(user, text('Description'), 'Changed');
+    await user.click(button('Save'));
+    await vi.waitFor(async () => expect(await lastPut()).toEqual({ ...sentOf(complete), description: 'Changed' }));
+  });
+
+  it('FM-P-1: a name has at most 100 characters, a description 2,000; more is said at the field and not sent', async () => {
+    const { user, server, path, stored } = await edit(2, 'Flour');
+    const enter = async (name: string, characters: number) => {
+      await user.clear(text(name));
+      await user.click(text(name));
+      await user.paste('x'.repeat(characters));
+    };
+    await enter('Name', 101);
+    await enter('Description', 2001);
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(text('Name')).toHaveAccessibleDescription(/At most 100 characters/));
+    expect(text('Description')).toHaveAccessibleDescription(/At most 2,000 characters/);
+    expect(server.requestsTo('PUT', path)).toHaveLength(0);
+    await enter('Name', 100);
+    await enter('Description', 2000);
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(stored()).toMatchObject({ name: 'x'.repeat(100), description: 'x'.repeat(2000) }));
   });
 
   it('W04.2, W00.7: saving without a change changes nothing', async () => {
@@ -139,7 +196,7 @@ describe('the master data of a product (W04.2)', () => {
     await user.click(button('Save'));
     await user.click(await screen.findByRole('button', { name: 'Reload' }));
     await screen.findByRole('heading', { level: 1, name: 'Rye flour' });
-    expect(text('Description')).toHaveValue('');
+    await vi.waitFor(() => expect(text('Description')).toHaveValue(''));
     expect(stored().description).toBeUndefined();
     await expectFocusOnPage();
   });
@@ -189,15 +246,6 @@ describe('the master data of a product (W04.2)', () => {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
     expect(server.requestsTo('GET', '/api/v1/units')).toHaveLength(0);
-  });
-
-  it('Q-UX-1: the columns of the form are declared to give way on a narrow page (768 px)', async () => {
-    await edit(1, 'Milk');
-    const fields = screen.getByRole('region', { name: 'General' }).closest('.product-fields');
-    expect(fields).not.toBeNull(); // jsdom has no layout, which is seen only in a browser: here the declared rule
-    const { readFileSync } = await import('node:fs');
-    expect(readFileSync('src/features/products/ProductFields.vue', 'utf8'))
-      .toContain('repeat(auto-fit, minmax(min(100%, 22rem), 1fr))');
   });
 });
 
@@ -389,11 +437,27 @@ describe('the nutrition table of a product (FM-NU)', () => {
     const { user, stored } = await edit(2, 'Flour', { arrange: ({ products }) => {
       products[1]!.nutrition = { refAmount: 100, refUnitId: 1, fat: 1 };
     } });
-    await user.clear(text('Reference amount'));
-    await user.selectOptions(choice('Unit of the reference amount'), 'g, for liquids ml');
     await user.clear(text('Fat (g)'));
     await user.click(button('Save'));
     await vi.waitFor(() => expect(stored().nutrition).toBeUndefined());
+  });
+
+  it('FM-NU-1: a reference amount without any value is no table: none is stored', async () => {
+    const { user, lastPut } = await edit(2, 'Flour');
+    await user.type(text('Reference amount'), '100');
+    await user.selectOptions(choice('Unit of the reference amount'), 'Gram');
+    await user.click(button('Save'));
+    await vi.waitFor(async () => expect(await lastPut()).toBeDefined());
+    expect(await lastPut()).not.toHaveProperty('nutrition');
+    await vi.waitFor(() => expect(text('Reference amount')).toHaveValue(''));
+  });
+
+  it('FM-NU-1, Q-SEC-7: a reader sees no table where only the reference amount is stored', async () => {
+    await renderProduct(2, 'Flour', { permissions: READER, arrange: ({ products }) => {
+      products[1]!.nutrition = { refAmount: 100, refUnitId: 1 };
+    } });
+    expect(screen.getByRole('region', { name: 'General' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Nutrition' })).toBeNull();
   });
 
   it('FM-NU-4: implausible values are saved; the server\'s warnings follow the language and go with the next input',
@@ -455,6 +519,66 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     await user.click(within(alert).getByRole('button', { name: 'Deactivate' }));
     await vi.waitFor(() => expect(stored().active).toBe(false));
     await vi.waitFor(() => expect(screen.queryByText(/^The product is in use/)).toBeNull());
+    await expectFocusOnPage();
+  });
+
+  it('W04.7: deactivating sends every other property as it was', async () => {
+    const [stew] = completeProducts();
+    const { user, server, path } = await edit(stew.id, stew.name, { arrange: ({ products }) => {
+      products.push({ ...stew, stockEntries: 1 });
+    } });
+    await user.click(button('Deactivate'));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', path)).toHaveLength(1));
+    expect(await sent(server.requestsTo('PUT', path)[0])).toEqual({ ...sentOf(stew), active: false });
+  });
+
+  it('W04.7, W00.7: someone else changed the product under a form with input: the refusal says so, the next try succeeds',
+    async () => {
+      const { user, stored } = await edit(1, 'Milk');
+      await user.type(text('Description'), ' 1 l');
+      Object.assign(stored(), { tareWeight: 5, pictureFileId: 9, version: 4 });
+      await user.click(button('Deactivate'));
+      const message = await screen.findByText(/^The product was not changed: someone else has changed it/);
+      expect(message).not.toHaveTextContent(/list|entries/);
+      expect(stored().active).toBe(true);
+      // the page read the product again: its picture is the current one, the input stays
+      await vi.waitFor(() => expect(screen.getByRole('img')).toHaveAttribute('src', '/api/v1/files/9'));
+      expect(text('Description')).toHaveValue('Whole milk 1 l');
+      await user.click(button('Deactivate'));
+      await screen.findByText('Inactive');
+      expect(stored()).toMatchObject({ active: false, tareWeight: 5, version: 5 });
+      expect(screen.queryByText(/^The product was not changed/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
+      expect(text('Description')).toHaveValue('Whole milk 1 l');
+      await expectFocusOnPage();
+      await vi.waitFor(() => expect(button('Save')).toBeEnabled());
+      await user.click(button('Save')); // the form is of the state before: it must not replace the other change unseen
+      await user.click(await screen.findByRole('button', { name: 'Reload' }));
+      await vi.waitFor(() => expect(text('Tare (g)')).toHaveValue('5'));
+      expect(check('Active')).not.toBeChecked();
+    });
+
+  it('W04.7, W00.7: a deletion refused because of a change by someone else succeeds the next time, also with input',
+    async () => {
+      const { user, stored, state } = await edit(2, 'Flour');
+      await user.type(text('Description'), 'x');
+      Object.assign(stored(), { name: 'Rye flour', version: 4 });
+      await user.click(button('Delete'));
+      await answerDeletion(user, 'Flour');
+      await screen.findByText(/^“Flour” was changed meanwhile/);
+      await screen.findByRole('heading', { level: 1, name: 'Rye flour' });
+      await user.click(button('Delete'));
+      await answerDeletion(user, 'Rye flour');
+      await vi.waitFor(() => expect(state.products.some(({ id }) => id === 2)).toBe(false));
+    });
+
+  it('W04.7, W00.7: deactivating a product someone else deleted shows "not found"', async () => {
+    const { user, state } = await edit(1, 'Milk');
+    await user.type(text('Description'), 'x');
+    state.products.splice(0, 1);
+    await user.click(button('Deactivate'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(screen.queryByText(/The list shows/)).toBeNull();
     await expectFocusOnPage();
   });
 

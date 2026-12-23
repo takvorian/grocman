@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   FormActions, FormStatus, navigateAfterSave, RecordUnavailable, useForm, useRoutedRecord, type Form,
 } from '@/shared/form';
 import { useText } from '@/shared/i18n';
-import { PageNote, ReferenceFailure, useReferenceList } from '@/shared/record';
+import { PageNote, ReferenceFailure } from '@/shared/record';
 import { UiPageHeader } from '@/shared/ui';
-import { newProduct } from './newProduct';
+import { useProductDefaults } from './newProduct';
 import { useProductChoices, type ProductChoices } from './productChoices';
 import ProductFields from './ProductFields.vue';
-import { NEW_PRODUCT, PRODUCT_LABELS, productBody, productRules, productValues, type ProductForm } from './productForm';
-import { createProduct, loadProduct, loadSettings, type Product } from './productsApi';
+import { copyValues, NEW_PRODUCT, PRODUCT_LABELS, productBody, productRules, type ProductForm } from './productForm';
+import { createProduct, loadProduct, type Product } from './productsApi';
 import { ProductsRoute } from './routeNames';
 
 /**
@@ -40,18 +40,13 @@ const choices: ProductChoices = useProductChoices(() => form, () => undefined);
 async function loadSource(): Promise<void> {
   const loaded = await routed.load(() => loadProduct(routed.id));
   if (loaded !== undefined) {
-    form.load({ ...productValues(loaded), name: t('web.products.copy.name', [loaded.name]) });
+    form.load(copyValues(loaded, (name) => t('web.products.copy.name', [name])));
     source.value = loaded;
   }
 }
 onMounted(() => (isCopy ? loadSource() : undefined));
 
-/** The defaults arrive while the form is open: a field the user has changed keeps the input. */
-const settings = isCopy ? undefined : useReferenceList(loadSettings);
-if (settings !== undefined) {
-  watch([settings.records, choices.lists.units.records, choices.lists.locations.records],
-    () => form.rebase(newProduct(settings.records.value, choices)));
-}
+const settings = isCopy ? undefined : useProductDefaults(form, choices);
 
 const title = computed(() => {
   if (!isCopy) {

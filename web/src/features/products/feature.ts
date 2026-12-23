@@ -5,10 +5,9 @@ import { ProductsRoute } from './routeNames';
 
 /**
  * W04: the products – the list (master data → products), a product with its tabs (the tab is in the query,
- * `/products/7?tab=…`), a new one and the copy of one (W04.7). Read with MASTERDATA_READ (navigation table), created
- * and copied with MASTERDATA_WRITE.
+ * `/products/7?tab=…`), a new one and the copy of one (W04.7). All need MASTERDATA_READ, the
+ * permission of the navigation entry they are `under`; creating and copying need MASTERDATA_WRITE as well.
  */
-const READ: readonly Permission[] = ['MASTERDATA_READ'];
 const WRITE: readonly Permission[] = ['MASTERDATA_WRITE'];
 const UNDER = ProductsRoute.LIST;
 
@@ -19,7 +18,7 @@ export default defineFeature({
     { path: 'products/new', name: ProductsRoute.NEW, component: () => import('./ProductNewView.vue'),
       meta: { permissions: WRITE, titleKey: textKey('web.products.new'), under: UNDER } },
     { path: 'products/:id(\\d+)', name: ProductsRoute.DETAIL, component: () => import('./ProductDetailView.vue'),
-      meta: { permissions: READ, titleKey: textKey('web.products.product'), under: UNDER } },
+      meta: { titleKey: textKey('web.products.product'), under: UNDER } },
     { path: 'products/:id(\\d+)/copy', name: ProductsRoute.COPY, component: () => import('./ProductNewView.vue'),
       meta: { permissions: WRITE, titleKey: textKey('web.products.copy.title'), under: UNDER } },
   ],

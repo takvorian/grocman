@@ -1,10 +1,10 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
-import { answerDeletion, chooseAction, plain, rowsOf, sent } from '@/test/pageActions';
+import { answerDeletion, chooseAction, lastQuery, plain, rowsOf, sent } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, optionsOf, READER, renderProducts, type ProductPageOptions,
 } from '@/test/products/productPages';
-import { PRODUCTS_PATH } from '@/test/products/productsServer';
+import { completeProducts, PRODUCTS_PATH, sentOf } from '@/test/products/productsServer';
 
 const table = (name = 'Products') => screen.getByRole('table', { name });
 const names = () => within(table()).queryAllByRole('rowheader').map((cell) => plain(cell.textContent));
@@ -60,6 +60,45 @@ describe('the list of products (W00.6, FM-P)', () => {
     await vi.waitFor(() => expect(names()).toEqual(['Crème']));
   });
 
+  it('W00.6, W00.7: filters whose choices could not be loaded are named; "try again" loads them', async () => {
+    let fails = true;
+    const { user, server } = await renderList({ arrange: (_state, fake) => {
+      for (const path of ['/api/v1/stores', '/api/v1/locations', '/api/v1/product-groups', '/api/v1/key-types']) {
+        const answer = fake.handlerFor('GET', path);
+        fake.on('GET', path, (request) => (fails ? new Response('', { status: 503 }) : answer(request)));
+      }
+    } });
+    expect(await screen.findByText('The choices of these filters could not be loaded: '
+      + 'Product group, Tag, Default location, Default store')).toHaveAttribute('role', 'alert');
+    expect(optionsOf('Default store')).toEqual(['All']);
+    const parentReads = () => server.requestsTo('GET', PRODUCTS_PATH)
+      .filter(({ url }) => new URL(url).searchParams.has('topLevel')).length;
+    const before = parentReads();
+    fails = false;
+    await user.click(button('Try again'));
+    await vi.waitFor(() => expect(optionsOf('Default store')).toContain('ALDI'));
+    expect(optionsOf('Tag')).toContain('Organic');
+    expect(screen.queryByText(/^The choices of these filters/)).toBeNull();
+    expect(parentReads()).toBe(before); // what was loaded is not read again
+    await expectFocusOnPage();
+  });
+
+  it('W00.6: every sortable column sorts by its own field of the API', async () => {
+    const { user, server } = await renderList({ before: (fake) => {
+      fake.views.set('products.list', { version: 0, content: { columns: { kind: true, defaultStore: true,
+        stockTracked: true, parentProduct: true } } });
+    } });
+    const fields = { 'Product group': 'productGroup', Kind: 'kind', 'Minimum stock': 'minStockAmount',
+      'Default location': 'defaultLocation', 'Default store': 'defaultStore', 'Track stock': 'stockTracked',
+      Active: 'active', Name: 'name' };
+    const heads = within(table()).getAllByRole('columnheader').filter((head) => within(head).queryByRole('button'));
+    expect(heads.map((head) => plain(head.textContent)).sort()).toEqual(Object.keys(fields).sort());
+    for (const [head, field] of Object.entries(fields)) {
+      await user.click(within(table()).getByRole('button', { name: head }));
+      await vi.waitFor(() => expect(lastQuery(server, PRODUCTS_PATH).sort).toBe(`${field},asc`));
+    }
+  });
+
   it('W00.6: a column head sorts on the server; products without a value stand at the end', async () => {
     const { user } = await renderList();
     await user.click(within(table()).getByRole('button', { name: 'Default location' }));
@@ -101,6 +140,17 @@ describe('the list of products (W00.6, FM-P)', () => {
     await vi.waitFor(() => expect(state.products[1]?.active).toBe(false));
     await expectFocusOnPage();
   });
+
+  it.each(completeProducts())('W04.7: (de)activating $name in the list sends every other property as it was',
+    async (complete) => {
+      const { user, server } = await renderList({ arrange: ({ products }) => {
+        products.push({ ...complete });
+      } });
+      await chooseAction(user, table(), complete.name, complete.active ? 'Deactivate' : 'Activate');
+      const path = `${PRODUCTS_PATH}/${complete.id}`;
+      await vi.waitFor(() => expect(server.requestsTo('PUT', path)).toHaveLength(1));
+      expect(await sent(server.requestsTo('PUT', path)[0])).toEqual({ ...sentOf(complete), active: !complete.active });
+    });
 
   it('W04.7: "copy" and "new" lead to their pages', async () => {
     const { user, router } = await renderList();

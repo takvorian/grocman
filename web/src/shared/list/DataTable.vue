@@ -213,13 +213,16 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
   margin-bottom: var(--app-space-3);
 }
 
+/* The filters stand beside the tools while all of them fit on one line, else above them with the whole width. */
 .data-table__toolbar > :first-child {
-  flex: 1 1 24rem;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .data-table__tools {
   display: flex;
   flex-wrap: wrap;
+  margin-inline-start: auto;
   gap: var(--app-space-2);
 }
 

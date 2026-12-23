@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
 import { RecordUnavailable } from '@/shared/form';
@@ -35,7 +35,18 @@ function refresh(): Promise<void> {
   revision.value += 1;
   return Promise.resolve();
 }
-const changes = useRecordChanges({ refresh });
+const changes = useRecordChanges({
+  refresh,
+  conflict: textKey('web.products.changeConflict'),
+  notFound: refresh, // reading it again makes the page say that the product is gone
+});
+
+/** The newest state read, also while the form has input and keeps the one it was loaded with. */
+const newest = shallowRef<Product>();
+async function read(id: number, signal?: AbortSignal): Promise<Product> {
+  newest.value = await loadProduct(id, signal);
+  return newest.value;
+}
 
 const panel = useRecordPanel<Product, ProductForm>({
   idParam: String(route.params.id), canWrite, changes, chosenHere: false,
@@ -48,7 +59,7 @@ const panel = useRecordPanel<Product, ProductForm>({
   rules: productRules(() => choices),
   labels: PRODUCT_LABELS,
   unordered: ['keyIds'],
-  load: loadProduct,
+  load: read,
   save: (id, values, { version = 0 }) => {
     const saving = updateProduct(id, { ...productBody(values), version });
     return choices?.saving(saving) ?? saving;
@@ -59,6 +70,12 @@ const panel = useRecordPanel<Product, ProductForm>({
   conflict: textKey('web.products.picture.conflict'),
 });
 const { record: product, routed } = panel;
+/**
+ * What the head shows and its actions send: the newest state known. After a refusal because someone else changed the
+ * product, the next attempt therefore succeeds, while a form with input keeps its version and offers "reload".
+ */
+const current = computed(() => (product.value !== undefined && newest.value !== undefined
+  && newest.value.version > product.value.version ? newest.value : product.value));
 const choices: ProductChoices | undefined = canWrite ? useProductChoices(() => panel.form, () => product.value)
   : undefined;
 const page: ProductPage = { panel, canWrite, choices };
@@ -71,6 +88,7 @@ const actions = useRecordActions<Product>({
     },
     takeOwnChanges([before], [saved]) {
       if (before !== undefined && saved !== undefined) {
+        newest.value = saved;
         panel.handle.takeOwnChange(before, saved);
       }
     },
@@ -80,14 +98,14 @@ const actions = useRecordActions<Product>({
   remove: deleteProduct,
   activation: {
     inUseCode: 'PRODUCT_IN_USE',
-    load: loadProduct,
+    load: read,
     save: (current, active) => updateProduct(current.id,
       { ...productBody(productValues(current)), active, version: current.version }),
   },
 });
 /** FM-P-8: "delete" where the product may be deleted, else "deactivate". */
 const retire = computed<MenuAction | undefined>(() => {
-  const offered = product.value === undefined ? [] : actions.entries(product.value)
+  const offered = current.value === undefined ? [] : actions.entries(current.value)
     .filter((entry): entry is MenuAction => entry.kind === 'action');
   return offered.find(({ id }) => id === 'delete') ?? offered.find(({ id }) => id === 'deactivate');
 });
@@ -106,7 +124,7 @@ function showTab(name: string): void {
 <template>
   <RecordUnavailable v-if="routed.unavailable.value" :record="routed" :to="{ name: ProductsRoute.LIST }" />
   <template v-else>
-    <UiPageHeader :title="product?.name ?? t('web.products.product')">
+    <UiPageHeader :title="current?.name ?? t('web.products.product')">
       <template v-if="canWrite && product !== undefined" #actions>
         <UiButton variant="secondary" :label="t('web.products.copy.action')"
           @click="router.push({ name: ProductsRoute.COPY, params: { id: product.id } })" />
@@ -114,12 +132,12 @@ function showTab(name: string): void {
           :icon="retire.icon" :label="retire.label" :disabled="panel.busy.value" @click="retire.select()" />
       </template>
     </UiPageHeader>
-    <p v-if="product === undefined">{{ t('web.products.loading') }}</p>
+    <p v-if="product === undefined || current === undefined">{{ t('web.products.loading') }}</p>
     <div v-else class="product">
-      <div v-if="!product.active || product.kind === 'DISH' || product.keys.length > 0" class="product__marks">
-        <UiBadge v-if="!product.active" tone="muted">{{ t('web.products.inactive') }}</UiBadge>
-        <UiBadge v-if="product.kind === 'DISH'">{{ t(enumKey('ProductKind', product.kind)) }}</UiBadge>
-        <ProductTags v-if="product.keys.length > 0" :tags="product.keys" />
+      <div v-if="!current.active || current.kind === 'DISH' || current.keys.length > 0" class="product__marks">
+        <UiBadge v-if="!current.active" tone="muted">{{ t('web.products.inactive') }}</UiBadge>
+        <UiBadge v-if="current.kind === 'DISH'">{{ t(enumKey('ProductKind', current.kind)) }}</UiBadge>
+        <ProductTags v-if="current.keys.length > 0" :tags="current.keys" />
       </div>
       <UiMessage v-if="!canWrite" tone="info" politeness="polite">
         {{ t('web.products.readOnly', [t(enumKey('Permission', 'MASTERDATA_WRITE'))]) }}

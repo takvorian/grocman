@@ -1,11 +1,12 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
+import type { Permission } from '@/api';
 import { settle } from '@/test/app';
 import { holdAnswers, replace, sent } from '@/test/pageActions';
 import {
   button, check, choice, expectFocusOnPage, optionsOf, READER, renderProducts, text, type ProductPageOptions,
 } from '@/test/products/productPages';
-import { defaultSettings, PRODUCTS_PATH } from '@/test/products/productsServer';
+import { completeProducts, defaultSettings, PRODUCTS_PATH, type ProductsState } from '@/test/products/productsServer';
 
 async function renderNew(options: ProductPageOptions = {}, path = '/products/new') {
   const app = await renderProducts(path, options);
@@ -13,6 +14,8 @@ async function renderNew(options: ProductPageOptions = {}, path = '/products/new
   await settle();
   return { ...app, posted: () => sent(app.server.requestsTo('POST', PRODUCTS_PATH).at(-1)) };
 }
+/** To change, but not to read: a role may be put together like that. */
+const WRITE_ONLY: Permission[] = ['MASTERDATA_WRITE'];
 const withDefaults = (unitId: number, locationId: number): ProductPageOptions =>
   ({ arrange: (_state, server) => void server.settings.push(...defaultSettings(unitId, locationId)) });
 
@@ -66,6 +69,30 @@ describe('a new product (FM-P-1, W04.2)', () => {
     expect(choice('Stock unit')).toHaveDisplayValue('Gram');
   });
 
+  it.each([
+    { label: 'Default location', record: 'Pantry', deactivate: ({ locations }: ProductsState) => {
+      locations.locations[2]!.active = false;
+    } },
+    { label: 'Stock unit', record: 'Kilogram', deactivate: ({ locations }: ProductsState) => {
+      locations.units.units.find(({ id }) => id === 2)!.active = false;
+    } },
+  ])('FM-P-1, W00.7: a default deactivated meanwhile ($label) stays named and is refused at its field',
+    async ({ label, record, deactivate }) => {
+      const { user, server, state } = await renderNew(withDefaults(2, 3));
+      await vi.waitFor(() => expect(choice(label)).toHaveDisplayValue(record));
+      await user.type(text('Name'), 'Rice');
+      deactivate(state);
+      await user.click(button('Create'));
+      await vi.waitFor(() => expect(choice(label)).toHaveDisplayValue(`${record} (inactive)`));
+      await vi.waitFor(() => expect(choice(label)).toHaveAccessibleDescription(/no longer available/));
+      await settle();
+      await user.click(button('Create'));
+      await settle();
+      expect(choice(label)).toHaveAttribute('aria-invalid', 'true');
+      expect(choice(label)).toHaveFocus();
+      expect(server.requestsTo('POST', PRODUCTS_PATH)).toHaveLength(1);
+    });
+
   it('W00.7: defaults that could not be loaded say so; "try again" fills what is still empty', async () => {
     let fails = false;
     const app = await renderProducts('/products', { arrange: (_state, server) => {
@@ -111,10 +138,14 @@ describe('a new product (FM-P-1, W04.2)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('Q-SEC-7: without the permission to change, a new product shows "no access"', async () => {
-    await renderProducts('/products/new', { permissions: READER });
-    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Create' })).toBeNull();
+  it.each([
+    { path: '/products/new', permissions: READER }, { path: '/products/1/copy', permissions: READER },
+    { path: '/products/new', permissions: WRITE_ONLY }, { path: '/products/1/copy', permissions: WRITE_ONLY },
+    { path: '/products/1', permissions: WRITE_ONLY },
+  ])('Q-SEC-7: $path with only $permissions shows "no access" and requests nothing', async ({ path, permissions }) => {
+    const { server } = await renderProducts(path, { permissions });
+    expect(await screen.findByRole('heading', { level: 1, name: 'No access' })).toBeInTheDocument();
+    expect(server.requestsTo('GET', '/api/v1/units')).toHaveLength(0);
   });
 });
 
@@ -129,13 +160,42 @@ describe('the copy of a product (W04.7)', () => {
     await screen.findByRole('heading', { level: 1, name: 'Oat milk' });
     expect(router.currentRoute.value.path).toBe('/products/100');
     expect(state.products[0]?.pictureFileId).toBe(7);
-    const own = ['id', 'version', 'pictureFileId', 'stockEntries'];
+    const own = ['id', 'version', 'pictureFileId', 'stockEntries', 'labelText'];
     const master = Object.fromEntries(Object.entries(state.products[0]!).filter(([field]) => !own.includes(field)));
     expect(await posted()).toEqual({ ...master, name: 'Oat milk', useDefaults: false });
     const copy = state.products.at(-1)!;
     expect(copy).toMatchObject({ ...master, name: 'Oat milk', version: 0, stockEntries: 0 });
     expect(copy.pictureFileId).toBeUndefined();
+    expect(copy.labelText).toBeUndefined(); // the label of the copy shows its own name (W04.8)
   });
+
+  it.each(completeProducts())('W04.7: the copy of $name has every property of the source but name and label text',
+    async (complete) => {
+      const { user, posted } = await renderNew({ arrange: ({ products }) => {
+        products.push(complete);
+      } }, `/products/${complete.id}/copy`);
+      await user.click(button('Create'));
+      await screen.findByRole('heading', { level: 1, name: `${complete.name} (copy)` });
+      const own = ['id', 'version', 'stockEntries', 'labelText'];
+      const master = Object.fromEntries(Object.entries(complete).filter(([field]) => !own.includes(field)));
+      expect(await posted()).toEqual({ ...master, name: `${complete.name} (copy)`, useDefaults: false });
+    });
+
+  it.each([
+    { german: false, field: 'Name', suffix: ' (copy)', create: 'Create' },
+    { german: true, field: 'Name', suffix: ' (Kopie)', create: 'Anlegen' },
+  ])('W04.7, FM-P-1: the name of a copy fits the limit: the source is shortened, "$suffix" stays',
+    async ({ german, field, suffix, create }) => {
+      const long = `${'x'.repeat(98)}\u{1F951}`;
+      const { user, state } = await renderProducts('/products/2/copy', { german, arrange: ({ products }) => {
+        products[1]!.name = long;
+      } });
+      const name = `${'x'.repeat(100 - suffix.length)}${suffix}`;
+      await vi.waitFor(() => expect(text(field)).toHaveValue(name));
+      await settle();
+      await user.click(button(create));
+      await vi.waitFor(() => expect(state.products.at(-1)?.name).toBe(name));
+    });
 
   it('W04.7, FM-K-4: what the source has but a new product may not get is named at its field before saving', async () => {
     const { user, state, server } = await renderNew({ arrange: ({ products, stores, keys }) => {

@@ -39,6 +39,9 @@ function targetOf(key: string, index: number): number | undefined {
 }
 
 function move(event: KeyboardEvent, index: number): void {
+  if (event.altKey || event.ctrlKey || event.metaKey) {
+    return; // a shortcut of the browser: Alt+Left is "back"
+  }
   const target = targetOf(event.key, index);
   if (target !== undefined) {
     event.preventDefault();

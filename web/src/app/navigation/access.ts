@@ -53,13 +53,14 @@ function locate(routeName: unknown, items: readonly NavigationItem[]): Located |
 
 /**
  * Q-SEC-7: what a route needs. Each list is "one of these"; all lists must be met: the navigation entry of the route
- * (or the tab it belongs to, W23.1) and the `permissions` of every matched route record (so that sub-pages can add
+ * (or the tab it belongs to, W23.1, or the entry it is `under`) and the `permissions` of every matched route record (so that sub-pages can add
  * their own).
  */
 export function requiredPermissions(route: RouteLocationNormalized,
   items: readonly NavigationItem[] = NAVIGATION, sections: readonly TabbedSection[] = TABBED_SECTIONS):
   (readonly Permission[])[] {
-  const fromTable = locate(route.name, items)?.entry.permissions ?? locateTab(route.name, sections)?.tab.permissions;
+  const fromTable = locate(route.name, items)?.entry.permissions ?? locateTab(route.name, sections)?.tab.permissions
+    ?? locate(route.meta.under, items)?.entry.permissions;
   const fromRoutes = route.matched.flatMap((record) => (record.meta.permissions === undefined
     ? [] : [record.meta.permissions]));
   return fromTable === undefined ? fromRoutes : [fromTable, ...fromRoutes];

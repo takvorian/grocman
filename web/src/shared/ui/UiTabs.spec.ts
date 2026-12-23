@@ -49,6 +49,16 @@ describe('tabs inside a page (W04.1, Q-UX-1)', () => {
     expect(chosen.value).toBe('data');
   });
 
+  it('W04.1: keys with Alt, Ctrl or Meta stay with the browser (Alt+Left is "back")', async () => {
+    const { user } = renderTabs('codes');
+    await user.tab();
+    const taken: boolean[] = [];
+    tab('Codes (3)').parentElement?.addEventListener('keydown', (event) => taken.push(event.defaultPrevented));
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}{Control>}{Home}{/Control}{Meta>}{ArrowRight}{/Meta}');
+    expect(tab('Codes (3)')).toHaveFocus();
+    expect(taken).not.toContain(true);
+  });
+
   it('W04.1: without a chosen tab nothing is marked', () => {
     renderTabs('unknown');
     expect(screen.queryByRole('tab', { selected: true })).toBeNull();

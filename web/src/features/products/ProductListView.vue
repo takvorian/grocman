@@ -9,15 +9,11 @@ import { PRODUCT_KINDS } from '@/shared/i18n/dynamicKeys';
 import {
   booleanFilter, choiceFilter, DataTable, listColumns, listHeaders, pageParams, useListView,
 } from '@/shared/list';
-import {
-  RecordMessage, useRecordActions, useRecordChanges, useReferenceList, type ReferenceList,
-} from '@/shared/record';
-import { UiButton, UiMessage, UiPageHeader, type ChoiceOption, type MenuEntry } from '@/shared/ui';
+import { RecordMessage, ReferenceFailure, useRecordActions, useRecordChanges } from '@/shared/record';
+import { UiButton, UiMessage, UiPageHeader, type MenuEntry } from '@/shared/ui';
 import { productBody, productValues } from './productForm';
-import {
-  deleteProduct, loadLocations, loadParentProducts, loadProduct, loadProductGroups, loadStores, loadTags, updateProduct,
-  type Product,
-} from './productsApi';
+import { useProductFilterChoices } from './productFilters';
+import { deleteProduct, loadProduct, updateProduct, type Product } from './productsApi';
 import ProductTags from './ProductTags.vue';
 import { ProductsRoute } from './routeNames';
 
@@ -79,17 +75,9 @@ function rowActions(product: Product): MenuEntry[] {
   ];
 }
 
-/** The records of a filter; inactive ones too, as products may still have them. */
-function optionsOf(list: ReferenceList<{ id: number; name: string; active: boolean }>): () => readonly ChoiceOption[] {
-  return () => (list.records.value ?? []).map(({ id, name, active }) => ({ value: String(id),
-    label: active ? name : t('web.products.choice.inactive', [name]) }));
-}
-const groups = optionsOf(useReferenceList(loadProductGroups));
-const tags = optionsOf(useReferenceList(loadTags));
-const locations = optionsOf(useReferenceList(loadLocations));
-const stores = optionsOf(useReferenceList(loadStores));
-const parents = optionsOf(useReferenceList(loadParentProducts));
-
+const choices = useProductFilterChoices();
+/** Takes the focus from "try again" once the choices of the filters are there. */
+const LIST_ID = 'products-list';
 const idOf = (value: string): number | undefined => (value === '' ? undefined : Number(value));
 
 const products = useListView({
@@ -105,17 +93,22 @@ const products = useListView({
   filters: {
     active: booleanFilter(textKey('web.products.active'),
       { yes: textKey('web.list.activeOnly'), no: textKey('web.list.inactiveOnly') }),
-    group: choiceFilter(textKey('web.products.group'), groups),
-    tag: choiceFilter(textKey('web.products.tags.filter'), tags),
-    location: choiceFilter(textKey('web.products.storage.defaultLocation'), locations),
-    store: choiceFilter(textKey('web.products.store'), stores),
+    group: choiceFilter(textKey('web.products.group'),
+      () => choices.options('group')),
+    tag: choiceFilter(textKey('web.products.tags.filter'),
+      () => choices.options('tag')),
+    location: choiceFilter(textKey('web.products.storage.defaultLocation'),
+      () => choices.options('location')),
+    store: choiceFilter(textKey('web.products.store'),
+      () => choices.options('store')),
     stockTracked: booleanFilter(textKey('web.products.stockTracked'),
       { yes: textKey('web.products.filter.tracked'), no: textKey('web.products.filter.notTracked') }),
     kind: choiceFilter(textKey('web.products.kind'),
       () => PRODUCT_KINDS.map((kind) => ({ value: kind, label: t(enumKey('ProductKind', kind)) }))),
     topLevel: booleanFilter(textKey('web.products.filter.level'),
       { yes: textKey('web.products.filter.topLevel'), no: textKey('web.products.filter.children') }),
-    parent: choiceFilter(textKey('web.products.parent'), parents),
+    parent: choiceFilter(textKey('web.products.parent'),
+      () => choices.options('parent')),
   },
   load: (query, signal) => call(api.listProducts({
     query: {
@@ -151,7 +144,9 @@ function refresh(): Promise<void> {
       {{ t('web.products.readOnly', [t(enumKey('Permission', 'MASTERDATA_WRITE'))]) }}
     </UiMessage>
     <RecordMessage :changes="changes" :actions="actions" />
-    <DataTable :list="products">
+    <ReferenceFailure :list="choices.failure" :text="t('web.products.filter.failed', [choices.failedLabels.value])"
+      :next-field="LIST_ID" />
+    <DataTable :id="LIST_ID" tabindex="-1" :list="products">
       <template #cell-name="{ row, text }">
         <RouterLink :to="{ name: ProductsRoute.DETAIL, params: { id: row.id } }">{{ text }}</RouterLink>
       </template>

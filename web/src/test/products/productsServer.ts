@@ -63,6 +63,33 @@ export function household(): ProductsState {
   };
 }
 
+/**
+ * Two unused products (7, 8) that between them have a value of its own in every property and every flag both on and
+ * off: a property that is lost, fixed or swapped on the way through the page shows up in what is sent.
+ */
+export function completeProducts(): [StoredProduct, StoredProduct] {
+  const references = { productGroupId: 1, parentProductId: 3, purchaseUnitId: 4, consumeUnitId: 5,
+    defaultContainerTypeId: 2, defaultLocationId: 1, consumeLocationId: 2, defaultStoreId: 3 };
+  const nutrition = { refAmount: 250, refUnitId: MILLILITRE, energyKcal: 91, fat: 9.1, saturatedFat: 1.2,
+    carbohydrates: 13.4, sugar: 5.6, fibre: 2.3, protein: 7.8, salt: 0.9 };
+  return [
+    product(7, 'Stew', 2, { ...references, nutrition, kind: 'DISH', description: 'From the pot', labelText: 'STEW',
+      keyIds: [82], active: true, stockTracked: true, checkStockInRecipes: false, freezable: true,
+      openedCountsAsMissing: true, moveOnOpen: false, dueType: 'USE_BY', neverExpires: false, minStockAmount: 12.5,
+      quickConsumeAmount: 3.25, tareWeight: 345.5, defaultDueDays: 11, dueDaysAfterOpen: 12, dueDaysAfterFreezing: 13,
+      dueDaysAfterThawing: 14, chillMode: 'DAYS_BEFORE_DUE', chillDays: 5 }),
+    product(8, 'Vinegar', MILLILITRE, { active: false, stockTracked: false, checkStockInRecipes: true, freezable: false,
+      openedCountsAsMissing: false, moveOnOpen: true, neverExpires: true, chillMode: 'DAYS_AFTER_PURCHASE',
+      chillDays: 21 }),
+  ];
+}
+
+/** What the pages send of a stored product: every property but those with requests of their own, and the version. */
+export function sentOf(entry: StoredProduct): object {
+  return Object.fromEntries(Object.entries(entry)
+    .filter(([field]) => !['id', 'pictureFileId', 'stockEntries'].includes(field)));
+}
+
 /** D36 (a): the settings with the ids of the defaults of a new product; 0 is none. */
 export function defaultSettings(unitId: number, locationId: number): SettingResponse[] {
   return [['stock.defaultUnitId', unitId] as const, ['stock.defaultLocationId', locationId] as const]
