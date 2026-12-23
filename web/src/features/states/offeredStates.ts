@@ -28,9 +28,22 @@ export function useStateLabel(): (name: string, status: StateStatus) => string {
   };
 }
 
-/** The state an action names, as it is now; until the states are loaded it counts as active. */
-export function statusOf(states: readonly State[] | undefined, { id }: RecordRef): StateStatus {
-  return states?.find((state) => state.id === id)?.active === false ? 'inactive' : 'active';
+/** The state an action names, as it is now. */
+export interface ProposedStateNow {
+  name: string;
+  /** Empty until the states are loaded: the action names the state only. */
+  color: string;
+  status: StateStatus;
+}
+
+/**
+ * The state an action names, as the page knows it now: name, colour and status all come from `states`, which may be
+ * newer than the action. Until the states are loaded it counts as active under the name the action gives.
+ */
+export function proposedStateNow(states: readonly State[] | undefined, { id, name }: RecordRef): ProposedStateNow {
+  const state = states?.find((entry) => entry.id === id);
+  return state === undefined ? { name, color: '', status: 'active' }
+    : { name: state.name, color: state.color, status: state.active ? 'active' : 'inactive' };
 }
 
 /**

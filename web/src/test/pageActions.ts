@@ -34,7 +34,11 @@ export function lastQuery(server: FakeServer, path: string): Record<string, stri
 export async function openMenu(user: User, button: HTMLElement): Promise<HTMLElement> {
   await user.click(button);
   await attributeSet(button, 'aria-expanded', 'true');
-  return document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement;
+  const menu = document.getElementById(button.getAttribute('aria-controls') ?? '');
+  if (menu === null) {
+    throw new Error(`no menu of the button "${plain(button.getAttribute('aria-label') ?? button.textContent)}"`);
+  }
+  return menu;
 }
 
 /** Closes an open menu and waits until it has left the page. */

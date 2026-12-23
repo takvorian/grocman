@@ -11,7 +11,7 @@ import { UiButton, UiIcon } from '@/shared/ui';
 import ActionCreateDialog from './ActionCreateDialog.vue';
 import { ACTION_ICON_NAMES, actionBody, actionValues } from './actionForm';
 import ActionPanel from './ActionPanel.vue';
-import { statusOf, useStateLabel } from './offeredStates';
+import { proposedStateNow, useStateLabel } from './offeredStates';
 import ProposedState from './ProposedState.vue';
 import { deleteAction, loadAction, updateAction, type Action, type State } from './statesApi';
 
@@ -33,6 +33,14 @@ const section = useRecordSection<Action>({ chosen, reload: (options): Promise<vo
 const { creating, revision } = section;
 watch(revision, () => emit('changed'));
 
+function proposedLabel({ defaultState }: Action): string | undefined {
+  if (defaultState === undefined) {
+    return undefined;
+  }
+  const { name, status } = proposedStateNow(props.states.records.value, defaultState);
+  return stateLabel(name, status);
+}
+
 const columns = listColumns<Action>()([
   { key: 'name', label: textKey('web.states.name'), value: (action) => action.name, sortField: 'name', hideable: false,
     width: { min: 8, max: 18 } },
@@ -40,9 +48,7 @@ const columns = listColumns<Action>()([
   { key: 'icon', label: textKey('web.states.action.icon'), value: (action) => t(enumKey('ActionIcon', action.icon)),
     hiddenByDefault: true },
   // the API cannot sort by the proposed state
-  { key: 'defaultState', label: textKey('web.states.action.defaultState'), 
-    value: ({ defaultState }) => (defaultState === undefined ? undefined
-      : stateLabel(defaultState.name, statusOf(props.states.records.value, defaultState))),
+  { key: 'defaultState', label: textKey('web.states.action.defaultState'), value: proposedLabel,
     width: { min: 5, max: 12 } },
   { key: 'usage', label: textKey('web.states.usage'), type: 'number', value: ({ usage }) => usage.total },
   { key: 'active', label: textKey('web.states.active'), type: 'boolean', value: (action) => action.active,

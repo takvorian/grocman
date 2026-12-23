@@ -84,8 +84,9 @@ describe('the page of states and actions (W09.1)', () => {
         ['Bless', '–', '0', 'No'], ['Cook', 'cooked', '2', 'Yes'], ['Pickle', 'pickled (inactive)', '0', 'Yes'],
         ['Thaw', 'thawed', '0', 'Yes'],
       ]);
-      expect(within(actionTable()).getByText('pickled (inactive)').parentElement)
-        .toHaveAttribute('title', 'pickled (inactive)'); // a name cut off can be read there
+      const inactive = within(actionTable()).getByTitle('pickled (inactive)'); // a name cut off can be read there
+      expect(within(inactive).getByText('pickled')).toHaveClass('ui-color-marker');
+      expect(within(inactive).getByText('(inactive)').closest('.ui-color-marker')).toBeNull(); // never cut off with it
       await vi.waitFor(() => expect(colorOf(actionTable(), 'cooked')).toBe('rgb(122, 62, 142)'));
       const symbols = [...actionTable().querySelectorAll('[data-icon^="action"]')];
       expect(symbols.map((icon) => icon.getAttribute('data-icon')))
@@ -101,6 +102,9 @@ describe('the page of states and actions (W09.1)', () => {
     await user.click(section('Actions').getByRole('button', { name: 'Columns' }));
     await user.click(await screen.findByRole('checkbox', { name: 'Symbol' }));
     expect(rowOf(actionTable(), 'Bless')?.[1]).toBe('Other');
+    const head = (name: string) => within(within(actionTable()).getByRole('columnheader', { name }));
+    expect(head('Symbol').queryByRole('button')).toBeNull(); // sorted by the codes it would look unordered
+    expect(head('Name').getByRole('button')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await user.selectOptions(section('States').getByRole('combobox', { name: 'Active' }), 'Active only');
     await flushViewSaves(); // now, not after the pause that follows the last change
@@ -373,6 +377,18 @@ describe('the actions follow the states of the page (W09.1)', () => {
     await vi.waitFor(() => expect(rowOf(actionTable(), 'Cook')?.[1]).toBe('boiled'));
     await vi.waitFor(() => expect(colorOf(actionTable(), 'boiled')).toBe('rgb(192, 57, 43)'));
   });
+
+  it('W09.1: a state someone else renamed has its new name in the list of the actions once the states are read again',
+    async () => {
+      const { user, server, state } = await renderPage();
+      await vi.waitFor(() => expect(colorOf(actionTable(), 'thawed')).toBe('rgb(46, 134, 193)'));
+      const reads = server.requestsTo('GET', ACTIONS_PATH).length;
+      Object.assign(state.states[1]!, { name: 'defrosted', color: '#C0392B', active: false, version: 1 });
+      await openDialog(user, 'New action'); // its choices are read when it opens
+      await vi.waitFor(() => expect(within(screen.getByRole('table', { name: 'Actions', hidden: true }))
+        .getByTitle('defrosted (inactive)')).toBeInTheDocument());
+      expect(server.requestsTo('GET', ACTIONS_PATH)).toHaveLength(reads);
+    });
 
   it('W09.1: a new choice that is deactivated or deleted on the page stays named and says so', async () => {
     const { user, server } = await renderChosen('Action', 2, 'Thaw');
