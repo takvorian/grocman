@@ -28,13 +28,18 @@ import de.tiktak.grocman.masterdata.domain.RecordUse;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.TestRecordUses;
 import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.LongStream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -69,6 +74,12 @@ class ProductsIT {
 
     @Autowired
     private ProductService products;
+
+    @Autowired
+    private ProductRepository productRows;
+
+    @Autowired
+    private SettingsService settings;
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
@@ -473,13 +484,46 @@ class ProductsIT {
         assertThat(statementsOfList(marker, 4)).isEqualTo(statementsOfList(marker, 2));
     }
 
+    @Test // W27.1: products without any barcode, or with one
+    void list_filtersByBarcode() throws Exception {
+        String marker = unique("Oats");
+        long without = id(fixtures.createProduct("name", marker + " a"));
+        long with = id(fixtures.createProduct("name", marker + " b", "barcodes", List.of(
+                body("barcode", UUID.randomUUID().toString()), body("barcode", UUID.randomUUID().toString()))));
+        String found = PRODUCTS + "?q=" + marker;
+
+        assertThat(api.list(found).stream().map(ProductFixtures::id)).containsExactly(without, with);
+        assertThat(api.list(found + "&hasBarcode=false").stream().map(ProductFixtures::id)).containsExactly(without);
+        assertThat(api.list(found + "&hasBarcode=true").stream().map(ProductFixtures::id)).containsExactly(with);
+    }
+
+    @Test // W27.1, Q-NF-5: "new since" a day that begins at midnight in the time zone of the installation
+    void list_filtersByDayOfCreation() throws Exception {
+        String marker = unique("Oats");
+        long product = id(fixtures.createProduct("name", marker));
+        ZoneId zone = settings.timeZone();
+        LocalDate created = productRows.findById(product).orElseThrow().getCreatedAt().atZone(zone).toLocalDate();
+        String since = PRODUCTS + "?q=" + marker + "&createdSince=";
+
+        assertThat(api.list(since + created)).hasSize(1);
+        assertThat(api.list(since + created.minusDays(1))).hasSize(1);
+        assertThat(api.list(since + created.plusDays(1))).isEmpty();
+        for (String invalid : List.of("yesterday", "2026-02-30", "1899-12-31", "10000-01-01")) {
+            fixtures.assertViolations(api.getAs(since + invalid, READER), "createdSince:INVALID");
+        }
+        fixtures.assertViolations(api.getAs(PRODUCTS + "?hasBarcode=perhaps&kind=DRINK", READER),
+                "hasBarcode:INVALID", "kind:INVALID");
+        fixtures.assertViolations(api.getAs(PRODUCTS + "?q=" + "x".repeat(101), READER), "q:SIZE");
+    }
+
     /** A first page smaller than the total, so that both sizes also need the count query. */
     private long statementsOfList(String marker, int size) {
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
         try {
             statistics.clear();
-            ProductFilter filter = new ProductFilter(marker, null, null, null, null, null, null, null, null, null);
+            ProductFilter filter = new ProductFilter(marker, null, null, null, null, null, null, null, null, null,
+                    null, null);
             assertThat(products.list(filter, PageRequest.of(0, size)).getContent()).hasSize(size);
             return statistics.getPrepareStatementCount();
         } finally {

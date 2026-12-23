@@ -12,6 +12,7 @@ import de.tiktak.grocman.masterdata.persistence.ProductGroupRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +65,8 @@ class ProductReferenceFinder {
      *
      * @param current the product being changed, {@code null} for a new one
      */
-    ProductReferences find(ProductDraft draft, @Nullable Product current, List<FieldViolation> violations) {
+    ProductReferences find(ProductDraft draft, @Nullable Product current, ProductHierarchy hierarchy,
+            List<FieldViolation> violations) {
         ProductLinks links = draft.links();
         Unit stockUnit = unit(STOCK_UNIT_FIELD, links.stockUnitId(), current, Product::getStockUnit, violations);
         if (links.stockUnitId() == null) {
@@ -73,7 +75,7 @@ class ProductReferenceFinder {
         return new ProductReferences(
                 record("productGroupId", links.productGroupId(), groups, NamedRecord::isActive, current,
                         Product::getProductGroup, violations),
-                parent(links.parentProductId(), current, violations),
+                parent(links.parentProductId(), current, hierarchy, violations),
                 stockUnit,
                 unit("purchaseUnitId", links.purchaseUnitId(), current, Product::getPurchaseUnit, violations),
                 unit("consumeUnitId", links.consumeUnitId(), current, Product::getConsumeUnit, violations),
@@ -88,13 +90,17 @@ class ProductReferenceFinder {
                 nutritionRefUnit(draft.nutrition(), stockUnit, current, violations));
     }
 
+    /** The keys with these ids that exist. */
+    Map<Long, KeyTag> tags(Collection<Long> keyIds) {
+        return keys.findTags(keyIds).stream().collect(Collectors.toMap(KeyTag::id, Function.identity()));
+    }
+
     /** FM-K-4: every tag exists, belongs to a key type for products and is active, or the product has it already. */
-    void checkKeys(List<Long> keyIds, @Nullable Product current, List<FieldViolation> violations) {
+    void checkKeys(List<Long> keyIds, @Nullable Product current, Map<Long, KeyTag> found,
+            List<FieldViolation> violations) {
         if (new HashSet<>(keyIds).size() != keyIds.size()) {
             violations.add(new FieldViolation(KEYS_FIELD, ErrorCodes.FIELD_DUPLICATE));
         }
-        Map<Long, KeyTag> found = keys.findTags(keyIds).stream()
-                .collect(Collectors.toMap(KeyTag::id, Function.identity()));
         Set<Long> carried = current == null ? Set.of() : current.getKeyIds();
         for (int index = 0; index < keyIds.size(); index++) {
             String field = KEYS_FIELD + "[" + index + "]";
@@ -109,19 +115,19 @@ class ProductReferenceFinder {
         }
     }
 
-    /** FM-P-2: one level only. The caller has locked the product and the parent ({@link ProductService}). */
+    /** FM-P-2: one level only. The caller has locked the product and the parent ({@link ProductRules#lock}). */
     private @Nullable Product parent(@Nullable Long parentId, @Nullable Product current,
-            List<FieldViolation> violations) {
-        Product parent = record(PARENT_FIELD, parentId, products, NamedRecord::isActive, current,
+            ProductHierarchy hierarchy, List<FieldViolation> violations) {
+        Product parent = record(PARENT_FIELD, parentId, products, hierarchy::isActive, current,
                 Product::getParentProduct, violations);
         if (parent == null) {
             return null;
         }
         if (parent.equals(current)) {
             violations.add(new FieldViolation(PARENT_FIELD, ErrorCodes.FIELD_PARENT_IS_SELF));
-        } else if (parent.getParentProduct() != null) {
+        } else if (hierarchy.isChild(parent)) {
             violations.add(new FieldViolation(PARENT_FIELD, ErrorCodes.FIELD_PARENT_IS_CHILD));
-        } else if (current != null && products.existsByParentProductId(current.getId())) {
+        } else if (current != null && hierarchy.hasChildren(current)) {
             violations.add(new FieldViolation(PARENT_FIELD, ErrorCodes.FIELD_PRODUCT_HAS_CHILDREN));
         }
         return parent;

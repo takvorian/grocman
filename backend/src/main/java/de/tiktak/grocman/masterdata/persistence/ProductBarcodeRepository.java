@@ -19,6 +19,8 @@ public interface ProductBarcodeRepository extends JpaRepository<ProductBarcode, 
 
     List<ProductBarcode> findByProductId(long productId);
 
+    List<ProductBarcode> findByProductIdIn(Collection<Long> productIds);
+
     Optional<ProductBarcode> findByIdAndProductId(long id, long productId);
 
     List<ProductBarcode> findByNormalizedBarcodeIn(Collection<String> normalizedBarcodes);

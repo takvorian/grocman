@@ -2,14 +2,11 @@ package de.tiktak.grocman.common.error;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.sql.SQLException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.MessageSourceResolvable;
-import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -19,8 +16,6 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
-import org.springframework.validation.Errors;
-import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.ErrorResponse;
@@ -46,7 +41,6 @@ import tools.jackson.databind.exc.UnrecognizedPropertyException;
 public class GlobalExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    private static final String TYPE_MISMATCH = "TYPE_MISMATCH";
 
     private final ProblemResponseFactory problems;
 
@@ -69,7 +63,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BindException.class)
     ResponseEntity<ProblemResponse> handleBinding(BindException ex, HttpServletRequest request) {
-        return problems.validation(violations("", ex), request.getRequestURI());
+        return problems.validation(BindingViolations.of("", ex), request.getRequestURI());
     }
 
     /** Constraints on plain parameters and on elements of {@code @Valid} list bodies, with the full path. */
@@ -225,9 +219,9 @@ public class GlobalExceptionHandler {
     private static Stream<FieldViolation> violations(ParameterValidationResult result) {
         String path = result.getMethodParameter().getParameterName() + elementSuffix(result);
         if (result instanceof ParameterErrors errors) {
-            return violations(path, errors).stream();
+            return BindingViolations.of(path, errors).stream();
         }
-        return result.getResolvableErrors().stream().map(error -> toViolation(path, error));
+        return result.getResolvableErrors().stream().map(error -> BindingViolations.of(path, error));
     }
 
     private static String elementSuffix(ParameterValidationResult result) {
@@ -235,37 +229,6 @@ public class GlobalExceptionHandler {
             return "[" + result.getContainerIndex() + "]";
         }
         return result.getContainerKey() != null ? "[" + result.getContainerKey() + "]" : "";
-    }
-
-    private static List<FieldViolation> violations(String prefix, Errors errors) {
-        Stream<FieldViolation> fields = errors.getFieldErrors().stream()
-                .map(error -> toViolation(join(prefix, error.getField()), error));
-        Stream<FieldViolation> global = errors.getGlobalErrors().stream().map(error -> toViolation(prefix, error));
-        return Stream.concat(fields, global).toList();
-    }
-
-    private static String join(String prefix, String field) {
-        if (prefix.isEmpty()) {
-            return field;
-        }
-        return field.startsWith("[") ? prefix + field : prefix + "." + field;
-    }
-
-    private static FieldViolation toViolation(String field, MessageSourceResolvable error) {
-        String[] codes = error.getCodes();
-        boolean bindingFailure = error instanceof FieldError fieldError && fieldError.isBindingFailure();
-        String code = codes == null || codes.length == 0 ? TYPE_MISMATCH
-                : ErrorCodes.constraintCode(codes[codes.length - 1]);
-        if (bindingFailure || TYPE_MISMATCH.equals(code)) {
-            return new FieldViolation(field, ErrorCodes.FIELD_INVALID);
-        }
-        Object[] args = error.getArguments() == null ? new Object[0] : error.getArguments();
-        // Spring puts the field itself first, then the constraint attributes sorted by name (e.g. max, min);
-        // string attributes are wrapped as resolvables whose default message is the value.
-        return new FieldViolation(field, code, Arrays.stream(args)
-                .filter(arg -> !(arg instanceof DefaultMessageSourceResolvable))
-                .map(arg -> arg instanceof MessageSourceResolvable value ? value.getDefaultMessage() : arg)
-                .toArray());
     }
 
     private static String jsonPath(MismatchedInputException ex) {

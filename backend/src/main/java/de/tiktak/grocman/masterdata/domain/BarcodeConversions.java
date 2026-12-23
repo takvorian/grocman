@@ -34,14 +34,11 @@ class BarcodeConversions {
         this.conversions = conversions;
     }
 
-    /**
-     * Creates, changes or removes the conversions of these barcodes of one product, as they and the product now say.
-     */
-    void update(Product product, Collection<ProductBarcode> barcodes) {
-        Unit packageUnit = packageUnit(product);
+    /** Creates, changes or removes the conversions of these barcodes, as they and their products now say. */
+    void update(Collection<ProductBarcode> barcodes) {
         Map<Long, UnitConversion> current = existing(barcodes);
         for (ProductBarcode barcode : barcodes) {
-            update(barcode, packageUnit, current.get(barcode.getId()));
+            update(barcode, packageUnit(barcode.getProduct()), current.get(barcode.getId()));
         }
     }
 

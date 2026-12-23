@@ -6,8 +6,6 @@ import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.file.domain.FileService;
-import de.tiktak.grocman.masterdata.domain.ProductFilter;
-import de.tiktak.grocman.masterdata.domain.ProductKind;
 import de.tiktak.grocman.masterdata.domain.ProductPictureService;
 import de.tiktak.grocman.masterdata.domain.ProductService;
 import de.tiktak.grocman.masterdata.domain.ProductView;
@@ -17,7 +15,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.net.URI;
 import org.jspecify.annotations.Nullable;
@@ -87,30 +84,9 @@ public class ProductController {
     @SortableFields({NAME, "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked",
         "minStockAmount", "active", "id"})
     public PageResponse<ProductResponse> list(@ParameterObject PageQuery query,
-            @Parameter(description = "Part of the name, ignoring case and accents, taken literally.")
-            @RequestParam(required = false) @Size(max = MasterDataApi.TEXT_FILTER_MAX_LENGTH) @Nullable String q,
-            @Parameter(description = "Only active (true) or only inactive (false) products.")
-            @RequestParam(required = false) @Nullable Boolean active,
-            @Parameter(description = "Only products of this kind.")
-            @RequestParam(required = false) @Nullable ProductKind kind,
-            @Parameter(description = "Only products of this product group.")
-            @RequestParam(required = false) @Nullable Long productGroupId,
-            @Parameter(description = "Only the children of this product.")
-            @RequestParam(required = false) @Nullable Long parentProductId,
-            @Parameter(description = "Only products without (true) or with (false) a parent.")
-            @RequestParam(required = false) @Nullable Boolean topLevel,
-            @Parameter(description = "Only products with this tag.")
-            @RequestParam(required = false) @Nullable Long keyId,
-            @Parameter(description = "Only products with this default location.")
-            @RequestParam(required = false) @Nullable Long locationId,
-            @Parameter(description = "Only products with this default store.")
-            @RequestParam(required = false) @Nullable Long storeId,
-            @Parameter(description = "Only products whose stock is (true) or is not (false) tracked.")
-            @RequestParam(required = false) @Nullable Boolean stockTracked) {
-        ProductFilter filter = new ProductFilter(q, active, kind, productGroupId, parentProductId, topLevel, keyId,
-                locationId, storeId, stockTracked);
-        return PageResponse.of(products.list(filter, Paging.toPageable(SortDefaults.orDefault(query, NAME))),
-                mapper::toResponse);
+            @ParameterObject @Valid ProductListFilter filter) {
+        return PageResponse.of(products.list(filter.toFilter(),
+                Paging.toPageable(SortDefaults.orDefault(query, NAME))), mapper::toResponse);
     }
 
     @GetMapping("/{id}")

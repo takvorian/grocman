@@ -1,24 +1,21 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
-import de.tiktak.grocman.common.domain.ReadCommitted;
+import de.tiktak.grocman.common.domain.TimePrecision;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.file.domain.FileService;
-import de.tiktak.grocman.key.domain.BookingKeyService;
-import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductSpecifications;
+import de.tiktak.grocman.setting.domain.SettingsService;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -33,22 +30,26 @@ import org.springframework.transaction.annotation.Transactional;
  * uses of {@link RecordUse} and a foreign key to {@code product(id)}.
  *
  * <p>Barcodes ({@link ProductBarcodeService}), conversions and state transitions ({@link ProductTransitionService})
- * belong to the product and are deleted with it; they are no use that keeps it (FM-P-8 names stock, bookings, recipes and shopping). Every save of a product brings the
- * conversions of its barcodes in line with its units (FM-P-4, {@link BarcodeConversions}).
+ * belong to the product and are deleted with it; they are no use that keeps it (FM-P-8 names stock, bookings, recipes
+ * and shopping). Every save of a product brings the conversions of its barcodes in line with its units (FM-P-4,
+ * {@link BarcodeConversions}).
  *
  * <p>Changes lock the product (and its parent, in the order of the ids) and run in {@code READ_COMMITTED}: the check of
  * the one-level hierarchy (FM-P-2) and the barcodes to change or delete must show what another transaction committed
  * while this one waited for its lock. A caller with a transaction of its own must start it with
- * that isolation; in any other the changes refuse to run ({@link ReadCommitted}).
+ * that isolation; in any other the changes refuse to run ({@link ProductRules#lock}).
+ *
+ * <p>{@link ProductBulkService} changes many products at once by the same rules ({@link ProductRules}).
  */
 @Service
 public class ProductService {
 
     static final String LABEL_TEXT_FIELD = "labelText";
     static final String MIN_STOCK_FIELD = "minStockAmount";
+    static final String CREATED_SINCE_FIELD = "createdSince";
     /** Foreign key of a product's tag to its key (FM-K-4). */
     static final String TAG_FOREIGN_KEY = "fk_product_key_booking_key";
-    private static final String NAME_CONSTRAINT = "uk_product_normalized_name";
+    static final String NAME_CONSTRAINT = "uk_product_normalized_name";
     /** The foreign keys to everything a product refers to. */
     static final List<String> REFERENCE_FOREIGN_KEYS = List.of(TAG_FOREIGN_KEY, "fk_product_product_group",
             "fk_product_parent_product", "fk_product_stock_unit", "fk_product_purchase_unit",
@@ -67,45 +68,48 @@ public class ProductService {
             "minStockAmount", "amounts.minStockAmount");
 
     private final ProductRepository products;
-    private final ProductReferenceFinder references;
+    private final ProductRules rules;
+    private final ProductViews views;
     private final ProductDefaults defaults;
-    private final NutritionCheck nutritionCheck;
-    private final BookingKeyService keys;
+    private final SettingsService settings;
     private final FileService files;
     private final RecordUses uses;
     private final ProductBarcodes barcodes;
     private final ProductBelongings belongings;
 
-    ProductService(ProductRepository products, ProductReferenceFinder references, ProductDefaults defaults,
-            NutritionCheck nutritionCheck, BookingKeyService keys, FileService files, RecordUses uses,
-            ProductBarcodes barcodes, ProductBelongings belongings) {
+    ProductService(ProductRepository products, ProductRules rules, ProductViews views, ProductDefaults defaults,
+            SettingsService settings, FileService files, RecordUses uses, ProductBarcodes barcodes,
+            ProductBelongings belongings) {
         this.products = products;
-        this.references = references;
+        this.rules = rules;
+        this.views = views;
         this.defaults = defaults;
-        this.nutritionCheck = nutritionCheck;
-        this.keys = keys;
+        this.settings = settings;
         this.files = files;
         this.uses = uses;
         this.barcodes = barcodes;
         this.belongings = belongings;
     }
 
+    /** The first instant of a day in the time zone of the installation (Q-NF-5). */
+    private @Nullable Instant startOf(@Nullable LocalDate day) {
+        LocalDate storable = TimePrecision.requireStorable(CREATED_SINCE_FIELD, day);
+        return storable == null ? null : storable.atStartOfDay(settings.timeZone()).toInstant();
+    }
+
     /** One page of products, active or not (FM-P-8: selection lists filter by active); without nutrition warnings. */
     @Transactional(readOnly = true)
     public Page<ProductView> list(ProductFilter filter, Pageable pageable) {
-        Page<Product> page = products.findAll(ProductSpecifications.matching(filter),
+        Page<Product> page = products.findAll(ProductSpecifications.matching(filter, startOf(filter.createdSince())),
                 SortAliases.replaceNullsLast(pageable, SORT_ALIASES));
-        Map<Long, UseCounts> counts = uses.count(RecordKind.PRODUCT, page.map(Product::getId).getContent());
-        Map<Long, KeyTag> tags = tags(page.stream().flatMap(product -> product.getKeyIds().stream())
-                .collect(Collectors.toSet()));
-        return page.map(product -> ProductView.of(product, nutrition(product, null), tags,
-                counts.get(product.getId())));
+        Map<Long, ProductView> found = views.views(page.getContent());
+        return page.map(product -> found.get(product.getId()));
     }
 
     /** @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product does not exist */
     @Transactional(readOnly = true)
     public ProductView get(long id) {
-        return view(NamedRecords.find(products, id));
+        return views.view(NamedRecords.find(products, id));
     }
 
     /** @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product does not exist */
@@ -142,7 +146,7 @@ public class ProductService {
         barcodes.requireFree(checkedBarcodes, null);
         Product product = save(new Product(draft, found));
         barcodes.add(product, checkedBarcodes);
-        return view(product);
+        return views.view(product);
     }
 
     /**
@@ -161,8 +165,8 @@ public class ProductService {
         ProductReferences found = check(draft, product, new ArrayList<>());
         product.change(draft, found);
         Product saved = save(product);
-        barcodes.productChanged(saved);
-        return view(saved);
+        barcodes.productsChanged(List.of(saved));
+        return views.view(saved);
     }
 
     /**
@@ -175,7 +179,7 @@ public class ProductService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(long id, long version) {
-        lock(id);
+        rules.lock(List.of(id));
         Product product = NamedRecords.find(products, id);
         OptimisticLocking.verify(version, product);
         NamedRecords.requireUnused(uses.count(RecordKind.PRODUCT, id), ErrorCodes.PRODUCT_IN_USE);
@@ -227,7 +231,7 @@ public class ProductService {
         if (previous != null) {
             files.delete(previous);
         }
-        return view(saved);
+        return views.view(saved);
     }
 
     /**
@@ -236,53 +240,16 @@ public class ProductService {
      * so do a change of the purchase unit and a change of a barcode (FM-P-4).
      */
     private void lockHierarchy(@Nullable Long parentId, @Nullable Long ownId) {
-        lock(Stream.of(parentId, ownId).filter(Objects::nonNull).toArray(Long[]::new));
-    }
-
-    private void lock(Long... ids) {
-        ReadCommitted.require("Changing a product (FM-P-2, FM-P-4)");
-        if (ids.length > 0) {
-            products.findLockedByIdIn(List.of(ids));
-        }
+        rules.lock(Stream.of(parentId, ownId).filter(Objects::nonNull).toList());
     }
 
     /** Checks the name first, then every other rule; those violated are reported together with the given ones. */
     private ProductReferences check(ProductDraft draft, @Nullable Product current, List<FieldViolation> violations) {
         NamedRecords.requireValidUniqueName(products, draft.name(), current == null ? null : current.getId());
-        SingleLineText.violation(LABEL_TEXT_FIELD, draft.labelText(), Product.LABEL_TEXT_MAX_LENGTH)
-                .ifPresent(violations::add);
-        if (!draft.behaviour().stockTracked() && isPositive(draft)) { // FM-P-3
-            violations.add(new FieldViolation(MIN_STOCK_FIELD, ErrorCodes.FIELD_STOCK_NOT_TRACKED));
-        }
-        violations.addAll(draft.shelfLife().violations());
-        ProductReferences found = references.find(draft, current, violations);
-        references.checkKeys(draft.keyIds(), current, violations);
+        ProductReferences found = rules.check(draft, current, violations);
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
         return found;
-    }
-
-    private static boolean isPositive(ProductDraft draft) {
-        return draft.amounts().minStockAmount() != null && draft.amounts().minStockAmount().signum() > 0;
-    }
-
-    private ProductView view(Product product) {
-        Set<NutritionWarning> warnings = nutritionCheck.warnings(product);
-        return ProductView.of(product, nutrition(product, warnings), tags(product.getKeyIds()),
-                uses.count(RecordKind.PRODUCT, product.getId()));
-    }
-
-    private static @Nullable NutritionView nutrition(Product product, @Nullable Set<NutritionWarning> warnings) {
-        Unit refUnit = product.getNutritionRefUnit();
-        return refUnit == null ? null : new NutritionView(product.getNutritionRefAmount(), UnitSummary.of(refUnit),
-                product.getNutritionValues(), warnings);
-    }
-
-    /** The keys by id, in display order. */
-    private Map<Long, KeyTag> tags(Collection<Long> keyIds) {
-        Map<Long, KeyTag> tags = new LinkedHashMap<>();
-        keys.findTags(keyIds).forEach(tag -> tags.put(tag.id(), tag));
-        return tags;
     }
 }
