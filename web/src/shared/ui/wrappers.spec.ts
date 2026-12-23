@@ -1,7 +1,8 @@
 import { render } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Component } from 'vue';
+import { appeared } from '@/test/events';
 import AppLogo from './AppLogo.vue';
 import FieldErrors from './FieldErrors.vue';
 import { installUiKit } from './install';
@@ -55,11 +56,7 @@ describe('wrappers of the UI kit (D10, N9)', () => {
       global: { plugins: [{ install: installUiKit }] },
     });
     // UiSelect and the menu load their library component lazily.
-    const passed = await vi.waitFor(() => {
-      const element = document.body.querySelector('[data-passed="yes"]');
-      expect(element).not.toBeNull();
-      return element;
-    });
+    const passed = await appeared('body [data-passed="yes"]');
     expect(passed).toHaveClass('passed-class');
     expect(passed).toHaveAttribute('aria-description', 'passed');
     expect(document.body.querySelector('[title="stray"], [severity], [unstyled]')).toBeNull();
