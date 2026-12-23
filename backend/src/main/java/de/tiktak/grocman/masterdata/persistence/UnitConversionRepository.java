@@ -5,6 +5,10 @@ import de.tiktak.grocman.masterdata.domain.UnitConversion;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -15,6 +19,15 @@ public interface UnitConversionRepository extends JpaRepository<UnitConversion, 
 
     /** The conversions of one scope (FM-U-3: one level of the conversion context). */
     List<UnitConversion> findByScopeTypeAndScopeOwnerId(ConversionScope scope, long scopeOwnerId);
+
+    /** The conversions of these barcodes (FM-P-4: at most one each). */
+    @Query("select c from UnitConversion c where c.productBarcode.id in :barcodeIds")
+    List<UnitConversion> findByBarcodeIds(@Param("barcodeIds") Collection<Long> barcodeIds);
+
+    /** With the units, the product and the barcode with its product, so that a page needs no query per row. */
+    @Override
+    @EntityGraph(attributePaths = {"fromUnit", "toUnit", "product", "productBarcode", "productBarcode.product"})
+    Page<UnitConversion> findAll(Specification<UnitConversion> specification, Pageable pageable);
 
     /** Whether the scope has a conversion for the unordered pair {@code lowUnitId < highUnitId} (FM-U-1). */
     boolean existsByScopeTypeAndScopeOwnerIdAndLowUnitIdAndHighUnitId(ConversionScope scope, long scopeOwnerId,

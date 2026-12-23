@@ -19,6 +19,17 @@ public record ConversionResult(BigDecimal amount, UnitSummary fromUnit, UnitSumm
     }
 
     /**
+     * {@code value}, given for {@code reference} in {@code toUnit}, for the amount of this result (FM-NU-5). Calculated
+     * from the exact converted amount, not from the rounded {@code result}, and rounded once, half up, to
+     * {@value UnitConverter#AMOUNT_SCALE} decimal places.
+     *
+     * @param reference greater than 0
+     */
+    BigDecimal scaled(BigDecimal value, BigDecimal reference) {
+        return UnitConverter.follow(steps, value.multiply(amount), reference);
+    }
+
+    /**
      * One step of the path: from {@code fromUnit} to {@code toUnit} with conversion {@code conversionId}, which reads
      * 1 {@code conversionFrom} = {@code factor} × {@code conversionTo}.
      *
@@ -27,6 +38,6 @@ public record ConversionResult(BigDecimal amount, UnitSummary fromUnit, UnitSumm
      * @param level where the conversion came from (FM-U-3)
      */
     public record ResolvedStep(UnitSummary fromUnit, UnitSummary toUnit, long conversionId, BigDecimal factor,
-            boolean inverse, ResolutionLevel level) {
+            boolean inverse, ResolutionLevel level) implements PathStep {
     }
 }

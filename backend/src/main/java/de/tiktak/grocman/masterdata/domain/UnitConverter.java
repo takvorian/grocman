@@ -19,7 +19,11 @@ import java.util.Optional;
  * <ol>
  *   <li><b>Precedence per pair:</b> for every unordered pair of units only the conversion of the most specific
  *       {@link ResolutionLevel} is kept (barcode → product → parent product → global). A barcode conversion for
- *       package ↔ g therefore hides the product's and the global one for that pair, but not for any other pair.</li>
+ *       package ↔ g therefore hides the product's and the global one for that pair, but not for any other pair. Two
+ *       conversions of different levels also count as the same pair when they share a unit and their other units are
+ *       globally convertible into each other (D32): 1 bottle = 500 ml at the barcode replaces 1 bottle = 1 l of the
+ *       product altogether, instead of only for bottle ↔ ml. In this wider sense a global conversion is never
+ *       hidden.</li>
  *   <li><b>Shortest path:</b> over the kept conversions, each usable in both directions (FM-U-2), the path from A to
  *       B with the fewest steps is used (chains such as package → g → kg). Cycles do no harm: every unit is visited
  *       once.</li>
@@ -96,26 +100,74 @@ public final class UnitConverter {
         if (path.isEmpty()) {
             return new ConversionOutcome.NoPath();
         }
-        BigDecimal result = apply(amount, path.get());
-        if (result.abs().compareTo(AMOUNT_LIMIT) >= 0 || amount.signum() != 0 && result.signum() == 0) {
+        BigDecimal result = follow(path.get(), amount, BigDecimal.ONE);
+        if (!fitsAmount(result) || amount.signum() != 0 && result.signum() == 0) {
             return new ConversionOutcome.OutOfRange(path.get());
         }
         return new ConversionOutcome.Converted(result, path.get());
     }
 
+    /** Whether {@code amount} has at most {@value #AMOUNT_INTEGER_DIGITS} digits before the decimal point. */
+    static boolean fitsAmount(BigDecimal amount) {
+        return amount.abs().compareTo(AMOUNT_LIMIT) < 0;
+    }
+
     /**
-     * Which conversions take part (rule 1, FM-U-3): per unordered pair of units the one of the most specific level,
-     * then the smaller id. The one place that decides between levels; a different rule (open question to the owner:
-     * contradicting conversions of different levels on one path) replaces only this function.
+     * Which conversions take part (rule 1, FM-U-3 with D32), from the most specific one downwards: a conversion is
+     * dropped when one that takes part already covers its pair, exactly or, if it is more specific, in the wider sense
+     * of {@link #coversWider}. A dropped conversion hides nothing itself. The one place that decides between levels.
      */
     static Collection<CandidateConversion> chooseConversions(Collection<CandidateConversion> candidates) {
-        Map<List<Long>, CandidateConversion> winners = new HashMap<>();
-        for (CandidateConversion candidate : candidates) {
-            List<Long> pair = List.of(Math.min(candidate.fromUnitId(), candidate.toUnitId()),
-                    Math.max(candidate.fromUnitId(), candidate.toUnitId()));
-            winners.merge(pair, candidate, (kept, other) -> PRECEDENCE.compare(kept, other) <= 0 ? kept : other);
+        ConnectedUnits global = new ConnectedUnits(candidates.stream()
+                .filter(candidate -> candidate.level() == ResolutionLevel.GLOBAL).toList());
+        List<CandidateConversion> chosen = new ArrayList<>();
+        for (CandidateConversion candidate : candidates.stream().sorted(PRECEDENCE).toList()) {
+            if (chosen.stream().noneMatch(kept -> samePair(kept, candidate) || coversWider(kept, candidate, global))) {
+                chosen.add(candidate);
+            }
         }
-        return winners.values();
+        return chosen;
+    }
+
+    private static boolean samePair(CandidateConversion one, CandidateConversion other) {
+        return one.fromUnitId() == other.fromUnitId() && one.toUnitId() == other.toUnitId()
+                || one.fromUnitId() == other.toUnitId() && one.toUnitId() == other.fromUnitId();
+    }
+
+    /** D32: {@code kept} is more specific than {@code other}, shares a unit, and the other two units are one measure. */
+    private static boolean coversWider(CandidateConversion kept, CandidateConversion other, ConnectedUnits global) {
+        if (other.level() == ResolutionLevel.GLOBAL || kept.level() == other.level()) {
+            return false;
+        }
+        long a = kept.fromUnitId();
+        long b = kept.toUnitId();
+        long c = other.fromUnitId();
+        long d = other.toUnitId();
+        return a == c && global.areConnected(b, d) || a == d && global.areConnected(b, c)
+                || b == c && global.areConnected(a, d) || b == d && global.areConnected(a, c);
+    }
+
+    /** Which units the global conversions connect, whatever other levels say about them. */
+    private static final class ConnectedUnits {
+
+        private final Map<Long, Long> representatives = new HashMap<>();
+
+        ConnectedUnits(Collection<CandidateConversion> conversions) {
+            conversions.forEach(conversion -> representatives.put(representative(conversion.fromUnitId()),
+                    representative(conversion.toUnitId())));
+        }
+
+        boolean areConnected(long one, long other) {
+            return representative(one) == representative(other);
+        }
+
+        private long representative(long unit) {
+            long current = unit;
+            while (representatives.getOrDefault(current, current) != current) {
+                current = representatives.get(current);
+            }
+            return current;
+        }
     }
 
     /** The path between two units, always searched from the smaller id, so that there and back use the same one. */
@@ -153,15 +205,15 @@ public final class UnitConverter {
         return Optional.of(List.copyOf(steps));
     }
 
-    /** {@code amount} × forward factors ÷ backward factors, with a single rounding at the end. */
-    private static BigDecimal apply(BigDecimal amount, List<ConversionStep> steps) {
-        BigDecimal numerator = amount;
-        BigDecimal denominator = BigDecimal.ONE;
-        for (ConversionStep step : steps) {
+    /** {@code dividend} × forward factors ÷ {@code divisor} ÷ backward factors, with a single rounding at the end. */
+    static BigDecimal follow(List<? extends PathStep> steps, BigDecimal dividend, BigDecimal divisor) {
+        BigDecimal numerator = dividend;
+        BigDecimal denominator = divisor;
+        for (PathStep step : steps) {
             if (step.inverse()) {
-                denominator = denominator.multiply(step.conversion().factor());
+                denominator = denominator.multiply(step.factor());
             } else {
-                numerator = numerator.multiply(step.conversion().factor());
+                numerator = numerator.multiply(step.factor());
             }
         }
         return numerator.divide(denominator, AMOUNT_SCALE, ROUNDING);

@@ -3,12 +3,13 @@ package de.tiktak.grocman.masterdata.config;
 import de.tiktak.grocman.masterdata.domain.ProductSettings;
 import de.tiktak.grocman.masterdata.domain.RecordUse;
 import de.tiktak.grocman.masterdata.domain.RecordUseCounter;
+import de.tiktak.grocman.masterdata.persistence.ProductBarcodeRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.setting.domain.SettingDefinition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Wiring of the products: their default settings (FM-SET, FM-P-1) and what they use of other master data (FM-P-8). */
+/** Wiring of the products: their default settings (FM-SET, FM-P-1) and what they and their barcodes use of other master data (FM-P-8). */
 @Configuration(proxyBeanMethods = false)
 public class ProductsConfig {
 
@@ -50,6 +51,16 @@ public class ProductsConfig {
     @Bean
     RecordUseCounter productStoreUses(ProductRepository products) {
         return RecordUseCounter.of(RecordUse.STORE_PRODUCTS, products::countByDefaultStores);
+    }
+
+    @Bean
+    RecordUseCounter barcodeUnitUses(ProductBarcodeRepository barcodes) {
+        return RecordUseCounter.of(RecordUse.UNIT_OTHER, barcodes::countByUnits);
+    }
+
+    @Bean
+    RecordUseCounter barcodeStoreUses(ProductBarcodeRepository barcodes) {
+        return RecordUseCounter.of(RecordUse.STORE_OTHER, barcodes::countByStores);
     }
 
     @Bean

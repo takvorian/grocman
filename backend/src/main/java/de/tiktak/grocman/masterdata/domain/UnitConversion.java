@@ -18,8 +18,9 @@ import org.jspecify.annotations.Nullable;
  * The unordered pair is kept as {@code lowUnitId}/{@code highUnitId}, so that the unique constraint
  * {@code uk_unit_conversion_pair} allows at most one conversion per scope and pair whatever its direction, on every
  * database. The scope is fixed at creation; {@code scopeOwnerId} is the product or barcode of the scope, 0 for
- * {@link ConversionScope#GLOBAL}. The scope is set in one place, the constructor: the products (M1-B3) add the
- * nullable references {@code product_id}/{@code product_barcode_id} there, together with type and owner.
+ * {@link ConversionScope#GLOBAL}. The scope is set in one place, the constructor, together with the reference (and
+ * foreign key) to its owner: {@code product} for {@link ConversionScope#PRODUCT}, {@code productBarcode} for
+ * {@link ConversionScope#BARCODE}, whose product follows from the barcode.
  */
 @Entity
 public class UnitConversion extends BaseEntity {
@@ -53,6 +54,14 @@ public class UnitConversion extends BaseEntity {
     @Column(nullable = false, updatable = false)
     private long scopeOwnerId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "product_id", updatable = false)
+    private @Nullable Product product;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "product_barcode_id", updatable = false)
+    private @Nullable ProductBarcode productBarcode;
+
     @Column(nullable = false)
     private long lowUnitId;
 
@@ -62,15 +71,35 @@ public class UnitConversion extends BaseEntity {
     protected UnitConversion() {
     }
 
-    private UnitConversion(ConversionScope scope, long scopeOwnerId) {
+    private UnitConversion(ConversionScope scope, @Nullable Product product, @Nullable ProductBarcode barcode) {
         this.scopeType = scope;
-        this.scopeOwnerId = scopeOwnerId;
+        this.product = product;
+        this.productBarcode = barcode;
+        this.scopeOwnerId = switch (scope) {
+            case GLOBAL -> GLOBAL_OWNER;
+            case PRODUCT -> product.getId();
+            case BARCODE -> barcode.getId();
+        };
     }
 
     /** A global conversion: 1 {@code from} = {@code factor} × {@code to}. */
     public static UnitConversion global(Unit from, Unit to, BigDecimal factor, @Nullable String note) {
-        UnitConversion conversion = new UnitConversion(ConversionScope.GLOBAL, GLOBAL_OWNER);
+        UnitConversion conversion = new UnitConversion(ConversionScope.GLOBAL, null, null);
         conversion.change(from, to, factor, note);
+        return conversion;
+    }
+
+    /** A conversion of a (saved) product: 1 {@code from} = {@code factor} × {@code to}. */
+    static UnitConversion ofProduct(Product product, Unit from, Unit to, BigDecimal factor, @Nullable String note) {
+        UnitConversion conversion = new UnitConversion(ConversionScope.PRODUCT, product, null);
+        conversion.change(from, to, factor, note);
+        return conversion;
+    }
+
+    /** The conversion of a (saved) barcode with content: 1 {@code purchaseUnit} = content (FM-P-4). */
+    static UnitConversion ofBarcode(ProductBarcode barcode, Unit purchaseUnit) {
+        UnitConversion conversion = new UnitConversion(ConversionScope.BARCODE, null, barcode);
+        conversion.change(purchaseUnit, barcode.getUnit(), barcode.getAmount(), null);
         return conversion;
     }
 
@@ -111,6 +140,16 @@ public class UnitConversion extends BaseEntity {
 
     public long getScopeOwnerId() {
         return scopeOwnerId;
+    }
+
+    /** The product of a conversion of scope {@link ConversionScope#PRODUCT}. */
+    public @Nullable Product getProduct() {
+        return product;
+    }
+
+    /** The barcode of a conversion of scope {@link ConversionScope#BARCODE}. */
+    public @Nullable ProductBarcode getProductBarcode() {
+        return productBarcode;
     }
 
     public long getLowUnitId() {

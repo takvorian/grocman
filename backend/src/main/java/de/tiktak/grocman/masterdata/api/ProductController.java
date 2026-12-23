@@ -69,11 +69,14 @@ public class ProductController {
     private final ProductService products;
     private final ProductPictureService pictures;
     private final ProductMapper mapper;
+    private final BarcodeMapper barcodeMapper;
 
-    public ProductController(ProductService products, ProductPictureService pictures, ProductMapper mapper) {
+    public ProductController(ProductService products, ProductPictureService pictures, ProductMapper mapper,
+            BarcodeMapper barcodeMapper) {
         this.products = products;
         this.pictures = pictures;
         this.mapper = mapper;
+        this.barcodeMapper = barcodeMapper;
     }
 
     @GetMapping
@@ -120,16 +123,20 @@ public class ProductController {
     @PostMapping
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(operationId = "createProduct", summary = "Create a product without picture", description = RULES + ".")
+    @Operation(operationId = "createProduct", summary = "Create a product without picture, optionally with barcodes",
+            description = RULES + ". The barcodes are created in the same transaction, with the errors of "
+                    + "createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice.")
     public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductCreateRequest request) {
-        ProductView created = products.create(mapper.toDraft(request), !Boolean.FALSE.equals(request.useDefaults()));
+        ProductView created = products.create(mapper.toDraft(request), barcodeMapper.toDrafts(request.barcodes()),
+                !Boolean.FALSE.equals(request.useDefaults()));
         return ResponseEntity.created(URI.create(PATH + "/" + created.id())).body(mapper.toResponse(created));
     }
 
     @PutMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
-    @Operation(operationId = "updateProduct", summary = "Replace every field of a product; the picture stays",
-            description = "Deactivate a product in use instead of deleting it. " + RULES + ".")
+    @Operation(operationId = "updateProduct", summary = "Replace every field of a product; picture and barcodes stay",
+            description = "A changed purchase unit also changes the conversions of the barcodes (FM-P-4). Deactivate a product in "
+                    + "use instead of deleting it. " + RULES + ".")
     public ProductResponse update(@PathVariable long id, @Valid @RequestBody ProductUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
@@ -139,7 +146,8 @@ public class ProductController {
     @DeleteMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(operationId = "deleteProduct", summary = "Delete a product that nothing uses, with its picture",
+    @Operation(operationId = "deleteProduct", summary = "Delete a product that nothing uses, with its picture, barcodes "
+            + "and conversions",
             description = "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items "
                     + "(deactivate it instead), 409 CONCURRENT_MODIFICATION.")
     public void delete(@PathVariable long id,

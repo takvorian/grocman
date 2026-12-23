@@ -39,18 +39,20 @@ public record ShelfLife(
 
     /**
      * Every violated rule: {@code NEVER_EXPIRES} on what needs a due date (D35; the chill mode
-     * {@code DAYS_AFTER_PURCHASE} does not), {@code NOT_NULL} on the missing days of a chill mode (FM-CH-1).
+     * {@code DAYS_AFTER_PURCHASE} does not), {@code NOT_NULL} on the missing days of a chill mode (FM-CH-1), unless
+     * that mode is refused itself.
      */
     List<FieldViolation> violations() {
         List<FieldViolation> violations = new ArrayList<>();
+        boolean chillModeRefused = neverExpires && chillMode == ChillMode.DAYS_BEFORE_DUE;
         if (neverExpires) {
             refuse("defaultDueDays", defaultDueDays != null, violations);
             refuse("dueDaysAfterOpen", dueDaysAfterOpen != null, violations);
             refuse("dueDaysAfterFreezing", dueDaysAfterFreezing != null, violations);
             refuse("dueDaysAfterThawing", dueDaysAfterThawing != null, violations);
-            refuse("chillMode", chillMode == ChillMode.DAYS_BEFORE_DUE, violations);
+            refuse("chillMode", chillModeRefused, violations);
         }
-        if (chillMode != ChillMode.NONE && chillDays == null) {
+        if (chillMode != ChillMode.NONE && chillDays == null && !chillModeRefused) {
             violations.add(new FieldViolation("chillDays", ErrorCodes.FIELD_NOT_NULL));
         }
         return violations;

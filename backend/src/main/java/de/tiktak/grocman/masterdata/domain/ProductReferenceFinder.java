@@ -144,25 +144,31 @@ class ProductReferenceFinder {
 
     private @Nullable Unit unit(String field, @Nullable Long id, @Nullable Product current,
             Function<Product, @Nullable Unit> currentUnit, List<FieldViolation> violations) {
-        return find(field, id, units, Unit::isActive, current, currentUnit, ErrorCodes.FIELD_UNIT_UNKNOWN, violations);
+        return find(field, id, units, Unit::isActive, current == null ? null : currentUnit.apply(current),
+                ErrorCodes.FIELD_UNIT_UNKNOWN, violations);
     }
 
     private static <T extends BaseEntity> @Nullable T record(String field, @Nullable Long id,
             JpaRepository<T, Long> repository, Predicate<T> active, @Nullable Product current,
             Function<Product, @Nullable T> currentRecord, List<FieldViolation> violations) {
-        return find(field, id, repository, active, current, currentRecord, ErrorCodes.FIELD_UNKNOWN_ID, violations);
+        return find(field, id, repository, active, current == null ? null : currentRecord.apply(current),
+                ErrorCodes.FIELD_UNKNOWN_ID, violations);
     }
 
-    private static <T extends BaseEntity> @Nullable T find(String field, @Nullable Long id,
-            JpaRepository<T, Long> repository, Predicate<T> active, @Nullable Product current,
-            Function<Product, @Nullable T> currentRecord, String unknownCode, List<FieldViolation> violations) {
+    /**
+     * The record with this id, which exists and is active or was chosen before.
+     *
+     * @param current the record chosen until now, {@code null} when there is none
+     */
+    static <T extends BaseEntity> @Nullable T find(String field, @Nullable Long id, JpaRepository<T, Long> repository,
+            Predicate<T> active, @Nullable T current, String unknownCode, List<FieldViolation> violations) {
         if (id == null) {
             return null;
         }
         T found = repository.findById(id).orElse(null);
         if (found == null) {
             violations.add(new FieldViolation(field, unknownCode));
-        } else if (!active.test(found) && (current == null || !Objects.equals(found, currentRecord.apply(current)))) {
+        } else if (!active.test(found) && !Objects.equals(found, current)) {
             violations.add(new FieldViolation(field, ErrorCodes.FIELD_REFERENCE_INACTIVE));
         }
         return found;

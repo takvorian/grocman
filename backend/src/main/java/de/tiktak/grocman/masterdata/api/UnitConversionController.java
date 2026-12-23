@@ -6,7 +6,7 @@ import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.validation.Amount;
-import de.tiktak.grocman.masterdata.domain.ConversionContext;
+import de.tiktak.grocman.masterdata.domain.ConversionContexts;
 import de.tiktak.grocman.masterdata.domain.ConversionFilter;
 import de.tiktak.grocman.masterdata.domain.ConversionScope;
 import de.tiktak.grocman.masterdata.domain.ConversionView;
@@ -42,7 +42,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Unit conversions and their resolution (FM-U-1 to FM-U-4, W07.2 to W07.4). Read with {@code MASTERDATA_READ},
+ * Unit conversions and their resolution (FM-U-1 to FM-U-4, W04.3, W07.2 to W07.4). Read with {@code MASTERDATA_READ},
  * changed with {@code MASTERDATA_WRITE}.
  */
 @RestController
@@ -54,13 +54,15 @@ public class UnitConversionController {
 
     private final UnitConversionService conversions;
     private final UnitConversionResolver resolver;
+    private final ConversionContexts contexts;
     private final UnitService units;
     private final UnitConversionMapper mapper;
 
     public UnitConversionController(UnitConversionService conversions, UnitConversionResolver resolver,
-            UnitService units, UnitConversionMapper mapper) {
+            ConversionContexts contexts, UnitService units, UnitConversionMapper mapper) {
         this.conversions = conversions;
         this.resolver = resolver;
+        this.contexts = contexts;
         this.units = units;
         this.mapper = mapper;
     }
@@ -75,18 +77,25 @@ public class UnitConversionController {
             @Parameter(description = "Only conversions with this unit on either side (W07.2).")
             @RequestParam(required = false) @Nullable Long unitId,
             @Parameter(description = "Only conversions of this scope (W07.3: GLOBAL).") @RequestParam(required = false)
-            @Nullable ConversionScope scope) {
-        return PageResponse.of(conversions.list(new ConversionFilter(unitId, scope),
+            @Nullable ConversionScope scope,
+            @Parameter(description = "Only conversions of this product and of its barcodes, not those it inherits "
+                    + "(W04.3); empty for an unknown product.") @RequestParam(required = false)
+            @Nullable Long productId,
+            @Parameter(description = "Only the conversion of the barcode with this id.")
+            @RequestParam(required = false) @Nullable Long barcodeId) {
+        return PageResponse.of(conversions.list(new ConversionFilter(unitId, scope, productId, barcodeId),
                 Paging.toPageable(query)), mapper::toResponse);
     }
 
     @GetMapping("/resolve")
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "resolveUnitConversion", summary = "Convert an amount with its calculation path",
-            description = "FM-U-3: per pair of units the most specific conversion counts, then the shortest chain is "
-                    + "used; the result is rounded once, half up, to four decimal places. A unit is named by its id "
+            description = "FM-U-3: per pair of units the most specific conversion counts (barcode, product, parent "
+                    + "product, global), then the shortest chain is used; a conversion of the barcode also replaces "
+                    + "a less specific one that gives the same unit in another unit of the same measure (D32); the result is rounded once, half up, to four decimal places. A unit is named by its id "
                     + "or its abbreviation (API-C-9; that is why abbreviations are unique ignoring case and accents, "
-                    + "and never digits only). 400 UNIT_UNKNOWN on from or to; 422 CONVERSION_NOT_FOUND when no "
+                    + "and never digits only). 400 UNIT_UNKNOWN on from or to, UNKNOWN_ID on productId, "
+                    + "BARCODE_UNKNOWN or BARCODE_NOT_OF_PRODUCT on barcode; 422 CONVERSION_NOT_FOUND when no "
                     + "chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the "
                     + "result cannot be stored as an amount.")
     public ConversionResolutionResponse resolve(
@@ -95,12 +104,16 @@ public class UnitConversionController {
             @Parameter(description = "The unit of the amount: its id (digits only) or its abbreviation.")
             @RequestParam String from,
             @Parameter(description = "The unit to convert to: its id (digits only) or its abbreviation.")
-            @RequestParam String to) {
+            @RequestParam String to,
+            @Parameter(description = "The product the amount is of; absent: only global conversions count.")
+            @RequestParam(required = false) @Nullable Long productId,
+            @Parameter(description = "The code of the package the amount is of; alone it implies its product.")
+            @RequestParam(required = false) @Nullable String barcode) {
         List<UnitSummary> named = units.requireReferenced(List.of(
                 new UnitReference(UnitConversionResolver.FROM_FIELD, from),
                 new UnitReference(UnitConversionResolver.TO_FIELD, to)));
         return mapper.toResponse(resolver.resolve(amount, named.get(0).id(), named.get(1).id(),
-                ConversionContext.global()));
+                contexts.find(productId, barcode)));
     }
 
     @GetMapping("/{id}")
@@ -113,11 +126,15 @@ public class UnitConversionController {
     @PostMapping
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(operationId = "createUnitConversion", summary = "Create a global unit conversion",
-            description = "400 UNIT_UNKNOWN, SAME_UNIT; 409 CONVERSION_EXISTS when a global conversion between the "
-                    + "two units exists in either direction (FM-U-1).")
+    @Operation(operationId = "createUnitConversion", summary = "Create a unit conversion, global or of a product",
+            description = "With productId for that product (and its children, FM-U-3), without for all. The conversion "
+                    + "of a barcode follows from its content, see /products/{productId}/barcodes. 400 UNIT_UNKNOWN, "
+                    + "SAME_UNIT, UNKNOWN_ID on productId; 409 CONVERSION_EXISTS when there is one between the two "
+                    + "units in the same scope, in either direction (FM-U-1), 409 CONCURRENT_MODIFICATION when a unit "
+                    + "was deleted meanwhile.")
     public ResponseEntity<ConversionResponse> create(@Valid @RequestBody ConversionCreateRequest request) {
-        ConversionView created = conversions.createGlobal(mapper.toDraft(request));
+        ConversionView created = request.productId() == null ? conversions.createGlobal(mapper.toDraft(request))
+                : conversions.createForProduct(request.productId(), mapper.toDraft(request));
         return ResponseEntity.created(URI.create(PATH + "/" + created.id())).body(mapper.toResponse(created));
     }
 
@@ -125,7 +142,7 @@ public class UnitConversionController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateUnitConversion", summary = "Replace units, factor and note of a conversion",
             description = "The scope stays. 400 UNIT_UNKNOWN, SAME_UNIT; 409 CONVERSION_EXISTS, "
-                    + "CONCURRENT_MODIFICATION.")
+                    + "CONCURRENT_MODIFICATION; 422 BARCODE_CONVERSION_READ_ONLY.")
     public ConversionResponse update(@PathVariable long id, @Valid @RequestBody ConversionUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
@@ -136,7 +153,8 @@ public class UnitConversionController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(operationId = "deleteUnitConversion", summary = "Delete a unit conversion",
-            description = "Amounts stored earlier are not affected. 409 CONCURRENT_MODIFICATION.")
+            description = "Amounts stored earlier are not affected. 409 CONCURRENT_MODIFICATION; 422 "
+                    + "BARCODE_CONVERSION_READ_ONLY.")
     public void delete(@PathVariable long id,
             @Parameter(description = "The version read; alternatively as If-Match header.")
             @RequestParam(required = false) @Nullable Long version,

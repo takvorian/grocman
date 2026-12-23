@@ -1,0 +1,65 @@
+package de.tiktak.grocman.masterdata.domain;
+
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+/**
+ * What a barcode may look like and when two of them are the same (FM-P-4).
+ *
+ * <p><b>Accepted</b> are 1 to {@value #MAX_LENGTH} characters of printable ASCII with at least one letter or digit,
+ * without {@code / \ ; %}, which no server accepts inside a path ({@code GET /barcodes/{code}}). Any symbology is
+ * possible and no check digit is verified: shops use codes of their own (FM-BC-4). White space is removed wherever it
+ * stands, so that a number typed in groups as printed is the scanned one. GrocMan's and Grocy's own labels
+ * ({@code grocman:…}, {@code grcy:…}; FM-QR-1, FM-QR-7) name a product themselves and are no barcodes.
+ *
+ * <p><b>The same</b> are two codes with the same {@link #key}: case is ignored, and a number of 12 to 14 digits counts
+ * as GTIN, filled with zeros to 14 digits, because scanners report one and the same UPC-A code with 12 digits or as
+ * EAN-13 with a leading zero. In every other code leading zeros matter: {@code 0123} is not {@code 123}.
+ */
+final class BarcodeCodes {
+
+    /** Longest code (column {@code product_barcode.barcode}); a GS1-128 symbol holds at most 48 characters. */
+    static final int MAX_LENGTH = 64;
+
+    private static final Pattern WHITE_SPACE = Pattern.compile("[\\p{Zs}\\t\\n\\x0B\\f\\r]+");
+    private static final Pattern ALLOWED = Pattern.compile("(?=.*[0-9A-Za-z])[!-~&&[^/\\\\;%]]{1," + MAX_LENGTH + "}");
+    private static final Pattern OWN_LABEL = Pattern.compile("(?:grocman|grcy):.*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern GTIN = Pattern.compile("[0-9]{12,14}");
+    private static final int GTIN_LENGTH = 14;
+
+    private BarcodeCodes() {
+    }
+
+    /** The code as stored and shown: without white space. */
+    static String stored(String code) {
+        return WHITE_SPACE.matcher(code).replaceAll("");
+    }
+
+    /** What is compared: equal for two codes that are the same, whatever the collation of the database. */
+    static String key(String code) {
+        String stored = stored(code);
+        return GTIN.matcher(stored).matches() ? "0".repeat(GTIN_LENGTH - stored.length()) + stored
+                : stored.toUpperCase(Locale.ROOT);
+    }
+
+    /** Whether {@code code} can be a stored barcode at all. */
+    static boolean isValid(String code) {
+        return violation("", code).isEmpty();
+    }
+
+    /** {@code REQUIRED}, {@code BARCODE_INVALID} or {@code BARCODE_IS_LABEL} on {@code field}. */
+    static Optional<FieldViolation> violation(String field, String code) {
+        String stored = stored(code);
+        if (stored.isEmpty()) {
+            return Optional.of(new FieldViolation(field, ErrorCodes.FIELD_REQUIRED));
+        }
+        if (!ALLOWED.matcher(stored).matches()) {
+            return Optional.of(new FieldViolation(field, ErrorCodes.FIELD_BARCODE_INVALID, MAX_LENGTH));
+        }
+        return OWN_LABEL.matcher(stored).matches()
+                ? Optional.of(new FieldViolation(field, ErrorCodes.FIELD_BARCODE_IS_LABEL)) : Optional.empty();
+    }
+}

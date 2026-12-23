@@ -2,11 +2,13 @@ package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.common.domain.UniqueViolations;
+import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionSpecifications;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
@@ -20,8 +22,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Unit conversions (FM-U-1, FM-U-2; W07.2, W07.3). This service maintains the global ones; conversions of a product or
- * a barcode are maintained with the product (M1-B3) and listed here like every other.
+ * Unit conversions (FM-U-1, FM-U-2; W04.3, W07.2, W07.3). This service maintains the global ones and those of a product;
+ * the conversion of a barcode follows from its content ({@link ProductBarcodeService}) and is only listed here.
+ *
+ * <p>Creating a conversion of a product locks the product, so that it cannot be deleted meanwhile. No isolation is
+ * required of a caller with a transaction of its own: what a check could miss, the unique constraint refuses.
  */
 @Service
 public class UnitConversionService {
@@ -29,6 +34,10 @@ public class UnitConversionService {
     /** Fields of {@link ConversionDraft}, as named in the requests. */
     public static final String FROM_UNIT_FIELD = "fromUnitId";
     public static final String TO_UNIT_FIELD = "toUnitId";
+
+    /** The foreign keys to the units of a conversion; its product or barcode is locked. */
+    static final List<String> REFERENCE_FOREIGN_KEYS = List.of("fk_unit_conversion_from_unit",
+            "fk_unit_conversion_to_unit");
 
     /** Sort properties of the list naming a unit (W07.3). */
     public static final String FROM_UNIT_SORT = "fromUnit";
@@ -40,10 +49,12 @@ public class UnitConversionService {
 
     private final UnitConversionRepository conversions;
     private final UnitRepository units;
+    private final ProductRepository products;
 
-    UnitConversionService(UnitConversionRepository conversions, UnitRepository units) {
+    UnitConversionService(UnitConversionRepository conversions, UnitRepository units, ProductRepository products) {
         this.conversions = conversions;
         this.units = units;
+        this.products = products;
     }
 
     /** One page of conversions matching the filter; sortable by {@value #FROM_UNIT_SORT}/{@value #TO_UNIT_SORT}. */
@@ -65,12 +76,32 @@ public class UnitConversionService {
      * @throws ValidationException 400 {@code UNIT_UNKNOWN} on {@code fromUnitId}/{@code toUnitId}, {@code SAME_UNIT}
      *     on {@code toUnitId}
      * @throws ConflictException 409 {@code CONVERSION_EXISTS} when a global conversion for the pair exists, in either
-     *     direction (also when a concurrent request created it first)
+     *     direction (also when a concurrent request created it first), {@code CONCURRENT_MODIFICATION} when a unit was
+     *     deleted meanwhile
      */
     @Transactional
     public ConversionView createGlobal(ConversionDraft draft) {
         Units pair = requireUnits(draft);
-        UnitConversion conversion = UnitConversion.global(pair.from(), pair.to(), draft.factor(), draft.note());
+        return create(UnitConversion.global(pair.from(), pair.to(), draft.factor(), draft.note()));
+    }
+
+    /**
+     * Creates a conversion of a product (FM-U-1); its children inherit it (FM-U-3).
+     *
+     * @throws ValidationException 400 {@code UNKNOWN_ID} on {@code productId}, else as for {@link #createGlobal}
+     * @throws ConflictException 409 {@code CONVERSION_EXISTS} when the product has a conversion for the pair, in either
+     *     direction, else as for {@link #createGlobal}
+     */
+    @Transactional
+    public ConversionView createForProduct(long productId, ConversionDraft draft) {
+        Product product = products.findLockedByIdIn(List.of(productId)).stream().findFirst()
+                .orElseThrow(() -> new ValidationException(new FieldViolation(ConversionContexts.PRODUCT_FIELD,
+                        ErrorCodes.FIELD_UNKNOWN_ID)));
+        Units pair = requireUnits(draft);
+        return create(UnitConversion.ofProduct(product, pair.from(), pair.to(), draft.factor(), draft.note()));
+    }
+
+    private ConversionView create(UnitConversion conversion) {
         if (conversions.existsByScopeTypeAndScopeOwnerIdAndLowUnitIdAndHighUnitId(conversion.getScopeType(),
                 conversion.getScopeOwnerId(), conversion.getLowUnitId(), conversion.getHighUnitId())) {
             throw new ConflictException(ErrorCodes.CONVERSION_EXISTS);
@@ -83,12 +114,13 @@ public class UnitConversionService {
      *
      * @throws NotFoundException 404 when the conversion does not exist
      * @throws ValidationException 400 as for {@link #createGlobal}
-     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version, {@code CONVERSION_EXISTS}
-     *     when the scope has another conversion for the new pair
+     * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version or a unit deleted meanwhile,
+     *     {@code CONVERSION_EXISTS} when the scope has another conversion for the new pair
+     * @throws BusinessRuleException 422 {@code BARCODE_CONVERSION_READ_ONLY}
      */
     @Transactional
     public ConversionView update(long id, long version, ConversionDraft draft) {
-        UnitConversion conversion = find(id);
+        UnitConversion conversion = findChangeable(id);
         OptimisticLocking.verify(version, conversion);
         Units pair = requireUnits(draft);
         // checked before the change: the query would flush the changed pair first
@@ -106,10 +138,11 @@ public class UnitConversionService {
      *
      * @throws NotFoundException 404 when the conversion does not exist
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} for a stale version
+     * @throws BusinessRuleException 422 {@code BARCODE_CONVERSION_READ_ONLY}
      */
     @Transactional
     public void delete(long id, long version) {
-        UnitConversion conversion = find(id);
+        UnitConversion conversion = findChangeable(id);
         OptimisticLocking.verify(version, conversion);
         conversions.delete(conversion);
         conversions.flush();
@@ -138,8 +171,18 @@ public class UnitConversionService {
 
     /** Saves; a race that only the database's unique constraint catches gets the code of the check before it. */
     private UnitConversion saveAndFlush(UnitConversion conversion) {
-        return UniqueViolations.translate(() -> conversions.saveAndFlush(conversion), UnitConstraints.CONVERSION_PAIR,
-                () -> new ConflictException(ErrorCodes.CONVERSION_EXISTS));
+        return ReferenceDeletions.translate(() -> UniqueViolations.translate(
+                () -> conversions.saveAndFlush(conversion), UnitConstraints.CONVERSION_PAIR,
+                () -> new ConflictException(ErrorCodes.CONVERSION_EXISTS)), REFERENCE_FOREIGN_KEYS);
+    }
+
+    /** FM-P-4: the conversion of a barcode changes only with the barcode. */
+    private UnitConversion findChangeable(long id) {
+        UnitConversion conversion = find(id);
+        if (conversion.getScopeType() == ConversionScope.BARCODE) {
+            throw new BusinessRuleException(ErrorCodes.BARCODE_CONVERSION_READ_ONLY);
+        }
+        return conversion;
     }
 
     private UnitConversion find(long id) {

@@ -21,4 +21,11 @@ final class SortAliases {
                 .toList());
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
     }
+
+    /** Like {@link #replace}; records without a value of the sort property come last on every database. */
+    static Pageable replaceNullsLast(Pageable pageable, Map<String, String> aliases) {
+        Pageable replaced = replace(pageable, aliases);
+        Sort sort = Sort.by(replaced.getSort().stream().map(Sort.Order::nullsLast).toList());
+        return PageRequest.of(replaced.getPageNumber(), replaced.getPageSize(), sort);
+    }
 }

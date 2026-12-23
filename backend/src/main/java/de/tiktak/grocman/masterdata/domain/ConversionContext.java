@@ -2,6 +2,7 @@ package de.tiktak.grocman.masterdata.domain;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,6 +30,12 @@ public record ConversionContext(List<Level> levels) {
         if (levels.isEmpty() || !levels.getLast().equals(GLOBAL)) {
             throw new IllegalArgumentException("The last level must be the global one");
         }
+    }
+
+    /** The product the amount belongs to; empty when only the global conversions count. */
+    Optional<Long> productId() {
+        return levels.stream().filter(level -> level.level() == ResolutionLevel.PRODUCT).map(Level::ownerId)
+                .findFirst();
     }
 
     /** Only the global conversions: no product given. */

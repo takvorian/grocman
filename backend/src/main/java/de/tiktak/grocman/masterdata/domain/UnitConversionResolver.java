@@ -4,6 +4,7 @@ import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.math.BigDecimal;
@@ -30,12 +31,17 @@ public class UnitConversionResolver {
     public static final String FROM_FIELD = "from";
     public static final String TO_FIELD = "to";
 
+    /** Stands for the product in {@code CONVERSION_NOT_FOUND} when only the global conversions count. */
+    private static final String NO_PRODUCT = "\u2013";
+
     private final UnitConversionRepository conversions;
     private final UnitRepository units;
+    private final ProductRepository products;
 
-    UnitConversionResolver(UnitConversionRepository conversions, UnitRepository units) {
+    UnitConversionResolver(UnitConversionRepository conversions, UnitRepository units, ProductRepository products) {
         this.conversions = conversions;
         this.units = units;
+        this.products = products;
     }
 
     /**
@@ -43,8 +49,8 @@ public class UnitConversionResolver {
      *
      * @param amount fits an amount ({@code DECIMAL(15,4)}); may be negative or 0
      * @throws ValidationException 400 {@code UNIT_UNKNOWN} on {@value #FROM_FIELD}/{@value #TO_FIELD}
-     * @throws BusinessRuleException 422 {@code CONVERSION_NOT_FOUND} (arguments: the names of both units) when no
-     *     chain of conversions connects the units, {@code CONVERSION_OUT_OF_RANGE} when the result cannot be stored as
+     * @throws BusinessRuleException 422 {@code CONVERSION_NOT_FOUND} (arguments: the names of both units and of the
+     *     product, a dash without product) when no chain of conversions connects the units, {@code CONVERSION_OUT_OF_RANGE} when the result cannot be stored as
      *     an amount
      */
     @Transactional(readOnly = true)
@@ -52,7 +58,7 @@ public class UnitConversionResolver {
         return switch (tryResolve(amount, fromUnitId, toUnitId, context)) {
             case Resolution.Resolved resolved -> resolved.result();
             case Resolution.NoPath noPath -> throw new BusinessRuleException(ErrorCodes.CONVERSION_NOT_FOUND,
-                    noPath.fromUnit().name(), noPath.toUnit().name());
+                    noPath.fromUnit().name(), noPath.toUnit().name(), productName(context));
             case Resolution.OutOfRange outOfRange -> throw new BusinessRuleException(
                     ErrorCodes.CONVERSION_OUT_OF_RANGE, outOfRange.fromUnit().name(), outOfRange.toUnit().name());
         };
@@ -103,6 +109,10 @@ public class UnitConversionResolver {
                     summaries.get(query.toUnitId()), summaries));
         }
         return resolutions;
+    }
+
+    private String productName(ConversionContext context) {
+        return context.productId().flatMap(products::findById).map(Product::getName).orElse(NO_PRODUCT);
     }
 
     /** The conversions of every level of the context, each marked with its level. */

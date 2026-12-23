@@ -14,7 +14,7 @@ public enum RecordUse {
     UNIT_CONTAINER_TYPES(RecordKind.UNIT),
     /** Products with the unit as stock, purchase, consume or nutrition reference unit (this module). */
     UNIT_PRODUCTS(RecordKind.UNIT),
-    /** Any other use: barcodes, bookings, recipe ingredients, shopping list items. */
+    /** Any other use: barcodes with a content in the unit (this module), bookings, recipe ingredients, shopping list items. */
     UNIT_OTHER(RecordKind.UNIT),
 
     /** Products proposing the container type (this module; FM-CT-2). */
@@ -32,7 +32,7 @@ public enum RecordUse {
     LOCATION_OTHER(RecordKind.LOCATION),
     /** Products whose default store it is (products, M1; W10.1). */
     STORE_PRODUCTS(RecordKind.STORE),
-    /** Any other use: barcodes, stock entries, prices, receipts, receipt aliases, shopping list items. */
+    /** Any other use: barcodes sold there (this module), stock entries, prices, receipts, receipt aliases, shopping list items. */
     STORE_OTHER(RecordKind.STORE),
     /** Products in the group (products, M1; W10.3). */
     PRODUCT_GROUP_PRODUCTS(RecordKind.PRODUCT_GROUP),

@@ -41,6 +41,10 @@ public class Unit extends BaseEntity {
     @Column(nullable = false, length = NAME_MAX_LENGTH)
     private String namePlural;
 
+    /** Only for sorting: the beginning of the comparison key, which may be longer than the column. */
+    @Column(nullable = false, length = UniqueNames.KEY_MAX_LENGTH)
+    private String normalizedNamePlural;
+
     @Column(nullable = false, length = ABBREVIATION_MAX_LENGTH)
     private String abbreviation;
 
@@ -84,6 +88,8 @@ public class Unit extends BaseEntity {
         this.name = UniqueNames.displayName(draft.name());
         this.normalizedName = UniqueNames.comparisonKey(draft.name());
         this.namePlural = UniqueNames.displayName(draft.namePlural());
+        String pluralKey = UniqueNames.comparisonKey(draft.namePlural());
+        this.normalizedNamePlural = pluralKey.substring(0, Math.min(pluralKey.length(), UniqueNames.KEY_MAX_LENGTH));
         this.abbreviation = UniqueNames.displayName(draft.abbreviation());
         this.normalizedAbbreviation = UniqueNames.comparisonKey(draft.abbreviation());
         this.kind = draft.kind();

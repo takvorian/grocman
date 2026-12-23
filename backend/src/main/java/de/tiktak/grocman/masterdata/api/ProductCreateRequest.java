@@ -38,6 +38,7 @@ import org.jspecify.annotations.Nullable;
  * @param nutrition absent: no nutrition table
  * @param keyIds the tags (FM-K-4): keys of key types with usage {@code PRODUCT}, each once, at most
  *     {@value Product#MAX_KEYS}
+ * @param barcodes barcodes created with the product (W05.3), at most {@value #MAX_BARCODES}; more can be added later
  * @param useDefaults absent or {@code true}: an absent stock unit and default location come from the settings
  *     {@code stock.defaultUnitId} and {@code stock.defaultLocationId}; {@code false}: absent means none (for a form
  *     that has shown the defaults already)
@@ -69,5 +70,9 @@ public record ProductCreateRequest(
         @Nullable @PositiveOrZero @Max(ShelfLife.MAX_DAYS) Integer chillDays,
         @Nullable @Valid NutritionRequest nutrition,
         @ArraySchema(uniqueItems = true) @Nullable @Size(max = Product.MAX_KEYS) List<@NotNull Long> keyIds,
+        @Nullable @Size(max = ProductCreateRequest.MAX_BARCODES) List<@NotNull @Valid BarcodeCreateRequest> barcodes,
         @Nullable Boolean useDefaults) {
+
+    /** Most barcodes of one creation. */
+    static final int MAX_BARCODES = 100;
 }

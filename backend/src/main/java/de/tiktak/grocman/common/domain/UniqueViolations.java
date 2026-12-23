@@ -7,9 +7,11 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 /**
- * Recognises which unique constraint rejected a change. A service checks uniqueness before it saves; when two requests
- * pass that check at once, only the database catches the second one, which then gets the error of the check. Every other
- * integrity violation stays what it is. The transaction is rollback-only after a rejected change, so the error must
+ * Recognises by its name which constraint, unique or foreign key, rejected a change; the only place that does. A service
+ * checks its rules before it saves; when two requests pass that check at once, only the database catches the second one,
+ * which then gets the error of the check: {@link #translate} for a unique constraint (two records with the same value),
+ * {@link #isViolated} also for a foreign key (a referenced record deleted, or a deleted record referenced, meanwhile).
+ * Every other integrity violation stays what it is. The transaction is rollback-only after a rejected change, so the error must
  * leave it.
  */
 public final class UniqueViolations {
