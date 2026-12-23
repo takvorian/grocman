@@ -1,11 +1,12 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
+import { pageHas } from '@/test/events';
 import { answerDeletion, chooseAction, holdAnswers, plain, replace, rowsOf, sent, type User } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, listPart, optionsOf, READER, renderProduct, section, text, type ProductPageOptions,
 } from '@/test/products/productPages';
-import { CONVERSIONS_PATH } from '@/test/units/unitsServer';
+import { CONVERSIONS_PATH, UNITS_PATH } from '@/test/units/unitsServer';
 
 const OWN = 'Conversions of this product';
 const GLOBAL = 'Global conversions';
@@ -14,19 +15,23 @@ const RESOLVE = `${CONVERSIONS_PATH}/resolve`;
 
 const part = (name: string) => within(listPart(name));
 const rows = (name: string) => rowsOf(part(name).getByRole('table')).map((cells) => cells.join(' | '));
-const listed = (name: string, ...expected: string[]) => vi.waitFor(() => {
-  const shown = rows(name).join('\n');
-  expected.forEach((part) => expect(shown).toContain(part));
+/** The lists are a part of a page loaded lazily: waits for the rows themselves, not for a deadline. */
+const listed = (name: string, ...expected: string[]) => pageHas(() => {
+  const list = [...document.querySelectorAll('section.conversions')]
+    .find((element) => element.querySelector('h2')?.textContent?.trim() === name);
+  const shown = plain(list?.querySelector('table')?.textContent);
+  return expected.every((part) => shown.includes(part)) || undefined;
 });
 const tabs = () => screen.getAllByRole('tab').map((tab) => plain(tab.textContent));
 
 /** The tab of a product, opened through its address. */
-async function open(id: number, name: string, options: ProductPageOptions = {}) {
+async function open(id: number, name: string, options: ProductPageOptions & { unitsFail?: boolean } = {}) {
   const app = await renderProduct(id, name, options);
   await app.router.push(`/products/${id}?tab=conversions`);
-  await screen.findByRole('region', { name: TEST });
-  await vi.waitFor(() => expect(optionsOf('From unit').length).toBeGreaterThan(3));
   await listed(GLOBAL, 'Kilogram');
+  if (options.unitsFail !== true) {
+    await vi.waitFor(() => expect(optionsOf('From unit').length).toBeGreaterThan(3));
+  }
   return app;
 }
 
@@ -71,6 +76,49 @@ describe('the conversions of a product (W04.3)', () => {
     await user.click(part('Inherited from “Cheese”').getByRole('link', { name: 'Conversions of “Cheese”' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Cheese' })).toBeInTheDocument();
     await listed(OWN, 'Package');
+  });
+
+  it('W04.3, FM-U-3: conversions of the parent\'s barcodes are not inherited and not shown', async () => {
+    await open(4, 'Gouda', { arrange: ({ products, locations }) => {
+      products[3]!.parentProductId = 1; // Milk, with a conversion of a barcode
+      locations.units.conversions.push({ id: 60, version: 0, scope: 'PRODUCT', productId: 1, fromUnitId: 5, factor: 14,
+        toUnitId: 3 });
+    } });
+    await listed('Inherited from “Milk”', 'Tablespoon');
+    expect(rows('Inherited from “Milk”')).toHaveLength(1);
+  });
+
+  it('W04.3, FM-P-4: a new version of the product while the tab is open: the conversions are read again', async () => {
+    const { user, state } = await open(1, 'Milk');
+    await listed(OWN, 'Package');
+    state.locations.units.conversions.push({ id: 60, version: 0, scope: 'PRODUCT', productId: 1, fromUnitId: 5,
+      factor: 14, toUnitId: 3 });
+    await user.click(button('Deactivate'));
+    await listed(OWN, 'Tablespoon');
+  });
+
+  it('W04.3, W00.7: a conversion whose answer was lost: after giving up, list and number are read again', async () => {
+    const { user, server } = await open(2, 'Flour', { arrange: (_state, before) => {
+      const answer = before.handlerFor('POST', CONVERSIONS_PATH);
+      before.on('POST', CONVERSIONS_PATH, async (request) => {
+        await answer(request); // it was saved
+        return new Response('', { status: 503 });
+      });
+    } });
+    await user.click(button('New conversion'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New conversion for “Flour”' }));
+    await vi.waitFor(() => expect(dialog.getAllByRole('option').length).toBeGreaterThan(5));
+    await user.selectOptions(dialog.getByRole('combobox', { name: 'From unit' }), 'Package (pkg)');
+    await user.type(dialog.getByRole('textbox', { name: /^Factor/ }), '500');
+    await user.selectOptions(dialog.getByRole('combobox', { name: 'To unit' }), 'Gram (g)');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('POST', CONVERSIONS_PATH)).toHaveLength(1));
+    await settle();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await listed(OWN, 'Package');
+    await vi.waitFor(() => expect(tabs()[1]).toBe('Units & conversions (1)'));
+    await expectFocusOnPage();
   });
 
   it('W04.3, FM-U-1: a new conversion belongs to the product, and the number in the tab follows', async () => {
@@ -180,6 +228,46 @@ describe('the test of a conversion (W04.3, FM-U-3, FM-U-4)', () => {
     await user.click(dialog.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(outcome()).toContain('1 pkg = 750 g'));
     await expectFocusOnPage();
+  });
+
+  it('FM-U-4, D31 g: an inactive unit is no start of the new conversion, not even while the units load', async () => {
+    let loading = false;
+    const units = holdAnswers('GET', UNITS_PATH, () => loading);
+    const { user } = await open(2, 'Flour', { arrange: (_state, server) => units.before(server) });
+    const inactive = optionsOf('To unit').find((option) => option?.startsWith('Pinch')) as string;
+    await convert(user, { from: 'Package (pkg)', to: inactive });
+    loading = true;
+    await user.click(await screen.findByRole('button', { name: 'Create conversion' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New conversion for “Flour”' }));
+    expect(dialog.getByRole('combobox', { name: 'From unit' })).toHaveDisplayValue('Package (pkg)');
+    expect(dialog.getByRole('combobox', { name: 'To unit' })).toHaveValue('');
+    expect(dialog.queryByRole('option', { name: inactive })).not.toBeInTheDocument();
+    units.open();
+    await settle();
+    expect(dialog.getByRole('combobox', { name: 'To unit' })).toHaveValue('');
+  });
+
+  it('W04.3, FM-U-4: when the units cannot be loaded, those of the product are named and start the conversion', async () => {
+    const { user } = await open(1, 'Milk', { unitsFail: true, arrange: (_state, server) => {
+      server.on('GET', UNITS_PATH, () => new Response('', { status: 503 }));
+    } });
+    await convert(user, {});
+    await vi.waitFor(() => expect(outcome()).toContain('There is no conversion from “Package” to “Millilitre”'));
+    await user.click(screen.getByRole('button', { name: 'Create conversion' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New conversion for “Milk”' }));
+    expect(dialog.getByRole('combobox', { name: 'From unit' })).toHaveDisplayValue('Package (pkg)');
+    expect(dialog.getByRole('combobox', { name: 'To unit' })).toHaveDisplayValue('Millilitre (ml)');
+  });
+
+  it('W04.3, FM-P-4: a barcode deleted by someone else is chosen no longer once the server refused it', async () => {
+    const { user, server, state } = await open(1, 'Milk');
+    await vi.waitFor(() => expect(optionsOf('Package with the barcode')).toContain('4001234567893'));
+    state.barcodes.splice(0, 1);
+    await convert(user, { barcode: '4001234567893' });
+    await vi.waitFor(() => expect(choice('Package with the barcode')).toHaveDisplayValue('Any package'));
+    await convert(user, {});
+    await vi.waitFor(() => expect(server.requestsTo('GET', RESOLVE)).toHaveLength(2));
+    expect(new URL(server.requestsTo('GET', RESOLVE).at(-1)?.url ?? '').searchParams.has('barcode')).toBe(false);
   });
 
   it('W04.3: a result that cannot be stored is said in words', async () => {

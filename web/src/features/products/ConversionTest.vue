@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, reactive, ref, shallowRef, useId, watch } from 'vue';
-import { ErrorCode, isApiError, type ApiError, type UnitResponse } from '@/api';
+import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { decimal, required, serverFieldMessage, TRY_AGAIN, useStoredMessages, type StoredFieldMessage } from '@/shared/form';
 import { toApiNumber, useFormat } from '@/shared/format';
 import { enumKey, useText } from '@/shared/i18n';
 import { ReferenceFailure, useReferenceList } from '@/shared/record';
 import { UiButton, UiDecimalField, UiMessage, UiSelectField } from '@/shared/ui';
-import { FACTOR_FRACTION_DIGITS, loadAllUnits, useConversionText } from '@/shared/units';
+import { FACTOR_FRACTION_DIGITS, loadAllUnits, useConversionText, type StartUnit } from '@/shared/units';
 import { loadBarcodes } from './barcodesApi';
 import { AMOUNT } from './limits';
 import {
@@ -21,7 +21,7 @@ import ProductSection from './ProductSection.vue';
  * path it offers to create the conversion. It changes nothing, so its input is nothing to ask about when leaving.
  */
 const props = defineProps<{ product: Product; canWrite: boolean; revision: number }>();
-const emit = defineEmits<{ create: [units: { fromUnit?: UnitResponse | undefined; toUnit?: UnitResponse | undefined }] }>();
+const emit = defineEmits<{ create: [units: { fromUnit: StartUnit | undefined; toUnit: StartUnit | undefined }] }>();
 const { t, locale } = useText();
 const format = useFormat();
 const text = useConversionText();
@@ -41,16 +41,19 @@ const errors = reactive<Record<Field, readonly StoredFieldMessage[]>>({ amount: 
 const units = useReferenceList(loadAllUnits);
 const barcodes = useReferenceList((signal) => loadBarcodes(props.product.id, signal), dropBarcodeGone);
 
-const unitOptions = computed(() => {
-  const known = units.records.value ?? [stockUnit, ...(purchaseUnit === undefined || purchaseUnit.id === stockUnit.id
-    ? [] : [purchaseUnit])];
-  return known.map((unit) => ({ value: String(unit.id), label: t('web.units.conversion.unitOption', [unit.name, unit.abbreviation]) }));
-});
+/**
+ * Without the list those of the product, which names them itself. Whether they are active it does not say: they count as
+ * such, and the dialog that creates a conversion drops an inactive one once it has read the units.
+ */
+const knownUnits = computed<readonly StartUnit[]>(() => units.records.value
+  ?? [stockUnit, ...(purchaseUnit === undefined || purchaseUnit.id === stockUnit.id ? [] : [purchaseUnit])]
+    .map((unit) => ({ ...unit, active: true })));
+const unitOptions = computed(() => knownUnits.value.map((unit) => ({ value: String(unit.id), label: t('web.units.conversion.unitOption', [unit.name, unit.abbreviation]) })));
 const barcodeOptions = computed(() => (barcodes.records.value ?? [])
   .map(({ barcode }) => ({ value: barcode, label: barcode })));
 
 type Outcome = { result: ConversionResult } | { code: typeof CONVERSION_NOT_FOUND | typeof CONVERSION_OUT_OF_RANGE;
-  from: UnitResponse | undefined; to: UnitResponse | undefined };
+  from: StartUnit | undefined; to: StartUnit | undefined };
 const outcome = shallowRef<Outcome>();
 const result = computed(() => (outcome.value !== undefined && 'result' in outcome.value ? outcome.value.result : undefined));
 const failure = computed(() => (outcome.value !== undefined && 'code' in outcome.value ? outcome.value : undefined));
@@ -120,7 +123,7 @@ async function convert(): Promise<void> {
 function refused(error: ApiError, language: string): void {
   outcome.value = undefined;
   if (error.code === CONVERSION_NOT_FOUND || error.code === CONVERSION_OUT_OF_RANGE) {
-    const unit = (chosen: string) => units.records.value?.find((entry) => String(entry.id) === chosen);
+    const unit = (chosen: string) => knownUnits.value.find((entry) => String(entry.id) === chosen);
     outcome.value = { code: error.code, from: unit(input.from), to: unit(input.to) };
     return;
   }

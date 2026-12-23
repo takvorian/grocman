@@ -10,11 +10,14 @@ import { FACTOR_FRACTION_DIGITS } from './limits';
 export type Conversion = ConversionResponse;
 export type ConversionScope = ConversionResponse['scope'];
 
+/** A unit a new conversion can start with; an inactive one is dropped (D31 g). */
+export type StartUnit = Pick<UnitResponse, 'id' | 'name' | 'abbreviation' | 'active'>;
+
 /** What the conversion dialog edits: a conversion to change, or a new one with the units it starts from, if any. */
 export interface ConversionEntry {
   conversion?: Conversion;
-  fromUnit?: UnitResponse | undefined;
-  toUnit?: UnitResponse | undefined;
+  fromUnit?: StartUnit | undefined;
+  toUnit?: StartUnit | undefined;
   /** FM-U-1: the product a new conversion belongs to; without it the conversion is global. */
   product?: RecordRef;
 }
