@@ -12,7 +12,11 @@ export interface Reading<T> {
   load(): Promise<void>;
 }
 
-/** Reads something small beside the main content of a page: its failure is shown in place, not by the global handler. */
+/**
+ * Reads something small beside the main content of a page: its failure is shown in place, not by the global handler. For a
+ * value that is shown and replaced as a whole, read when the caller says so; the choices of a form are a
+ * `useReferenceList` (`@/shared/record`), which starts at once and never drops a read that runs.
+ */
 export function useReading<T>(read: (signal: AbortSignal) => Promise<T>): Reading<T> {
   const value = shallowRef<T>();
   const loading = ref(false);

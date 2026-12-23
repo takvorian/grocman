@@ -1,5 +1,6 @@
 import { onScopeDispose, readonly, ref, shallowRef, type Ref, type ShallowRef } from 'vue';
 import { ErrorCode, isApiError } from '@/api';
+import { isAnswerLost, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import { useForm, type Form, type FormRules } from '@/shared/form';
 
 /** What the dialog tells the page: `changed`: the list shows an outdated state; `gone`: someone else deleted the record. */
@@ -28,6 +29,11 @@ export interface RecordDialogState<R, V extends object> {
   readonly form: Form<V, R>;
   /** The record as last loaded; `undefined` = a new one. */
   readonly record: Readonly<ShallowRef<R | undefined>>;
+  /**
+   * Whether the dialog may go: asks when there is input. If the answer to a save was lost before, the page reads its
+   * records again when the user gives up, for the server may have saved it (W00.7).
+   */
+  confirmDiscard: () => Promise<boolean>;
   /** For the close event and "cancel": asks when there is input, and does nothing while a save runs. */
   close(): Promise<void>;
   submit(): Promise<void>;
@@ -46,14 +52,25 @@ export function useRecordDialog<R extends { id: number; version: number }, V ext
   const closed = new AbortController();
   onScopeDispose(() => closed.abort());
 
+  /** A save whose answer was lost; also when the next attempt was refused, perhaps because this one was saved. */
+  let lostAnswer: unknown;
+  async function noticingFailure<T>(save: () => Promise<T>): Promise<T> {
+    try {
+      return await save();
+    } catch (error) {
+      lostAnswer = isAnswerLost(error) ? error : lostAnswer;
+      throw error;
+    }
+  }
+
   const form: Form<V, R> = useForm<V, R>({
     id: options.id,
     initial: options.initial,
     rules: options.rules,
     save: (values, { version }) => {
       const current = record.value;
-      return current === undefined ? options.create(values)
-        : noticingGone(() => options.update(current.id, values, version)) as Promise<R>;
+      return noticingFailure(() => (current === undefined ? options.create(values)
+        : noticingGone(() => options.update(current.id, values, version)) as Promise<R>));
     },
     reload: async () => {
       const id = record.value?.id;
@@ -86,11 +103,21 @@ export function useRecordDialog<R extends { id: number; version: number }, V ext
     }
   }
 
+  async function confirmDiscard(): Promise<boolean> {
+    if (!await form.confirmDiscard()) {
+      return false;
+    }
+    readAgainAfterLostAnswer(lostAnswer, () => events.changed());
+    lostAnswer = undefined;
+    return true;
+  }
+
   return {
     form,
     record,
+    confirmDiscard,
     async close() {
-      if (await form.confirmDiscard()) {
+      if (await confirmDiscard()) {
         events.close();
       }
     },

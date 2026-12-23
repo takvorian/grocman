@@ -69,7 +69,7 @@ const dialog = useRecordDialog<Conversion, ConversionForm>({
     gone: () => emit('gone') },
 });
 const { form, record: conversion } = dialog;
-defineExpose({ confirmDiscard: () => form.confirmDiscard() });
+defineExpose({ confirmDiscard: dialog.confirmDiscard });
 
 /** Every unit, by name; until loaded only those of the entry can be named. */
 const units = useReferenceList(loadAllUnits, dropStartUnitsGone);

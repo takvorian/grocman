@@ -6,13 +6,18 @@ import type { RecordDialogState } from './recordDialog';
 
 /** W07.2, W04.4: the dialog of `useRecordDialog` around the fields of its form (default slot). */
 defineProps<{ dialog: RecordDialogState<R, V>; title: string }>();
+const emit = defineEmits<{
+  /** A key pressed anywhere in the form, before its target gets it. */
+  key: [event: KeyboardEvent];
+}>();
 defineSlots<{ default: () => unknown }>();
 const { t } = useText();
 </script>
 
 <template>
   <UiDialog open :title="title" :close-label="t('web.dialog.close')" @close="dialog.close()">
-    <form class="record-dialog" novalidate @submit.prevent="dialog.submit()">
+    <form class="record-dialog" novalidate @keydown.capture="emit('key', $event)"
+      @submit.prevent="dialog.submit()">
       <slot />
       <FormStatus :form="dialog.form" />
       <FormActions :form="dialog.form" @cancel="dialog.close()" />

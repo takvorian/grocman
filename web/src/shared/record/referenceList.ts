@@ -19,7 +19,8 @@ export interface ReferenceList<T> {
 
 /**
  * W07.2, W08.4: loads all records of a reference list for the choices of a form, starting at once; `<ReferenceFailure>`
- * says that it failed. Closing the form cancels it. `loaded` runs before the failure goes.
+ * says that it failed. Closing the form cancels it. `loaded` runs before the failure goes. For a list a user chooses from;
+ * a single value a page only shows is a `useReading` (`@/shared/composables/useReading`).
  */
 export function useReferenceList<T>(loadAll: (signal: AbortSignal) => Promise<T[]>, loaded?: () => void):
   ReferenceList<T> {
