@@ -71,17 +71,26 @@ export function routePermitted(route: RouteLocationNormalized, holdsAny: Permiss
   return requiredPermissions(route, items).every((permissions) => holdsAny(permissions));
 }
 
+function pathTo({ group, entry }: Located): TextKey[] {
+  return group === undefined ? [entry.key] : [group.key, entry.key];
+}
+
 /**
  * W00.1: the text keys of the path to a page: group and entry of the navigation; for a tab (W23.1) the section's
- * entry, the tab and a sub-page's own title; else the page's own title.
+ * entry, the tab and a sub-page's own title; for a page `under` an entry the entry and its own title; else the page's
+ * own title.
  */
 export function breadcrumbKeys(route: RouteLocationNormalized, items: readonly NavigationItem[] = NAVIGATION,
   sections: readonly TabbedSection[] = TABBED_SECTIONS): TextKey[] {
+  const ownTitle = route.meta.titleKey === undefined ? [] : [route.meta.titleKey];
   const located = locate(partShown(route, items)?.route ?? route.name, items);
   if (located !== undefined) {
-    return located.group === undefined ? [located.entry.key] : [located.group.key, located.entry.key];
+    return pathTo(located);
   }
-  const ownTitle = route.meta.titleKey === undefined ? [] : [route.meta.titleKey];
+  const above = locate(route.meta.under, items);
+  if (above !== undefined) {
+    return [...pathTo(above), ...ownTitle];
+  }
   const tab = locateTab(route.name, sections);
   if (tab !== undefined) {
     const section = locate(tab.section.route, items)?.entry.key;
