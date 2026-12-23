@@ -55,7 +55,7 @@ class UnitsBootstrapStartTest {
             UnitView pinch = units.findShipped(ShippedUnit.PINCH).orElseThrow();
             units.delete(pinch.id(), pinch.version());
             UnitConversionService conversions = context.getBean(UnitConversionService.class);
-            ConversionView cup = conversions.list(new ConversionFilter(id(context, ShippedUnit.CUP), null),
+            ConversionView cup = conversions.list(ConversionFilter.ofUnit(id(context, ShippedUnit.CUP)),
                     PageRequest.of(0, 5)).getContent().getFirst();
             conversions.delete(cup.id(), cup.version());
         }

@@ -221,6 +221,14 @@ class ProductsIT {
                 .andExpect(jsonPath("$.defaultDueDays").value(30));
     }
 
+    @Test // D35: the refused chill mode is reported alone, not the days it would need
+    void neverExpires_doesNotAskForTheDaysOfARefusedMode() throws Exception {
+        fixtures.assertViolations(api.postJson(PRODUCTS, with(fixtures.product(unique("Salt")), "neverExpires", true,
+                "chillMode", "DAYS_BEFORE_DUE"), WRITER), "chillMode:NEVER_EXPIRES");
+        fixtures.assertViolations(api.postJson(PRODUCTS, with(fixtures.product(unique("Salt")), "neverExpires", true,
+                "chillMode", "DAYS_AFTER_PURCHASE"), WRITER), "chillDays:NOT_NULL");
+    }
+
     @Test // FM-P, D35: what needs a due date is refused for a product without one, also 0 days, in both languages
     void neverExpires_refusesWhatNeedsADueDate() throws Exception {
         JsonNode product = fixtures.createProduct();

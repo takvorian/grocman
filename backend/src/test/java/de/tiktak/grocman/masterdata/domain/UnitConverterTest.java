@@ -22,6 +22,8 @@ class UnitConverterTest {
     private static final long CUP = 9;
     private static final long BULB = 10;
     private static final long CLOVE = 11;
+    private static final long LITRE = 12;
+    private static final long BOTTLE = 13;
     private static final long X = 20;
     private static final long Y = 21;
     private static final long Z = 22;
@@ -298,6 +300,76 @@ class UnitConverterTest {
         assertThat(UnitConverter.chooseConversions(List.of(KG_G, product, barcode, otherGlobal, TSP_ML)))
                 .containsExactlyInAnyOrder(barcode, TSP_ML);
         assertThat(UnitConverter.chooseConversions(List.of(KG_G, otherGlobal))).containsExactly(otherGlobal);
+    }
+
+    @Test // FM-U-3, D32: the example of the deviation: two bottles, both directions, both target units
+    void conflictingLevels_theMoreSpecificOneReplacesTheOtherAltogether() {
+        CandidateConversion litre = global(601, LITRE, MILLILITRE, "1000");
+        CandidateConversion product = candidate(602, BOTTLE, LITRE, "1", ResolutionLevel.PRODUCT);
+        CandidateConversion barcode = candidate(603, BOTTLE, MILLILITRE, "500", ResolutionLevel.BARCODE);
+        List<CandidateConversion> all = List.of(litre, product, barcode);
+
+        assertThat(converted("1", BOTTLE, LITRE, all).amount()).isEqualTo(new BigDecimal("0.5000"));
+        assertThat(converted("1", BOTTLE, MILLILITRE, all).amount()).isEqualTo(new BigDecimal("500.0000"));
+        assertThat(converted("1", LITRE, BOTTLE, all).amount()).isEqualTo(new BigDecimal("2.0000"));
+        assertThat(converted("1000", MILLILITRE, BOTTLE, all).amount()).isEqualTo(new BigDecimal("2.0000"));
+        assertThat(converted("1", BOTTLE, LITRE, List.of(litre, product)).amount()).isEqualByComparingTo("1");
+        // the direction in which each conversion is stored makes no difference
+        for (CandidateConversion stored : List.of(product, candidate(604, LITRE, BOTTLE, "1",
+                ResolutionLevel.PRODUCT))) {
+            for (CandidateConversion scanned : List.of(barcode, candidate(605, MILLILITRE, BOTTLE, "0.002",
+                    ResolutionLevel.BARCODE))) {
+                assertThat(UnitConverter.chooseConversions(List.of(stored, litre, scanned)))
+                        .containsExactlyInAnyOrder(scanned, litre);
+            }
+        }
+    }
+
+    @Test // FM-U-3, D32: between every two levels, also over several global conversions; global ones always stay
+    void conflictingLevels_atEveryLevel() {
+        List<CandidateConversion> measures = List.of(global(611, LITRE, MILLILITRE, "1000"),
+                global(612, CUP, MILLILITRE, "250"));
+        CandidateConversion parent = candidate(613, BOTTLE, CUP, "2", ResolutionLevel.PARENT_PRODUCT);
+        CandidateConversion product = candidate(614, BOTTLE, LITRE, "1", ResolutionLevel.PRODUCT);
+        CandidateConversion global = global(615, BOTTLE, CUP, "3");
+
+        assertThat(UnitConverter.chooseConversions(append(measures, parent, product)))
+                .containsExactlyInAnyOrderElementsOf(append(measures, product));
+        assertThat(UnitConverter.chooseConversions(append(measures, product, global)))
+                .containsExactlyInAnyOrderElementsOf(append(measures, product, global));
+    }
+
+    @Test // FM-U-3, D32: no conflict: other measures, no global connection, or the same level
+    void complementingLevels_areAllKept() {
+        CandidateConversion litre = global(621, LITRE, MILLILITRE, "1000");
+        CandidateConversion weight = candidate(622, BOTTLE, GRAM, "1050", ResolutionLevel.PRODUCT);
+        CandidateConversion volume = candidate(623, BOTTLE, LITRE, "1", ResolutionLevel.PRODUCT);
+        CandidateConversion sameLevel = candidate(624, BOTTLE, MILLILITRE, "750", ResolutionLevel.PRODUCT);
+        CandidateConversion barcode = candidate(625, BOTTLE, MILLILITRE, "500", ResolutionLevel.BARCODE);
+        CandidateConversion ownLitre = candidate(626, LITRE, MILLILITRE, "1000", ResolutionLevel.PARENT_PRODUCT);
+
+        assertThat(UnitConverter.chooseConversions(List.of(litre, weight, barcode)))
+                .containsExactlyInAnyOrder(litre, weight, barcode);
+        assertThat(UnitConverter.chooseConversions(List.of(volume, barcode))).as("litre and ml not connected")
+                .containsExactlyInAnyOrder(volume, barcode);
+        assertThat(UnitConverter.chooseConversions(List.of(ownLitre, volume, barcode)))
+                .as("connected by the product only").containsExactlyInAnyOrder(ownLitre, volume, barcode);
+        assertThat(UnitConverter.chooseConversions(List.of(litre, volume, sameLevel))).as("one level")
+                .containsExactlyInAnyOrder(litre, volume, sameLevel);
+    }
+
+    @Test // D32: a conversion that was dropped itself displaces nothing
+    void droppedConversion_displacesNothing() {
+        List<CandidateConversion> measures = List.of(global(631, LITRE, MILLILITRE, "1000"), KG_G);
+        CandidateConversion barcode = candidate(632, BOTTLE, MILLILITRE, "500", ResolutionLevel.BARCODE);
+        CandidateConversion dropped = candidate(633, BOTTLE, LITRE, "1", ResolutionLevel.PRODUCT);
+        // shares litre with the dropped one, and the other units X and bottle are globally connected
+        CandidateConversion parent = candidate(634, X, LITRE, "2", ResolutionLevel.PARENT_PRODUCT);
+        List<CandidateConversion> all = append(measures, barcode, dropped, parent, global(635, X, BOTTLE, "4"));
+
+        assertThat(UnitConverter.chooseConversions(append(measures, dropped, parent, global(635, X, BOTTLE, "4"))))
+                .doesNotContain(parent);
+        assertThat(UnitConverter.chooseConversions(all)).contains(barcode, parent).doesNotContain(dropped);
     }
 
     /** Random conversions between {@value #RANDOM_UNITS} units, most pairs unconnected, factors 2 to 5. */

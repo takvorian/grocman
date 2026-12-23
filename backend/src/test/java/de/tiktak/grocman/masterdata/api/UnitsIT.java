@@ -178,7 +178,30 @@ class UnitsIT {
                 .containsExactly(abbreviated, cup, old);
         assertThat(ids(api.getJson(UNITS + "?q=" + suffix))).containsExactly(cup, old, abbreviated);
         api.getAs(UNITS + "?q=%25", READER).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
-        api.getAs(UNITS + "?sort=namePlural", READER).andExpect(status().isBadRequest());
+        api.getAs(UNITS + "?sort=description", READER).andExpect(status().isBadRequest());
+    }
+
+    @Test // W07.1, D11: the list sorts by the plural, ignoring case and accents
+    void list_sortsByPlural() throws Exception {
+        String suffix = unique("");
+        long pear = plural("A" + suffix, "\u00c4ste " + suffix);
+        long branch = plural("B" + suffix, "zweige " + suffix);
+        long leaf = plural("C" + suffix, "Bl\u00e4tter " + suffix);
+
+        assertThat(ids(api.getJson(UNITS + "?q=" + suffix + "&sort=namePlural"))).containsExactly(pear, leaf, branch);
+        assertThat(ids(api.getJson(UNITS + "?q=" + suffix + "&sort=namePlural,desc")))
+                .containsExactly(branch, leaf, pear);
+        // the comparison key of 100 characters may be longer than its column: only its beginning counts
+        api.createUnit(withPlural(unit("D" + suffix, "D" + suffix), "\u4e2d".repeat(100)));
+    }
+
+    private long plural(String name, String plural) throws Exception {
+        return api.createUnit(withPlural(unit(name, name), plural)).get("id").asLong();
+    }
+
+    private static Map<String, Object> withPlural(Map<String, Object> unit, String plural) {
+        unit.put("namePlural", plural);
+        return unit;
     }
 
     @Test // W07.4, FM-U: a unit in use is only deactivated, never deleted; the list shows its use count

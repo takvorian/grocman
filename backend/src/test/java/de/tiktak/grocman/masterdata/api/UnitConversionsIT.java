@@ -206,7 +206,7 @@ class UnitConversionsIT {
                 .andExpect(jsonPath("$.code").value(ErrorCodes.CONVERSION_NOT_FOUND))
                 .andExpect(jsonPath("$.detail").value("There is no conversion from " + bulb.get("name").asString()
                         + " to " + clove.get("name").asString()
-                        + ". Create a conversion or enter the amount in another unit."));
+                        + " (product: \u2013). Create a conversion or enter the amount in another unit."));
     }
 
     @Test // FM-U-3: inactive units and their conversions still convert: amounts in them must stay usable
