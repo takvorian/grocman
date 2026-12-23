@@ -1,0 +1,16 @@
+package de.tiktak.grocman.masterdata.api;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The product behind a scanned code, with what a scan dialog needs of it (A00.10, A01.4).
+ *
+ * @param active {@code false}: found, but not offered for selection (FM-P-8)
+ * @param stockTracked {@code false}: no stock is kept, nothing can be booked (FM-P-3)
+ * @param purchaseUnit absent: bought in the stock unit
+ * @param consumeUnit absent: consumed in the stock unit
+ */
+public record ScannedProductResponse(Long id, String name, Boolean active, Boolean stockTracked,
+        @Nullable Long pictureFileId, UnitRef stockUnit, @Nullable UnitRef purchaseUnit,
+        @Nullable UnitRef consumeUnit) {
+}

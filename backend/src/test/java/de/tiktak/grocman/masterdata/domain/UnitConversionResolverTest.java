@@ -14,6 +14,7 @@ import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.math.BigDecimal;
@@ -42,7 +43,8 @@ class UnitConversionResolverTest {
 
     private final UnitConversionRepository conversions = mock(UnitConversionRepository.class);
     private final UnitRepository units = mock(UnitRepository.class);
-    private final UnitConversionResolver resolver = new UnitConversionResolver(conversions, units);
+    private final ProductRepository products = mock(ProductRepository.class);
+    private final UnitConversionResolver resolver = new UnitConversionResolver(conversions, units, products);
     private final Map<Long, Unit> known = Map.of(PACKAGE, unit(PACKAGE, "Package"), GRAM, unit(GRAM, "Gram"),
             KILOGRAM, unit(KILOGRAM, "Kilogram"), BULB, unit(BULB, "Bulb"), CLOVE, unit(CLOVE, "Clove"));
 
@@ -56,7 +58,8 @@ class UnitConversionResolverTest {
         when(units.findById(anyLong())).thenAnswer(call -> Optional.ofNullable(known.get(call.<Long>getArgument(0))));
         when(units.findAllById(any())).thenAnswer(call -> {
             List<Unit> found = new ArrayList<>();
-            call.<Collection<Long>>getArgument(0).forEach(id -> Optional.ofNullable(known.get(id)).ifPresent(found::add));
+            call.<Collection<Long>>getArgument(0)
+                    .forEach(id -> Optional.ofNullable(known.get(id)).ifPresent(found::add));
             return found;
         });
     }
@@ -125,8 +128,17 @@ class UnitConversionResolverTest {
         assertThatThrownBy(() -> resolver.resolve(BigDecimal.ONE, BULB, CLOVE, ConversionContext.global()))
                 .isInstanceOfSatisfying(BusinessRuleException.class, rejected -> {
                     assertThat(rejected.getCode()).isEqualTo(ErrorCodes.CONVERSION_NOT_FOUND);
-                    assertThat(rejected.getArgs()).containsExactly("Bulb", "Clove");
+                    assertThat(rejected.getArgs()).containsExactly("Bulb", "Clove", "\u2013");
                 });
+        Product garlic = mock(Product.class);
+        when(garlic.getName()).thenReturn("Garlic");
+        when(products.findById(PRODUCT)).thenReturn(Optional.of(garlic));
+        for (ConversionContext context : List.of(ConversionContext.forProduct(PRODUCT, 78L),
+                ConversionContext.forBarcode(79L, PRODUCT, 78L))) { // FM-U-4: the product is named
+            assertThatThrownBy(() -> resolver.resolve(BigDecimal.ONE, BULB, CLOVE, context))
+                    .isInstanceOfSatisfying(BusinessRuleException.class,
+                            rejected -> assertThat(rejected.getArgs()).containsExactly("Bulb", "Clove", "Garlic"));
+        }
         assertThatThrownBy(() -> resolver.resolve(new BigDecimal("99999999999"), KILOGRAM, GRAM,
                 ConversionContext.global())).isInstanceOfSatisfying(BusinessRuleException.class,
                         rejected -> assertThat(rejected.getCode()).isEqualTo(ErrorCodes.CONVERSION_OUT_OF_RANGE));
@@ -141,6 +153,7 @@ class UnitConversionResolverTest {
         when(unit.getNamePlural()).thenReturn(name + "s");
         when(unit.getAbbreviation()).thenReturn(name.toLowerCase(Locale.ROOT));
         when(unit.getDecimals()).thenReturn(2);
+        when(unit.getKind()).thenReturn(id == GRAM || id == KILOGRAM ? UnitKind.WEIGHT : UnitKind.COUNT);
         when(unit.isActive()).thenReturn(true);
         return unit;
     }

@@ -7,9 +7,11 @@ import java.math.BigDecimal;
  * in both directions (FM-U-2), found at {@code level} of the conversion context.
  *
  * @param factor greater than 0
+ * @param betweenMeasures whether both units have a size of their own ({@link UnitKind#isMeasure}); a global conversion
+ *     between such units is a fact that no product changes (D32)
  */
 public record CandidateConversion(long conversionId, long fromUnitId, long toUnitId, BigDecimal factor,
-        ResolutionLevel level) {
+        ResolutionLevel level, boolean betweenMeasures) {
 
     public CandidateConversion {
         if (fromUnitId == toUnitId) {
@@ -18,5 +20,10 @@ public record CandidateConversion(long conversionId, long fromUnitId, long toUni
         if (factor.signum() <= 0) {
             throw new IllegalArgumentException("A conversion factor is greater than 0");
         }
+    }
+
+    /** A global conversion between measures, such as 1 kg = 1000 g. */
+    boolean isGlobalMeasure() {
+        return level == ResolutionLevel.GLOBAL && betweenMeasures;
     }
 }

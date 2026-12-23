@@ -11,6 +11,7 @@ import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.math.BigDecimal;
@@ -34,7 +35,8 @@ class UnitRacesTest {
     private final DefaultListableBeanFactory noCounters = new DefaultListableBeanFactory();
     private final RecordUses unused = new RecordUses(noCounters.getBeanProvider(RecordUseCounter.class));
     private final UnitService unitService = new UnitService(units, unused);
-    private final UnitConversionService conversionService = new UnitConversionService(conversions, units);
+    private final UnitConversionService conversionService = new UnitConversionService(conversions, units,
+            mock(ProductRepository.class));
     private final ContainerTypeService containerTypeService = new ContainerTypeService(containerTypes, units,
             unused);
 
@@ -70,6 +72,14 @@ class UnitRacesTest {
         when(conversions.saveAndFlush(any())).thenThrow(rejected("uk_unit_conversion_pair"));
 
         assertConflict(() -> conversionService.createGlobal(conversionDraft()), ErrorCodes.CONVERSION_EXISTS);
+    }
+
+    @Test // FM-U-1: a unit deleted while a conversion to it is saved
+    void unitDeletedWhileConversionIsSaved_isAConcurrentModification() {
+        givenUnits();
+        when(conversions.saveAndFlush(any())).thenThrow(rejected("fk_unit_conversion_to_unit"));
+
+        assertConflict(() -> conversionService.createGlobal(conversionDraft()), ErrorCodes.CONCURRENT_MODIFICATION);
     }
 
     @Test // D11

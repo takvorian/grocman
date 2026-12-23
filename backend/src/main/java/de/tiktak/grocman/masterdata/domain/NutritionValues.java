@@ -7,6 +7,7 @@ import java.math.RoundingMode;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -58,10 +59,25 @@ public record NutritionValues(
         return warnings;
     }
 
+    /** The values with {@code change} applied to every known one. */
+    NutritionValues map(UnaryOperator<BigDecimal> change) {
+        return new NutritionValues(mapped(energyKcal, change), mapped(fat, change), mapped(saturatedFat, change),
+                mapped(carbohydrates, change), mapped(sugar, change), mapped(fibre, change), mapped(protein, change),
+                mapped(salt, change));
+    }
+
+    /** Whether every known value is small enough for an amount. */
+    boolean fitAmounts() {
+        return Stream.of(energyKcal, fat, saturatedFat, carbohydrates, sugar, fibre, protein, salt)
+                .filter(Objects::nonNull).allMatch(UnitConverter::fitsAmount);
+    }
+
+    private static @Nullable BigDecimal mapped(@Nullable BigDecimal value, UnaryOperator<BigDecimal> change) {
+        return value == null ? null : change.apply(value);
+    }
+
     NutritionValues asStored() {
-        return new NutritionValues(StoredAmount.of(energyKcal), StoredAmount.of(fat), StoredAmount.of(saturatedFat),
-                StoredAmount.of(carbohydrates), StoredAmount.of(sugar), StoredAmount.of(fibre),
-                StoredAmount.of(protein), StoredAmount.of(salt));
+        return map(StoredAmount::of);
     }
 
     private static boolean exceeds(@Nullable BigDecimal part, @Nullable BigDecimal whole) {

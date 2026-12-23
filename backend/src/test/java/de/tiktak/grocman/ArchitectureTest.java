@@ -39,6 +39,8 @@ import archfixture.nativesql.RawStatementUser;
 import archfixture.nativesql.SqlRestrictionEntity;
 import archfixture.persistence.BulkUpdateRepository;
 import archfixture.persistence.EntityManagerBulkUpdates;
+import archfixture.persistence.FinalEntity;
+import archfixture.persistence.FinalMethodEntities;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -65,6 +67,8 @@ import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import de.tiktak.grocman.security.domain.RequiresPermission;
+import jakarta.persistence.Entity;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.validation.Valid;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.AnnotatedArrayType;
@@ -361,6 +365,32 @@ class ArchitectureTest {
         assertThat(violations(NO_TRANSACTIONAL_METHODS_IN_API, TransactionalController.class)).isEqualTo(2);
         assertThat(NO_JTA_TRANSACTIONAL.evaluate(importClasses(TransactionalController.class)).hasViolation())
                 .isTrue();
+    }
+
+    // --- Entities ------------------------------------------------------------------------------------------------
+
+    private static final DescribedPredicate<JavaClass> ENTITY = DescribedPredicate.describe("an entity or its base",
+            type -> type.isAnnotatedWith(Entity.class) || type.isAnnotatedWith(MappedSuperclass.class));
+    /**
+     * A lazy reference is a proxy, a generated subclass. Hibernate builds none for a final class or a final getter or
+     * setter: every reference is then loaded at once, one statement per row of a list. Any other final method would run
+     * on the proxy itself and change its empty fields instead of the entity.
+     */
+    private static final ArchRule PROXYABLE_ENTITIES = CompositeArchRule
+            .of(classes().that(ENTITY).should().notHaveModifier(JavaModifier.FINAL))
+            .and(methods().that().areDeclaredInClassesThat(ENTITY).and().areNotPrivate().and().areNotStatic()
+                    .should().notBeFinal());
+
+    @Test
+    void entities_canBeProxied() {
+        PROXYABLE_ENTITIES.check(CLASSES);
+    }
+
+    @Test
+    void entityRule_detectsFinalClassesAndMethods() {
+        assertThat(violations(PROXYABLE_ENTITIES, FinalEntity.class)).isEqualTo(1);
+        assertThat(violations(PROXYABLE_ENTITIES, FinalMethodEntities.Base.class, FinalMethodEntities.Concrete.class))
+                .isEqualTo(2);
     }
 
     // --- Bulk updates (Q-SEC-10, Q-NF-2, L4) --------------------------------------------------------------------

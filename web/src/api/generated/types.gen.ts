@@ -57,6 +57,51 @@ export type ActionUsageResponse = {
     transitions: number;
 };
 
+export type BarcodeCreateRequest = {
+    amount?: number;
+    /**
+     * 1 to 64 characters of printable ASCII with at least one letter or digit, without / \ ; %; white space is removed. Check digits are not verified. Two codes are the same ignoring case; numbers of 12 to 14 digits are compared as GTIN, so a UPC-A code and the same code with a leading zero are one.
+     */
+    barcode: string;
+    lastPrice?: number;
+    note?: string;
+    storeId?: number;
+    unitId?: number;
+};
+
+export type BarcodeLookupResponse = {
+    amount?: number;
+    barcode: string;
+    barcodeId: number;
+    lastPrice?: number;
+    product: ScannedProductResponse;
+    unit?: UnitRef;
+};
+
+export type BarcodeResponse = {
+    amount?: number;
+    barcode: string;
+    id: number;
+    lastPrice?: number;
+    note?: string;
+    store?: Ref;
+    unit?: UnitRef;
+    version: number;
+};
+
+export type BarcodeUpdateRequest = {
+    amount?: number;
+    /**
+     * 1 to 64 characters of printable ASCII with at least one letter or digit, without / \ ; %; white space is removed. Check digits are not verified. Two codes are the same ignoring case; numbers of 12 to 14 digits are compared as GTIN, so a UPC-A code and the same code with a leading zero are one.
+     */
+    barcode: string;
+    lastPrice?: number;
+    note?: string;
+    storeId?: number;
+    unitId?: number;
+    version?: number;
+};
+
 export type BookingTypeKeyResponse = {
     color: string;
     id: number;
@@ -122,6 +167,7 @@ export type ConversionCreateRequest = {
     factor: number;
     fromUnitId: number;
     note?: string;
+    productId?: number;
     toUnitId: number;
 };
 
@@ -134,10 +180,12 @@ export type ConversionResolutionResponse = {
 };
 
 export type ConversionResponse = {
+    barcode?: Ref;
     factor: number;
     fromUnit: UnitRef;
     id: number;
     note?: string;
+    product?: Ref;
     scope: 'GLOBAL' | 'PRODUCT' | 'BARCODE';
     toUnit: UnitRef;
     version: number;
@@ -373,6 +421,22 @@ export type MeResponse = {
     version: number;
 };
 
+export type NutritionOfAmountResponse = {
+    amount: number;
+    carbohydrates?: number;
+    computable: boolean;
+    energyKcal?: number;
+    energyKj?: number;
+    fat?: number;
+    fibre?: number;
+    protein?: number;
+    reason?: 'NO_NUTRITION_TABLE' | 'NO_CONVERSION' | 'OUT_OF_RANGE';
+    salt?: number;
+    saturatedFat?: number;
+    sugar?: number;
+    unit: UnitRef;
+};
+
 export type NutritionRequest = {
     carbohydrates?: number;
     energyKcal?: number;
@@ -415,6 +479,13 @@ export type PageResponseAccessTokenResponse = {
 
 export type PageResponseActionResponse = {
     content: Array<ActionResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseBarcodeResponse = {
+    content: Array<BarcodeResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -611,6 +682,7 @@ export type Problem = {
 
 export type ProductCreateRequest = {
     active?: boolean;
+    barcodes?: Array<BarcodeCreateRequest>;
     checkStockInRecipes?: boolean;
     chillDays?: number;
     chillMode?: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
@@ -843,6 +915,17 @@ export type RoleUpdateRequest = {
     name?: string;
     permissions?: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
     version?: number;
+};
+
+export type ScannedProductResponse = {
+    active: boolean;
+    consumeUnit?: UnitRef;
+    id: number;
+    name: string;
+    pictureFileId?: number;
+    purchaseUnit?: UnitRef;
+    stockTracked: boolean;
+    stockUnit: UnitRef;
 };
 
 export type SettingChangeRequest = {
@@ -1470,6 +1553,36 @@ export type IssueTokenResponses = {
 };
 
 export type IssueTokenResponse = IssueTokenResponses[keyof IssueTokenResponses];
+
+export type FindBarcodeData = {
+    body?: never;
+    path: {
+        /**
+         * The code as scanned or typed, percent-encoded. 1 to 64 characters of printable ASCII with at least one letter or digit, without / \ ; %; white space is removed. Check digits are not verified. Two codes are the same ignoring case; numbers of 12 to 14 digits are compared as GTIN, so a UPC-A code and the same code with a leading zero are one.
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/api/v1/barcodes/{code}';
+};
+
+export type FindBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type FindBarcodeError = FindBarcodeErrors[keyof FindBarcodeErrors];
+
+export type FindBarcodeResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeLookupResponse;
+};
+
+export type FindBarcodeResponse = FindBarcodeResponses[keyof FindBarcodeResponses];
 
 export type ListBookingTypesData = {
     body?: never;
@@ -3549,6 +3662,46 @@ export type UpdateProductResponses = {
 
 export type UpdateProductResponse = UpdateProductResponses[keyof UpdateProductResponses];
 
+export type GetProductNutritionData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query: {
+        /**
+         * The amount in the unit; at most 11 digits before and 4 after the decimal point.
+         */
+        amount: number;
+        /**
+         * The unit of the amount: its id (digits only) or its abbreviation.
+         */
+        unit: string;
+        /**
+         * The code of the package the amount is of: its content counts (FM-U-3).
+         */
+        barcode?: string | null;
+    };
+    url: '/api/v1/products/{id}/nutrition';
+};
+
+export type GetProductNutritionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductNutritionError = GetProductNutritionErrors[keyof GetProductNutritionErrors];
+
+export type GetProductNutritionResponses = {
+    /**
+     * OK
+     */
+    200: NutritionOfAmountResponse;
+};
+
+export type GetProductNutritionResponse = GetProductNutritionResponses[keyof GetProductNutritionResponses];
+
 export type RemoveProductPictureData = {
     body?: never;
     headers?: {
@@ -3620,6 +3773,168 @@ export type ReplaceProductPictureResponses = {
 };
 
 export type ReplaceProductPictureResponse = ReplaceProductPictureResponses[keyof ReplaceProductPictureResponses];
+
+export type ListProductBarcodesData = {
+    body?: never;
+    path: {
+        productId: number;
+    };
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+    };
+    url: '/api/v1/products/{productId}/barcodes';
+};
+
+export type ListProductBarcodesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListProductBarcodesError = ListProductBarcodesErrors[keyof ListProductBarcodesErrors];
+
+export type ListProductBarcodesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseBarcodeResponse;
+};
+
+export type ListProductBarcodesResponse = ListProductBarcodesResponses[keyof ListProductBarcodesResponses];
+
+export type CreateProductBarcodeData = {
+    body: BarcodeCreateRequest;
+    path: {
+        productId: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/barcodes';
+};
+
+export type CreateProductBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateProductBarcodeError = CreateProductBarcodeErrors[keyof CreateProductBarcodeErrors];
+
+export type CreateProductBarcodeResponses = {
+    /**
+     * Created
+     */
+    201: BarcodeResponse;
+};
+
+export type CreateProductBarcodeResponse = CreateProductBarcodeResponses[keyof CreateProductBarcodeResponses];
+
+export type DeleteProductBarcodeData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{productId}/barcodes/{id}';
+};
+
+export type DeleteProductBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteProductBarcodeError = DeleteProductBarcodeErrors[keyof DeleteProductBarcodeErrors];
+
+export type DeleteProductBarcodeResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteProductBarcodeResponse = DeleteProductBarcodeResponses[keyof DeleteProductBarcodeResponses];
+
+export type GetProductBarcodeData = {
+    body?: never;
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/barcodes/{id}';
+};
+
+export type GetProductBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductBarcodeError = GetProductBarcodeErrors[keyof GetProductBarcodeErrors];
+
+export type GetProductBarcodeResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeResponse;
+};
+
+export type GetProductBarcodeResponse = GetProductBarcodeResponses[keyof GetProductBarcodeResponses];
+
+export type UpdateProductBarcodeData = {
+    body: BarcodeUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/barcodes/{id}';
+};
+
+export type UpdateProductBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateProductBarcodeError = UpdateProductBarcodeErrors[keyof UpdateProductBarcodeErrors];
+
+export type UpdateProductBarcodeResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeResponse;
+};
+
+export type UpdateProductBarcodeResponse = UpdateProductBarcodeResponses[keyof UpdateProductBarcodeResponses];
 
 export type ListRolesData = {
     body?: never;
@@ -4293,6 +4608,14 @@ export type ListUnitConversionsData = {
          * Only conversions of this scope (W07.3: GLOBAL).
          */
         scope?: 'GLOBAL' | 'PRODUCT' | 'BARCODE';
+        /**
+         * Only conversions of this product and of its barcodes, not those it inherits (W04.3); empty for an unknown product.
+         */
+        productId?: number | null;
+        /**
+         * Only the conversion of the barcode with this id.
+         */
+        barcodeId?: number | null;
     };
     url: '/api/v1/unit-conversions';
 };
@@ -4356,6 +4679,14 @@ export type ResolveUnitConversionData = {
          * The unit to convert to: its id (digits only) or its abbreviation.
          */
         to: string;
+        /**
+         * The product the amount is of; absent: only global conversions count.
+         */
+        productId?: number | null;
+        /**
+         * The code of the package the amount is of; alone it implies its product.
+         */
+        barcode?: string | null;
     };
     url: '/api/v1/unit-conversions/resolve';
 };

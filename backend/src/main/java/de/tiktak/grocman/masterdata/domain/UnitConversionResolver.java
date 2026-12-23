@@ -4,6 +4,7 @@ import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,12 +32,17 @@ public class UnitConversionResolver {
     public static final String FROM_FIELD = "from";
     public static final String TO_FIELD = "to";
 
+    /** Stands for the product in {@code CONVERSION_NOT_FOUND} when only the global conversions count. */
+    private static final String NO_PRODUCT = "\u2013";
+
     private final UnitConversionRepository conversions;
     private final UnitRepository units;
+    private final ProductRepository products;
 
-    UnitConversionResolver(UnitConversionRepository conversions, UnitRepository units) {
+    UnitConversionResolver(UnitConversionRepository conversions, UnitRepository units, ProductRepository products) {
         this.conversions = conversions;
         this.units = units;
+        this.products = products;
     }
 
     /**
@@ -43,16 +50,16 @@ public class UnitConversionResolver {
      *
      * @param amount fits an amount ({@code DECIMAL(15,4)}); may be negative or 0
      * @throws ValidationException 400 {@code UNIT_UNKNOWN} on {@value #FROM_FIELD}/{@value #TO_FIELD}
-     * @throws BusinessRuleException 422 {@code CONVERSION_NOT_FOUND} (arguments: the names of both units) when no
-     *     chain of conversions connects the units, {@code CONVERSION_OUT_OF_RANGE} when the result cannot be stored as
-     *     an amount
+     * @throws BusinessRuleException 422 {@code CONVERSION_NOT_FOUND} (arguments: the names of both units and of the
+     *     product, a dash without product) when no chain of conversions connects the units,
+     *     {@code CONVERSION_OUT_OF_RANGE} when the result cannot be stored as an amount
      */
     @Transactional(readOnly = true)
     public ConversionResult resolve(BigDecimal amount, long fromUnitId, long toUnitId, ConversionContext context) {
         return switch (tryResolve(amount, fromUnitId, toUnitId, context)) {
             case Resolution.Resolved resolved -> resolved.result();
             case Resolution.NoPath noPath -> throw new BusinessRuleException(ErrorCodes.CONVERSION_NOT_FOUND,
-                    noPath.fromUnit().name(), noPath.toUnit().name());
+                    noPath.fromUnit().name(), noPath.toUnit().name(), productName(context));
             case Resolution.OutOfRange outOfRange -> throw new BusinessRuleException(
                     ErrorCodes.CONVERSION_OUT_OF_RANGE, outOfRange.fromUnit().name(), outOfRange.toUnit().name());
         };
@@ -89,12 +96,7 @@ public class UnitConversionResolver {
         UnitConverter converter = UnitConverter.over(candidates(context));
         List<ConversionOutcome> outcomes = queries.stream()
                 .map(query -> converter.convert(query.amount(), query.fromUnitId(), query.toUnitId())).toList();
-        Set<Long> unitIds = new HashSet<>();
-        queries.forEach(query -> {
-            unitIds.add(query.fromUnitId());
-            unitIds.add(query.toUnitId());
-        });
-        Map<Long, UnitSummary> summaries = summaries(unitIds, outcomes);
+        Map<Long, UnitSummary> summaries = summaries(unitIds(queries), outcomes);
         requireFound(queries, summaries);
         List<Resolution> resolutions = new ArrayList<>();
         for (int index = 0; index < queries.size(); index++) {
@@ -105,15 +107,45 @@ public class UnitConversionResolver {
         return resolutions;
     }
 
+    /**
+     * Like {@link #tryResolveAll}, for a calculation that goes on with the converted amounts: they are not rounded, so
+     * that one too small or too large to be stored still counts (FM-NU-5).
+     *
+     * @return one conversion per query, in the order of the queries; empty without a path (FM-U-4)
+     * @throws ValidationException as for {@link #tryResolveAll}
+     */
+    @Transactional(readOnly = true)
+    List<Optional<ExactConversion>> findExact(List<ConversionQuery> queries, ConversionContext context) {
+        requireFound(queries, summaries(unitIds(queries), List.of()));
+        UnitConverter converter = UnitConverter.over(candidates(context));
+        return queries.stream().map(query -> converter.path(query.fromUnitId(), query.toUnitId())
+                .map(steps -> new ExactConversion(query.amount(), steps))).toList();
+    }
+
+    private static Set<Long> unitIds(List<ConversionQuery> queries) {
+        return queries.stream().flatMap(query -> Stream.of(query.fromUnitId(), query.toUnitId()))
+                .collect(Collectors.toSet());
+    }
+
+    private String productName(ConversionContext context) {
+        return context.productId().flatMap(products::findById).map(Product::getName).orElse(NO_PRODUCT);
+    }
+
     /** The conversions of every level of the context, each marked with its level. */
     private List<CandidateConversion> candidates(ConversionContext context) {
         List<CandidateConversion> candidates = new ArrayList<>();
         for (ConversionContext.Level level : context.levels()) {
             conversions.findByScopeTypeAndScopeOwnerId(level.scope(), level.ownerId()).forEach(conversion ->
-                    candidates.add(new CandidateConversion(conversion.getId(), conversion.getFromUnit().getId(),
-                            conversion.getToUnit().getId(), conversion.getFactor(), level.level())));
+                    candidates.add(candidate(conversion, level.level())));
         }
         return candidates;
+    }
+
+    private static CandidateConversion candidate(UnitConversion conversion, ResolutionLevel level) {
+        Unit from = conversion.getFromUnit();
+        Unit to = conversion.getToUnit();
+        return new CandidateConversion(conversion.getId(), from.getId(), to.getId(), conversion.getFactor(), level,
+                from.getKind().isMeasure() && to.getKind().isMeasure());
     }
 
     private static Resolution resolution(BigDecimal amount, ConversionOutcome outcome, UnitSummary from,

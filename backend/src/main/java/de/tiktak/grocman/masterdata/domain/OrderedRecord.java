@@ -31,7 +31,7 @@ public abstract class OrderedRecord extends NamedRecord {
     }
 
     /** Sets the description, trimmed; a blank one is stored as none. */
-    public final void describe(@Nullable String newDescription) {
+    public void describe(@Nullable String newDescription) {
         this.description = optionalText(newDescription);
     }
 
@@ -43,7 +43,7 @@ public abstract class OrderedRecord extends NamedRecord {
         return sortOrder;
     }
 
-    public final void setSortOrder(int sortOrder) {
+    public void setSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
     }
 

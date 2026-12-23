@@ -44,11 +44,14 @@ class ConversionContextTest {
 
     @Test // FM-U-1: a conversion connects two different units with a factor greater than 0
     void candidate_needsTwoUnitsAndAPositiveFactor() {
-        assertThatThrownBy(() -> new CandidateConversion(1, 2, 2, BigDecimal.ONE, ResolutionLevel.GLOBAL))
+        assertThatThrownBy(() -> new CandidateConversion(1, 2, 2, BigDecimal.ONE, ResolutionLevel.GLOBAL,
+                false))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CandidateConversion(1, 2, 3, BigDecimal.ZERO, ResolutionLevel.GLOBAL))
+        assertThatThrownBy(() -> new CandidateConversion(1, 2, 3, BigDecimal.ZERO, ResolutionLevel.GLOBAL,
+                false))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CandidateConversion(1, 2, 3, BigDecimal.ONE.negate(), ResolutionLevel.GLOBAL))
+        assertThatThrownBy(() -> new CandidateConversion(1, 2, 3, BigDecimal.ONE.negate(), ResolutionLevel.GLOBAL,
+                false))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

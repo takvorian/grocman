@@ -33,7 +33,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Units of measurement (W07.1, W07.4, FM-U). Read with {@code MASTERDATA_READ}, changed with {@code MASTERDATA_WRITE}. */
+/**
+ * Units of measurement (W07.1, W07.4, FM-U). Read with {@code MASTERDATA_READ}, changed with {@code MASTERDATA_WRITE}.
+ */
 @RestController
 @RequestMapping(UnitController.PATH)
 @Tag(name = "units")
@@ -52,9 +54,9 @@ public class UnitController {
     @GetMapping
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "listUnits", summary = "Units, active or not, with their use count",
-            description = "Without sort parameter in creation order (the shipped ones first). Sorting by name or "
-                    + "abbreviation ignores case and accents.")
-    @SortableFields({"name", "abbreviation", "kind", "decimals", "active", "id"})
+            description = "Without sort parameter in creation order (the shipped ones first). Sorting by name, "
+                    + "namePlural or abbreviation ignores case and accents.")
+    @SortableFields({"name", "namePlural", "abbreviation", "kind", "decimals", "active", "id"})
     public PageResponse<UnitResponse> list(@ParameterObject PageQuery query,
             @Parameter(description = "Part of the name or the abbreviation, ignoring case and accents.")
             @RequestParam(required = false) @Nullable String q,

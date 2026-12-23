@@ -34,9 +34,9 @@ public class UnitService {
     public static final String NAME_PLURAL_FIELD = "namePlural";
     public static final String ABBREVIATION_FIELD = "abbreviation";
 
-    /** Sorting by name or abbreviation sorts by their comparison keys (same order on every database). */
-    private static final Map<String, String> SORT_ALIASES = Map.of(NAME_FIELD, "normalizedName", ABBREVIATION_FIELD,
-            "normalizedAbbreviation");
+    /** Sorting by name, plural or abbreviation sorts by their comparison keys (same order on every database). */
+    private static final Map<String, String> SORT_ALIASES = Map.of(NAME_FIELD, "normalizedName", NAME_PLURAL_FIELD,
+            "normalizedNamePlural", ABBREVIATION_FIELD, "normalizedAbbreviation");
 
     /** A reference of only these digits is an id (API-C-9); an abbreviation may therefore never look like one. */
     private static final Pattern ID_REFERENCE = Pattern.compile("[0-9]+");
