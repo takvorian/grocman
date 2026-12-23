@@ -1,22 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { api, call } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { enumKey, textKey, useText } from '@/shared/i18n';
-import { UNIT_KINDS } from '@/shared/i18n/dynamicKeys';
+import { CONVERSION_SCOPES, UNIT_KINDS } from '@/shared/i18n/dynamicKeys';
 import {
   booleanFilter, choiceFilter, DataTable, listColumns, listHeaders, pageParams, useListView,
 } from '@/shared/list';
 import {
-  ListAndPanel, PageNote, RecordLink, RecordMessage, useChosenRecord, useRecordActions, useRecordSection,
-  type RecordPanelHandle,
+  ListAndPanel, PageNote, RecordLink, RecordMessage, useChosenRecord, useRecordActions, useRecordEditing,
+  useRecordSection, type RecordPanelHandle,
 } from '@/shared/record';
 import { UiButton, UiMessage, UiPageHeader } from '@/shared/ui';
-import ConversionDialog from './ConversionDialog.vue';
-import ConversionList from './ConversionList.vue';
+import { ConversionDialog, ConversionList, type ConversionEntry } from '@/shared/units';
 import UnitCreateDialog from './UnitCreateDialog.vue';
 import UnitPanel from './UnitPanel.vue';
-import { deleteUnit, type ConversionEntry, type Unit, type UnitKind } from './unitsApi';
+import { deleteUnit, type Unit, type UnitKind } from './unitsApi';
 
 /**
  * W07: the units (W07.1), beside them the chosen one with its conversions (W07.2), the global conversions of all units
@@ -82,28 +81,14 @@ const units = useListView({
   })),
 });
 
-/** What the conversion dialog edits; it is open at once, so nothing else can be started while it loads the units. */
-const editing = ref<ConversionEntry>();
-/** Counts the openings: each gets a dialog of its own, so an answer meant for one never reaches the next. */
-const opening = ref(0);
-const conversionGone = ref(false);
-
-function openConversion(entry: ConversionEntry): void {
-  conversionGone.value = false;
-  opening.value += 1;
-  editing.value = entry;
-}
-
-function conversionSaved(): Promise<void> {
-  editing.value = undefined;
-  return refresh();
-}
-
-function conversionDeleted(): Promise<void> {
-  editing.value = undefined;
-  conversionGone.value = true;
-  return refresh();
-}
+/** The conversion dialog. */
+const editing = useRecordEditing<ConversionEntry>(refresh);
+/** W07.2, W07.3: the two lists of conversions. */
+const UNIT_LIST = { viewKey: 'units.conversions', title: textKey('web.units.conversions.title'),
+  scopes: CONVERSION_SCOPES };
+const GLOBAL_LIST = { viewKey: 'units.globalConversions', title: textKey('web.units.conversions.globalTitle'),
+  only: { scope: 'GLOBAL' as const } };
+const changeable = computed(() => (canWrite.value ? 'GLOBAL' as const : undefined));
 </script>
 
 <template>
@@ -126,26 +111,31 @@ function conversionDeleted(): Promise<void> {
       <PageNote>{{ t('web.units.deleteHint') }}</PageNote>
     </template>
     <template #panel>
-      <UiMessage v-if="conversionGone" :dismiss-label="t('web.list.dismiss')" @dismiss="conversionGone = false">
+      <UiMessage v-if="editing.gone.value" :dismiss-label="t('web.list.dismiss')" @dismiss="editing.dismiss()">
         {{ t('web.units.conversions.gone') }}
       </UiMessage>
       <UnitPanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel" v-slot="{ unit }"
         :id-param="chosen.param.value" :can-write="canWrite" :revision="revision" :changes="section.changes"
         :chosen-here="chosen.chosenHere.value" @changed="refresh()">
-        <ConversionList :unit="unit" :can-write="canWrite" :revision="revision"
-          @add="openConversion({ fromUnit: unit })" @edit="openConversion({ conversion: $event })"
+        <ConversionList v-bind="UNIT_LIST" :heading="t('web.units.conversions.heading', [unit.name])"
+          :only="{ unitId: unit.id }" :changeable="changeable" :add-label="t('web.units.conversions.add')"
+          :revision="revision" @add="editing.open({ fromUnit: unit })" @edit="editing.open({ conversion: $event })"
           @changed="refresh()" />
       </UnitPanel>
       <PageNote v-else placeholder>{{ canWrite ? t('web.units.choose') : t('web.units.chooseToView') }}</PageNote>
-      <ConversionList :can-write="canWrite" :revision="revision" @add="openConversion({})"
-        @edit="openConversion({ conversion: $event })" @changed="refresh()" />
+      <ConversionList v-bind="GLOBAL_LIST" :heading="t('web.units.conversions.globalTitle')" :changeable="changeable"
+        :add-label="t('web.units.conversions.addGlobal')" :revision="revision" @add="editing.open({})"
+        @edit="editing.open({ conversion: $event })" @changed="refresh()" />
       <PageNote>{{ t('web.units.conversions.resolution') }}</PageNote>
     </template>
   </ListAndPanel>
   <template v-if="canWrite">
     <UnitCreateDialog :open="creating" @close="creating = false" @created="section.created" />
-    <ConversionDialog v-if="editing !== undefined" :key="opening" :entry="editing" @close="editing = undefined"
-      @saved="conversionSaved" @changed="refresh()" @gone="conversionDeleted" />
+    <ConversionDialog v-if="editing.entry.value !== undefined" :key="editing.opening.value"
+      :entry="editing.entry.value" :hint="t('web.units.conversion.hint')"
+      :title="editing.entry.value.conversion === undefined ? t('web.units.conversion.newTitle')
+        : t('web.units.conversion.editTitle')" @close="editing.close()" @saved="editing.saved()" @changed="refresh()"
+      @gone="editing.deleted()" />
   </template>
 </template>
 

@@ -1,6 +1,6 @@
 import {
-  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type KeyTypeResponse,
-  type LocationResponse, type NutritionWarningResponse, type PermissionAreaResponse, type PermissionEntryResponse,
+  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
+  type KeyTypeResponse, type LocationResponse, type NutritionWarningResponse, type PermissionAreaResponse, type PermissionEntryResponse,
   type ProductResponse, type TextResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
@@ -54,6 +54,13 @@ export const CONVERSION_SCOPES = ['GLOBAL', 'PRODUCT', 'BARCODE'] as const satis
 type MissingConversionScope = Exclude<ConversionResponse['scope'], (typeof CONVERSION_SCOPES)[number]>;
 const everyConversionScopeListed: [MissingConversionScope] extends [never] ? true : never = true;
 void everyConversionScopeListed;
+
+/** FM-U-3, W04.3: where a step of a calculation comes from; the type check fails when the contract changes. */
+const RESOLUTION_LEVELS = ['BARCODE', 'PRODUCT', 'PARENT_PRODUCT', 'GLOBAL'] as const satisfies
+  readonly ConversionStepResponse['level'][];
+type MissingResolutionLevel = Exclude<ConversionStepResponse['level'], (typeof RESOLUTION_LEVELS)[number]>;
+const everyResolutionLevelListed: [MissingResolutionLevel] extends [never] ? true : never = true;
+void everyResolutionLevelListed;
 
 /** FM-L-1, W08.1: the types of a location; the type check fails when the contract gains or loses one. */
 export const LOCATION_TYPES = ['NORMAL', 'COOLING', 'FREEZER'] as const satisfies readonly LocationResponse['type'][];
@@ -115,6 +122,7 @@ export const DECLARED_ENUMS = {
   KeyUsage: KEY_USAGES,
   UnitKind: UNIT_KINDS,
   ConversionScope: CONVERSION_SCOPES,
+  ResolutionLevel: RESOLUTION_LEVELS,
   LocationType: LOCATION_TYPES,
   ActionIcon: ACTION_ICONS,
   ProductKind: PRODUCT_KINDS,

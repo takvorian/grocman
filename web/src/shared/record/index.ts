@@ -7,6 +7,7 @@ export { default as ListAndPanel } from './ListAndPanel.vue';
 export { default as OrderToggle } from './OrderToggle.vue';
 export { default as PageNote } from './PageNote.vue';
 export { default as RecordCreateDialog } from './RecordCreateDialog.vue';
+export { default as RecordDialog } from './RecordDialog.vue';
 export { default as RecordLink } from './RecordLink.vue';
 export { default as RecordMessage } from './RecordMessage.vue';
 export { default as RecordOrderList } from './RecordOrderList.vue';
@@ -21,6 +22,10 @@ export {
   useRecordActions, type ActionableRecord, type RecordActions, type RecordActionsOptions,
 } from './recordActions';
 export { useRecordChanges, type FieldChange, type RecordChanges, type RecordChangesOptions } from './recordChanges';
+export {
+  useRecordDialog, useRecordEditing, type RecordDialogEvents, type RecordDialogOptions, type RecordDialogState,
+  type RecordEditing,
+} from './recordDialog';
 export { useRecordOrder, type OrderListHandle, type RecordOrder, type RecordOrderOptions } from './recordOrder';
 export { useRecordPanel, type RecordPanelHandle, type RecordPanelProps, type RecordPanelState } from './recordPanel';
 export { useRecordSection, type RecordSection as RecordSectionState, type RecordSectionOptions } from './recordSection';
