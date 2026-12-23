@@ -1,6 +1,6 @@
 import {
-  PERMISSIONS, type BookingTypeResponse, type ConversionResponse, type KeyTypeResponse, type LocationResponse,
-  type PermissionAreaResponse, type PermissionEntryResponse, type TextResponse, type UnitResponse,
+  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type KeyTypeResponse,
+  type LocationResponse, type PermissionAreaResponse, type PermissionEntryResponse, type TextResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -60,6 +60,15 @@ type MissingLocationType = Exclude<LocationResponse['type'], (typeof LOCATION_TY
 const everyLocationTypeListed: [MissingLocationType] extends [never] ? true : never = true;
 void everyLocationTypeListed;
 
+/** W09.1: the fixed selection of symbols of an action, in the order of the contract; the type check fails when it changes. */
+export const ACTION_ICONS = [
+  'COOK', 'BAKE', 'FRY', 'GRILL', 'STEAM', 'BLANCH', 'FREEZE', 'THAW', 'SOAK', 'CUT', 'PEEL', 'GRATE', 'MIX', 'PORTION',
+  'MARINATE', 'PICKLE', 'FERMENT', 'DRY', 'OPEN', 'OTHER',
+] as const satisfies readonly ActionResponse['icon'][];
+type MissingActionIcon = Exclude<ActionResponse['icon'], (typeof ACTION_ICONS)[number]>;
+const everyActionIconListed: [MissingActionIcon] extends [never] ? true : never = true;
+void everyActionIconListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -79,6 +88,7 @@ export const DECLARED_ENUMS = {
   UnitKind: UNIT_KINDS,
   ConversionScope: CONVERSION_SCOPES,
   LocationType: LOCATION_TYPES,
+  ActionIcon: ACTION_ICONS,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

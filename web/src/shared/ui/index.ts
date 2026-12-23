@@ -20,6 +20,7 @@ export { default as UiDialog } from './UiDialog.vue';
 export { default as UiDrawer } from './UiDrawer.vue';
 export { default as UiFileField } from './UiFileField.vue';
 export { default as UiIcon } from './UiIcon.vue';
+export { default as UiIconChoice, type IconOption } from './UiIconChoice.vue';
 export { default as UiLiveRegion } from './UiLiveRegion.vue';
 export { default as UiMenuButton } from './UiMenuButton.vue';
 export { default as UiMessage, type MessageTone } from './UiMessage.vue';
