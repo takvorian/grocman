@@ -134,7 +134,7 @@ function installLogos(server: FakeServer, state: StoresState, nextId: () => numb
   server.on('PUT', LOGO, async (request, match) => {
     const content = await ((await request.formData()).get('file') as File).text();
     if (!PICTURES.includes(content)) {
-      return invalid(REFUSED_PICTURES[content] ?? { field: 'file', code: 'FILE_TYPE_NOT_ALLOWED', args: ['PNG, JPEG, GIF'] });
+      return invalid(REFUSED_PICTURES[content] ?? { field: 'file', code: 'FILE_TYPE_NOT_ALLOWED', args: ['image/png, image/jpeg, image/gif'] });
     }
     return setLogo(request, find(match), nextId);
   });

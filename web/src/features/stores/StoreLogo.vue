@@ -44,6 +44,6 @@ withDefaults(defineProps<{
 }
 
 .store-logo__name--small {
-  max-width: 6rem;
+  max-width: 5rem;
 }
 </style>

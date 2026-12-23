@@ -346,7 +346,7 @@ describe('the logo of a store (W10.1, FM-L-2)', () => {
     expect(message).toMatch(text);
     expect(message).not.toMatch(/server\.|[{}]|[A-Z]_[A-Z]/); // a text, no code
     expect(field).toHaveAccessibleDescription(new RegExp(message.slice(0, 20)));
-    expect(field).toHaveValue('');
+    expect(field).toHaveProperty('files.length', 0);
     expect(screen.queryByText(LOGO_CONFLICT)).toBeNull();
     await expectFocusOnPage();
     await user.upload(field, picture());
@@ -359,6 +359,7 @@ describe('the logo of a store (W10.1, FM-L-2)', () => {
     const field = await input('Upload a logo');
     await user.upload(field, fileOf(new Uint8Array(LOGO_MAX_BYTES + 1), 'big.png', 'image/png'));
     await vi.waitFor(() => expect(field).toHaveAccessibleDescription(/The file is too large/));
+    expect(field).toHaveProperty('files.length', 0); // the same name can be chosen again once the file is smaller
     expect(server.requestsTo('PUT', LOGO)).toHaveLength(0);
     await switchLanguage(server, user, 'Deutsch');
     await vi.waitFor(() => expect(field).toHaveAccessibleDescription(/Die Datei ist zu groß/));
@@ -748,6 +749,22 @@ describe('the page (W10, W00.2)', () => {
     await user.click(screen.getByRole('link', { name: 'Product groups' }));
     await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
     expect(router.currentRoute.value).toMatchObject({ name: 'stores', hash: '#product-groups' });
+  });
+
+  it('W00.2: opened by its address, the page waits for the stores above before it shows the groups', async () => {
+    const answers = holdAnswers('GET', STORES_PATH, ({ url }) => !url.includes('size=500')); // the table, not the choice
+    const app = await renderApp('/product-groups', { user: withPermissions(...WRITER), before: (server) => {
+      installStoresServer(server, household());
+      answers.before(server);
+    } });
+    await screen.findByRole('link', { name: 'Fruit' });
+    const scroll = vi.fn();
+    document.getElementById('product-groups')!.scrollIntoView = scroll;
+    await settle();
+    expect(scroll).not.toHaveBeenCalled();
+    answers.open();
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    expect(app.router.currentRoute.value.name).toBe('stores');
   });
 
   it('W10, W00.7: one record of the page is chosen; leaving a dirty form for the other list asks once', async () => {

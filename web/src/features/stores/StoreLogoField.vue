@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId } from 'vue';
+import { computed, nextTick, ref, shallowRef, useId } from 'vue';
 import type { ApiError } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
 import { serverFieldMessage, TRY_AGAIN, useStoredMessages, type StoredFieldMessage } from '@/shared/form';
@@ -48,6 +48,7 @@ async function upload(chosen: File | null): Promise<void> {
   if (chosen.size > LOGO_MAX_BYTES) { // the server would refuse it, but only after taking all of it
     props.panel.besideMessage.dismiss();
     errors.value = [tooLarge];
+    await nextTick(); // the field has to see the file first, or taking it back changes nothing for it
     file.value = null;
     return;
   }

@@ -99,7 +99,7 @@ function reset({ id, name }: { id: number; name: string }): Promise<void> {
         <span class="group-order__name">
           <RecordLink :chosen="chosen" :record-id="group.id">{{ group.name }}</RecordLink>
           <UiBadge v-if="!group.active" tone="muted">{{ t('web.stores.inactive') }}</UiBadge>
-          <UiBadge v-if="own === true && version === undefined" tone="warning">
+          <UiBadge v-if="own === true && version === undefined">
             {{ t('web.stores.order.unplaced') }}
           </UiBadge>
         </span>

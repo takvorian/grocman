@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { textKey, useText } from '@/shared/i18n';
 import {
   PageNote, RecordMessage, RecordSection, ReferenceFailure, useChosenRecord, useRecordActions, useRecordSection,
@@ -20,7 +20,11 @@ import {
  */
 const props = defineProps<{ canWrite: boolean; /** Counts the changes of the stores beside this list. */
   storesRevision: number; }>();
-const emit = defineEmits<{ storeGone: [] }>();
+const emit = defineEmits<{
+  storeGone: [];
+  /** The groups are on the page (once). */
+  shown: [];
+}>();
 const { t } = useText();
 const SOURCE_ID = 'product-group-order-source';
 /** The value of the select for the default order. */
@@ -31,6 +35,10 @@ const chosen = useChosenRecord('stores', 'group', useTemplateRef<RecordPanelHand
 const order = useTemplateRef<OrderListHandle>('order');
 const section = useRecordSection<ProductGroup>({ chosen, reload: async () => order.value?.settled() });
 const { creating, revision } = section;
+onMounted(async () => {
+  await order.value?.settled();
+  emit('shown');
+});
 
 const actions = useRecordActions<ProductGroup>({
   chosen,

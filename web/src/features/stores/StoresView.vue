@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
 import { enumKey, useText } from '@/shared/i18n';
@@ -20,14 +20,16 @@ const canWrite = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
 const storesRevision = ref(0);
 const groups = useTemplateRef<HTMLElement>('groups');
 
+/** On a narrow screen the stores push the groups down until they are loaded: only then their place is known. */
+const storesShown = ref(false);
+const groupsShown = ref(false);
+
 /** W00.2: "product groups" in the navigation leads to their part of the page. */
-function showGroups(): void {
-  if (route.hash === PRODUCT_GROUPS_HASH) {
+watch(() => storesShown.value && groupsShown.value && route.hash === PRODUCT_GROUPS_HASH, (wanted) => {
+  if (wanted) {
     groups.value?.scrollIntoView({ block: 'start' });
   }
-}
-onMounted(showGroups);
-watch(() => route.hash, showGroups);
+}, { flush: 'post' });
 </script>
 
 <template>
@@ -37,10 +39,12 @@ watch(() => route.hash, showGroups);
       {{ t('web.stores.readOnly', [t(enumKey('Permission', 'MASTERDATA_WRITE'))]) }}
     </UiMessage>
     <ListAndPanel equal>
-      <template #list><StoresSection :can-write="canWrite" @changed="storesRevision += 1" /></template>
+      <template #list><StoresSection :can-write="canWrite" @changed="storesRevision += 1"
+        @shown="storesShown = true" /></template>
       <template #panel>
         <div :id="PRODUCT_GROUPS_ID" ref="groups">
-          <ProductGroupsSection :can-write="canWrite" :stores-revision="storesRevision" @store-gone="storesRevision += 1" />
+          <ProductGroupsSection :can-write="canWrite" :stores-revision="storesRevision" @store-gone="storesRevision += 1"
+            @shown="groupsShown = true" />
         </div>
       </template>
     </ListAndPanel>

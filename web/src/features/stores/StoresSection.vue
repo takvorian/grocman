@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue';
+import { useTemplateRef, watch } from 'vue';
 import { api, call } from '@/api';
 import { textKey, useText } from '@/shared/i18n';
 import { booleanFilter, DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
@@ -16,8 +16,12 @@ import { deleteStore, loadAllStores, loadStore, reorderStores, updateStore, type
 
 /** W10.1: the stores with the chosen one below them; "change order" shows all of them in their order. */
 const props = defineProps<{ canWrite: boolean }>();
-/** The stores or their order have changed: the choice of an order beside them reads them again. */
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{
+  /** The stores or their order have changed: the choice of an order beside them reads them again. */
+  changed: [];
+  /** The rows are on the page (once), so what stands below them does not move any more. */
+  shown: [];
+}>();
 const { t } = useText();
 const chosen = useChosenRecord('stores', 'store', useTemplateRef<RecordPanelHandle<Store>>('panel'));
 
@@ -38,7 +42,7 @@ const columns = listColumns<Store>()([
     sortField: 'sortOrder', hiddenByDefault: true },
   { key: 'color', label: textKey('web.stores.store.color'), value: (store) => store.color, hiddenByDefault: true },
   { key: 'description', label: textKey('web.stores.store.description'), value: (store) => store.description,
-    width: { min: 6.5, max: 12 } },
+    width: { min: 5.5, max: 12 } },
   { key: 'receiptText', label: textKey('web.stores.store.receiptText'), value: (store) => store.receiptText,
     width: { min: 6.5, max: 12 }, hiddenByDefault: true },
   { key: 'products', label: textKey('web.stores.products'), type: 'number', value: ({ usage }) => usage.products },
@@ -79,6 +83,7 @@ const stores = useListView({
     signal, headers: listHeaders(query),
   })),
 });
+watch(stores.status, () => emit('shown'), { once: true, flush: 'post' });
 </script>
 
 <template>
