@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
+import { arrivalAt } from '@/test/events';
 import { answerDeletion, chooseAction, lastQuery, plain, rowsOf, sent } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, optionsOf, READER, renderProducts, type ProductPageOptions,
@@ -154,12 +155,14 @@ describe('the list of products (W00.6, FM-P)', () => {
 
   it('W04.7: "copy" and "new" lead to their pages', async () => {
     const { user, router } = await renderList();
+    const arrived = arrivalAt(router, '/products/2/copy');
     await chooseAction(user, table(), 'Flour', 'Copy');
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/products/2/copy'));
+    await arrived;
     await router.push('/products');
     await screen.findByRole('link', { name: 'Milk' });
+    const arrivedNew = arrivalAt(router, '/products/new');
     await user.click(button('New product'));
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/products/new'));
+    await arrivedNew;
   });
 
   it('Q-SEC-7: a reader sees the products without the actions that change them', async () => {

@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { settle } from '@/test/app';
+import { arrivalAt } from '@/test/events';
 import { holdAnswers, replace, sent } from '@/test/pageActions';
 import {
   button, check, choice, expectFocusOnPage, optionsOf, READER, renderProducts, text, type ProductPageOptions,
@@ -31,9 +32,10 @@ describe('a new product (FM-P-1, W04.2)', () => {
     expect(screen.getByText('You can add a picture once the product has been created.')).toBeInTheDocument();
     await user.type(text('Name'), 'Rice');
     await user.selectOptions(choice('Default location'), 'No location');
+    const arrived = arrivalAt(router, '/products/100');
     await user.click(button('Create'));
+    await arrived;
     await screen.findByRole('heading', { level: 1, name: 'Rice' });
-    expect(router.currentRoute.value.path).toBe('/products/100');
     expect(await posted()).toEqual({ name: 'Rice', kind: 'FOOD', keyIds: [], active: true, stockTracked: true,
       checkStockInRecipes: true, freezable: true, stockUnitId: 2, openedCountsAsMissing: false, moveOnOpen: false,
       dueType: 'BEST_BEFORE', neverExpires: false, chillMode: 'NONE', useDefaults: false });
@@ -127,14 +129,16 @@ describe('a new product (FM-P-1, W04.2)', () => {
     await user.type(text('Name'), 'Rice');
     await user.click(button('Cancel'));
     const question = await screen.findByRole('alertdialog');
+    const arrived = arrivalAt(router, '/products');
     await user.click(within(question).getAllByRole('button').at(-1) as HTMLElement);
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/products'));
+    await arrived;
   });
 
   it('W00.7: a new product nobody has typed into is left without a question, defaults or not', async () => {
     const { user, router } = await renderNew(withDefaults(2, 3));
+    const arrived = arrivalAt(router, '/products');
     await user.click(button('Cancel'));
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/products'));
+    await arrived;
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
@@ -156,9 +160,10 @@ describe('the copy of a product (W04.7)', () => {
     expect(screen.getByText(/not the picture, the barcodes or the stock/)).toBeInTheDocument();
     expect(text('Name')).toHaveValue('Milk (copy)');
     await replace(user, text('Name'), 'Oat milk');
+    const arrived = arrivalAt(router, '/products/100');
     await user.click(button('Create'));
+    await arrived;
     await screen.findByRole('heading', { level: 1, name: 'Oat milk' });
-    expect(router.currentRoute.value.path).toBe('/products/100');
     expect(state.products[0]?.pictureFileId).toBe(7);
     const own = ['id', 'version', 'pictureFileId', 'stockEntries', 'labelText'];
     const master = Object.fromEntries(Object.entries(state.products[0]!).filter(([field]) => !own.includes(field)));
@@ -171,10 +176,12 @@ describe('the copy of a product (W04.7)', () => {
 
   it.each(completeProducts())('W04.7: the copy of $name has every property of the source but name and label text',
     async (complete) => {
-      const { user, posted } = await renderNew({ arrange: ({ products }) => {
+      const { user, posted, router } = await renderNew({ arrange: ({ products }) => {
         products.push(complete);
       } }, `/products/${complete.id}/copy`);
+      const arrived = arrivalAt(router, '/products/100');
       await user.click(button('Create'));
+      await arrived;
       await screen.findByRole('heading', { level: 1, name: `${complete.name} (copy)` });
       const own = ['id', 'version', 'stockEntries', 'labelText'];
       const master = Object.fromEntries(Object.entries(complete).filter(([field]) => !own.includes(field)));
@@ -199,7 +206,7 @@ describe('the copy of a product (W04.7)', () => {
     });
 
   it('W04.7, FM-K-4: what the source has but a new product may not get is named at its field before saving', async () => {
-    const { user, state, server } = await renderNew({ arrange: ({ products, stores, keys }) => {
+    const { user, state, server, router } = await renderNew({ arrange: ({ products, stores, keys }) => {
       products[0]!.defaultStoreId = 4;
       products[0]!.keyIds = [81, 82];
       stores.stores[3]!.active = false;
@@ -214,7 +221,9 @@ describe('the copy of a product (W04.7)', () => {
     expect(server.requestsTo('POST', PRODUCTS_PATH)).toHaveLength(0);
     await user.click(tag);
     await user.selectOptions(choice('Default store'), 'No store');
+    const arrived = arrivalAt(router, '/products/100');
     await user.click(button('Create'));
+    await arrived;
     await screen.findByRole('heading', { level: 1, name: 'Milk (copy)' });
     expect(state.products.at(-1)).toMatchObject({ keyIds: [82] });
     expect(state.products.at(-1)?.defaultStoreId).toBeUndefined();
@@ -222,8 +231,9 @@ describe('the copy of a product (W04.7)', () => {
 
   it('W04.7: "cancel" leads back to the source; a source that does not exist says so', async () => {
     const { user, router } = await renderNew({}, '/products/2/copy');
+    const arrived = arrivalAt(router, '/products/2');
     await user.click(button('Cancel'));
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/products/2'));
+    await arrived;
     await router.push('/products/999/copy');
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
   });

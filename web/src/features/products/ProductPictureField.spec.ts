@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
+import { arrivalAt } from '@/test/events';
 import { switchLanguage } from '@/test/languageSwitch';
 import { holdAnswers, plain } from '@/test/pageActions';
 import {
@@ -109,7 +110,9 @@ describe('the picture of a product (W04.2, FM-P-9)', () => {
       await user.click(screen.getByRole('link', { name: 'Products' }));
       await settle();
       expect(router.currentRoute.value.path).toBe('/products/2');
+      const arrived = arrivalAt(router, '/products');
       answers.open();
+      await arrived;
       await screen.findByRole('link', { name: 'Milk' });
       expect(await screen.findByText(/^The change to “Flour” was not saved: ./)).toBeInTheDocument();
     });

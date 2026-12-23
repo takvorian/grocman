@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { settle } from '@/test/app';
+import { arrivalAt } from '@/test/events';
 import { switchLanguage } from '@/test/languageSwitch';
 import { answerDeletion, holdAnswers, lastQuery, plain, replace, sent } from '@/test/pageActions';
 import {
@@ -220,8 +221,9 @@ describe('the master data of a product (W04.2)', () => {
     expect(router.currentRoute.value.path).toBe('/products/2');
     await user.click(button('Cancel'));
     expect(text('Description')).toHaveValue('');
+    const arrived = arrivalAt(router, '/products');
     await user.click(screen.getByRole('link', { name: 'Products' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/products'));
+    await arrived;
   });
 
   it('W04.2, W00.3: the page in German with German numbers', async () => {
@@ -484,8 +486,9 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     const { user, server, router, path } = await edit(2, 'Flour');
     await user.type(text('Description'), 'x');
     await user.click(button('Delete'));
+    const arrived = arrivalAt(router, '/products');
     await answerDeletion(user, 'Flour');
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/products'));
+    await arrived;
     await screen.findByRole('link', { name: 'Milk' });
     expect(screen.queryByRole('link', { name: 'Flour' })).toBeNull();
     expect(server.requestsTo('DELETE', path)[0]?.headers.get('If-Match')).toBe('"0"');
@@ -634,7 +637,8 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
 
   it('W04.7: writers copy from here', async () => {
     const { user, router } = await edit(1, 'Milk', { permissions: WRITER });
+    const arrived = arrivalAt(router, '/products/1/copy');
     await user.click(button('Copy'));
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/products/1/copy'));
+    await arrived;
   });
 });
