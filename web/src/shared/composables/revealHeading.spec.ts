@@ -41,6 +41,20 @@ describe('showing the chosen record (W07.1, Q-UX-1)', () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
+  it('W10.3: a heading far down stays where it is when its whole section is in view', () => {
+    const section = document.body.appendChild(document.createElement('section'));
+    section.append(heading);
+    placeAt(window.innerHeight * 0.7);
+    const bottom = vi.spyOn(section, 'getBoundingClientRect');
+    bottom.mockReturnValue({ bottom: window.innerHeight } as DOMRect);
+    revealHeading(heading, link);
+    expect(heading).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+    bottom.mockReturnValue({ bottom: window.innerHeight + 1 } as DOMRect);
+    revealHeading(heading, heading);
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
   it('W07.1: a field entered since the choice keeps the focus; one that had it before does not', () => {
     placeAt(150);
     input.focus();

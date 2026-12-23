@@ -1,4 +1,5 @@
 import { computed, onMounted, onScopeDispose, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
+import { isApiError } from '@/api';
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import {
@@ -6,7 +7,9 @@ import {
   type SaveContext, type StoredText,
 } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
-import { useRecordChanges, type FieldChange, type RecordChanges } from './recordChanges';
+import {
+  isRefusal, isSessionAnswer, useRecordChanges, type FieldChange, type RecordChanges,
+} from './recordChanges';
 
 /** A refused change of a record the user has left: its name and the reason. */
 const LEFT = textKey('web.record.change.left');
@@ -78,8 +81,9 @@ export interface RecordPanelState<R, V extends object> {
    * `request` gets the record, sends its version and answers it as saved. The form goes on with the new version and
    * keeps its input, as the user changed both; the lists read again. Answers the saved record, or `undefined` when it
    * was not sent (`busy`) or refused. The panel says why it was refused; a failure (network, 5xx) is thrown on to the
-   * global handler. After a conflict a form with input keeps the version it was loaded with, so changes beside it are
-   * refused, too, until the user saves (and is offered "reload") or takes the input back.
+   * global handler, and the record is read again, as the server may have saved the change all the same. After a conflict a form with input keeps the version it was loaded with, so changes beside it are
+   * refused, too, until the user saves (and is offered "reload") or takes the input back; "reload" takes the message
+   * away.
    *
    * Leaving the record or the page waits for the answer, as for a save. If the user has left when it is a refusal, the
    * notice area says so with the name of the record: it is there on every page, the panel and its list are not.
@@ -135,6 +139,7 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
       record.value = loaded;
       outdated = false;
       form.load(options.values(loaded), loaded.version);
+      beside.dismiss(); // a refusal beside the form spoke of the state before
     }
   }
 
@@ -191,6 +196,23 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
   onScopeDispose(trackUnsavedChanges(() => false, () => (!discarded && (submitting.value || beside.running.value)
     ? Promise.all([beside.settled(), saving]) : undefined)));
 
+  /**
+   * The answer to a change was lost (network, timeout, 5xx): whether it was saved, only the record says. Nothing is
+   * reported when it cannot be read either: the failure of the change already is.
+   */
+  async function readAfterFailure(before: R): Promise<void> {
+    try {
+      const current = await routed.run(() => options.load(routed.id, leaving.signal));
+      if (current !== undefined && current.version !== before.version) {
+        options.changed(); // the lists read again, and with them this panel
+      }
+    } catch (error) {
+      if (!isApiError(error)) {
+        throw error;
+      }
+    }
+  }
+
   async function change(request: (current: R) => Promise<R>, field?: FieldChange): Promise<R | undefined> {
     const before = record.value;
     if (before === undefined || busy.value) {
@@ -198,11 +220,18 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     }
     let saved: R | undefined;
     const leaveRequests = leaveRequestCount();
-    await beside.run(async () => {
-      saved = await routed.guard(() => request(before));
-      takeOwnChange(before, saved);
-      options.changed();
-    }, field);
+    try {
+      await beside.run(async () => {
+        saved = await routed.guard(() => request(before));
+        takeOwnChange(before, saved);
+        options.changed();
+      }, field);
+    } catch (error) {
+      if (isApiError(error) && !isRefusal(error) && !isSessionAnswer(error)) {
+        void readAfterFailure(before);
+      }
+      throw error;
+    }
     if (unread?.leaveRequests === leaveRequests) {
       unread = undefined; // nobody asked to leave meanwhile: the user reads it here
     }

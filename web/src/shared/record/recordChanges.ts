@@ -63,9 +63,13 @@ export interface RecordChanges {
   remove(request: DeletionRequest): Promise<boolean>;
 }
 
-function isRefusal(error: unknown): error is ApiError {
-  return isApiError(error) && error.status >= BAD_REQUEST && error.status < SERVER_ERROR
-    && !SESSION_CODES.some((code) => isApiError(error, code));
+export function isSessionAnswer(error: unknown): boolean {
+  return SESSION_CODES.some((code) => isApiError(error, code));
+}
+
+/** The server decided against the change (4xx), so it was not made; after any other failure nobody knows. */
+export function isRefusal(error: unknown): error is ApiError {
+  return isApiError(error) && error.status >= BAD_REQUEST && error.status < SERVER_ERROR && !isSessionAnswer(error);
 }
 
 /**

@@ -10,6 +10,7 @@ import { testUser } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { recordDemoFeature, resetThings, things, type Place, type Thing } from '@/test/record/recordDemo';
 import ListAndPanel from './ListAndPanel.vue';
+import PinnedPanel from './PinnedPanel.vue';
 import type { useRecordSection } from './recordSection';
 import { useReferenceList } from './referenceList';
 
@@ -110,6 +111,37 @@ describe('the layout of a list and its panel (Q-UX-1)', () => {
     await rerender({ equal: true });
     expect(layout).toHaveClass('list-and-panel--equal');
   });
+
+  it('W10.3: a pinned panel stands beside its long list, below it when narrow; its input stays when the width changes',
+    async () => {
+      const listeners: (() => void)[] = [];
+      const query = { matches: false, addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
+        removeEventListener: () => undefined };
+      vi.spyOn(window, 'matchMedia').mockReturnValue(query as unknown as MediaQueryList);
+      const { container } = render(ListAndPanel, { slots: { list: '<p>Stores</p>',
+        panel: { components: { PinnedPanel }, template: '<ul></ul><PinnedPanel><input></PinnedPanel>' } } });
+      const [first, second] = [...container.querySelectorAll<HTMLElement>('.list-and-panel__column')] as
+        [HTMLElement, HTMLElement];
+      const input = screen.getByRole('textbox');
+      expect(second).toContainElement(input);
+      expect(first).not.toHaveClass('list-and-panel__column--pinned');
+      await userEvent.type(input, 'Milk');
+      for (const [matches, column] of [[true, first], [false, second]] as const) {
+        query.matches = matches;
+        listeners.forEach((listener) => listener());
+        await vi.waitFor(() => expect(column).toContainElement(input));
+        expect(input).toHaveValue('Milk');
+        expect(first.classList.contains('list-and-panel__column--pinned')).toBe(matches);
+      }
+    });
+});
+
+describe('a part of the page in the address (W10, W00.2)', () => {
+  it('W00.2: tidying the address keeps the part it names', async () => {
+    const { router } = await renderRecords('/records?second=2&first=1#second');
+    await heading('One');
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/records?first=1#second'));
+  });
 });
 
 describe('content of the panel beside the form (W10.1)', () => {
@@ -198,6 +230,54 @@ describe('content of the panel beside the form (W10.1)', () => {
       expect(await screen.findByText('new')).toBeInTheDocument();
       expect(screen.queryByText(BESIDE_CONFLICT)).toBeNull();
     });
+
+  it('W10.1, W00.7: "reload" after a refused save takes the refusal beside the form away, too', async () => {
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.type(nameField(), '!');
+    Object.assign(things.records[0]!, { name: 'Uno', version: 1 });
+    await user.click(logo());
+    await screen.findByText(BESIDE_CONFLICT);
+    await vi.waitFor(() => expect(logo()).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(await screen.findByRole('button', { name: 'Reload' }));
+    await heading('Uno');
+    await vi.waitFor(() => expect(screen.queryByText(BESIDE_CONFLICT)).toBeNull());
+  });
+
+  it.each([['network', ApiError.network()], ['timeout', ApiError.timeout()],
+    ['server error', new ApiError(502, 'BAD_GATEWAY', '')]])(
+    'W10.1, W00.7: a lost answer (%s) to a change that was saved: the record is read again, the next one works',
+    async (_case, failure) => {
+      const { user, notices } = await renderRecords('/records?first=1');
+      await heading('One');
+      const saveLogo = things.saveLogo;
+      things.saveLogo = async (thing, value) => {
+        await saveLogo(thing, value);
+        throw failure;
+      };
+      await user.click(logo());
+      expect(await screen.findByText('new')).toBeInTheDocument();
+      await vi.waitFor(() => expect(notices.notices).toHaveLength(1)); // the failure is reported all the same
+      things.saveLogo = (thing) => saveLogo(thing, 'newer');
+      await vi.waitFor(() => expect(logo()).toBeEnabled());
+      await user.click(logo());
+      expect(await screen.findByText('newer')).toBeInTheDocument();
+      expect(screen.queryByText(BESIDE_CONFLICT)).toBeNull();
+    });
+
+  it('W10.1, W00.7: when the record cannot be read after a lost answer either, only the one failure is said', async () => {
+    const { user, notices } = await renderRecords('/records?first=1');
+    await heading('One');
+    things.saveLogo = () => Promise.reject(ApiError.network());
+    const load = vi.fn(() => Promise.reject(ApiError.network()));
+    things.load = load;
+    await user.click(logo());
+    await vi.waitFor(() => expect(load).toHaveBeenCalled());
+    await settle();
+    expect(notices.notices).toHaveLength(1);
+    await heading('One');
+  });
 
   it('W10.1, W00.7: one change at a time; the lists read again once it is saved', async () => {
     const open = holdLogo();
