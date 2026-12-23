@@ -50,7 +50,7 @@ const columns = listColumns<Product>()([
   { key: 'name', label: textKey('web.products.name'), value: (product) => product.name, sortField: 'name',
     hideable: false, width: { min: 10, max: 18 } },
   { key: 'productGroup', label: textKey('web.products.group'), value: (product) => product.productGroup?.name,
-    sortField: 'productGroup', width: { min: 7, max: 12 } },
+    sortField: 'productGroup', width: { min: 10, max: 14 } },
   { key: 'tags', label: textKey('web.products.tags.label'), width: { min: 6, max: 14 },
     value: (product) => product.keys.map(({ name }) => name).join(', ') },
   { key: 'parentProduct', label: textKey('web.products.parent'), value: (product) => product.parentProduct?.name,
