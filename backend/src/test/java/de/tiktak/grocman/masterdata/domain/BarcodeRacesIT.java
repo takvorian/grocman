@@ -76,7 +76,7 @@ class BarcodeRacesIT {
 
     @BeforeEach
     void setUp() {
-        held = new HeldTransactions(transactions);
+        held = HeldTransactions.readCommitted(transactions);
     }
 
     @Test // FM-P-4: one code for two products at once: the second one waits for the first and is refused

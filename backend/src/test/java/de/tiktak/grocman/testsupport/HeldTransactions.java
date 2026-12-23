@@ -19,18 +19,28 @@ public final class HeldTransactions {
     private static final Duration HOLD = Duration.ofMillis(1000);
     private static final long WAIT_SECONDS = 30;
 
-    private final TransactionTemplate readCommitted;
+    private final TransactionTemplate held;
 
-    public HeldTransactions(PlatformTransactionManager transactions) {
-        readCommitted = new TransactionTemplate(transactions);
-        readCommitted.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    private HeldTransactions(PlatformTransactionManager transactions, int isolation) {
+        held = new TransactionTemplate(transactions);
+        held.setIsolationLevel(isolation);
+    }
+
+    /** The first transaction reads what others have committed: products and barcodes insist on it. */
+    public static HeldTransactions readCommitted(PlatformTransactionManager transactions) {
+        return new HeldTransactions(transactions, TransactionDefinition.ISOLATION_READ_COMMITTED);
+    }
+
+    /** The first transaction has the default isolation of the database, as most services. */
+    public static HeldTransactions defaultIsolation(PlatformTransactionManager transactions) {
+        return new HeldTransactions(transactions, TransactionDefinition.ISOLATION_DEFAULT);
     }
 
     /** Runs {@code second} while {@code first} is done but not yet committed; both have ended afterwards. */
     public void race(Runnable first, Runnable second) throws Exception {
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             CountDownLatch changed = new CountDownLatch(1);
-            Future<?> running = executor.submit(() -> readCommitted.executeWithoutResult(status -> {
+            Future<?> running = executor.submit(() -> held.executeWithoutResult(status -> {
                 first.run();
                 changed.countDown();
                 hold();

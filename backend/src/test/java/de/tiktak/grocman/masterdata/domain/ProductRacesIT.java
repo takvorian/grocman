@@ -15,18 +15,14 @@ import de.tiktak.grocman.key.domain.KeyTypeView;
 import de.tiktak.grocman.key.domain.KeyUsage;
 import de.tiktak.grocman.key.domain.KeyView;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.RejectedChanges;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -37,14 +33,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * What the database itself enforces for products, and races between two transactions made deterministic as in
- * {@link MasterDataRacesIT}: the first does its change and stays open for {@link #HOLD}.
+ * {@link MasterDataRacesIT}: the first does its change and stays open for a moment.
  */
 @IntegrationTest
 @Import(TestRecordUses.class)
 class ProductRacesIT {
 
-    private static final Duration HOLD = Duration.ofMillis(1000);
-    private static final long WAIT_SECONDS = 30;
     private static final String H2 = "h2";
     private static final long UNKNOWN = -1L;
 
@@ -68,6 +62,13 @@ class ProductRacesIT {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    private HeldTransactions held;
+
+    @BeforeEach
+    void setUp() {
+        held = HeldTransactions.readCommitted(transactions);
+    }
 
     private static String unique(String prefix) {
         return prefix + " " + UUID.randomUUID();
@@ -99,12 +100,7 @@ class ProductRacesIT {
         ProductView b = create(null);
         ProductView c = create(null);
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> first = holdOpen(executor, () -> below(a, b));
-
-            assertRefused(() -> below(b, c), ErrorCodes.FIELD_PRODUCT_HAS_CHILDREN);
-            first.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> below(a, b), () -> assertRefused(() -> below(b, c), ErrorCodes.FIELD_PRODUCT_HAS_CHILDREN));
         assertThat(products.get(b.id()).parentProduct()).isNull();
     }
 
@@ -113,12 +109,7 @@ class ProductRacesIT {
         ProductView b = create(null);
         ProductView c = create(null);
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> first = holdOpen(executor, () -> below(b, c));
-
-            assertRefused(() -> create(b.id()), ErrorCodes.FIELD_PARENT_IS_CHILD);
-            first.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> below(b, c), () -> assertRefused(() -> create(b.id()), ErrorCodes.FIELD_PARENT_IS_CHILD));
         assertThat(products.get(b.id()).uses().total()).isZero();
     }
 
@@ -127,12 +118,8 @@ class ProductRacesIT {
         assumeForeignKeysWaitForOtherTransactions();
         ProductView parent = create(null);
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> creation = holdOpen(executor, () -> create(parent.id()));
-
-            assertConflict(() -> products.delete(parent.id(), parent.version()), ErrorCodes.PRODUCT_IN_USE);
-            creation.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> create(parent.id()),
+                () -> assertConflict(() -> products.delete(parent.id(), parent.version()), ErrorCodes.PRODUCT_IN_USE));
         assertThat(products.get(parent.id()).uses().of(RecordUse.PRODUCT_CHILDREN)).isEqualTo(1);
     }
 
@@ -141,13 +128,9 @@ class ProductRacesIT {
         assumeForeignKeysWaitForOtherTransactions();
         LocationView location = locations.create(new LocationDraft(unique("Shelf"), null, LocationType.NORMAL, true));
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> creation = holdOpen(executor,
-                    () -> products.create(draft(unique("Rice"), null, location.id()), false));
-
-            assertConflict(() -> locations.delete(location.id(), location.version()), ErrorCodes.LOCATION_IN_USE);
-            creation.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> products.create(draft(unique("Rice"), null, location.id()), false),
+                () -> assertConflict(() -> locations.delete(location.id(), location.version()),
+                        ErrorCodes.LOCATION_IN_USE));
     }
 
     @Test // FM-K-3, FM-K-4: a key deleted while a product gets it stays and answers KEY_IN_USE
@@ -155,12 +138,9 @@ class ProductRacesIT {
         assumeForeignKeysWaitForOtherTransactions();
         KeyView key = createTag();
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> creation = holdOpen(executor, () -> products.create(tagged(key), false));
-
-            assertConflict(() -> keys.delete(key.keyType().id(), key.id(), key.version()), ErrorCodes.KEY_IN_USE);
-            creation.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> products.create(tagged(key), false),
+                () -> assertConflict(() -> keys.delete(key.keyType().id(), key.id(), key.version()),
+                        ErrorCodes.KEY_IN_USE));
         assertThat(keys.get(key.keyType().id(), key.id()).usageCount()).isEqualTo(1);
     }
 
@@ -170,12 +150,8 @@ class ProductRacesIT {
         KeyView key = createTag();
         KeyTypeView type = keyTypes.get(key.keyType().id());
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> creation = holdOpen(executor, () -> products.create(tagged(key), false));
-
-            assertConflict(() -> keyTypes.delete(type.id(), type.version()), ErrorCodes.KEY_TYPE_IN_USE);
-            creation.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> products.create(tagged(key), false),
+                () -> assertConflict(() -> keyTypes.delete(type.id(), type.version()), ErrorCodes.KEY_TYPE_IN_USE));
     }
 
     @Test // FM-K-4: the other way round: a product that gets a key while it is deleted is a concurrent change
@@ -209,12 +185,8 @@ class ProductRacesIT {
     void newChild_racingWithTheDeletionOfItsParent_isAnUnknownParent() throws Exception {
         ProductView parent = create(null);
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> deletion = holdOpen(executor, () -> products.delete(parent.id(), parent.version()));
-
-            assertRefused(() -> create(parent.id()), ErrorCodes.FIELD_UNKNOWN_ID);
-            deletion.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> products.delete(parent.id(), parent.version()),
+                () -> assertRefused(() -> create(parent.id()), ErrorCodes.FIELD_UNKNOWN_ID));
     }
 
     @Test // FM-P-2: in a transaction with another isolation the hierarchy check would read old data: it refuses to run
@@ -235,12 +207,7 @@ class ProductRacesIT {
 
     /** {@code change} waits for {@code deletion}, which commits first, and is then asked to try again. */
     private void assertLosesAgainst(Runnable deletion, Runnable change) throws Exception {
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> running = holdOpen(executor, deletion);
-
-            assertConflict(change, ErrorCodes.CONCURRENT_MODIFICATION);
-            running.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(deletion, () -> assertConflict(change, ErrorCodes.CONCURRENT_MODIFICATION));
     }
 
     private KeyView createTag() {
@@ -306,31 +273,6 @@ class ProductRacesIT {
     private static void assertConflict(Runnable change, String code) {
         assertThatThrownBy(change::run).isInstanceOfSatisfying(ConflictException.class,
                 conflict -> assertThat(conflict.getCode()).isEqualTo(code));
-    }
-
-    /** Runs {@code change} in its own transaction and returns once it is done; it commits {@link #HOLD} later. */
-    private Future<?> holdOpen(ExecutorService executor, Runnable change) throws InterruptedException {
-        TransactionTemplate transaction = new TransactionTemplate(transactions);
-        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        CountDownLatch changed = new CountDownLatch(1);
-        Future<?> running = executor.submit(() -> transaction.executeWithoutResult(status -> {
-            change.run();
-            changed.countDown();
-            sleep();
-        }));
-        if (!changed.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
-            throw new IllegalStateException("The first transaction did not get to its change");
-        }
-        return running;
-    }
-
-    private static void sleep() {
-        try {
-            Thread.sleep(HOLD);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(interrupted);
-        }
     }
 
     private static void assumeForeignKeysWaitForOtherTransactions() {

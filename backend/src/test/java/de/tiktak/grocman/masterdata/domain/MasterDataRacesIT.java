@@ -9,32 +9,24 @@ import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.masterdata.persistence.StoreProductGroupOrderRepository;
+import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Races between two transactions, made deterministic: the first one does its change and keeps its transaction open
- * for {@link #HOLD}, while the second one runs into it. On H2, MariaDB and PostgreSQL.
+ * for a moment, while the second one runs into it. On H2, MariaDB and PostgreSQL.
  */
 @IntegrationTest
 @Import(TestRecordUses.class)
 class MasterDataRacesIT {
 
-    /** How long the first transaction stays open after its change; well below the store lock's timeout. */
-    private static final Duration HOLD = Duration.ofMillis(1000);
-    private static final long WAIT_SECONDS = 30;
     private static final String H2 = "h2";
 
     @Autowired
@@ -55,8 +47,12 @@ class MasterDataRacesIT {
     @Autowired
     private ActionService actions;
 
+    private HeldTransactions held;
+
     @Autowired
-    private TransactionTemplate transaction;
+    void holdTransactions(PlatformTransactionManager transactions) {
+        held = HeldTransactions.defaultIsolation(transactions);
+    }
 
     private static String unique(String prefix) {
         return prefix + " " + UUID.randomUUID();
@@ -67,12 +63,8 @@ class MasterDataRacesIT {
         StoreView store = createStore();
         List<RecordVersion> order = currentOrder(store.id());
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> deletion = holdOpen(executor, () -> stores.delete(store.id(), store.version()));
-
-            assertThatThrownBy(() -> orders.save(store.id(), order)).isInstanceOf(NotFoundException.class);
-            deletion.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> stores.delete(store.id(), store.version()),
+                () -> assertThatThrownBy(() -> orders.save(store.id(), order)).isInstanceOf(NotFoundException.class));
         assertThat(groupOrders.findByStoreId(store.id())).isEmpty();
     }
 
@@ -81,12 +73,7 @@ class MasterDataRacesIT {
         StoreView store = createStore();
         List<RecordVersion> order = currentOrder(store.id());
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> save = holdOpen(executor, () -> orders.save(store.id(), order));
-
-            stores.delete(store.id(), store.version());
-            save.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> orders.save(store.id(), order), () -> stores.delete(store.id(), store.version()));
         assertThat(groupOrders.findByStoreId(store.id())).isEmpty();
         assertThatThrownBy(() -> stores.get(store.id())).isInstanceOf(NotFoundException.class);
     }
@@ -96,12 +83,7 @@ class MasterDataRacesIT {
         StoreView store = createStoreWithOwnOrder();
         ProductGroupView group = lastGroupOf(store);
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> reset = holdOpen(executor, () -> orders.reset(store.id()));
-
-            groups.delete(group.id(), group.version());
-            reset.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> orders.reset(store.id()), () -> groups.delete(group.id(), group.version()));
         assertThatThrownBy(() -> groups.get(group.id())).isInstanceOf(NotFoundException.class);
         assertThat(groupOrders.findByStoreId(store.id())).isEmpty();
     }
@@ -111,12 +93,7 @@ class MasterDataRacesIT {
         StoreView store = createStoreWithOwnOrder();
         ProductGroupView group = lastGroupOf(store);
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> deletion = holdOpen(executor, () -> stores.delete(store.id(), store.version()));
-
-            groups.delete(group.id(), group.version());
-            deletion.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> stores.delete(store.id(), store.version()), () -> groups.delete(group.id(), group.version()));
         assertThatThrownBy(() -> groups.get(group.id())).isInstanceOf(NotFoundException.class);
         assertThat(groupOrders.findByProductGroupId(group.id())).isEmpty();
     }
@@ -132,14 +109,10 @@ class MasterDataRacesIT {
         List<RecordVersion> order = orders.effectiveOrder(store.id()).groups().reversed().stream()
                 .map(position -> new RecordVersion(position.group().id(), position.version())).toList();
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> deletion = holdOpen(executor, () -> groups.delete(group.id(), group.version()));
-
-            assertThatThrownBy(() -> orders.save(store.id(), order))
-                    .isInstanceOfSatisfying(ConflictException.class,
-                            conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.ORDER_MISMATCH));
-            deletion.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> groups.delete(group.id(), group.version()),
+                () -> assertThatThrownBy(() -> orders.save(store.id(), order))
+                        .isInstanceOfSatisfying(ConflictException.class,
+                                conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.ORDER_MISMATCH)));
     }
 
     /**
@@ -154,14 +127,11 @@ class MasterDataRacesIT {
         ProductGroupView group = lastGroupOf(store);
         List<RecordVersion> order = currentOrder(store.id());
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> save = holdOpen(executor, () -> orders.save(store.id(), order));
-
-            assertThatThrownBy(() -> groups.delete(group.id(), group.version()))
-                    .isInstanceOfSatisfying(ConflictException.class,
-                            conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION));
-            save.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> orders.save(store.id(), order),
+                () -> assertThatThrownBy(() -> groups.delete(group.id(), group.version()))
+                        .isInstanceOfSatisfying(ConflictException.class,
+                                conflict -> assertThat(conflict.getCode())
+                                        .isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION)));
         groups.delete(group.id(), group.version());
         assertThat(groupOrders.findByProductGroupId(group.id())).isEmpty();
     }
@@ -178,12 +148,9 @@ class MasterDataRacesIT {
         ProductGroupView group = lastGroupOf(store);
         List<RecordVersion> order = currentOrder(store.id());
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> deletion = holdOpen(executor, () -> groups.delete(group.id(), group.version()));
-
-            assertThat(errorCode(() -> orders.save(store.id(), order))).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION);
-            deletion.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> groups.delete(group.id(), group.version()),
+                () -> assertThat(errorCode(() -> orders.save(store.id(), order)))
+                        .isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION));
         assertThat(groupOrders.findByStoreId(store.id())).isEmpty();
     }
 
@@ -198,15 +165,10 @@ class MasterDataRacesIT {
         assumeForeignKeysWaitForOtherTransactions();
         StateView state = states.create(new StateDraft(unique("frozen"), "#AACCFF", true));
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> creation = holdOpen(executor,
-                    () -> actions.create(new ActionDraft(unique("Freeze"), ActionIcon.FREEZE, state.id(), true)));
-
-            assertThatThrownBy(() -> states.delete(state.id(), state.version()))
-                    .isInstanceOfSatisfying(ConflictException.class,
-                            conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.STATE_IN_USE));
-            creation.get(WAIT_SECONDS, TimeUnit.SECONDS);
-        }
+        held.race(() -> actions.create(new ActionDraft(unique("Freeze"), ActionIcon.FREEZE, state.id(), true)),
+                () -> assertThatThrownBy(() -> states.delete(state.id(), state.version()))
+                        .isInstanceOfSatisfying(ConflictException.class,
+                                conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.STATE_IN_USE)));
         assertThat(states.get(state.id()).uses().of(RecordUse.STATE_ACTIONS)).isEqualTo(1);
     }
 
@@ -226,23 +188,6 @@ class MasterDataRacesIT {
             TestRecordUses.use(RecordUse.STATE_TRANSITIONS, state.id(), 0);
         }
         assertThat(states.get(state.id()).uses().of(RecordUse.STATE_ACTIONS)).isEqualTo(1);
-    }
-
-    /**
-     * Runs {@code change} in a transaction of its own on {@code executor} and returns once the change is done (and
-     * flushed); the transaction commits {@link #HOLD} later.
-     */
-    private Future<?> holdOpen(ExecutorService executor, Runnable change) throws InterruptedException {
-        CountDownLatch changed = new CountDownLatch(1);
-        Future<?> running = executor.submit(() -> transaction.executeWithoutResult(status -> {
-            change.run();
-            changed.countDown();
-            sleep(HOLD);
-        }));
-        if (!changed.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
-            throw new IllegalStateException("The first transaction did not get to its change");
-        }
-        return running;
     }
 
     /** The code the API answers with: a locking failure of the database becomes CONCURRENT_MODIFICATION there. */
@@ -286,14 +231,5 @@ class MasterDataRacesIT {
     private List<RecordVersion> currentOrder(long storeId) {
         return orders.effectiveOrder(storeId).groups().reversed().stream()
                 .map(position -> new RecordVersion(position.group().id(), null)).toList();
-    }
-
-    private static void sleep(Duration duration) {
-        try {
-            Thread.sleep(duration);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(interrupted);
-        }
     }
 }
