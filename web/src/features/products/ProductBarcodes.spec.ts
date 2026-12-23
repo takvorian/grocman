@@ -41,11 +41,13 @@ async function openNew(user: User, product: string) {
     save: () => user.click(dialog.getByRole('button', { name: 'Save' })) };
 }
 
-/** How fast the keys follow each other: a hand scanner or a person. */
+/** How fast the keys follow each other: a hand scanner or a person. Between the two some time passes. */
 let keyGap = 0;
 let keyTime = 0;
+const PAUSE = 1000;
 function keysEvery(milliseconds: number): void {
   keyGap = milliseconds;
+  keyTime += PAUSE;
   vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => (keyTime += keyGap));
 }
 const SCANNER = 1;
