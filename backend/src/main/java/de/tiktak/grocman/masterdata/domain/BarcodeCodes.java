@@ -29,6 +29,10 @@ final class BarcodeCodes {
     private static final Pattern OWN_LABEL = Pattern.compile("(?:grocman|grcy):.*", Pattern.CASE_INSENSITIVE);
     private static final Pattern GTIN = Pattern.compile("[0-9]{12,14}");
     private static final int GTIN_LENGTH = 14;
+    /** EAN-8, UPC-A, EAN-13/GTIN-13, GTIN-14 (FM-BC-4). */
+    private static final Pattern WITH_CHECK_DIGIT = Pattern.compile("[0-9]{8}|[0-9]{12,14}");
+    private static final int CHECK_DIGIT_MODULUS = 10;
+    private static final int ODD_POSITION_WEIGHT = 3;
 
     private BarcodeCodes() {
     }
@@ -43,6 +47,25 @@ final class BarcodeCodes {
         String stored = stored(code);
         return GTIN.matcher(stored).matches() ? "0".repeat(GTIN_LENGTH - stored.length()) + stored
                 : stored.toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Whether the code is an article number that means the same product everywhere (FM-BC-4): EAN-8, UPC-A,
+     * EAN-13/GTIN-13 or GTIN-14 with the right check digit.
+     */
+    static boolean isArticleNumber(String code) {
+        String stored = stored(code);
+        return WITH_CHECK_DIGIT.matcher(stored).matches() && hasRightCheckDigit(stored);
+    }
+
+    /** From the right, the check digit first, the digits count 1, 3, 1, 3 …; the sum is a multiple of 10. */
+    private static boolean hasRightCheckDigit(String digits) {
+        int sum = 0;
+        for (int fromRight = 0; fromRight < digits.length(); fromRight++) {
+            int digit = digits.charAt(digits.length() - 1 - fromRight) - '0';
+            sum += fromRight % 2 == 0 ? digit : digit * ODD_POSITION_WEIGHT;
+        }
+        return sum % CHECK_DIGIT_MODULUS == 0;
     }
 
     /** Whether {@code code} can be a stored barcode at all. */

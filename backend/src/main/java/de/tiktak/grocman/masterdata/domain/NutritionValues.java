@@ -28,12 +28,19 @@ public record NutritionValues(
 
     /** 1 kcal = 4.184 kJ (the thermochemical calorie, as in the sketch W04: 155 kcal = 649 kJ). */
     private static final BigDecimal KJ_PER_KCAL = new BigDecimal("4.184");
+    /** Fine enough that the kJ calculated back are the ones of the label. */
+    private static final int KCAL_SCALE = 1;
     /** Nothing known. */
     static final NutritionValues UNKNOWN = new NutritionValues(null, null, null, null, null, null, null, null);
 
     /** The energy in kJ, rounded half up to whole kJ (FM-NU-1); only for display, never stored. */
     public @Nullable BigDecimal energyKj() {
         return energyKcal == null ? null : energyKcal.multiply(KJ_PER_KCAL).setScale(0, RoundingMode.HALF_UP);
+    }
+
+    /** The energy in kcal of a label that names only kJ, to 1 decimal place. */
+    public static BigDecimal kcalOfKj(BigDecimal kilojoules) {
+        return kilojoules.divide(KJ_PER_KCAL, KCAL_SCALE, RoundingMode.HALF_UP);
     }
 
     /**
