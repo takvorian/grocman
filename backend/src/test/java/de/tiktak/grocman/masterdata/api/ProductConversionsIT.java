@@ -4,6 +4,7 @@ import static de.tiktak.grocman.masterdata.api.MasterDataClient.OUTSIDER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.READER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.WRITER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.body;
+import static de.tiktak.grocman.masterdata.api.MasterDataClient.unique;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.withVersion;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.PRODUCTS;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.id;
@@ -205,6 +206,41 @@ class ProductConversionsIT {
                 .isEqualByComparingTo("1000");
     }
 
+    @Test // FM-U-3, D32: a scanned package replaces a global package in every unit; measures decide by their kind
+    void resolve_scannedPackageReplacesTheGlobalOne() throws Exception {
+        String code = code();
+        long box = id(api.create("/api/v1/units", with(UnitApi.unit(unique("Box"), UnitApi.unique("b")), "kind",
+                "PACKAGE")));
+        JsonNode global = api.create(CONVERSIONS, body("fromUnitId", box, "toUnitId", fixtures.unit(ShippedUnit.GRAM),
+                "factor", 500));
+        JsonNode eggs = fixtures.createProduct("purchaseUnitId", box, "barcodes", List.of(body("barcode", code,
+                "amount", 10, "unitId", fixtures.unit(ShippedUnit.PIECE))));
+        convert(eggs, ShippedUnit.PIECE, "60", ShippedUnit.GRAM);
+        String inGrams = CONVERSIONS + "/resolve?amount=1&to=" + unitId(ShippedUnit.GRAM) + "&from=";
+        String inKilograms = CONVERSIONS + "/resolve?amount=1&to=" + unitId(ShippedUnit.KILOGRAM) + "&from=";
+
+        assertThat(api.getJson(inGrams + box + "&barcode=" + code).get("result").decimalValue())
+                .isEqualByComparingTo("600");
+        assertThat(api.getJson(inKilograms + box + "&barcode=" + code).get("result").decimalValue())
+                .isEqualByComparingTo("0.6");
+        assertThat(resolved("1", ShippedUnit.PIECE, ShippedUnit.GRAM, "barcode", code)).isEqualByComparingTo("60");
+        assertThat(api.getJson(inGrams + box + "&productId=" + id(eggs)).get("result").decimalValue())
+                .isEqualByComparingTo("500");
+        api.deleteAs(CONVERSIONS + "/" + id(global), 0, WRITER).andExpect(status().isNoContent());
+    }
+
+    @Test // FM-P-4, FM-U-1, FM-NU-5: a can of 400 g, stocked in cans and without a purchase unit
+    void canAsStockUnit_isConvertedByItsBarcode() throws Exception {
+        String code = code();
+        JsonNode beans = fixtures.createProduct("stockUnitId", fixtures.unit(ShippedUnit.CAN), "barcodes",
+                List.of(body("barcode", code, "amount", 400, "unitId", fixtures.unit(ShippedUnit.GRAM))), "nutrition",
+                body("refAmount", 100, "refUnitId", fixtures.unit(ShippedUnit.GRAM), "energyKcal", 90));
+
+        assertThat(resolved("1", ShippedUnit.CAN, ShippedUnit.GRAM, "barcode", code)).isEqualByComparingTo("400");
+        assertThat(api.expect(nutrition(beans, "1", unitId(ShippedUnit.CAN), "barcode", code), 200).get("energyKcal")
+                .decimalValue()).isEqualByComparingTo("360");
+    }
+
     @Test // FM-U-4: without a path the product is named
     void resolve_withoutPath_namesTheProduct() throws Exception {
         String code = code();
@@ -231,6 +267,21 @@ class ProductConversionsIT {
                 code), "productId:UNKNOWN_ID");
         fixtures.assertViolations(resolve("1", ShippedUnit.GRAM, ShippedUnit.KILOGRAM, "barcode", ""),
                 "barcode:BARCODE_UNKNOWN");
+    }
+
+    @Test // FM-P-4, FM-U-3: a text that cannot be a barcode is unknown, on every database and as in GET /barcodes
+    void textThatIsNoBarcode_isUnknown() throws Exception {
+        String code = code() + "SS";
+        JsonNode product = fixtures.createProduct("barcodes", List.of(body("barcode", code)));
+        String sharpS = code.replace("SS", "\u00df"); // its upper case is SS
+
+        for (String text : List.of(sharpS, code + "\u0000", "grocman:p:1", "a/b", "1".repeat(65))) {
+            fixtures.assertViolations(resolve("1", ShippedUnit.GRAM, ShippedUnit.KILOGRAM, "barcode", text),
+                    "barcode:BARCODE_UNKNOWN");
+            fixtures.assertViolations(nutrition(product, "1", unitId(ShippedUnit.GRAM), "barcode", text),
+                    "barcode:BARCODE_UNKNOWN");
+        }
+        assertThat(resolved("1000", ShippedUnit.GRAM, ShippedUnit.KILOGRAM, "barcode", code)).isEqualByComparingTo("1");
     }
 
     // --- nutrition ----------------------------------------------------------------------------------------------
@@ -268,6 +319,16 @@ class ProductConversionsIT {
         assertThat(box.get("energyKcal").decimalValue()).isEqualByComparingTo("930");
         String gram = api.getJson("/api/v1/units/" + unitId(ShippedUnit.GRAM)).get("abbreviation").asString();
         assertThat(api.expect(nutrition(egg, "0", gram), 200).get("fat").decimalValue()).isEqualByComparingTo("0");
+    }
+
+    @Test // FM-NU-5: 0.04 g of 9,000 kcal per kg are 0.36 kcal, although 0.04 g is no storable amount of kilograms
+    void nutrition_isComputedFromTheExactAmount() throws Exception {
+        JsonNode oil = fixtures.createProduct("nutrition", body("refAmount", 1, "refUnitId",
+                fixtures.unit(ShippedUnit.KILOGRAM), "energyKcal", 9000));
+
+        assertThat(api.expect(nutrition(oil, "0.04", unitId(ShippedUnit.GRAM)), 200).get("energyKcal").decimalValue())
+                .isEqualByComparingTo("0.36");
+        resolve("0.04", ShippedUnit.GRAM, ShippedUnit.KILOGRAM).andExpect(status().isUnprocessableContent());
     }
 
     @Test // FM-NU-5: "not computable" is an answer with its reason

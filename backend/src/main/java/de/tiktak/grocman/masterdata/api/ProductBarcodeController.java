@@ -41,9 +41,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProductBarcodeController {
 
     static final String PATH = ProductController.PATH + "/{productId}/barcodes";
-    private static final String CONVERSION = "With a content, and when the product has a purchase unit that counts "
-            + "packages (kind COUNT or PACKAGE) other than the unit of the content, the conversion 1 purchase unit = "
-            + "content is kept with the barcode (scope BARCODE in /unit-conversions). ";
+    private static final String CONVERSION = "With a content the conversion 1 purchase unit = content is kept with the "
+            + "barcode (scope BARCODE in /unit-conversions); a product without purchase unit is bought in its stock "
+            + "unit. Only a unit that counts packages (kind COUNT or PACKAGE) other than the unit of the content has "
+            + "such a conversion. ";
     private static final String RULES = "400 names every violated rule: REQUIRED, BARCODE_INVALID, BARCODE_IS_LABEL "
             + "on barcode, CONTENT_INCOMPLETE on amount or unitId (one without the other), UNIT_UNKNOWN, UNKNOWN_ID, "
             + "REFERENCE_INACTIVE (an inactive record chosen anew). 409 BARCODE_NOT_UNIQUE on barcode, "

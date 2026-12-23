@@ -135,8 +135,8 @@ public class ProductController {
     @PutMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "updateProduct", summary = "Replace every field of a product; picture and barcodes stay",
-            description = "A changed purchase unit also changes the conversions of the barcodes (FM-P-4). Deactivate a product in "
-                    + "use instead of deleting it. " + RULES + ".")
+            description = "The conversions of the barcodes follow the purchase unit, without one the stock unit "
+                    + "(FM-P-4). Deactivate a product in use instead of deleting it. " + RULES + ".")
     public ProductResponse update(@PathVariable long id, @Valid @RequestBody ProductUpdateRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
@@ -146,8 +146,8 @@ public class ProductController {
     @DeleteMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(operationId = "deleteProduct", summary = "Delete a product that nothing uses, with its picture, barcodes "
-            + "and conversions",
+    @Operation(operationId = "deleteProduct", summary = "Delete a product that nothing uses, with its picture, "
+            + "barcodes and conversions",
             description = "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items "
                     + "(deactivate it instead), 409 CONCURRENT_MODIFICATION.")
     public void delete(@PathVariable long id,

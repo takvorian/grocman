@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The resolution core (FM-U-2, FM-U-3, FM-U-4) with conversions of every level held in memory. */
@@ -27,6 +28,8 @@ class UnitConverterTest {
     private static final long X = 20;
     private static final long Y = 21;
     private static final long Z = 22;
+    /** The units with a size of their own ({@link UnitKind#isMeasure}); the others are packages and pieces. */
+    private static final Set<Long> MEASURES = Set.of(GRAM, KILOGRAM, MILLILITRE, TABLESPOON, TEASPOON, CUP, LITRE);
     private static final int RANDOM_UNITS = 8;
     private static final int RANDOM_CONVERSIONS = 12;
 
@@ -124,13 +127,55 @@ class UnitConverterTest {
 
     @Test // FM-U-3: the shortest path is searched over the chosen conversions, whatever their levels
     void shorterPath_winsOverMoreSpecificConversionsOfOtherPairs() {
-        CandidateConversion barcode = candidate(601, PACKAGE, GRAM, "1000", ResolutionLevel.BARCODE);
-        CandidateConversion direct = candidate(602, PACKAGE, KILOGRAM, "0.4", ResolutionLevel.GLOBAL);
+        CandidateConversion pieces = candidate(601, PACKAGE, PIECE, "10", ResolutionLevel.PARENT_PRODUCT);
+        CandidateConversion grams = candidate(602, PIECE, GRAM, "60", ResolutionLevel.PARENT_PRODUCT);
+        CandidateConversion direct = candidate(603, PACKAGE, GRAM, "500", ResolutionLevel.PARENT_PRODUCT);
 
-        ConversionOutcome.Converted result = converted("1", PACKAGE, KILOGRAM, append(SHIPPED, barcode, direct));
+        ConversionOutcome.Converted result = converted("1", PACKAGE, GRAM, append(SHIPPED, pieces, grams, direct));
 
-        assertThat(result.amount()).isEqualByComparingTo("0.4");
+        assertThat(result.amount()).isEqualByComparingTo("500");
         assertThat(result.steps()).containsExactly(new ConversionStep(direct, false));
+    }
+
+    @Test // FM-U-3, D32 (b): a global package is a general assumption: the scanned package replaces it altogether
+    void globalPackage_isReplacedByTheScannedOne() {
+        CandidateConversion barcode = candidate(604, PACKAGE, GRAM, "1000", ResolutionLevel.BARCODE);
+        CandidateConversion assumed = global(605, PACKAGE, KILOGRAM, "0.4");
+        List<CandidateConversion> scanned = append(SHIPPED, barcode, assumed);
+
+        assertThat(converted("1", PACKAGE, KILOGRAM, scanned).amount()).isEqualByComparingTo("1");
+        assertThat(converted("1", KILOGRAM, PACKAGE, scanned).amount()).isEqualByComparingTo("1");
+        assertThat(converted("1", PACKAGE, KILOGRAM, append(SHIPPED, assumed)).amount()).isEqualByComparingTo("0.4");
+    }
+
+    @Test // FM-U-3, D32 (a): 10 pieces of 60 g replace the general box of 500 g; the box does not touch the piece
+    void globalPackage_isReplacedByAChainOfMoreSpecificConversions() {
+        CandidateConversion box = candidate(606, PACKAGE, PIECE, "10", ResolutionLevel.BARCODE);
+        CandidateConversion piece = candidate(607, PIECE, GRAM, "60", ResolutionLevel.PRODUCT);
+        CandidateConversion assumed = global(608, PACKAGE, GRAM, "500");
+        List<CandidateConversion> scanned = append(SHIPPED, box, piece, assumed);
+
+        assertThat(converted("1", PIECE, GRAM, scanned).amount()).isEqualByComparingTo("60");
+        assertThat(converted("60", GRAM, PIECE, scanned).amount()).isEqualByComparingTo("1");
+        assertThat(converted("1", PACKAGE, GRAM, scanned).amount()).isEqualByComparingTo("600");
+        assertThat(converted("600", GRAM, PACKAGE, scanned).amount()).isEqualByComparingTo("1");
+        assertThat(converted("1", PACKAGE, KILOGRAM, scanned).amount()).isEqualByComparingTo("0.6");
+        List<CandidateConversion> unscanned = append(SHIPPED, piece, assumed);
+        assertThat(converted("1", PACKAGE, GRAM, unscanned).amount()).isEqualByComparingTo("500");
+        assertThat(converted("500", GRAM, PACKAGE, unscanned).amount()).isEqualByComparingTo("1");
+        // without a weight of the piece the assumption is all there is
+        assertThat(converted("1", PACKAGE, GRAM, append(SHIPPED, box, assumed)).amount()).isEqualByComparingTo("500");
+    }
+
+    @Test // FM-U-3: for its exact pair a more specific conversion wins over a global one between measures as well
+    void globalMeasure_yieldsOnlyForItsExactPair() {
+        CandidateConversion ownKilogram = candidate(609, KILOGRAM, GRAM, "999", ResolutionLevel.PRODUCT);
+        CandidateConversion density = candidate(610, GRAM, MILLILITRE, "2", ResolutionLevel.BARCODE);
+
+        assertThat(UnitConverter.chooseConversions(append(SHIPPED, density)))
+                .containsExactlyInAnyOrderElementsOf(append(SHIPPED, density));
+        assertThat(UnitConverter.chooseConversions(append(SHIPPED, ownKilogram)))
+                .containsExactlyInAnyOrder(ownKilogram, TBSP_ML, TSP_ML, CUP_ML);
     }
 
     @Test // FM-U-4: no chain of conversions: no estimate, never 1:1; bulb ↔ clove is not global (FM-U-7)
@@ -325,7 +370,7 @@ class UnitConverterTest {
         }
     }
 
-    @Test // FM-U-3, D32: between every two levels, also over several global conversions; global ones always stay
+    @Test // FM-U-3, D32: between every two levels, over several global conversions, too; a global package yields as well
     void conflictingLevels_atEveryLevel() {
         List<CandidateConversion> measures = List.of(global(611, LITRE, MILLILITRE, "1000"),
                 global(612, CUP, MILLILITRE, "250"));
@@ -336,7 +381,18 @@ class UnitConverterTest {
         assertThat(UnitConverter.chooseConversions(append(measures, parent, product)))
                 .containsExactlyInAnyOrderElementsOf(append(measures, product));
         assertThat(UnitConverter.chooseConversions(append(measures, product, global)))
-                .containsExactlyInAnyOrderElementsOf(append(measures, product, global));
+                .containsExactlyInAnyOrderElementsOf(append(measures, product));
+        assertThat(UnitConverter.chooseConversions(append(measures, global)))
+                .containsExactlyInAnyOrderElementsOf(append(measures, global));
+    }
+
+    @Test // FM-U-3, D32: a global package connects nothing: the units beside it are not the same measure
+    void globalPackage_makesNoUnitsConvertibleIntoEachOther() {
+        CandidateConversion box = candidate(616, PACKAGE, PIECE, "10", ResolutionLevel.BARCODE);
+        CandidateConversion slices = candidate(617, PIECE, X, "8", ResolutionLevel.PRODUCT);
+
+        assertThat(UnitConverter.chooseConversions(List.of(box, slices, global(618, PACKAGE, X, "50"))))
+                .containsExactlyInAnyOrder(box, slices);
     }
 
     @Test // FM-U-3, D32: no conflict: other measures, no global connection, or the same level
@@ -361,15 +417,14 @@ class UnitConverterTest {
     @Test // D32: a conversion that was dropped itself displaces nothing
     void droppedConversion_displacesNothing() {
         List<CandidateConversion> measures = List.of(global(631, LITRE, MILLILITRE, "1000"), KG_G);
-        CandidateConversion barcode = candidate(632, BOTTLE, MILLILITRE, "500", ResolutionLevel.BARCODE);
-        CandidateConversion dropped = candidate(633, BOTTLE, LITRE, "1", ResolutionLevel.PRODUCT);
-        // shares litre with the dropped one, and the other units X and bottle are globally connected
-        CandidateConversion parent = candidate(634, X, LITRE, "2", ResolutionLevel.PARENT_PRODUCT);
-        List<CandidateConversion> all = append(measures, barcode, dropped, parent, global(635, X, BOTTLE, "4"));
+        CandidateConversion barcode = candidate(632, GRAM, MILLILITRE, "0.9", ResolutionLevel.BARCODE);
+        CandidateConversion dropped = candidate(633, GRAM, LITRE, "0.001", ResolutionLevel.PRODUCT);
+        // shares litre with the dropped one, and kg and g measure the same; it shares no unit with the barcode's
+        CandidateConversion parent = candidate(634, KILOGRAM, LITRE, "1.1", ResolutionLevel.PARENT_PRODUCT);
 
-        assertThat(UnitConverter.chooseConversions(append(measures, dropped, parent, global(635, X, BOTTLE, "4"))))
-                .doesNotContain(parent);
-        assertThat(UnitConverter.chooseConversions(all)).contains(barcode, parent).doesNotContain(dropped);
+        assertThat(UnitConverter.chooseConversions(append(measures, dropped, parent))).doesNotContain(parent);
+        assertThat(UnitConverter.chooseConversions(append(measures, barcode, dropped, parent)))
+                .contains(barcode, parent).doesNotContain(dropped);
     }
 
     /** Random conversions between {@value #RANDOM_UNITS} units, most pairs unconnected, factors 2 to 5. */
@@ -403,7 +458,8 @@ class UnitConverterTest {
     }
 
     private static CandidateConversion candidate(long id, long from, long to, String factor, ResolutionLevel level) {
-        return new CandidateConversion(id, from, to, new BigDecimal(factor), level);
+        return new CandidateConversion(id, from, to, new BigDecimal(factor), level,
+                MEASURES.contains(from) && MEASURES.contains(to));
     }
 
     private static List<CandidateConversion> append(List<CandidateConversion> base, CandidateConversion... more) {

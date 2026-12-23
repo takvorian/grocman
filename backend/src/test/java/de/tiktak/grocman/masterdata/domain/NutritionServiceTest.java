@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** FM-NU-5: nutrition values of amounts, their rounding and the cases without a result. */
@@ -50,6 +51,7 @@ class NutritionServiceTest {
         Unit unit = mock(Unit.class);
         when(unit.getId()).thenReturn(id);
         when(unit.getName()).thenReturn("Unit " + id);
+        when(unit.getKind()).thenReturn(id == GRAM ? UnitKind.WEIGHT : UnitKind.COUNT);
         return unit;
     }
 
@@ -126,9 +128,48 @@ class NutritionServiceTest {
         assertThat(ofAmounts()).isEmpty();
     }
 
+    @Test // FM-NU-5: only the values have to fit, not the amount in the reference unit on the way to them
+    void convertedAmountOutsideTheRange_isNoGap() {
+        givenTable("99999999999", energyAndFat("155", "11"));
+        assertThat(ofAmounts(amount("99999999999", PIECE))).as("6 * 10^12 g")
+                .containsExactly(new NutritionOfAmount.Computed(energyAndFat("9300.0000", "660.0000")));
+        givenTable("0.0001", energyAndFat("9000", "900"));
+        UnitConversion crumb = conversion(GRAM, BUNCH, "1000000");
+        when(conversions.findByScopeTypeAndScopeOwnerId(ConversionScope.PRODUCT, PRODUCT)).thenReturn(List.of(crumb));
+        assertThat(ofAmounts(amount("1", BUNCH))).as("0.000001 g")
+                .containsExactly(new NutritionOfAmount.Computed(energyAndFat("90.0000", "9.0000")));
+    }
+
+    @Test // FM-NU-1, FM-NU-5: every value is the one of its own nutrient
+    void everyNutrient_keepsItsPlace() {
+        givenTable("100", nutrients("100", "10", "5", "40", "20", "3", "7", "1"));
+
+        assertThat(ofAmounts(amount("200", GRAM))).containsExactly(new NutritionOfAmount.Computed(nutrients("200.0000",
+                "20.0000", "10.0000", "80.0000", "40.0000", "6.0000", "14.0000", "2.0000")));
+    }
+
+    /** In the order of the record: energy, fat, saturated fat, carbohydrates, sugar, fibre, protein, salt. */
+    private static NutritionValues nutrients(String... values) {
+        BigDecimal[] all = Stream.of(values).map(BigDecimal::new).toArray(BigDecimal[]::new);
+        return new NutritionValues(all[0], all[1], all[2], all[3], all[4], all[5], all[6], all[7]);
+    }
+
+    @Test // FM-NU-5: the conversions of another product would give plausible, wrong values: refused as a mistake
+    void contextOfAnotherProduct_isRefused() {
+        givenTable("100", energyAndFat("155", "11"));
+
+        for (ConversionContext wrong : List.of(ConversionContext.global(), ConversionContext.forProduct(8, PRODUCT),
+                ConversionContext.forBarcode(9, 8, PRODUCT))) {
+            assertThatThrownBy(() -> service.ofAmounts(PRODUCT, List.of(amount("1", PIECE)), wrong))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(service.ofAmounts(PRODUCT, List.of(amount("1", GRAM)), ConversionContext.forBarcode(9, PRODUCT, 8L)))
+                .hasSize(1);
+    }
+
     @Test // API-C-4
     void unknownProduct_isNotFound() {
-        assertThatThrownBy(() -> service.ofAmounts(8, List.of(), ConversionContext.global()))
+        assertThatThrownBy(() -> service.ofAmounts(8, List.of(), ConversionContext.forProduct(8, null)))
                 .isInstanceOf(NotFoundException.class);
     }
 }

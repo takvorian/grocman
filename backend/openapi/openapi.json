@@ -4030,7 +4030,7 @@
     },
     "/api/v1/barcodes/{code}" : {
       "get" : {
-        "description" : "404 BARCODE_NOT_FOUND when no product has it, also for a text that cannot be a barcode. An inactive product is found.",
+        "description" : "404 BARCODE_NOT_FOUND when no product has it. An inactive product is found. A client checks the text against the rule of the parameter first and percent-encodes it (a full stop stays as it is). Other texts are no barcodes and may not even reach this operation: /, \\, ;, %, control characters, a lone full stop or an overlong text are answered by the web server with 400 or 414, without this code and partly without problem details. Those that do reach it are 404 BARCODE_NOT_FOUND too.",
         "operationId" : "findBarcode",
         "parameters" : [ {
           "description" : "The code as scanned or typed, percent-encoded. 1 to 64 characters of printable ASCII with at least one letter or digit, without / \\ ; %; white space is removed. Check digits are not verified. Two codes are the same ignoring case; numbers of 12 to 14 digits are compared as GTIN, so a UPC-A code and the same code with a leading zero are one.",
@@ -7848,7 +7848,7 @@
         "x-required-permission" : "MASTERDATA_READ"
       },
       "put" : {
-        "description" : "A changed purchase unit also changes the conversions of the barcodes (FM-P-4). Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).",
+        "description" : "The conversions of the barcodes follow the purchase unit, without one the stock unit (FM-P-4). Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).",
         "operationId" : "updateProduct",
         "parameters" : [ {
           "in" : "path",
@@ -8208,7 +8208,7 @@
         "x-sortable-fields" : [ "barcode", "amount", "store", "lastPrice", "id" ]
       },
       "post" : {
-        "description" : "With a content, and when the product has a purchase unit that counts packages (kind COUNT or PACKAGE) other than the unit of the content, the conversion 1 purchase unit = content is kept with the barcode (scope BARCODE in /unit-conversions). 400 names every violated rule: REQUIRED, BARCODE_INVALID, BARCODE_IS_LABEL on barcode, CONTENT_INCOMPLETE on amount or unitId (one without the other), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew). 409 BARCODE_NOT_UNIQUE on barcode, CONCURRENT_MODIFICATION (also when the unit or the store was deleted meanwhile).",
+        "description" : "With a content the conversion 1 purchase unit = content is kept with the barcode (scope BARCODE in /unit-conversions); a product without purchase unit is bought in its stock unit. Only a unit that counts packages (kind COUNT or PACKAGE) other than the unit of the content has such a conversion. 400 names every violated rule: REQUIRED, BARCODE_INVALID, BARCODE_IS_LABEL on barcode, CONTENT_INCOMPLETE on amount or unitId (one without the other), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew). 409 BARCODE_NOT_UNIQUE on barcode, CONCURRENT_MODIFICATION (also when the unit or the store was deleted meanwhile).",
         "operationId" : "createProductBarcode",
         "parameters" : [ {
           "in" : "path",
@@ -8378,7 +8378,7 @@
         "x-required-permission" : "MASTERDATA_READ"
       },
       "put" : {
-        "description" : "The barcode stays with its product. With a content, and when the product has a purchase unit that counts packages (kind COUNT or PACKAGE) other than the unit of the content, the conversion 1 purchase unit = content is kept with the barcode (scope BARCODE in /unit-conversions). 400 names every violated rule: REQUIRED, BARCODE_INVALID, BARCODE_IS_LABEL on barcode, CONTENT_INCOMPLETE on amount or unitId (one without the other), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew). 409 BARCODE_NOT_UNIQUE on barcode, CONCURRENT_MODIFICATION (also when the unit or the store was deleted meanwhile).",
+        "description" : "The barcode stays with its product. With a content the conversion 1 purchase unit = content is kept with the barcode (scope BARCODE in /unit-conversions); a product without purchase unit is bought in its stock unit. Only a unit that counts packages (kind COUNT or PACKAGE) other than the unit of the content has such a conversion. 400 names every violated rule: REQUIRED, BARCODE_INVALID, BARCODE_IS_LABEL on barcode, CONTENT_INCOMPLETE on amount or unitId (one without the other), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew). 409 BARCODE_NOT_UNIQUE on barcode, CONCURRENT_MODIFICATION (also when the unit or the store was deleted meanwhile).",
         "operationId" : "updateProductBarcode",
         "parameters" : [ {
           "in" : "path",
@@ -9801,7 +9801,7 @@
     },
     "/api/v1/unit-conversions/resolve" : {
       "get" : {
-        "description" : "FM-U-3: per pair of units the most specific conversion counts (barcode, product, parent product, global), then the shortest chain is used; a conversion of the barcode also replaces a less specific one that gives the same unit in another unit of the same measure (D32); the result is rounded once, half up, to four decimal places. A unit is named by its id or its abbreviation (API-C-9; that is why abbreviations are unique ignoring case and accents, and never digits only). 400 UNIT_UNKNOWN on from or to, UNKNOWN_ID on productId, BARCODE_UNKNOWN or BARCODE_NOT_OF_PRODUCT on barcode; 422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.",
+        "description" : "FM-U-3: per pair of units the most specific conversion counts (barcode, product, parent product, global), then the shortest chain is used. A more specific conversion also replaces a less specific one that explains the same unit in another unit, when global conversions between measures (weight, volume, kitchen) convert the two; global conversions between measures are never replaced this way, one with a count or package unit is as soon as more specific ones connect its units (D32). The result is rounded once, half up, to four decimal places. A unit is named by its id or its abbreviation (API-C-9; that is why abbreviations are unique ignoring case and accents, and never digits only). 400 UNIT_UNKNOWN on from or to, UNKNOWN_ID on productId, BARCODE_UNKNOWN or BARCODE_NOT_OF_PRODUCT on barcode; 422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.",
         "operationId" : "resolveUnitConversion",
         "parameters" : [ {
           "description" : "The amount in the unit from; at most 11 digits before and 4 after the decimal point.",

@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * The resolution of unit conversions (FM-U-2, FM-U-3, FM-U-4), free of persistence so that every rule is tested on
@@ -19,11 +21,15 @@ import java.util.Optional;
  * <ol>
  *   <li><b>Precedence per pair:</b> for every unordered pair of units only the conversion of the most specific
  *       {@link ResolutionLevel} is kept (barcode → product → parent product → global). A barcode conversion for
- *       package ↔ g therefore hides the product's and the global one for that pair, but not for any other pair. Two
- *       conversions of different levels also count as the same pair when they share a unit and their other units are
- *       globally convertible into each other (D32): 1 bottle = 500 ml at the barcode replaces 1 bottle = 1 l of the
- *       product altogether, instead of only for bottle ↔ ml. In this wider sense a global conversion is never
- *       hidden.</li>
+ *       package ↔ g therefore hides the product's and the global one for that pair.</li>
+ *   <li><b>The same said in another unit (D32):</b> two conversions of different levels also count as the same pair
+ *       when they share a unit and their other units are convertible into each other by global conversions between
+ *       measures (weight, volume, kitchen; {@link UnitKind#isMeasure}): 1 bottle = 500 ml at the barcode replaces
+ *       1 bottle = 1 l of the product altogether, instead of only for bottle ↔ ml. Global conversions between measures
+ *       are never hidden this way. A global conversion with a count or package unit (1 box = 500 g) is a general
+ *       assumption: it is hidden as soon as the more specific conversions, together with those between measures,
+ *       connect its two units, also over several steps (1 box = 10 pieces at the barcode, 1 piece = 60 g of the
+ *       product).</li>
  *   <li><b>Shortest path:</b> over the kept conversions, each usable in both directions (FM-U-2), the path from A to
  *       B with the fewest steps is used (chains such as package → g → kg). Cycles do no harm: every unit is visited
  *       once.</li>
@@ -113,20 +119,34 @@ public final class UnitConverter {
     }
 
     /**
-     * Which conversions take part (rule 1, FM-U-3 with D32), from the most specific one downwards: a conversion is
-     * dropped when one that takes part already covers its pair, exactly or, if it is more specific, in the wider sense
-     * of {@link #coversWider}. A dropped conversion hides nothing itself. The one place that decides between levels.
+     * Which conversions take part (rules 1 and 2, FM-U-3 with D32), from the most specific one downwards: a conversion
+     * is dropped when one that takes part already covers its pair, exactly or in the wider sense of D32. A dropped
+     * conversion hides nothing itself. The one place that decides between levels.
      */
     static Collection<CandidateConversion> chooseConversions(Collection<CandidateConversion> candidates) {
-        ConnectedUnits global = new ConnectedUnits(candidates.stream()
-                .filter(candidate -> candidate.level() == ResolutionLevel.GLOBAL).toList());
+        List<CandidateConversion> measures = candidates.stream().filter(CandidateConversion::isGlobalMeasure).toList();
+        ConnectedUnits sameMeasure = new ConnectedUnits(measures);
         List<CandidateConversion> chosen = new ArrayList<>();
-        for (CandidateConversion candidate : candidates.stream().sorted(PRECEDENCE).toList()) {
-            if (chosen.stream().noneMatch(kept -> samePair(kept, candidate) || coversWider(kept, candidate, global))) {
+        for (CandidateConversion candidate : sorted(candidates, level -> level != ResolutionLevel.GLOBAL)) {
+            if (chosen.stream().noneMatch(kept -> samePair(kept, candidate)
+                    || coversWider(kept, candidate, sameMeasure))) {
+                chosen.add(candidate);
+            }
+        }
+        ConnectedUnits explained = new ConnectedUnits(Stream.concat(measures.stream(), chosen.stream()).toList());
+        for (CandidateConversion candidate : sorted(candidates, level -> level == ResolutionLevel.GLOBAL)) {
+            boolean assumed = candidate.isGlobalMeasure()
+                    || !explained.areConnected(candidate.fromUnitId(), candidate.toUnitId());
+            if (assumed && chosen.stream().noneMatch(kept -> samePair(kept, candidate))) {
                 chosen.add(candidate);
             }
         }
         return chosen;
+    }
+
+    private static List<CandidateConversion> sorted(Collection<CandidateConversion> candidates,
+            Predicate<ResolutionLevel> levels) {
+        return candidates.stream().filter(candidate -> levels.test(candidate.level())).sorted(PRECEDENCE).toList();
     }
 
     private static boolean samePair(CandidateConversion one, CandidateConversion other) {
@@ -134,20 +154,22 @@ public final class UnitConverter {
                 || one.fromUnitId() == other.toUnitId() && one.toUnitId() == other.fromUnitId();
     }
 
-    /** D32: {@code kept} is more specific than {@code other}, shares a unit, and the other two units are one measure. */
-    private static boolean coversWider(CandidateConversion kept, CandidateConversion other, ConnectedUnits global) {
-        if (other.level() == ResolutionLevel.GLOBAL || kept.level() == other.level()) {
+    /**
+     * D32: {@code kept} is of another, more specific level, shares a unit, and the other two units measure the same.
+     */
+    private static boolean coversWider(CandidateConversion kept, CandidateConversion other, ConnectedUnits measures) {
+        if (kept.level() == other.level()) {
             return false;
         }
         long a = kept.fromUnitId();
         long b = kept.toUnitId();
         long c = other.fromUnitId();
         long d = other.toUnitId();
-        return a == c && global.areConnected(b, d) || a == d && global.areConnected(b, c)
-                || b == c && global.areConnected(a, d) || b == d && global.areConnected(a, c);
+        return a == c && measures.areConnected(b, d) || a == d && measures.areConnected(b, c)
+                || b == c && measures.areConnected(a, d) || b == d && measures.areConnected(a, c);
     }
 
-    /** Which units the global conversions connect, whatever other levels say about them. */
+    /** Which units some conversions connect, directly or over several steps. */
     private static final class ConnectedUnits {
 
         private final Map<Long, Long> representatives = new HashMap<>();
@@ -171,7 +193,7 @@ public final class UnitConverter {
     }
 
     /** The path between two units, always searched from the smaller id, so that there and back use the same one. */
-    private Optional<List<ConversionStep>> path(long fromUnitId, long toUnitId) {
+    Optional<List<ConversionStep>> path(long fromUnitId, long toUnitId) {
         long low = Math.min(fromUnitId, toUnitId);
         long high = Math.max(fromUnitId, toUnitId);
         Optional<List<ConversionStep>> path = paths.computeIfAbsent(List.of(low, high),
@@ -206,14 +228,14 @@ public final class UnitConverter {
     }
 
     /** {@code dividend} × forward factors ÷ {@code divisor} ÷ backward factors, with a single rounding at the end. */
-    static BigDecimal follow(List<? extends PathStep> steps, BigDecimal dividend, BigDecimal divisor) {
+    static BigDecimal follow(List<ConversionStep> steps, BigDecimal dividend, BigDecimal divisor) {
         BigDecimal numerator = dividend;
         BigDecimal denominator = divisor;
-        for (PathStep step : steps) {
+        for (ConversionStep step : steps) {
             if (step.inverse()) {
-                denominator = denominator.multiply(step.factor());
+                denominator = denominator.multiply(step.conversion().factor());
             } else {
-                numerator = numerator.multiply(step.factor());
+                numerator = numerator.multiply(step.conversion().factor());
             }
         }
         return numerator.divide(denominator, AMOUNT_SCALE, ROUNDING);

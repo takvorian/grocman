@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The rules and the saving of barcodes (FM-P-4), shared by {@link ProductBarcodeService} (one barcode) and
- * {@link ProductService} (barcodes of a new product, a changed purchase unit, a deleted product). Runs in the
+ * {@link ProductService} (barcodes of a new product, a changed product, a deleted product). Runs in the
  * transaction of the caller, which holds the lock of the product (a new product needs none).
  */
 @Component
@@ -134,8 +134,8 @@ class ProductBarcodes {
         return saved;
     }
 
-    /** The product has another purchase unit (or none any more): its barcodes describe "1 purchase unit" anew. */
-    void purchaseUnitChanged(Product product) {
+    /** The product was saved: the conversions of its barcodes follow the unit it is bought in and the unit's kind. */
+    void productChanged(Product product) {
         updateConversions(product, barcodes.findByProductId(product.getId()));
     }
 

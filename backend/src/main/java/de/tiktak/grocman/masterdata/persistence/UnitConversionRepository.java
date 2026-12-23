@@ -17,7 +17,8 @@ import org.springframework.data.repository.query.Param;
 public interface UnitConversionRepository extends JpaRepository<UnitConversion, Long>,
         JpaSpecificationExecutor<UnitConversion> {
 
-    /** The conversions of one scope (FM-U-3: one level of the conversion context). */
+    /** The conversions of one scope with their units (FM-U-3: one level of the conversion context). */
+    @EntityGraph(attributePaths = {"fromUnit", "toUnit"})
     List<UnitConversion> findByScopeTypeAndScopeOwnerId(ConversionScope scope, long scopeOwnerId);
 
     /** The conversions of these barcodes (FM-P-4: at most one each). */

@@ -1,6 +1,8 @@
 package de.tiktak.grocman.masterdata.domain;
 
-/** The nutrition values of an amount, or why they cannot be computed (FM-NU-5): never an exception, never an estimate. */
+/**
+ * The nutrition values of an amount, or why they cannot be computed (FM-NU-5): never an exception, never an estimate.
+ */
 public sealed interface NutritionOfAmount {
 
     /**

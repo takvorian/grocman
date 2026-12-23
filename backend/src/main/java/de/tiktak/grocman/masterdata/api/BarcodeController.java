@@ -32,8 +32,12 @@ public class BarcodeController {
     @GetMapping("/{code}")
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "findBarcode", summary = "The product and the content of the package with this barcode",
-            description = "404 BARCODE_NOT_FOUND when no product has it, also for a text that cannot be a barcode. An "
-                    + "inactive product is found.")
+            description = "404 BARCODE_NOT_FOUND when no product has it. An inactive product is found. A client checks "
+                    + "the text against the rule of the parameter first and percent-encodes it (a full stop stays as it "
+                    + "is). Other texts are no barcodes and may not even reach this operation: /, \\, ;, %, control "
+                    + "characters, a lone full stop or an overlong text are answered by the web server with 400 or "
+                    + "414, without this code and partly without problem details. Those that do reach it are 404 "
+                    + "BARCODE_NOT_FOUND too.")
     public BarcodeLookupResponse find(
             @Parameter(description = "The code as scanned or typed, percent-encoded. " + BarcodeCreateRequest.CODE_RULE)
             @PathVariable String code) {

@@ -58,7 +58,8 @@ class UnitConversionResolverTest {
         when(units.findById(anyLong())).thenAnswer(call -> Optional.ofNullable(known.get(call.<Long>getArgument(0))));
         when(units.findAllById(any())).thenAnswer(call -> {
             List<Unit> found = new ArrayList<>();
-            call.<Collection<Long>>getArgument(0).forEach(id -> Optional.ofNullable(known.get(id)).ifPresent(found::add));
+            call.<Collection<Long>>getArgument(0)
+                    .forEach(id -> Optional.ofNullable(known.get(id)).ifPresent(found::add));
             return found;
         });
     }
@@ -152,6 +153,7 @@ class UnitConversionResolverTest {
         when(unit.getNamePlural()).thenReturn(name + "s");
         when(unit.getAbbreviation()).thenReturn(name.toLowerCase(Locale.ROOT));
         when(unit.getDecimals()).thenReturn(2);
+        when(unit.getKind()).thenReturn(id == GRAM || id == KILOGRAM ? UnitKind.WEIGHT : UnitKind.COUNT);
         when(unit.isActive()).thenReturn(true);
         return unit;
     }

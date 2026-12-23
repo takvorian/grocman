@@ -30,7 +30,7 @@ public class ConversionContexts {
     /**
      * The context of a product and a barcode; without both only the global conversions count.
      *
-     * @param barcode the code; alone it implies its product
+     * @param barcode the code, any text; alone it implies its product
      * @throws ValidationException 400 {@code UNKNOWN_ID} on {@value #PRODUCT_FIELD}, {@code BARCODE_UNKNOWN} or
      *     {@code BARCODE_NOT_OF_PRODUCT} on {@value #BARCODE_FIELD}
      */
@@ -41,7 +41,7 @@ public class ConversionContexts {
         if (productId != null && product == null) {
             violations.add(new FieldViolation(PRODUCT_FIELD, ErrorCodes.FIELD_UNKNOWN_ID));
         }
-        ProductBarcode scanned = barcode == null ? null
+        ProductBarcode scanned = barcode == null || !BarcodeCodes.isValid(barcode) ? null
                 : barcodes.findByNormalizedBarcode(BarcodeCodes.key(barcode)).orElse(null);
         if (barcode != null && scanned == null) {
             violations.add(new FieldViolation(BARCODE_FIELD, ErrorCodes.FIELD_BARCODE_UNKNOWN));

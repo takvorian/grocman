@@ -96,10 +96,10 @@ public class UnitConversion extends BaseEntity {
         return conversion;
     }
 
-    /** The conversion of a (saved) barcode with content: 1 {@code purchaseUnit} = content (FM-P-4). */
-    static UnitConversion ofBarcode(ProductBarcode barcode, Unit purchaseUnit) {
+    /** The conversion of a (saved) barcode with content: 1 {@code boughtIn} = content (FM-P-4). */
+    static UnitConversion ofBarcode(ProductBarcode barcode, Unit boughtIn) {
         UnitConversion conversion = new UnitConversion(ConversionScope.BARCODE, null, barcode);
-        conversion.change(purchaseUnit, barcode.getUnit(), barcode.getAmount(), null);
+        conversion.change(boughtIn, barcode.getUnit(), barcode.getAmount(), null);
         return conversion;
     }
 
@@ -109,7 +109,7 @@ public class UnitConversion extends BaseEntity {
      * @param factor greater than 0, at most {@value #FACTOR_SCALE} decimal places; stored with exactly that many, as
      *     the database returns it
      */
-    public final void change(Unit from, Unit to, BigDecimal factor, @Nullable String note) {
+    public void change(Unit from, Unit to, BigDecimal factor, @Nullable String note) {
         this.fromUnit = from;
         this.toUnit = to;
         this.factor = factor.setScale(FACTOR_SCALE, RoundingMode.UNNECESSARY);

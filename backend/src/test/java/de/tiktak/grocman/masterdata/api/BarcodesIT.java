@@ -253,8 +253,56 @@ class BarcodesIT {
                 .hasSize(2);
     }
 
+    @Test // FM-P-4, FM-U-1: without a purchase unit the product is bought in its stock unit, here a can
+    void conversion_followsTheStockUnitWithoutPurchaseUnit() throws Exception {
+        long can = fixtures.unit(ShippedUnit.CAN);
+        long jar = fixtures.unit(ShippedUnit.JAR);
+        long box = fixtures.unit(ShippedUnit.PACKAGE);
+        JsonNode product = fixtures.createProduct("stockUnitId", can, "barcodes", List.of(grams(code(), 400)));
+        api.create(barcodes(product), grams(code(), 800));
+        String path = PRODUCTS + "/" + id(product);
+        assertBoughtIn(product, can);
+
+        JsonNode inJars = api.expect(api.putJson(path, fixtures.update(product, "stockUnitId", jar), WRITER), 200);
+        assertBoughtIn(product, jar);
+        JsonNode inBoxes = api.expect(api.putJson(path, fixtures.update(inJars, "stockUnitId", jar, "purchaseUnitId",
+                box), WRITER), 200);
+        assertBoughtIn(product, box);
+        JsonNode again = api.expect(api.putJson(path, fixtures.update(inBoxes, "stockUnitId", jar), WRITER), 200);
+        assertBoughtIn(product, jar);
+        api.expect(api.putJson(path, fixtures.update(again, "stockUnitId", fixtures.unit(ShippedUnit.GRAM)), WRITER),
+                200);
+        assertThat(conversions(product)).as("1 g is no package").isEmpty();
+    }
+
+    private void assertBoughtIn(JsonNode product, long unitId) throws Exception {
+        assertThat(conversions(product)).hasSize(2)
+                .allSatisfy(conversion -> assertThat(id(conversion.get("fromUnit"))).isEqualTo(unitId));
+    }
+
+    @Test // FM-P-4, W07.1: after a changed kind of the unit, saving the product adds or removes the conversions
+    void savedProduct_followsTheKindOfItsUnit() throws Exception {
+        Map<String, Object> unit = UnitApi.unit(unique("Sack"), UnitApi.unique("s"));
+        long sack = id(api.create(UNITS, unit)); // a weight
+        JsonNode product = fixtures.createProduct("purchaseUnitId", sack, "barcodes", List.of(grams(code(), 400)));
+        String path = PRODUCTS + "/" + id(product);
+        assertThat(conversions(product)).isEmpty();
+
+        api.expect(api.putJson(UNITS + "/" + sack, withVersion(with(unit, "kind", "PACKAGE"), 0), WRITER), 200);
+        JsonNode saved = api.expect(api.putJson(path, fixtures.update(product, "purchaseUnitId", sack), WRITER), 200);
+        List<JsonNode> added = conversions(product);
+        assertThat(added).hasSize(1);
+        JsonNode unchanged = api.expect(api.putJson(path, fixtures.update(saved, "purchaseUnitId", sack), WRITER),
+                200);
+        assertThat(conversions(product)).as("a conversion that fits is not touched").isEqualTo(added);
+
+        api.expect(api.putJson(UNITS + "/" + sack, withVersion(with(unit, "kind", "WEIGHT"), 1), WRITER), 200);
+        api.expect(api.putJson(path, fixtures.update(unchanged, "purchaseUnitId", sack), WRITER), 200);
+        assertThat(conversions(product)).isEmpty();
+    }
+
     @Test // FM-P-4: without packages there is no "1 purchase unit = content"
-    void conversion_needsAPurchaseUnitThatCountsPackages() throws Exception {
+    void conversion_needsAUnitThatCountsPackages() throws Exception {
         for (ShippedUnit measure : List.of(ShippedUnit.KILOGRAM, ShippedUnit.LITRE, ShippedUnit.CUP)) {
             JsonNode product = fixtures.createProduct("purchaseUnitId", fixtures.unit(measure));
             api.create(barcodes(product), grams(code(), 500));
@@ -317,6 +365,12 @@ class BarcodesIT {
                 Collections.nCopies(101, body("barcode", twice))), WRITER), "barcodes:SIZE");
         assertNotUnique(api.postJson(PRODUCTS, with(fixtures.product(name), "barcodes", List.of(body("barcode", twice),
                 body("barcode", taken))), WRITER), "barcodes[1].barcode");
+        String alsoTaken = code();
+        api.create(barcodes(packaged()), body("barcode", alsoTaken));
+        // all of them at once: the unique constraint alone would name only the first
+        assertNotUnique(api.postJson(PRODUCTS, with(fixtures.product(name), "barcodes", List.of(body("barcode", taken),
+                body("barcode", twice), body("barcode", alsoTaken))), WRITER), "barcodes[0].barcode",
+                "barcodes[2].barcode");
         api.create(PRODUCTS, fixtures.product(name)); // neither name nor code was taken
         api.getAs(BARCODES + twice, READER).andExpect(status().isNotFound());
     }

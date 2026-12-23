@@ -33,9 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
  * (stock, bookings, recipes, shopping) reports it with a {@link RecordUseCounter} for one of the {@code PRODUCT_…}
  * uses of {@link RecordUse} and a foreign key to {@code product(id)}.
  *
- * <p>Barcodes ({@link ProductBarcodeService}) and conversions belong to the product and are deleted with it; they are no
- * use that keeps it (FM-P-8 names stock, bookings, recipes and shopping). A changed purchase unit changes the
- * conversions of its barcodes (FM-P-4).
+ * <p>Barcodes ({@link ProductBarcodeService}) and conversions belong to the product and are deleted with it; they are
+ * no use that keeps it (FM-P-8 names stock, bookings, recipes and shopping). Every save of a product brings the
+ * conversions of its barcodes in line with the unit it is bought in (FM-P-4, {@link BarcodeConversions}).
  *
  * <p>Changes lock the product (and its parent, in the order of the ids) and run in {@code READ_COMMITTED}: the check of
  * the one-level hierarchy (FM-P-2) and the barcodes to change or delete must show what another transaction committed
@@ -160,12 +160,9 @@ public class ProductService {
         Product product = NamedRecords.find(products, id);
         OptimisticLocking.verify(version, product);
         ProductReferences found = check(draft, product, new ArrayList<>());
-        boolean newPurchaseUnit = !Objects.equals(product.getPurchaseUnit(), found.purchaseUnit());
         product.change(draft, found);
         Product saved = save(product);
-        if (newPurchaseUnit) {
-            barcodes.purchaseUnitChanged(saved);
-        }
+        barcodes.productChanged(saved);
         return view(saved);
     }
 
