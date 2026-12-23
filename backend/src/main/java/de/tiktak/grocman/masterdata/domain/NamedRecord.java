@@ -16,6 +16,7 @@ public abstract class NamedRecord extends BaseEntity {
 
     /** Longest name (column {@code name}). */
     public static final int NAME_MAX_LENGTH = 100;
+    private static final String RELEASED_KEY = "{released}";
 
     @Column(nullable = false, length = NAME_MAX_LENGTH)
     private String name;
@@ -37,6 +38,14 @@ public abstract class NamedRecord extends BaseEntity {
     /** Sets the name (trimmed) and its comparison key; the caller has validated it. */
     public void rename(String newName) {
         storeName(newName);
+    }
+
+    /**
+     * Gives up the name for another record that takes it in the same transaction; {@link #rename} must follow. No name
+     * has this comparison key: a brace in a name is escaped.
+     */
+    void releaseName() {
+        normalizedName = RELEASED_KEY + getId();
     }
 
     private void storeName(String newName) {

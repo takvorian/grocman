@@ -2,6 +2,7 @@ package de.tiktak.grocman.masterdata.api;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -39,6 +40,8 @@ final class MasterDataClient {
     static final RequestPostProcessor READER = TestUsers.withPermissions(Permission.MASTERDATA_READ);
     /** Signed in, but without any master data permission. */
     static final RequestPostProcessor OUTSIDER = TestUsers.withPermissions(Permission.STOCK_READ);
+
+    private static final JsonMapper WITH_NULLS = JsonMapper.builder().build();
 
     private final MockMvc mvc;
     private final JsonMapper json;
@@ -82,6 +85,12 @@ final class MasterDataClient {
     ResultActions putJson(String path, Object body, RequestPostProcessor user) throws Exception {
         return mvc.perform(put(path).with(user).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(body)));
+    }
+
+    /** Unlike the mapper of the API, which leaves them out, this sends {@code null} values: they clear a field. */
+    ResultActions patchJson(String path, Object body, RequestPostProcessor user) throws Exception {
+        return mvc.perform(patch(path).with(user).contentType(MediaType.APPLICATION_JSON)
+                .content(WITH_NULLS.writeValueAsString(body)));
     }
 
     ResultActions getAs(String path, RequestPostProcessor user) throws Exception {

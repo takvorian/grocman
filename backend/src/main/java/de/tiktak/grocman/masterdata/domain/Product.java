@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.domain.BaseEntity;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -127,6 +128,21 @@ public class Product extends NamedRecord {
         rename(draft.name());
         setActive(draft.active());
         store(draft, references);
+    }
+
+    /** What a user would enter for this product; its tags by ascending id. */
+    ProductDraft toDraft() {
+        ProductLinks links = new ProductLinks(idOf(productGroup), idOf(parentProduct), stockUnit.getId(),
+                idOf(purchaseUnit), idOf(consumeUnit), idOf(defaultContainerType), idOf(defaultLocation),
+                idOf(consumeLocation), idOf(defaultStore));
+        NutritionDraft nutrition = nutritionRefUnit == null ? null
+                : new NutritionDraft(nutritionRefAmount, nutritionRefUnit.getId(), getNutritionValues());
+        return new ProductDraft(getName(), description, kind, labelText, isActive(), links, behaviour, getAmounts(),
+                shelfLife, nutrition, keyIds.stream().sorted().toList());
+    }
+
+    private static @Nullable Long idOf(@Nullable BaseEntity record) {
+        return record == null ? null : record.getId();
     }
 
     private void store(ProductDraft draft, ProductReferences references) {

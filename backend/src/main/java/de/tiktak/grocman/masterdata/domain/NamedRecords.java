@@ -3,7 +3,9 @@ package de.tiktak.grocman.masterdata.domain;
 import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.persistence.NamedRecordRepository;
 import java.util.List;
@@ -46,6 +48,16 @@ final class NamedRecords {
                 : repository.existsByNormalizedNameAndIdNot(key, ownId);
         if (taken) {
             throw nameNotUnique();
+        }
+    }
+
+    /** What is wrong with a name itself, whether or not it is taken; empty when it is valid. */
+    static List<FieldViolation> nameViolations(String name) {
+        try {
+            UniqueNames.requireValidName(NAME_FIELD, name, NamedRecord.NAME_MAX_LENGTH);
+            return List.of();
+        } catch (ValidationException invalid) {
+            return invalid.getViolations();
         }
     }
 

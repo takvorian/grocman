@@ -6,6 +6,7 @@ import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.file.domain.FileService;
+import de.tiktak.grocman.masterdata.domain.ProductBulkService;
 import de.tiktak.grocman.masterdata.domain.ProductPictureService;
 import de.tiktak.grocman.masterdata.domain.ProductService;
 import de.tiktak.grocman.masterdata.domain.ProductView;
@@ -25,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -65,14 +67,18 @@ public class ProductController {
 
     private final ProductService products;
     private final ProductPictureService pictures;
+    private final ProductBulkService bulk;
     private final ProductMapper mapper;
+    private final ProductPatchMapper patchMapper;
     private final BarcodeMapper barcodeMapper;
 
-    public ProductController(ProductService products, ProductPictureService pictures, ProductMapper mapper,
-            BarcodeMapper barcodeMapper) {
+    public ProductController(ProductService products, ProductPictureService pictures, ProductBulkService bulk,
+            ProductMapper mapper, ProductPatchMapper patchMapper, BarcodeMapper barcodeMapper) {
         this.products = products;
         this.pictures = pictures;
+        this.bulk = bulk;
         this.mapper = mapper;
+        this.patchMapper = patchMapper;
         this.barcodeMapper = barcodeMapper;
     }
 
@@ -117,6 +123,23 @@ public class ProductController {
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {
         long version = OptimisticLocking.requestedVersion(request.version(), ifMatch);
         return mapper.toResponse(products.update(id, version, mapper.toDraft(request)));
+    }
+
+    @PatchMapping
+    @RequiresPermission(Permission.MASTERDATA_WRITE)
+    @Operation(operationId = "patchProducts", summary = "Change several products together, all or nothing",
+            description = "1 to 500 products, each once, with id, version and the changed fields: absent = unchanged, "
+                    + "null = cleared; nutrition likewise value by value. The rules of updateProduct apply to what all "
+                    + "changes make of the products together: two products can swap their names (their versions then "
+                    + "count up by 2). Every violation is named on products[i].<field>: UNKNOWN_ID or DUPLICATE on "
+                    + "id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name "
+                    + "(also for two products of the request), and the 400 codes of updateProduct. The status is 409 "
+                    + "when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else "
+                    + "NAME_NOT_UNIQUE), otherwise 400. 409 CONCURRENT_MODIFICATION without errors: a record was "
+                    + "deleted or a name taken in the same moment, try again.")
+    public ProductsResponse patch(@Valid @RequestBody ProductsPatchRequest request) {
+        return new ProductsResponse(bulk.change(patchMapper.toChanges(request)).stream().map(mapper::toResponse)
+                .toList());
     }
 
     @DeleteMapping("/{id}")
