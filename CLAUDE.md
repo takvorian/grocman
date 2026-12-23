@@ -601,7 +601,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Choices of a form: `useReferenceList(loadAll)` with `<ReferenceFailure>`; units: `loadAllUnits` from
   `@/shared/units`. A list the API cannot search: `pageLocally` with `containsText`, which compares names by
   `comparisonKey` (`@/shared/list`), the same rules as the backend's `UniqueNames.comparisonKey`: change both
-  together.
+  together. Choices whose records are edited on the same page: the `useReferenceList` belongs to the page, not to
+  the form; after a change call `refresh()` (it reads once more after a running read, `load()` would drop the call),
+  and the form reads them again when it opens. A chosen record that is no longer available stays named
+  ("x (inactive)", "x (deleted)") but is refused by a rule of the form; an inactive one is allowed only where the
+  record already has it. When the server refuses the reference (`UNKNOWN_ID`, `REFERENCE_INACTIVE`), the choices and
+  the list are read again and the input stays (example `features/states/offeredStates.ts`).
+- Two lists of one page that name or count each other (example `features/states/StatesView.vue`): each raises a
+  revision when it changes, and the other list reads again on it, its open panel only if what it shows can have
+  changed; never through the other's `section.refresh()`, which would answer back and loop.
+- A choice among symbols is `UiIconChoice`; every value has a label. A symbol shown without its label beside it has
+  `role="img"` and the label as its name. Missing symbols are drawn as `shared/ui/icons/<name>.svg` (24 × 24,
+  stroke 1.5, one colour, no metadata); a test compares the pictures of an enum with the enum of the contract.
 - Lists and panels of master data: the list marks the chosen row
   with `isSelected` and names its rows with `rowName`; it sets `compact: true`, and text columns that can hold long
   names get `width: { min, max }` (rem) and wrap. Numbers, prices and dates always stay on one line; a text column
@@ -649,8 +660,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   wrapper, router, stores, texts; `server.on(method, path, handler)`, also in `before`; `server.requestsTo(…)`);
   store tests `setUpApp()`; test-only features in `features`. Find elements by role and label. Lint rules are tested
   with snippets in `eslint/grocman-plugin.spec.ts`. Tests wait for the event itself (the end of a navigation,
-  `aria-expanded` of the button), not for a lazy page or a closing transition within a deadline: `test/events.ts` (`attributeSet`, `arrivalAt`) waits
-  for the event itself, `test/languageSwitch.ts` switches the language as the user does. The test setup takes the
+  `aria-expanded` of the button), not for a lazy page or a closing transition within a deadline: `test/events.ts` (`attributeSet`, `arrivalAt`,
+  `appeared(selector)` for a lazy component, `removed(element)` for one that leaves after its transition) waits
+  for the event itself; these waits end only with the test's time limit, so a bare "Test timed out" there means the
+  event never came. Menus are used only through `openMenu`, `closeMenu`, `chooseFrom` and `chooseAction`
+  (`test/pageActions.ts`): they find the menu through its button and wait until it has left the page, because a
+  closing menu still holds entries of the same names; `test/languageSwitch.ts` switches the language as the user does. The test setup takes the
   focus from a control that becomes disabled, as browsers do (`test/browserFocus.ts`). `shared/list/sortFields.spec.ts`
   checks every list's `sortField`s and `defaultSort` against `x-sortable-fields` of the contract; they are string
   literals written out in the column (no variable, no shorthand), and a list whose endpoint is handed in from outside
