@@ -370,7 +370,7 @@ class UnitConverterTest {
         }
     }
 
-    @Test // FM-U-3, D32: between every two levels, over several global conversions, too; a global package yields as well
+    @Test // FM-U-3, D32: between every two levels, over several global ones; a global package yields too
     void conflictingLevels_atEveryLevel() {
         List<CandidateConversion> measures = List.of(global(611, LITRE, MILLILITRE, "1000"),
                 global(612, CUP, MILLILITRE, "250"));

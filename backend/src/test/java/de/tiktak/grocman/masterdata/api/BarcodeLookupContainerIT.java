@@ -20,8 +20,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 
 /**
- * FM-P-4: which texts reach {@code GET /barcodes/{code}} through a real Tomcat, as its description says. Every character
- * a barcode may have does; characters it cannot have are partly refused before, without {@code BARCODE_NOT_FOUND}.
+ * FM-P-4: which texts reach {@code GET /barcodes/{code}} through a real Tomcat, as its description says. Every
+ * character a barcode may have does; characters it cannot have are partly refused before, without
+ * {@code BARCODE_NOT_FOUND}.
  */
 @IntegrationTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class BarcodeLookupContainerIT {

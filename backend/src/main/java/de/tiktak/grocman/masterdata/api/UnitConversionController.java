@@ -90,17 +90,17 @@ public class UnitConversionController {
     @GetMapping("/resolve")
     @RequiresPermission(Permission.MASTERDATA_READ)
     @Operation(operationId = "resolveUnitConversion", summary = "Convert an amount with its calculation path",
-            description = "FM-U-3: per pair of units the most specific conversion counts (barcode, product, parent "
-                    + "product, global), then the shortest chain is used. A more specific conversion also "
+            description = "FM-U-3: per pair of units the most specific conversion counts (barcode, product, "
+                    + "parent product, global), then the shortest chain is used. A more specific conversion also "
                     + "replaces a less specific one that explains the same unit in another unit, when global "
                     + "conversions between measures (weight, volume, kitchen) convert the two; global conversions "
                     + "between measures are never replaced this way, one with a count or package unit is as soon as "
                     + "more specific ones connect its units (D32). The result is rounded once, half up, to four "
-                    + "decimal places. A unit is named by its id or its abbreviation (API-C-9; that is "
-                    + "why abbreviations are unique ignoring case and accents, and never digits only). 400 UNIT_UNKNOWN on "
-                    + "from or to, UNKNOWN_ID on productId, BARCODE_UNKNOWN or BARCODE_NOT_OF_PRODUCT on barcode; 422 CONVERSION_NOT_FOUND when no "
-                    + "chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the "
-                    + "result cannot be stored as an amount.")
+                    + "decimal places. A unit is named by its id or its abbreviation (API-C-9; that is why "
+                    + "abbreviations are unique ignoring case and accents, and never digits only). 400 UNIT_UNKNOWN "
+                    + "on from or to, UNKNOWN_ID on productId, BARCODE_UNKNOWN or BARCODE_NOT_OF_PRODUCT on barcode; "
+                    + "422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), 422 "
+                    + "CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.")
     public ConversionResolutionResponse resolve(
             @Parameter(description = "The amount in the unit from; at most 11 digits before and 4 after the decimal "
                     + "point.") @RequestParam @Amount BigDecimal amount,
