@@ -831,6 +831,353 @@
         "required" : [ "active", "color", "isDefault", "name" ],
         "type" : "object"
       },
+      "LabelFormatCreateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "columns" : {
+            "format" : "int32",
+            "maximum" : 50,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "fontSize" : {
+            "maximum" : 72,
+            "minimum" : 4,
+            "type" : "number"
+          },
+          "gapHorizontal" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "gapVertical" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "labelHeight" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "labelWidth" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "layout" : {
+            "enum" : [ "TEXT_BELOW", "TEXT_BESIDE" ],
+            "type" : "string"
+          },
+          "marginLeft" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "marginTop" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
+            "type" : "string"
+          },
+          "pageHeight" : {
+            "maximum" : 600,
+            "minimum" : 20,
+            "type" : "number"
+          },
+          "pageWidth" : {
+            "maximum" : 600,
+            "minimum" : 20,
+            "type" : "number"
+          },
+          "qrSize" : {
+            "minimum" : 12,
+            "type" : "number"
+          },
+          "rows" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "showBorder" : {
+            "type" : "boolean"
+          },
+          "textLines" : {
+            "format" : "int32",
+            "maximum" : 3,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "columns", "fontSize", "gapHorizontal", "gapVertical", "labelHeight", "labelWidth", "layout", "marginLeft", "marginTop", "name", "pageHeight", "pageWidth", "qrSize", "rows", "showBorder", "textLines" ],
+        "type" : "object"
+      },
+      "LabelFormatResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "columns" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "fontSize" : {
+            "type" : "number"
+          },
+          "gapHorizontal" : {
+            "type" : "number"
+          },
+          "gapVertical" : {
+            "type" : "number"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "labelHeight" : {
+            "type" : "number"
+          },
+          "labelWidth" : {
+            "type" : "number"
+          },
+          "layout" : {
+            "enum" : [ "TEXT_BELOW", "TEXT_BESIDE" ],
+            "type" : "string"
+          },
+          "marginLeft" : {
+            "type" : "number"
+          },
+          "marginTop" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pageHeight" : {
+            "type" : "number"
+          },
+          "pageWidth" : {
+            "type" : "number"
+          },
+          "qrSize" : {
+            "type" : "number"
+          },
+          "rows" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "showBorder" : {
+            "type" : "boolean"
+          },
+          "system" : {
+            "type" : "boolean"
+          },
+          "textLines" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "columns", "fontSize", "gapHorizontal", "gapVertical", "id", "labelHeight", "labelWidth", "layout", "marginLeft", "marginTop", "name", "pageHeight", "pageWidth", "qrSize", "rows", "showBorder", "system", "textLines", "version" ],
+        "type" : "object"
+      },
+      "LabelFormatUpdateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "columns" : {
+            "format" : "int32",
+            "maximum" : 50,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "fontSize" : {
+            "maximum" : 72,
+            "minimum" : 4,
+            "type" : "number"
+          },
+          "gapHorizontal" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "gapVertical" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "labelHeight" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "labelWidth" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "layout" : {
+            "enum" : [ "TEXT_BELOW", "TEXT_BESIDE" ],
+            "type" : "string"
+          },
+          "marginLeft" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "marginTop" : {
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "name" : {
+            "description" : "The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).",
+            "maxLength" : 100,
+            "type" : "string"
+          },
+          "pageHeight" : {
+            "maximum" : 600,
+            "minimum" : 20,
+            "type" : "number"
+          },
+          "pageWidth" : {
+            "maximum" : 600,
+            "minimum" : 20,
+            "type" : "number"
+          },
+          "qrSize" : {
+            "minimum" : 12,
+            "type" : "number"
+          },
+          "rows" : {
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "showBorder" : {
+            "type" : "boolean"
+          },
+          "textLines" : {
+            "format" : "int32",
+            "maximum" : 3,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "columns", "fontSize", "gapHorizontal", "gapVertical", "labelHeight", "labelWidth", "layout", "marginLeft", "marginTop", "name", "pageHeight", "pageWidth", "qrSize", "rows", "showBorder", "textLines" ],
+        "type" : "object"
+      },
+      "LabelItemRequest" : {
+        "properties" : {
+          "copies" : {
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "productId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "copies", "productId" ],
+        "type" : "object"
+      },
+      "LabelLineResponse" : {
+        "properties" : {
+          "baseline" : {
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "width" : {
+            "type" : "number"
+          },
+          "x" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "baseline", "text", "width", "x" ],
+        "type" : "object"
+      },
+      "LabelPreviewResponse" : {
+        "properties" : {
+          "codeSize" : {
+            "type" : "number"
+          },
+          "codeX" : {
+            "type" : "number"
+          },
+          "codeY" : {
+            "type" : "number"
+          },
+          "sheets" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LabelSheetResponse"
+            },
+            "type" : "array"
+          },
+          "totalLabels" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "codeSize", "codeX", "codeY", "sheets", "totalLabels" ],
+        "type" : "object"
+      },
+      "LabelPrintRequest" : {
+        "properties" : {
+          "formatId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LabelItemRequest"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "startPosition" : {
+            "description" : "Place of the first label on the first sheet, from 1, row by row; absent means 1.",
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "formatId", "items" ],
+        "type" : "object"
+      },
+      "LabelSheetResponse" : {
+        "properties" : {
+          "free" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "labels" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PlacedLabelResponse"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "skipped" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "free", "labels", "number", "skipped" ],
+        "type" : "object"
+      },
       "LanguageCreateRequest" : {
         "properties" : {
           "active" : {
@@ -1460,6 +1807,30 @@
         "required" : [ "content", "page", "size", "totalElements" ],
         "type" : "object"
       },
+      "PageResponseLabelFormatResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LabelFormatResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
       "PageResponseLanguageDetailsResponse" : {
         "properties" : {
           "content" : {
@@ -1837,6 +2208,116 @@
           }
         },
         "required" : [ "areas", "kinds" ],
+        "type" : "object"
+      },
+      "PlacedLabelResponse" : {
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LabelLineResponse"
+            },
+            "type" : "array"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "lines", "position", "productId" ],
+        "type" : "object"
+      },
+      "PrintListAddRequest" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LabelItemRequest"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "PrintListEntryResponse" : {
+        "properties" : {
+          "copies" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/PrintListProductResponse"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "copies", "id", "product", "version" ],
+        "type" : "object"
+      },
+      "PrintListEntryUpdateRequest" : {
+        "properties" : {
+          "copies" : {
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "copies" ],
+        "type" : "object"
+      },
+      "PrintListProductResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "labelText" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "id", "name", "version" ],
+        "type" : "object"
+      },
+      "PrintListResponse" : {
+        "properties" : {
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PrintListEntryResponse"
+            },
+            "type" : "array"
+          },
+          "totalLabels" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "entries", "totalLabels" ],
         "type" : "object"
       },
       "Problem" : {
@@ -2634,6 +3115,94 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "ScanPackageResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "barcodeId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lastPrice" : {
+            "type" : "number"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/ScanUnitResponse"
+          }
+        },
+        "required" : [ "barcode", "barcodeId" ],
+        "type" : "object"
+      },
+      "ScanProductResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "consumeUnit" : {
+            "$ref" : "#/components/schemas/ScanUnitResponse"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pictureFileId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "purchaseUnit" : {
+            "$ref" : "#/components/schemas/ScanUnitResponse"
+          },
+          "stockTracked" : {
+            "type" : "boolean"
+          },
+          "stockUnit" : {
+            "$ref" : "#/components/schemas/ScanUnitResponse"
+          }
+        },
+        "required" : [ "active", "id", "name", "stockTracked", "stockUnit" ],
+        "type" : "object"
+      },
+      "ScanResponse" : {
+        "properties" : {
+          "packageContent" : {
+            "$ref" : "#/components/schemas/ScanPackageResponse"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ScanProductResponse"
+          }
+        },
+        "type" : "object"
+      },
+      "ScanUnitResponse" : {
+        "properties" : {
+          "abbreviation" : {
+            "type" : "string"
+          },
+          "decimals" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "namePlural" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "abbreviation", "decimals", "id", "name", "namePlural" ],
         "type" : "object"
       },
       "ScannedProductResponse" : {
@@ -6169,6 +6738,643 @@
         "x-required-permission" : "KEYS_WRITE"
       }
     },
+    "/api/v1/label-formats" : {
+      "get" : {
+        "description" : "Without sort parameter in the order of their creation.",
+        "operationId" : "listLabelFormats",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: name, active, id.",
+          "example" : "name,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "x-sortable-fields" : [ "name", "active", "id" ]
+        }, {
+          "description" : "Only active (true) or only inactive (false) formats.",
+          "in" : "query",
+          "name" : "active",
+          "required" : false,
+          "schema" : {
+            "type" : [ "boolean", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseLabelFormatResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Label formats, shipped and own",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ",
+        "x-sortable-fields" : [ "name", "active", "id" ]
+      },
+      "post" : {
+        "description" : "To copy a format, send its values with another name. Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label); 409 NAME_NOT_UNIQUE.",
+        "operationId" : "createLabelFormat",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LabelFormatCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabelFormatResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Add a label format",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      }
+    },
+    "/api/v1/label-formats/{id}" : {
+      "delete" : {
+        "description" : "A deleted shipped format does not come back. If it is the default format (labels.defaultFormatId), there is none from then on. 409 CONCURRENT_MODIFICATION.",
+        "operationId" : "deleteLabelFormat",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The version read; alternatively as If-Match header.",
+          "in" : "query",
+          "name" : "version",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Delete a label format, also a shipped one",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      },
+      "get" : {
+        "operationId" : "getLabelFormat",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabelFormatResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "One label format",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      },
+      "put" : {
+        "description" : "Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label); 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
+        "operationId" : "updateLabelFormat",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LabelFormatUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabelFormatResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Replace every value of a label format, also of a shipped one",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      }
+    },
+    "/api/v1/label-formats/{id}/test-page" : {
+      "get" : {
+        "description" : "To check on the own printer, at 100 %, whether the frames meet the labels (FM-QR-5).",
+        "operationId" : "getLabelFormatTestPage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/pdf" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "One sheet with the frames of all labels, as PDF",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      }
+    },
+    "/api/v1/labels" : {
+      "post" : {
+        "description" : "The PDF has the exact measures of the format and must be printed at 100 % (actual size). At most 500 items, 500 copies of each and 2000 labels in all. 400 VALIDATION_FAILED: UNKNOWN_ID or REFERENCE_INACTIVE on formatId, UNKNOWN_ID on items[i].productId (inactive products are printed), MAX on startPosition beyond the sheet, TOO_MANY_LABELS on items.",
+        "operationId" : "printLabels",
+        "parameters" : [ {
+          "description" : "true: answers the occupancy of the sheets as JSON instead of the PDF.",
+          "in" : "query",
+          "name" : "preview",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LabelPrintRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabelPreviewResponse"
+                }
+              },
+              "application/pdf" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Labels of products as PDF, or their preview as JSON",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      }
+    },
+    "/api/v1/labels/print-list" : {
+      "delete" : {
+        "description" : "Needs no version: the list as a whole has none. 409 CONCURRENT_MODIFICATION when an entry is changed at the same moment.",
+        "operationId" : "clearPrintList",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Empty the own print list",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      },
+      "get" : {
+        "description" : "Kept until it is emptied; printing does not change it. Deleted products disappear from it.",
+        "operationId" : "getPrintList",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrintListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The own print list, complete",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      }
+    },
+    "/api/v1/labels/print-list/entries" : {
+      "post" : {
+        "description" : "A product that is in the list already gets the copies in addition. The list holds at most 500 products with 500 copies each. 400 VALIDATION_FAILED: UNKNOWN_ID on items[i].productId, MAX on items[i].copies when the sum is too large, PRINT_LIST_FULL on items; nothing is added then. 409 CONCURRENT_MODIFICATION when the same products are changed or deleted meanwhile.",
+        "operationId" : "addToPrintList",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PrintListAddRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrintListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Add products to the own print list; answers the whole list",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      }
+    },
+    "/api/v1/labels/print-list/entries/{id}" : {
+      "delete" : {
+        "description" : "409 CONCURRENT_MODIFICATION.",
+        "operationId" : "removeFromPrintList",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The version read; alternatively as If-Match header.",
+          "in" : "query",
+          "name" : "version",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Take a product off the own print list",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      },
+      "put" : {
+        "description" : "409 CONCURRENT_MODIFICATION.",
+        "operationId" : "updatePrintListEntry",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PrintListEntryUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrintListEntryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Set the number of labels of an entry",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      }
+    },
     "/api/v1/locations" : {
       "get" : {
         "description" : "Without sort parameter in their order (sortOrder).",
@@ -8121,6 +9327,68 @@
         "x-required-permission" : "MASTERDATA_WRITE"
       }
     },
+    "/api/v1/products/{id}/qr-code" : {
+      "get" : {
+        "description" : "Content grocman:p:<id>, error correction M, black on white with the quiet zone of 4 modules on every side. svg: one unit of the view box per module, scales to any size; png: 10 pixels per module.",
+        "operationId" : "getProductQrCode",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : false,
+          "schema" : {
+            "default" : "svg",
+            "enum" : [ "svg", "png" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/png" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              },
+              "image/svg+xml" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The QR code of a product as picture (FM-QR-1)",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      }
+    },
     "/api/v1/products/{productId}/barcodes" : {
       "get" : {
         "description" : "Without sort parameter in creation order. Barcodes without a value of the sort property come last.",
@@ -8719,6 +9987,52 @@
         "x-access" : "permission",
         "x-required-permission" : "USER_ADMIN",
         "x-session-only" : true
+      }
+    },
+    "/api/v1/scan" : {
+      "get" : {
+        "description" : "A barcode gives its product and package, as GET /barcodes/{code} does; the QR code of a label (grocman:p:<id>, grcy:p:<number> of an imported product) gives its product without package. White space and case do not matter; an inactive product is found. 404 BARCODE_NOT_FOUND: no label and no product's barcode, a new product can be offered if the text can be a barcode (rule of POST /products/{id}/barcodes); 404 LABEL_NOT_FOUND: a label (grocman:…, grcy:…) that names nothing known here. Codes of other records may be added: the answer then has another property in place of product, and a client that knows none of those present treats the code as an unknown label.",
+        "operationId" : "resolveScan",
+        "parameters" : [ {
+          "description" : "The code as scanned or typed.",
+          "in" : "query",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "What a scanned code stands for (FM-QR-2, FM-QR-7)",
+        "tags" : [ "labels" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
       }
     },
     "/api/v1/settings" : {
