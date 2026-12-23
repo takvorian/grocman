@@ -1,5 +1,4 @@
 import { computed, onMounted, onScopeDispose, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
-import { isApiError } from '@/api';
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import {
@@ -7,9 +6,7 @@ import {
   type RoutedRecord, type SaveContext, type StoredText,
 } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
-import {
-  isAnswerLost, useRecordChanges, type FieldChange, type RecordChanges,
-} from './recordChanges';
+import { useRecordChanges, type FieldChange, type RecordChanges } from './recordChanges';
 
 /** A refused change of a record the user has left: its name and the reason. */
 const LEFT = textKey('web.record.change.left');
@@ -202,23 +199,6 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
   onScopeDispose(trackUnsavedChanges(() => false, () => (!discarded && (submitting.value || beside.running.value)
     ? Promise.all([beside.settled(), saving]) : undefined)));
 
-  /**
-   * The answer to a change was lost (network, timeout, 5xx): whether it was saved, only the record says. Nothing is
-   * reported when it cannot be read either: the failure of the change already is.
-   */
-  async function readAfterFailure(before: R): Promise<void> {
-    try {
-      const current = await routed.run(() => options.load(routed.id, leaving.signal));
-      if (current !== undefined && current.version !== before.version) {
-        options.changed(); // the lists read again, and with them this panel
-      }
-    } catch (error) {
-      if (!isApiError(error)) {
-        throw error;
-      }
-    }
-  }
-
   async function change(request: (current: R) => Promise<R>, field?: FieldChange): Promise<R | undefined> {
     const before = record.value;
     if (before === undefined || busy.value) {
@@ -226,18 +206,11 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     }
     let saved: R | undefined;
     const leaveRequests = leaveRequestCount();
-    try {
-      await beside.run(async () => {
-        saved = await routed.guard(() => request(before));
-        takeOwnChange(before, saved);
-        options.changed();
-      }, field);
-    } catch (error) {
-      if (isAnswerLost(error)) {
-        void readAfterFailure(before);
-      }
-      throw error;
-    }
+    await beside.run(async () => {
+      saved = await routed.guard(() => request(before));
+      takeOwnChange(before, saved);
+      options.changed();
+    }, field);
     if (unread?.leaveRequests === leaveRequests) {
       unread = undefined; // nobody asked to leave meanwhile: the user reads it here
     }

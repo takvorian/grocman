@@ -2,7 +2,7 @@ import { computed, ref, shallowRef, type ComputedRef, type ShallowRef } from 'vu
 import { latestRun } from '@/shared/composables/latestRun';
 import { useText } from '@/shared/i18n';
 import { moveItem, type OrderableTexts } from '@/shared/ui';
-import { isAnswerLost, type RecordChanges } from './recordChanges';
+import type { RecordChanges } from './recordChanges';
 
 export interface RecordOrderOptions<R> {
   /** The changes of the same records: the order is one of them, so they never overtake each other. */
@@ -13,8 +13,6 @@ export interface RecordOrderOptions<R> {
   save: (reordered: readonly R[]) => Promise<R[]>;
   /** After a saved order: the records before it and as saved (with new versions). */
   saved?: (before: readonly R[], saved: readonly R[]) => void;
-  /** The answer to an order was lost: the server may have saved it, so what shows the records reads them again. */
-  answerLost?: () => void;
 }
 
 /** What a page may ask of its `RecordOrderList`: `useTemplateRef<OrderListHandle>('order')`. */
@@ -42,12 +40,11 @@ export interface RecordOrder<R> {
 /**
  * W08.1, W10.3, W22.2: the order of records by dragging, saved when dropped. The new order is shown at once. A refusal
  * (someone else changed, added or deleted one) says so and `changes.refresh` shows the records as they are now; any
- * other failure puts the previous order back, and a lost answer is told to `answerLost`. Reading and moving never
+ * other failure puts the previous order back (after a lost answer the records are read again). Reading and moving never
  * overlap: while the records are being read moves are blocked (`busy`), because their versions may be outdated, and so
  * no late answer can put the old order back.
  */
-export function useRecordOrder<R>({ changes, load, save, saved, answerLost }: RecordOrderOptions<R>):
-  RecordOrder<R> {
+export function useRecordOrder<R>({ changes, load, save, saved }: RecordOrderOptions<R>): RecordOrder<R> {
   const { t } = useText();
   const records = shallowRef<readonly R[]>([]);
   const loaded = ref(false);
@@ -96,19 +93,12 @@ export function useRecordOrder<R>({ changes, load, save, saved, answerLost }: Re
       return; // the list refuses moves while busy; the page does not rely on it
     }
     const previous = records.value;
-    try {
-      await changes.run(async () => {
-        const sending = send(previous, moveItem(previous, from, to));
-        saving = sending.catch(() => undefined);
-        await sending;
-        saved?.(previous, records.value);
-      });
-    } catch (error) {
-      if (isAnswerLost(error)) {
-        answerLost?.();
-      }
-      throw error;
-    }
+    await changes.run(async () => {
+      const sending = send(previous, moveItem(previous, from, to));
+      saving = sending.catch(() => undefined);
+      await sending;
+      saved?.(previous, records.value);
+    });
   }
 
   return { records, loaded: computed(() => loaded.value), busy, texts, read, move };

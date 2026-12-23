@@ -51,10 +51,7 @@ const leaving = new AbortController();
 onScopeDispose(() => leaving.abort());
 
 const order = useRecordOrder<R>({ changes: props.changes, load: () => props.load(leaving.signal),
-  save: (reordered) => props.save(reordered), saved: (before, saved) => props.saved?.(before, saved),
-  answerLost: () => {
-    void (isFocusLost() ? props.changes.readAgain() : keepingFocus(() => props.changes.readAgain()));
-  } });
+  save: (reordered) => props.save(reordered), saved: (before, saved) => props.saved?.(before, saved) });
 const { records } = order;
 const status = computed(() => (order.loaded.value ? 'ready' : failed.value ? 'failed' : 'loading'));
 

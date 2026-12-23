@@ -2,6 +2,7 @@ import { computed, readonly, ref, shallowRef, type Ref } from 'vue';
 import { ErrorCode, ifMatch, isApiError } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
 import { rememberFocus } from '@/shared/composables/focusReturn';
+import { readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import type { StoredArgument } from '@/shared/form/storedArguments';
 import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form/storedMessages';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
@@ -25,7 +26,7 @@ export interface DeletionRequest {
   refused?: (code: string) => void;
   /**
    * After a refused deletion (409, 422): show the current state, which someone else changed (pass `list.reload`);
-   * the message stays.
+   * the message stays. After a lost answer (network, timeout, 5xx), too: the thing may be gone.
    */
   refresh?: () => unknown;
 }
@@ -60,7 +61,8 @@ const UNPROCESSABLE = 422;
  * message that says so; a business refusal (409/422, such as `KEY_IN_USE`) shows the server's `detail`; a 404 means
  * it is gone already: `done` runs as after a deletion. The focus stays with the row, or goes to the list once the row is
  * gone (Q-UX-1). After a refusal `refresh` runs (pass `list.reload`), so the
- * page shows what someone else changed. Everything else is thrown on to the global handler. One deletion at a time.
+ * page shows what someone else changed. Everything else is thrown on to the global handler, and after a lost answer
+ * `refresh` runs as well. One deletion at a time.
  */
 export function useDeletion(): Deletion {
   const { locale } = useText();
@@ -87,10 +89,7 @@ export function useDeletion(): Deletion {
     return true;
   }
 
-  async function remove(request: DeletionRequest): Promise<boolean> {
-    if (busy.value) {
-      return false; // a second click while the question is open or the request runs
-    }
+  async function askAndSend(request: DeletionRequest): Promise<boolean> {
     busy.value = true;
     const restoreFocus = rememberFocus();
     try {
@@ -104,6 +103,18 @@ export function useDeletion(): Deletion {
     } finally {
       busy.value = false;
       await restoreFocus();
+    }
+  }
+
+  async function remove(request: DeletionRequest): Promise<boolean> {
+    if (busy.value) {
+      return false; // a second click while the question is open or the request runs
+    }
+    try {
+      return await askAndSend(request);
+    } catch (error) {
+      readAgainAfterLostAnswer(error, () => request.refresh?.());
+      throw error;
     }
   }
 

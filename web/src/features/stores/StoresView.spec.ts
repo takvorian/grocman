@@ -8,6 +8,7 @@ import { switchLanguage } from '@/test/languageSwitch';
 import {
   answerDeletion, chooseAction, holdAnswers, lastQuery, plain, replace, rowsOf, sent, type User,
 } from '@/test/pageActions';
+import { reportRejectionsToWindow } from '@/test/rejections';
 import {
   GROUP_ORDER_PATH, household, installStoresServer, PRODUCT_GROUPS_PATH, STORES_PATH,
 } from '@/test/stores/storesServer';
@@ -731,12 +732,12 @@ describe('the order of the product groups for a store (W10.3, FM-L-3)', () => {
     expect(screen.queryByText(CONFLICT)).toBeNull();
   });
 
-  /** The server saves the order, but its answer is lost, once; `hold` delays the saving. */
-  function loseAnswer(path: string, hold: Promise<void> = Promise.resolve()) {
+  /** The server does what it was asked, but its answer is lost, once; `hold` delays the doing. */
+  function loseAnswer(path: string, hold: Promise<void> = Promise.resolve(), method = 'PUT') {
     let lost = false;
     return (server: FakeServer) => {
-      const answer = server.handlerFor('PUT', path);
-      server.on('PUT', path, async (request) => {
+      const answer = server.handlerFor(method, path);
+      server.on(method, path, async (request) => {
         if (lost) {
           return answer(request);
         }
@@ -788,6 +789,43 @@ describe('the order of the product groups for a store (W10.3, FM-L-3)', () => {
       await vi.waitFor(() => expect(within(source()).getAllByRole('option').slice(1, 3).map((option) =>
         option.textContent?.trim())).toEqual(['REWE', 'ALDI']));
     });
+
+  it('W10.3: a lost answer to "back to the default order": the store is shown without an order of its own', async () => {
+    const { user } = await renderPage('/stores', { before: loseAnswer(GROUP_ORDER_PATH, undefined, 'DELETE') });
+    const list = await chooseSource(user, 'ALDI');
+    await screen.findByText(OWN);
+    await user.click(reset()!);
+    const question = await screen.findByRole('alertdialog', { name: 'Back to the default order?' });
+    await user.click(within(question).getByRole('button', { name: /default order/ }));
+    expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
+    expect(await screen.findByText(FOLLOWS)).toBeInTheDocument();
+    expect(orderOf(list)).toEqual(['Fruit', 'Bread', 'Frozen', 'Household']);
+    await expectFocusOnPage();
+  });
+
+  it('W10.1: a lost answer to deactivating and to deleting: list and panel show what was done', async () => {
+    reportRejectionsToWindow();
+    const { user, server, state } = await renderStore(3, 'Market', { before: (fake) => {
+      loseAnswer(`${STORES_PATH}/3`)(fake);
+      loseAnswer(`${STORES_PATH}/3`, undefined, 'DELETE')(fake);
+    } });
+    const lists = () => server.requestsTo('GET', STORES_PATH).filter(({ url }) => !url.includes('size=500')).length;
+    let before = lists();
+    await chooseAction(user, table(), 'Market', 'Deactivate');
+    expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
+    await vi.waitFor(() => expect(panel('Store “Market”').getByRole('checkbox', { name: 'Active' })).not.toBeChecked());
+    await expectFocusOnPage();
+    await settle();
+    expect(lists()).toBe(before + 1);
+    before = lists();
+    await chooseAction(user, table(), 'Market', 'Delete');
+    await answerDeletion(user, 'Market');
+    await vi.waitFor(() => expect(state.stores.some(({ id }) => id === 3)).toBe(false));
+    await vi.waitFor(() => expect(names()).not.toContain('Market'));
+    await expectFocusOnPage();
+    await settle();
+    expect(lists()).toBe(before + 2); // and once more when the panel finds its record gone, not again and again
+  });
 
   it('W10.3: while the server stays away the order is asked for once more, not again and again', async () => {
     let away = false;

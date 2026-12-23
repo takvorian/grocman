@@ -1,19 +1,16 @@
 import { computed, ref, shallowReactive, shallowRef, type ComputedRef } from 'vue';
-import { ErrorCode, isApiError, type ApiError } from '@/api';
+import { ErrorCode, type ApiError } from '@/api';
 import { useDeletion, type DeletionRequest } from '@/shared/composables/deletion';
 import { keepingFocus } from '@/shared/composables/focusReturn';
+import { isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import { TRY_AGAIN, useStoredMessages, type StoredFieldMessage, type StoredText } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 
 /** The records are no longer those the order named (one was added or deleted meanwhile). */
 const ORDER_MISMATCH = 'ORDER_MISMATCH';
-const BAD_REQUEST = 400;
-const SERVER_ERROR = 500;
-/** Answers the application handles itself (the session ended or needs a new password): no refusal of the change. */
-const SESSION_CODES = [ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
 
 export interface RecordChangesOptions {
-  /** Reads the records again after a refusal, so that the page shows the real state. */
+  /** Reads the records again after a refusal or a lost answer, so that the page shows the real state. */
   refresh: () => Promise<unknown>;
   /** What is said when someone else changed the records meanwhile; default: a text for any list. */
   conflict?: TextKey;
@@ -57,31 +54,13 @@ export interface RecordChanges {
   settled(): Promise<void>;
   /**
    * Runs one change; one that comes while another runs is dropped. A refusal (4xx) says why, and the records are read
-   * again; anything else goes on to the global handler. The focus stays with the control that started it. With `field`,
-   * a refusal of the value of that field is said there.
+   * again; anything else goes on to the global handler, and after a lost answer (network, timeout, 5xx) the records are
+   * read again, too, once. The focus stays with the control that started it. With `field`, a refusal of the value of
+   * that field is said there.
    */
   run(change: () => Promise<void>, field?: FieldChange): Promise<void>;
-  /**
-   * Reads the records again (`refresh`) after a change whose answer was lost (`isAnswerLost`). The failure of the
-   * change is reported already, so nothing more is said when the server is still away.
-   */
-  readAgain(): Promise<void>;
   /** `useDeletion().remove`, one at a time with the other changes. */
   remove(request: DeletionRequest): Promise<boolean>;
-}
-
-function isSessionAnswer(error: unknown): boolean {
-  return SESSION_CODES.some((code) => isApiError(error, code));
-}
-
-/** The server decided against the change (4xx), so it was not made; after any other failure nobody knows. */
-function isRefusal(error: unknown): error is ApiError {
-  return isApiError(error) && error.status >= BAD_REQUEST && error.status < SERVER_ERROR && !isSessionAnswer(error);
-}
-
-/** Network, timeout, 5xx: whether the change was saved, only the records say. */
-export function isAnswerLost(error: unknown): boolean {
-  return isApiError(error) && !isRefusal(error) && !isSessionAnswer(error);
 }
 
 /**
@@ -174,15 +153,11 @@ export function useRecordChanges(options: RecordChangesOptions): RecordChanges {
       if (busy.value) {
         return;
       }
-      await follow(keepingFocus(() => send(change, field)));
-    },
-    async readAgain() {
       try {
-        await options.refresh();
+        await follow(keepingFocus(() => send(change, field)));
       } catch (error) {
-        if (!isApiError(error)) {
-          throw error;
-        }
+        readAgainAfterLostAnswer(error, options.refresh);
+        throw error;
       }
     },
     async remove(request) {
