@@ -7,7 +7,7 @@ import { renderApp, settle, type AppOptions } from '@/test/app';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import {
-  answerDeletion, chooseAction, lastQuery, plain, replace, rowsOf, sent, type User,
+  answerDeletion, chooseAction, closeMenu, lastQuery, openMenu, plain, replace, rowsOf, sent, type User,
 } from '@/test/pageActions';
 import { ACTIONS_PATH, household, installStatesServer, STATES_PATH } from '@/test/states/statesServer';
 
@@ -388,10 +388,10 @@ describe('deleting and deactivating (W09.1)', () => {
   ] as const)('W09.1: a %s in use offers no "delete", but can be deactivated and activated again', async (kind, name,
     path, body) => {
     const { user, server } = await renderPage();
-    await user.click(within(tableOf(kind)).getByRole('button', { name: `Actions for ${name}` }));
-    await screen.findByRole('menuitem', { name: 'Deactivate' });
-    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-    await user.keyboard('{Escape}');
+    const menu = await openMenu(user, within(tableOf(kind)).getByRole('button', { name: `Actions for ${name}` }));
+    expect(within(menu).getByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    await closeMenu(user, menu);
     await chooseAction(user, tableOf(kind), name, 'Deactivate');
     await vi.waitFor(() => expect(rowOf(tableOf(kind), name)?.at(-1)).toBe('No'));
     expect(await sent(server.requestsTo('PUT', path)[0])).toEqual({ ...body, active: false, version: 0 });

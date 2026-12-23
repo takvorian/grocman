@@ -31,3 +31,29 @@ export function arrivalAt(router: Router, path: string): Promise<void> {
     });
   });
 }
+
+/** Resolves once `read` answers something for the page as it is, asked again after every change of the page. */
+function pageHas<T>(read: () => T | undefined): Promise<T> {
+  return new Promise((resolve) => {
+    const observer = new MutationObserver(check);
+    function check(): void {
+      const found = read();
+      if (found !== undefined) {
+        observer.disconnect();
+        resolve(found);
+      }
+    }
+    observer.observe(document, { attributes: true, childList: true, subtree: true });
+    check();
+  });
+}
+
+/** Resolves with the first element that matches the selector, once it is on the page (a component loaded lazily). */
+export function appeared(selector: string): Promise<Element> {
+  return pageHas(() => document.querySelector(selector) ?? undefined);
+}
+
+/** Resolves once the element has left the page (a menu: its closing transition has ended). */
+export async function removed(element: Element): Promise<void> {
+  await pageHas(() => !element.isConnected || undefined);
+}

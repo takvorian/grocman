@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import type userEvent from '@testing-library/user-event';
+import { attributeSet, removed } from './events';
 import type { FakeServer } from './fakeServer';
 
 /** Test support only: what the tests of list pages do and read again and again. */
@@ -26,11 +27,33 @@ export function lastQuery(server: FakeServer, path: string): Record<string, stri
   return Object.fromEntries(new URL(server.requestsTo('GET', path).at(-1)?.url ?? '').searchParams);
 }
 
+/**
+ * Opens the menu of a button and returns it, found through the button: a menu closed just before stays on the page
+ * until its closing transition has ended, and its entries can have the same names.
+ */
+export async function openMenu(user: User, button: HTMLElement): Promise<HTMLElement> {
+  await user.click(button);
+  await attributeSet(button, 'aria-expanded', 'true');
+  return document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement;
+}
+
+/** Closes an open menu and waits until it has left the page. */
+export async function closeMenu(user: User, menu: HTMLElement): Promise<void> {
+  await user.keyboard('{Escape}');
+  await removed(menu);
+}
+
+/** Chooses an entry of a button's menu and waits until the menu has left the page. */
+export async function chooseFrom(user: User, button: HTMLElement, entry: string): Promise<void> {
+  const menu = await openMenu(user, button);
+  await user.click(within(within(menu).getByRole('menuitem', { name: entry })).getByText(entry));
+  await removed(menu);
+}
+
 /** A row's action, chosen from its menu; `name` is what the menu says it is for. */
 export async function chooseAction(user: User, within_: HTMLElement, name: string, action: string): Promise<void> {
-  await user.click(within(within_).getByRole('button', {
-    name: (accessibleName) => plain(accessibleName) === `Actions for ${name}` }));
-  await user.click(within(await screen.findByRole('menuitem', { name: action })).getByText(action));
+  await chooseFrom(user, within(within_).getByRole('button', {
+    name: (accessibleName) => plain(accessibleName) === `Actions for ${name}` }), action);
 }
 
 export async function answerDeletion(user: User, name: string): Promise<void> {
