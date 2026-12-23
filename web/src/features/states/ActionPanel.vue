@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type ComputedRef } from 'vue';
+import type { ComputedRef } from 'vue';
 import { useFormat } from '@/shared/format';
 import { enumKey, useText } from '@/shared/i18n';
 import {
@@ -8,14 +8,16 @@ import {
 import { UiIcon } from '@/shared/ui';
 import ActionFields from './ActionFields.vue';
 import {
-  ACTION_ICON_NAMES, actionBody, actionRules, actionValues, NEW_ACTION, offeredStates, type ActionForm, type OfferedState,
+  ACTION_ICON_NAMES, actionBody, actionRules, actionValues, NEW_ACTION, savingAction, type ActionForm,
 } from './actionForm';
+import { useOfferedStates, type OfferedState } from './offeredStates';
 import ProposedState from './ProposedState.vue';
 import { loadAction, updateAction, type Action, type State } from './statesApi';
 
 /** W09.1: the chosen action, edited with MASTERDATA_WRITE, else shown as text. */
 const props = defineProps<RecordPanelProps & { states: ReferenceList<State> }>();
-const emit = defineEmits<{ changed: [] }>();
+/** `statesOutdated`: the server refused the proposed state, so the states have changed. */
+const emit = defineEmits<{ changed: []; statesOutdated: [] }>();
 const { t } = useText();
 const format = useFormat();
 
@@ -24,15 +26,15 @@ const panel: RecordPanelState<Action, ActionForm> = useRecordPanel<Action, Actio
   initial: NEW_ACTION,
   rules: actionRules(() => offered.value),
   load: loadAction,
-  save: (id, values, { version }) => updateAction(id, { ...actionBody(values), version }),
+  save: (id, values, { version }) => savingAction(updateAction(id, { ...actionBody(values), version }),
+    () => emit('statesOutdated')),
   values: actionValues,
   counts: ({ usage }) => ({ usage }),
   changed: () => emit('changed'),
 });
 const { record: action } = panel;
-/** An inactive state is offered only where the action already has it. */
-const offered: ComputedRef<OfferedState[]> = computed(() =>
-  offeredStates(props.states.records.value, action.value?.defaultState));
+const offered: ComputedRef<OfferedState[]> = useOfferedStates(props.states, () => action.value?.defaultState,
+  () => panel.form.values.defaultStateId);
 defineExpose(panel.handle);
 </script>
 

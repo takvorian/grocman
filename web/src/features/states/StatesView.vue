@@ -17,10 +17,16 @@ const session = useSessionStore();
 const canWrite = computed(() => session.holdsAny(['MASTERDATA_WRITE']));
 const states = useReferenceList(loadAllStates);
 const statesRevision = ref(0);
-const actionsRevision = ref(0);
+const outsideRevision = ref(0);
 
 function statesChanged(): Promise<void> {
   statesRevision.value += 1;
+  return states.refresh();
+}
+
+/** Someone else changed the states: their list and the choices are read again. */
+function statesOutdated(): Promise<void> {
+  outsideRevision.value += 1;
   return states.refresh();
 }
 </script>
@@ -31,9 +37,9 @@ function statesChanged(): Promise<void> {
     <UiMessage v-if="!canWrite" tone="info">
       {{ t('web.states.readOnly', [t(enumKey('Permission', 'MASTERDATA_WRITE'))]) }}
     </UiMessage>
-    <StatesSection :can-write="canWrite" :actions-revision="actionsRevision" @changed="statesChanged" />
+    <StatesSection :can-write="canWrite" :outside-revision="outsideRevision" @changed="statesChanged" />
     <ActionsSection :can-write="canWrite" :states="states" :states-revision="statesRevision"
-      @changed="actionsRevision += 1" />
+      @changed="outsideRevision += 1" @states-outdated="statesOutdated" />
   </div>
 </template>
 

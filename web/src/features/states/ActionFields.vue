@@ -5,7 +5,8 @@ import { enumKey, useText } from '@/shared/i18n';
 import { ACTION_ICONS } from '@/shared/i18n/dynamicKeys';
 import { ReferenceFailure, type ReferenceList } from '@/shared/record';
 import { UiCheckbox, UiIconChoice, UiSelectField, UiTextField } from '@/shared/ui';
-import { ACTION_ICON_NAMES, type ActionForm, type OfferedState } from './actionForm';
+import { ACTION_ICON_NAMES, type ActionForm } from './actionForm';
+import { useStateLabel, type OfferedState } from './offeredStates';
 import type { Action, State } from './statesApi';
 
 /** W09.1: the fields of an action, the same for a new one (dialog) and the chosen one (panel). */
@@ -13,24 +14,33 @@ const props = defineProps<{
   form: Form<ActionForm, Action>;
   /** The states of the page, for their failure and progress. */
   states: ReferenceList<State>;
-  /** Those on offer (`offeredStates`). */
+  /** Those on offer (`useOfferedStates`). */
   offered: readonly OfferedState[];
 }>();
 const { t } = useText();
+const stateLabel = useStateLabel();
 
 const icons = computed(() => ACTION_ICONS.map((icon) => ({ value: icon, label: t(enumKey('ActionIcon', icon)),
   icon: ACTION_ICON_NAMES[icon] })));
-const options = computed(() => props.offered.map(({ id, name, active }) => ({ value: String(id),
-  label: active ? name : t('web.states.action.stateInactive', [name]) })));
+const options = computed(() => props.offered.map(({ id, name, status }) => ({ value: String(id),
+  label: stateLabel(name, status) })));
 const loadingStates = computed(() => props.states.loading.value && props.states.records.value === undefined);
 
 /** Someone else may have changed the states since the page read them. */
 onMounted(() => (props.states.records.value === undefined ? undefined : props.states.refresh()));
-/** A chosen state that is no longer on offer says so at once, and no longer when it is active again. */
-watch(() => props.offered, () => {
-  if (props.form.values.defaultStateId !== '') {
-    props.form.touch('defaultStateId');
+/**
+ * A chosen state that can no longer be proposed says so at once, in place of the server's reason if it was refused, and
+ * no longer when it is active again.
+ */
+watch(() => props.offered, (offered) => {
+  const chosen = props.form.values.defaultStateId;
+  if (chosen === '') {
+    return;
   }
+  if (offered.some(({ id, choosable }) => !choosable && String(id) === chosen)) {
+    props.form.set('defaultStateId', chosen);
+  }
+  props.form.touch('defaultStateId');
 });
 </script>
 

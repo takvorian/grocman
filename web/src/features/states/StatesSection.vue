@@ -16,8 +16,9 @@ import { deleteState, loadState, updateState, type State } from './statesApi';
 /** W09.1, FM-ST-1: the states with the chosen one beside them. */
 const props = defineProps<{
   canWrite: boolean;
-  /** Counts the changes of the actions: they use states, so the counts are read again. */
-  actionsRevision: number;
+  /** Counts the reasons outside this list to read the states again: a changed action uses states, one refused shows that
+   * someone else changed them. */
+  outsideRevision: number;
 }>();
 /** The states changed: whatever names or offers them reads them again. */
 const emit = defineEmits<{ changed: [] }>();
@@ -69,7 +70,7 @@ const states = useListView({
     signal, headers: listHeaders(query),
   })),
 });
-watch(() => props.actionsRevision, () => states.reload());
+watch(() => props.outsideRevision, () => states.reload());
 </script>
 
 <template>
@@ -86,11 +87,11 @@ watch(() => props.actionsRevision, () => states.reload());
           </template>
           <template #cell-color="{ row }"><UiColorMarker :color="row.color" :label="row.name" /></template>
         </DataTable>
-        <PageNote v-if="canWrite">{{ t('web.states.state.deleteHint') }}</PageNote>
+        <PageNote>{{ t('web.states.state.deleteHint') }}</PageNote>
       </template>
       <template #panel>
         <StatePanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
-          :id-param="chosen.param.value" :can-write="canWrite" :revision="revision + actionsRevision"
+          :id-param="chosen.param.value" :can-write="canWrite" :revision="revision + outsideRevision"
           :changes="section.changes" :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
         <PageNote v-else placeholder>{{ canWrite ? t('web.states.state.choose')
           : t('web.states.state.chooseToView') }}</PageNote>

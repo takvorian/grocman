@@ -96,6 +96,7 @@ function focusLeft(event: FocusEvent): void {
   position: relative;
   display: block;
   height: 2.75rem;
+  cursor: pointer; /* on the whole option: the icon lies above the radio button */
 }
 
 .ui-icon-choice__input {
@@ -104,7 +105,7 @@ function focusLeft(event: FocusEvent): void {
   width: 100%;
   height: 100%;
   margin: 0;
-  cursor: pointer;
+  cursor: inherit;
   opacity: 0;
 }
 
@@ -141,6 +142,10 @@ function focusLeft(event: FocusEvent): void {
 
 /* N4: in forced colours the filled background is gone; the system's highlight marks the chosen symbol. */
 @media (forced-colors: active) {
+  .ui-icon-choice__input:focus-visible + .ui-icon-choice__tile {
+    outline-color: CanvasText; /* the chosen one keeps its own colours, so the ring needs a system colour, too */
+  }
+
   .ui-icon-choice__input:checked + .ui-icon-choice__tile {
     forced-color-adjust: none;
     background: Highlight;

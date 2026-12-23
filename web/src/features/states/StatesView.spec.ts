@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { flushViewSaves } from '@/shared/list';
 import { renderApp, settle, type AppOptions } from '@/test/app';
@@ -9,7 +9,7 @@ import { switchLanguage } from '@/test/languageSwitch';
 import {
   answerDeletion, chooseAction, closeMenu, lastQuery, openMenu, plain, replace, rowsOf, sent, type User,
 } from '@/test/pageActions';
-import { ACTIONS_PATH, household, installStatesServer, STATES_PATH } from '@/test/states/statesServer';
+import { ACTIONS_PATH, household, installStatesServer, STATES_PATH, type StatesState } from '@/test/states/statesServer';
 
 const READER: Permission[] = ['MASTERDATA_READ'];
 const WRITER: Permission[] = ['MASTERDATA_READ', 'MASTERDATA_WRITE'];
@@ -79,15 +79,20 @@ describe('the page of states and actions (W09.1)', () => {
       expect(colorOf(stateTable(), 'cooked')).toBe('rgb(122, 62, 142)');
       expect(within(actionTable()).getAllByRole('columnheader').map((head) => plain(head.textContent)))
         .toEqual(['Name', 'Proposed state', 'Uses', 'Active', 'Actions']);
+      await vi.waitFor(() => expect(rowOf(actionTable(), 'Pickle')?.[1]).toBe('pickled (inactive)')); // states loaded
       expect(rowsOf(actionTable())).toEqual([
-        ['Bless', '–', '0', 'No'], ['Cook', 'cooked', '2', 'Yes'], ['Pickle', 'pickled', '0', 'Yes'],
+        ['Bless', '–', '0', 'No'], ['Cook', 'cooked', '2', 'Yes'], ['Pickle', 'pickled (inactive)', '0', 'Yes'],
         ['Thaw', 'thawed', '0', 'Yes'],
       ]);
+      expect(within(actionTable()).getByText('pickled (inactive)').parentElement)
+        .toHaveAttribute('title', 'pickled (inactive)'); // a name cut off can be read there
       await vi.waitFor(() => expect(colorOf(actionTable(), 'cooked')).toBe('rgb(122, 62, 142)'));
       const symbols = [...actionTable().querySelectorAll('[data-icon^="action"]')];
       expect(symbols.map((icon) => icon.getAttribute('data-icon')))
         .toEqual(['actionOther', 'actionCook', 'actionPickle', 'actionThaw']);
       expect(symbols[1]?.parentElement).toHaveAttribute('title', 'Cook');
+      expect(within(actionTable()).getAllByRole('img').map((symbol) => symbol.getAttribute('aria-label')))
+        .toEqual(['Other', 'Cook', 'Pickle', 'Thaw']);
       expect(lastQuery(server, ACTIONS_PATH)).toMatchObject({ sort: 'name,asc' });
     });
 
@@ -128,8 +133,8 @@ describe('the page of states and actions (W09.1)', () => {
   it('W09.1, Q-SEC-7: without the permission to change, everything is shown and nothing can be changed', async () => {
     const { user } = await renderChosen('Action', 3, 'Pickle', { permissions: READER });
     expect(screen.getByText(/Changing them needs the permission “Edit master data”/)).toBeInTheDocument();
-    expect(panel('Action “Pickle”').getAllByRole('definition').map((entry) => plain(entry.textContent)))
-      .toEqual(['Pickle', 'Pickle', 'pickled', 'Yes']);
+    await vi.waitFor(() => expect(panel('Action “Pickle”').getAllByRole('definition').map((entry) => plain(entry.textContent)))
+      .toEqual(['Pickle', 'Pickle', 'pickled (inactive)', 'Yes']));
     expect(screen.getByText('Choose a state to see its details.')).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Bless' }));
     await screen.findByRole('heading', { name: 'Action “Bless”' });
@@ -146,7 +151,7 @@ describe('the page of states and actions (W09.1)', () => {
     }
     expect(screen.queryByRole('radio', { name: 'Cook' })).toBeNull();
     expect(within(stateTable()).queryByRole('columnheader', { name: 'Actions' })).toBeNull();
-    expect(screen.queryByText(/can only be deactivated/)).toBeNull();
+    expect(screen.getAllByText(/can only be deactivated, not deleted\.$/)).toHaveLength(2); // as on W08
   });
 
   it('W09, W00.2: without the permission to read, the address shows "no access" and nothing is requested', async () => {
@@ -232,6 +237,16 @@ describe('creating and editing states (W09.1)', () => {
   });
 });
 
+/** What someone else does with the state "sliced": how the choice names it then, and its row in the list. */
+const CHANGED_BY_OTHERS: [string, string, string[] | undefined, (state: StatesState) => void][] = [
+  ['deactivated', 'sliced (inactive)', ['sliced', 'sliced', '0', 'No'], (state) => {
+    state.states[2]!.active = false;
+  }],
+  ['deleted', 'sliced (deleted)', undefined, (state) => {
+    state.states.splice(2, 1);
+  }],
+];
+
 describe('creating and editing actions (W09.1)', () => {
   it('W09.1, Q-UX-1: a new action by keyboard only: name, symbol with the arrow keys, proposed state', async () => {
     const { user, server, router } = await renderPage();
@@ -289,15 +304,48 @@ describe('creating and editing actions (W09.1)', () => {
       .toEqual(['None', 'cooked', 'sliced', 'thawed']));
   });
 
-  it('W09.1: a state someone else deactivated meanwhile is refused at the field', async () => {
-    const { user, state } = await renderChosen('Action', 2, 'Thaw');
+  it.each(CHANGED_BY_OTHERS)('W09.1: a state someone else %s meanwhile is refused at the field of the dialog; the choice and '
+    + ' the list of the states are read again, the input stays', async (_what, shown, row, change) => {
+    const { user, state } = await renderPage();
+    const dialog = await openDialog(user, 'New action');
+    const inDialog = () => dialog.getByRole('combobox', { name: 'Proposed state' });
+    await vi.waitFor(() => expect(choices(inDialog())).toContain('sliced'));
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Slice');
+    await user.selectOptions(inDialog(), 'sliced');
+    change(state);
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(inDialog()).toHaveAccessibleDescription(UNAVAILABLE));
+    expect(inDialog()).toHaveDisplayValue(shown);
+    expect(inDialog()).toHaveFocus();
+    expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Slice');
+    await vi.waitFor(() => expect(rowOf(stateTable(), 'sliced')).toEqual(row));
+    await user.selectOptions(inDialog(), 'None');
+    expect(choices(inDialog())).toEqual(['None', 'cooked', 'thawed']); // once another one is chosen it is gone
+  });
+
+  it.each(CHANGED_BY_OTHERS)('W09.1: the same in the panel: a state someone else %s', async (_what, shown, row, change) => {
+    const { user, server, state } = await renderChosen('Action', 2, 'Thaw');
     await vi.waitFor(() => expect(choices(proposal('Action “Thaw”'))).toContain('sliced'));
+    await user.type(panel('Action “Thaw”').getByRole('textbox', { name: 'Name' }), '!');
     await user.selectOptions(proposal('Action “Thaw”'), 'sliced');
-    state.states[2]!.active = false;
+    change(state);
     await user.click(panel('Action “Thaw”').getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(proposal('Action “Thaw”'))
-      .toHaveAccessibleDescription('This entry is inactive and cannot be chosen.'));
+    await vi.waitFor(() => expect(proposal('Action “Thaw”')).toHaveAccessibleDescription(UNAVAILABLE));
+    expect(proposal('Action “Thaw”')).toHaveDisplayValue(shown);
     expect(proposal('Action “Thaw”')).toHaveFocus();
+    expect(panel('Action “Thaw”').getByRole('textbox', { name: 'Name' })).toHaveValue('Thaw!');
+    await vi.waitFor(() => expect(rowOf(stateTable(), 'sliced')).toEqual(row));
+    await user.click(panel('Action “Thaw”').getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(server.requestsTo('PUT', `${ACTIONS_PATH}/2`)).toHaveLength(1); // not sent again with that state
+  });
+
+  it('W09.1: the form offers a state that someone else added since the page was opened', async () => {
+    const { user, state } = await renderChosen('Action', 1, 'Cook');
+    await vi.waitFor(() => expect(choices(proposal('Action “Cook”'))).toContain('sliced'));
+    state.states.push({ ...state.states[0]!, id: 50, name: 'baked' });
+    const dialog = await openDialog(user, 'New action');
+    await vi.waitFor(() => expect(choices(dialog.getByRole('combobox', { name: 'Proposed state' }))).toContain('baked'));
   });
 
   it('W09.1, W00.7: when the states cannot be loaded, the form says so; "try again" leads to the field', async () => {
@@ -326,13 +374,13 @@ describe('the actions follow the states of the page (W09.1)', () => {
     await vi.waitFor(() => expect(colorOf(actionTable(), 'boiled')).toBe('rgb(192, 57, 43)'));
   });
 
-  it('W09.1: a new choice that is deactivated or deleted on the page is no longer offered and says so', async () => {
+  it('W09.1: a new choice that is deactivated or deleted on the page stays named and says so', async () => {
     const { user, server } = await renderChosen('Action', 2, 'Thaw');
     await vi.waitFor(() => expect(choices(proposal('Action “Thaw”'))).toContain('sliced'));
     await user.selectOptions(proposal('Action “Thaw”'), 'sliced');
     await chooseAction(user, stateTable(), 'sliced', 'Deactivate');
     await vi.waitFor(() => expect(proposal('Action “Thaw”')).toHaveAccessibleDescription(UNAVAILABLE));
-    expect(choices(proposal('Action “Thaw”'))).toEqual(['None', 'cooked', 'thawed']);
+    expect(proposal('Action “Thaw”')).toHaveDisplayValue('sliced (inactive)');
     await user.click(panel('Action “Thaw”').getByRole('button', { name: 'Save' }));
     await settle();
     expect(server.requestsTo('PUT', `${ACTIONS_PATH}/2`)).toHaveLength(0);
@@ -343,16 +391,21 @@ describe('the actions follow the states of the page (W09.1)', () => {
     await chooseAction(user, stateTable(), 'sliced', 'Delete');
     await answerDeletion(user, 'sliced');
     await vi.waitFor(() => expect(proposal('Action “Thaw”')).toHaveAccessibleDescription(UNAVAILABLE));
+    expect(proposal('Action “Thaw”')).toHaveDisplayValue('sliced (deleted)');
     await user.selectOptions(proposal('Action “Thaw”'), 'None');
+    expect(choices(proposal('Action “Thaw”'))).toEqual(['None', 'cooked', 'thawed']); // not to be chosen again
     await vi.waitFor(() => expect(proposal('Action “Thaw”')).not.toHaveAccessibleDescription(UNAVAILABLE));
     await focusStays();
   });
 
   it('W09.1: the state an action already has is only marked inactive when it is deactivated', async () => {
-    const { user } = await renderChosen('Action', 2, 'Thaw');
+    const { user, server } = await renderChosen('Action', 2, 'Thaw');
     await chooseAction(user, stateTable(), 'thawed', 'Deactivate');
     await vi.waitFor(() => expect(proposal('Action “Thaw”')).toHaveDisplayValue('thawed (inactive)'));
     expect(proposal('Action “Thaw”')).not.toHaveAccessibleDescription(UNAVAILABLE);
+    await vi.waitFor(() => expect(rowOf(actionTable(), 'Thaw')?.[1]).toBe('thawed (inactive)'));
+    await settle();
+    expect(server.requestsTo('GET', `${ACTIONS_PATH}/2`)).toHaveLength(1); // the action itself has not changed
   });
 
   it('W09.1: a state created on the page is on offer for the next action', async () => {
@@ -368,6 +421,14 @@ describe('the actions follow the states of the page (W09.1)', () => {
 });
 
 describe('deleting and deactivating (W09.1)', () => {
+  it('W09.1: the open panel of a state follows when an action that proposes it is deleted', async () => {
+    const { user } = await renderChosen('State', 2, 'thawed');
+    expect(panel('State “thawed”').getByText(/Actions that propose it: 1\./)).toBeInTheDocument();
+    await chooseAction(user, actionTable(), 'Thaw', 'Delete');
+    await answerDeletion(user, 'Thaw');
+    expect(await panel('State “thawed”').findByText('The state is not used yet.')).toBeInTheDocument();
+  });
+
   it.each([
     ['State', 3, 'sliced', STATES_PATH],
     ['Action', 2, 'Thaw', ACTIONS_PATH],
@@ -515,5 +576,44 @@ describe('two lists on one page (W09.1, W00.7)', () => {
     await vi.waitFor(() => expect(rowOf(stateTable(), 'cooked')?.at(-1)).toBe('No'));
     open();
     await vi.waitFor(() => expect(choices(proposal('Action “Pickle”'))).toEqual(['None', 'pickled (inactive)', 'thawed']));
+  });
+});
+
+describe('CSV export of both lists (W09.1, W00.6)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Presses the export of a list and answers the text of the file (without its byte order mark). */
+  async function exported(user: User, name: 'States' | 'Actions'): Promise<string> {
+    const file = new Promise<Blob>((resolve) => {
+      Object.assign(URL, {
+        createObjectURL: (blob: Blob) => {
+          resolve(blob);
+          return 'blob:test/1';
+        },
+        revokeObjectURL: () => undefined,
+      });
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await user.click(section(name).getByRole('button', { name: 'Export CSV' }));
+    return (await file).text();
+  }
+
+  it('W09.1, W00.6: the states with the code of their colour', async () => {
+    const { user } = await renderPage();
+    expect(await exported(user, 'States')).toBe('Name,Colour,Uses,Active\r\n'
+      + 'cooked,#7A3E8E,6,Yes\r\ndried,#A0522D,0,No\r\npickled,#6B8E23,1,No\r\nsliced,#F3C623,0,Yes\r\n'
+      + 'thawed,#2E86C1,1,Yes\r\n');
+  });
+
+  it('W09.1, W00.6: the actions with the label of their symbol and the proposed state', async () => {
+    const { user } = await renderPage('/states', { before: (server) => {
+      server.views.set('states.actions', { version: 0, content: { columns: { icon: true } } });
+    } });
+    await vi.waitFor(() => expect(rowOf(actionTable(), 'Pickle')?.[2]).toBe('pickled (inactive)')); // states loaded
+    expect(await exported(user, 'Actions')).toBe('Name,Symbol,Proposed state,Uses,Active\r\n'
+      + 'Bless,Other,,0,No\r\nCook,Cook,cooked,2,Yes\r\nPickle,Pickle,pickled (inactive),0,Yes\r\n'
+      + 'Thaw,Thaw,thawed,0,Yes\r\n');
   });
 });

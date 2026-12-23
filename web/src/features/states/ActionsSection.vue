@@ -11,6 +11,7 @@ import { UiButton, UiIcon } from '@/shared/ui';
 import ActionCreateDialog from './ActionCreateDialog.vue';
 import { ACTION_ICON_NAMES, actionBody, actionValues } from './actionForm';
 import ActionPanel from './ActionPanel.vue';
+import { statusOf, useStateLabel } from './offeredStates';
 import ProposedState from './ProposedState.vue';
 import { deleteAction, loadAction, updateAction, type Action, type State } from './statesApi';
 
@@ -22,9 +23,10 @@ const props = defineProps<{
   /** Counts the changes of the states: the actions name them, so they are read again. */
   statesRevision: number;
 }>();
-/** The actions changed: they count as uses of the states. */
-const emit = defineEmits<{ changed: [] }>();
+/** `changed`: they count as uses of the states. `statesOutdated`: the server knows newer states than the page. */
+const emit = defineEmits<{ changed: []; statesOutdated: [] }>();
 const { t } = useText();
+const stateLabel = useStateLabel();
 const chosen = useChosenRecord('actionsStates', 'action', useTemplateRef<RecordPanelHandle<Action>>('panel'),
   { yieldsTo: ['state'] });
 const section = useRecordSection<Action>({ chosen, reload: (options): Promise<void> => list.reload(options) });
@@ -34,11 +36,13 @@ watch(revision, () => emit('changed'));
 const columns = listColumns<Action>()([
   { key: 'name', label: textKey('web.states.name'), value: (action) => action.name, sortField: 'name', hideable: false,
     width: { min: 8, max: 18 } },
-  // the picture stands before the name; its label is a column on demand
+  // the picture stands before the name; its label is a column on demand (its order would be that of the English codes)
   { key: 'icon', label: textKey('web.states.action.icon'), value: (action) => t(enumKey('ActionIcon', action.icon)),
-    sortField: 'icon', hiddenByDefault: true },
+    hiddenByDefault: true },
   // the API cannot sort by the proposed state
-  { key: 'defaultState', label: textKey('web.states.action.defaultState'), value: (action) => action.defaultState?.name,
+  { key: 'defaultState', label: textKey('web.states.action.defaultState'), 
+    value: ({ defaultState }) => (defaultState === undefined ? undefined
+      : stateLabel(defaultState.name, statusOf(props.states.records.value, defaultState))),
     width: { min: 5, max: 12 } },
   { key: 'usage', label: textKey('web.states.usage'), type: 'number', value: ({ usage }) => usage.total },
   { key: 'active', label: textKey('web.states.active'), type: 'boolean', value: (action) => action.active,
@@ -93,7 +97,8 @@ watch(() => props.statesRevision, () => list.reload());
         <DataTable :list="list">
           <template #cell-name="{ row, text }">
             <span class="action-name">
-              <span class="action-name__icon" :title="t(enumKey('ActionIcon', row.icon))">
+              <span class="action-name__icon" role="img" :title="t(enumKey('ActionIcon', row.icon))"
+                :aria-label="t(enumKey('ActionIcon', row.icon))">
                 <UiIcon :name="ACTION_ICON_NAMES[row.icon]" />
               </span>
               <RecordLink :chosen="chosen" :record-id="row.id">{{ text }}</RecordLink>
@@ -105,19 +110,20 @@ watch(() => props.statesRevision, () => list.reload());
             <template v-else>–</template>
           </template>
         </DataTable>
-        <PageNote v-if="canWrite">{{ t('web.states.action.deleteHint') }}</PageNote>
+        <PageNote>{{ t('web.states.action.deleteHint') }}</PageNote>
       </template>
       <template #panel>
         <ActionPanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
-          :id-param="chosen.param.value" :can-write="canWrite" :states="states" :revision="revision + statesRevision"
-          :changes="section.changes" :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
+          :id-param="chosen.param.value" :can-write="canWrite" :states="states" :revision="revision"
+          :changes="section.changes" :chosen-here="chosen.chosenHere.value" @changed="section.refresh()"
+          @states-outdated="emit('statesOutdated')" />
         <PageNote v-else placeholder>{{ canWrite ? t('web.states.action.choose')
           : t('web.states.action.chooseToView') }}</PageNote>
         <PageNote>{{ t('web.states.action.explanation') }}</PageNote>
       </template>
     </ListAndPanel>
     <ActionCreateDialog v-if="canWrite" :open="creating" :states="states" @close="creating = false"
-      @created="section.created" />
+      @created="section.created" @states-outdated="emit('statesOutdated')" />
   </RecordSection>
 </template>
 

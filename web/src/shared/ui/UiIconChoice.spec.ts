@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -66,5 +68,10 @@ describe('choice of a symbol (W09.1, shared)', () => {
     expect(group).toHaveAccessibleDescription('Please choose.');
     expect(document.querySelector('.passed-class')).toHaveClass('ui-icon-choice');
     expect(document.querySelector('[title="stray"]')).toBeNull();
+  });
+
+  it('W09.1: the pointer shows that a symbol can be pressed, also over the icon, which lies above the radio button', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/shared/ui/UiIconChoice.vue'), 'utf8');
+    expect(source).toMatch(/\.ui-icon-choice__option\s*\{[^}]*cursor:\s*pointer;/);
   });
 });
