@@ -31,6 +31,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation(libs.springdoc.webmvc.ui)
+    // outbound requests (module barcode): the JDK's client cannot check the address a name resolves to before it
+    // connects, this one takes a resolver of its own
+    implementation("org.apache.httpcomponents.client5:httpclient5")
     // compiled against in one place only (file.persistence.MariaDbBinaryUploads reads the URL with the driver's own
     // parser, ArchitectureTest), shipped like the other drivers
     compileOnly("org.mariadb.jdbc:mariadb-java-client")

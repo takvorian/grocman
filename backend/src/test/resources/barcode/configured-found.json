@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "title": "Landmilch 3,5 %",
+      "maker": {"name": "Hof Beispiel"},
+      "size": "1.000 ml",
+      "group": "Milch",
+      "images": ["https://pictures.example.org/4006381333931.jpg", "https://pictures.example.org/second.jpg"],
+      "link": "https://catalogue.example.org/4006381333931",
+      "nutrients": [
+        {"number": "203", "amount": 3.4},
+        {"number": "204", "amount": "3,5 g"},
+        {"number": 208, "amount": 268}
+      ]
+    }
+  ]
+}

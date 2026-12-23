@@ -286,6 +286,34 @@ public final class ErrorCodes {
     /** Field: a JPEG with several scans (progressive) has too many pixels. */
     public static final String FIELD_IMAGE_TOO_COMPLEX = "IMAGE_TOO_COMPLEX";
 
+    // --- barcode lookup (M1-B5: FM-BC, W23.3) ----------------------------------------------------------------------
+    /** 422: a shipped barcode service cannot be deleted; deactivate it instead (FM-BC-6). */
+    public static final String BARCODE_PROVIDER_NOT_DELETABLE = "BARCODE_PROVIDER_NOT_DELETABLE";
+    /** 422: no active barcode service has data for this barcode that could be taken over (FM-P-9, D34). */
+    public static final String LOOKUP_NOT_FOUND = "LOOKUP_NOT_FOUND";
+    /** 422: the barcode service has no picture for this barcode (FM-P-9). */
+    public static final String LOOKUP_WITHOUT_PICTURE = "LOOKUP_WITHOUT_PICTURE";
+    /** 422: the picture could not be loaded from the barcode service, or its address is refused (FM-P-9). */
+    public static final String LOOKUP_PICTURE_NOT_LOADED = "LOOKUP_PICTURE_NOT_LOADED";
+    /** 422: what the barcode service sent is no picture that can be stored (FM-P-9). */
+    public static final String LOOKUP_PICTURE_UNUSABLE = "LOOKUP_PICTURE_UNUSABLE";
+    /** Field: only EAN-8, UPC-A, EAN-13 and GTIN-14 with the right check digit are looked up (FM-BC-4). */
+    public static final String FIELD_BARCODE_NOT_SEARCHABLE = "BARCODE_NOT_SEARCHABLE";
+    /** Field: a shipped barcode service has a fixed value here. */
+    public static final String FIELD_PROVIDER_VALUE_FIXED = "PROVIDER_VALUE_FIXED";
+    /** Field: no complete http or https address, or one with a user name, a fragment or a placeholder in the host. */
+    public static final String FIELD_SERVICE_ADDRESS_INVALID = "SERVICE_ADDRESS_INVALID";
+    /** Field: the address does not say where the barcode goes. */
+    public static final String FIELD_BARCODE_PLACEHOLDER_MISSING = "BARCODE_PLACEHOLDER_MISSING";
+    /** Field: no name of a request header, or one that GrocMan sets itself. */
+    public static final String FIELD_HEADER_NAME_INVALID = "HEADER_NAME_INVALID";
+    /** Field: a value sent in a header or an address has only printable ASCII characters, no space at either end. */
+    public static final String FIELD_NOT_PRINTABLE_ASCII = "NOT_PRINTABLE_ASCII";
+    /** Field: not a path such as {@code $.product.name} or {@code $.items[0].title}. */
+    public static final String FIELD_JSON_PATH_INVALID = "JSON_PATH_INVALID";
+    /** Field: the address leads to another server, so the stored secret must be entered again (Q-SEC-9). */
+    public static final String FIELD_SECRET_REENTER = "SECRET_REENTER";
+
     private ErrorCodes() {
     }
 
