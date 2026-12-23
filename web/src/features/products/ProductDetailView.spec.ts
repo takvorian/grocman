@@ -573,12 +573,17 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     });
 
   it('W04.7, W00.7: deactivating a product someone else deleted shows "not found"', async () => {
-    const { user, state } = await edit(1, 'Milk');
+    const { user, server, state, path } = await edit(1, 'Milk');
     await user.type(text('Description'), 'x');
     state.products.splice(0, 1);
+    const reread = holdAnswers('GET', path);
+    reread.before(server);
     await user.click(button('Deactivate'));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', path)).toHaveLength(1));
+    await settle();
+    expect(screen.queryByText(/The list shows/)).toBeNull(); // the page has no list
+    reread.open();
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
-    expect(screen.queryByText(/The list shows/)).toBeNull();
     await expectFocusOnPage();
   });
 
