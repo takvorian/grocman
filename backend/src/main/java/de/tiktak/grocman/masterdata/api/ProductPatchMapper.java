@@ -24,7 +24,7 @@ public class ProductPatchMapper {
                 patch.parentProductId().orElse(null), product -> apply(patch, product))).toList();
     }
 
-    private static ProductDraft apply(ProductPatch patch, ProductDraft product) {
+    private static ProductDraft apply(ProductPatchRequest patch, ProductDraft product) {
         return new ProductDraft(patch.name().orElse(product.name()), patch.description().orElse(product.description()),
                 patch.kind().orElse(product.kind()), patch.labelText().orElse(product.labelText()),
                 patch.active().orElse(product.active()), apply(patch, product.links()),
@@ -32,7 +32,7 @@ public class ProductPatchMapper {
                 nutrition(patch, product.nutrition()), patch.keyIds().orElse(product.keyIds()));
     }
 
-    private static ProductLinks apply(ProductPatch patch, ProductLinks links) {
+    private static ProductLinks apply(ProductPatchRequest patch, ProductLinks links) {
         return new ProductLinks(patch.productGroupId().orElse(links.productGroupId()),
                 patch.parentProductId().orElse(links.parentProductId()),
                 patch.stockUnitId().orElse(links.stockUnitId()), patch.purchaseUnitId().orElse(links.purchaseUnitId()),
@@ -43,7 +43,7 @@ public class ProductPatchMapper {
                 patch.defaultStoreId().orElse(links.defaultStoreId()));
     }
 
-    private static ProductBehaviour apply(ProductPatch patch, ProductBehaviour behaviour) {
+    private static ProductBehaviour apply(ProductPatchRequest patch, ProductBehaviour behaviour) {
         return new ProductBehaviour(patch.stockTracked().orElse(behaviour.stockTracked()),
                 patch.checkStockInRecipes().orElse(behaviour.checkStockInRecipes()),
                 patch.freezable().orElse(behaviour.freezable()),
@@ -51,13 +51,13 @@ public class ProductPatchMapper {
                 patch.moveOnOpen().orElse(behaviour.moveOnOpen()));
     }
 
-    private static ProductAmounts apply(ProductPatch patch, ProductAmounts amounts) {
+    private static ProductAmounts apply(ProductPatchRequest patch, ProductAmounts amounts) {
         return new ProductAmounts(patch.quickConsumeAmount().orElse(amounts.quickConsumeAmount()),
                 patch.minStockAmount().orElse(amounts.minStockAmount()),
                 patch.tareWeight().orElse(amounts.tareWeight()));
     }
 
-    private static ShelfLife apply(ProductPatch patch, ShelfLife shelfLife) {
+    private static ShelfLife apply(ProductPatchRequest patch, ShelfLife shelfLife) {
         return new ShelfLife(patch.dueType().orElse(shelfLife.dueType()),
                 patch.neverExpires().orElse(shelfLife.neverExpires()),
                 patch.defaultDueDays().orElse(shelfLife.defaultDueDays()),
@@ -67,15 +67,15 @@ public class ProductPatchMapper {
                 patch.chillMode().orElse(shelfLife.chillMode()), patch.chillDays().orElse(shelfLife.chillDays()));
     }
 
-    private static @Nullable NutritionDraft nutrition(ProductPatch patch, @Nullable NutritionDraft current) {
+    private static @Nullable NutritionDraft nutrition(ProductPatchRequest patch, @Nullable NutritionDraft current) {
         if (!patch.nutrition().isPresent()) {
             return current;
         }
-        NutritionPatch changes = patch.nutrition().value();
+        NutritionPatchRequest changes = patch.nutrition().value();
         return changes == null ? null : apply(changes, current == null ? NO_NUTRITION : current);
     }
 
-    private static NutritionDraft apply(NutritionPatch patch, NutritionDraft nutrition) {
+    private static NutritionDraft apply(NutritionPatchRequest patch, NutritionDraft nutrition) {
         NutritionValues values = nutrition.values();
         return new NutritionDraft(patch.refAmount().orElse(nutrition.refAmount()),
                 patch.refUnitId().orElse(nutrition.refUnitId()),

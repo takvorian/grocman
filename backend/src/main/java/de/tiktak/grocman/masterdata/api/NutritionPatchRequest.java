@@ -13,7 +13,7 @@ import java.math.BigDecimal;
  * @param refAmount {@code null}: 100
  * @param refUnitId {@code null}: the default unit, as in {@link NutritionRequest}
  */
-public record NutritionPatch(Patch<@Positive @Amount BigDecimal> refAmount, Patch<Long> refUnitId,
+public record NutritionPatchRequest(Patch<@Positive @Amount BigDecimal> refAmount, Patch<Long> refUnitId,
         Patch<@PositiveOrZero @Amount BigDecimal> energyKcal,
         Patch<@PositiveOrZero @Amount BigDecimal> fat,
         Patch<@PositiveOrZero @Amount BigDecimal> saturatedFat,

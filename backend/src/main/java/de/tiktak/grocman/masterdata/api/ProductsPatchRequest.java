@@ -12,5 +12,6 @@ import java.util.List;
  * @param products 1 to {@value ProductBulkService#MAX_PRODUCTS} products, each once
  */
 public record ProductsPatchRequest(
-        @NotNull @Size(min = 1, max = ProductBulkService.MAX_PRODUCTS) List<@NotNull @Valid ProductPatch> products) {
+        @NotNull @Size(min = 1, max = ProductBulkService.MAX_PRODUCTS)
+        List<@NotNull @Valid ProductPatchRequest> products) {
 }

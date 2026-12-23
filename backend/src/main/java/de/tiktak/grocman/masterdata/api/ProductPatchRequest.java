@@ -27,7 +27,7 @@ import java.util.List;
  * @param nutrition its changed values; {@code null} removes the nutrition table
  * @param keyIds all tags of the product (FM-K-4)
  */
-public record ProductPatch(@NotNull Long id, @NotNull Long version,
+public record ProductPatchRequest(@NotNull Long id, @NotNull Long version,
         @Schema(maxLength = Product.NAME_MAX_LENGTH, description = NameLength.RULE) Patch<@NotNull String> name,
         Patch<@Size(max = Product.DESCRIPTION_MAX_LENGTH) @StorableText String> description,
         Patch<@NotNull ProductKind> kind,
@@ -52,6 +52,6 @@ public record ProductPatch(@NotNull Long id, @NotNull Long version,
         Patch<@PositiveOrZero @Max(ShelfLife.MAX_DAYS) Integer> dueDaysAfterThawing,
         Patch<@NotNull ChillMode> chillMode,
         Patch<@PositiveOrZero @Max(ShelfLife.MAX_DAYS) Integer> chillDays,
-        Patch<@Valid NutritionPatch> nutrition,
+        Patch<@Valid NutritionPatchRequest> nutrition,
         Patch<@NotNull @Size(max = Product.MAX_KEYS) List<@NotNull Long>> keyIds) {
 }
