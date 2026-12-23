@@ -33,7 +33,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Units of measurement (W07.1, W07.4, FM-U). Read with {@code MASTERDATA_READ}, changed with {@code MASTERDATA_WRITE}. */
+/**
+ * Units of measurement (W07.1, W07.4, FM-U). Read with {@code MASTERDATA_READ}, changed with {@code MASTERDATA_WRITE}.
+ */
 @RestController
 @RequestMapping(UnitController.PATH)
 @Tag(name = "units")

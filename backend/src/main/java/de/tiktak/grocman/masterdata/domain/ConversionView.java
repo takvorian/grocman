@@ -12,7 +12,8 @@ import org.jspecify.annotations.Nullable;
  * @param factor with {@value UnitConversion#FACTOR_SCALE} decimal places, as stored
  */
 public record ConversionView(long id, long version, ConversionScope scope, @Nullable RecordRef product,
-        @Nullable RecordRef barcode, UnitSummary fromUnit, UnitSummary toUnit, BigDecimal factor, @Nullable String note) {
+        @Nullable RecordRef barcode, UnitSummary fromUnit, UnitSummary toUnit, BigDecimal factor,
+        @Nullable String note) {
 
     static ConversionView of(UnitConversion conversion) {
         ProductBarcode barcode = conversion.getProductBarcode();

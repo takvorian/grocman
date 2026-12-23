@@ -113,7 +113,7 @@ class UnitsIT {
             assertFieldError(with("abbreviation", abbreviation), "abbreviation",
                     ErrorCodes.FIELD_ABBREVIATION_NUMERIC);
         }
-        api.postJson(UNITS, with("abbreviation", unique("4")), WRITER).andExpect(status().isCreated());
+        api.postJson(UNITS, with("abbreviation", unique("4x")), WRITER).andExpect(status().isCreated());
     }
 
     @Test // D11, W07.1: name and abbreviation are each unique ignoring case and accents

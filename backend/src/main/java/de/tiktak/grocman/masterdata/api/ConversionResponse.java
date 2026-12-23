@@ -15,6 +15,6 @@ import org.jspecify.annotations.Nullable;
  *     follows from the content of the barcode and is changed only there (FM-P-4)
  * @param factor with six decimal places, as stored
  */
-public record ConversionResponse(Long id, Long version, ConversionScope scope, @Nullable Ref product, @Nullable Ref barcode,
-        UnitRef fromUnit, UnitRef toUnit, BigDecimal factor, @Nullable String note) {
+public record ConversionResponse(Long id, Long version, ConversionScope scope, @Nullable Ref product,
+        @Nullable Ref barcode, UnitRef fromUnit, UnitRef toUnit, BigDecimal factor, @Nullable String note) {
 }

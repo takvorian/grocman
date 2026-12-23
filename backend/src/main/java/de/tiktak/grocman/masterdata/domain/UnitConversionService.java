@@ -22,8 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Unit conversions (FM-U-1, FM-U-2; W04.3, W07.2, W07.3). This service maintains the global ones and those of a product;
- * the conversion of a barcode follows from its content ({@link ProductBarcodeService}) and is only listed here.
+ * Unit conversions (FM-U-1, FM-U-2; W04.3, W07.2, W07.3). This service maintains the global ones and those of a
+ * product; the conversion of a barcode follows from its content ({@link ProductBarcodeService}) and is only listed
+ * here.
  *
  * <p>Creating a conversion of a product locks the product, so that it cannot be deleted meanwhile. No isolation is
  * required of a caller with a transaction of its own: what a check could miss, the unique constraint refuses.

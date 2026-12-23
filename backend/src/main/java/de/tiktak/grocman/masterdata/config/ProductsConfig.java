@@ -9,7 +9,10 @@ import de.tiktak.grocman.setting.domain.SettingDefinition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Wiring of the products: their default settings (FM-SET, FM-P-1) and what they and their barcodes use of other master data (FM-P-8). */
+/**
+ * Wiring of the products: their default settings (FM-SET, FM-P-1) and what they and their barcodes use of other master
+ * data (FM-P-8).
+ */
 @Configuration(proxyBeanMethods = false)
 public class ProductsConfig {
 

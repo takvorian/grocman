@@ -43,7 +43,9 @@ public final class ErrorCodes {
     public static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
     /** 429: sign-in locked after too many failed attempts; {@code Retry-After} says for how long (Q-SEC-4). */
     public static final String LOGIN_LOCKED = "LOGIN_LOCKED";
-    /** 403: the endpoint needs a web session; a personal access token cannot call it (Q-SEC-3: no tokens from tokens). */
+    /**
+     * 403: the endpoint needs a web session; a personal access token cannot call it (Q-SEC-3: no tokens from tokens).
+     */
     public static final String SESSION_REQUIRED = "SESSION_REQUIRED";
     /** 401: the pairing code is unknown, used, expired or its user inactive; deliberately one code (A01.1). */
     public static final String PAIRING_CODE_INVALID = "PAIRING_CODE_INVALID";
@@ -117,7 +119,10 @@ public final class ErrorCodes {
     public static final String FIELD_NAME_NOT_UNIQUE = NAME_NOT_UNIQUE;
     /** Field: the name is too long for its column or its comparison key ({@code UniqueNames}). */
     public static final String FIELD_NAME_TOO_LONG = "NAME_TOO_LONG";
-    /** Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, ł, Cyrillic: no), digits and . _ - @. */
+    /**
+     * Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, ł,
+     * Cyrillic: no), digits and . _ - @.
+     */
     public static final String FIELD_USERNAME_INVALID = "USERNAME_INVALID";
     /** Field: the current password is wrong (counts as a failed sign-in, Q-SEC-4). */
     public static final String FIELD_WRONG_PASSWORD = "WRONG_PASSWORD";
@@ -206,7 +211,9 @@ public final class ErrorCodes {
     public static final String CONVERSION_EXISTS = "CONVERSION_EXISTS";
     /** 422: the conversion of a barcode follows from its content and is changed only there (FM-P-4). */
     public static final String BARCODE_CONVERSION_READ_ONLY = "BARCODE_CONVERSION_READ_ONLY";
-    /** 422: no chain of conversions leads from unit {0} to unit {1} for product {2}, a dash without product (FM-U-4). */
+    /**
+     * 422: no chain of conversions leads from unit {0} to unit {1} for product {2}, a dash without product (FM-U-4).
+     */
     public static final String CONVERSION_NOT_FOUND = "CONVERSION_NOT_FOUND";
     /** 422: the amount converted from unit {0} to unit {1} is too large or too small to be stored. */
     public static final String CONVERSION_OUT_OF_RANGE = "CONVERSION_OUT_OF_RANGE";
