@@ -19,6 +19,11 @@ export function problem(status: number, code: string): Response {
   return problemResponse(status, code, serverText(`server.error.${code}`));
 }
 
+/** A problem whose text names something (the units of a conversion). */
+export function problemWith(status: number, code: string, ...args: string[]): Response {
+  return problemResponse(status, code, serverText(`server.error.${code}`, ...args));
+}
+
 export interface Violation {
   field: string;
   code: string;

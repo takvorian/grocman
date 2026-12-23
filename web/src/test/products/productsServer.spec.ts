@@ -84,4 +84,58 @@ describe('the test server of products (FM-P, FM-NU, FM-K-4)', () => {
     expect(await refusal('DELETE', `${PRODUCTS_PATH}/1`, undefined, 1)).toEqual([409, 'CONCURRENT_MODIFICATION']);
     expect(await refusal('DELETE', `${PRODUCTS_PATH}/2`, undefined, 0)).toEqual([204, '']);
   });
+
+  describe('barcodes, conversions and nutrition values (FM-P-4, FM-U, FM-NU-5)', () => {
+    const BARCODES = `${PRODUCTS_PATH}/2/barcodes`;
+    const post = (body: object) => refusal('POST', BARCODES, body);
+    const ofBarcodes = () => state.locations.units.conversions.filter(({ scope }) => scope === 'BARCODE');
+
+    it('FM-P-4, D40: what a barcode is refused for, in the order of the backend', async () => {
+      expect(await post({ amount: 0 })).toEqual([400, 'barcode NOT_NULL', 'amount POSITIVE']);
+      expect(await post({ barcode: 'x', lastPrice: -1 })).toEqual([400, 'lastPrice POSITIVE_OR_ZERO']);
+      expect(await post({ barcode: ' ', amount: 1 })).toEqual([400, 'barcode REQUIRED', 'unitId CONTENT_INCOMPLETE']);
+      expect(await post({ barcode: 'a/b', unitId: 1 })).toEqual([400, 'barcode BARCODE_INVALID', 'amount CONTENT_INCOMPLETE']);
+      expect(await post({ barcode: 'GRCY:p:1', storeId: 99 })).toEqual([400, 'barcode BARCODE_IS_LABEL', 'storeId UNKNOWN_ID']);
+      expect(await post({ barcode: 'x', amount: 1, unitId: 6 })).toEqual([400, 'unitId REFERENCE_INACTIVE']);
+      expect(await post({ barcode: '04001234567893' })).toEqual([409, 'barcode BARCODE_NOT_UNIQUE']);
+      expect(await refusal('POST', `${PRODUCTS_PATH}/99/barcodes`, { barcode: 'x' })).toEqual([404, 'NOT_FOUND']);
+      expect(await refusal('PUT', `${PRODUCTS_PATH}/1/barcodes/11`, { barcode: '', version: 9 }))
+        .toEqual([409, 'CONCURRENT_MODIFICATION']);
+      expect(await refusal('GET', '/api/v1/barcodes/unknown')).toEqual([404, 'BARCODE_NOT_FOUND']);
+    });
+
+    it('FM-P-4, D40 (e): the conversion of a barcode follows its content, the units of the product and its end', async () => {
+      expect((await answer('POST', BARCODES, { barcode: 'x', amount: 500, unitId: 1 })).status).toBe(201);
+      expect(ofBarcodes()).toHaveLength(1);
+      await answer('PUT', `${PRODUCTS_PATH}/2`, { ...flour, purchaseUnitId: 4 });
+      expect(ofBarcodes().at(-1)).toMatchObject({ fromUnitId: 4, factor: 500, toUnitId: 1 });
+      expect(await refusal('DELETE', `/api/v1/unit-conversions/${ofBarcodes().at(-1)?.id}`, undefined, 0))
+        .toEqual([422, 'BARCODE_CONVERSION_READ_ONLY']);
+      await answer('DELETE', `${PRODUCTS_PATH}/2`, undefined, state.products[1]!.version);
+      expect(ofBarcodes()).toHaveLength(1);
+      expect(state.barcodes.some(({ productId }) => productId === 2)).toBe(false);
+    });
+
+    it('FM-U-1, FM-U-3: a conversion exists once per owner; resolving refuses as the backend does', async () => {
+      const body = { fromUnitId: 4, factor: 2, toUnitId: 2 };
+      expect(await refusal('POST', '/api/v1/unit-conversions', { ...body, productId: 99 })).toEqual([400, 'productId UNKNOWN_ID']);
+      expect(await refusal('POST', '/api/v1/unit-conversions', { ...body, productId: 3 })).toEqual([409, 'CONVERSION_EXISTS']);
+      expect((await answer('POST', '/api/v1/unit-conversions', { ...body, productId: 4 })).status).toBe(201);
+      const resolve = (query: string) => refusal('GET', `/api/v1/unit-conversions/resolve?${query}`);
+      expect(await resolve('amount=1&from=99&to=98')).toEqual([400, 'from UNIT_UNKNOWN', 'to UNIT_UNKNOWN']);
+      expect(await resolve('amount=1&from=4&to=1&productId=3&barcode=MILK-2')).toEqual([400, 'barcode BARCODE_NOT_OF_PRODUCT']);
+      expect(await resolve('amount=1&from=4&to=1&barcode=none')).toEqual([400, 'barcode BARCODE_UNKNOWN']);
+      expect(await resolve('amount=1&from=4&to=1')).toEqual([422, 'CONVERSION_NOT_FOUND']);
+      expect(await resolve('amount=0.0001&from=1&to=2')).toEqual([422, 'CONVERSION_OUT_OF_RANGE']);
+      const { result, steps } = await (await answer('GET',
+        '/api/v1/unit-conversions/resolve?amount=1&from=4&to=1&productId=4')).json() as { result: number; steps: { level: string }[] };
+      expect([result, ...steps.map(({ level }) => level)]).toEqual([2000, 'PRODUCT', 'GLOBAL']);
+    });
+
+    it('FM-NU-5: without a table there is a reason, no refusal', async () => {
+      const response = await answer('GET', `${PRODUCTS_PATH}/2/nutrition?amount=1&unit=1`);
+      expect(await response.json()).toMatchObject({ computable: false, reason: 'NO_NUTRITION_TABLE' });
+      expect(await refusal('GET', `${PRODUCTS_PATH}/2/nutrition?amount=1&unit=99`)).toEqual([400, 'unit UNIT_UNKNOWN']);
+    });
+  });
 });

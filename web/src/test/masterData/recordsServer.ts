@@ -46,6 +46,8 @@ export interface NamedEndpoints<R extends NamedRecord, B> {
   response: (record: R) => unknown;
   nextId: () => number;
   created: (id: number, body: B) => R;
+  /** Runs after a record was changed or deleted: what follows from it elsewhere. */
+  changed?: () => void;
 }
 
 export interface Endpoints<R extends NamedRecord & { sortOrder: number }, B>
@@ -95,6 +97,7 @@ export function installNamedRecords<R extends NamedRecord, B extends { name: str
       return refusal ?? problem(404, 'NOT_FOUND');
     }
     replaceProperties(record, options.store(body as unknown as B));
+    options.changed?.();
     return jsonResponse(response(record));
   });
   server.on('DELETE', RECORD, (request, match) => {
@@ -107,6 +110,7 @@ export function installNamedRecords<R extends NamedRecord, B extends { name: str
       return problem(409, options.inUseCode);
     }
     records().splice(records().indexOf(record), 1);
+    options.changed?.();
     return noContent();
   });
 }
