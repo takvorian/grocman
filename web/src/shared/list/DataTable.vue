@@ -281,6 +281,12 @@ thead th {
   text-align: start;
 }
 
+/* the head of a number column ends where its numbers end, also on several lines */
+.data-table__cell--end .data-table__sort {
+  justify-content: flex-end;
+  text-align: end;
+}
+
 /* A column with a `width` may break inside a word, so its smallest width is that of the column definition. */
 .data-table__content--limited {
   overflow-wrap: anywhere;
