@@ -14,7 +14,9 @@ export interface StoreForm {
   active: boolean;
 }
 
-export const NEW_STORE: StoreForm = { name: '', color: NEW_STORE_COLOR, description: '', receiptText: '', active: true };
+export const NEW_STORE: StoreForm = {
+  name: '', color: NEW_STORE_COLOR, description: '', receiptText: '', active: true,
+};
 
 const SPACES = /\p{Zs}+/gu;
 

@@ -15,7 +15,9 @@ export { default as RecordSection } from './RecordSection.vue';
 export { default as ReferenceFailure } from './ReferenceFailure.vue';
 export { default as SectionHead } from './SectionHead.vue';
 export { useChosenRecord, type ChosenRecord } from './chosenRecord';
-export { useRecordActions, type ActionableRecord, type RecordActions, type RecordActionsOptions } from './recordActions';
+export {
+  useRecordActions, type ActionableRecord, type RecordActions, type RecordActionsOptions,
+} from './recordActions';
 export { useRecordChanges, type FieldChange, type RecordChanges, type RecordChangesOptions } from './recordChanges';
 export { useRecordOrder, type OrderListHandle, type RecordOrder, type RecordOrderOptions } from './recordOrder';
 export { useRecordPanel, type RecordPanelHandle, type RecordPanelProps, type RecordPanelState } from './recordPanel';

@@ -93,7 +93,8 @@ export async function loadGroupOrder(storeId?: number, signal?: AbortSignal): Pr
 }
 
 /** W10.3: the complete new order of a store, or the default one; a group not placed yet goes without version. */
-export async function saveGroupOrder(storeId: number | undefined, reordered: readonly GroupPlace[]): Promise<GroupOrder> {
+export async function saveGroupOrder(storeId: number | undefined,
+  reordered: readonly GroupPlace[]): Promise<GroupOrder> {
   const productGroups = reordered.map(({ id, version }) => ({ id, version }));
   return groupOrder(await call(api.saveProductGroupOrder({ query: { storeId }, body: { productGroups } })));
 }

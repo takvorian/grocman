@@ -59,10 +59,10 @@ const UNPROCESSABLE = 422;
 /**
  * W00.7: deleting with the usual question. A 409 `CONCURRENT_MODIFICATION` (someone changed it meanwhile) becomes a
  * message that says so; a business refusal (409/422, such as `KEY_IN_USE`) shows the server's `detail`; a 404 means
- * it is gone already: `done` runs as after a deletion. The focus stays with the row, or goes to the list once the row is
- * gone (Q-UX-1). After a refusal `refresh` runs (pass `list.reload`), so the
- * page shows what someone else changed. Everything else is thrown on to the global handler, and after a lost answer
- * `refresh` runs as well. One deletion at a time.
+ * it is gone already: `done` runs as after a deletion. The focus stays with the row, or goes to the list once the row
+ * is gone (Q-UX-1). After a refusal `refresh` runs (pass `list.reload`), so the page shows what someone else changed.
+ * Everything else is thrown on to the global handler, and after a lost answer `refresh` runs as well. One deletion at a
+ * time.
  */
 export function useDeletion(): Deletion {
   const { locale } = useText();

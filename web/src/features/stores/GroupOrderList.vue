@@ -84,9 +84,9 @@ function saved(before: readonly GroupPlace[], after: readonly GroupPlace[]): voi
 
 function reset({ id, name }: { id: number; name: string }): Promise<void> {
   return changes.run(async () => {
-    if (await confirm({ title: textKey('web.stores.order.resetTitle'), message: textKey('web.stores.order.resetMessage'),
-      args: [name], confirm: textKey('web.stores.order.reset'), cancel: textKey('web.confirm.cancel'),
-      destructive: true })) {
+    if (await confirm({ title: textKey('web.stores.order.resetTitle'),
+      message: textKey('web.stores.order.resetMessage'), args: [name], confirm: textKey('web.stores.order.reset'),
+      cancel: textKey('web.confirm.cancel'), destructive: true })) {
       await resetGroupOrder(id);
       await refresh();
     }
@@ -119,8 +119,8 @@ function reset({ id, name }: { id: number; name: string }): Promise<void> {
         <span v-if="group.description !== undefined" class="group-order__description">{{ group.description }}</span>
       </span>
       <span class="group-order__uses">{{ t('web.stores.group.uses', [format.number(group.usage.products)]) }}</span>
-      <UiMenuButton v-if="canWrite" :id="`product-group-actions-${group.id}`" :label="t('web.list.rowActions', [group.name])"
-        :entries="actions.entries(group)" :disabled="busy">
+      <UiMenuButton v-if="canWrite" :id="`product-group-actions-${group.id}`"
+        :label="t('web.list.rowActions', [group.name])" :entries="actions.entries(group)" :disabled="busy">
         <UiIcon name="more" />
       </UiMenuButton>
     </template>
