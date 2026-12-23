@@ -207,18 +207,21 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
   gap: var(--app-space-3);
 }
 
+/* Widths instead of flex bases: they make up the width the toolbar of the table compares with its own. */
 .list-filters > * {
-  flex: 0 1 12rem;
+  flex: 0 1 auto;
+  width: 10rem;
   min-width: 9rem;
 }
 
 .list-filters__search {
-  flex: 1 1 16rem;
+  flex-grow: 1;
+  width: 16rem;
 }
 
 .list-filters__range {
   display: flex;
-  flex: 0 1 20rem;
+  width: 20rem;
   gap: var(--app-space-2);
   margin: 0;
   padding: 0;
@@ -249,6 +252,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
 
 .list-filters__reset {
   flex: none;
+  width: auto;
   min-width: 0;
 }
 </style>
