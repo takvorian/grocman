@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { isGroup, type NavigationItem } from '@/app/navigation/navigation';
+import { useRoute } from 'vue-router';
+import { partShown } from '@/app/navigation/access';
+import { isGroup, type NavigationItem, type NavigationPage } from '@/app/navigation/navigation';
 import { useText } from '@/shared/i18n';
 import { UiIcon } from '@/shared/ui';
 
@@ -7,6 +9,18 @@ import { UiIcon } from '@/shared/ui';
 defineProps<{ items: readonly NavigationItem[] }>();
 const emit = defineEmits<{ navigate: [] }>();
 const { t } = useText();
+const route = useRoute();
+const ACTIVE = 'app-nav__link--active';
+
+/** The router marks the entry of the page; while the address names a part of it, the entry of the part is marked. */
+function marks(page: NavigationPage): Record<string, unknown> {
+  const part = partShown(route);
+  if (part === undefined) {
+    return { exactActiveClass: ACTIVE };
+  }
+  const shown = part.route === page.route;
+  return { exactActiveClass: '', class: { [ACTIVE]: shown }, 'aria-current': shown ? 'page' : undefined };
+}
 </script>
 
 <template>
@@ -31,8 +45,8 @@ const { t } = useText();
           <ul class="app-nav__list app-nav__list--nested">
             <li v-for="child in item.children" :key="child.key">
               <RouterLink
+                v-bind="marks(child)"
                 class="app-nav__link app-nav__link--nested"
-                exact-active-class="app-nav__link--active"
                 :to="{ name: child.route }"
                 @click="emit('navigate')"
               >
