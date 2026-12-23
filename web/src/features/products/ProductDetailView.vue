@@ -1,0 +1,148 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useSessionStore } from '@/app/stores/session';
+import { RecordUnavailable } from '@/shared/form';
+import { useFormat } from '@/shared/format';
+import { enumKey, textKey, useText } from '@/shared/i18n';
+import { RecordMessage, useRecordActions, useRecordChanges, useRecordPanel } from '@/shared/record';
+import { UiBadge, UiButton, UiMessage, UiPageHeader, UiTabs, type MenuAction } from '@/shared/ui';
+import { useProductChoices, type ProductChoices } from './productChoices';
+import {
+  NEW_PRODUCT, PRODUCT_LABELS, productBody, productRules, productValues, type ProductForm,
+} from './productForm';
+import type { ProductPage } from './productPage';
+import { deleteProduct, loadProduct, updateProduct, type Product } from './productsApi';
+import { PRODUCT_TABS } from './productTabs';
+import ProductTags from './ProductTags.vue';
+import { ProductsRoute } from './routeNames';
+
+/**
+ * W04: one product – its name, tags and state, the actions "copy" and "delete" (W04.7: one that is in use is
+ * deactivated instead) and its tabs (W04.1, `PRODUCT_TABS`). The tab is in the query, so changing it keeps the page and
+ * its input.
+ */
+const { t } = useText();
+const format = useFormat();
+const route = useRoute();
+const router = useRouter();
+/** Fixed while the page is open: input is not thrown away because a permission changed; the server refuses it. */
+const canWrite = useSessionStore().holdsAny(['MASTERDATA_WRITE']);
+
+const revision = ref(0);
+/** Everything that shows the product reads it again. */
+function refresh(): Promise<void> {
+  revision.value += 1;
+  return Promise.resolve();
+}
+const changes = useRecordChanges({ refresh });
+
+const panel = useRecordPanel<Product, ProductForm>({
+  idParam: String(route.params.id), canWrite, changes, chosenHere: false,
+  get revision() {
+    return revision.value;
+  },
+}, {
+  id: 'product',
+  initial: NEW_PRODUCT,
+  rules: productRules(() => choices),
+  labels: PRODUCT_LABELS,
+  unordered: ['keyIds'],
+  load: loadProduct,
+  save: (id, values, { version = 0 }) => {
+    const saving = updateProduct(id, { ...productBody(values), version });
+    return choices?.saving(saving) ?? saving;
+  },
+  values: productValues,
+  counts: ({ usage, pictureFileId }) => ({ usage, pictureFileId }),
+  changed: () => void refresh(),
+  conflict: textKey('web.products.picture.conflict'),
+});
+const { record: product, routed } = panel;
+const choices: ProductChoices | undefined = canWrite ? useProductChoices(() => panel.form, () => product.value)
+  : undefined;
+const page: ProductPage = { panel, canWrite, choices };
+
+const actions = useRecordActions<Product>({
+  chosen: {
+    async dropDeleted() {
+      panel.handle.discardInput();
+      await router.push({ name: ProductsRoute.LIST });
+    },
+    takeOwnChanges([before], [saved]) {
+      if (before !== undefined && saved !== undefined) {
+        panel.handle.takeOwnChange(before, saved);
+      }
+    },
+  },
+  section: { changes, refresh },
+  isUsed: ({ usage }) => usage.total > 0,
+  remove: deleteProduct,
+  activation: {
+    inUseCode: 'PRODUCT_IN_USE',
+    load: loadProduct,
+    save: (current, active) => updateProduct(current.id,
+      { ...productBody(productValues(current)), active, version: current.version }),
+  },
+});
+/** FM-P-8: "delete" where the product may be deleted, else "deactivate". */
+const retire = computed<MenuAction | undefined>(() => {
+  const offered = product.value === undefined ? [] : actions.entries(product.value)
+    .filter((entry): entry is MenuAction => entry.kind === 'action');
+  return offered.find(({ id }) => id === 'delete') ?? offered.find(({ id }) => id === 'deactivate');
+});
+
+const tab = computed(() => PRODUCT_TABS.find(({ name }) => name === route.query.tab) ?? PRODUCT_TABS[0]);
+const tabs = computed(() => PRODUCT_TABS.map(({ name, label, count }) => {
+  const entries = product.value === undefined ? undefined : count?.(product.value);
+  return { value: name, label: t(label), count: entries === undefined ? undefined : format.number(entries) };
+}));
+
+function showTab(name: string): void {
+  void router.push({ query: { ...route.query, tab: name === PRODUCT_TABS[0].name ? undefined : name } });
+}
+</script>
+
+<template>
+  <RecordUnavailable v-if="routed.unavailable.value" :record="routed" :to="{ name: ProductsRoute.LIST }" />
+  <template v-else>
+    <UiPageHeader :title="product?.name ?? t('web.products.product')">
+      <template v-if="canWrite && product !== undefined" #actions>
+        <UiButton variant="secondary" :label="t('web.products.copy.action')"
+          @click="router.push({ name: ProductsRoute.COPY, params: { id: product.id } })" />
+        <UiButton v-if="retire !== undefined" :variant="retire.id === 'delete' ? 'danger' : 'secondary'"
+          :icon="retire.icon" :label="retire.label" :disabled="panel.busy.value" @click="retire.select()" />
+      </template>
+    </UiPageHeader>
+    <p v-if="product === undefined">{{ t('web.products.loading') }}</p>
+    <div v-else class="product">
+      <div v-if="!product.active || product.kind === 'DISH' || product.keys.length > 0" class="product__marks">
+        <UiBadge v-if="!product.active" tone="muted">{{ t('web.products.inactive') }}</UiBadge>
+        <UiBadge v-if="product.kind === 'DISH'">{{ t(enumKey('ProductKind', product.kind)) }}</UiBadge>
+        <ProductTags v-if="product.keys.length > 0" :tags="product.keys" />
+      </div>
+      <UiMessage v-if="!canWrite" tone="info" politeness="polite">
+        {{ t('web.products.readOnly', [t(enumKey('Permission', 'MASTERDATA_WRITE'))]) }}
+      </UiMessage>
+      <RecordMessage :changes="changes" :actions="actions" />
+      <UiTabs :model-value="tab.name" :tabs="tabs" :label="t('web.products.tab.label')" @update:model-value="showTab">
+        <component :is="tab.component" :product="product" :page="page" />
+      </UiTabs>
+    </div>
+  </template>
+</template>
+
+<style scoped>
+.product {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.product__marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  align-items: center;
+}
+</style>

@@ -102,7 +102,10 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     entry.version += 1;
   });
 
-  server.on('GET', KEYS_PATH, () => page(state.types.map(withCount)));
+  server.on('GET', KEYS_PATH, (request) => {
+    const usage = new URL(request.url).searchParams.get('usage');
+    return page(state.types.filter((type) => usage === null || type.usage === usage).map(withCount));
+  });
   server.on('GET', '/api/v1/booking-types', () => page(BOOKING_TYPES.map((bookingType) => {
     const type = owner(bookingType, -1);
     return { bookingType, required: type?.required ?? false, keys: [],
