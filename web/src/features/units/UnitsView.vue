@@ -130,7 +130,7 @@ function conversionDeleted(): Promise<void> {
         {{ t('web.units.conversions.gone') }}
       </UiMessage>
       <UnitPanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel" v-slot="{ unit }"
-        :id-param="chosen.param.value" :can-write="canWrite" :revision="revision"
+        :id-param="chosen.param.value" :can-write="canWrite" :revision="revision" :changes="section.changes"
         :chosen-here="chosen.chosenHere.value" @changed="refresh()">
         <ConversionList :unit="unit" :can-write="canWrite" :revision="revision"
           @add="openConversion({ fromUnit: unit })" @edit="openConversion({ conversion: $event })"

@@ -43,7 +43,7 @@ const resetOrder = (of: string) => changes.run(async () => {
 </script>
 
 <template>
-  <ListAndPanel>
+  <ListAndPanel equal>
     <template #list>
       <nav>
         <RecordLink v-for="id in IDS" :key="id" :chosen="first" :record-id="id">{{ firstName(id) }}</RecordLink>
@@ -74,10 +74,12 @@ const resetOrder = (of: string) => changes.run(async () => {
     </template>
     <template #panel>
       <ThingPanel v-if="first.param.value !== undefined" :key="first.param.value" ref="firstPanel"
-        :id-param="first.param.value" :can-write="true" :revision="revision" :chosen-here="first.chosenHere.value"
+        :id-param="first.param.value" :can-write="true" :revision="revision" :changes="changes"
+        :chosen-here="first.chosenHere.value"
         @changed="refresh()" />
       <ThingPanel v-if="second.param.value !== undefined" :key="second.param.value" ref="secondPanel"
-        :id-param="second.param.value" :can-write="false" :revision="revision" :chosen-here="second.chosenHere.value" />
+        :id-param="second.param.value" :can-write="false" :revision="revision" :changes="changes"
+        :chosen-here="second.chosenHere.value" />
     </template>
   </ListAndPanel>
   <RecordCreateDialog :open="creating" :title="t('web.demo.new')" :form="form" :initial="empty"

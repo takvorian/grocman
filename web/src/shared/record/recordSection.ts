@@ -19,7 +19,8 @@ export interface RecordSection<R> {
   readonly revision: Readonly<Ref<number>>;
   /**
    * The changes outside a form: for `RecordOrderList`, `useRecordActions` and changes of the page's own, with one
-   * `RecordMessage`. A refusal runs `refresh`.
+   * `RecordMessage`. A refusal runs `refresh`. The panel takes them too (`:changes`): while it saves they are blocked,
+   * and its save waits for the one that runs.
    */
   readonly changes: RecordChanges;
   /** The dialog of a new record is open. */
@@ -47,10 +48,22 @@ export function useRecordSection<R extends { id: number }>({ chosen, reload }: R
   const revision = ref(0);
   const creating = ref(false);
   const changes = useRecordChanges({ refresh });
+  const reading = ref(0);
+  changes.blockedBy(() => reading.value > 0);
+
+  /** Until the table is up to date its rows have outdated versions, so their menus and the order are blocked. */
+  async function readTable(options?: { toFirstPage?: boolean }): Promise<void> {
+    reading.value += 1;
+    try {
+      await reload(options);
+    } finally {
+      reading.value -= 1;
+    }
+  }
 
   function refresh(): Promise<void> {
     revision.value += 1;
-    return reload();
+    return readTable();
   }
 
   return {
@@ -63,11 +76,11 @@ export function useRecordSection<R extends { id: number }>({ chosen, reload }: R
       creating.value = false;
       await chosen.showCreated(record.id, save);
       revision.value += 1;
-      await reload({ toFirstPage: true });
+      await readTable({ toFirstPage: true });
     },
     orderSaved(before, saved) {
       chosen.takeOwnChanges(before, saved);
-      void reload();
+      void readTable();
     },
   };
 }

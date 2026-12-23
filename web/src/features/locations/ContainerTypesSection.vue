@@ -113,7 +113,7 @@ const containerTypes = useListView({
       </template>
       <template #panel>
         <ContainerTypePanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
-          :id-param="chosen.param.value" :can-write="canWrite" :revision="revision"
+          :id-param="chosen.param.value" :can-write="canWrite" :revision="revision" :changes="section.changes"
           :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
         <PageNote v-else placeholder>{{ canWrite ? t('web.locations.containerType.choose')
           : t('web.locations.containerType.chooseToView') }}</PageNote>

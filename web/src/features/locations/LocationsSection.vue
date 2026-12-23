@@ -119,7 +119,7 @@ const locations = useListView({
       </template>
       <template #panel>
         <LocationPanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
-          :id-param="chosen.param.value" :can-write="canWrite" :revision="revision"
+          :id-param="chosen.param.value" :can-write="canWrite" :revision="revision" :changes="section.changes"
           :chosen-here="chosen.chosenHere.value" @changed="section.refresh()" />
         <PageNote v-else placeholder>{{ canWrite ? t('web.locations.location.choose')
           : t('web.locations.location.chooseToView') }}</PageNote>

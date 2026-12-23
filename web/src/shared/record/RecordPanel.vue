@@ -3,12 +3,13 @@ import { computed, useId, useTemplateRef, watchPostEffect } from 'vue';
 import { FormActions, FormStatus } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import { UiButton } from '@/shared/ui';
+import RecordMessage from './RecordMessage.vue';
 import type { RecordPanelState } from './recordPanel';
 
 /**
  * W07.1, W08.1: the chosen record beside its list (`useRecordPanel`): its heading, then the form with `canWrite`, else
  * the facts as text (slot `facts`: `<dt>`/`<dd>` pairs), then the slot `beside` for what is not saved with the form (the
- * logo of a store, changed with `panel.change`), then the slot `usage`, a sentence on where it is used. A record that is
+ * logo of a store, changed with `panel.change`, whose refusal is said above it), then the slot `usage`, a sentence on where it is used. A record that is
  * gone or could not be loaded says so instead.
  */
 const props = defineProps<{
@@ -53,6 +54,7 @@ const text = computed(() => (record.value === undefined || routed.unavailable.va
         <FormActions :form="form" @cancel="form.reset()" />
       </form>
       <dl v-else class="record-panel__facts"><slot name="facts" :record="record" /></dl>
+      <RecordMessage :changes="panel.besideMessage" />
       <slot name="beside" :record="record" />
       <p v-if="$slots.usage" class="record-panel__usage"><slot name="usage" :record="record" /></p>
     </template>

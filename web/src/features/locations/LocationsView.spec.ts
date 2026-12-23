@@ -449,6 +449,92 @@ describe('the order of the locations (W08.1)', () => {
     expect(screen.queryByText(CONFLICT)).toBeNull();
   });
 
+  it('W08.1, W00.7: a move is blocked while the panel saves, and possible afterwards', async () => {
+    const save = holdAnswers('PUT', `${LOCATIONS_PATH}/3`);
+    const { user, server } = await renderChosen('Location', 3, 'Pantry', { before: save.before });
+    await openOrder(user, 'Locations');
+    await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), '!');
+    await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
+    const up = screen.getByRole('button', { name: 'Move “Pantry” up' });
+    await vi.waitFor(() => expect(up).toHaveAttribute('aria-disabled', 'true'));
+    await user.click(up);
+    expect(server.requestsTo('PUT', ORDER_PATH)).toHaveLength(0);
+    save.open();
+    await readyToMove('Move “Pantry!” up');
+    await user.click(screen.getByRole('button', { name: 'Move “Pantry!” up' }));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', ORDER_PATH)).toHaveLength(1));
+    await readyToMove('Move “Pantry!” up');
+    expect(orderOf(orderList('Locations in their order'))).toEqual(['Fridge', 'Pantry!', 'Freezer', 'Café shelf']);
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+  });
+
+  it('W08.3, W00.7: the row menus are blocked while the panel saves and until the table shows the new versions',
+    async () => {
+      let hold = false;
+      const save = holdAnswers('PUT', `${LOCATIONS_PATH}/3`, () => !hold);
+      const table = holdAnswers('GET', LOCATIONS_PATH, () => hold);
+      const { user, state } = await renderChosen('Location', 3, 'Pantry', { before: (server) => {
+        save.before(server);
+        table.before(server);
+      } });
+      const menu = (name: RegExp) => within(locationTable()).getByRole('button', { name });
+      await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), '!');
+      await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(menu(/^Actions for Pantry/)).toBeDisabled());
+      hold = true;
+      save.open();
+      await screen.findByRole('heading', { name: 'Location “Pantry!”' });
+      await settle();
+      expect(menu(/^Actions for Pantry$/)).toBeDisabled(); // the row still has the version before
+      table.open();
+      await vi.waitFor(() => expect(menu(/^Actions for Pantry!/)).toBeEnabled());
+      await chooseAction(user, locationTable(), 'Pantry!', 'Deactivate');
+      await vi.waitFor(() => expect(state.locations[2]).toMatchObject({ name: 'Pantry!', active: false, version: 2 }));
+      await settle();
+      expect(screen.queryByText(CONFLICT)).toBeNull();
+    });
+
+  it.each([
+    ['a move', ORDER_PATH],
+    ['"deactivate"', `${LOCATIONS_PATH}/3`],
+  ])('W08.1, W08.3, W00.7: the panel\'s "save" waits for %s that runs, and is no conflict', async (change, path) => {
+    let held = 0;
+    const answer = holdAnswers('PUT', path, () => (held += 1) === 1); // the save itself may have the same address
+    const { user, server, state } = await renderChosen('Location', 3, 'Pantry', { before: answer.before });
+    await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), '!');
+    if (change === 'a move') {
+      await openOrder(user, 'Locations');
+      await user.click(screen.getByRole('button', { name: 'Move “Pantry” up' }));
+    } else {
+      await chooseAction(user, locationTable(), 'Pantry', 'Deactivate');
+    }
+    await vi.waitFor(() => expect(held).toBe(1));
+    const saves = () => server.requestsTo('PUT', `${LOCATIONS_PATH}/3`).length;
+    const before = saves();
+    await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(saves()).toBe(before);
+    answer.open();
+    await screen.findByRole('heading', { name: 'Location “Pantry!”' });
+    expect(state.locations[2]).toMatchObject({ name: 'Pantry!', version: 2 });
+    expect(screen.queryByText(/^Someone else has changed/)).toBeNull();
+  });
+
+  it('W08.3, W00.7: "save" pressed while the location is being deleted sends nothing afterwards', async () => {
+    const removal = holdAnswers('DELETE', `${LOCATIONS_PATH}/3`);
+    const { user, server, notices } = await renderChosen('Location', 3, 'Pantry', { before: removal.before });
+    await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), '!');
+    await chooseAction(user, locationTable(), 'Pantry', 'Delete');
+    await answerDeletion(user, 'Pantry');
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await user.click(panel('Location “Pantry”').getByRole('button', { name: 'Save' }));
+    removal.open();
+    await vi.waitFor(() => expect(names(locationTable())).not.toContain('Pantry'));
+    await settle();
+    expect(server.requestsTo('PUT', `${LOCATIONS_PATH}/3`)).toHaveLength(0);
+    expect(notices.notices).toEqual([]);
+  });
+
   it('W08.1: "done" pressed while an order is saved still leads to the new order in the table', async () => {
     const save = holdAnswers('PUT', ORDER_PATH);
     const { user } = await renderPage('/locations', { before: save.before });
@@ -624,6 +710,13 @@ describe('container types (W08.4)', () => {
 });
 
 describe('two lists on one page (W08, W00.7)', () => {
+  it('W08: an empty parameter of one list leaves the record of the other', async () => {
+    const { router } = await renderChosen('Container type', 1, 'Clip jar 1 l',
+      { path: '/locations?location=&containerType=1' });
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ containerType: '1' }));
+    expect(screen.queryByText(/no longer exists/)).toBeNull();
+  });
+
   it('W08, W00.7: one record of the page is chosen; leaving a dirty form for the other list asks once', async () => {
     const { user, router } = await renderChosen('Location', 3, 'Pantry');
     await user.type(panel('Location “Pantry”').getByRole('textbox', { name: 'Name' }), 'x');

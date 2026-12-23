@@ -1,11 +1,13 @@
-import { screen, within } from '@testing-library/vue';
+import { render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { ApiError } from '@/api';
+import { useSessionStore } from '@/app/stores/session';
 import { renderApp, settle } from '@/test/app';
 import { DEMO_TEXTS } from '@/test/demo/demoServer';
 import { testUser } from '@/test/fakeServer';
 import { recordDemoFeature, resetThings, things, type Place, type Thing } from '@/test/record/recordDemo';
+import ListAndPanel from './ListAndPanel.vue';
 import type { useRecordSection } from './recordSection';
 
 async function renderRecords(path = '/records') {
@@ -22,7 +24,10 @@ const nameField = () => screen.getByRole('textbox', { name: 'Name' });
 const order = () => within(screen.getByRole('list', { name: 'Demo items' })).getAllByRole('button', { name: /^Move “[^”]*”$/ })
   .map((handle) => handle.getAttribute('aria-label')?.slice('Move “'.length, -1));
 
-beforeEach(resetThings);
+beforeEach(() => {
+  vi.restoreAllMocks();
+  resetThings();
+});
 
 describe('the chosen record in the address (W07.1, W08.1)', () => {
   it('W07.1, Q-UX-1: a link chooses the record; its heading takes the focus, also when it is already shown', async () => {
@@ -78,8 +83,54 @@ describe('an address that names a record of each list (W08, W00.7)', () => {
   });
 });
 
+describe('an address with an empty or a repeated parameter (W08)', () => {
+  it.each([
+    ['/records?first=&second=2', 'Two', { second: '2' }],
+    ['/records?first&second=2', 'Two', { second: '2' }],
+    ['/records?first=1&first=2', 'One', { first: '1' }],
+    ['/records?first=1&first=2&second=3', 'One', { first: '1' }],
+    ['/records?second=2&second=3', 'Two', { second: '2' }],
+  ])('W08: an empty one is absent, a repeated one its first value: %s', async (path, name, query) => {
+    const { router } = await renderRecords(path);
+    await heading(name);
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual(query));
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('the layout of a list and its panel (Q-UX-1)', () => {
+  it('Q-UX-1, W10: the list takes the larger share, or both the same', async () => {
+    const { container, rerender } = render(ListAndPanel);
+    const layout = container.firstElementChild;
+    expect(layout).not.toHaveClass('list-and-panel--equal');
+    await rerender({ equal: true });
+    expect(layout).toHaveClass('list-and-panel--equal');
+  });
+});
+
 describe('content of the panel beside the form (W10.1)', () => {
   const logo = () => screen.getByRole('button', { name: 'New logo' });
+  /** It speaks of the record and the form, not of a list that shows the current state. */
+  const BESIDE_CONFLICT = /^Someone else has changed this entry in the meantime.*If the form has unsaved input/;
+
+  /** Holds the answer to a new logo, which is `refusal` or the saved record. */
+  function holdLogo(refusal?: ApiError): () => void {
+    const saveLogo = things.saveLogo;
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    things.saveLogo = async (thing, value) => {
+      await gate;
+      if (refusal !== undefined) {
+        throw refusal;
+      }
+      return saveLogo(thing, value);
+    };
+    return () => open();
+  }
+  const tooLarge = () => new ApiError(413, 'FILE_TOO_LARGE', 'The file is too large.');
 
   it('W10.1, W00.7: a change saved beside the form keeps its input and is no conflict for it', async () => {
     const { user } = await renderRecords('/records?first=1');
@@ -120,11 +171,156 @@ describe('content of the panel beside the form (W10.1)', () => {
     await heading('One');
     Object.assign(things.records[0]!, { name: 'Uno', version: 1 });
     await user.click(logo());
-    expect(await screen.findByText(/Someone else has changed these entries/)).toBeInTheDocument();
+    expect(await screen.findByText(BESIDE_CONFLICT)).toBeInTheDocument();
     await heading('Uno');
     await vi.waitFor(() => expect(logo()).toBeEnabled());
     await user.click(logo());
     expect(await screen.findByText('new')).toBeInTheDocument();
+  });
+
+  it('W10.1, W00.7: refused beside a form with input: the text fits, the input stays; without it the change works',
+    async () => {
+      const { user } = await renderRecords('/records?first=1');
+      await heading('One');
+      await user.type(nameField(), '!');
+      Object.assign(things.records[0]!, { name: 'Uno', version: 1 });
+      await user.click(logo());
+      expect(await screen.findByText(BESIDE_CONFLICT)).toBeInTheDocument();
+      expect(screen.queryByText(/The list now shows/)).toBeNull();
+      await settle();
+      expect(nameField()).toHaveValue('One!');
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await heading('Uno'); // what the message advises leads on at once
+      await user.click(logo());
+      expect(await screen.findByText('new')).toBeInTheDocument();
+      expect(screen.queryByText(BESIDE_CONFLICT)).toBeNull();
+    });
+
+  it('W10.1, W00.7: one change at a time; the lists read again once it is saved', async () => {
+    const open = holdLogo();
+    const saveLogo = vi.spyOn(things, 'saveLogo');
+    const loadAll = vi.spyOn(things, 'loadAll');
+    await renderRecords('/records?first=1');
+    await heading('One');
+    await settle();
+    loadAll.mockClear();
+    const button = logo();
+    button.click();
+    button.click(); // before the page has drawn the button as disabled
+    await settle();
+    expect(saveLogo).toHaveBeenCalledTimes(1);
+    expect(loadAll).not.toHaveBeenCalled();
+    open();
+    await vi.waitFor(() => expect(loadAll).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('new')).toBeInTheDocument();
+  });
+
+  it('W10.1, W00.7: choosing another record waits for the change; the lists read again', async () => {
+    const open = holdLogo();
+    const { user, router, notices } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.click(logo());
+    await user.click(screen.getByRole('link', { name: 'first 2' }));
+    expect(await screen.findByText(/^Saving\. The page changes/)).toBeInTheDocument();
+    expect(router.currentRoute.value.query).toEqual({ first: '1' });
+    const loadAll = vi.spyOn(things, 'loadAll');
+    open();
+    await heading('Two');
+    await vi.waitFor(() => expect(loadAll).toHaveBeenCalled());
+    await settle();
+    expect(screen.queryByText(/was not saved/)).toBeNull();
+    expect(notices.notices).toEqual([]);
+  });
+
+  it('W10.1, W00.7: a refusal after the user chose another record is said with the name of the record', async () => {
+    const open = holdLogo(tooLarge());
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.click(logo());
+    await user.click(screen.getByRole('link', { name: 'first 2' }));
+    await screen.findByText(/^Saving\. The page changes/);
+    open();
+    await heading('Two');
+    const notice = await screen.findByText('The change to “One” was not saved: The file is too large.');
+    expect(screen.getAllByText(/The file is too large/)).toHaveLength(1);
+    await user.click(within(notice.closest<HTMLElement>('.notice-area__item')!).getByRole('button'));
+    expect(screen.queryByText(/The file is too large/)).toBeNull();
+  });
+
+  it('W10.1, W00.7: leaving the page waits, too, and the refusal is said on the next page; not to the next user',
+    async () => {
+      const open = holdLogo(new ApiError(409, 'CONCURRENT_MODIFICATION', 'stale'));
+      const { user, router } = await renderRecords('/records?first=1');
+      await heading('One');
+      await user.click(logo());
+      const leaving = router.push('/');
+      await settle();
+      expect(router.currentRoute.value.path).toBe('/records');
+      open();
+      await leaving;
+      expect(router.currentRoute.value.path).toBe('/');
+      expect(await screen.findByText(/^The change to “One” was not saved: Someone else has changed this entry/))
+        .toBeInTheDocument();
+      await useSessionStore().expire();
+      await vi.waitFor(() => expect(screen.queryByText(/The change to “One”/)).toBeNull());
+    });
+
+  it('W10.1, W00.7: a refusal the user has read in the panel is not said again when leaving', async () => {
+    things.saveLogo = () => Promise.reject(tooLarge());
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.click(logo());
+    expect(await screen.findByText('The file is too large.')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'first 2' }));
+    await heading('Two');
+    await settle();
+    expect(screen.queryByText(/The file is too large/)).toBeNull();
+  });
+
+  it('W10.1, W00.7: a refusal under the question about the input is read by staying, so it is not said again',
+    async () => {
+      const open = holdLogo(tooLarge());
+      const { user } = await renderRecords('/records?first=1');
+      await heading('One');
+      await user.type(nameField(), '!');
+      await user.click(logo());
+      await user.click(screen.getByRole('link', { name: 'first 2' }));
+      open();
+      let question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+      await user.click(within(question).getByRole('button', { name: 'Keep editing' }));
+      expect(await screen.findByText('The file is too large.')).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await user.click(screen.getByRole('link', { name: 'first 2' }));
+      question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+      await user.click(within(question).getByRole('button', { name: 'Discard changes' }));
+      await heading('Two');
+      await settle();
+      expect(screen.queryByText(/The file is too large/)).toBeNull();
+    });
+
+  it('W10.1, W00.7: "save" pressed during a change and then leaving: both are done, nothing is asked', async () => {
+    const open = holdLogo();
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    await user.type(nameField(), '!');
+    await user.click(logo());
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('link', { name: 'first 2' }));
+    open();
+    await heading('Two');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(things.records[0]).toMatchObject({ name: 'One!', logo: 'new', version: 2 });
+  });
+
+  it('W10.1, W08.1: the order is blocked while a change beside the form runs', async () => {
+    const open = holdLogo();
+    const { user } = await renderRecords('/records?first=1');
+    await heading('One');
+    const down = await screen.findByRole('button', { name: 'Move “One” down' });
+    await user.click(logo());
+    expect(down).toHaveAttribute('aria-disabled', 'true');
+    open();
+    await vi.waitFor(() => expect(down).not.toHaveAttribute('aria-disabled'));
   });
 
   it('W10.1: a record deleted by someone else is gone for a change beside the form, too', async () => {
