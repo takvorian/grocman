@@ -6,4 +6,6 @@ export interface ChoiceOption {
   short?: string;
   /** Language of the label (`lang`), e.g. language names in their own language. */
   lang?: string;
+  /** `#RRGGBB`: `UiMultiSelect` shows the label on this colour (FM-K-4: tags). */
+  color?: string;
 }
