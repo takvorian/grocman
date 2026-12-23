@@ -430,11 +430,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   automatically. Routes are child routes of the shell (path without leading `/`, lazy `component: () => import(…)`).
   Navigation entry, icon, breadcrumb, document title and permission come from `src/app/navigation/navigation.ts`
   (W00.2): an entry appears when its route exists and the user holds one of its `permissions`; without permission the
-  URL shows "no access". Sub-pages add `meta: { permissions, titleKey }`. Never hide only in the template what the route
-  would still open. An entry that is a part of another page has a route of its own that redirects to the page with a
-  hash, and names it with `partOf: { route, hash }`: mark, breadcrumb and document title follow the hash. The page leads
-  to the part itself: `<RecordSection>` exposes its `heading`, which takes the focus through `revealHeading` (example
-  `features/stores/StoresView.vue`, also for a second click on the entry).
+  URL shows "no access". Sub-pages add `meta: { permissions, titleKey }`. A sub-page of a navigation entry sets
+  `meta.under: '<route name>'`: breadcrumb and navigation mark follow, and the page needs the permissions of that entry
+  plus its own (`requiredPermissions`); never repeat the entry's permission in the route. Never hide only in the
+  template what the route would still open. An entry that is a part of another page has a route of its own that
+  redirects to the page with a hash, and names it with `partOf: { route, hash }`: mark, breadcrumb and document title
+  follow the hash. The page leads to the part itself: `<RecordSection>` exposes its `heading`, which takes the focus
+  through `revealHeading` (example `features/stores/StoresView.vue`, also for a second click on the entry).
 - Server calls only through `@/api`: `await call(api.someOperation({ path, query, body }))` returns the data or throws
   `ApiError` (`status`, `code`, `detail`, `fieldErrors`/`errorsOf(field)`, `retryAfterSeconds`; client codes
   `NETWORK`, `TIMEOUT`, `ABORTED`, `UNEXPECTED_RESPONSE` for a 2xx without the expected JSON). The wrapper sends
@@ -517,7 +519,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   once. CSV export: German `;` and decimal comma, English `,` and decimal point, UTF-8 with BOM, CRLF, formula cells
   neutralised, at most `EXPORT_ROW_LIMIT` rows. At 768 px the table scrolls inside its region with the first column
   sticky. The column chooser is an absolutely positioned popup: no ancestor of a list may clip or scroll in itself,
-  except the table's own region.
+  except the table's own region. The tools (columns, export) stand beside the filters only if everything fits on one
+  line; a choice filter is as wide as its longest choice, between 10 and 18 rem. Filters whose choices are loaded show a
+  failure with one `<ReferenceFailure>` above the list (`features/products/productFilters.ts`).
 - Forms (W00.7): `useForm({ id, initial, rules, labels, unordered, save, saved, reload })` from `@/shared/form`.
   `form.bind('path')` binds any field: `UiTextField`, `UiTextArea`, `UiSelectField`, `UiCheckbox`, `UiMultiSelect`
   (`string[]`), `UiDecimalField` (`fractionDigits`, `min`, `max`; value a canonical decimal string such as `'1234.5'`,
@@ -543,19 +547,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
   `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
   holds the remembered views).
-- How to build an edit page: load the resource in `onMounted` from the route parameter through
-  `useRoutedRecord({ reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`,
-  `record.guard(…)` in `save`, `record.run(…)` for other
-  actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record :to>` in place of the
-  page: a 404 (or a 400 for the id while loading) is "not found", any other failure "could not be loaded" with "try
-  again", never an endless loading text or a global error; breadcrumb and document title follow
-  (`showPageState`). Then `form.load(values, version)`,
-  fields bound with `form.bind`, `<FormStatus :form>` and `<FormActions :form @cancel>` at the end, `form.submit()` in
-  the submit handler (the saved resource or `undefined`), then navigate. A routed page belongs to its path: `/x/7` →
-  `/x/8` creates it anew (a dirty form asks first, the focus moves to its `h1`), a change of the query keeps it, so a
-  page with tabs keeps the tab in the query, not in a child route. Examples `src/test/demo/DemoEditView.vue`, dialog
-  `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests `src/shared/form/useForm.spec.ts`; the demo feature
-  is test support only, never in the build.
+- How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({
+  reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`,
+  `record.run(…)` for other actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record
+  :to>` in place of the page: a 404 (or a 400 for the id while loading) is "not found", any other failure "could not be
+  loaded" with "try again", never an endless loading text or a global error; breadcrumb and document title follow
+  (`showPageState`). Then `form.load(values, version)`, fields bound with `form.bind`, `<FormStatus :form>` and
+  `<FormActions :form @cancel>` at the end, `form.submit()` in the submit handler (the saved resource or `undefined`),
+  then navigate. A routed page belongs to its path: `/x/7` → `/x/8` creates it anew (a dirty form asks first, the focus
+  moves to its `h1`), a change of the query keeps it, so a page with tabs keeps the tab in the query, not in a child
+  route. Tabs inside a page are `UiTabs` (the tabs of the shell, which are links to pages, are `AppSectionTabs`); a tab
+  of the product page is one entry in `features/products/productTabs.ts`. Examples `src/test/demo/DemoEditView.vue`,
+  dialog `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests `src/shared/form/useForm.spec.ts`; the demo
+  feature is test support only, never in the build.
 - Settings tabs (W23.1): the tab table is `src/app/navigation/sectionTabs.ts` (`SETTINGS_SECTION`, route names fixed
   for all milestones: `settingsGeneral`, `settingsStock`, `settingsShopping`, `settingsCooking`,
   `settingsNotifications`, `settingsBarcode`, `settingsLabels`, `settingsUsers`, `settingsTexts`, `settingsImport`,
@@ -617,7 +621,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   After a lost answer (network, timeout, 5xx) nobody knows whether the change was saved: `useRecordChanges` and
   `useDeletion` read the records again, once, and throw the error on to the global handler (`readAgainAfterLostAnswer`
   in `@/shared/composables/lostAnswer`); a refusal, a session answer, an aborted request and a defect do not trigger it.
-  Never write this again in a feature.
+  Never write this again in a feature. Actions beside the form of an edit page (deactivate, delete) send the newest
+  version the page has read, while a form with input keeps its own, so that saving it afterwards is answered with the
+  409; the page clears the message of its `changes` in `loaded` of `useRecordPanel` (example
+  `features/products/ProductDetailView.vue`).
 - Order (W08.1, W10.3, D37): it concerns all records, so `<OrderToggle>` shows `<RecordOrderList>` in place of the
   table; never drag handles in a filtered or paged table. A list that is always shown whole in its order (product
   groups, D39) is a `<RecordOrderList>` permanently, with `:editable` for readers and the row's link and menu in the
@@ -636,15 +643,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   the chosen value itself is shown at its field: pass a `FieldChange` as second argument. "Reload" of the form clears
   the message beside it. Files: `UiFileField` (setting `null` empties it), `requestTimeout(ms)` for the upload, pictures
   through `fileUrl(id)` from `@/api`.
-- Choices of a form: `useReferenceList(loadAll)` with `<ReferenceFailure>`; units: `loadAllUnits` from
-  `@/shared/units`. A list the API cannot search: `pageLocally` with `containsText`, which compares names by
-  `comparisonKey` (`@/shared/list`), the same rules as the backend's `UniqueNames.comparisonKey`: change both
-  together. Choices whose records are edited on the same page: the `useReferenceList` belongs to the page, not to
-  the form; after a change call `refresh()` (it reads once more after a running read, `load()` would drop the call),
-  and the form reads them again when it opens. A chosen record that is no longer available stays named
-  ("x (inactive)", "x (deleted)") but is refused by a rule of the form; an inactive one is allowed only where the
-  record already has it. When the server refuses the reference (`UNKNOWN_ID`, `REFERENCE_INACTIVE`), the choices and
-  the list are read again and the input stays (example `features/states/offeredStates.ts`).
+- Choices of a form: `useReferenceList(loadAll)` with `<ReferenceFailure>`; units: `loadAllUnits` from `@/shared/units`.
+  A list the API cannot search: `pageLocally` with `containsText`, which compares names by `comparisonKey`
+  (`@/shared/list`), the same rules as the backend's `UniqueNames.comparisonKey`: change both together. Choices whose
+  records are edited on the same page: the `useReferenceList` belongs to the page, not to the form; after a change call
+  `refresh()` (it reads once more after a running read, `load()` would drop the call), and the form reads them again
+  when it opens. A chosen record that is no longer available stays named ("x (inactive)", "x (deleted)") but is refused
+  by a rule of the form; an inactive one is allowed only where the record already has it. When the server refuses the
+  reference (`UNKNOWN_ID`, `REFERENCE_INACTIVE`), the choices and the list are read again and the input stays (example
+  `features/states/offeredStates.ts`). Choices that may name inactive or deleted records are built with
+  `useOfferedRecords`, a picture beside a record form with `usePictureUpload` (both `@/shared/record`). Defaults of a
+  new record are applied once, when their data has loaded, never again when the choices are read again
+  (`features/products/newProduct.ts`).
 - Two lists of one page that name or count each other (example `features/states/StatesView.vue`): each raises a
   revision when it changes, and the other list reads again on it, its open panel only if what it shows can have
   changed; never through the other's `section.refresh()`, which would answer back and loop.
