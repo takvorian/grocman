@@ -286,6 +286,16 @@ public final class ErrorCodes {
     /** Field: a JPEG with several scans (progressive) has too many pixels. */
     public static final String FIELD_IMAGE_TOO_COMPLEX = "IMAGE_TOO_COMPLEX";
 
+    // M1-B4: state transitions, bulk editing, CSV of products.
+    /** The product already has a transition for this action and from-state (FM-ST-1). */
+    public static final String TRANSITION_EXISTS = "TRANSITION_EXISTS";
+    /** Field: likewise, on the action or, when copying, on the product. */
+    public static final String FIELD_TRANSITION_EXISTS = TRANSITION_EXISTS;
+    /** Field: a transition leads to another state than the one it starts from (FM-ST-1). */
+    public static final String FIELD_STATE_UNCHANGED = "STATE_UNCHANGED";
+    /** Field: a transition that keeps the due date has no due days (FM-ST-1). */
+    public static final String FIELD_DUE_DATE_KEPT = "DUE_DATE_KEPT";
+
     private ErrorCodes() {
     }
 

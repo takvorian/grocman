@@ -5,6 +5,7 @@ import de.tiktak.grocman.masterdata.domain.RecordUse;
 import de.tiktak.grocman.masterdata.domain.RecordUseCounter;
 import de.tiktak.grocman.masterdata.persistence.ProductBarcodeRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.masterdata.persistence.ProductTransitionRepository;
 import de.tiktak.grocman.setting.domain.SettingDefinition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -64,6 +65,21 @@ public class ProductsConfig {
     @Bean
     RecordUseCounter barcodeStoreUses(ProductBarcodeRepository barcodes) {
         return RecordUseCounter.of(RecordUse.STORE_OTHER, barcodes::countByStores);
+    }
+
+    @Bean
+    RecordUseCounter transitionActionUses(ProductTransitionRepository transitions) {
+        return RecordUseCounter.of(RecordUse.ACTION_TRANSITIONS, transitions::countByActions);
+    }
+
+    @Bean
+    RecordUseCounter transitionStateUses(ProductTransitionRepository transitions) {
+        return RecordUseCounter.of(RecordUse.STATE_TRANSITIONS, transitions::countByStates);
+    }
+
+    @Bean
+    RecordUseCounter transitionLocationUses(ProductTransitionRepository transitions) {
+        return RecordUseCounter.of(RecordUse.LOCATION_OTHER, transitions::countByLocations);
     }
 
     @Bean

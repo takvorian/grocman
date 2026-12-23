@@ -11,7 +11,6 @@ import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductSpecifications;
-import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -33,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * (stock, bookings, recipes, shopping) reports it with a {@link RecordUseCounter} for one of the {@code PRODUCT_…}
  * uses of {@link RecordUse} and a foreign key to {@code product(id)}.
  *
- * <p>Barcodes ({@link ProductBarcodeService}) and conversions belong to the product and are deleted with it; they are
- * no use that keeps it (FM-P-8 names stock, bookings, recipes and shopping). Every save of a product brings the
+ * <p>Barcodes ({@link ProductBarcodeService}), conversions and state transitions ({@link ProductTransitionService})
+ * belong to the product and are deleted with it; they are no use that keeps it (FM-P-8 names stock, bookings, recipes and shopping). Every save of a product brings the
  * conversions of its barcodes in line with its units (FM-P-4, {@link BarcodeConversions}).
  *
  * <p>Changes lock the product (and its parent, in the order of the ids) and run in {@code READ_COMMITTED}: the check of
@@ -75,11 +74,11 @@ public class ProductService {
     private final FileService files;
     private final RecordUses uses;
     private final ProductBarcodes barcodes;
-    private final UnitConversionRepository conversions;
+    private final ProductBelongings belongings;
 
     ProductService(ProductRepository products, ProductReferenceFinder references, ProductDefaults defaults,
             NutritionCheck nutritionCheck, BookingKeyService keys, FileService files, RecordUses uses,
-            ProductBarcodes barcodes, UnitConversionRepository conversions) {
+            ProductBarcodes barcodes, ProductBelongings belongings) {
         this.products = products;
         this.references = references;
         this.defaults = defaults;
@@ -88,7 +87,7 @@ public class ProductService {
         this.files = files;
         this.uses = uses;
         this.barcodes = barcodes;
-        this.conversions = conversions;
+        this.belongings = belongings;
     }
 
     /** One page of products, active or not (FM-P-8: selection lists filter by active); without nutrition warnings. */
@@ -167,7 +166,8 @@ public class ProductService {
     }
 
     /**
-     * Deletes a product that nothing uses, with its tags, picture, barcodes and conversions (FM-P-8).
+     * Deletes a product that nothing uses, with its tags, picture, barcodes, conversions and state
+     * transitions (FM-P-8, {@link ProductBelongings}).
      *
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product does not exist
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION}, or
@@ -180,8 +180,7 @@ public class ProductService {
         OptimisticLocking.verify(version, product);
         NamedRecords.requireUnused(uses.count(RecordKind.PRODUCT, id), ErrorCodes.PRODUCT_IN_USE);
         Long picture = product.getPictureFileId();
-        barcodes.deleteOf(product);
-        conversions.deleteAll(conversions.findByScopeTypeAndScopeOwnerId(ConversionScope.PRODUCT, id));
+        belongings.deleteOf(product);
         NamedRecords.deleteAndFlush(products, product, ErrorCodes.PRODUCT_IN_USE);
         if (picture != null) {
             files.delete(picture);
