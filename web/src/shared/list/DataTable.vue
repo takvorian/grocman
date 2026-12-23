@@ -287,12 +287,8 @@ thead th {
   text-align: end;
 }
 
-/*
- * A column with a `width` may break inside a word, so its smallest width is that of the column definition; the browser
- * hyphenates by the language of the page where it can.
- */
+/* A column with a `width` may break inside a word, so its smallest width is that of the column definition. */
 .data-table__content--limited {
-  hyphens: auto;
   overflow-wrap: anywhere;
 }
 
