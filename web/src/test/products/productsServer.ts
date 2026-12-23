@@ -339,7 +339,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
   installList(server, state, (entry) => response(entry, false));
   installNamedRecords<StoredProduct, Body>(server, {
     path: PRODUCTS_PATH, records: () => state.products, inUseCode: 'PRODUCT_IN_USE', violations,
-    changed: () => followProducts(barcodes),
+    changed: ({ id }) => followProduct(barcodes, id),
     refused: ({ name }) => refusedName(name), refusedAfterName, store: stored,
     uses: ({ id, stockEntries }) => stockEntries + childrenOf(id).length, response, nextId,
     created: (id, body) => {
@@ -353,12 +353,12 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
 }
 
 /** FM-P-4, D40 (f): barcodes and conversions go with their product, those of the barcodes follow its units. */
-function followProducts(options: BarcodesOptions): void {
+function followProduct(options: BarcodesOptions, savedId: number): void {
   const exists = (id: number | undefined) => options.products().some((entry) => entry.id === id);
   options.barcodes.splice(0, options.barcodes.length, ...options.barcodes.filter(({ productId }) => exists(productId)));
   options.units.conversions = options.units.conversions
     .filter(({ scope, productId }) => scope !== 'PRODUCT' || exists(productId));
-  updateBarcodeConversions(options);
+  updateBarcodeConversions(options, ({ productId }) => productId === savedId);
 }
 
 /** `GET /products/{id}/nutrition` (FM-NU-5). */

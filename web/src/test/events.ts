@@ -33,7 +33,7 @@ export function arrivalAt(router: Router, path: string): Promise<void> {
 }
 
 /** Resolves once `read` answers something for the page as it is, asked again after every change of the page. */
-function pageHas<T>(read: () => T | undefined): Promise<T> {
+export function pageHas<T>(read: () => T | undefined): Promise<T> {
   return new Promise((resolve) => {
     const observer = new MutationObserver(check);
     function check(): void {

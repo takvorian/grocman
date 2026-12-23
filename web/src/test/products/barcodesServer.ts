@@ -80,12 +80,16 @@ function violations(body: BarcodeCreateRequest): Violation[] {
   ];
 }
 
-/** `BarcodeConversions.update`: called after every change of a barcode or of the units of its product. */
-export function updateBarcodeConversions({ barcodes, units, products, nextId }: BarcodesOptions): void {
+/**
+ * `BarcodeConversions.update` for the saved barcode, or for those of the saved product: the others keep what they have, also
+ * when the kind of a unit was changed since. The conversions of deleted barcodes go with them.
+ */
+export function updateBarcodeConversions({ barcodes, units, products, nextId }: BarcodesOptions,
+  isSaved: (barcode: StoredBarcode) => boolean): void {
   const kindOf = (id: number) => units.units.find((unit) => unit.id === id)?.kind;
   units.conversions = units.conversions.filter(({ scope, barcodeId }) => scope !== 'BARCODE'
     || barcodes.some(({ id }) => id === barcodeId));
-  for (const { id, productId, amount, unitId } of barcodes) {
+  for (const { id, productId, amount, unitId } of barcodes.filter(isSaved)) {
     const product = products().find((entry) => entry.id === productId);
     const purchaseKind = product?.purchaseUnitId === undefined ? undefined : kindOf(product.purchaseUnitId);
     const packageUnitId = purchaseKind !== undefined
@@ -172,7 +176,7 @@ export function installBarcodesServer(server: FakeServer, productsPath: string, 
     }
     const created: StoredBarcode = { ...stored(body), id: nextId(), version: 0, productId: Number(match[1]) };
     barcodes.push(created);
-    updateBarcodeConversions(options);
+    updateBarcodeConversions(options, (barcode) => barcode === created);
     return jsonResponse(response(created), { status: 201 });
   });
   server.on('GET', ONE, (_request, match) => {
@@ -191,7 +195,7 @@ export function installBarcodesServer(server: FakeServer, productsPath: string, 
       return refusal ?? problem(404, 'NOT_FOUND');
     }
     replaceProperties(found, stored(body));
-    updateBarcodeConversions(options);
+    updateBarcodeConversions(options, (barcode) => barcode === found);
     return jsonResponse(response(found));
   });
   server.on('DELETE', ONE, (request, match) => {
@@ -201,7 +205,7 @@ export function installBarcodesServer(server: FakeServer, productsPath: string, 
       return refusal ?? problem(404, 'NOT_FOUND');
     }
     barcodes.splice(barcodes.indexOf(found), 1);
-    updateBarcodeConversions(options);
+    updateBarcodeConversions(options, () => false);
     return noContent();
   });
   server.on('GET', LOOKUP, (_request, match) => {
