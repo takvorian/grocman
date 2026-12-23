@@ -9,4 +9,5 @@ export {
   type ApiSettings, type TextResult,
 } from './client';
 export { ApiError, ErrorCode, isApiError } from './errors';
+export { fileUrl } from './files';
 export { PERMISSIONS, type Permission } from './permissions';
