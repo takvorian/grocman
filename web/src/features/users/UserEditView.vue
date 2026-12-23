@@ -8,7 +8,7 @@ import { useDeletion } from '@/shared/composables/deletion';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import {
   FormActions, FormStatus, maxLength, navigateAfterSave, patchBody, RecordUnavailable, required, TRY_AGAIN,
-  useForm, useRoutedRecord, useStoredMessages, type FormState, type StoredText,
+  useForm, useRecordRefresh, useRoutedRecord, useStoredMessages, type FormState, type StoredText,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -108,6 +108,16 @@ const form = useForm({
   },
   saved: toForm,
   reload: load,
+});
+
+/** After a deletion that did not happen, or whose answer was lost: the current user, without losing input. */
+const refresh = useRecordRefresh<UserResponse, UserForm>({
+  routed: record,
+  record: user,
+  form,
+  read: () => call(api.getUser({ path: { id } })),
+  values: (response) => toForm(response).values,
+  counts: ({ lastLoginAt }) => ({ lastLoginAt }),
 });
 
 /**
@@ -228,7 +238,7 @@ async function removeUser(): Promise<void> {
         await router.push({ name: UsersRoute.USERS });
       }
     },
-    refresh: load });
+    refresh });
 }
 </script>
 

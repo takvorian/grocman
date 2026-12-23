@@ -2,8 +2,8 @@ import { computed, onMounted, onScopeDispose, ref, shallowRef, watch, type Compu
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import {
-  leaveRequestCount, TRY_AGAIN, trackUnsavedChanges, useForm, useRoutedRecord, type Form, type FormRules,
-  type RoutedRecord, type SaveContext, type StoredText,
+  leaveRequestCount, TRY_AGAIN, trackUnsavedChanges, useForm, useRecordRefresh, useRoutedRecord, type Form,
+  type FormRules, type RoutedRecord, type SaveContext, type StoredText,
 } from '@/shared/form';
 import { textKey, type TextKey } from '@/shared/i18n';
 import { useRecordChanges, type FieldChange, type RecordChanges } from './recordChanges';
@@ -108,9 +108,6 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
   const leaving = new AbortController();
   onScopeDispose(() => leaving.abort());
 
-  /** Someone else changed the record while the form has input: its state is read once the input is gone. */
-  let outdated = false;
-
   const routed = useRoutedRecord({
     idParam: props.idParam,
     reload: load,
@@ -127,7 +124,6 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     save: (values, context) => routed.guard(() => options.save(routed.id, values, context)),
     saved: (saved) => {
       record.value = saved;
-      outdated = false;
       options.changed();
       return { values: options.values(saved), version: saved.version };
     },
@@ -138,39 +134,14 @@ export function useRecordPanel<R extends { name: string; version: number }, V ex
     const loaded = await routed.load(() => options.load(routed.id, leaving.signal));
     if (loaded !== undefined) {
       record.value = loaded;
-      outdated = false;
       form.load(options.values(loaded), loaded.version);
       beside.dismiss(); // a refusal beside the form spoke of the state before
     }
   }
 
-  /**
-   * The current state after a change on the page. A form without input follows what someone else changed meanwhile. One
-   * with input keeps its values and its version, so that saving it is answered with the conflict instead of replacing
-   * the other change unseen; only the counts are taken. An answer older than the state shown changes nothing.
-   */
-  async function refresh(): Promise<void> {
-    if (routed.state.value !== 'ready') {
-      return;
-    }
-    const current = await routed.run(() => options.load(routed.id, leaving.signal));
-    if (current === undefined || record.value === undefined || current.version < record.value.version) {
-      return;
-    }
-    if (form.dirty.value) {
-      outdated = current.version > record.value.version;
-      record.value = { ...record.value, ...options.counts(current) };
-      return;
-    }
-    record.value = current;
-    outdated = false;
-    form.rebase(options.values(current), current.version);
-  }
-  watch(() => form.dirty.value, async (dirty) => {
-    if (!dirty && outdated) {
-      await refresh();
-    }
-  });
+  /** The current state after a change on the page. */
+  const refresh = useRecordRefresh<R, V>({ routed, record, form, read: () => options.load(routed.id, leaving.signal),
+    values: (current) => options.values(current), counts: (current) => options.counts(current) });
 
   function takeOwnChange(before: R, saved: R): void {
     if (!form.busy.value && form.version.value === before.version) {
