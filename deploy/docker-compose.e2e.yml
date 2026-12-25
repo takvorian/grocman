@@ -39,8 +39,10 @@ services:
       MARIADB_USER: grocman
       MARIADB_PASSWORD: grocman-e2e
       MARIADB_ROOT_PASSWORD: root-e2e
+    # Measured after 30 tests: 170 MiB in the tmpfs, 320 MiB in all. What lies in the tmpfs counts towards the memory limit.
     tmpfs:
-      - /var/lib/mysql
+      - /var/lib/mysql:size=1g
+    mem_limit: 1536m
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 3s
