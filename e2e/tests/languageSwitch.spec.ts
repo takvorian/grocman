@@ -16,7 +16,7 @@ test('Q-QA-5 W00.3: page, navigation and server message follow the language with
 
   await page.getByLabel(german.t('web.products.name'), { exact: true }).fill(taken.name);
   await page.getByLabel(german.t('web.products.amounts.stockUnit'), { exact: true }).selectOption({ label: unit.name });
-  await page.getByRole('button', { name: german.t('web.record.create'), exact: true }).click();
+  await page.getByRole('button', { name: german.t('web.form.save'), exact: true }).click();
   await expect(page.getByText(german.t('server.validation.NAME_NOT_UNIQUE'))).toBeVisible();
 
   await german.chooseLanguage('en');
@@ -30,7 +30,7 @@ test('Q-QA-5 W00.3: page, navigation and server message follow the language with
   await expect(page.getByText(app.t('web.form.checkEntry'))).toBeVisible();
   await expect(page.getByText(german.t('server.validation.NAME_NOT_UNIQUE'))).toHaveCount(0);
 
-  await page.getByRole('button', { name: app.t('web.record.create'), exact: true }).click();
+  await page.getByRole('button', { name: app.t('web.form.save'), exact: true }).click();
   await expect(page.getByText(app.t('server.validation.NAME_NOT_UNIQUE'))).toBeVisible();
 
   await app.chooseLanguage('de');
