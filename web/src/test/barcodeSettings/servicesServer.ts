@@ -56,13 +56,13 @@ function shipped(id: number, service: string, name: string, extra: Partial<Store
   return { id, version: 0, name, service, active: true, sortOrder: id, timeoutSeconds: 3, headers: [], paths: [], ...extra };
 }
 
-/** Two shipped services and an own one with a key and two headers. */
+/** Two shipped services and an own one with a key and two headers; versions that cannot be mistaken for each other. */
 export function household(): ServicesState {
   return {
     services: [
-      shipped(1, 'openFoodFacts', 'Open Food Facts'),
-      shipped(2, 'openBeautyFacts', 'Open Beauty Facts', { active: false, contact: 'me@example.org' }),
-      { id: 3, version: 0, name: 'Village shop', active: true, sortOrder: 3, timeoutSeconds: 5,
+      shipped(1, 'openFoodFacts', 'Open Food Facts', { version: 4 }),
+      shipped(2, 'openBeautyFacts', 'Open Beauty Facts', { version: 2, active: false, contact: 'me@example.org' }),
+      { id: 3, version: 7, name: 'Village shop', active: true, sortOrder: 3, timeoutSeconds: 5,
         address: 'https://api.example.org/items/{barcode}?key={key}',
         key: { value: 'stored-key', readable: true },
         headers: [{ name: 'X-Token', value: 'stored-token', readable: true },
@@ -95,6 +95,11 @@ const NAME_LENGTH = 100;
 const CONTACT_LENGTH = 200;
 const ADDRESS_LENGTH = 1000;
 const SECRET_LENGTH = 4096;
+const HEADER_NAME_LENGTH = 100;
+const MOST_HEADERS = 10;
+const MOST_PATHS = 20;
+const TEST_CODE_LENGTH = 200;
+const BARCODE_LENGTH = 64;
 const PATH_LENGTH = 300;
 const TIMEOUT = { min: 1, max: 10 };
 
@@ -106,8 +111,11 @@ const OWN_HEADERS = ['host', 'content-length', 'content-type', 'transfer-encodin
 const JSON_PATH = new RegExp('^\\$(?:\\.[\\p{L}\\p{N}_$-]+|\\[\'[^\']+\'\\]|\\[\\d{1,6}\\]'
   + '|\\[\\?\\(@\\.[\\p{L}\\p{N}_$-]+\\s*==\\s*(?:\'[^\']*\'|-?\\d+(?:\\.\\d+)?)\\)\\])*$', 'u');
 
+/** `@Size(max)` of a text or a list. */
+const tooMany = (field: string, { length }: { length: number }, max: number): Violation[] =>
+  (length > max ? [{ field, code: 'SIZE', args: [String(max), '0'] }] : []);
 const size = (field: string, text: string | null | undefined, max: number): Violation[] =>
-  ((text ?? '').length > max ? [{ field, code: 'SIZE', args: [String(max), '0'] }] : []);
+  tooMany(field, text ?? '', max);
 
 /** Bean validation of the request. */
 function requestViolations(body: Draft): Violation[] {
@@ -120,7 +128,11 @@ function requestViolations(body: Draft): Violation[] {
     ...size('contact', body.contact, CONTACT_LENGTH),
     ...size('address', body.address, ADDRESS_LENGTH),
     ...size('key', body.key, SECRET_LENGTH),
-    ...(body.headers ?? []).flatMap(({ value }, index) => size(`headers[${index}].value`, value, SECRET_LENGTH)),
+    ...tooMany('headers', body.headers ?? [], MOST_HEADERS),
+    ...(body.headers ?? []).flatMap(({ name, value }, index) => [
+      ...size(`headers[${index}].name`, name, HEADER_NAME_LENGTH),
+      ...size(`headers[${index}].value`, value, SECRET_LENGTH)]),
+    ...tooMany('paths', body.paths ?? [], MOST_PATHS),
     ...(body.paths ?? []).flatMap(({ path }, index) => size(`paths[${index}].path`, path, PATH_LENGTH)),
   ];
 }
@@ -219,6 +231,28 @@ function isArticleNumber(code: string): boolean {
     && digits.reduce((sum, digit, index) => sum + digit * (index % 2 === 0 ? 1 : 3), 0) % 10 === 0;
 }
 
+/** `ProviderTestRequest`, then `ScannedCode.of` and FM-BC-4: the first reason why a code is not looked up. */
+function testViolation(barcode: string | undefined): Violation | undefined {
+  if (barcode === undefined) {
+    return { field: 'barcode', code: 'NOT_NULL' };
+  }
+  const [long] = size('barcode', barcode, TEST_CODE_LENGTH);
+  if (long !== undefined) {
+    return long;
+  }
+  const code = barcode.replaceAll(/\s+/g, '');
+  if (code === '') {
+    return { field: 'barcode', code: 'REQUIRED' };
+  }
+  if (code.length > BARCODE_LENGTH || !/^(?=.*[0-9A-Za-z])[!-~]+$/.test(code) || /[/\\;%]/.test(code)) {
+    return { field: 'barcode', code: 'BARCODE_INVALID', args: [String(BARCODE_LENGTH)] };
+  }
+  if (/^(?:grocman|grcy):/i.test(code)) {
+    return { field: 'barcode', code: 'BARCODE_IS_LABEL' };
+  }
+  return isArticleNumber(code) ? undefined : { field: 'barcode', code: 'BARCODE_NOT_SEARCHABLE' };
+}
+
 export function installServicesServer(server: FakeServer, state: ServicesState): ServicesState {
   const RECORD = new RegExp(`^${SERVICES_PATH}/(\\d+)$`);
   const find = (match: RegExpExecArray) => state.services.find(({ id }) => id === Number(match[1]));
@@ -284,11 +318,12 @@ export function installServicesServer(server: FakeServer, state: ServicesState):
     return noContent();
   });
   server.on('POST', new RegExp(`^${SERVICES_PATH}/(\\d+)/test$`), async (request, match) => {
-    const { barcode } = await request.json() as { barcode: string };
-    const code = barcode.replaceAll(/\s+/g, '');
-    if (!isArticleNumber(code)) {
-      return invalid({ field: 'barcode', code: code === '' ? 'REQUIRED' : 'BARCODE_NOT_SEARCHABLE' });
+    const { barcode } = await request.json() as { barcode?: string };
+    const violated = testViolation(barcode);
+    if (violated !== undefined) {
+      return invalid(violated);
     }
+    const code = (barcode ?? '').replaceAll(/\s+/g, '');
     const stored = find(match);
     return stored === undefined ? problem(404, 'NOT_FOUND') : jsonResponse(state.answer(stored, code));
   });
