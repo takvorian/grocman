@@ -43,9 +43,29 @@ export function contentOf(target: EventTarget | null): InputContent | undefined 
   return isInput(target) ? { element: target, text: target.value } : undefined;
 }
 
-/** Gives a field back what it had before a scan, as if the user had typed it: the field tells its form. */
+/** Keys that press the button or link with the focus, or change a check box; a code can contain a space. */
+const PRESSING_KEYS: readonly string[] = ['Enter', ' '];
+
+/** Whether a character goes into the element as text, or chooses in a list; a check box only reacts to a space. */
+function isTypedInto(target: EventTarget | null): boolean {
+  return isInput(target) && !(target instanceof HTMLInputElement && target.type === 'checkbox');
+}
+
+/**
+ * W04.4: whether a key belongs to a scan and would press something: its Enter anywhere, and Enter or a space that
+ * follow a character on what has the focus, unless that is a field. The page then prevents what the key does; `kind` is
+ * what `scannerInput` said of it.
+ */
+export function wouldPress(kind: ScannerKey, { key, target }: KeyboardEvent): boolean {
+  return kind === 'scanned' || (kind === 'following' && PRESSING_KEYS.includes(key) && !isTypedInto(target));
+}
+
+/**
+ * Gives a field back what it had before a scan, as if the user had typed it: the field tells its form. A date that is
+ * typed only in part has no value (`badInput`), like an empty one, but is seen.
+ */
 export function putBack({ element, text }: InputContent): void {
-  if (element.value !== text) {
+  if (element.value !== text || element.validity.badInput) {
     element.value = text;
     element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
   }

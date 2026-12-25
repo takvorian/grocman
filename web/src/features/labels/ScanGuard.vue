@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue';
-import { contentOf, putBack, scannerInput, type InputContent } from '@/shared/composables/scannerInput';
+import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { useText, type TextKey } from '@/shared/i18n';
 import { UiMessage } from '@/shared/ui';
 import { takesKeys } from './scanPlace';
@@ -17,8 +17,6 @@ const props = defineProps<{
 }>();
 const { t } = useText();
 const root = useTemplateRef<HTMLElement>('root');
-/** Keys that press the button or link with the focus, or change a check box. */
-const PRESSING_KEYS: readonly string[] = ['Enter', ' '];
 
 const ignored = shallowRef<string>();
 const noticeScan = scannerInput<InputContent | undefined>({
@@ -32,17 +30,13 @@ const noticeScan = scannerInput<InputContent | undefined>({
   },
 });
 
-const isTypedInto = (target: EventTarget | null): boolean => target instanceof HTMLTextAreaElement
-  || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'checkbox');
-
 function keyPressed(event: KeyboardEvent): void {
   const { key, target } = event;
   const place = root.value?.closest<HTMLElement>('[role="dialog"], main') ?? null;
   if (!takesKeys(place, target)) {
     return;
   }
-  const kind = noticeScan(event);
-  if (kind === 'scanned' || (kind === 'following' && PRESSING_KEYS.includes(key) && !isTypedInto(target))) {
+  if (wouldPress(noticeScan(event), event)) {
     event.preventDefault();
     event.stopPropagation();
   } else if (key === 'Enter' && target instanceof HTMLInputElement && target.form !== null) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, shallowRef, watch } from 'vue';
 import { isApiError, type BarcodeCreateRequest } from '@/api';
-import { contentOf, isInput, putBack, scannerInput, type InputContent } from '@/shared/composables/scannerInput';
+import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { decimal, maxLength, positive, required, type Validator } from '@/shared/form';
 import { fromApiNumber, installationCurrency, toApiNumber } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -32,8 +32,6 @@ defineSlots<{
 }>();
 const { t } = useText();
 
-/** Keys that press the button or link with the focus. */
-const PRESSING_KEYS: readonly string[] = ['Enter', ' '];
 /** Keys that lead out of a field or the dialog; every other one can change what a select has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
@@ -188,7 +186,7 @@ function keyPressed(event: KeyboardEvent): void {
     if (wouldAct(event)) {
       event.preventDefault();
     }
-  } else if (kind === 'scanned' || (kind === 'following' && !isInput(target) && PRESSING_KEYS.includes(key))) {
+  } else if (wouldPress(kind, event)) {
     event.preventDefault(); // or the button that has the focus would be pressed
   } else if (key === 'Enter' && target instanceof HTMLInputElement) {
     event.preventDefault();

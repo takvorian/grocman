@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { isApiError, type ProductResponse } from '@/api';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
-import { contentOf, isInput, putBack, scannerInput, type InputContent } from '@/shared/composables/scannerInput';
+import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -154,14 +154,9 @@ const noticeScan = scannerInput<InputContent | undefined>({
   },
 });
 
-/** Before the field or button with the focus gets the key: the Enter of a scan must not press or save anything. */
+/** Before the field or button with the focus gets the key: the keys of a scan must not press or save anything. */
 function keyPressed(event: KeyboardEvent): void {
-  const { target } = event;
-  if (!takesKeys(props.page, target)) {
-    return;
-  }
-  const kind = noticeScan(event);
-  if (kind === 'scanned' || (kind === 'following' && event.key === 'Enter' && !isInput(target))) {
+  if (takesKeys(props.page, event.target) && wouldPress(noticeScan(event), event)) {
     event.preventDefault();
     event.stopPropagation();
   }

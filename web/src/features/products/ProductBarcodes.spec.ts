@@ -241,6 +241,19 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
     expect(changesSent(server)).toHaveLength(0);
   });
 
+  it.each([['textbox', 'Barcode'], ['textbox', 'Note'], ['button', 'Save'], ['button', 'Cancel']])(
+    'W04.4, FM-P-4: a scanned code with a space on the %s "%s" is taken whole and presses nothing', async (role, name) => {
+      const { user, server, element, contents } = await openFilled();
+      within(element).getByRole(role, { name }).focus();
+      await user.keyboard('ABC 12345{Enter}');
+      await settle();
+      expect(contents()).toEqual(['ABC 12345', ...FILLED.slice(1)]);
+      expect(within(element).getByRole('textbox', { name: 'Barcode' })).toHaveFocus();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(element).toBeInTheDocument();
+      expect(changesSent(server)).toHaveLength(0);
+    });
+
   it('W04.4, FM-P-4: a scan shortly after a key typed by hand is not taken', async () => {
     const { user, server, field, contents } = await openFilled();
     field('Note').focus();
