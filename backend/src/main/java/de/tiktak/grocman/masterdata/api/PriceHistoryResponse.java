@@ -23,10 +23,12 @@ public record PriceHistoryResponse(
             @Nullable BigDecimal price) {
     }
 
-    /** The key figures of the entries that have a price and are not excluded. */
+    /** The key figures of the entries that have a price and are not excluded, calculated before prices are rounded. */
     public record PriceStatisticsResponse(Integer count, BigDecimal last, BigDecimal lowest, BigDecimal highest,
-            @Schema(description = "Unweighted mean, rounded to 4 decimal places.") BigDecimal mean,
-            @Schema(description = "Last price less the first one of the period; 0 for a single entry.")
+            @Schema(description = "Unweighted mean of the prices before they are rounded, rounded "
+                    + "to 4 decimal places itself.") BigDecimal mean,
+            @Schema(description = "Last price less the first one of the period, rounded once like the mean; 0 for "
+                    + "a single entry.")
             BigDecimal change,
             @Schema(description = "The change in percent of the first price, rounded to 2 decimal places; absent when "
                     + "the first price is 0.") @Nullable BigDecimal changePercent) {

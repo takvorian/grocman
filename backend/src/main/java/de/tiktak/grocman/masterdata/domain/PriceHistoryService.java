@@ -10,7 +10,6 @@ import de.tiktak.grocman.masterdata.persistence.ProductPriceSpecifications;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import de.tiktak.grocman.setting.domain.SettingsService;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,11 +78,10 @@ public class PriceHistoryService {
         Product product = NamedRecords.find(products, productId);
         Period period = period(query);
         Unit unit = unit(product, query.unit());
-        List<PriceHistory.Entry> entries = entries(find(product, period, query.storeId()), unit.getId());
-        List<BigDecimal> counted = entries.stream().filter(PriceHistory.Entry::counts).map(PriceHistory.Entry::price)
-                .toList();
-        return new PriceHistory(period.from(), period.to(), UnitSummary.of(unit), entries,
-                PriceStatistics.of(counted).orElse(null));
+        List<ProductPrice> found = find(product, period, query.storeId());
+        List<Optional<ConvertedPrice>> converted = conversions.convert(found, price -> unit.getId());
+        return new PriceHistory(period.from(), period.to(), UnitSummary.of(unit), entries(found, converted),
+                PriceStatistics.of(counted(found, converted)).orElse(null));
     }
 
     private List<ProductPrice> find(Product product, Period period, @Nullable Long storeId) {
@@ -93,8 +92,14 @@ public class PriceHistoryService {
                 storeId)).stream().sorted(CHRONOLOGICAL).toList();
     }
 
-    private List<PriceHistory.Entry> entries(List<ProductPrice> found, long unitId) {
-        List<Optional<ConvertedPrice>> converted = conversions.convert(found, price -> unitId);
+    /** FM-PR-4, FM-PR-6: outliers and prices of units that cannot be compared count for no key figure. */
+    private static List<Quotient> counted(List<ProductPrice> found, List<Optional<ConvertedPrice>> converted) {
+        return IntStream.range(0, found.size()).filter(index -> !found.get(index).isExcluded())
+                .mapToObj(converted::get).flatMap(Optional::stream).map(ConvertedPrice::exact).toList();
+    }
+
+    private static List<PriceHistory.Entry> entries(List<ProductPrice> found,
+            List<Optional<ConvertedPrice>> converted) {
         List<PriceHistory.Entry> entries = new ArrayList<>();
         for (int index = 0; index < found.size(); index++) {
             entries.add(new PriceHistory.Entry(ProductPriceView.of(found.get(index)),

@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
+import de.tiktak.grocman.masterdata.domain.LastPrice;
 import de.tiktak.grocman.masterdata.domain.PriceHistoryService;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
@@ -33,6 +34,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
@@ -320,8 +324,160 @@ class PriceHistoryIT {
 
     /** A package of 500 g whose content only its barcode knows. */
     private long barcodeOf500Grams() throws Exception {
-        return id(api.create(PRODUCTS + "/" + id(product) + "/barcodes", body("barcode", "H-" + UUID.randomUUID(),
-                "amount", 500, "unitId", fixtures.unit(ShippedUnit.GRAM))));
+        return id(barcodeOf(500, ShippedUnit.GRAM));
+    }
+
+    private JsonNode barcodeOf(int amount, ShippedUnit unit) throws Exception {
+        return api.create(PRODUCTS + "/" + id(product) + "/barcodes", body("barcode", "H-" + UUID.randomUUID(),
+                "amount", amount, "unitId", fixtures.unit(unit)));
+    }
+
+    private void deleteBarcode(JsonNode barcode) throws Exception {
+        api.deleteAs(PRODUCTS + "/" + id(product) + "/barcodes/" + id(barcode), barcode.get("version").asLong(),
+                WRITER).andExpect(status().isNoContent());
+    }
+
+    /** Bought in packages. */
+    private void productStockedIn(ShippedUnit stockUnit) throws Exception {
+        product = fixtures.createProduct("stockUnitId", fixtures.unit(stockUnit), "purchaseUnitId",
+                fixtures.unit(ShippedUnit.PACKAGE));
+    }
+
+    private void restockIn(ShippedUnit stockUnit) throws Exception {
+        JsonNode current = api.getJson(PRODUCTS + "/" + id(product));
+        api.expect(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(current, "purchaseUnitId",
+                fixtures.unit(ShippedUnit.PACKAGE), "stockUnitId", fixtures.unit(stockUnit)), WRITER), 200);
+    }
+
+    /** 1.29 for a package of 500 g and 1.20 for one of 400 g, by barcode, then 1.20 for 400 g; the barcode of 400 g. */
+    private JsonNode twoSizesAndByHand() throws Exception {
+        pack("1.29", "date", "2024-01-01", "productBarcodeId", barcodeOf500Grams());
+        JsonNode smaller = barcodeOf(400, ShippedUnit.GRAM);
+        pack("1.20", "date", "2024-01-02", "productBarcodeId", id(smaller));
+        prices.create(product, "date", "2024-01-03", "packPrice", 1.20, "packAmount", 400);
+        return smaller;
+    }
+
+    private List<String> pricesPer(ShippedUnit unit) throws Exception {
+        return prices(prices.history(product, per(unit)));
+    }
+
+    private LastPrice last() {
+        return histories.lastPrice(id(product), null).orElseThrow();
+    }
+
+    @ParameterizedTest // FM-PR-1, FM-PR-6: the price entered comes back, also for a part of the stock unit
+    @ValueSource(ints = {3, 6, 7, 12})
+    void pieceOfAPack_isPricedExactly(int pieces) throws Exception {
+        productStockedIn(ShippedUnit.PACKAGE);
+        convert(ShippedUnit.PACKAGE, pieces, ShippedUnit.PIECE);
+        JsonNode one = prices.create(product, "packPrice", 1, "packAmount", 1, "packUnitId",
+                fixtures.unit(ShippedUnit.PIECE));
+        pack(String.valueOf(pieces));
+
+        assertThat(number(one.get("pricePerUnit"))).isEqualTo(String.valueOf(pieces));
+        assertThat(pricesPer(ShippedUnit.PACKAGE)).containsOnly(String.valueOf(pieces));
+        JsonNode perPiece = prices.history(product, per(ShippedUnit.PIECE));
+        assertThat(prices(perPiece)).containsExactly("1", "1");
+        assertFigures(perPiece, 2, "1", "1", "1", "1", "0");
+        assertThat(number(perPiece.get("statistics").get("changePercent"))).isEqualTo("0");
+
+        restockIn(ShippedUnit.PIECE);
+        assertThat(prices(prices.everything(product))).containsExactly("1", "1");
+        assertThat(last().priceOf(BigDecimal.valueOf(pieces))).isEqualByComparingTo(BigDecimal.valueOf(pieces));
+    }
+
+    @ParameterizedTest // FM-PR-1, FM-PR-6: contents far below the decimal places of an amount
+    @CsvSource({"0.89, 0.05, 17800, 0.00005", "0.89, 0.15, 5933.3333, 0.00015", "0.89, 8.75, 101.7143, 0.00875",
+        "3.99, 0.12, 33250, 0.00012"})
+    void smallContent_isPricedExactly(BigDecimal price, BigDecimal grams, String perKilogram, String stockAmount)
+            throws Exception {
+        product = fixtures.createProduct("stockUnitId", fixtures.unit(ShippedUnit.KILOGRAM));
+        JsonNode created = prices.create(product, "packPrice", price, "packAmount", grams);
+
+        assertThat(number(created.get("pricePerUnit"))).isEqualTo(perKilogram);
+        assertThat(number(created.get("stockAmount"))).isEqualTo(stockAmount);
+        assertThat(prices(prices.everything(product))).containsExactly(perKilogram);
+        assertThat(last().priceOf(new BigDecimal(stockAmount))).isEqualByComparingTo(price);
+
+        stockIn(ShippedUnit.GRAM);
+        assertThat(last().stockAmount()).isEqualTo(grams);
+        assertThat(last().priceOf(grams)).isEqualByComparingTo(price);
+        assertThat(pricesPer(ShippedUnit.KILOGRAM)).containsExactly(perKilogram);
+    }
+
+    @Test // FM-PR-6: "per package" is the package of the product for every entry, whatever size was bought
+    void twoPackageSizes_areCompared() throws Exception {
+        productStockedIn(ShippedUnit.GRAM);
+        convert(ShippedUnit.PACKAGE, 500, ShippedUnit.GRAM);
+        JsonNode smaller = twoSizesAndByHand();
+
+        assertThat(pricesPer(ShippedUnit.KILOGRAM)).containsExactly("2.58", "3", "3");
+        JsonNode perPack = prices.history(product, per(ShippedUnit.PACKAGE));
+        assertThat(prices(perPack)).containsExactly("1.29", "1.5", "1.5");
+        assertFigures(perPack, 3, "1.5", "1.29", "1.5", "1.43", "0.21");
+
+        restockIn(ShippedUnit.PACKAGE);
+        assertThat(prices(prices.everything(product))).containsExactly("1.29", "1.5", "1.5");
+        assertThat(pricesPer(ShippedUnit.KILOGRAM)).containsExactly("2.58", "3", "3");
+        deleteBarcode(smaller);
+        assertThat(pricesPer(ShippedUnit.KILOGRAM)).containsExactly("2.58", "3", "3");
+    }
+
+    /** Without its barcode a price per package is one for the package of the product: a known limit. */
+    @Test // FM-PR-6, FM-PR-5: stock kept in packages: the barcode says what its own package held
+    void stockInPackages_isComparedByContent() throws Exception {
+        productStockedIn(ShippedUnit.PACKAGE);
+        convert(ShippedUnit.PACKAGE, 500, ShippedUnit.GRAM);
+        JsonNode smaller = barcodeOf(400, ShippedUnit.GRAM);
+        prices.create(product, "date", "2024-01-01", "packPrice", 1.20, "packAmount", 400);
+        JsonNode bought = pack("1.20", "date", "2024-01-02", "productBarcodeId", id(smaller));
+
+        assertThat(number(bought.get("stockAmount"))).isEqualTo("1");
+        assertThat(pricesPer(ShippedUnit.KILOGRAM)).containsExactly("3", "3");
+        assertThat(prices(prices.everything(product))).containsExactly("1.5", "1.5");
+        assertThat(last().pricePerUnit()).isEqualByComparingTo("1.5");
+        assertThat(last().stockAmount()).isEqualByComparingTo("0.8");
+
+        deleteBarcode(smaller);
+        assertThat(pricesPer(ShippedUnit.KILOGRAM)).containsExactly("3", "2.4");
+        assertThat(prices(prices.everything(product))).containsExactly("1.5", "1.2");
+        assertThat(last().pricePerUnit()).isEqualByComparingTo("1.2");
+    }
+
+    @Test // FM-PR-6, FM-P-4: only barcodes know what a package holds: their packages are the only ones there are
+    void packagesKnownByBarcodesOnly() throws Exception {
+        productStockedIn(ShippedUnit.GRAM);
+        prices.create(product, "date", "2024-01-03", "packPrice", 1.20, "packAmount", 400);
+        restockIn(ShippedUnit.PACKAGE);
+        pack("1.29", "date", "2024-01-01", "productBarcodeId", barcodeOf500Grams());
+        JsonNode smaller = barcodeOf(400, ShippedUnit.GRAM);
+        pack("1.20", "date", "2024-01-02", "productBarcodeId", id(smaller));
+
+        JsonNode perPack = prices.everything(product);
+        assertThat(prices(perPack)).containsExactly("1.29", "1.2", "-");
+        assertFigures(perPack, 2, "1.2", "1.2", "1.29", "1.245", "-0.09");
+        assertThat(pricesPer(ShippedUnit.KILOGRAM)).containsExactly("2.58", "3", "3");
+        assertThat(last().pricePerUnit()).isEqualByComparingTo("1.2");
+        assertThat(last().priceOf(BigDecimal.TWO)).isEqualByComparingTo("2.4");
+
+        deleteBarcode(smaller);
+        assertThat(prices(prices.everything(product))).containsExactly("1.29", "1.2", "-");
+        assertThat(pricesPer(ShippedUnit.KILOGRAM)).containsExactly("2.58", "-", "3");
+        api.getAs(path(product) + "?" + per(ShippedUnit.LITRE), READER).andExpect(status().isUnprocessableContent());
+    }
+
+    @Test // FM-PR-6, FM-PR-5: pieces recorded through a barcode are pieces, not packages of the product
+    void piecesOfAnotherPackageSize_staySoMany() throws Exception {
+        productStockedIn(ShippedUnit.PIECE);
+        convert(ShippedUnit.PACKAGE, 10, ShippedUnit.PIECE);
+        pack("6.00", "productBarcodeId", id(barcodeOf(6, ShippedUnit.PIECE)));
+        restockIn(ShippedUnit.PACKAGE);
+
+        assertThat(last().stockAmount()).isEqualByComparingTo("0.6");
+        assertThat(last().pricePerUnit()).isEqualByComparingTo("10");
+        assertThat(prices(prices.everything(product))).containsExactly("10");
+        assertThat(pricesPer(ShippedUnit.PIECE)).containsExactly("1");
     }
 
     @Test // FM-PR-8: what a package held is frozen with its price, whatever its conversion becomes later
@@ -359,8 +515,8 @@ class PriceHistoryIT {
     void earlierStockUnit_isConvertedByTheBarcode() throws Exception {
         long pack = fixtures.unit(ShippedUnit.PACKAGE);
         product = fixtures.createProduct("stockUnitId", pack, "purchaseUnitId", pack);
-        long barcode = barcodeOf500Grams();
-        pack("1.29", "productBarcodeId", barcode);
+        JsonNode barcode = barcodeOf(500, ShippedUnit.GRAM);
+        pack("1.29", "productBarcodeId", id(barcode));
         pack("1.29");
         JsonNode current = api.getJson(PRODUCTS + "/" + id(product));
         api.expect(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(current, "purchaseUnitId", pack,
@@ -370,6 +526,21 @@ class PriceHistoryIT {
         assertThat(prices(prices.history(product, per(ShippedUnit.KILOGRAM)))).containsExactly("2.58", "-");
         assertThat(histories.lastPrice(id(product), null)).hasValueSatisfying(last ->
                 assertThat(last.priceOf(new BigDecimal("500"))).isEqualByComparingTo("1.29"));
+
+        deleteBarcode(barcode);
+        assertThat(prices(prices.everything(product))).containsExactly("-", "-");
+        assertThat(histories.lastPrice(id(product), null)).isEmpty();
+    }
+
+    @Test // FM-PR-6: the same with a package of the product of another size
+    void earlierStockUnit_isThePackageOfTheBarcode() throws Exception {
+        productStockedIn(ShippedUnit.PACKAGE);
+        convert(ShippedUnit.PACKAGE, 500, ShippedUnit.GRAM);
+        pack("1.20", "productBarcodeId", id(barcodeOf(400, ShippedUnit.GRAM)));
+        restockIn(ShippedUnit.GRAM);
+
+        assertThat(last().stockAmount()).isEqualByComparingTo("400");
+        assertThat(pricesPer(ShippedUnit.KILOGRAM)).containsExactly("3");
     }
 
     @Test // W04.9: a purchase unit whose content only a barcode knows is no unit for the whole history

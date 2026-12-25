@@ -1,15 +1,16 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The key figures of a price history (FM-PR-6), calculated from the prices as shown, so that they can be verified with
- * the table of the entries.
+ * The key figures of a price history (FM-PR-6), each calculated from the prices before they are rounded and rounded
+ * once itself: 0.0026 and 0.0025 per g may well be 2.55 and 2.54 per kg.
  *
  * @param count the entries that count
  * @param mean unweighted, rounded half up to the decimal places of a price
@@ -23,25 +24,30 @@ public record PriceStatistics(int count, BigDecimal last, BigDecimal lowest, Big
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     /**
-     * @param prices those that count, oldest first
+     * @param prices those that count, oldest first, not rounded
      * @return empty without prices
      */
-    static Optional<PriceStatistics> of(List<BigDecimal> prices) {
+    static Optional<PriceStatistics> of(List<Quotient> prices) {
         if (prices.isEmpty()) {
             return Optional.empty();
         }
-        BigDecimal first = prices.getFirst();
-        BigDecimal last = prices.getLast();
-        BigDecimal sum = prices.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal mean = sum.divide(BigDecimal.valueOf(prices.size()), ProductPrice.PRICE_SCALE,
-                RoundingMode.HALF_UP);
-        BigDecimal change = last.subtract(first);
-        return Optional.of(new PriceStatistics(prices.size(), last, Collections.min(prices), Collections.max(prices),
-                mean, change, percent(change, first)));
+        Quotient first = prices.getFirst();
+        Quotient change = prices.getLast().minus(first);
+        List<BigDecimal> shown = prices.stream().map(PriceStatistics::shown).toList();
+        return Optional.of(new PriceStatistics(prices.size(), shown.getLast(), Collections.min(shown),
+                Collections.max(shown), shown(mean(prices)), shown(change),
+                first.isZero() ? null : change.times(HUNDRED).dividedBy(first).rounded(PERCENT_SCALE)));
     }
 
-    private static @Nullable BigDecimal percent(BigDecimal change, BigDecimal first) {
-        return first.signum() == 0 ? null
-                : change.multiply(HUNDRED).divide(first, PERCENT_SCALE, RoundingMode.HALF_UP);
+    private static BigDecimal shown(Quotient price) {
+        return price.rounded(ProductPrice.PRICE_SCALE);
+    }
+
+    /** Adds the prices of packages with the same content first, which keeps the numbers short. */
+    private static Quotient mean(List<Quotient> prices) {
+        Map<BigDecimal, Quotient> sums = new LinkedHashMap<>();
+        prices.forEach(price -> sums.merge(price.divisor().stripTrailingZeros(), price, Quotient::plus));
+        return sums.values().stream().reduce(Quotient.ZERO, Quotient::plus)
+                .dividedBy(new Quotient(BigDecimal.valueOf(prices.size()), BigDecimal.ONE));
     }
 }

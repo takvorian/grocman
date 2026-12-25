@@ -11,13 +11,14 @@ import jakarta.persistence.ManyToOne;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A price entry (FM-PR-1): what a product cost on a day, as far as known in which store. The product and the source
  * never change. {@code stockAmount} is what the package holds in {@code unit}, the stock unit of the product when the
- * price was recorded, and {@code pricePerUnit} the price of one such unit. A later change of the stock unit or of a
- * conversion leaves all three as they are (FM-PR-6, FM-PR-8).
+ * package was recorded, and {@code pricePerUnit} the price of one such unit. A later change of the stock unit or of a
+ * conversion leaves all three as they are (FM-PR-6, FM-PR-8), and so does a corrected price the content.
  */
 @Entity
 public class ProductPrice extends BaseEntity {
@@ -26,6 +27,9 @@ public class ProductPrice extends BaseEntity {
     public static final int NOTE_MAX_LENGTH = 500;
     /** Decimal places of a price ({@code DECIMAL(12,4)}). */
     static final int PRICE_SCALE = 4;
+    /** Decimal places of the content in the stock unit ({@code DECIMAL(21,10)}): prices are calculated from it. */
+    static final int STOCK_AMOUNT_SCALE = 10;
+    private static final int STOCK_AMOUNT_PRECISION = 21;
     private static final int PRICE_PRECISION = 12;
     private static final int AMOUNT_PRECISION = 15;
     private static final int SOURCE_LENGTH = 20;
@@ -58,7 +62,7 @@ public class ProductPrice extends BaseEntity {
     @JoinColumn(name = "pack_unit_id", nullable = false)
     private Unit packUnit;
 
-    @Column(nullable = false, precision = AMOUNT_PRECISION, scale = UnitConverter.AMOUNT_SCALE)
+    @Column(nullable = false, precision = STOCK_AMOUNT_PRECISION, scale = STOCK_AMOUNT_SCALE)
     private BigDecimal stockAmount;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -95,7 +99,7 @@ public class ProductPrice extends BaseEntity {
         store(draft, references);
     }
 
-    /** Sets amount and price in the present stock unit of the product. */
+    /** Sets the content and the price in a stock unit. */
     void changePrice(StockUnitPrice perStockUnit) {
         price(perStockUnit);
     }
@@ -114,7 +118,19 @@ public class ProductPrice extends BaseEntity {
     private void price(StockUnitPrice perStockUnit) {
         stockAmount = perStockUnit.amount();
         pricePerUnit = perStockUnit.price();
-        unit = product.getStockUnit();
+        unit = perStockUnit.unit();
+    }
+
+    static BigDecimal withoutTrailingZeros(BigDecimal value) {
+        BigDecimal stripped = value.stripTrailingZeros();
+        return stripped.scale() < 0 ? stripped.setScale(0, RoundingMode.UNNECESSARY) : stripped;
+    }
+
+    /** Whether the draft is about the same package: amount, unit and barcode. */
+    boolean hasPackageOf(PriceDraft draft) {
+        PriceDraft current = toDraft();
+        return current.packAmount().compareTo(draft.packAmount()) == 0 && current.packUnitId() == draft.packUnitId()
+                && Objects.equals(current.productBarcodeId(), draft.productBarcodeId());
     }
 
     /** Whether a price fits {@code DECIMAL(12,4)} without rounding. */

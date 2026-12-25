@@ -75,9 +75,11 @@ public class ProductPriceController {
             @RequestParam(required = false) @Nullable Long storeId,
             @Parameter(description = "The unit the prices are shown for, e.g. the purchase unit: its id (digits only) "
                     + "or its abbreviation; absent: the stock unit. The stock unit has to convert into it with the "
-                    + "conversions of the product or the global ones: a purchase unit whose content is only known at a "
-                    + "barcode is refused with 422 CONVERSION_NOT_FOUND, since packages of several sizes would be "
-                    + "ambiguous.")
+                    + "conversions of the product or the global ones, or it is the package of a barcode whose content "
+                    + "does: a purchase unit whose content is only known at a barcode is refused with 422 "
+                    + "CONVERSION_NOT_FOUND, since packages of several sizes would be ambiguous. Per package means the "
+                    + "package of the product, also for an entry with a barcode of another size; only where the "
+                    + "product does not know its package, a price per package of a barcode stays as it is.")
             @RequestParam(required = false) @Nullable String unit) {
         return mapper.toResponse(histories.history(productId, new PriceHistoryQuery(from, to, storeId, unit)));
     }
@@ -106,9 +108,9 @@ public class ProductPriceController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "patchProductPrice", summary = "Change a price entered by hand, or exclude any entry",
             description = "Absent = unchanged, null = cleared. excluded can be changed for every source; any other "
-                    + "property only for MANUAL entries, otherwise 422 PRICE_NOT_MANUAL. Sending packPrice, "
-                    + "packAmount, packUnitId or productBarcodeId calculates the price per present stock unit; other "
-                    + "changes leave it as it was recorded. " + RULES)
+                    + "property only for MANUAL entries, otherwise 422 PRICE_NOT_MANUAL. Another packAmount, "
+                    + "packUnitId or productBarcodeId converts the content of the package (stockAmount) anew, into the "
+                    + "present stock unit; any other change, also of packPrice, keeps it and its unit. " + RULES)
     public ProductPriceResponse patch(@PathVariable long productId, @PathVariable long id,
             @Valid @RequestBody ProductPricePatchRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch) {

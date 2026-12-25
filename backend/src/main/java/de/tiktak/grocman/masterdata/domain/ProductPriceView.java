@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param pricePerUnit per {@code unit}, the stock unit of the product when the price was recorded
  * @param packPrice what {@code packAmount} of {@code packUnit} cost
- * @param stockAmount what {@code packAmount} was in {@code unit} when the price was recorded
+ * @param stockAmount what {@code packAmount} was in {@code unit} when the package was recorded, without trailing zeros
  */
 public record ProductPriceView(long id, long version, LocalDate date, @Nullable StoreRef store,
         BigDecimal pricePerUnit, UnitSummary unit, BigDecimal packPrice, BigDecimal packAmount, UnitSummary packUnit,
@@ -30,7 +30,7 @@ public record ProductPriceView(long id, long version, LocalDate date, @Nullable 
         return new ProductPriceView(price.getId(), price.getVersion(), price.getPriceDate(),
                 store == null ? null : new StoreRef(store.getId(), store.getName(), store.getColor()),
                 price.getPricePerUnit(), UnitSummary.of(price.getUnit()), price.getPackPrice(), price.getPackAmount(),
-                UnitSummary.of(price.getPackUnit()), price.getStockAmount(),
+                UnitSummary.of(price.getPackUnit()), ProductPrice.withoutTrailingZeros(price.getStockAmount()),
                 barcode == null ? null : new BarcodeRef(barcode.getId(), barcode.getBarcode()), price.getSource(),
                 price.isDiscounted(), price.isExcluded(), price.getNote());
     }

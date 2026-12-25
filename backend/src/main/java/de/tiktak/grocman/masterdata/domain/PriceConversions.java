@@ -3,21 +3,27 @@ package de.tiktak.grocman.masterdata.domain;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.ToLongFunction;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
  * Prices per unit in the stock unit and in other units (FM-PR-1, FM-PR-6).
  *
  * <p>How much of the stock unit a package holds is converted once, when its price is recorded, and stored with the
- * entry: a conversion changed later does not rewrite history (FM-PR-8). For another unit that amount is converted on,
- * and the price of the package is divided by it. The rounded price per stock unit is never converted: 1.29 for 500 g
- * is 0.0026 per g, which would make 2.60 per kg instead of 2.58. The arithmetic is exact and rounded once, half up, to
- * {@value ProductPrice#PRICE_SCALE} decimal places.
+ * entry: a conversion changed later does not rewrite history (FM-PR-8). It is a step of the calculation and no amount
+ * of the stock, so it has {@value ProductPrice#STOCK_AMOUNT_SCALE} decimal places: with four, a piece of a pack of six
+ * (0.1667 of it) for 1.00 would make 5.9988 per pack.
+ *
+ * <p>Every price per unit is the price of the package divided by that content, converted on where another unit is
+ * asked for. The arithmetic is exact and rounded once, half up, to {@value ProductPrice#PRICE_SCALE} decimal places; a
+ * rounded price per unit is never calculated with: 1.29 for 500 g is 0.0026 per g, which would make 2.60 per kg instead
+ * of 2.58.
  */
 @Component
 class PriceConversions {
@@ -29,30 +35,45 @@ class PriceConversions {
     }
 
     /**
-     * What a package holds and costs in the stock unit; the content of its barcode counts (FM-U-3).
+     * What a package holds and costs in the present stock unit; the content of its barcode counts (FM-U-3).
      *
-     * @return empty when the amount or the price is too large to be stored, or too small and would become 0
+     * @return empty when the content or the price is too large to be stored, or too small and would become 0
      * @throws BusinessRuleException 422 {@code CONVERSION_NOT_FOUND} when the unit of the package does not convert into
      *     the stock unit (FM-U-4)
      */
     Optional<StockUnitPrice> perStockUnit(Product product, PriceDraft draft, PriceReferences references) {
-        BigDecimal amount = require(draft.packAmount(), references.packUnit(), product.getStockUnit(), product,
-                ConversionContexts.of(product, references.barcode())).rounded();
-        if (amount.signum() == 0 || !UnitConverter.fitsAmount(amount)) {
-            return Optional.empty();
-        }
-        BigDecimal price = draft.packPrice().divide(amount, ProductPrice.PRICE_SCALE, RoundingMode.HALF_UP);
-        return ProductPrice.isStorablePrice(price) && !vanishes(draft.packPrice(), price)
-                ? Optional.of(new StockUnitPrice(amount, price)) : Optional.empty();
+        BigDecimal content = require(draft.packAmount(), references.packUnit(), product.getStockUnit(), product,
+                ConversionContexts.of(product, references.barcode())).rounded(ProductPrice.STOCK_AMOUNT_SCALE);
+        return content.signum() == 0 || !UnitConverter.fitsAmount(content) ? Optional.empty()
+                : perUnit(draft.packPrice(), content, product.getStockUnit());
     }
 
     /**
-     * Requires that prices of the product can be shown per {@code unit}.
+     * The price per {@code unit} of a package whose content in it is known.
+     *
+     * @return empty when the price is too large to be stored, or too small and would become 0
+     */
+    Optional<StockUnitPrice> perUnit(BigDecimal packPrice, BigDecimal content, Unit unit) {
+        BigDecimal price = new Quotient(packPrice, content).rounded(ProductPrice.PRICE_SCALE);
+        return ProductPrice.isStorablePrice(price) && !vanishes(packPrice, price)
+                ? Optional.of(new StockUnitPrice(unit, content, price)) : Optional.empty();
+    }
+
+    /**
+     * Requires that prices of the product can be shown per {@code unit}: its stock unit converts into it, or is the
+     * package of a barcode whose content does.
      *
      * @throws BusinessRuleException 422 {@code CONVERSION_NOT_FOUND}
      */
     void requireConvertible(Product product, Unit unit) {
-        require(BigDecimal.ONE, product.getStockUnit(), unit, product, ConversionContexts.of(product, null));
+        Unit stockUnit = product.getStockUnit();
+        ConversionContext context = ConversionContexts.of(product, null);
+        List<ConversionQuery> contents = conversions.findPackagesOfProduct(product.getId()).stream()
+                .filter(content -> content.fromUnitId() == stockUnit.getId())
+                .map(content -> new ConversionQuery(BigDecimal.ONE, content.toUnitId(), unit.getId())).toList();
+        if (conversions.findExact(contents, context).stream().allMatch(Optional::isEmpty)) {
+            require(BigDecimal.ONE, stockUnit, unit, product, context);
+        }
     }
 
     private ExactConversion require(BigDecimal amount, Unit from, Unit to, Product product,
@@ -63,26 +84,60 @@ class PriceConversions {
     }
 
     /**
-     * The prices per another unit, with the conversions of their barcodes and products; the number of queries does not
-     * grow with the number of prices.
+     * The prices per another unit. A barcode says what its own package holds and nothing else: a price recorded for
+     * packages of its barcode goes on with their content. Everything else is converted as the product does it, so that
+     * "per package" means the package of the product for every entry, whatever sizes were bought. The number of queries
+     * does not grow with the number of prices.
      *
      * @param unitIdOf the unit asked for
      * @return one per price, in their order; empty without a conversion from the stock unit it was recorded in, or when
      *     the price is too large or too small to be shown
      */
     List<Optional<ConvertedPrice>> convert(List<ProductPrice> prices, ToLongFunction<ProductPrice> unitIdOf) {
-        List<ConversionQuery> queries = prices.stream().map(price -> new ConversionQuery(price.getStockAmount(),
-                price.getUnit().getId(), unitIdOf.applyAsLong(price))).toList();
-        List<ConversionContext> contexts = prices.stream()
-                .map(price -> ConversionContexts.of(price.getProduct(), price.getProductBarcode())).toList();
-        List<Optional<ExactConversion>> contents = conversions.findEachExact(queries, contexts);
+        List<Optional<ConversionStep>> packages = packages(prices);
+        List<ConversionQuery> queries = new ArrayList<>();
+        for (int index = 0; index < prices.size(); index++) {
+            ProductPrice price = prices.get(index);
+            queries.add(new ConversionQuery(price.getStockAmount(),
+                    packages.get(index).map(ConversionStep::toUnitId).orElse(price.getUnit().getId()),
+                    unitIdOf.applyAsLong(price)));
+        }
+        List<Optional<ExactConversion>> found = conversions.findEachExact(queries,
+                prices.stream().map(price -> ConversionContexts.of(price.getProduct(), null)).toList());
         List<Optional<ConvertedPrice>> converted = new ArrayList<>();
         for (int index = 0; index < prices.size(); index++) {
             BigDecimal packPrice = prices.get(index).getPackPrice();
-            converted.add(contents.get(index).map(content -> new ConvertedPrice(content,
-                    content.shareOf(packPrice, BigDecimal.ONE))).filter(price -> isShowable(packPrice, price)));
+            converted.add(content(queries.get(index), packages.get(index), found.get(index))
+                    .map(content -> new ConvertedPrice(content, content.shareOf(packPrice, BigDecimal.ONE)))
+                    .filter(price -> isShowable(packPrice, price)));
         }
         return converted;
+    }
+
+    /** For each price whose content counts packages of its barcode, what one of them holds. */
+    private List<Optional<ConversionStep>> packages(List<ProductPrice> prices) {
+        Map<Long, ConversionStep> contents = conversions.findPackages(prices.stream()
+                .map(ProductPrice::getProductBarcode).filter(Objects::nonNull).map(ProductBarcode::getId)
+                .collect(Collectors.toSet()));
+        return prices.stream().map(price -> Optional.ofNullable(price.getProductBarcode())
+                .map(barcode -> contents.get(barcode.getId()))
+                .filter(content -> content.fromUnitId() == price.getUnit().getId())).toList();
+    }
+
+    /**
+     * @param query from the content of the barcode's package, if there is one, else from the recorded unit
+     * @param found its conversion. Without one, packages are still packages: nothing but the barcode knows their
+     *     content, so there is no other package the price could be shown for
+     */
+    private static Optional<ExactConversion> content(ConversionQuery query, Optional<ConversionStep> ownPackage,
+            Optional<ExactConversion> found) {
+        if (ownPackage.isEmpty()) {
+            return found;
+        }
+        ConversionStep content = ownPackage.get();
+        return found.map(conversion -> conversion.startingWith(content))
+                .or(() -> content.fromUnitId() == query.toUnitId()
+                        ? Optional.of(new ExactConversion(query.amount(), List.of())) : Optional.empty());
     }
 
     private static boolean isShowable(BigDecimal packPrice, ConvertedPrice price) {

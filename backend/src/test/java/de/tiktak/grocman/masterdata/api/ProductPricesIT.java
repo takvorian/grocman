@@ -50,6 +50,8 @@ import tools.jackson.databind.json.JsonMapper;
 @IntegrationTest
 class ProductPricesIT {
 
+    private static final String CONVERSIONS = "/api/v1/unit-conversions";
+
     @Autowired
     private MockMvc mvc;
 
@@ -120,7 +122,7 @@ class ProductPricesIT {
         assertThat(price.get("date").asString()).isEqualTo(PriceApi.DAY);
         assertThat(number(price.get("pricePerUnit"))).isEqualTo("0.004");
         assertThat(id(price.get("unit"))).isEqualTo(fixtures.unit(ShippedUnit.GRAM));
-        assertThat(number(price.get("stockAmount"))).isEqualTo("500");
+        assertThat(result.andReturn().getResponse().getContentAsString()).contains("\"stockAmount\":500,");
         assertThat(number(price.get("packPrice"))).isEqualTo("2");
         assertThat(number(price.get("packAmount"))).isEqualTo("500");
         assertThat(id(price.get("packUnit"))).isEqualTo(fixtures.unit(ShippedUnit.GRAM));
@@ -190,9 +192,13 @@ class ProductPricesIT {
         long gram = fixtures.unit(ShippedUnit.GRAM);
         JsonNode inKilograms = fixtures.createProduct("stockUnitId", fixtures.unit(ShippedUnit.KILOGRAM));
         assertThat(number(prices.create(inKilograms, "packAmount", new BigDecimal("0.05")).get("stockAmount")))
-                .isEqualTo("0.0001");
-        fixtures.assertViolations(prices.tryCreate(inKilograms, "packAmount", new BigDecimal("0.04")),
-                "packPrice:PRICE_OUT_OF_RANGE");
+                .isEqualTo("0.00005");
+        JsonNode inLargePackages = fixtures.createProduct("stockUnitId", fixtures.unit(ShippedUnit.PACKAGE));
+        convertPackage(inLargePackages, 999_999, ShippedUnit.KILOGRAM);
+        assertThat(number(prices.create(inLargePackages, "packPrice", 0, "packAmount", new BigDecimal("0.1"))
+                .get("stockAmount"))).isEqualTo("0.0000000001");
+        fixtures.assertViolations(prices.tryCreate(inLargePackages, "packPrice", 0, "packAmount",
+                new BigDecimal("0.01")), "packPrice:PRICE_OUT_OF_RANGE");
 
         JsonNode inGrams = fixtures.createProduct("stockUnitId", gram);
         fixtures.assertViolations(prices.tryCreate(inGrams, "packPrice", 99999999, "packAmount",
@@ -291,7 +297,52 @@ class ProductPricesIT {
                 .isEqualTo(id(store));
     }
 
-    @Test // FM-PR-6: only a change of the price itself moves an entry to the present stock unit
+    private JsonNode convertPackage(JsonNode product, int factor, ShippedUnit unit) throws Exception {
+        return api.create(CONVERSIONS, body("productId", id(product), "fromUnitId",
+                fixtures.unit(ShippedUnit.PACKAGE), "toUnitId", fixtures.unit(unit), "factor", factor));
+    }
+
+    @Test // FM-PR-8, FM-PR-3: a corrected price keeps what the package held; another package is converted anew
+    void patch_keepsTheContentOfTheSamePackage() throws Exception {
+        long pack = fixtures.unit(ShippedUnit.PACKAGE);
+        JsonNode product = fixtures.createProduct();
+        JsonNode conversion = convertPackage(product, 500, ShippedUnit.GRAM);
+        JsonNode price = prices.create(product, "packPrice", 1.29, "packAmount", 1, "packUnitId", pack);
+        api.expect(api.putJson(CONVERSIONS + "/" + id(conversion), body("fromUnitId", pack, "toUnitId",
+                fixtures.unit(ShippedUnit.GRAM), "factor", 430, "version", conversion.get("version").asLong()),
+                WRITER), 200);
+
+        JsonNode unchanged = prices.patch(product, price, "packPrice", 1.29, "packAmount", 1, "packUnitId", pack,
+                "productBarcodeId", null);
+        assertThat(unchanged).isEqualTo(price);
+        JsonNode corrected = prices.patch(product, price, "packPrice", 2.29);
+        assertThat(number(corrected.get("stockAmount"))).isEqualTo("500");
+        assertThat(number(corrected.get("pricePerUnit"))).isEqualTo("0.0046");
+
+        JsonNode doubled = prices.patch(product, corrected, "packAmount", 2);
+        assertThat(number(doubled.get("stockAmount"))).isEqualTo("860");
+        assertThat(number(doubled.get("pricePerUnit"))).isEqualTo("0.0027");
+    }
+
+    @Test // FM-PR-8, FM-PR-3: a typo is corrected although the barcode that knew the content is deleted
+    void patch_ofThePrice_afterTheBarcodeIsDeleted() throws Exception {
+        long pack = fixtures.unit(ShippedUnit.PACKAGE);
+        JsonNode product = fixtures.createProduct("purchaseUnitId", pack);
+        JsonNode barcode = barcode(product, "amount", 400, "unitId", fixtures.unit(ShippedUnit.GRAM));
+        JsonNode created = prices.create(product, "packPrice", 12, "packAmount", 1, "packUnitId", pack,
+                "productBarcodeId", id(barcode));
+        api.deleteAs(PRODUCTS + "/" + id(product) + "/barcodes/" + id(barcode), barcode.get("version").asLong(),
+                WRITER).andExpect(status().isNoContent());
+        JsonNode orphaned = api.getJson(path(product, created));
+
+        JsonNode corrected = prices.patch(product, orphaned, "packPrice", 1.2);
+
+        assertThat(number(corrected.get("stockAmount"))).isEqualTo("400");
+        assertThat(number(corrected.get("pricePerUnit"))).isEqualTo("0.003");
+        assertRefused(prices.tryPatch(product, corrected, "packAmount", 2), "CONVERSION_NOT_FOUND");
+    }
+
+    @Test // FM-PR-6, FM-PR-8: only another package moves an entry to the present stock unit
     void patch_afterAChangeOfTheStockUnit() throws Exception {
         JsonNode product = fixtures.createProduct();
         JsonNode created = prices.create(product);
@@ -304,10 +355,14 @@ class ProductPricesIT {
         assertThat(noted.get("pricePerUnit")).isEqualTo(created.get("pricePerUnit"));
 
         JsonNode corrected = prices.patch(product, noted, "packPrice", 3);
-        assertThat(id(corrected.get("unit"))).isEqualTo(kilogram);
-        assertThat(number(noted.get("stockAmount"))).isEqualTo("500");
-        assertThat(number(corrected.get("stockAmount"))).isEqualTo("0.5");
-        assertThat(number(corrected.get("pricePerUnit"))).isEqualTo("6");
+        assertThat(corrected.get("unit")).isEqualTo(created.get("unit"));
+        assertThat(number(corrected.get("stockAmount"))).isEqualTo("500");
+        assertThat(number(corrected.get("pricePerUnit"))).isEqualTo("0.006");
+
+        JsonNode larger = prices.patch(product, corrected, "packAmount", 750);
+        assertThat(id(larger.get("unit"))).isEqualTo(kilogram);
+        assertThat(number(larger.get("stockAmount"))).isEqualTo("0.75");
+        assertThat(number(larger.get("pricePerUnit"))).isEqualTo("4");
     }
 
     @Test // FM-PR-3

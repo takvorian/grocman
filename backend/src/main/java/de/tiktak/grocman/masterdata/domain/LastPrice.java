@@ -19,9 +19,9 @@ public record LastPrice(long priceId, LocalDate date, @Nullable RecordRef store,
         BigDecimal packAmount, UnitSummary packUnit, BigDecimal pricePerUnit, UnitSummary unit,
         ExactConversion content, boolean discounted) {
 
-    /** What the package holds in {@link #unit}, rounded to the decimal places of an amount. */
+    /** What the package holds in {@link #unit}, to be shown: rounded to 10 decimal places, without trailing zeros. */
     public BigDecimal stockAmount() {
-        return content.rounded();
+        return ProductPrice.withoutTrailingZeros(content.rounded(ProductPrice.STOCK_AMOUNT_SCALE));
     }
 
     /**
@@ -29,6 +29,6 @@ public record LastPrice(long priceId, LocalDate date, @Nullable RecordRef store,
      * up, to 4 decimal places.
      */
     public BigDecimal priceOf(BigDecimal amount) {
-        return content.shareOf(packPrice, amount);
+        return content.shareOf(packPrice, amount).rounded(ProductPrice.PRICE_SCALE);
     }
 }

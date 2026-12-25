@@ -89,10 +89,11 @@ databaseChangeLog:
                     nullable: false
                     foreignKeyName: fk_product_price_pack_unit
                     references: unit(id)
-              # What pack_amount is in unit_id, converted when the price was recorded; price_per_unit follows from it.
+              # What pack_amount is in unit_id, converted when the package was recorded. No amount of the stock but a
+              # step of the calculation of prices, hence the decimal places: a piece of a pack of six is 0.1666666667.
               - column:
                   name: stock_amount
-                  type: DECIMAL(15,4)
+                  type: DECIMAL(21,10)
                   constraints:
                     nullable: false
               - column:

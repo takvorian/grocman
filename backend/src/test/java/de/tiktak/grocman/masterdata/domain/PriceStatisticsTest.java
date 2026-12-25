@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 /** FM-PR-6: the key figures of a price history. */
 class PriceStatisticsTest {
 
-    private static List<BigDecimal> prices(String... values) {
-        return Stream.of(values).map(BigDecimal::new).toList();
+    private static List<Quotient> prices(String... values) {
+        return Stream.of(values).map(value -> new Quotient(new BigDecimal(value), BigDecimal.ONE)).toList();
     }
 
     private static PriceStatistics of(String... values) {
@@ -50,6 +50,29 @@ class PriceStatisticsTest {
     void mean_isRoundedHalfUp() {
         assertThat(of("0.0001", "0.0002").mean()).isEqualTo("0.0002");
         assertThat(of("0.0001", "0.0001", "0.0002").mean()).isEqualTo("0.0001");
+    }
+
+    private static Quotient price(String packPrice, String content) {
+        return new Quotient(new BigDecimal(packPrice), new BigDecimal(content));
+    }
+
+    @Test // FM-PR-6: from the prices before they are rounded: 0.0025 and 0.0026 differ by less than they show
+    void figures_areNotCalculatedFromRoundedPrices() {
+        PriceStatistics figures = PriceStatistics.of(List.of(price("2.54", "1000"), price("2.55", "1000")))
+                .orElseThrow();
+
+        assertThat(figures.lowest()).isEqualTo("0.0025");
+        assertThat(figures.last()).isEqualTo("0.0026");
+        assertThat(figures.change()).isEqualTo("0.0000");
+        assertThat(figures.changePercent()).isEqualTo("0.39");
+    }
+
+    @Test // FM-PR-6: exact also for packages of different contents: (1/3 + 2/3 + 1/7) / 3
+    void mean_ofDifferentContents() {
+        assertThat(PriceStatistics.of(List.of(price("1", "3"), price("1", "7"), price("2", "3"))).orElseThrow()
+                .mean()).isEqualTo("0.3810");
+        assertThat(PriceStatistics.of(List.of(price("0.0001", "3"), price("0.0004", "6"))).orElseThrow().mean())
+                .isEqualTo("0.0001");
     }
 
     @Test // FM-PR-6: there is no percentage of a price of 0

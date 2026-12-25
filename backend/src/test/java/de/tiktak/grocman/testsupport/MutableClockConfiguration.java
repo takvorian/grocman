@@ -6,7 +6,8 @@ import org.springframework.context.annotation.Bean;
 
 /**
  * Replaces the clock of the application by a {@link MutableClock}. Test classes that import it share one cached Spring
- * context, where a nested configuration would give each of them its own; every test sets the time it needs first.
+ * context, where a nested configuration would give each of them its own; a class that uses it sets
+ * the time absolutely (not "advance by") before every test, because the class before may have left any time.
  */
 @TestConfiguration
 public class MutableClockConfiguration {

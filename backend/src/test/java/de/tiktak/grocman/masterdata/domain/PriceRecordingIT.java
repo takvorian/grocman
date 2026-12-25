@@ -304,6 +304,26 @@ class PriceRecordingIT {
         }
     }
 
+    @Test // FM-PR-5: the price of the store asked for, whatever another one recorded later or has usable
+    void lastPrice_isNeverThatOfAnotherStore() {
+        long here = store().id();
+        long there = store().id();
+        ProductPriceView older = record(product, perGram(DAY.minusDays(1), "5", here));
+        ProductPriceView latest = record(product, perGram(DAY, "4", here));
+        ProductPriceView elsewhere = record(product, perGram(DAY, "3", there));
+        assertLast(here, latest, "4");
+        assertLast(there, elsewhere, "3");
+
+        record(product, perGram(DAY.plusDays(1), "0.0002", here));
+        exclude(latest);
+        conversions.createForProduct(product.id(), new ConversionDraft(shipped(ShippedUnit.PIECE), gram(),
+                new BigDecimal("0.01"), null));
+        stockIn(product, ShippedUnit.PIECE);
+        assertLast(here, older, "0.05");
+        assertLast(there, elsewhere, "0.03");
+        assertLast(null, elsewhere, "0.03");
+    }
+
     @Test // FM-PR-5, FM-S-7: a value and a proposal come from the package, not from the rounded price per unit
     void lastPrice_ofAnAmount() {
         for (String packPrice : List.of("1.29", "0.19")) {

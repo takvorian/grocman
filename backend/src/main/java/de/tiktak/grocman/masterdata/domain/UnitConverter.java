@@ -1,7 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -57,7 +56,6 @@ public final class UnitConverter {
     public static final int AMOUNT_SCALE = 4;
     /** Digits before the decimal point of an amount ({@code DECIMAL(15,4)}). */
     public static final int AMOUNT_INTEGER_DIGITS = 11;
-    private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
     private static final BigDecimal AMOUNT_LIMIT = BigDecimal.TEN.pow(AMOUNT_INTEGER_DIGITS);
 
     /** A conversion seen from one of its units. */
@@ -230,6 +228,11 @@ public final class UnitConverter {
 
     /** {@code dividend} × forward factors ÷ {@code divisor} ÷ backward factors, with a single rounding at the end. */
     static BigDecimal follow(List<ConversionStep> steps, BigDecimal dividend, BigDecimal divisor) {
+        return followExactly(steps, dividend, divisor).rounded(AMOUNT_SCALE);
+    }
+
+    /** Likewise, not rounded. */
+    static Quotient followExactly(List<ConversionStep> steps, BigDecimal dividend, BigDecimal divisor) {
         BigDecimal numerator = dividend;
         BigDecimal denominator = divisor;
         for (ConversionStep step : steps) {
@@ -239,7 +242,7 @@ public final class UnitConverter {
                 numerator = numerator.multiply(step.conversion().factor());
             }
         }
-        return numerator.divide(denominator, AMOUNT_SCALE, ROUNDING);
+        return new Quotient(numerator, denominator);
     }
 
     private static Map<Long, List<Edge>> graph(Collection<CandidateConversion> conversions) {

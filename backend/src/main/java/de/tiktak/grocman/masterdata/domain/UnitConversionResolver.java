@@ -161,6 +161,28 @@ public class UnitConversionResolver {
         return found;
     }
 
+    /**
+     * What a package with one of these barcodes holds, as its own conversion "1 package = content" says (FM-P-4).
+     *
+     * @return by barcode id; barcodes without such a conversion are missing
+     */
+    Map<Long, ConversionStep> findPackages(Set<Long> barcodeIds) {
+        return barcodeIds.isEmpty() ? Map.of()
+                : conversions.findByScopeTypeAndScopeOwnerIdIn(ConversionScope.BARCODE, barcodeIds).stream()
+                        .collect(Collectors.toMap(UnitConversion::getScopeOwnerId,
+                                UnitConversionResolver::packageStep));
+    }
+
+    /** Likewise for every barcode of a product that has such a conversion. */
+    List<ConversionStep> findPackagesOfProduct(long productId) {
+        return conversions.findByProductBarcodeProductId(productId).stream().map(UnitConversionResolver::packageStep)
+                .toList();
+    }
+
+    private static ConversionStep packageStep(UnitConversion conversion) {
+        return new ConversionStep(candidate(conversion, ResolutionLevel.BARCODE), false);
+    }
+
     /** One converter per different context, with one query per scope however many contexts. */
     private Map<ConversionContext, UnitConverter> converters(List<ConversionContext> contexts) {
         Map<ConversionScope, Map<Long, List<UnitConversion>>> loaded = conversionsOf(contexts);

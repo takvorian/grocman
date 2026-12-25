@@ -28,10 +28,5 @@ public record PriceHistory(@Nullable LocalDate from, @Nullable LocalDate to, Uni
      *     too small or too large to be shown; the entry stands apart and does not count
      */
     public record Entry(ProductPriceView recorded, @Nullable BigDecimal price) {
-
-        /** FM-PR-4, FM-PR-6: outliers and prices of units that cannot be compared count for no key figure. */
-        boolean counts() {
-            return price != null && !recorded.excluded();
-        }
     }
 }

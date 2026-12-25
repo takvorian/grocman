@@ -12,12 +12,8 @@ public record PriceChanges(Patch<LocalDate> date, Patch<Long> storeId, Patch<Big
 
     /** Whether anything but the exclusion changes: only entries made by hand allow that. */
     boolean concernObservation() {
-        return concernPrice() || Stream.of(date, storeId, discounted, note).anyMatch(Patch::isPresent);
-    }
-
-    /** Whether the price per stock unit has to be calculated anew. */
-    boolean concernPrice() {
-        return Stream.of(packPrice, packAmount, packUnitId, productBarcodeId).anyMatch(Patch::isPresent);
+        return Stream.of(date, storeId, packPrice, packAmount, packUnitId, productBarcodeId, discounted, note)
+                .anyMatch(Patch::isPresent);
     }
 
     PriceDraft applyTo(PriceDraft draft) {

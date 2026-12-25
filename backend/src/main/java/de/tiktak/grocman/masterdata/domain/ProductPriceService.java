@@ -14,6 +14,7 @@ import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -117,8 +118,9 @@ public class ProductPriceService {
 
     /**
      * Changes an entry. Whatever its source it can be excluded as an outlier (FM-PR-4); the rest changes only for
-     * prices entered by hand (FM-PR-3). A change of price, amount, unit or barcode calculates the price per present
-     * stock unit; any other change leaves the price as it was recorded.
+     * prices entered by hand (FM-PR-3). Another amount, unit or barcode is another package: its content is converted
+     * anew, into the present stock unit and with the present conversions. Any other change, also of the price, keeps
+     * the content and its unit as they were recorded (FM-PR-8); values sent unchanged change nothing.
      *
      * @throws NotFoundException 404 when the product has no such entry
      * @throws ValidationException 400 with every violated rule
@@ -157,9 +159,9 @@ public class ProductPriceService {
     private void changeObservation(Product product, ProductPrice price, PriceChanges changes) {
         PriceDraft draft = changes.applyTo(price.toDraft());
         PriceReferences references = check(product, draft, price);
-        if (changes.concernPrice()) {
-            price.changePrice(perStockUnit(product, draft, references));
-        }
+        price.changePrice(price.hasPackageOf(draft)
+                ? requireStorable(conversions.perUnit(draft.packPrice(), price.getStockAmount(), price.getUnit()))
+                : perStockUnit(product, draft, references));
         price.change(draft, references);
     }
 
@@ -169,7 +171,11 @@ public class ProductPriceService {
     }
 
     private StockUnitPrice perStockUnit(Product product, PriceDraft draft, PriceReferences references) {
-        return conversions.perStockUnit(product, draft, references).orElseThrow(() -> new ValidationException(
+        return requireStorable(conversions.perStockUnit(product, draft, references));
+    }
+
+    private static StockUnitPrice requireStorable(Optional<StockUnitPrice> price) {
+        return price.orElseThrow(() -> new ValidationException(
                 new FieldViolation(PRICE_FIELD, ErrorCodes.FIELD_PRICE_OUT_OF_RANGE)));
     }
 
