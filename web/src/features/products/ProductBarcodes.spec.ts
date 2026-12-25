@@ -677,8 +677,8 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
 
   it('W04.4, D40 (e): the reason is that of the newest product read, not of the one a form with input was loaded with', async () => {
     const { user, router, state } = await renderProduct(1, 'Milk', { arrange: ({ products, locations }) => {
-      const { purchaseUnitId: _none, ...milk } = products[0]!;
-      products[0] = { ...milk, stockUnitId: 4 }; // a package today: the conversion comes with the next save
+      delete products[0]!.purchaseUnitId;
+      products[0]!.stockUnitId = 4; // a package today: the conversion comes with the next save
       locations.units.conversions = locations.units.conversions.filter(({ scope }) => scope !== 'BARCODE');
     } });
     await user.type(screen.getByRole('textbox', { name: 'Description' }), 'x');
