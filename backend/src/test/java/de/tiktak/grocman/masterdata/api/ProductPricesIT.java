@@ -324,6 +324,23 @@ class ProductPricesIT {
         assertThat(number(doubled.get("pricePerUnit"))).isEqualTo("0.0027");
     }
 
+    @Test // FM-PR-3: another barcode alone is another package, in both directions
+    void patch_ofTheBarcodeAlone_convertsAnew() throws Exception {
+        long pack = fixtures.unit(ShippedUnit.PACKAGE);
+        JsonNode product = fixtures.createProduct("purchaseUnitId", pack);
+        convertPackage(product, 500, ShippedUnit.GRAM);
+        long barcode = id(barcode(product, "amount", 400, "unitId", fixtures.unit(ShippedUnit.GRAM)));
+        JsonNode created = prices.create(product, "packAmount", 1, "packUnitId", pack, "productBarcodeId", barcode);
+        assertThat(number(created.get("stockAmount"))).isEqualTo("400");
+
+        JsonNode without = prices.patch(product, created, "productBarcodeId", null);
+        assertThat(number(without.get("stockAmount"))).isEqualTo("500");
+        assertThat(without.get("version").asLong()).isEqualTo(created.get("version").asLong() + 1);
+
+        JsonNode again = prices.patch(product, without, "productBarcodeId", barcode);
+        assertThat(number(again.get("stockAmount"))).isEqualTo("400");
+    }
+
     @Test // FM-PR-8, FM-PR-3: a typo is corrected although the barcode that knew the content is deleted
     void patch_ofThePrice_afterTheBarcodeIsDeleted() throws Exception {
         long pack = fixtures.unit(ShippedUnit.PACKAGE);
