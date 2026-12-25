@@ -22,6 +22,7 @@ import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.setting.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.MutableClock;
+import de.tiktak.grocman.testsupport.MutableClockConfiguration;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -33,14 +34,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The price history of a product and its key figures (FM-PR-4, FM-PR-6), with a test clock. */
 @IntegrationTest
+@Import(MutableClockConfiguration.class)
 class PriceHistoryIT {
 
     private static final String CONVERSIONS = "/api/v1/unit-conversions";
@@ -74,15 +75,6 @@ class PriceHistoryIT {
     private ProductFixtures fixtures;
     private PriceApi prices;
     private JsonNode product;
-
-    @TestConfiguration
-    static class TestClock {
-
-        @Bean
-        MutableClock testClock() {
-            return new MutableClock(NOW);
-        }
-    }
 
     @BeforeEach
     void setUp() throws Exception {

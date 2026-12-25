@@ -12,6 +12,7 @@ import de.tiktak.grocman.setting.domain.SettingsService;
 import de.tiktak.grocman.setting.persistence.SettingRepository;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.MutableClock;
+import de.tiktak.grocman.testsupport.MutableClockConfiguration;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,13 +22,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
 /** "Created since" counts days in the time zone of the installation (W27.1, Q-NF-5), with a test clock. */
 @IntegrationTest
+@Import(MutableClockConfiguration.class)
 class ProductCreationDayIT {
 
     private static final String TIME_ZONE = "general.timeZone";
@@ -53,15 +54,6 @@ class ProductCreationDayIT {
 
     private MasterDataClient api;
     private ProductFixtures fixtures;
-
-    @TestConfiguration
-    static class TestClock {
-
-        @Bean
-        MutableClock testClock() {
-            return new MutableClock(Instant.parse("2026-01-01T12:00:00Z"));
-        }
-    }
 
     /** Neither UTC nor the time zone of the test JVM. */
     @BeforeEach
