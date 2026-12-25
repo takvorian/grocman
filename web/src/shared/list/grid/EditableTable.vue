@@ -43,7 +43,7 @@ const rowColumns = computed(() => props.grid.columns.value as readonly GridColum
 
 const headOffset = computed(() => {
   const width = props.grid.columns.value[0]?.width ?? 0;
-  return { scrollPaddingInlineStart: `calc(var(--grid-select-width) + ${width}rem)` };
+  return { scrollPaddingInlineStart: `calc(var(--grid-select-width) + ${width}rem + 2px)` };
 });
 
 const hasFocus = ref(false);
@@ -272,7 +272,6 @@ function headTabindex(column: number): 0 | -1 {
   position: relative;
   max-height: max(20rem, 70vh);
   overflow: auto;
-  scroll-padding-block-start: 3.5rem;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius);
 }
@@ -293,6 +292,8 @@ function headTabindex(column: number): 0 | -1 {
 }
 
 .grid__table :is(th, td) {
+  /* what covers the top of the table or of the page: the head, or a bar the page keeps in view */
+  scroll-margin-block-start: var(--grid-covered, 3.5rem);
   padding: 0 var(--app-space-2);
   height: 2rem;
   font-weight: 400;
@@ -311,6 +312,7 @@ function headTabindex(column: number): 0 | -1 {
   font-weight: 650;
   color: var(--app-text-muted);
   overflow-wrap: anywhere;
+  hyphens: auto;
   background: var(--app-background);
 }
 
@@ -348,9 +350,12 @@ function headTabindex(column: number): 0 | -1 {
 
 .grid__text {
   display: block;
+  white-space: nowrap;
+}
+
+.grid__text--long {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .grid__table .grid__cell--end {

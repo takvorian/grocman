@@ -117,7 +117,11 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
     const { row, column } = active.value;
     const line = row === HEADER_ROW ? element.value?.tHead?.rows[0] : element.value?.tBodies[0]?.rows[row];
     const cell = line?.cells[column];
-    (cell?.querySelector<HTMLElement>('[data-cell-control]') ?? cell)?.focus();
+    // the browser's own scrolling to the focus may leave a cell behind the columns that stay in place
+    (cell?.querySelector<HTMLElement>('[data-cell-control]') ?? cell)?.focus({ preventScroll: true });
+    if (typeof cell?.scrollIntoView === 'function') { // jsdom has none
+      cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
 
   function columnAt({ column }: CellPosition): GridColumn<Row, S> | undefined {

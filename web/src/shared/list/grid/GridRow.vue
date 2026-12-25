@@ -46,8 +46,11 @@ const cells = computed(() => props.columns.map((column) => {
   const value = state.value.valueOf(column.key);
   const { changes, errors, blocks, conflicts } = state.value;
   const invalid = errors.has(column.key);
+  const text = shown(column, value);
   return {
-    column, key: column.key, text: shown(column, value), invalid,
+    column, key: column.key, text, invalid,
+    // no character is wider than 1rem; cutting off every text would make painting a large table slow
+    long: text.length > column.width - 1,
     classes: ['grid__cell', {
       'grid__cell--end': column.type === 'decimal' && !isInvalidInput(value),
       'grid__cell--off': value === false,
@@ -88,7 +91,8 @@ function commit(value: GridValue, move: EditMove): void {
       :aria-describedby="active === index + 1 ? describedBy : undefined">
       <component :is="EDITORS[cell.column.type]" v-if="editing === cell.key" v-bind="editorProps(cell.column)"
         @commit="commit" @cancel="grid.cancelEditing()" />
-      <span v-else class="grid__text" :title="cell.text">{{ cell.text }}</span>
+      <span v-else class="grid__text" :class="{ 'grid__text--long': cell.long }"
+        :title="cell.long ? cell.text : undefined">{{ cell.text }}</span>
     </component>
   </tr>
 </template>

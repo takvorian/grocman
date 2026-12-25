@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
-import { computed, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { useStoredMessages, type StoredFieldMessage } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
@@ -59,6 +59,16 @@ function problemsOf(state: RowState<Row>): Problem[] {
 
 const problems = computed(() => props.grid.edits.changed.value.flatMap(problemsOf));
 
+/**
+ * The panel keeps its height while its entries are solved: leaving a cell solves one, and what the mouse was pressed
+ * on below would otherwise move away before the button is released.
+ */
+const panel = ref<HTMLElement | null>(null);
+const height = ref(0);
+watch(problems, () => {
+  height.value = panel.value?.offsetHeight ?? 0;
+}, { flush: 'pre' });
+
 function open({ row, column }: Problem): void {
   void props.grid.goTo({ row, column: (column ?? props.grid.allColumns[0])?.key ?? '' });
 }
@@ -78,7 +88,7 @@ function drop({ row }: Problem): void {
 </script>
 
 <template>
-  <section class="grid-problems" :aria-labelledby="headingId">
+  <section ref="panel" class="grid-problems" :style="{ minHeight: `${height}px` }" :aria-labelledby="headingId">
     <div :id="headingId" class="grid-problems__heading" tabindex="-1"><slot /></div>
     <p v-if="problems.length > 0" :id="`${id}-count`" class="grid-problems__count">
       {{ t('web.grid.problem.count', [format.number(problems.length)]) }}
@@ -99,6 +109,7 @@ function drop({ row }: Problem): void {
 
 <style scoped>
 .grid-problems {
+  box-sizing: border-box;
   padding: var(--app-space-3) var(--app-space-4);
   background: var(--app-surface);
   border: 2px solid var(--app-error);

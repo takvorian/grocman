@@ -6,6 +6,7 @@ import { renderApp, settle, type AppOptions } from '@/test/app';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { demoRow, demoRows, demoTable, type DemoRow } from '@/test/demo/demoGrid';
 import { installDemoServer } from '@/test/demo/demoServer';
+import { pageHas } from '@/test/events';
 import { testUser } from '@/test/fakeServer';
 import { LAYER } from '@/shared/ui';
 import { flushViewSaves } from '../viewMemory';
@@ -19,7 +20,7 @@ async function renderGrid(rows: readonly DemoRow[] = [1, 2, 3, 4, 5, 6, 7].map((
       installDemoServer(server, []);
       options.before?.(server);
     } });
-  await screen.findByRole('rowheader', { name: rows[0]?.name ?? '' });
+  await pageHas(() => screen.queryByRole('rowheader', { name: rows[0]?.name ?? '' }) ?? undefined);
   return { ...app, user: userEvent.setup({ delay: null }) };
 }
 
@@ -350,7 +351,7 @@ describe('the editable table (W06)', () => {
     await user.click(screen.getByRole('button', { name: 'Save as set' }));
     await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'y'.repeat(40));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('There is no room for another set. Please delete one first.')).toBeVisible();
+    expect(await pageHas(() => screen.queryByText('There is no room for another set. Please delete one first.') ?? undefined)).toBeVisible();
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     await settle();
     expect(screen.queryByRole('dialog')).toBeNull();

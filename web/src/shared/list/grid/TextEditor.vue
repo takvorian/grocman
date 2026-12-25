@@ -55,6 +55,7 @@ onMounted(() => {
 }
 
 .text-editor__area {
+  width: min(24rem, 90vw);
   height: auto;
   resize: vertical;
 }

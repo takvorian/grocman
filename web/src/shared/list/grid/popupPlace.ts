@@ -3,6 +3,8 @@ import { LAYER } from '@/shared/ui';
 
 /** The space in px a popup should find below its cell, or it opens above. */
 const WANTED_HEIGHT = 260;
+/** The width in px a popup may take; where the window has no room for it, it ends where its cell ends. */
+const WIDEST = 400;
 const GAP = 2;
 
 /** Scrolls a list of options as far as its marked one needs, and nothing around the list. */
@@ -34,7 +36,8 @@ export function usePopupPlace(anchor: () => HTMLElement | null | undefined): {
     style.value = {
       position: 'fixed',
       zIndex: String(LAYER.popups),
-      insetInlineStart: `${Math.max(0, box.left)}px`,
+      ...(box.left + WIDEST > window.innerWidth && box.right > WIDEST ? { insetInlineEnd: `${window.innerWidth - box.right}px` }
+        : { insetInlineStart: `${Math.max(0, box.left)}px` }),
       minWidth: `${box.width}px`,
       maxHeight: `${Math.max(0, (above ? box.top : below) - GAP)}px`,
       ...(above ? { bottom: `${window.innerHeight - box.top + GAP}px` } : { top: `${box.bottom + GAP}px` }),

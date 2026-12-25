@@ -32,7 +32,8 @@ const options = computed(() => [
 const shown = computed(() => props.list.visibleColumns.value.filter(({ hideable }) => hideable !== false)
   .map(({ key }) => key));
 const current = computed(() => options.value.find(({ columns }) => {
-  const hideable = columns.filter((key) => props.list.columns.value.some((column) => column.key === key
+  // a set may name a column twice (one put together from others)
+  const hideable = [...new Set(columns)].filter((key) => props.list.columns.value.some((column) => column.key === key
     && column.hideable !== false));
   return hideable.length === shown.value.length && hideable.every((key) => shown.value.includes(key));
 }));
