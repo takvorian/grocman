@@ -140,7 +140,7 @@ Die Änderungen an einem inzwischen gelöschten Lebensmittel lassen sich nur ver
 nicht lesen, sagt die Seite das und bietet „Erneut versuchen“ an; Ihre Änderungen bleiben.
 
 **Verlassen.** „Änderungen verwerfen“, das Verlassen der Seite, das Abmelden und das Schließen des Tabs fragen zuerst
-nach, solange Änderungen offen sind.
+nach, solange Änderungen offen oder ausgeschlossene Eingaben noch aufgeführt sind.
 
 ### W07 Mengeneinheiten und Umrechnungen
 

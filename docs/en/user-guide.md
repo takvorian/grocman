@@ -134,7 +134,8 @@ is an open change again.
 The changes to a product that was deleted meanwhile can only
 be dropped. If the current state cannot be read, the page says so and offers "Try again"; your changes stay.
 
-**Leaving.** "Discard changes", leaving the page, signing out and closing the tab ask first while changes are open.
+**Leaving.** "Discard changes", leaving the page, signing out and closing the tab ask first while changes are open
+or entries that were ruled out are still listed.
 
 ### W07 Units and conversions
 

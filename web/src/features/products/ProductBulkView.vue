@@ -67,11 +67,12 @@ const grid = useEditableTable({
 const changedCells = edits.changeCount;
 /** W06.4: input that a value of someone else rules out. */
 const lostEntries = edits.lostCount;
+const hasInput = computed(() => edits.withInput.value.length > 0);
 const changedProducts = computed(() => edits.changed.value.length);
 const refusal = computed(() => (saving.outcome.value?.kind === 'refused' ? saving.outcome.value : undefined));
 const success = computed(() => (saving.outcome.value?.kind === 'saved' ? saving.outcome.value : undefined));
 
-const untrack = trackUnsavedChanges(() => changedCells.value > 0 || grid.editing.value !== undefined, saving.running);
+const untrack = trackUnsavedChanges(() => hasInput.value || grid.editing.value !== undefined, saving.running);
 onScopeDispose(untrack);
 // Before the question about unsaved changes, which gives the focus back to where it was.
 onBeforeRouteLeave(() => grid.endEditing());
@@ -120,7 +121,7 @@ function discard(): Promise<void> {
       <UiButton variant="secondary" :label="t('web.products.bulk.changedOnly')"
         :disabled="changedCells === 0 || grid.changedOnly.value"
         @click="keepingFocus(() => grid.showChangedOnly(true))" />
-      <UiButton variant="secondary" :label="t('web.form.discard')" :disabled="changedCells === 0 || saving.busy.value"
+      <UiButton variant="secondary" :label="t('web.form.discard')" :disabled="!hasInput || saving.busy.value"
         @click="discard" />
       <UiButton icon="check" :label="t('web.form.save')" :busy="saving.busy.value" :disabled="changedCells === 0 && grid.editing.value === undefined"
         @click="save" />

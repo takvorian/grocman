@@ -625,6 +625,22 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Flour')).toMatchObject({ version: 6, ...sentBack });
   });
 
+  it('W06.4, W00.7: leaving asks and "Discard changes" works while only an entry someone else rules out is left', async () => {
+    const { save, state, user, enter } = await renderBulk();
+    await enter('Flour', 'Minimum stock', '3.5');
+    Object.assign(state.products[1]!, { version: 4, stockTracked: false, minStockAmount: undefined });
+    await save();
+    expect(count()).toBe('Changed cells: 0, products: 0');
+    expect(button('Save')).toBeDisabled();
+    await user.click(button('Back to the products'));
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+    expect(problems()).toHaveTextContent('Your entry can no longer apply: 3.5.');
+    await user.click(button('Discard changes'));
+    await user.click(within(await question()).getByRole('button', { name: 'Discard changes' }));
+    await settle();
+    expect(screen.queryByText(/Your entry can no longer apply/)).toBeNull();
+  });
+
   it('W06.4: when the current state cannot be read after a conflict, the page says that nothing was saved, and reads again', async () => {
     const { enter, save, state, server, user } = await renderBulk();
     await enter('Milk', 'Tare (g)', '5');

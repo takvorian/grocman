@@ -188,6 +188,10 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     set('active', true);
     expect([changes(), lost()]).toEqual([{ quantity: '3', active: true }, {}]);
     edits.undo();
+    const newer = { ...ROW, version: 2, active: false, quantity: '' };
+    set('note', 'mine', newer);
+    expect([changes(newer), lost()], 'an entry beside it, in a newer list').toEqual([{ note: 'mine' }, { quantity: { value: '3', causes: ['active'] } }]);
+    edits.undo();
     edits.dismiss({ row: 1, column: 'quantity' });
     expect([lost(), edits.withInput.value]).toEqual([{}, []]);
     edits.undo();
