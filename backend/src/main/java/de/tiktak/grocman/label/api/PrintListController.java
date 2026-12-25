@@ -89,7 +89,9 @@ public class PrintListController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(operationId = "clearPrintList", summary = "Empty the own print list",
             description = "Needs no version: the list as a whole has none. Also 204 when the list is empty already, "
-                    + "or when it is emptied or an entry is changed at the same moment.")
+                    + "or when it is emptied or an entry is changed or removed at the same moment. 409 "
+                    + "CONCURRENT_MODIFICATION only when products are added at the very same moment: repeat the "
+                    + "request.")
     public void clear() {
         printList.clear();
     }

@@ -49,7 +49,9 @@ public class LabelFormatController {
     private static final String CHECKS = "Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on "
             + "columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or "
             + "LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the "
-            + "text do not fit the label); 409 NAME_NOT_UNIQUE";
+            + "text do not fit the label; the width needed for text grows with fontSize, so that the widest character "
+            + "and an ellipsis fit a line), MAX on gapHorizontal or gapVertical (wider or higher than the sheet, also "
+            + "with a single column or row); 409 NAME_NOT_UNIQUE";
 
     private final LabelFormatService formats;
     private final LabelPrintService prints;
