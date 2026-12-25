@@ -43,12 +43,15 @@ export function contentOf(target: EventTarget | null): InputContent | undefined 
   return isInput(target) ? { element: target, text: target.value } : undefined;
 }
 
-/** Keys that press the button or link with the focus, or change a check box; a code can contain a space. */
+/** Keys that press the button or link with the focus, change a check box or open a calendar; codes can have a space. */
 const PRESSING_KEYS: readonly string[] = ['Enter', ' '];
 
-/** Whether a character goes into the element as text, or chooses in a list; a check box only reacts to a space. */
+/** Inputs a space goes into as text. In a date it opens the calendar, which then takes the rest of the scan. */
+const TEXT_TYPES: readonly string[] = ['text', 'search', 'email', 'password', 'tel', 'url'];
+
+/** Whether a space goes into the element as text, or chooses in a list. */
 function isTypedInto(target: EventTarget | null): boolean {
-  return isInput(target) && !(target instanceof HTMLInputElement && target.type === 'checkbox');
+  return target instanceof HTMLInputElement ? TEXT_TYPES.includes(target.type) : isInput(target);
 }
 
 /**

@@ -35,6 +35,7 @@ describe('what a scan leaves behind (W04.4)', () => {
     ['a space on a link', element('a'), ' ', 'following', true],
     ['Enter on a link', element('a'), 'Enter', 'following', true],
     ['a space on a check box', element('input', 'checkbox'), ' ', 'following', true],
+    ['a space in a date (it opens the calendar)', element('input', 'date'), ' ', 'following', true],
     ['a space in a field', element('input'), ' ', 'following', false],
     ['a space in a list', element('select'), ' ', 'following', false],
     ['another character on a button', element('button'), 'a', 'following', false],
