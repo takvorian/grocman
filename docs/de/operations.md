@@ -163,8 +163,18 @@ die ursprüngliche Adresse und das Protokoll aus den `X-Forwarded-*`-Kopfzeilen 
 
 Wird ein neues Produkt über einen Barcode angelegt, fragt der Server nacheinander Barcode-Dienste nach Name, Marke,
 Inhalt, Kategorie, Nährwerten und einem Bild. Verwaltet werden die Dienste mit der Berechtigung, Einstellungen zu
-ändern (REST-Ressource `/api/v1/barcode-providers`; die Seite in den Einstellungen folgt). Soll der Server nichts ins
-Internet senden, deaktiviere alle Dienste: Produkte werden dann von Hand angelegt.
+ändern, auf der Seite „Einstellungen → Barcode-Suche“ oder über die REST-Ressource `/api/v1/barcode-providers`. Soll
+der Server nichts ins Internet senden, deaktiviere alle Dienste: Produkte werden dann von Hand angelegt.
+
+- **Die Seite:** Die Liste zeigt die Dienste in der Reihenfolge, in der sie gefragt werden. Ändere sie durch Ziehen,
+  mit den Pfeilschaltflächen oder mit der Tastatur: Leertaste auf dem Griff, Pfeiltasten, Leertaste. Das Menü einer
+  Zeile testet, aktiviert und deaktiviert einen Dienst und löscht einen eigenen; ein Klick auf den Namen öffnet seine
+  Einstellungen.
+- **Test mit Barcode:** Der Test fragt den Dienst mit seinen gespeicherten Einstellungen, auch wenn er inaktiv ist.
+  Speichere Änderungen, bevor du sie testest.
+- **Zugangsdaten:** Ein gespeicherter Schlüssel oder Header-Wert wird nie angezeigt, nur „Gespeichert“. „Ändern“
+  ersetzt ihn, „Entfernen“ löscht den Schlüssel; beides gilt, sobald du speicherst. Ein Header-Wert wird mit seinem
+  Header gelöscht. Benennst du einen Header um, gib seinen Wert neu ein.
 
 - **Mitgelieferte Dienste:** Open Food Facts, Open Beauty Facts, Open Products Facts und Open Pet Food Facts, alle
   aktiv, ohne Schlüssel. Sie lassen sich deaktivieren und umsortieren, nicht löschen.

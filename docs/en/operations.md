@@ -155,8 +155,17 @@ takes the original address and protocol from the `X-Forwarded-*` headers. Withou
 
 When a new product is created from a barcode, the server asks barcode services one after the other for name, brand,
 content, category, nutrition values and a picture. The services are administered with the permission to change
-settings (REST resource `/api/v1/barcode-providers`; the page in the settings follows). If the server must not send
-anything to the internet, deactivate all services: products are then created by hand.
+settings, on the page "Settings → Barcode lookup" or through the REST resource `/api/v1/barcode-providers`. If the
+server must not send anything to the internet, deactivate all services: products are then created by hand.
+
+- **The page:** the list shows the services in the order in which they are asked. Change it by dragging, with the
+  arrow buttons or with the keyboard: space on the handle, arrow keys, space. The menu of a row tests, activates and
+  deactivates a service, and deletes an own one; a click on the name opens its settings.
+- **Test with barcode:** the test asks the service with its saved settings, also while it is inactive. Save changes
+  before you test them.
+- **Credentials:** a stored key or header value is never shown, only "Stored". "Change" replaces it, "Remove" deletes
+  the key; both take effect when you save. A header value is deleted with its header. If you rename a header, enter its
+  value again.
 
 - **Shipped services:** Open Food Facts, Open Beauty Facts, Open Products Facts and Open Pet Food Facts, all active,
   without key. They can be deactivated and reordered, not deleted.
