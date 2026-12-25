@@ -19,9 +19,10 @@
   "scripts": {
     "test": "playwright test",
     "lint": "eslint . --max-warnings 0",
+    "test:lint": "node --test eslint/rules.test.js",
     "typecheck": "tsc",
     "check:dependencies": "node scripts/check-licences.mjs",
     "check:tests": "playwright test --list",
-    "check": "npm run check:dependencies && npm run lint && npm run typecheck && npm run check:tests"
+    "check": "npm run check:dependencies && npm run lint && npm run test:lint && npm run typecheck && npm run check:tests"
   }
 }

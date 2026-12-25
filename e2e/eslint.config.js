@@ -1,21 +1,10 @@
 import js from '@eslint/js';
 import playwright from 'eslint-plugin-playwright';
 import tseslint from 'typescript-eslint';
+import noWrittenText from './eslint/no-written-text.js';
 
-const NO_TEXT = 'Q-QA-5: name the text by its key, t(\'web.…\'); a test contains no text of the application.';
-const LETTERS = '/\\p{L}/u';
-/** A string, template or regular expression with letters, written where a text of the page is expected. */
-const written = (parent) => [
-  `${parent} > Literal[value=${LETTERS}]`,
-  `${parent} > Literal[regex.pattern=${LETTERS}]`,
-  `${parent} > TemplateLiteral > TemplateElement[value.raw=${LETTERS}]`,
-];
-const TEXT_PLACES = [
-  'CallExpression[callee.property.name=/^getBy(Text|Label|Title|Placeholder|AltText)$/]',
-  'CallExpression[callee.property.name=/^to(HaveText|ContainText|HaveTitle|HaveAccessibleName|HaveAccessibleDescription)$/]',
-  'CallExpression[callee.property.name=/^(getByRole|filter|selectOption)$/] > ObjectExpression > '
-    + 'Property[key.name=/^(name|hasText|hasNotText|label)$/]',
-];
+const NO_TIMER = 'Q-QA-5: never wait for a time; wait for what the user sees.';
+const TIMERS = ['setTimeout', 'setInterval'];
 
 export default tseslint.config(
   { ignores: ['node_modules/**', 'playwright-report/**', 'test-results/**', '.auth/**'] },
@@ -24,10 +13,14 @@ export default tseslint.config(
     files: ['**/*.ts'],
     extends: [tseslint.configs.strictTypeChecked, playwright.configs['flat/recommended']],
     languageOptions: { parserOptions: { projectService: true } },
+    plugins: { grocman: { rules: { 'no-written-text': noWrittenText } } },
     rules: {
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
-      'no-restricted-syntax': ['error',
-        ...TEXT_PLACES.flatMap(written).map((selector) => ({ selector, message: NO_TEXT }))],
+      'grocman/no-written-text': 'error',
+      'no-restricted-globals': ['error', ...TIMERS.map((name) => ({ name, message: NO_TIMER }))],
+      'no-restricted-properties': ['error', ...TIMERS.map((property) => ({ property, message: NO_TIMER }))],
+      'no-restricted-imports': ['error', ...['node:timers', 'node:timers/promises', 'timers', 'timers/promises']
+        .map((name) => ({ name, message: NO_TIMER }))],
       'playwright/no-wait-for-timeout': 'error',
       'playwright/no-networkidle': 'error',
       'playwright/no-skipped-test': 'error',
@@ -43,5 +36,5 @@ export default tseslint.config(
     files: ['tests/*.setup.ts'],
     rules: { 'playwright/no-conditional-in-test': 'off', 'playwright/no-conditional-expect': 'off' },
   },
-  { files: ['scripts/**/*.mjs'], languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } } },
+  { files: ['scripts/**/*.mjs', 'eslint/**/*.js'], languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } } },
 );
