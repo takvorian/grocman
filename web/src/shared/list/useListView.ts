@@ -137,7 +137,7 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   setVisible(key: string, visible: boolean): void;
   /** Shows exactly these columns and those that cannot be hidden (W06.1). */
   showColumns(keys: readonly string[]): void;
-  /** W06.1: the choices of columns the user has named, remembered with the list (`<ListColumnSets>`). */
+  /** W06.1: the choices of columns the user has named, remembered with the list (`<ColumnSets>`). */
   readonly columnSets: Readonly<Ref<readonly ColumnSet[]>>;
   /**
    * Remembers the columns shown now under a name; a set of the same name is replaced. `false`: the remembered state

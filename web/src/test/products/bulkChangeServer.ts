@@ -90,6 +90,19 @@ export function installBulkChange(server: FakeServer, path: string, options: Bul
     });
   }
 
+  /** `ProductBatch.releaseNames`: a name one row gives up and another takes is let go of first, which counts too. */
+  function releaseNames(changes: readonly Change[]): void {
+    const renamed = changes.flatMap(({ id, name }) => {
+      const current = products().find((entry) => entry.id === id);
+      return current === undefined || typeof name !== 'string' || comparisonKey(name) === comparisonKey(current.name)
+        ? [] : [{ current, key: comparisonKey(name) }];
+    });
+    const claimed = new Set(renamed.map(({ key }) => key));
+    renamed.filter(({ current }) => claimed.has(comparisonKey(current.name))).forEach(({ current }) => {
+      current.version += 1;
+    });
+  }
+
   server.on('PATCH', path, async (request) => {
     const { products: changes = [] } = await request.json() as { products?: Change[] };
     if (changes.length === 0 || changes.length > MAX_PRODUCTS) {
@@ -129,6 +142,7 @@ export function installBulkChange(server: FakeServer, path: string, options: Bul
     if (found.length > 0) {
       return refusal(found);
     }
+    releaseNames(changes);
     changes.forEach((change, index) => {
       replaceProperties(currentOf(change) as StoredProduct, options.store(bodies[index] as Body));
       options.changed(change.id as number);

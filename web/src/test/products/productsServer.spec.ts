@@ -87,6 +87,13 @@ describe('the test server of products (FM-P, FM-NU, FM-K-4)', () => {
     expect(state.products.every(({ version }) => version === 0)).toBe(true);
   });
 
+  it('FM-P-7: products that swap their names count their versions twice, as the database lets go of the names first', async () => {
+    const response = await answer('PATCH', PRODUCTS_PATH, { products: [{ id: 1, version: 0, name: 'Flour' },
+      { id: 2, version: 0, name: 'Milk' }, { id: 3, version: 0, name: 'Blue cheese' }] });
+    const { products } = await response.json() as { products: { name: string; version: number }[] };
+    expect(products.map(({ name, version }) => [name, version])).toEqual([['Flour', 2], ['Milk', 2], ['Blue cheese', 1]]);
+  });
+
   it('FM-P-7, FM-P-2, FM-NU-4: a bulk change is judged by its result; null clears, warnings come with the answer', async () => {
     const response = await answer('PATCH', PRODUCTS_PATH, { products: [
       { id: 1, version: 0, name: 'Flour', description: null, nutrition: { saturatedFat: 9, salt: null } },
@@ -94,11 +101,11 @@ describe('the test server of products (FM-P, FM-NU, FM-K-4)', () => {
       { id: 5, version: 0 }] });
     expect(response.status).toBe(200);
     const { products } = await response.json() as { products: { id: number; version: number; nutrition?: { warnings: object[] } }[] };
-    expect(products.map(({ id, version }) => [id, version])).toEqual([[1, 1], [2, 1], [4, 1], [5, 0]]);
+    expect(products.map(({ id, version }) => [id, version])).toEqual([[1, 2], [2, 2], [4, 1], [5, 0]]);
     expect(products[0]?.nutrition?.warnings).toEqual([{ code: 'SATURATED_FAT_EXCEEDS_FAT', field: 'nutrition.saturatedFat' }]);
     expect(state.products[0]).toMatchObject({ name: 'Flour', nutrition: { fat: 3.5, saturatedFat: 9 } });
     expect([state.products[0]?.description, state.products[0]?.nutrition?.salt]).toEqual([undefined, undefined]);
-    expect((await answer('PATCH', PRODUCTS_PATH, { products: [{ id: 1, version: 1, nutrition: null }] })).status).toBe(200);
+    expect((await answer('PATCH', PRODUCTS_PATH, { products: [{ id: 1, version: 2, nutrition: null }] })).status).toBe(200);
     expect(state.products[0]?.nutrition).toBeUndefined();
   });
 
