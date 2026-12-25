@@ -1092,7 +1092,12 @@
           "baseline" : {
             "type" : "number"
           },
+          "rightToLeft" : {
+            "description" : "Base direction of the text, the same for all lines of a label (dir=rtl). The position x is the left end of the line in either case.",
+            "type" : "boolean"
+          },
           "text" : {
+            "description" : "In reading order, also for Hebrew and Arabic: the browser puts it into visual order.",
             "type" : "string"
           },
           "width" : {
@@ -1102,7 +1107,7 @@
             "type" : "number"
           }
         },
-        "required" : [ "baseline", "text", "width", "x" ],
+        "required" : [ "baseline", "rightToLeft", "text", "width", "x" ],
         "type" : "object"
       },
       "LabelPreviewResponse" : {
@@ -1130,6 +1135,27 @@
         "required" : [ "codeSize", "codeX", "codeY", "sheets", "totalLabels" ],
         "type" : "object"
       },
+      "LabelPrintItemRequest" : {
+        "properties" : {
+          "copies" : {
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "labelText" : {
+            "description" : "Only with preview=true: shown in place of the product's label text, to try a text before it is saved; blank: the name is shown. Absent: the stored text. Same rules as labelText of a product. Without preview: 400 LABEL_TEXT_UNSAVED.",
+            "maxLength" : 100,
+            "type" : "string"
+          },
+          "productId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "copies", "productId" ],
+        "type" : "object"
+      },
       "LabelPrintRequest" : {
         "properties" : {
           "formatId" : {
@@ -1138,10 +1164,10 @@
           },
           "items" : {
             "items" : {
-              "$ref" : "#/components/schemas/LabelItemRequest"
+              "$ref" : "#/components/schemas/LabelPrintItemRequest"
             },
             "maxItems" : 500,
-            "minItems" : 0,
+            "minItems" : 1,
             "type" : "array"
           },
           "startPosition" : {
@@ -2237,7 +2263,7 @@
               "$ref" : "#/components/schemas/LabelItemRequest"
             },
             "maxItems" : 500,
-            "minItems" : 0,
+            "minItems" : 1,
             "type" : "array"
           }
         },
@@ -7081,7 +7107,7 @@
     },
     "/api/v1/labels" : {
       "post" : {
-        "description" : "The PDF has the exact measures of the format and must be printed at 100 % (actual size). At most 500 items, 500 copies of each and 2000 labels in all. 400 VALIDATION_FAILED: UNKNOWN_ID or REFERENCE_INACTIVE on formatId, UNKNOWN_ID on items[i].productId (inactive products are printed), MAX on startPosition beyond the sheet, TOO_MANY_LABELS on items.",
+        "description" : "The PDF has the exact measures of the format and must be printed at 100 % (actual size). At most 500 items, 500 copies of each and 2000 labels in all. 400 VALIDATION_FAILED: UNKNOWN_ID or REFERENCE_INACTIVE on formatId, UNKNOWN_ID on items[i].productId (inactive products are printed), MAX on startPosition beyond the sheet, TOO_MANY_LABELS on items; without preview LABEL_TEXT_UNSAVED on items[i].labelText.",
         "operationId" : "printLabels",
         "parameters" : [ {
           "description" : "true: answers the occupancy of the sheets as JSON instead of the PDF.",
@@ -7145,7 +7171,7 @@
     },
     "/api/v1/labels/print-list" : {
       "delete" : {
-        "description" : "Needs no version: the list as a whole has none. 409 CONCURRENT_MODIFICATION when an entry is changed at the same moment.",
+        "description" : "Needs no version: the list as a whole has none. Also 204 when the list is empty already, or when it is emptied or an entry is changed at the same moment.",
         "operationId" : "clearPrintList",
         "responses" : {
           "204" : {
