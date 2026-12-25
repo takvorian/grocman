@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import de.tiktak.grocman.barcode.domain.BarcodeFixtures;
 import de.tiktak.grocman.barcode.domain.FakeWeb;
 import de.tiktak.grocman.barcode.domain.NetworkScope;
+import de.tiktak.grocman.masterdata.domain.NamedRecord;
 import de.tiktak.grocman.masterdata.domain.TestImages;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -48,6 +49,7 @@ class BarcodeProviderApiIT {
 
     private static final String HOST = "api.example.org";
     private static final String KEY = "s3cret/key+1";
+    private static final String TOKEN = "abc123def456";
     private static final String HEADER_VALUE = "Bearer h3ader-secret";
 
     @Autowired
@@ -371,7 +373,7 @@ class BarcodeProviderApiIT {
         JsonNode created = create(with(service(), "active", false));
         web.answer(HOST, 200, BarcodeFixtures.read("configured-found").replace("Hof Beispiel",
                 KEY + " s3cret%2Fkey%2B1 s3cret%2fkey%2b1 s3cret\\/key+1 " + HEADER_VALUE)
-                .replace("Landmilch 3,5 %", "Landmilch " + KEY));
+                .replace("Landmilch 3,5 %", "Landmilch " + HEADER_VALUE));
 
         JsonNode answer = api.post(pathOf(created) + "/test", body("barcode", newBarcode()), ADMIN, 200);
         api.post(pathOf(created) + "/test", body("barcode", newBarcode()), ADMIN, 200);
@@ -383,6 +385,7 @@ class BarcodeProviderApiIT {
         assertThat(answer.get("values").get(0).get("field").asString()).isEqualTo("NAME");
         assertThat(answer.get("values").get(1).get("value").asString()).isEqualTo("*** *** *** *** ***");
         assertThat(answer.get("suggestion").get("name").asString()).isEqualTo("Landmilch ***");
+        assertThat(answer.get("suggestion").has("brand")).isFalse();
         assertThat(answer.toString() + output).doesNotContain("s3cret", "h3ader");
         assertThat(web.requests()).hasSize(2);
     }
@@ -393,6 +396,7 @@ class BarcodeProviderApiIT {
             X-Version       | 1
             X-Scope         | product
             X-Market        | Nudeln
+            X-Description   | Bandnudeln Nudeln
             """)
     void aHeaderValueThatIsAWordOfTheAnswer_changesNothing(String header, String value) throws Exception {
         create(with(service(), "headers", List.of(body("name", header, "value", value)), "paths",
@@ -409,18 +413,53 @@ class BarcodeProviderApiIT {
         assertThat(suggestion.get("pictureAddress").asString()).isEqualTo("https://" + HOST + "/de/product/1.jpg");
     }
 
-    @Test // Q-SEC-9: an address is shown and stored; one that repeats a credential is dropped
-    void anAddressWithACredential_isNotTakenOver() throws Exception {
-        create(service());
+    /** The service with a credential in a header, and an answer that repeats the given text in every field but one. */
+    private void answerRepeating(String credential, String name) throws Exception {
+        create(with(service(), "headers", List.of(body("name", "X-Api-Token", "value", TOKEN))));
         web.answer(FakeWeb.FOOD, 404, BarcodeFixtures.read("off-not-found"));
-        web.answer(HOST, 200, "{\"items\": [{\"title\": \"Milk\", \"link\": \"https://" + HOST
-                + "/?key=s3cret%2fkey%2B1\", \"images\": \"https://" + HOST + "/?token=h3ader-secret-of-a-token\"}]}");
+        String address = "https://" + HOST + "/" + credential;
+        web.answer(HOST, 200, json.writeValueAsString(body("items", List.of(body("title", name, "maker",
+                body("name", "Hof " + credential), "size", "500 g " + credential, "group", credential, "link", address,
+                "images", address + ".jpg", "nutrients", List.of(body("number", "203", "amount", 3.4)))))));
+    }
 
-        JsonNode answer = api.lookUp(newBarcode());
+    @ParameterizedTest // Q-SEC-9: who looks up a barcode sees no credential, neither now nor from the cache
+    @ValueSource(strings = {TOKEN, KEY, "?key=s3cret%2fkey%2B1", "s3cret&#47;key%2B1"})
+    void aValueThatRepeatsACredential_isDropped(String credential) throws Exception {
+        answerRepeating(credential, "Milk");
+        String barcode = newBarcode();
 
-        assertThat(answer.get("status").asString()).isEqualTo("FOUND");
-        assertThat(answer.get("suggestion").get("source").has("productAddress")).isFalse();
-        assertThat(answer.get("suggestion").has("pictureAddress")).isFalse();
+        for (JsonNode answer : List.of(api.lookUp(barcode), api.lookUp(barcode))) {
+            JsonNode suggestion = answer.get("suggestion");
+            assertThat(suggestion.get("name").asString()).isEqualTo("Milk");
+            assertThat(suggestion.get("nutrition").get("protein").decimalValue()).isEqualByComparingTo("3.4");
+            for (String dropped : List.of("brand", "contentText", "content", "category", "pictureAddress")) {
+                assertThat(suggestion.has(dropped)).as(dropped).isFalse();
+            }
+            assertThat(suggestion.get("source").has("productAddress")).isFalse();
+            assertThat(answer.toString()).doesNotContain(credential);
+        }
+        assertThat(attempts(api.lookUp(barcode))).last().asString().endsWith(":FOUND*");
+    }
+
+    @ParameterizedTest // Q-SEC-9, D34 (f): without a usable name it is not found, and remembered as such
+    @ValueSource(strings = {TOKEN, KEY})
+    void aNameThatRepeatsACredential_isNoName(String credential) throws Exception {
+        answerRepeating(credential, "Milk " + credential);
+        String barcode = newBarcode();
+
+        JsonNode answer = api.lookUp(barcode);
+
+        assertThat(answer.get("status").asString()).isEqualTo("NOT_FOUND");
+        assertThat(answer.toString()).doesNotContain(credential);
+        assertThat(attempts(api.lookUp(barcode))).last().asString().endsWith(":NOT_FOUND*");
+    }
+
+    @Test // Q-SEC-9: a name is shortened to what a product can have, but no part of a credential may be left of it
+    void aNameShortenedWithinACredential_isNoName() throws Exception {
+        answerRepeating(TOKEN, "M".repeat(NamedRecord.NAME_MAX_LENGTH - TOKEN.length() / 2) + TOKEN);
+
+        assertThat(api.lookUp(newBarcode()).get("status").asString()).isEqualTo("NOT_FOUND");
     }
 
     @ParameterizedTest // FM-BC-6: upper and lower case of a header name mean the same

@@ -11,7 +11,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
-import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -33,7 +32,7 @@ public class ServiceRequests {
     private static final int FIRST_REDIRECT = 300;
     private static final int LAST_REDIRECT = 399;
     /** A complete product of Open Food Facts has about 200 KiB. */
-    private static final int MAX_BYTES = 2 * 1024 * 1024;
+    static final int MAX_BYTES = 2 * 1024 * 1024;
     /** D34 (c): how long a service that says "too much" is left alone when it names no time. */
     static final Duration DEFAULT_PAUSE = Duration.ofMinutes(1);
     static final Duration LONGEST_PAUSE = Duration.ofHours(1);
@@ -54,12 +53,10 @@ public class ServiceRequests {
 
     /**
      * @param headers sent besides the application's own; an {@code Accept} among them replaces the default one
-     * @param withoutSecrets hides the secrets of the request in the raw answer, which people see
-     * @param read turns the JSON of an answer with status 200 or 404 into the outcome; it gets the untouched
-     *     text
+     * @param read turns the JSON of an answer with status 200 or 404 into the outcome
      */
     ProviderAnswer ask(URI address, Map<String, String> headers, NetworkScope scope, ProviderAccess access,
-            UnaryOperator<String> withoutSecrets, Function<JsonAnswer, LookupOutcome> read) {
+            Function<JsonAnswer, LookupOutcome> read) {
         Map<String, String> all = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         all.put("Accept", "application/json");
         all.putAll(headers);
@@ -71,8 +68,7 @@ public class ServiceRequests {
             return ProviderAnswer.failed(failure.reason());
         }
         String text = new String(answer.body(), StandardCharsets.UTF_8);
-        return ProviderAnswer.of(outcome(answer, text, read),
-                RawAnswer.of(answer.status(), withoutSecrets.apply(text)));
+        return ProviderAnswer.of(outcome(answer, text, read), RawAnswer.of(answer.status(), text));
     }
 
     private LookupOutcome outcome(WebAnswer answer, String text, Function<JsonAnswer, LookupOutcome> read) {

@@ -3,7 +3,7 @@
     {
       "title": "Landmilch 3,5 %",
       "maker": {"name": "Hof Beispiel"},
-      "size": "1.000 ml",
+      "size": "1 000 ml",
       "group": "Milch",
       "images": ["https://pictures.example.org/4006381333931.jpg", "https://pictures.example.org/second.jpg"],
       "link": "https://catalogue.example.org/4006381333931",

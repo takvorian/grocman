@@ -1,20 +1,24 @@
 package de.tiktak.grocman.barcode.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-import java.util.List;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Q-SEC-9, W23.4: the secrets of a service in what the test with a barcode shows. */
 class SecretMaskTest {
 
     private static String hide(String key, String text) {
-        return new SecretMask(key, List.of()).hide(text);
+        return new SecretMask(key, Map.of()).hide(text);
     }
 
-    @ParameterizedTest // plain, percent-encoded in both cases, partly encoded, escaped in JSON
+    @ParameterizedTest // plain, percent-encoded in both cases, partly encoded, escaped in JSON or HTML
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             a/b+c d     | <a/b+c d>             | <***>
             a/b+c d     | <a%2Fb%2Bc%20d>       | <***>
@@ -27,6 +31,16 @@ class SecretMaskTest {
             sec\\\\ret  | "sec\\\\ret"          | "***"
             100%25      | <100%25>              | <***>
             100%25      | <100%2525>            | <***>
+            a/b+c d     | <a%2Fb%2Bc+d>         | <***>
+            a/b+c d     | <a&#47;b&#x2B;c&#032;d> | <***>
+            a&b<c>"'    | <a&amp;b&lt;c&GT;&quot;&apos;> | <***>
+            a&#4;bcd    | <a&#4;bcd>            | <***>
+            a%zz&#;b    | <a%zz&#;b>            | <***>
+            abcabcabd   | abcabcabcabd          | abc***
+            secret      | %secret\\secret&secret\\u00secret&#secret | %***\\***&***\\u00***&#***
+            secret      | secret%2,secret\\,secret&#1 | ***%2,***\\,***&#1
+            secret      | secretsecret          | ******
+            abab        | xababab               | x***
             secret      | secret,Xsecrets,secre | ***,X***s,secre
             """)
     void everyFormOfASecret_isHidden(String key, String text, String shown) {
@@ -37,25 +51,54 @@ class SecretMaskTest {
     void aValueOfThreeCharacters_isNotHidden() {
         assertThat(hide("abc", "abc 1")).isEqualTo("abc 1");
         assertThat(hide("abcd", "abcd 1")).isEqualTo("*** 1");
-        assertThat(new SecretMask(null, List.of("1", "de")).hide("1 Nudeln")).isEqualTo("1 Nudeln");
+        assertThat(new SecretMask(null, Map.of("X-Version", "1", "Accept-Language", "de")).hide("1 Nudeln"))
+                .isEqualTo("1 Nudeln");
     }
 
     @Test
     void aSecretInsideAnother_doesNotSplitIt() {
-        assertThat(new SecretMask("token", List.of("token-long")).hide("token-long token")).isEqualTo("*** ***");
+        assertThat(new SecretMask("token", Map.of("X-Access", "token-long")).hide("token-long token"))
+                .isEqualTo("*** ***");
     }
 
     @Test
     void theTokenOfAHeader_isHiddenWithoutItsScheme() {
-        assertThat(new SecretMask(null, List.of("Bearer abcdef")).hide("bad token abcdef")).isEqualTo("bad token ***");
+        assertThat(new SecretMask(null, Map.of("X-Access", "Bearer abcdef")).hide("bad token abcdef"))
+                .isEqualTo("bad token ***");
     }
 
-    @Test // the key always, a header value only when it is too long to be there by chance
-    void aCredential_isRecognised() {
-        SecretMask mask = new SecretMask("key/1", List.of("product", "Bearer 0123456789abcdef"));
+    @ParameterizedTest // the name of the header decides, in any case
+    @ValueSource(strings = {"Authorization", "Proxy-Authorization", "cookie", "X-API-KEY", "X-Access-Token",
+            "client_secret", "X-Auth", "X-Password", "Session-Id"})
+    void theValueOfAHeaderNamedLikeACredential_isOne(String name) {
+        SecretMask mask = new SecretMask(null, Map.of(name, "Bearer ab/12"));
 
-        assertThat(mask.holdsCredential("https://example.org/?k=key%2f1")).isTrue();
-        assertThat(mask.holdsCredential("https://example.org/?k=0123456789abcdef")).isTrue();
-        assertThat(mask.holdsCredential("https://example.org/product/1.jpg")).isFalse();
+        assertThat(mask.holdsCredential("https://example.org/?t=ab%2f12")).isTrue();
+        assertThat(mask.holdsCredential("https://example.org/?t=ab")).isFalse();
+    }
+
+    @Test // however long it is
+    void theValueOfAnotherHeader_isAnOrdinaryWord() {
+        SecretMask mask = new SecretMask("key/1", Map.of("Accept-Language", "de-DE,de;q=0.9,en;q=0.8", "X-Scope",
+                "product"));
+
+        assertThat(mask.holdsCredential("product de-DE,de;q=0.9,en;q=0.8")).isFalse();
+        assertThat(mask.hide("product")).isEqualTo("***");
+        assertThat(mask.holdsCredential("product key/1")).isTrue();
+    }
+
+    @ParameterizedTest // the largest answer, made to be slow; quadratic in either length it takes minutes
+    @ValueSource(strings = {"%", "\\", "&", "&#", "k", "%6b", "+"})
+    void theTime_growsOnlyWithTheAnswer(String repeated) {
+        Map<String, String> headers = new HashMap<>();
+        for (int index = 0; index < 10; index++) {
+            headers.put("X-Token-" + index, "k".repeat(4000 + index) + "!");
+        }
+        String answer = repeated.repeat(ServiceRequests.MAX_BYTES / repeated.length());
+
+        String shown = assertTimeoutPreemptively(Duration.ofSeconds(20),
+                () -> new SecretMask("%".repeat(4000) + "!", headers).hide(answer));
+
+        assertThat(shown).isEqualTo(answer);
     }
 }

@@ -16,6 +16,9 @@ import tools.jackson.databind.JsonNode;
 /**
  * A service with JSON answers that an administrator described instead of programming it (FM-BC-6): an address, headers
  * and a JSON path per field. HTTP 404 and an answer without a name are "not found" (D34 (f)).
+ *
+ * <p>Everybody who may look up a barcode sees the result, but only an administrator may know the credentials: a value
+ * that repeats one is dropped, and without its name the product counts as not found (Q-SEC-9).
  */
 final class ConfiguredProvider implements BarcodeLookupProvider {
 
@@ -54,13 +57,11 @@ final class ConfiguredProvider implements BarcodeLookupProvider {
 
     @Override
     public ProviderAnswer lookup(String barcode, ProviderAccess access) {
-        SecretMask mask = new SecretMask(access.key(), headers.values());
+        SecretMask mask = new SecretMask(access.key(), headers);
         Map<LookupField, String> values = new EnumMap<>(LookupField.class);
         ProviderAnswer answer = requests.ask(ServiceAddress.fill(address, barcode, access.key()), headers,
-                NetworkScope.HOME_NETWORK, access, mask::hide, json -> outcome(json, values, mask));
-        ServiceProduct shown = answer.outcome() instanceof Found found ? found.product().withTexts(mask::hide) : null;
-        values.replaceAll((field, text) -> mask.hide(text));
-        return new ProviderAnswer(answer.outcome(), answer.raw(), values, shown);
+                NetworkScope.HOME_NETWORK, access, json -> outcome(json, values, mask));
+        return new ProviderAnswer(answer.outcome(), answer.raw(), values, mask::hide);
     }
 
     private LookupOutcome outcome(JsonAnswer answer, Map<LookupField, String> values, SecretMask mask) {
@@ -70,19 +71,26 @@ final class ConfiguredProvider implements BarcodeLookupProvider {
         if (answer.root().isMissingNode()) {
             return new Failed(LookupFailure.NOT_READABLE);
         }
-        paths.forEach((field, path) -> path.find(answer.root()).flatMap(node -> text(field, node))
-                .ifPresent(text -> values.put(field, text)));
-        String name = values.get(LookupField.NAME);
-        return name == null ? new NotFound() : new Found(product(name, values, mask));
+        Map<LookupField, String> usable = new EnumMap<>(LookupField.class);
+        paths.forEach((field, path) -> path.find(answer.root()).map(ConfiguredProvider::content)
+                .ifPresent(content -> text(field, content).ifPresent(text -> {
+                    values.put(field, text);
+                    // the text as sent as well: shortened, it could hold a part of the credential
+                    if (!mask.holdsCredential(content) && !mask.holdsCredential(text)) {
+                        usable.put(field, text);
+                    }
+                })));
+        String name = usable.get(LookupField.NAME);
+        return name == null ? new NotFound() : new Found(product(name, usable));
     }
 
     /** The value itself, or the first of a list ({@code "images": ["https://…", …]}). */
-    private static Optional<String> text(LookupField field, JsonNode node) {
+    private static String content(JsonNode node) {
         JsonNode value = node.isArray() ? node.path(0) : node;
-        if (!value.isValueNode()) {
-            return Optional.empty();
-        }
-        String text = value.asString("");
+        return value.isValueNode() ? value.asString("") : "";
+    }
+
+    private static Optional<String> text(LookupField field, String text) {
         return switch (field) {
             case PICTURE, PRODUCT_PAGE -> ServiceTexts.webAddress(text);
             case NAME -> ServiceTexts.line(text, ServiceProduct.NAME_MAX_LENGTH);
@@ -90,19 +98,14 @@ final class ConfiguredProvider implements BarcodeLookupProvider {
         };
     }
 
-    private static ServiceProduct product(String name, Map<LookupField, String> values, SecretMask mask) {
+    private static ServiceProduct product(String name, Map<LookupField, String> values) {
         String content = values.get(LookupField.CONTENT);
         boolean inMillilitres = content != null && ContentText.read(content).filter(ContentText.Content::isVolume)
                 .isPresent();
         String category = values.get(LookupField.CATEGORY);
         return new ServiceProduct(name, values.get(LookupField.BRAND), content,
                 category == null ? List.of() : List.of(category), nutrition(values, inMillilitres).orElse(null),
-                address(values.get(LookupField.PICTURE), mask), address(values.get(LookupField.PRODUCT_PAGE), mask));
-    }
-
-    /** Addresses are shown and stored with the product: one that repeats a credential is no use for that (Q-SEC-9). */
-    private static @Nullable String address(@Nullable String text, SecretMask mask) {
-        return text == null || mask.holdsCredential(text) ? null : text;
+                values.get(LookupField.PICTURE), values.get(LookupField.PRODUCT_PAGE));
     }
 
     private static Optional<ServiceNutrition> nutrition(Map<LookupField, String> values, boolean inMillilitres) {

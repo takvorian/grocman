@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
@@ -37,7 +36,7 @@ public class OpenFactsProvider implements BarcodeLookupProvider {
     private static final String PRODUCT_NOT_FOUND = "product_not_found";
     private static final String OTHER_PRODUCT_TYPE = "product_found_with_a_different_product_type";
     private static final String MILLILITRE = "ml";
-    /** Of the calculated content: {@link ContentText} would read three decimal places as thousands. */
+    /** Of the calculated content: with three decimal places {@link ContentText} could take it for thousands. */
     private static final int CONTENT_SCALE = 2;
     /** A category without translation starts with the code of its language: {@code en:Sodas}. */
     private static final Pattern UNTRANSLATED = Pattern.compile("[a-z]{2,3}:.*");
@@ -91,7 +90,7 @@ public class OpenFactsProvider implements BarcodeLookupProvider {
     public ProviderAnswer lookup(String barcode, ProviderAccess access) {
         String language = languages.defaultLocale().getLanguage();
         return requests.ask(address(barcode, language), Map.of(), NetworkScope.PUBLIC, access,
-                UnaryOperator.identity(), answer -> outcome(answer, barcode, language));
+                answer -> outcome(answer, barcode, language));
     }
 
     /** Only the used fields, in the default language of the installation: the cache serves all users. */
@@ -137,13 +136,20 @@ public class OpenFactsProvider implements BarcodeLookupProvider {
                 database.webAddress() + "/product/" + product.path("code").asString(barcode).replaceAll("\\D", "")));
     }
 
-    /** The content the service has calculated in g or ml, else the text of the package; the service writes 0 too. */
+    /**
+     * The text of the package. What the service calculated from it in g or ml can be wrong ({@code 100 g x 4} became
+     * 100), so it counts only when there is no text, and never when it is 0, which the service writes too.
+     */
     private static Optional<String> content(JsonNode product) {
+        return text(product, "quantity", ServiceProduct.TEXT_MAX_LENGTH).or(() -> calculatedContent(product));
+    }
+
+    private static Optional<String> calculatedContent(JsonNode product) {
         Optional<String> unit = text(product, "product_quantity_unit", ServiceProduct.TEXT_MAX_LENGTH);
         return Optional.ofNullable(ServiceTexts.number(product.path("product_quantity").asString("")))
-                .map(amount -> amount.setScale(CONTENT_SCALE, RoundingMode.HALF_UP)).filter(amount -> amount.signum() > 0)
-                .flatMap(amount -> unit.map(known -> amount.stripTrailingZeros().toPlainString() + " " + known))
-                .or(() -> text(product, "quantity", ServiceProduct.TEXT_MAX_LENGTH));
+                .map(amount -> amount.setScale(CONTENT_SCALE, RoundingMode.HALF_UP))
+                .filter(amount -> amount.signum() > 0)
+                .flatMap(amount -> unit.map(known -> amount.stripTrailingZeros().toPlainString() + " " + known));
     }
 
     private static List<String> categories(JsonNode tags) {

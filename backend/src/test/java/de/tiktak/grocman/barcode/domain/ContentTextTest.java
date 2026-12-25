@@ -15,8 +15,6 @@ class ContentTextTest {
     @CsvSource(delimiter = '|', textBlock = """
             500 g                     | 500    | GRAM
             500g                      | 500    | GRAM
-            1.000 g                   | 1000   | GRAM
-            1,000 ml                  | 1000   | MILLILITRE
             1 000 g                   | 1000   | GRAM
             1.500 kg                  | 1.5    | KILOGRAM
             1,5 KG                    | 1.5    | KILOGRAM
@@ -29,11 +27,40 @@ class ContentTextTest {
             330.00 ml                 | 330    | MILLILITRE
             10 Stück                  | 10     | PIECE
             10 St.                    | 10     | PIECE
-            1.000 Stück               | 1000   | PIECE
             12 pcs                    | 12     | PIECE
             """)
     void aSingleAmount_isRead(String text, BigDecimal amount, ShippedUnit unit) {
         assertRead(text, amount, unit);
+    }
+
+    @ParameterizedTest // three digits after a separator: decimals or thousands, whichever is a plausible package
+    @CsvSource(delimiter = '|', textBlock = """
+            453.592 g                 | 453.592 | GRAM
+            453,592 g                 | 453.592 | GRAM
+            50.001 g                  | 50.001  | GRAM
+            1.250 mg                  | 1.25    | GRAM
+            1.000 kg                  | 1       | KILOGRAM
+            12,500 kg                 | 12.5    | KILOGRAM
+            1.500 l                   | 1.5     | LITRE
+            1,000 l                   | 1       | LITRE
+            6 x 1.500 l               | 9       | LITRE
+            330.000 ml                | 330     | MILLILITRE
+            10.000 dl                 | 1000    | MILLILITRE
+            75.000 cl                 | 750     | MILLILITRE
+            1.500 Stück               | 1500    | PIECE
+            17.637 oz / 500 g         | 500     | GRAM
+            0,750 g                   | 0.75    | GRAM
+            1234.567 g                | 1234.567 | GRAM
+            """)
+    void aSeparatorBeforeThreeDigits_isReadByTheSizeOfAPackage(String text, BigDecimal amount, ShippedUnit unit) {
+        assertRead(text, amount, unit);
+    }
+
+    @ParameterizedTest // both readings are packages, or none is
+    @ValueSource(strings = {"1.500 g", "1.000 g", "1,000 ml", "50.000 g", "20 x 1.750 g", "1.000 cl",
+            "1.000 Stück", "10.000 Stück", "60.500 Stück", "60.000 kg", "100,000 l"})
+    void aSeparatorThatCanMeanBoth_givesNoAmount(String text) {
+        assertThat(ContentText.read(text)).isEmpty();
     }
 
     @ParameterizedTest
@@ -94,9 +121,9 @@ class ContentTextTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1/2 l", "½ l", "1 1/2 l", "1½ kg", "10-12 St", "10 – 12 Stück", "400 bis 500 g", "ca. 500 g",
-            "etwa 500 g", "approx. 500 g", "mind. 500 g", "> 500 g", "~500 g", "500 g + 100 g gratis", "500 g + 20 %",
-            "400 g (Abtropfgewicht 240 g)", "Abtropfgewicht: 240 g", "240 g abgetropft", "400 g, drained 240 g",
+    @ValueSource(strings = {"1/2 l", "½ l", "1 1/2 l", "1½ kg", "10-12 St", "10 – 12 Stück", "400 bis 500 g",
+            "ca. 500 g", "etwa 500 g", "approx. 500 g", "mind. 500 g", "> 500 g", "~500 g", "500 g + 100 g gratis",
+            "500 g + 20 %", "400 g (Abtropfgewicht 240 g)", "Abtropfgewicht: 240 g", "240 g abgetropft", "400 g, drained 240 g",
             "2 Packungen à 250 g", "12 Stück à 50 g", "2 Packungen 500 g", "500 g für 4 Portionen", "4 Portionen",
             "0,7 l 40 % vol", "2,5 Stück", "330 ml cans", "500 g / Packung", "100 g x", "x 100 g", "100 g x 4 g",
             "6 x 0,33", "5 l Wasser ergibt 6 l", "-500 g", "1.5.2 kg", "1.000.000 g"})

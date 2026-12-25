@@ -45,7 +45,8 @@ final class OpenFactsNutrition {
             JsonNode chosen = set.get();
             StatedReference stated = chosen.path("per").asString("").equals(PER_100_ML) ? StatedReference.PER_100_ML
                     : StatedReference.PER_100_G;
-            return known(inMillilitres || stated == StatedReference.PER_100_ML, stated, (name, unit) -> newForm(chosen, name, unit));
+            return known(inMillilitres || stated == StatedReference.PER_100_ML, stated,
+                    (name, unit) -> newForm(chosen, name, unit));
         }
         return nutrition.isObject() ? Optional.empty()
                 : known(inMillilitres, null, (name, unit) -> oldForm(product.path("nutriments"), name));

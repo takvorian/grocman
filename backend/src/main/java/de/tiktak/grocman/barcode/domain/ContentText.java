@@ -15,14 +15,15 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Reads the content of a package from the text on it (FM-BC-2): {@code 500 g}, {@code 6 x 0,33 l}, {@code 100 g x 4},
- * {@code 1.000 ml}, {@code 250g / 8.8 oz}.
+ * {@code 1 000 ml}, {@code 250g / 8.8 oz}.
  *
- * <p>A wrong amount is worse than none, because the conversion of the package is made from it (W05.3). So the whole text
- * must be understood: a fraction, a range, "ca.", a drained weight or any other word gives no amount. The same content
- * stated several times ({@code 6 x 0,33 l = 1,98 l}) must agree.
+ * <p>A wrong amount is worse than none, because the conversion of the package is made from it (W05.3). So the whole
+ * text must be understood: a fraction, a range, "ca.", a drained weight or any other word gives no amount. The same
+ * content stated several times ({@code 6 x 0,33 l = 1,98 l}) must agree.
  *
- * <p>Comma and full stop both separate decimals, except one followed by exactly three digits where nobody writes
- * thousandths, i.e. in every measure but kg and l: {@code 1.000 g} is a kilogram, {@code 1.500 kg} is one and a half.
+ * <p>Comma and full stop both separate decimals. One followed by exactly three digits can also separate thousands; then
+ * the reading counts that is plausible for a single package: {@code 1.500 kg} is one and a half, {@code 453.592 g} no
+ * half ton. {@code 1.500 g} can be a spice or a sack of flour, so it gives no amount.
  */
 final class ContentText {
 
@@ -38,8 +39,22 @@ final class ContentText {
         }
     }
 
+    /** A kind of measure with what a single package holds of it, in g, ml or pieces. */
     private enum Dimension {
-        WEIGHT, VOLUME, COUNT
+        WEIGHT(1, 50_000), VOLUME(1, 50_000), COUNT(1, 10_000);
+
+        private final BigDecimal smallestPackage;
+        private final BigDecimal largestPackage;
+
+        Dimension(long smallestPackage, long largestPackage) {
+            this.smallestPackage = BigDecimal.valueOf(smallestPackage);
+            this.largestPackage = BigDecimal.valueOf(largestPackage);
+        }
+
+        boolean isPlausible(BigDecimal base) {
+            return base.compareTo(smallestPackage) >= 0 && base.compareTo(largestPackage) <= 0
+                    && (this != COUNT || isWhole(base));
+        }
     }
 
     /**
@@ -48,10 +63,12 @@ final class ContentText {
      * @param base how many g, ml or pieces it stands for
      * @param unit the shipped unit it is given in; {@code null}: only compared with the others in the text
      * @param unitFactor how many of that unit it stands for
-     * @param thousandths whether three decimal places are meant as such
      */
-    private record Measure(Dimension dimension, BigDecimal base, @Nullable ShippedUnit unit, BigDecimal unitFactor,
-            boolean thousandths) {
+    private record Measure(Dimension dimension, BigDecimal base, @Nullable ShippedUnit unit, BigDecimal unitFactor) {
+
+        boolean isPlausible(BigDecimal amount) {
+            return dimension.isPlausible(amount.multiply(base));
+        }
     }
 
     private record Statement(BigDecimal amount, Measure measure) {
@@ -116,12 +133,11 @@ final class ContentText {
     }
 
     private static Measure metric(Dimension dimension, String base, ShippedUnit unit, String unitFactor) {
-        boolean thousandths = unit == ShippedUnit.KILOGRAM || unit == ShippedUnit.LITRE;
-        return new Measure(dimension, new BigDecimal(base), unit, new BigDecimal(unitFactor), thousandths);
+        return new Measure(dimension, new BigDecimal(base), unit, new BigDecimal(unitFactor));
     }
 
     private static Measure imperial(Dimension dimension, String base) {
-        return new Measure(dimension, new BigDecimal(base), null, BigDecimal.ONE, true);
+        return new Measure(dimension, new BigDecimal(base), null, BigDecimal.ONE);
     }
 
     private static void add(Map<String, Measure> measures, Measure measure, String... notations) {
@@ -162,15 +178,18 @@ final class ContentText {
             return Optional.empty();
         }
         return Optional.ofNullable(MEASURES.get(matcher.group("measure").replaceAll("[. ]", "")))
-                .map(measure -> new Statement(number(matcher.group("number"), measure)
-                        .multiply(packs(matcher.group("before"))).multiply(packs(matcher.group("after"))), measure))
+                .flatMap(measure -> number(matcher.group("number"), measure).map(number -> new Statement(number
+                        .multiply(packs(matcher.group("before"))).multiply(packs(matcher.group("after"))), measure)))
                 .filter(ContentText::isPossible);
     }
 
     private static boolean isPossible(Statement statement) {
-        boolean whole = statement.amount().stripTrailingZeros().scale() <= 0;
         return statement.amount().signum() > 0 && statement.base().compareTo(LARGEST) <= 0
-                && (whole || statement.measure().dimension() != Dimension.COUNT);
+                && (isWhole(statement.amount()) || statement.measure().dimension() != Dimension.COUNT);
+    }
+
+    private static boolean isWhole(BigDecimal amount) {
+        return amount.stripTrailingZeros().scale() <= 0;
     }
 
     private static Optional<Content> content(Statement statement) {
@@ -181,12 +200,18 @@ final class ContentText {
                         statement.measure().unit()));
     }
 
-    private static BigDecimal number(String text, Measure measure) {
+    /** Empty when the separator can mean decimals as well as thousands and the size of a package does not decide. */
+    private static Optional<BigDecimal> number(String text, Measure measure) {
         String digits = text.replace(" ", "");
-        if (!measure.thousandths() && THOUSANDS.matcher(digits).matches()) {
-            return new BigDecimal(digits.replaceAll("[.,]", ""));
+        BigDecimal decimal = new BigDecimal(digits.replace(',', '.'));
+        if (!THOUSANDS.matcher(digits).matches()) {
+            return Optional.of(decimal);
         }
-        return new BigDecimal(digits.replace(',', '.'));
+        BigDecimal thousands = new BigDecimal(digits.replaceAll("[.,]", ""));
+        if (measure.isPlausible(decimal) == measure.isPlausible(thousands)) {
+            return Optional.empty();
+        }
+        return Optional.of(measure.isPlausible(decimal) ? decimal : thousands);
     }
 
     private static BigDecimal packs(String packs) {

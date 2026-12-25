@@ -159,7 +159,7 @@ class OpenFactsProviderTest {
     @Test // FM-BC-2, FM-NU-1: name in the language of the installation, categories from the specific to the general
     void aProduct_isRead() {
         assertThat(found(BarcodeFixtures.FOUND, "off-found-100g")).isEqualTo(new ServiceProduct("Marzipan",
-                "Ritter Sport", "100 g",
+                "Ritter Sport", "100g",
                 List.of("Schokoladen", "Kakao und Kakaoprodukte", "Süßer Snack", "Imbiss"),
                 new ServiceNutrition(false, StatedReference.PER_100_G,
                         values("496", "27", "11", "52", "51", "6.2", "7", "0.01")),
@@ -197,11 +197,45 @@ class OpenFactsProviderTest {
 
     @ParameterizedTest // FM-BC-2: the service writes 0 when it could not calculate the content
     @CsvSource({"0", "0.0", "0.001"})
-    void aCalculatedContentOfZero_isReplacedByTheText(String calculated) {
-        Found found = (Found) lookUp(OpenFactsDatabase.FOOD, BarcodeFixtures.ANY, 200, "{\"product\": {"
-                + "\"product_name\": \"Rice\", \"quantity\": \"500 g\", \"product_quantity_unit\": \"g\", "
-                + "\"product_quantity\": " + calculated + "}}", null);
+    void aCalculatedContentOfZero_isNone(String calculated) {
+        assertThat(content("\"product_quantity_unit\": \"g\", \"product_quantity\": " + calculated)).isNull();
+    }
 
-        assertThat(found.product().content()).isEqualTo("500 g");
+    private @Nullable String content(String properties) {
+        return ((Found) lookUp(OpenFactsDatabase.FOOD, BarcodeFixtures.ANY, 200,
+                "{\"product\": {\"product_name\": \"Rice\", " + properties + "}}", null)).product().content();
+    }
+
+    @ParameterizedTest // FM-BC-2, W05.3: the amount comes from the text of the package, whatever the service calculated
+    @CsvSource(delimiter = '|', nullValues = "-", textBlock = """
+            100 g x 4             | 100    | 400
+            1/2 l                 | 2000   | -
+            ca. 500 g             | 500    | -
+            1.000 g               | 1      | -
+            2 Packungen à 250 g   | 250    | -
+            400-500 g             | 500    | -
+            eine Packung          | 300    | -
+            500 g                 | 0      | 500
+            """)
+    void theTextOfThePackage_decides(String quantity, String calculated, @Nullable BigDecimal amount) {
+        String recorded = BarcodeFixtures.read("off-found-100g");
+        assertThat(recorded).contains("\"quantity\":\"100g\"", "\"product_quantity\":100,");
+        String content = ((Found) lookUp(OpenFactsDatabase.FOOD, BarcodeFixtures.FOUND, 200,
+                recorded.replace("\"quantity\":\"100g\"", "\"quantity\":\"" + quantity + "\"")
+                        .replace("\"product_quantity\":100,", "\"product_quantity\":" + calculated + ","), null))
+                .product().content();
+
+        assertThat(content).isEqualTo(quantity);
+        assertThat(ContentText.read(content).map(ContentText.Content::amount).orElse(null)).isEqualTo(amount);
+    }
+
+    @ParameterizedTest // FM-BC-2: without a text the calculated content is all there is
+    @CsvSource({"453.592, 453.59 g", "'\"500\"', 500 g", "1000, 1000 g"})
+    void withoutText_theCalculatedContentCounts(String calculated, String content) {
+        String numbers = "\"product_quantity_unit\": \"g\", \"product_quantity\": " + calculated;
+
+        assertThat(content(numbers)).isEqualTo(content);
+        assertThat(content("\"quantity\": \" \", " + numbers)).isEqualTo(content);
+        assertThat(ContentText.read(content)).isPresent();
     }
 }
