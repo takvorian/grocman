@@ -32,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ExtremeTextsIT {
 
     private static final int TEN_MILLION = 10_000_000;
+    private static final int TAGS_MAX_LENGTH = 32_767;
     /** Generous for a loaded machine, but days short of what quadratic effort needs. */
     private static final Duration LINEAR = Duration.ofSeconds(60);
 
@@ -89,6 +90,17 @@ class ExtremeTextsIT {
         assertThat(errors(preview)).containsExactly("2: name NAME_TOO_LONG");
         assertThat(preview.get("rows").get(0).has("action")).isFalse();
         assertThat(preview.get("rows").get(0).get("name").asString()).hasSizeLessThanOrEqualTo(100);
+    }
+
+    @Test // W06.5: a cell of tags has a limit of its own, which holds for all of its names together
+    void tagsCell_isLimitedAsAWhole() throws Exception {
+        long product = id(fixtures.createProduct());
+        String tag = fixtures.key(fixtures.keyType("PRODUCT"), unique("Tag")).get("name").asString();
+        String longest = tag + "|".repeat(TAGS_MAX_LENGTH - tag.length());
+
+        assertThat(errors(csv.preview("id,keys", product + "," + longest))).isEmpty();
+        assertThat(errors(csv.preview("id,keys", product + "," + longest + "|")))
+                .containsExactly("2: keys TEXT_TOO_LONG");
     }
 
     @Test // W06.5: white space around a name is no part of it, however long; the inner spaces of a label text collapse
