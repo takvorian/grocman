@@ -132,17 +132,41 @@ public class UnitConversionResolver {
      * @return one amount per query, in the order of the queries; empty without a path or out of range
      */
     List<Optional<BigDecimal>> convertEach(List<ConversionQuery> queries, List<ConversionContext> contexts) {
-        Map<ConversionScope, Map<Long, List<UnitConversion>>> loaded = conversionsOf(contexts);
+        Map<ConversionContext, UnitConverter> converters = converters(contexts);
         List<Optional<BigDecimal>> amounts = new ArrayList<>();
         for (int index = 0; index < queries.size(); index++) {
             ConversionQuery query = queries.get(index);
-            ConversionOutcome outcome = UnitConverter.convert(query.amount(), query.fromUnitId(), query.toUnitId(),
-                    candidates(contexts.get(index), level -> loaded.get(level.scope())
-                            .getOrDefault(level.ownerId(), List.of())));
+            ConversionOutcome outcome = converters.get(contexts.get(index)).convert(query.amount(),
+                    query.fromUnitId(), query.toUnitId());
             amounts.add(outcome instanceof ConversionOutcome.Converted converted ? Optional.of(converted.amount())
                     : Optional.empty());
         }
         return amounts;
+    }
+
+    /**
+     * Like {@link #convertEach}, for a calculation that goes on with the converted amounts: they are not rounded
+     * (see {@link #findExact}).
+     *
+     * @return one conversion per query, in the order of the queries; empty without a path
+     */
+    List<Optional<ExactConversion>> findEachExact(List<ConversionQuery> queries, List<ConversionContext> contexts) {
+        Map<ConversionContext, UnitConverter> converters = converters(contexts);
+        List<Optional<ExactConversion>> found = new ArrayList<>();
+        for (int index = 0; index < queries.size(); index++) {
+            ConversionQuery query = queries.get(index);
+            found.add(converters.get(contexts.get(index)).path(query.fromUnitId(), query.toUnitId())
+                    .map(steps -> new ExactConversion(query.amount(), steps)));
+        }
+        return found;
+    }
+
+    /** One converter per different context, with one query per scope however many contexts. */
+    private Map<ConversionContext, UnitConverter> converters(List<ConversionContext> contexts) {
+        Map<ConversionScope, Map<Long, List<UnitConversion>>> loaded = conversionsOf(contexts);
+        return contexts.stream().distinct().collect(Collectors.toMap(Function.identity(),
+                context -> UnitConverter.over(candidates(context, level -> loaded.get(level.scope())
+                        .getOrDefault(level.ownerId(), List.of())))));
     }
 
     /** The conversions of every level of the contexts, by scope and owner. */
