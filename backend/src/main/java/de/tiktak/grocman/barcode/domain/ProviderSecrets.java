@@ -49,9 +49,6 @@ public class ProviderSecrets {
      * @param headerNames upper and lower case are the same
      */
     record UsableSecrets(boolean key, Set<String> headerNames) {
-
-        /** Of a service that is not stored yet. */
-        static final UsableSecrets NONE = new UsableSecrets(false, Set.of());
     }
 
     /** The plain value, {@code null} when it no longer decrypts. */

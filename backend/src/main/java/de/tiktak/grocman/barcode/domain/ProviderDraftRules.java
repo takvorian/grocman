@@ -2,7 +2,6 @@ package de.tiktak.grocman.barcode.domain;
 
 import de.tiktak.grocman.barcode.domain.ProviderDraft.Header;
 import de.tiktak.grocman.barcode.domain.ProviderDraft.Path;
-import de.tiktak.grocman.barcode.domain.ProviderSecrets.UsableSecrets;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
@@ -32,21 +31,21 @@ final class ProviderDraftRules {
 
     private final ProviderDraft draft;
     private final @Nullable BarcodeProvider stored;
-    private final UsableSecrets secrets;
     private final List<FieldViolation> violations = new ArrayList<>();
 
-    private ProviderDraftRules(ProviderDraft draft, @Nullable BarcodeProvider stored, UsableSecrets secrets) {
+    private ProviderDraftRules(ProviderDraft draft, @Nullable BarcodeProvider stored) {
         this.draft = draft;
         this.stored = stored;
-        this.secrets = secrets;
     }
 
     /**
-     * @param secrets those the service has and that can be kept: one that no longer decrypts is missing (Q-SEC-9)
+     * A stored secret that no longer decrypts can be kept too: it stays lost and the service is not asked, but its
+     * other settings can change (Q-SEC-9, W23.3).
+     *
      * @throws ValidationException 400 naming the fields
      */
-    static void checkConfigured(ProviderDraft draft, @Nullable BarcodeProvider stored, UsableSecrets secrets) {
-        ProviderDraftRules rules = new ProviderDraftRules(draft, stored, secrets);
+    static void checkConfigured(ProviderDraft draft, @Nullable BarcodeProvider stored) {
+        ProviderDraftRules rules = new ProviderDraftRules(draft, stored);
         rules.checkContact();
         rules.checkAddress();
         rules.checkHeaders();
@@ -61,7 +60,7 @@ final class ProviderDraftRules {
      * @throws ValidationException 400 naming the fields
      */
     static void checkShipped(ProviderDraft draft, BarcodeProvider stored, boolean needsKey) {
-        ProviderDraftRules rules = new ProviderDraftRules(draft, stored, UsableSecrets.NONE);
+        ProviderDraftRules rules = new ProviderDraftRules(draft, stored);
         rules.checkContact();
         rules.checkKeyText();
         rules.fixed("name", !draft.name().strip().equals(stored.getName()));
@@ -111,7 +110,7 @@ final class ProviderDraftRules {
             return;
         }
         ServiceAddress.violation(draft.address()).ifPresent(code -> check(ADDRESS, code, false));
-        boolean keeps = !draft.key().isPresent() && secrets.key();
+        boolean keeps = !draft.key().isPresent() && stored != null && stored.getEncryptedKey() != null;
         check(KEY, ErrorCodes.FIELD_REQUIRED, !ServiceAddress.needsKey(draft.address()) || sendsKey() || keeps);
         check(KEY, ErrorCodes.FIELD_SECRET_REENTER, !keeps || isSameServer());
     }
@@ -144,7 +143,8 @@ final class ProviderDraftRules {
             check(field, ErrorCodes.FIELD_NOT_PRINTABLE_ASCII, isPrintable(header.value().value()));
             return;
         }
-        boolean known = secrets.headerNames().contains(header.name());
+        boolean known = stored != null
+                && stored.getHeaders().stream().anyMatch(old -> old.name().equalsIgnoreCase(header.name()));
         check(field, ErrorCodes.FIELD_REQUIRED, known);
         check(field, ErrorCodes.FIELD_SECRET_REENTER, !known || isSameServer());
     }

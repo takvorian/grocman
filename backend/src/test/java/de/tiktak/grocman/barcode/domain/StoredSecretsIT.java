@@ -2,6 +2,7 @@ package de.tiktak.grocman.barcode.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tiktak.grocman.barcode.domain.LookupOutcome.Failed;
 import de.tiktak.grocman.barcode.domain.LookupOutcome.Found;
@@ -17,6 +18,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -110,16 +113,44 @@ class StoredSecretsIT {
         assertNotAsked(view);
     }
 
-    @Test // W23.4: "keep" is no answer for a secret that is lost; entered again the service works
-    void aLostSecret_mustBeEnteredAgain() {
-        ProviderView view = withSecretsOf(create(), true, true);
+    @ParameterizedTest // W23.3: the other settings can change, above all "active"; the loss stays visible
+    @CsvSource({"true, false", "false, true", "true, true"})
+    void aLostSecret_doesNotBlockTheOtherSettings(boolean keyLost, boolean headerLost) {
+        ProviderView view = withSecretsOf(create(), keyLost, headerLost);
+        ProviderDraft kept = draft("Renamed " + UUID.randomUUID(), Patch.absent(), Patch.absent());
 
-        assertThatThrownBy(() -> providers.update(view.id(), view.version(),
-                draft(view.name(), Patch.absent(), Patch.absent())))
+        ProviderView renamed = providers.update(view.id(), view.version(), kept);
+        ProviderView switchedOff = providers.update(view.id(), renamed.version(), new ProviderDraft(kept.name(), false,
+                9, null, kept.address(), kept.key(), kept.headers(), kept.paths()));
+
+        assertThat(renamed.name()).isEqualTo(kept.name());
+        assertThat(renamed.active()).isTrue();
+        assertThat(switchedOff.active()).isFalse();
+        assertThat(switchedOff.timeoutSeconds()).isEqualTo(9);
+        assertThat(List.of(renamed, switchedOff)).allSatisfy(saved -> {
+            assertThat(saved.keyStored()).isEqualTo(!keyLost);
+            assertThat(saved.headers()).containsExactly(new ProviderView.Header("X-Access", !headerLost));
+        });
+        assertNotAsked(switchedOff);
+    }
+
+    @Test // Q-SEC-9: a lost secret may come back with the old secret key, so it does not move to another server either
+    void aLostSecret_isNotKeptForAnotherServer() {
+        ProviderView view = withSecretsOf(create(), true, true);
+        ProviderDraft kept = draft(view.name(), Patch.absent(), Patch.absent());
+
+        assertThatThrownBy(() -> providers.update(view.id(), view.version(), new ProviderDraft(kept.name(), true, 3,
+                null, "https://other.example.org/{barcode}?key={key}", kept.key(), kept.headers(), kept.paths())))
                 .isInstanceOfSatisfying(ValidationException.class, invalid -> assertThat(invalid.getViolations())
                         .extracting(FieldViolation::field, FieldViolation::code)
-                        .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("key", "REQUIRED"),
-                                org.assertj.core.groups.Tuple.tuple("headers[0].value", "REQUIRED")));
+                        .containsExactlyInAnyOrder(tuple("key", "SECRET_REENTER"),
+                                tuple("headers[0].value", "SECRET_REENTER")));
+    }
+
+    @Test // W23.4: entered again, the service works
+    void aLostSecret_canBeEnteredAgain() {
+        ProviderView view = withSecretsOf(create(), true, true);
+
         ProviderView entered = providers.update(view.id(), view.version(),
                 draft(view.name(), Patch.of(KEY), Patch.of("the-value")));
 

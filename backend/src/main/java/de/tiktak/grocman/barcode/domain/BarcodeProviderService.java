@@ -66,7 +66,7 @@ public class BarcodeProviderService {
     @Transactional
     public ProviderView create(ProviderDraft draft) {
         requireFreeName(draft.name(), null);
-        ProviderDraftRules.checkConfigured(draft, null, UsableSecrets.NONE);
+        ProviderDraftRules.checkConfigured(draft, null);
         BarcodeProvider row = BarcodeProvider.configured(draft.name(), rows.maxSortOrder() + 1);
         row.change(draft.active(), draft.timeoutSeconds(), draft.contact());
         save(row); // the secrets are bound to the id
@@ -91,7 +91,7 @@ public class BarcodeProviderService {
             draft.key().ifPresent(key -> storeKey(row, key));
         } else {
             requireFreeName(draft.name(), id);
-            ProviderDraftRules.checkConfigured(draft, row, secrets.usable(row));
+            ProviderDraftRules.checkConfigured(draft, row);
             row.rename(draft.name());
             configure(row, draft);
             cache.deleteByProvider(id); // read with other paths or from another address
