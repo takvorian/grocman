@@ -72,4 +72,12 @@ class BarcodeCodesTest {
         assertThat(BarcodeCodes.stored("Int 08")).isEqualTo("Int08");
         assertThat(BarcodeCodes.key("0".repeat(BarcodeCodes.MAX_LENGTH))).hasSize(BarcodeCodes.MAX_LENGTH);
     }
+
+    @Test // FM-QR-2, FM-QR-7: labels of GrocMan and Grocy are told from barcodes, whatever they name
+    void ownLabels_areRecognised() {
+        assertThat(BarcodeCodes.isOwnLabel(" GrocMan:P:12\n")).isTrue();
+        assertThat(BarcodeCodes.isOwnLabel("grcy:p:7")).isTrue();
+        assertThat(BarcodeCodes.isOwnLabel("4311501043271")).isFalse();
+        assertThat(BarcodeCodes.isOwnLabel("")).isFalse();
+    }
 }

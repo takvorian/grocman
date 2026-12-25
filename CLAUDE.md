@@ -2,7 +2,8 @@
 
 Household stock management that replaces Grocy and will absorb the Cookbook app.
 Monorepo: `backend/` (Spring Boot, Java 25), `web/` (Vue 3, TypeScript), `android/` (Kotlin, Jetpack Compose),
-`deploy/`, `docs/`, `schema/`, `scripts/`, `Planung/` (German specification).
+`e2e/` (Playwright end-to-end tests), `deploy/`, `docs/`, `schema/`, `scripts/`, `Planung/` (German
+specification).
 
 ## Specification and identifiers
 
@@ -80,21 +81,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 - Modular monolith. Modules are packages under `de.tiktak.grocman`: `common`, `security`, `i18n`, `setting`, `file`,
   `key`, `masterdata`, `label`, `stock`, `inventory`, `shopping`, `recipe`, `mealplan`, `cooking`, `notification`,
-  `barcode`, `importing`, `delivery`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and `persistence`
-  (repositories), optionally `config` (`*Config` classes with nothing but `@Bean` methods: no helpers of any
-  visibility, no nested classes, no fields except `static final` constants, no declared constructor; dependencies
-  come in as `@Bean` method parameters; they are excluded from coverage). No other sub-packages; the root
-  package holds only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value
-  types), never through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new
-  module adds its name to `MODULES`).
-  `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
+  `barcode`, `importing`, `delivery`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and
+  `persistence` (repositories), optionally `config` (`*Config` classes with nothing but `@Bean` methods: no helpers of
+  any visibility, no nested classes, no fields except `static final` constants, no declared constructor; dependencies
+  come in as `@Bean` method parameters; they are excluded from coverage). No other sub-packages; the root package holds
+  only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value types), never
+  through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new module adds its name
+  to `MODULES`). `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`, `Patch`),
-  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`, `LanguageCode`,
-  `ShippedTexts`, `PropertiesFormat`, `TextPattern`),
-  `common.validation` (`@Amount`, `@Factor`,
-  `@Price`).
-  The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`,
+  `LanguageCode`, `ShippedTexts`, `PropertiesFormat`, `TextPattern`, `MessageNumbers`), `common.validation` (`@Amount`,
+  `@Factor`, `@Price`). The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
   `System.currentTimeMillis()`, `new Date()`, `new GregorianCalendar()` or `Calendar.getInstance()`.
 - Entities extend `common.domain.BaseEntity`: `id` (BIGINT from a sequence `<table>_seq`, increment 50; the table name
   is the entity name in `snake_case`), `version` (optimistic lock), `created_at`, `created_by`, `updated_at`,
@@ -172,18 +170,20 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Outbound clients start from `ExternalJson.restClientBuilder()`: Spring Boot's `RestClient.Builder` and its client
   message converters use the strict API mapper.
 - Errors: RFC 9457 problem details with a stable `code`, `detail` in the language of `Accept-Language`, and for
-  validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and
-  arguments (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException`
-  400); codes are constants in `ErrorCodes`; the text comes from `server.error.<CODE>`. Field errors have the code
-  of the constant (`FIELD_…`) or, for bean validation, the annotation name in UPPER_SNAKE_CASE (`@NotBlank` →
-  `NOT_BLANK`); their text is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text
-  (`ConstraintTextsTest`); otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are
-  shown in `detail`: never pass raw user input. Errors outside Spring MVC (`/error`) are problem details too.
-  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()` (by q-value;
-  exact, else the base language `de-AT` → `de`, else a regional variant `pt` → `pt-BR`), else
-  `MessageResolver.defaultLocale()`: the default language of the installation if it is active, else English. A key
-  without text in that language still falls back to English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
-  requests it rejects before any servlet (undecodable URL, oversized header) are not problem details.
+  validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and arguments
+  (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException` 400); codes are
+  constants in `ErrorCodes`; the text comes from `server.error.<CODE>`. Field errors have the code of the constant
+  (`FIELD_…`) or, for bean validation, the annotation name in UPPER_SNAKE_CASE (`@NotBlank` → `NOT_BLANK`); their text
+  is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text (`ConstraintTextsTest`);
+  otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are shown in `detail`: never pass
+  raw user input. A decimal number is passed as the `BigDecimal` itself, never as a formatted text:
+  `common.text.MessageNumbers` writes it with the decimal separator of the answer's language (Q-I18N-3), in `detail` and
+  in field messages. Errors outside Spring MVC (`/error`) are problem details too. The response language is the best
+  `Accept-Language` match among `MessageResolver.supportedLocales()` (by q-value; exact, else the base language `de-AT`
+  → `de`, else a regional variant `pt` → `pt-BR`), else `MessageResolver.defaultLocale()`: the default language of the
+  installation if it is active, else English. A key without text in that language still falls back to English. Never
+  return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for requests it rejects
+  before any servlet (undecodable URL, oversized header) are not problem details.
 - Lists: `@ParameterObject PageQuery query`, `@SortableFields({…})` on the controller method (the sort properties,
   shown in the contract as `x-sortable-fields`) and `Paging.toPageable(query)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
@@ -202,59 +202,62 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   with `patch.ifPresent(entity::setX)`; rules that need the database (names, languages) are checked there and
   reported as field errors. Example: `PATCH /me` (`MeController`, `UserAccountService.updateOwnProfile`).
 - Security: every controller method carries exactly one of the annotations in `security.domain`:
-  `@RequiresPermission(Permission.STOCK_READ)` (the normal case; `@RequiresPermission({A, B})` means any of them,
-  never empty or repeated; OpenAPI `x-required-permission` for one, `x-required-any-permission` for several),
-  `@AuthenticatedEndpoint` (any signed-in user) or `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
-  `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the short allow-lists in
-  `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`) for the
-  application's own controllers: a method without exactly one annotation is denied, with one ERROR line per method
-  and only for signed-in callers. Framework handlers (such as `OPTIONS`) follow the normal rule: signed in, no
-  pending password change. A library controller mounted under `/api` would therefore be open to every signed-in
-  user without a permission check: never add one without wrapping it in an own, annotated controller. A pending
-  password change blocks everything but the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything
-  outside `/api`, `/actuator/health`, the API documentation, the APK download and the static files of the web UI
-  (only `GET`/`HEAD`, only where no controller method answers, `ApiSecurity.webUiRequests`) is closed. Permissions are the fixed enum
-  `security.domain.Permission`; the signed-in user comes from `security.domain.CurrentUser` (`get()`, `require()`),
-  and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
-  included, also for unknown user names); call it outside any transaction (it records attempts in transactions of
-  its own and refuses to run inside one). Never call a `REQUIRES_NEW` method from inside a transaction: the request
-  would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Personal access tokens (Q-SEC-3): the app and scripts send
-  `Authorization: Bearer gms_…`; `AccessTokenService` stores only the SHA-256 hash and never logs a token. Bearer
-  requests and the token sign-in `POST /auth/tokens` go through the stateless filter chain (`ApiSecurity`): no
-  session (a session cookie that comes along is invisible), no CSRF token, no cookie; sign-in and sign-out of the web
-  session answer 403 `SESSION_REQUIRED` with a valid token (401 with an invalid one). A valid
-  token authenticates as the same `AuthenticatedUser` as a session (permissions read per request); any other token
-  leaves the request anonymous, so public endpoints stay public and all others answer 401 with
-  `WWW-Authenticate: Bearer error="invalid_token"`. `CurrentUser.accessTokenId()` tells token requests apart;
-  `sessionOnly = true` on `@AuthenticatedEndpoint` or `@RequiresPermission` closes an endpoint to tokens (403
-  `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter chain, OpenAPI `x-session-only`). D15: every
-  endpoint that creates a credential (token, pairing code, password of another user, user) needs a web session, so
-  that a token cannot leave credentials or rights behind that outlive its revocation; users and roles are
-  administered from a web session only, tokens may read (`ArchitectureTest`: every write under `/api/v1/users` and
-  `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is
-  active, has a password and still has the session generation the session was signed in with
-  (`UserAccountService.findSessionUser`; `WebSessions.start` stores the generation at sign-in). Setting or removing
-  a password by an administrator, deactivating and the own password change raise it: every change that must end a
-  user's sessions calls `UserAccount.endSessions()` inside a transaction that locks the user row first
-  (`UserAccountRepository.findForUpdateById`), then the Administrator role row if needed, never the other way round,
-  and deletes the user's pairing codes in the same transaction; `PairingService.create` locks the same row and checks
-  the generation. The own password change keeps the changing session signed in: it stores the new generation
-  (`WebSessions.renewAfterPasswordChange`). Deleting the session rows afterwards is clean-up only. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
-  and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
-  QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
-  minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser
-  sees it>`; `POST /auth/pairing/redeem` is public and stateless like `POST /auth/tokens`. Users are deleted only by
-  `UserAdministrationService.delete` (tokens, pairing codes, login state in one transaction); other modules
-  reference users by id without foreign key, like the audit columns. W24.4: no change may leave the installation
-  without an active user who has a password and the Administrator role (`UserAccount.isSignInAdministrator`);
-  changes of users, their roles, active flag or password go through `UserAdministrationService`, which serialises
-  them on a lock of the Administrator role (`AdministratorGuard`), which refuses to run in a transaction not started
-  as `READ_COMMITTED` (a joined outer transaction would count from a stale snapshot). Tokens from the token sign-in have
-  `created_by` `null` (nobody is signed in yet; the row names its user). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
-  `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
-  `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
-  `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`, `SESSION_REQUIRED`. Shipped data is named with
-  `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
+  `@RequiresPermission(Permission.STOCK_READ)` (the normal case; `@RequiresPermission({A, B})` means any of them, never
+  empty or repeated; OpenAPI `x-required-permission` for one, `x-required-any-permission` for several),
+  `@AuthenticatedEndpoint` (any signed-in user) or `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none
+  or several; `@PublicEndpoint` and `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the
+  short allow-lists in `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`)
+  for the application's own controllers: a method without exactly one annotation is denied, with one ERROR line per
+  method and only for signed-in callers. Framework handlers (such as `OPTIONS`) follow the normal rule: signed in, no
+  pending password change. A library controller mounted under `/api` would therefore be open to every signed-in user
+  without a permission check: never add one without wrapping it in an own, annotated controller. A pending password
+  change blocks everything but the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single
+  endpoints. Everything outside `/api`, `/actuator/health`, the API documentation, the APK download and the static files
+  of the web UI (only `GET`/`HEAD`, only where no controller method answers, `ApiSecurity.webUiRequests`) is closed.
+  Permissions are the fixed enum `security.domain.Permission`; the signed-in user comes from
+  `security.domain.CurrentUser` (`get()`, `require()`), and the audit columns name that user. Sign-in checks go through
+  `security.domain.CredentialService` (lock-out included, also for unknown user names); call it outside any transaction
+  (it records attempts in transactions of its own and refuses to run inside one). Never call a `REQUIRES_NEW` method
+  from inside a transaction: the request would hold two connections; only `CredentialService` checks this at runtime,
+  elsewhere it is up to the caller. Personal access tokens (Q-SEC-3): the app and scripts send `Authorization: Bearer
+  gms_…`; `AccessTokenService` stores only the SHA-256 hash and never logs a token. Bearer requests and the token
+  sign-in `POST /auth/tokens` go through the stateless filter chain (`ApiSecurity`): no session (a session cookie that
+  comes along is invisible), no CSRF token, no cookie; sign-in and sign-out of the web session answer 403
+  `SESSION_REQUIRED` with a valid token (401 with an invalid one). A valid token authenticates as the same
+  `AuthenticatedUser` as a session (permissions read per request); any other token leaves the request anonymous, so
+  public endpoints stay public and all others answer 401 with `WWW-Authenticate: Bearer error="invalid_token"`.
+  `CurrentUser.accessTokenId()` tells token requests apart; `sessionOnly = true` on `@AuthenticatedEndpoint` or
+  `@RequiresPermission` closes an endpoint to tokens (403 `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter
+  chain, OpenAPI `x-session-only`). D15: every endpoint that creates a credential (token, pairing code, password of
+  another user, user) needs a web session, so that a token cannot leave credentials or rights behind that outlive its
+  revocation; users and roles are administered from a web session only, tokens may read (`ArchitectureTest`: every write
+  under `/api/v1/users` and `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only
+  while its user is active, has a password and still has the session generation the session was signed in with
+  (`UserAccountService.findSessionUser`; `WebSessions.start` stores the generation at sign-in). Setting or removing a
+  password by an administrator, deactivating and the own password change raise it: every change that must end a user's
+  sessions calls `UserAccount.endSessions()` inside a transaction that locks the user row first
+  (`UserAccountRepository.findForUpdateById`), then the Administrator role row if needed, never the other way round, and
+  deletes the user's pairing codes in the same transaction; `PairingService.create` locks the same row and checks the
+  generation. The own password change keeps the changing session signed in: it stores the new generation
+  (`WebSessions.renewAfterPasswordChange`). Deleting the session rows afterwards is clean-up only. `USER_ADMIN` amounts
+  to all rights (its holder can assign the Administrator role and set passwords); there is deliberately no "grant only
+  what you hold" rule, it would not stop such a holder (D22). QR sign-in of the app (A01.1): `POST /auth/pairing` (web
+  session) returns a one-time code `gmp_…`, valid five minutes; the QR code holds
+  `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser sees it>`; `POST
+  /auth/pairing/redeem` is public and stateless like `POST /auth/tokens`. Users are deleted only by
+  `UserAdministrationService.delete` (tokens, pairing codes, login state in one transaction); other modules reference
+  users by id without foreign key, like the audit columns. The exception is data that belongs to one user alone and has
+  no meaning without them (the print list of labels): it references `user_account(id)` with a foreign key that deletes
+  it with the user (`deleteCascade`); a record that only mentions a user never does. W24.4: no change may leave the
+  installation without an active user who has a password and the Administrator role
+  (`UserAccount.isSignInAdministrator`); changes of users, their roles, active flag or password go through
+  `UserAdministrationService`, which serialises them on a lock of the Administrator role (`AdministratorGuard`), which
+  refuses to run in a transaction not started as `READ_COMMITTED` (a joined outer transaction would count from a stale
+  snapshot). Tokens from the token sign-in have `created_by` `null` (nobody is signed in yet; the row names its user).
+  Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header `X-XSRF-TOKEN` with the
+  value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in `security.api.SessionCookies`). Errors:
+  401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`, `SESSION_REQUIRED`. Shipped
+  data is named with `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
   service method, never in `api`. Optimistic locking conflicts return 409. `GlobalExceptionHandler` answers every
   concurrency failure (optimistic or pessimistic lock, lock timeout, deadlock, serialisation or snapshot-isolation
@@ -386,6 +389,31 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `NutritionService.ofAmounts` takes the `ConversionContext` of the same product (another one is an
   `IllegalArgumentException`), converts unrounded and reports an amount it cannot compute as a `NutritionGap`, not as an
   error.
+- Several products at once (FM-P-7, W06.4, W06.5): `PATCH /products` (`ProductBulkService`) and the CSV import
+  (`ProductImportService`) both go through `ProductBatch`, the rules of a single save (`ProductRules`) judged by what
+  all rows make of the products together, all or nothing, at most 500 products per `PATCH` and 2,000 rows per CSV file;
+  products and the parents chosen are locked in the order of their ids (`ProductRules.lock`), references are found
+  together (`ProductReferenceFinder`: a fixed number of statements however many rows). Never write a second way to
+  change many products. Errors are staged (JSON types, each value by itself, then ids, versions, names, references and
+  rules between fields); nutrition problems are warnings that refuse nothing (`NutritionCheck`). CSV (`ProductCsv`,
+  `ProductColumn`, `ProductCellReader`): the export is the format of the import; a row names its product by id or name
+  (`ProductImportMatcher`), a parent as it is called after the import; an absent column leaves its field, an empty cell
+  clears it; a product or parent renamed or deleted while the import waited for its lock is `CONCURRENT_MODIFICATION` at
+  its cell. State transitions (FM-ST-1) are maintained per product by `ProductTransitionService`, which locks the
+  product row and runs in `READ_COMMITTED`.
+- Labels (`label`, FM-QR): `LabelCodes` alone decides what the code of a label is (`grocman:p:<id>`; `grcy:p:<number>`
+  for labels printed by Grocy, found through the one bean of `label.domain.GrocyProductNumbers` that the import module
+  declares) and reads it like a barcode; `ScanService` resolves any scanned text, label or barcode. `LabelGeometry` is
+  the one source of the PDF, the preview and the check of a format (code with quiet zone and text must fit the label,
+  the line width grows with the font size; nothing is ever drawn outside the label); sheets are drawn only by
+  `LabelPdf`, in exact millimetres. Texts are measured only with `LabelFont` (the embedded font: characters and their
+  ink) and put into drawing order by `VisualOrder`, so preview and PDF wrap alike; Arabic is not joined (D42). A label
+  shows the stored label text of its product: an unsaved one is accepted by the preview only (400 `LABEL_TEXT_UNSAVED`
+  on a print). The print list belongs to its user; its entries are technical records (emptied with one bulk delete) that
+  go with their user and their product (`deleteCascade`), so they never count as a use of a product. Shipped formats
+  (`ShippedLabelFormat`) are created once (marker `ShippedDataSet.LABEL_FORMATS` in `shipped_data`) and are ordinary
+  formats afterwards: changeable, deletable, never looked up by code. The setting `LabelSettings.DEFAULT_FORMAT` holds
+  the id of a format, 0 = none.
 - The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
   `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
@@ -430,11 +458,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   automatically. Routes are child routes of the shell (path without leading `/`, lazy `component: () => import(…)`).
   Navigation entry, icon, breadcrumb, document title and permission come from `src/app/navigation/navigation.ts`
   (W00.2): an entry appears when its route exists and the user holds one of its `permissions`; without permission the
-  URL shows "no access". Sub-pages add `meta: { permissions, titleKey }`. Never hide only in the template what the route
-  would still open. An entry that is a part of another page has a route of its own that redirects to the page with a
-  hash, and names it with `partOf: { route, hash }`: mark, breadcrumb and document title follow the hash. The page leads
-  to the part itself: `<RecordSection>` exposes its `heading`, which takes the focus through `revealHeading` (example
-  `features/stores/StoresView.vue`, also for a second click on the entry).
+  URL shows "no access". Sub-pages add `meta: { permissions, titleKey }`. A sub-page of a navigation entry sets
+  `meta.under: '<route name>'`: breadcrumb and navigation mark follow, and the page needs the permissions of that entry
+  plus its own (`requiredPermissions`); never repeat the entry's permission in the route. Never hide only in the
+  template what the route would still open. An entry that is a part of another page has a route of its own that
+  redirects to the page with a hash, and names it with `partOf: { route, hash }`: mark, breadcrumb and document title
+  follow the hash. The page leads to the part itself: `<RecordSection>` exposes its `heading`, which takes the focus
+  through `revealHeading` (example `features/stores/StoresView.vue`, also for a second click on the entry).
 - Server calls only through `@/api`: `await call(api.someOperation({ path, query, body }))` returns the data or throws
   `ApiError` (`status`, `code`, `detail`, `fieldErrors`/`errorsOf(field)`, `retryAfterSeconds`; client codes
   `NETWORK`, `TIMEOUT`, `ABORTED`, `UNEXPECTED_RESPONSE` for a 2xx without the expected JSON). The wrapper sends
@@ -517,7 +547,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   once. CSV export: German `;` and decimal comma, English `,` and decimal point, UTF-8 with BOM, CRLF, formula cells
   neutralised, at most `EXPORT_ROW_LIMIT` rows. At 768 px the table scrolls inside its region with the first column
   sticky. The column chooser is an absolutely positioned popup: no ancestor of a list may clip or scroll in itself,
-  except the table's own region.
+  except the table's own region. The tools (columns, export) stand beside the filters only if everything fits on one
+  line; a choice filter is as wide as its longest choice, between 10 and 18 rem. Filters whose choices are loaded show a
+  failure with one `<ReferenceFailure>` above the list (`features/products/productFilters.ts`).
 - Forms (W00.7): `useForm({ id, initial, rules, labels, unordered, save, saved, reload })` from `@/shared/form`.
   `form.bind('path')` binds any field: `UiTextField`, `UiTextArea`, `UiSelectField`, `UiCheckbox`, `UiMultiSelect`
   (`string[]`), `UiDecimalField` (`fractionDigits`, `min`, `max`; value a canonical decimal string such as `'1234.5'`,
@@ -543,19 +575,21 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
   `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
   holds the remembered views).
-- How to build an edit page: load the resource in `onMounted` from the route parameter through
-  `useRoutedRecord({ reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`,
-  `record.guard(…)` in `save`, `record.run(…)` for other
-  actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record :to>` in place of the
-  page: a 404 (or a 400 for the id while loading) is "not found", any other failure "could not be loaded" with "try
-  again", never an endless loading text or a global error; breadcrumb and document title follow
-  (`showPageState`). Then `form.load(values, version)`,
-  fields bound with `form.bind`, `<FormStatus :form>` and `<FormActions :form @cancel>` at the end, `form.submit()` in
-  the submit handler (the saved resource or `undefined`), then navigate. A routed page belongs to its path: `/x/7` →
-  `/x/8` creates it anew (a dirty form asks first, the focus moves to its `h1`), a change of the query keeps it, so a
-  page with tabs keeps the tab in the query, not in a child route. Examples `src/test/demo/DemoEditView.vue`, dialog
-  `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests `src/shared/form/useForm.spec.ts`; the demo feature
-  is test support only, never in the build.
+- How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({
+  reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`,
+  `record.run(…)` for other actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record
+  :to>` in place of the page: a 404 (or a 400 for the id while loading) is "not found", any other failure "could not be
+  loaded" with "try again", never an endless loading text or a global error; breadcrumb and document title follow
+  (`showPageState`). Then `form.load(values, version)`, fields bound with `form.bind`, `<FormStatus :form>` and
+  `<FormActions :form @cancel>` at the end, `form.submit()` in the submit handler (the saved resource or `undefined`),
+  then navigate. A routed page belongs to its path: `/x/7` → `/x/8` creates it anew (a dirty form asks first, the focus
+  moves to its `h1`), a change of the query keeps it, so a page with tabs keeps the tab in the query, not in a child
+  route. Tabs inside a page are `UiTabs` (the tabs of the shell, which are links to pages, are `AppSectionTabs`); a tab
+  of the product page is one entry in `features/products/productTabs.ts`. Its component gets the newest product the page
+  has read (only the master data get the one their form was loaded with), calls `page.arrived(heading)` when mounted and
+  `page.entriesChanged()` after a change of its entries, and guards an open dialog with `guardTabDialog`. Examples
+  `src/test/demo/DemoEditView.vue`, dialog `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests
+  `src/shared/form/useForm.spec.ts`; the demo feature is test support only, never in the build.
 - Settings tabs (W23.1): the tab table is `src/app/navigation/sectionTabs.ts` (`SETTINGS_SECTION`, route names fixed
   for all milestones: `settingsGeneral`, `settingsStock`, `settingsShopping`, `settingsCooking`,
   `settingsNotifications`, `settingsBarcode`, `settingsLabels`, `settingsUsers`, `settingsTexts`, `settingsImport`,
@@ -617,7 +651,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   After a lost answer (network, timeout, 5xx) nobody knows whether the change was saved: `useRecordChanges` and
   `useDeletion` read the records again, once, and throw the error on to the global handler (`readAgainAfterLostAnswer`
   in `@/shared/composables/lostAnswer`); a refusal, a session answer, an aborted request and a defect do not trigger it.
-  Never write this again in a feature.
+  Never write this again in a feature. Actions beside the form of an edit page (deactivate, delete) send the newest
+  version the page has read, while a form with input keeps its own, so that saving it afterwards is answered with the
+  409; the page clears the message of its `changes` in `loaded` of `useRecordPanel` (example
+  `features/products/ProductDetailView.vue`).
 - Order (W08.1, W10.3, D37): it concerns all records, so `<OrderToggle>` shows `<RecordOrderList>` in place of the
   table; never drag handles in a filtered or paged table. A list that is always shown whole in its order (product
   groups, D39) is a `<RecordOrderList>` permanently, with `:editable` for readers and the row's link and menu in the
@@ -636,15 +673,20 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   the chosen value itself is shown at its field: pass a `FieldChange` as second argument. "Reload" of the form clears
   the message beside it. Files: `UiFileField` (setting `null` empties it), `requestTimeout(ms)` for the upload, pictures
   through `fileUrl(id)` from `@/api`.
-- Choices of a form: `useReferenceList(loadAll)` with `<ReferenceFailure>`; units: `loadAllUnits` from
-  `@/shared/units`. A list the API cannot search: `pageLocally` with `containsText`, which compares names by
-  `comparisonKey` (`@/shared/list`), the same rules as the backend's `UniqueNames.comparisonKey`: change both
-  together. Choices whose records are edited on the same page: the `useReferenceList` belongs to the page, not to
-  the form; after a change call `refresh()` (it reads once more after a running read, `load()` would drop the call),
-  and the form reads them again when it opens. A chosen record that is no longer available stays named
-  ("x (inactive)", "x (deleted)") but is refused by a rule of the form; an inactive one is allowed only where the
-  record already has it. When the server refuses the reference (`UNKNOWN_ID`, `REFERENCE_INACTIVE`), the choices and
-  the list are read again and the input stays (example `features/states/offeredStates.ts`).
+- Choices of a form: `useReferenceList(loadAll)` with `<ReferenceFailure>`; units: `loadAllUnits` from `@/shared/units`.
+  A list the API cannot search: `pageLocally` with `containsText`, which compares names by `comparisonKey`
+  (`@/shared/list`), the same rules as the backend's `UniqueNames.comparisonKey`: change both together. Choices whose
+  records are edited on the same page: the `useReferenceList` belongs to the page, not to the form; after a change call
+  `refresh()` (it reads once more after a running read, `load()` would drop the call), and the form reads them again
+  when it opens. A chosen record that is no longer available stays named ("x (inactive)", "x (deleted)") but is refused
+  by a rule of the form; an inactive one is allowed only where the record already has it. When the server refuses the
+  reference (`UNKNOWN_ID`, `REFERENCE_INACTIVE`), the choices and the list are read again and the input stays (example
+  `features/states/offeredStates.ts`). Choices that may name inactive or deleted records are built with
+  `useOfferedRecords`, a picture beside a record form with `usePictureUpload` (both `@/shared/record`). Defaults of a
+  new record are applied once, when their data has loaded, never again when the choices are read again
+  (`features/products/newProduct.ts`). A single reading that a newer one replaces (a result that follows the input) is
+  `useReading` (`@/shared/composables`), shown with `<ReferenceFailure>` when it fails; `useReferenceList` is for
+  choices, which wait for a running read.
 - Two lists of one page that name or count each other (example `features/states/StatesView.vue`): each raises a
   revision when it changes, and the other list reads again on it, its open panel only if what it shows can have
   changed; never through the other's `section.refresh()`, which would answer back and loop.
@@ -662,22 +704,27 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`@/shared/form`) is only for a 409 without `errors` (today `BOOKING_TYPE_ALREADY_ASSIGNED`, `features/keys/keysApi.ts`). A conversion factor is shown with
   `format.amount(factor, unit, 6)`.
 - A dialog that edits different records is rendered with `v-if` and a new `:key` per opening, so that a late answer
-  never reaches the next one; it opens at once, loads what it needs itself, cancels its reads when it closes and
-  closes through `form.confirmDiscard()`, which answers `false` while a save runs, so no own `busy` check is needed
-  (example `features/units/ConversionDialog.vue`). A dialog whose input is no `useForm` (upload, download) uses
-  `useDialogRequest({ messageId, refused, close, abortable })` from `@/shared/form`: `run((signal) => …)`, `busy`, and
-  `close` for the close event and "cancel". It stays open until the answer; with `abortable: true`, only for requests
-  that change nothing on the server, closing aborts the request (examples `features/texts/ExportDialog.vue`,
-  `ImportDialog.vue`).
+  never reaches the next one; it opens at once, loads what it needs itself, cancels its reads when it closes and closes
+  through `form.confirmDiscard()`, which answers `false` while a save runs, so no own `busy` check is needed (example
+  `shared/units/ConversionDialog.vue`). Such a dialog is `useRecordDialog` with `<RecordDialog>`, opened through
+  `useRecordEditing` (`@/shared/record`; example `features/products/BarcodeDialog.vue`): while it saves, nothing typed
+  or pasted changes a field, and after a lost answer (network, timeout, 5xx) the page reads its records again once the
+  user gives up. Conversions are listed and edited only with `ConversionList` and `ConversionDialog` from
+  `@/shared/units`. A dialog whose input is no `useForm` (upload, download) uses `useDialogRequest({ messageId, refused,
+  close, abortable })` from `@/shared/form`: `run((signal) => …)`, `busy`, and `close` for the close event and "cancel".
+  It stays open until the answer; with `abortable: true`, only for requests that change nothing on the server, closing
+  aborts the request (examples `features/texts/ExportDialog.vue`, `ImportDialog.vue`).
 - Focus (Q-UX-1): after an action the focus is never on `body`. `useForm`, `useSettingEntries`, `useDialogRequest`,
-  `useDeletion`, the list pager and `UiMessage` (when it is closed) see to it. Any other action that disables or
-  removes its own control runs in `keepingFocus(action, messageId?)` (`@/shared/composables/focusReturn`;
-  `rememberFocus()` is the part that returns the focus): afterwards the focus is where the user put it, else on the
-  message of the refusal (`messageId` returns its id; the element has `tabindex="-1"` and scrolls into view), else
-  back on the control, else on the enclosing element with `data-focus-home` and a `tabindex` (list, panel, section),
-  else on the page's `h1`. The way back never scrolls. A popup that a control unfolds beside itself closes through
-  `usePopupClosing({ root, isOpen, close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving
-  to a control outside.
+  `useDeletion`, the list pager and `UiMessage` (when it is closed) see to it. Any other action that disables or removes
+  its own control runs in `keepingFocus(action, messageId?)` (`@/shared/composables/focusReturn`; `rememberFocus()` is
+  the part that returns the focus): afterwards the focus is where the user put it, else on the message of the refusal
+  (`messageId` returns its id; the element has `tabindex="-1"` and scrolls into view), else back on the control, else on
+  the enclosing element with `data-focus-home` and a `tabindex` (list, panel, section), else on the page's `h1`. The way
+  back never scrolls. A popup that a control unfolds beside itself closes through `usePopupClosing({ root, isOpen,
+  close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving to a control outside. A dialog that
+  a hand scanner feeds (W04.4): Enter in a field never saves, only the button does; a scan is recognised by
+  `scannerInput` (`features/products`; it moves to `@/shared` with its second user), which takes the whole scan or
+  nothing, puts it into the field of the code wherever the focus is and gives the other field back what it had.
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
@@ -849,6 +896,35 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   classes; never add other exclusions. Compiler warnings and Lint warnings fail the build; `MissingTranslation` is an
   error.
 
+## End-to-end tests (Q-QA-5)
+
+- The tests in `e2e/` (Playwright, Chromium only; a package of its own with its own lockfile, pinned versions and
+  licence check) use the complete image in a real browser against a stack of their own: `deploy/docker-compose.e2e.yml`
+  (`grocman-e2e-app`, `grocman-e2e-db`, the database in memory, port 18090 on localhost only, project and names apart
+  from the test stack). They cover the main flows of a milestone; rules and special cases are tested in `backend/` and
+  `web/`.
+- Only `scripts/e2e.sh [--keep] [image] [-- arguments of playwright test]` starts them: it never builds the image,
+  starts the stack, waits until the application is healthy, runs the tests, removes the stack (also after a failure,
+  Ctrl+C or a closed terminal) and ends with the exit code of the tests; `--stop` removes a stack that was kept or left
+  behind. One run at a time per machine (the never-started container `grocman-e2e-lock` marks it). A failed run leaves
+  trace, screenshot, video and `stack.log` in `e2e/test-results/`.
+- One file `e2e/tests/<flow>.spec.ts` per flow, importing `test` and `expect` from `e2e/support/test.ts`; the name of a
+  test starts with its identifiers (`Q-QA-5 W04.4: …`). Fixtures: `users` (`signedIn({ permissions, language })`: a user
+  with a role of its own), `app` (the frame of every page; `app.in('de')`), `t` and `texts` (texts of the application by
+  key, read from the running server), `masterData` (records created through the API), `administrator` (the API with the
+  administrator's session). The administrator signs in only in `administrator.setup.ts`; no test changes this user.
+- A test creates what it needs under names of its own (`e2e/support/unique.ts`) and never relies on other tests or an
+  empty database; tests run in parallel and against a kept stack. Data the flow is not about comes from the API
+  (`e2e/support/masterData.ts`).
+- Elements are found by role and accessible name, never by CSS class; names are texts of the application and are given
+  by their key, never written out: only what the test types itself is written, made unique by `uniqueName` /
+  `uniqueMark`. ESLint (`e2e/eslint/no-written-text.js`, tested with snippets in `rules.test.js`) refuses written texts
+  where a text of the page is expected; a text arriving through a parameter, a loop, an object property or another file
+  it cannot see: reviews reject it. Expected numbers and dates come from `numberIn` / `dateIn`
+  (`e2e/support/formats.ts`), never from `Intl`.
+- Never wait for a time: wait for what the user sees. No retries: a test that fails now and then has a defect, in the
+  test or in the application; find it.
+
 ## Build and test
 
 The commands are filled in by the work packages that create each part. Local machine settings (JDK paths, caches,
@@ -859,6 +935,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
 | Web | in `web/`: `npm ci`, `npm run check` (generated client up to date, dependency licences, lint, type check, tests with coverage, build to `web/dist`, bundle check), `npm run dev` (proxies `/api` to `GROCMAN_BACKEND_URL`, default `http://localhost:8080`), `npm test`, `npm run generate:api` | Node 24; tests run in `Europe/Berlin` |
 | Android | in `android/`: `./gradlew check` (compile with warnings as errors, Lint, unit + Robolectric/Compose UI tests, Kover ≥ 90 %, build-logic tests), `./gradlew assembleDebug` (APK in `app/build/outputs/apk/debug/`), `./gradlew :app:testDebugUnitTest --tests '*SessionManagerTest'` (one class), `./gradlew :app:contractSmokeTest -PgrocmanServer=http://localhost:<port>` (API layer against a backend started with profile `dev`; changes the password of `admin`) | JDK 21; Android SDK with platform 37.2 and build-tools 37.0.0 (`ANDROID_HOME` or `local.properties`, not in git); release signing only from the environment (`GROCMAN_KEYSTORE_FILE`, `GROCMAN_KEYSTORE_PASSWORD`, `GROCMAN_KEY_ALIAS`, `GROCMAN_KEY_PASSWORD`; `GROCMAN_VERSION_CODE`, `GROCMAN_VERSION_NAME`) |
+| End-to-end | from the repository root, after `npm run build` in `web/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk none grocman:local`, then `sh scripts/e2e.sh` (another image: `sh scripts/e2e.sh grocman:mine`; one flow: `sh scripts/e2e.sh -- signIn --workers 1`; `--keep` leaves the stack running for `npx playwright test … --headed` in `e2e/`, `--stop` removes it); in `e2e/`: `npm ci`, `npm run check` (licences, lint and the tests of its rule, types, list of tests; needs no stack) | Node 24, Docker with Compose; http://127.0.0.1:18090 (`GROCMAN_E2E_HTTP_PORT`), containers `grocman-e2e-app` / `grocman-e2e-db`, beside the test stack; the image is never built by the script: build it again after a change |
 | Stack | complete image from the repository root, after `npm run build` in `web/`, `./gradlew assembleDebug` in `android/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk debug grocman:local` (`--apk debug` needs the debug APK; without the Android build use `--apk none`, the download then answers 404; `--apk release` takes the signed APK; `docker build -f backend/Dockerfile .`), smoke test `bash scripts/smoke-test-image.sh grocman:local [apk]`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after the same three builds), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh`; workflow lint (Git Bash and Linux): `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/repo" -w /repo rhysd/actionlint:1.7.12` | `deploy/docker-compose.dev.yml`: app http://localhost:18080 (web UI, `admin` / `admin-dev`), Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 
 ## Git

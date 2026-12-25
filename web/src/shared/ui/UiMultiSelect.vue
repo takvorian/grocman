@@ -5,6 +5,7 @@ import { LAYER } from './layers';
 import FieldErrors, { type FieldMessage } from './FieldErrors.vue';
 import { usePassedAttributes } from './passedAttributes';
 import { usePopupClosing } from './popup';
+import UiColorMarker from './UiColorMarker.vue';
 
 /**
  * Several values of a few options (W00.7 roles of a user, W00.6 a multi-choice filter): a group of the browser's own
@@ -71,7 +72,8 @@ function focusLeft(event: FocusEvent): void {
           <input :id="optionId(index)" type="checkbox" :checked="value.includes(option.value)"
             :aria-invalid="invalid ? 'true' : undefined" :aria-describedby="invalid ? errorsId : undefined"
             @change="toggle(option.value, ($event.target as HTMLInputElement).checked)">
-          <span :lang="option.lang">{{ option.label }}</span>
+          <UiColorMarker v-if="option.color !== undefined" :color="option.color" :label="option.label" />
+          <span v-else :lang="option.lang">{{ option.label }}</span>
         </label>
       </fieldset>
     </component>

@@ -9,6 +9,7 @@ import {
   invalid, missing, NAME_LENGTH, nameViolation, page, problem, refusedVersion, replaceProperties, takenValue, tooLong,
   versionOf, type Violation,
 } from '@/test/masterData/masterDataServer';
+import { resolve } from './resolution';
 
 /**
  * Test support only: the units and conversions API of the backend (UnitController, UnitConversionController and their
@@ -30,7 +31,20 @@ export interface StoredConversion {
   toUnitId: number;
   factor: number;
   note?: string;
+  /** The owner of a conversion of a product or of a barcode, where the test server knows products. */
+  productId?: number;
+  barcodeId?: number;
 }
+
+/** The products and barcodes that conversions can belong to (`installProductsServer`). */
+export interface ConversionOwners {
+  product(id: number): { id: number; name: string; parentProductId?: number | undefined } | undefined;
+  barcode(id: number): { id: number; barcode: string; productId: number } | undefined;
+  barcodeWithCode(code: string): { id: number; barcode: string; productId: number } | undefined;
+}
+
+const NO_OWNERS: ConversionOwners = { product: () => undefined, barcode: () => undefined,
+  barcodeWithCode: () => undefined };
 
 export interface UnitsState {
   units: StoredUnit[];
@@ -99,7 +113,7 @@ function conversionViolations(body: ConversionCreateRequest): Violation[] {
 }
 
 /** Installs the units and conversions API on the fake server; returns the state it works on. */
-export function installUnitsServer(server: FakeServer, state: UnitsState): UnitsState {
+export function installUnitsServer(server: FakeServer, state: UnitsState, owners = NO_OWNERS): UnitsState {
   const unitOf = (id: number) => state.units.find((entry) => entry.id === id);
   const usesOf = (id: number) => (state.otherUses.get(id) ?? 0)
     + state.conversions.filter((entry) => entry.fromUnitId === id || entry.toUnitId === id).length;
@@ -108,8 +122,16 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
     const { name, namePlural, abbreviation, decimals } = unitOf(id) as StoredUnit;
     return { id, name, namePlural, abbreviation, decimals };
   };
-  const conversionResponse = ({ fromUnitId, toUnitId, ...entry }: StoredConversion): ConversionResponse => ({ ...entry,
-    fromUnit: unitRef(fromUnitId), toUnit: unitRef(toUnitId) });
+  const productIdOf = ({ productId, barcodeId }: StoredConversion) => (barcodeId === undefined ? productId
+    : owners.barcode(barcodeId)?.productId);
+  const conversionResponse = (stored: StoredConversion): ConversionResponse => {
+    const { id, version, scope, fromUnitId, toUnitId, factor, note, barcodeId } = stored;
+    const product = owners.product(productIdOf(stored) ?? 0);
+    const barcode = barcodeId === undefined ? undefined : owners.barcode(barcodeId);
+    return { id, version, scope, factor, note, fromUnit: unitRef(fromUnitId), toUnit: unitRef(toUnitId),
+      product: product === undefined ? undefined : { id: product.id, name: product.name },
+      barcode: barcode === undefined ? undefined : { id: barcode.id, name: barcode.barcode } };
+  };
 
   /** UnitService: names and lengths, the abbreviation's form, then the name, then the abbreviation taken by another unit. */
   function refusedUnit(body: UnitCreateRequest, ownId?: number): Response | undefined {
@@ -131,8 +153,8 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
   }
 
   /** UnitConversionService: unknown units, the same unit twice, then a conversion of the pair in either direction. */
-  function refusedConversion(body: ConversionCreateRequest, scope: StoredConversion['scope'], ownId?: number):
-    Response | undefined {
+  function refusedConversion(body: ConversionCreateRequest, { scope, productId }: Pick<StoredConversion, 'scope' | 'productId'>,
+    ownId?: number): Response | undefined {
     const violations: Violation[] = [];
     if (unitOf(body.fromUnitId) === undefined) {
       violations.push({ field: 'fromUnitId', code: 'UNIT_UNKNOWN' });
@@ -147,6 +169,7 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
     }
     const pair = [body.fromUnitId, body.toUnitId];
     return state.conversions.some((entry) => entry.id !== ownId && entry.scope === scope
+      && entry.productId === productId
       && pair.includes(entry.fromUnitId) && pair.includes(entry.toUnitId)) ? problem(409, 'CONVERSION_EXISTS') : undefined;
   }
 
@@ -218,7 +241,10 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
     const params = new URL(request.url).searchParams;
     const unitId = params.get('unitId');
     const scope = params.get('scope');
+    const [productId, barcodeId] = [params.get('productId'), params.get('barcodeId')];
     return page(state.conversions.filter((entry) => (scope === null || entry.scope === scope)
+      && (productId === null || productIdOf(entry) === Number(productId))
+      && (barcodeId === null || entry.barcodeId === Number(barcodeId))
       && (unitId === null || [entry.fromUnitId, entry.toUnitId].includes(Number(unitId)))), params, {
       factor: (entry) => entry.factor, fromUnit: (entry) => comparisonKey(unitRef(entry.fromUnitId).name),
       toUnit: (entry) => comparisonKey(unitRef(entry.toUnitId).name),
@@ -230,15 +256,21 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
     if (violations.length > 0) {
       return invalid(...violations);
     }
-    const refused = refusedConversion(body, 'GLOBAL');
+    if (body.productId !== undefined && owners.product(body.productId) === undefined) {
+      return invalid({ field: 'productId', code: 'UNKNOWN_ID' });
+    }
+    const scope = body.productId === undefined ? 'GLOBAL' : 'PRODUCT';
+    const refused = refusedConversion(body, { scope, productId: body.productId });
     if (refused !== undefined) {
       return refused;
     }
-    const created: StoredConversion = { ...body, id: state.nextId, version: 0, scope: 'GLOBAL' };
+    const created: StoredConversion = { ...body, id: state.nextId, version: 0, scope };
     state.nextId += 1;
     state.conversions.push(created);
     return jsonResponse(conversionResponse(created), { status: 201 });
   });
+  server.on('GET', `${CONVERSIONS_PATH}/resolve`, (request) =>
+    resolve(state, owners, unitRef, new URL(request.url).searchParams));
   const CONVERSION = /^\/api\/v1\/unit-conversions\/(\d+)$/;
   const conversionOf = (match: RegExpExecArray) => state.conversions.find((entry) => entry.id === Number(match[1]));
   server.on('GET', CONVERSION, (_request, match) => {
@@ -252,11 +284,14 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
       return invalid(...violations);
     }
     const entry = conversionOf(match);
+    if (entry?.scope === 'BARCODE') {
+      return problem(422, 'BARCODE_CONVERSION_READ_ONLY');
+    }
     const outdated = refusedVersion(version, entry);
     if (entry === undefined || outdated !== undefined) {
       return outdated ?? problem(404, 'NOT_FOUND');
     }
-    const refused = refusedConversion(body, entry.scope, entry.id);
+    const refused = refusedConversion(body, entry, entry.id);
     if (refused !== undefined) {
       return refused;
     }
@@ -265,7 +300,11 @@ export function installUnitsServer(server: FakeServer, state: UnitsState): Units
   });
   server.on('DELETE', CONVERSION, (request, match) => {
     const entry = conversionOf(match);
-    const outdated = refusedVersion(versionOf(request), entry);
+    const version = versionOf(request);
+    if (version !== undefined && entry?.scope === 'BARCODE') {
+      return problem(422, 'BARCODE_CONVERSION_READ_ONLY');
+    }
+    const outdated = refusedVersion(version, entry);
     if (entry === undefined || outdated !== undefined) {
       return outdated ?? problem(404, 'NOT_FOUND');
     }

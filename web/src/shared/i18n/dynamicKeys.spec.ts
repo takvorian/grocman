@@ -19,8 +19,15 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.ConversionScope.BARCODE');
     expect(allDynamicKeys()).toContain('common.enum.LocationType.FREEZER');
     expect(allDynamicKeys()).toContain('common.enum.ActionIcon.MARINATE');
+    expect(allDynamicKeys()).toContain('common.enum.ProductKind.DISH');
+    expect(allDynamicKeys()).toContain('common.enum.DueType.USE_BY');
+    expect(allDynamicKeys()).toContain('common.enum.ChillMode.DAYS_BEFORE_DUE');
+    expect(allDynamicKeys()).toContain('common.enum.NutritionWarning.SUM_EXCEEDS_REFERENCE');
+    expect(allDynamicKeys()).toContain('common.enum.ResolutionLevel.PARENT_PRODUCT');
     expect(allDynamicKeys()).toContain('common.enum.PriceSource.MANUAL');
     expect(allDynamicKeys()).toContain('common.enum.PriceHistoryPeriod.ALL');
-    expect(allDynamicKeys()).toHaveLength(17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 4 + 3);
+    expect(allDynamicKeys()).toHaveLength(
+      17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 2 + 2 + 3 + 3 + 4 + 4 + 3,
+    );
   });
 });

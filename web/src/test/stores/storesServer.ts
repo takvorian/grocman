@@ -7,6 +7,7 @@ import { jsonResponse, noContent, type FakeServer } from '@/test/fakeServer';
 import {
   invalid, missing, page, problem, refusedVersion, reorder, replaceProperties, tooLong, versionOf, type Violation,
 } from '@/test/masterData/masterDataServer';
+import { refusedPicture } from '@/test/masterData/pictures';
 import { bySortOrder, installRecords, refusedName } from '@/test/masterData/recordsServer';
 
 /**
@@ -67,15 +68,6 @@ export function household(): StoresState {
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 const RECEIPT_TEXT_LENGTH = 100;
 const LINE_BREAK = /[\t\n\v\f\r\u2028\u2029]/;
-/** What a test file contains in place of a picture: the formats the server takes, and why it refuses the others. */
-const PICTURES = ['PNG', 'JPEG', 'GIF'];
-const REFUSED_PICTURES: Record<string, Violation> = {
-  '': { field: 'file', code: 'FILE_EMPTY' },
-  COMPLEX: { field: 'file', code: 'IMAGE_TOO_COMPLEX' },
-  HUGE: { field: 'file', code: 'IMAGE_TOO_LARGE', args: ['16,384', '50,000,000'] },
-  BROKEN: { field: 'file', code: 'IMAGE_UNREADABLE' },
-};
-
 function storeViolations(body: StoreCreateRequest): Violation[] {
   return [
     ...missing(body, 'name', 'color', 'active'),
@@ -132,9 +124,9 @@ function installLogos(server: FakeServer, state: StoresState, nextId: () => numb
     return jsonResponse(storeResponse(found));
   }
   server.on('PUT', LOGO, async (request, match) => {
-    const content = await ((await request.formData()).get('file') as File).text();
-    if (!PICTURES.includes(content)) {
-      return invalid(REFUSED_PICTURES[content] ?? { field: 'file', code: 'FILE_TYPE_NOT_ALLOWED', args: ['image/png, image/jpeg, image/gif'] });
+    const refusal = await refusedPicture(request);
+    if (refusal !== undefined) {
+      return refusal;
     }
     return setLogo(request, find(match), nextId);
   });

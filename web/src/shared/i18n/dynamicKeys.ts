@@ -1,7 +1,7 @@
 import {
-  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type KeyTypeResponse,
-  type LocationResponse, type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse,
-  type TextResponse, type UnitResponse,
+  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
+  type KeyTypeResponse, type LocationResponse, type NutritionWarningResponse, type PermissionAreaResponse, type PermissionEntryResponse,
+  type ProductPriceResponse, type ProductResponse, type TextResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -55,6 +55,13 @@ type MissingConversionScope = Exclude<ConversionResponse['scope'], (typeof CONVE
 const everyConversionScopeListed: [MissingConversionScope] extends [never] ? true : never = true;
 void everyConversionScopeListed;
 
+/** FM-U-3, W04.3: where a step of a calculation comes from; the type check fails when the contract changes. */
+const RESOLUTION_LEVELS = ['BARCODE', 'PRODUCT', 'PARENT_PRODUCT', 'GLOBAL'] as const satisfies
+  readonly ConversionStepResponse['level'][];
+type MissingResolutionLevel = Exclude<ConversionStepResponse['level'], (typeof RESOLUTION_LEVELS)[number]>;
+const everyResolutionLevelListed: [MissingResolutionLevel] extends [never] ? true : never = true;
+void everyResolutionLevelListed;
+
 /** FM-L-1, W08.1: the types of a location; the type check fails when the contract gains or loses one. */
 export const LOCATION_TYPES = ['NORMAL', 'COOLING', 'FREEZER'] as const satisfies readonly LocationResponse['type'][];
 type MissingLocationType = Exclude<LocationResponse['type'], (typeof LOCATION_TYPES)[number]>;
@@ -69,6 +76,33 @@ export const ACTION_ICONS = [
 type MissingActionIcon = Exclude<ActionResponse['icon'], (typeof ACTION_ICONS)[number]>;
 const everyActionIconListed: [MissingActionIcon] extends [never] ? true : never = true;
 void everyActionIconListed;
+
+/** FM-P: what a product is; the type check fails when the contract gains or loses one. */
+export const PRODUCT_KINDS = ['FOOD', 'DISH'] as const satisfies readonly ProductResponse['kind'][];
+type MissingProductKind = Exclude<ProductResponse['kind'], (typeof PRODUCT_KINDS)[number]>;
+const everyProductKindListed: [MissingProductKind] extends [never] ? true : never = true;
+void everyProductKindListed;
+
+/** FM-P: what the due date of a product means; the type check fails when the contract gains or loses one. */
+export const DUE_TYPES = ['BEST_BEFORE', 'USE_BY'] as const satisfies readonly ProductResponse['dueType'][];
+type MissingDueType = Exclude<ProductResponse['dueType'], (typeof DUE_TYPES)[number]>;
+const everyDueTypeListed: [MissingDueType] extends [never] ? true : never = true;
+void everyDueTypeListed;
+
+/** FM-CH-1: from when a product is to be chilled; the type check fails when the contract gains or loses one. */
+export const CHILL_MODES = ['NONE', 'DAYS_BEFORE_DUE', 'DAYS_AFTER_PURCHASE'] as const satisfies
+  readonly ProductResponse['chillMode'][];
+type MissingChillMode = Exclude<ProductResponse['chillMode'], (typeof CHILL_MODES)[number]>;
+const everyChillModeListed: [MissingChillMode] extends [never] ? true : never = true;
+void everyChillModeListed;
+
+/** FM-NU-4: the implausible nutrition values; the type check fails when the contract gains or loses one. */
+const NUTRITION_WARNINGS = [
+  'SATURATED_FAT_EXCEEDS_FAT', 'SUGAR_EXCEEDS_CARBOHYDRATES', 'SUM_EXCEEDS_REFERENCE',
+] as const satisfies readonly NutritionWarningResponse['code'][];
+type MissingNutritionWarning = Exclude<NutritionWarningResponse['code'], (typeof NUTRITION_WARNINGS)[number]>;
+const everyNutritionWarningListed: [MissingNutritionWarning] extends [never] ? true : never = true;
+void everyNutritionWarningListed;
 
 /** FM-PR-1, W04.9: where a price comes from, in the order of the contract; the type check fails when it changes. */
 export const PRICE_SOURCES = ['PURCHASE', 'RECEIPT', 'MANUAL', 'IMPORT'] as const satisfies
@@ -95,8 +129,13 @@ export const DECLARED_ENUMS = {
   KeyUsage: KEY_USAGES,
   UnitKind: UNIT_KINDS,
   ConversionScope: CONVERSION_SCOPES,
+  ResolutionLevel: RESOLUTION_LEVELS,
   LocationType: LOCATION_TYPES,
   ActionIcon: ACTION_ICONS,
+  ProductKind: PRODUCT_KINDS,
+  DueType: DUE_TYPES,
+  ChillMode: CHILL_MODES,
+  NutritionWarning: NUTRITION_WARNINGS,
   PriceSource: PRICE_SOURCES,
   /** `shopping.priceHistoryPeriod`. */
   PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],

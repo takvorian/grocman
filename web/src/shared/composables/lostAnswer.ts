@@ -16,7 +16,7 @@ export function isRefusal(error: unknown): error is ApiError {
 }
 
 /** Network, timeout, 5xx: whether the change was saved, only the records say. */
-function isAnswerLost(error: unknown): boolean {
+export function isAnswerLost(error: unknown): boolean {
   return isApiError(error) && !isRefusal(error) && !isSessionAnswer(error) && !isApiError(error, ErrorCode.ABORTED);
 }
 

@@ -77,8 +77,8 @@ class SettingCodecsTest {
         assertThat(decimal.parse("1.5")).isEqualByComparingTo("1.5");
         assertThat(decimal.toApi("1.5")).isEqualTo(new BigDecimal("1.5"));
         assertThat(decimal.format(new BigDecimal("3.10"))).isEqualTo("3.1");
-        assertInvalid(decimal, new BigDecimal("-0.01"), ErrorCodes.FIELD_MIN, "0");
-        assertInvalid(decimal, new BigDecimal("100"), ErrorCodes.FIELD_MAX, "99.99");
+        assertInvalid(decimal, new BigDecimal("-0.01"), ErrorCodes.FIELD_MIN, BigDecimal.ZERO);
+        assertInvalid(decimal, new BigDecimal("100"), ErrorCodes.FIELD_MAX, new BigDecimal("99.99"));
         assertInvalid(decimal, new BigDecimal("1.234"), ErrorCodes.FIELD_TOO_MANY_DECIMALS, 2);
         assertInvalid(decimal, "1.5", ErrorCodes.FIELD_INVALID);
         assertThatThrownBy(() -> decimal.parse("abc")).isInstanceOf(InvalidSettingValueException.class);

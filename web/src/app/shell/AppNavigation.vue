@@ -16,7 +16,7 @@ const ACTIVE = 'app-nav__link--active';
 function marks(page: NavigationPage): Record<string, unknown> {
   const part = partShown(route);
   if (part === undefined) {
-    return { exactActiveClass: ACTIVE };
+    return { exactActiveClass: ACTIVE, class: { [ACTIVE]: route.meta.under === page.route } };
   }
   const shown = part.route === page.route;
   return { exactActiveClass: '', class: { [ACTIVE]: shown }, 'aria-current': shown ? 'page' : undefined };

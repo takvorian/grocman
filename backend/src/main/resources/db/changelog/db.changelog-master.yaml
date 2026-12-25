@@ -30,6 +30,8 @@ databaseChangeLog:
   - include:
       file: db/changelog/masterdata/004-barcodes.yaml
   - include:
+      file: db/changelog/label/001-labels.yaml
+  - include:
       file: db/changelog/masterdata/005-product-transitions.yaml
   - include:
       file: db/changelog/masterdata/006-prices.yaml

@@ -49,6 +49,8 @@ class TextMaintenanceIT {
     static final String TEXTS = "/api/v1/i18n/texts";
     private static final RequestPostProcessor ADMIN = TestUsers.withPermissions(Permission.SETTINGS_ADMIN);
     private static final String CHILL = "web.i18nTest.chill";
+    /** The area of the test texts: shipped texts of the application must not change what a search finds. */
+    private static final String AREA = "i18nTest";
     private static final String ITEMS = "web.i18nTest.items";
     private static final String PLAIN = "web.i18nTest.plain";
     private static final String TEST_LANGUAGE = "xf";
@@ -71,11 +73,11 @@ class TextMaintenanceIT {
 
     @Test // W25.1: search in key and text ignores case on every database, umlauts included
     void search_ignoresCase_alsoForUmlauts() throws Exception {
-        list(Map.of("search", "KÜHLEN", "scope", "web"))
+        list(Map.of("search", "KÜHLEN", "scope", "web", "area", AREA))
                 .andExpect(jsonPath("$.content[*].key", contains(CHILL)))
                 .andExpect(jsonPath("$.totalElements").value(1));
         list(Map.of("search", "i18ntest.CHILL")).andExpect(jsonPath("$.content[*].key", contains(CHILL)));
-        list(Map.of("search", "kuhlen", "scope", "web")).andExpect(jsonPath("$.totalElements").value(0));
+        list(Map.of("search", "kuhlen", "scope", "web", "area", AREA)).andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test // W25.1, W25.2: every shown language as a cell with status, English first

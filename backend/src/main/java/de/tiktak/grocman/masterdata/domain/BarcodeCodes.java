@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * as GTIN, filled with zeros to 14 digits, because scanners report one and the same UPC-A code with 12 digits or as
  * EAN-13 with a leading zero. In every other code leading zeros matter: {@code 0123} is not {@code 123}.
  */
-final class BarcodeCodes {
+public final class BarcodeCodes {
 
     /** Longest code (column {@code product_barcode.barcode}); a GS1-128 symbol holds at most 48 characters. */
     static final int MAX_LENGTH = 64;
@@ -34,7 +34,7 @@ final class BarcodeCodes {
     }
 
     /** The code as stored and shown: without white space. */
-    static String stored(String code) {
+    public static String stored(String code) {
         return WHITE_SPACE.matcher(code).replaceAll("");
     }
 
@@ -43,6 +43,11 @@ final class BarcodeCodes {
         String stored = stored(code);
         return GTIN.matcher(stored).matches() ? "0".repeat(GTIN_LENGTH - stored.length()) + stored
                 : stored.toUpperCase(Locale.ROOT);
+    }
+
+    /** Whether {@code code} is the text of a label GrocMan or Grocy prints ({@code grocman:…}, {@code grcy:…}). */
+    public static boolean isOwnLabel(String code) {
+        return OWN_LABEL.matcher(stored(code)).matches();
     }
 
     /** Whether {@code code} can be a stored barcode at all. */
@@ -59,7 +64,7 @@ final class BarcodeCodes {
         if (!ALLOWED.matcher(stored).matches()) {
             return Optional.of(new FieldViolation(field, ErrorCodes.FIELD_BARCODE_INVALID, MAX_LENGTH));
         }
-        return OWN_LABEL.matcher(stored).matches()
+        return isOwnLabel(stored)
                 ? Optional.of(new FieldViolation(field, ErrorCodes.FIELD_BARCODE_IS_LABEL)) : Optional.empty();
     }
 }

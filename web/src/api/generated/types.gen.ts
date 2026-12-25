@@ -335,6 +335,128 @@ export type KeyUpdateRequest = {
     version?: number;
 };
 
+export type LabelFormatCreateRequest = {
+    active: boolean;
+    columns: number;
+    fontSize: number;
+    gapHorizontal: number;
+    gapVertical: number;
+    labelHeight: number;
+    labelWidth: number;
+    layout: 'TEXT_BELOW' | 'TEXT_BESIDE';
+    marginLeft: number;
+    marginTop: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    pageHeight: number;
+    pageWidth: number;
+    qrSize: number;
+    rows: number;
+    showBorder: boolean;
+    textLines: number;
+};
+
+export type LabelFormatResponse = {
+    active: boolean;
+    columns: number;
+    fontSize: number;
+    gapHorizontal: number;
+    gapVertical: number;
+    id: number;
+    labelHeight: number;
+    labelWidth: number;
+    layout: 'TEXT_BELOW' | 'TEXT_BESIDE';
+    marginLeft: number;
+    marginTop: number;
+    name: string;
+    pageHeight: number;
+    pageWidth: number;
+    qrSize: number;
+    rows: number;
+    showBorder: boolean;
+    system: boolean;
+    textLines: number;
+    version: number;
+};
+
+export type LabelFormatUpdateRequest = {
+    active: boolean;
+    columns: number;
+    fontSize: number;
+    gapHorizontal: number;
+    gapVertical: number;
+    labelHeight: number;
+    labelWidth: number;
+    layout: 'TEXT_BELOW' | 'TEXT_BESIDE';
+    marginLeft: number;
+    marginTop: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    pageHeight: number;
+    pageWidth: number;
+    qrSize: number;
+    rows: number;
+    showBorder: boolean;
+    textLines: number;
+    version?: number;
+};
+
+export type LabelItemRequest = {
+    copies: number;
+    productId: number;
+};
+
+export type LabelLineResponse = {
+    baseline: number;
+    /**
+     * Base direction of the text, the same for all lines of a label (dir=rtl). The position x is the left end of the line in either case.
+     */
+    rightToLeft: boolean;
+    /**
+     * In reading order, also for Hebrew and Arabic: the browser puts it into visual order.
+     */
+    text: string;
+    width: number;
+    x: number;
+};
+
+export type LabelPreviewResponse = {
+    codeSize: number;
+    codeX: number;
+    codeY: number;
+    sheets: Array<LabelSheetResponse>;
+    totalLabels: number;
+};
+
+export type LabelPrintItemRequest = {
+    copies: number;
+    /**
+     * Only with preview=true: shown in place of the product's label text, to try a text before it is saved; blank: the name is shown. Absent: the stored text. Same rules as labelText of a product. Without preview: 400 LABEL_TEXT_UNSAVED.
+     */
+    labelText?: string;
+    productId: number;
+};
+
+export type LabelPrintRequest = {
+    formatId: number;
+    items: Array<LabelPrintItemRequest>;
+    /**
+     * Place of the first label on the first sheet, from 1, row by row; absent means 1.
+     */
+    startPosition?: number;
+};
+
+export type LabelSheetResponse = {
+    free: number;
+    labels: Array<PlacedLabelResponse>;
+    number: number;
+    skipped: number;
+};
+
 export type LanguageCreateRequest = {
     active: boolean;
     code: string;
@@ -561,6 +683,13 @@ export type PageResponseKeyTypeResponse = {
     totalElements: number;
 };
 
+export type PageResponseLabelFormatResponse = {
+    content: Array<LabelFormatResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseLanguageDetailsResponse = {
     content: Array<LanguageDetailsResponse>;
     page: number;
@@ -688,6 +817,12 @@ export type PermissionsResponse = {
     kinds: Array<'READ' | 'BOOK' | 'REVERSE' | 'WRITE' | 'ADMIN'>;
 };
 
+export type PlacedLabelResponse = {
+    lines: Array<LabelLineResponse>;
+    position: number;
+    productId: number;
+};
+
 export type PriceBarcodeRef = {
     barcode: string;
     id: number;
@@ -747,6 +882,35 @@ export type PriceStoreRef = {
     color: string;
     id: number;
     name: string;
+};
+
+export type PrintListAddRequest = {
+    items: Array<LabelItemRequest>;
+};
+
+export type PrintListEntryResponse = {
+    copies: number;
+    id: number;
+    product: PrintListProductResponse;
+    version: number;
+};
+
+export type PrintListEntryUpdateRequest = {
+    copies: number;
+    version?: number;
+};
+
+export type PrintListProductResponse = {
+    active: boolean;
+    id: number;
+    labelText?: string;
+    name: string;
+    version: number;
+};
+
+export type PrintListResponse = {
+    entries: Array<PrintListEntryResponse>;
+    totalLabels: number;
 };
 
 /**
@@ -1012,6 +1176,10 @@ export type ProductPriceResponse = {
      * Only MANUAL entries can be changed and deleted; every entry can be excluded.
      */
     source: 'PURCHASE' | 'RECEIPT' | 'MANUAL' | 'IMPORT';
+    /**
+     * What packAmount is in unit, converted when the price was recorded; a conversion changed later does not change it. pricePerUnit is packPrice divided by it.
+     */
+    stockAmount: number;
     store?: PriceStoreRef;
     /**
      * The stock unit of the product when the price was recorded.
@@ -1161,6 +1329,38 @@ export type RoleUpdateRequest = {
     name?: string;
     permissions?: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
     version?: number;
+};
+
+export type ScanPackageResponse = {
+    amount?: number;
+    barcode: string;
+    barcodeId: number;
+    lastPrice?: number;
+    unit?: ScanUnitResponse;
+};
+
+export type ScanProductResponse = {
+    active: boolean;
+    consumeUnit?: ScanUnitResponse;
+    id: number;
+    name: string;
+    pictureFileId?: number;
+    purchaseUnit?: ScanUnitResponse;
+    stockTracked: boolean;
+    stockUnit: ScanUnitResponse;
+};
+
+export type ScanResponse = {
+    packageContent?: ScanPackageResponse;
+    product?: ScanProductResponse;
+};
+
+export type ScanUnitResponse = {
+    abbreviation: string;
+    decimals: number;
+    id: number;
+    name: string;
+    namePlural: string;
 };
 
 export type ScannedProductResponse = {
@@ -3008,6 +3208,362 @@ export type UpdateKeyResponses = {
 
 export type UpdateKeyResponse = UpdateKeyResponses[keyof UpdateKeyResponses];
 
+export type ListLabelFormatsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only active (true) or only inactive (false) formats.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/label-formats';
+};
+
+export type ListLabelFormatsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListLabelFormatsError = ListLabelFormatsErrors[keyof ListLabelFormatsErrors];
+
+export type ListLabelFormatsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLabelFormatResponse;
+};
+
+export type ListLabelFormatsResponse = ListLabelFormatsResponses[keyof ListLabelFormatsResponses];
+
+export type CreateLabelFormatData = {
+    body: LabelFormatCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/label-formats';
+};
+
+export type CreateLabelFormatErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateLabelFormatError = CreateLabelFormatErrors[keyof CreateLabelFormatErrors];
+
+export type CreateLabelFormatResponses = {
+    /**
+     * Created
+     */
+    201: LabelFormatResponse;
+};
+
+export type CreateLabelFormatResponse = CreateLabelFormatResponses[keyof CreateLabelFormatResponses];
+
+export type DeleteLabelFormatData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/label-formats/{id}';
+};
+
+export type DeleteLabelFormatErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteLabelFormatError = DeleteLabelFormatErrors[keyof DeleteLabelFormatErrors];
+
+export type DeleteLabelFormatResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteLabelFormatResponse = DeleteLabelFormatResponses[keyof DeleteLabelFormatResponses];
+
+export type GetLabelFormatData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/label-formats/{id}';
+};
+
+export type GetLabelFormatErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetLabelFormatError = GetLabelFormatErrors[keyof GetLabelFormatErrors];
+
+export type GetLabelFormatResponses = {
+    /**
+     * OK
+     */
+    200: LabelFormatResponse;
+};
+
+export type GetLabelFormatResponse = GetLabelFormatResponses[keyof GetLabelFormatResponses];
+
+export type UpdateLabelFormatData = {
+    body: LabelFormatUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/label-formats/{id}';
+};
+
+export type UpdateLabelFormatErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateLabelFormatError = UpdateLabelFormatErrors[keyof UpdateLabelFormatErrors];
+
+export type UpdateLabelFormatResponses = {
+    /**
+     * OK
+     */
+    200: LabelFormatResponse;
+};
+
+export type UpdateLabelFormatResponse = UpdateLabelFormatResponses[keyof UpdateLabelFormatResponses];
+
+export type GetLabelFormatTestPageData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/label-formats/{id}/test-page';
+};
+
+export type GetLabelFormatTestPageErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetLabelFormatTestPageError = GetLabelFormatTestPageErrors[keyof GetLabelFormatTestPageErrors];
+
+export type GetLabelFormatTestPageResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type GetLabelFormatTestPageResponse = GetLabelFormatTestPageResponses[keyof GetLabelFormatTestPageResponses];
+
+export type PrintLabelsData = {
+    body: LabelPrintRequest;
+    path?: never;
+    query?: {
+        /**
+         * true: answers the occupancy of the sheets as JSON instead of the PDF.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/labels';
+};
+
+export type PrintLabelsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PrintLabelsError = PrintLabelsErrors[keyof PrintLabelsErrors];
+
+export type PrintLabelsResponses = {
+    /**
+     * OK
+     */
+    200: LabelPreviewResponse;
+};
+
+export type PrintLabelsResponse = PrintLabelsResponses[keyof PrintLabelsResponses];
+
+export type ClearPrintListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/labels/print-list';
+};
+
+export type ClearPrintListErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ClearPrintListError = ClearPrintListErrors[keyof ClearPrintListErrors];
+
+export type ClearPrintListResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ClearPrintListResponse = ClearPrintListResponses[keyof ClearPrintListResponses];
+
+export type GetPrintListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/labels/print-list';
+};
+
+export type GetPrintListErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetPrintListError = GetPrintListErrors[keyof GetPrintListErrors];
+
+export type GetPrintListResponses = {
+    /**
+     * OK
+     */
+    200: PrintListResponse;
+};
+
+export type GetPrintListResponse = GetPrintListResponses[keyof GetPrintListResponses];
+
+export type AddToPrintListData = {
+    body: PrintListAddRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/labels/print-list/entries';
+};
+
+export type AddToPrintListErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type AddToPrintListError = AddToPrintListErrors[keyof AddToPrintListErrors];
+
+export type AddToPrintListResponses = {
+    /**
+     * OK
+     */
+    200: PrintListResponse;
+};
+
+export type AddToPrintListResponse = AddToPrintListResponses[keyof AddToPrintListResponses];
+
+export type RemoveFromPrintListData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/labels/print-list/entries/{id}';
+};
+
+export type RemoveFromPrintListErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RemoveFromPrintListError = RemoveFromPrintListErrors[keyof RemoveFromPrintListErrors];
+
+export type RemoveFromPrintListResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RemoveFromPrintListResponse = RemoveFromPrintListResponses[keyof RemoveFromPrintListResponses];
+
+export type UpdatePrintListEntryData = {
+    body: PrintListEntryUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/labels/print-list/entries/{id}';
+};
+
+export type UpdatePrintListEntryErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdatePrintListEntryError = UpdatePrintListEntryErrors[keyof UpdatePrintListEntryErrors];
+
+export type UpdatePrintListEntryResponses = {
+    /**
+     * OK
+     */
+    200: PrintListEntryResponse;
+};
+
+export type UpdatePrintListEntryResponse = UpdatePrintListEntryResponses[keyof UpdatePrintListEntryResponses];
+
 export type ListLocationsData = {
     body?: never;
     path?: never;
@@ -4433,6 +4989,35 @@ export type ReplaceProductPictureResponses = {
 
 export type ReplaceProductPictureResponse = ReplaceProductPictureResponses[keyof ReplaceProductPictureResponses];
 
+export type GetProductQrCodeData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: {
+        format?: 'svg' | 'png';
+    };
+    url: '/api/v1/products/{id}/qr-code';
+};
+
+export type GetProductQrCodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductQrCodeError = GetProductQrCodeErrors[keyof GetProductQrCodeErrors];
+
+export type GetProductQrCodeResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type GetProductQrCodeResponse = GetProductQrCodeResponses[keyof GetProductQrCodeResponses];
+
 export type ListProductBarcodesData = {
     body?: never;
     path: {
@@ -4614,7 +5199,7 @@ export type GetProductPriceHistoryData = {
          */
         storeId?: number | null;
         /**
-         * The unit the prices are shown for, e.g. the purchase unit: its id (digits only) or its abbreviation; absent: the stock unit.
+         * The unit the prices are shown for, e.g. the purchase unit: its id (digits only) or its abbreviation; absent: the stock unit. The stock unit has to convert into it with the conversions of the product or the global ones: a purchase unit whose content is only known at a barcode is refused with 422 CONVERSION_NOT_FOUND, since packages of several sizes would be ambiguous.
          */
         unit?: string | null;
     };
@@ -4910,6 +5495,36 @@ export type UpdateRoleResponses = {
 };
 
 export type UpdateRoleResponse = UpdateRoleResponses[keyof UpdateRoleResponses];
+
+export type ResolveScanData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The code as scanned or typed.
+         */
+        code: string;
+    };
+    url: '/api/v1/scan';
+};
+
+export type ResolveScanErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ResolveScanError = ResolveScanErrors[keyof ResolveScanErrors];
+
+export type ResolveScanResponses = {
+    /**
+     * OK
+     */
+    200: ScanResponse;
+};
+
+export type ResolveScanResponse = ResolveScanResponses[keyof ResolveScanResponses];
 
 export type GetSettingsData = {
     body?: never;
