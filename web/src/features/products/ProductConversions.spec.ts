@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
-import { pageHas } from '@/test/events';
+import { appeared, pageHas } from '@/test/events';
 import { answerDeletion, chooseAction, holdAnswers, plain, replace, rowsOf, sent, type User } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, listPart, optionsOf, READER, renderProduct, section, text, type ProductPageOptions,
@@ -64,7 +64,8 @@ describe('the conversions of a product (W04.3)', () => {
     expect(part(GLOBAL).getByRole('link', { name: 'Units and global conversions' })).toHaveAttribute('href', '/units');
     expect(screen.queryByRole('region', { name: /^Inherited from/ })).not.toBeInTheDocument();
     await user.click(part(OWN).getByRole('link', { name: '4001234567893' }));
-    expect(await screen.findAllByRole('region', { name: 'Barcodes' })).not.toHaveLength(0);
+    await appeared('.product-barcodes'); // the tab is loaded lazily: wait for it, not for a deadline
+    expect(screen.getAllByRole('region', { name: 'Barcodes' })).not.toHaveLength(0);
     expect(router.currentRoute.value.query).toEqual({ tab: 'barcodes', barcode: '11' });
     await vi.waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Barcodes' })).toHaveFocus());
   });
