@@ -134,6 +134,33 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect([edits.stateOf(ROW).valueOf('quantity'), [...edits.stateOf(ROW).conflicts]]).toEqual(['5', ['quantity']]);
   });
 
+  it('W06.4: the same when the list brought the newer state', () => {
+    const { edits, set } = table();
+    set('quantity', '5');
+    set('quantity', '1'); // as loaded
+    const reloaded = { ...ROW, version: 2, quantity: '9' };
+    set('name', 'New', reloaded);
+    expect(edits.stateOf(reloaded).conflicts.size).toBe(0);
+    edits.undo();
+    edits.undo();
+    expect([edits.stateOf(reloaded).valueOf('quantity'), [...edits.stateOf(reloaded).conflicts]]).toEqual(['5', ['quantity']]);
+  });
+
+  it('W06.2, FM-P-7: cells that rule each other out are not read for ever: they end as unreadable', () => {
+    const { edits } = table();
+    const rows = Array.from({ length: 20 }, (_, index) => demoRow(index + 1));
+    const holds = (row: DemoRow) => edits.stateOf(row).valueOf('category') === '2';
+    let readings = 0;
+    edits.setTogether(() => {
+      readings += 1;
+      const taken = rows.filter(holds);
+      return rows.map((row) => ({ row, column: 'category',
+        value: taken.some(({ id }) => id !== row.id) ? { invalid: 'Drinks' } : '2' }));
+    });
+    expect(rows.filter(holds)).toEqual([]);
+    expect(readings).toBeLessThan(10);
+  });
+
   it('W06.4, D35: a value of someone else that a change of the user empties is a conflict', () => {
     const { edits, set, changes } = table();
     const empty = { ...ROW, quantity: '' };

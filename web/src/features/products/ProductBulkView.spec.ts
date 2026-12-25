@@ -705,6 +705,9 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Milk').version).toBe(1);
     // it was the user's own save: nobody else is said to have changed the value
     await enter('Milk', 'Tare (g)', '6');
+    cell('Milk', 'Tare (g)').focus();
+    await settle();
+    expect(described(cell('Milk', 'Tare (g)'))).toContain('Changed, before: 5');
     expect(described(cell('Milk', 'Tare (g)'))).not.toContain('Someone else');
   });
 
