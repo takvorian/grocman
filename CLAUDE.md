@@ -598,6 +598,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
   `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
   holds the remembered views).
+- A table whose cells are edited like a spreadsheet and saved together (W06, FM-P-7) is the editable table of
+  `@/shared/list/grid` (apart from `@/shared/list`, so that ordinary lists do not load it; never a second one):
+  `gridColumns<Row>()([...])`, the changes in `useGridEdits`, both joined by `useEditableTable`, drawn with
+  `<EditableTable :grid>` and `<ColumnSets>` (named sets of columns, remembered with the view), `<SetFieldBar>` (a value
+  for the selected rows) and `<GridProblems>` around it; saving is the page's. The rows hold what the server sent, the
+  changes lie apart, so searching, sorting and paging lose none. A cell that depends on another is blocked by its
+  column's `blocked` rule with the reason; a paste or a value set for a selection is judged by the state it produces as
+  a whole. Nothing of another user is replaced or emptied without the question at saving: a cell is a conflict while
+  saving would replace or empty a value read again that differs from the state the row's change was made against,
+  whatever wrote the cell (undo included); own input that such a value rules out is listed, never sent and never dropped
+  silently. Copy and paste are exact inverses (multi-line texts and names with separators are quoted). Example
+  `features/products/ProductBulkView.vue`, demo `src/test/demo/DemoGridView.vue`.
 - How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({
   reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`,
   `record.run(…)` for other actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record

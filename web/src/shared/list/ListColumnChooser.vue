@@ -89,6 +89,8 @@ const closing = usePopupClosing({
   flex-direction: column;
   gap: var(--app-space-2);
   min-width: 14rem;
+  max-height: 60vh;
+  overflow-y: auto;
   margin: var(--app-space-1) 0 0;
   padding: var(--app-space-3);
   background: var(--app-surface);

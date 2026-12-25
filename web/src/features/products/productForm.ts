@@ -4,7 +4,7 @@ import {
 } from '@/shared/form';
 import { fromApiNumber, toApiNumber } from '@/shared/format';
 import { textKey, type TextKey } from '@/shared/i18n';
-import { AMOUNT, DESCRIPTION_MAX_LENGTH, MAX_DAYS, NAME_MAX_LENGTH } from './limits';
+import { AMOUNT, DESCRIPTION_MAX_LENGTH, LABEL_TEXT_MAX_LENGTH, MAX_DAYS, NAME_MAX_LENGTH } from './limits';
 import type { Product } from './productsApi';
 
 /** FM-NU-1: the values of the nutrition table in the order of a label. */
@@ -103,6 +103,7 @@ export function productRules(availability: () => Availability | undefined): Form
     ...Object.fromEntries(NUTRIENTS.map(({ field }) => [`nutrition.${field}`, [amount]])),
     name: [required(), maxLength(NAME_MAX_LENGTH)],
     description: [maxLength(DESCRIPTION_MAX_LENGTH)],
+    labelText: [maxLength(LABEL_TEXT_MAX_LENGTH)],
     keyIds: [(value) => ((availability()?.areTagsAvailable(value as string[]) ?? true) ? undefined
       : { code: 'REFERENCE_UNAVAILABLE', key: textKey('web.products.tags.unavailable') })],
     stockUnitId: [required(), available('stockUnitId')],
