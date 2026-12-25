@@ -80,21 +80,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 - Modular monolith. Modules are packages under `de.tiktak.grocman`: `common`, `security`, `i18n`, `setting`, `file`,
   `key`, `masterdata`, `label`, `stock`, `inventory`, `shopping`, `recipe`, `mealplan`, `cooking`, `notification`,
-  `barcode`, `importing`, `delivery`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and `persistence`
-  (repositories), optionally `config` (`*Config` classes with nothing but `@Bean` methods: no helpers of any
-  visibility, no nested classes, no fields except `static final` constants, no declared constructor; dependencies
-  come in as `@Bean` method parameters; they are excluded from coverage). No other sub-packages; the root
-  package holds only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value
-  types), never through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new
-  module adds its name to `MODULES`).
-  `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
+  `barcode`, `importing`, `delivery`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and
+  `persistence` (repositories), optionally `config` (`*Config` classes with nothing but `@Bean` methods: no helpers of
+  any visibility, no nested classes, no fields except `static final` constants, no declared constructor; dependencies
+  come in as `@Bean` method parameters; they are excluded from coverage). No other sub-packages; the root package holds
+  only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value types), never
+  through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new module adds its name
+  to `MODULES`). `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`, `Patch`),
-  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`, `LanguageCode`,
-  `ShippedTexts`, `PropertiesFormat`, `TextPattern`),
-  `common.validation` (`@Amount`, `@Factor`,
-  `@Price`).
-  The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`,
+  `LanguageCode`, `ShippedTexts`, `PropertiesFormat`, `TextPattern`, `MessageNumbers`), `common.validation` (`@Amount`,
+  `@Factor`, `@Price`). The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
   `System.currentTimeMillis()`, `new Date()`, `new GregorianCalendar()` or `Calendar.getInstance()`.
 - Entities extend `common.domain.BaseEntity`: `id` (BIGINT from a sequence `<table>_seq`, increment 50; the table name
   is the entity name in `snake_case`), `version` (optimistic lock), `created_at`, `created_by`, `updated_at`,
@@ -172,18 +169,20 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Outbound clients start from `ExternalJson.restClientBuilder()`: Spring Boot's `RestClient.Builder` and its client
   message converters use the strict API mapper.
 - Errors: RFC 9457 problem details with a stable `code`, `detail` in the language of `Accept-Language`, and for
-  validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and
-  arguments (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException`
-  400); codes are constants in `ErrorCodes`; the text comes from `server.error.<CODE>`. Field errors have the code
-  of the constant (`FIELD_…`) or, for bean validation, the annotation name in UPPER_SNAKE_CASE (`@NotBlank` →
-  `NOT_BLANK`); their text is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text
-  (`ConstraintTextsTest`); otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are
-  shown in `detail`: never pass raw user input. Errors outside Spring MVC (`/error`) are problem details too.
-  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()` (by q-value;
-  exact, else the base language `de-AT` → `de`, else a regional variant `pt` → `pt-BR`), else
-  `MessageResolver.defaultLocale()`: the default language of the installation if it is active, else English. A key
-  without text in that language still falls back to English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
-  requests it rejects before any servlet (undecodable URL, oversized header) are not problem details.
+  validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and arguments
+  (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException` 400); codes are
+  constants in `ErrorCodes`; the text comes from `server.error.<CODE>`. Field errors have the code of the constant
+  (`FIELD_…`) or, for bean validation, the annotation name in UPPER_SNAKE_CASE (`@NotBlank` → `NOT_BLANK`); their text
+  is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text (`ConstraintTextsTest`);
+  otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are shown in `detail`: never pass
+  raw user input. A decimal number is passed as the `BigDecimal` itself, never as a formatted text:
+  `common.text.MessageNumbers` writes it with the decimal separator of the answer's language (Q-I18N-3), in `detail` and
+  in field messages. Errors outside Spring MVC (`/error`) are problem details too. The response language is the best
+  `Accept-Language` match among `MessageResolver.supportedLocales()` (by q-value; exact, else the base language `de-AT`
+  → `de`, else a regional variant `pt` → `pt-BR`), else `MessageResolver.defaultLocale()`: the default language of the
+  installation if it is active, else English. A key without text in that language still falls back to English. Never
+  return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for requests it rejects
+  before any servlet (undecodable URL, oversized header) are not problem details.
 - Lists: `@ParameterObject PageQuery query`, `@SortableFields({…})` on the controller method (the sort properties,
   shown in the contract as `x-sortable-fields`) and `Paging.toPageable(query)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
@@ -202,59 +201,62 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   with `patch.ifPresent(entity::setX)`; rules that need the database (names, languages) are checked there and
   reported as field errors. Example: `PATCH /me` (`MeController`, `UserAccountService.updateOwnProfile`).
 - Security: every controller method carries exactly one of the annotations in `security.domain`:
-  `@RequiresPermission(Permission.STOCK_READ)` (the normal case; `@RequiresPermission({A, B})` means any of them,
-  never empty or repeated; OpenAPI `x-required-permission` for one, `x-required-any-permission` for several),
-  `@AuthenticatedEndpoint` (any signed-in user) or `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
-  `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the short allow-lists in
-  `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`) for the
-  application's own controllers: a method without exactly one annotation is denied, with one ERROR line per method
-  and only for signed-in callers. Framework handlers (such as `OPTIONS`) follow the normal rule: signed in, no
-  pending password change. A library controller mounted under `/api` would therefore be open to every signed-in
-  user without a permission check: never add one without wrapping it in an own, annotated controller. A pending
-  password change blocks everything but the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything
-  outside `/api`, `/actuator/health`, the API documentation, the APK download and the static files of the web UI
-  (only `GET`/`HEAD`, only where no controller method answers, `ApiSecurity.webUiRequests`) is closed. Permissions are the fixed enum
-  `security.domain.Permission`; the signed-in user comes from `security.domain.CurrentUser` (`get()`, `require()`),
-  and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
-  included, also for unknown user names); call it outside any transaction (it records attempts in transactions of
-  its own and refuses to run inside one). Never call a `REQUIRES_NEW` method from inside a transaction: the request
-  would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Personal access tokens (Q-SEC-3): the app and scripts send
-  `Authorization: Bearer gms_…`; `AccessTokenService` stores only the SHA-256 hash and never logs a token. Bearer
-  requests and the token sign-in `POST /auth/tokens` go through the stateless filter chain (`ApiSecurity`): no
-  session (a session cookie that comes along is invisible), no CSRF token, no cookie; sign-in and sign-out of the web
-  session answer 403 `SESSION_REQUIRED` with a valid token (401 with an invalid one). A valid
-  token authenticates as the same `AuthenticatedUser` as a session (permissions read per request); any other token
-  leaves the request anonymous, so public endpoints stay public and all others answer 401 with
-  `WWW-Authenticate: Bearer error="invalid_token"`. `CurrentUser.accessTokenId()` tells token requests apart;
-  `sessionOnly = true` on `@AuthenticatedEndpoint` or `@RequiresPermission` closes an endpoint to tokens (403
-  `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter chain, OpenAPI `x-session-only`). D15: every
-  endpoint that creates a credential (token, pairing code, password of another user, user) needs a web session, so
-  that a token cannot leave credentials or rights behind that outlive its revocation; users and roles are
-  administered from a web session only, tokens may read (`ArchitectureTest`: every write under `/api/v1/users` and
-  `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is
-  active, has a password and still has the session generation the session was signed in with
-  (`UserAccountService.findSessionUser`; `WebSessions.start` stores the generation at sign-in). Setting or removing
-  a password by an administrator, deactivating and the own password change raise it: every change that must end a
-  user's sessions calls `UserAccount.endSessions()` inside a transaction that locks the user row first
-  (`UserAccountRepository.findForUpdateById`), then the Administrator role row if needed, never the other way round,
-  and deletes the user's pairing codes in the same transaction; `PairingService.create` locks the same row and checks
-  the generation. The own password change keeps the changing session signed in: it stores the new generation
-  (`WebSessions.renewAfterPasswordChange`). Deleting the session rows afterwards is clean-up only. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
-  and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
-  QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
-  minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser
-  sees it>`; `POST /auth/pairing/redeem` is public and stateless like `POST /auth/tokens`. Users are deleted only by
-  `UserAdministrationService.delete` (tokens, pairing codes, login state in one transaction); other modules
-  reference users by id without foreign key, like the audit columns. W24.4: no change may leave the installation
-  without an active user who has a password and the Administrator role (`UserAccount.isSignInAdministrator`);
-  changes of users, their roles, active flag or password go through `UserAdministrationService`, which serialises
-  them on a lock of the Administrator role (`AdministratorGuard`), which refuses to run in a transaction not started
-  as `READ_COMMITTED` (a joined outer transaction would count from a stale snapshot). Tokens from the token sign-in have
-  `created_by` `null` (nobody is signed in yet; the row names its user). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
-  `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
-  `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
-  `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`, `SESSION_REQUIRED`. Shipped data is named with
-  `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
+  `@RequiresPermission(Permission.STOCK_READ)` (the normal case; `@RequiresPermission({A, B})` means any of them, never
+  empty or repeated; OpenAPI `x-required-permission` for one, `x-required-any-permission` for several),
+  `@AuthenticatedEndpoint` (any signed-in user) or `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none
+  or several; `@PublicEndpoint` and `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the
+  short allow-lists in `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`)
+  for the application's own controllers: a method without exactly one annotation is denied, with one ERROR line per
+  method and only for signed-in callers. Framework handlers (such as `OPTIONS`) follow the normal rule: signed in, no
+  pending password change. A library controller mounted under `/api` would therefore be open to every signed-in user
+  without a permission check: never add one without wrapping it in an own, annotated controller. A pending password
+  change blocks everything but the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single
+  endpoints. Everything outside `/api`, `/actuator/health`, the API documentation, the APK download and the static files
+  of the web UI (only `GET`/`HEAD`, only where no controller method answers, `ApiSecurity.webUiRequests`) is closed.
+  Permissions are the fixed enum `security.domain.Permission`; the signed-in user comes from
+  `security.domain.CurrentUser` (`get()`, `require()`), and the audit columns name that user. Sign-in checks go through
+  `security.domain.CredentialService` (lock-out included, also for unknown user names); call it outside any transaction
+  (it records attempts in transactions of its own and refuses to run inside one). Never call a `REQUIRES_NEW` method
+  from inside a transaction: the request would hold two connections; only `CredentialService` checks this at runtime,
+  elsewhere it is up to the caller. Personal access tokens (Q-SEC-3): the app and scripts send `Authorization: Bearer
+  gms_…`; `AccessTokenService` stores only the SHA-256 hash and never logs a token. Bearer requests and the token
+  sign-in `POST /auth/tokens` go through the stateless filter chain (`ApiSecurity`): no session (a session cookie that
+  comes along is invisible), no CSRF token, no cookie; sign-in and sign-out of the web session answer 403
+  `SESSION_REQUIRED` with a valid token (401 with an invalid one). A valid token authenticates as the same
+  `AuthenticatedUser` as a session (permissions read per request); any other token leaves the request anonymous, so
+  public endpoints stay public and all others answer 401 with `WWW-Authenticate: Bearer error="invalid_token"`.
+  `CurrentUser.accessTokenId()` tells token requests apart; `sessionOnly = true` on `@AuthenticatedEndpoint` or
+  `@RequiresPermission` closes an endpoint to tokens (403 `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter
+  chain, OpenAPI `x-session-only`). D15: every endpoint that creates a credential (token, pairing code, password of
+  another user, user) needs a web session, so that a token cannot leave credentials or rights behind that outlive its
+  revocation; users and roles are administered from a web session only, tokens may read (`ArchitectureTest`: every write
+  under `/api/v1/users` and `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only
+  while its user is active, has a password and still has the session generation the session was signed in with
+  (`UserAccountService.findSessionUser`; `WebSessions.start` stores the generation at sign-in). Setting or removing a
+  password by an administrator, deactivating and the own password change raise it: every change that must end a user's
+  sessions calls `UserAccount.endSessions()` inside a transaction that locks the user row first
+  (`UserAccountRepository.findForUpdateById`), then the Administrator role row if needed, never the other way round, and
+  deletes the user's pairing codes in the same transaction; `PairingService.create` locks the same row and checks the
+  generation. The own password change keeps the changing session signed in: it stores the new generation
+  (`WebSessions.renewAfterPasswordChange`). Deleting the session rows afterwards is clean-up only. `USER_ADMIN` amounts
+  to all rights (its holder can assign the Administrator role and set passwords); there is deliberately no "grant only
+  what you hold" rule, it would not stop such a holder (D22). QR sign-in of the app (A01.1): `POST /auth/pairing` (web
+  session) returns a one-time code `gmp_…`, valid five minutes; the QR code holds
+  `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser sees it>`; `POST
+  /auth/pairing/redeem` is public and stateless like `POST /auth/tokens`. Users are deleted only by
+  `UserAdministrationService.delete` (tokens, pairing codes, login state in one transaction); other modules reference
+  users by id without foreign key, like the audit columns. The exception is data that belongs to one user alone and has
+  no meaning without them (the print list of labels): it references `user_account(id)` with a foreign key that deletes
+  it with the user (`deleteCascade`); a record that only mentions a user never does. W24.4: no change may leave the
+  installation without an active user who has a password and the Administrator role
+  (`UserAccount.isSignInAdministrator`); changes of users, their roles, active flag or password go through
+  `UserAdministrationService`, which serialises them on a lock of the Administrator role (`AdministratorGuard`), which
+  refuses to run in a transaction not started as `READ_COMMITTED` (a joined outer transaction would count from a stale
+  snapshot). Tokens from the token sign-in have `created_by` `null` (nobody is signed in yet; the row names its user).
+  Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header `X-XSRF-TOKEN` with the
+  value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in `security.api.SessionCookies`). Errors:
+  401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`, `SESSION_REQUIRED`. Shipped
+  data is named with `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
   service method, never in `api`. Optimistic locking conflicts return 409. `GlobalExceptionHandler` answers every
   concurrency failure (optimistic or pessimistic lock, lock timeout, deadlock, serialisation or snapshot-isolation
@@ -386,6 +388,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `NutritionService.ofAmounts` takes the `ConversionContext` of the same product (another one is an
   `IllegalArgumentException`), converts unrounded and reports an amount it cannot compute as a `NutritionGap`, not as an
   error.
+- Labels (`label`, FM-QR): `LabelCodes` alone decides what the code of a label is (`grocman:p:<id>`; `grcy:p:<number>`
+  for labels printed by Grocy, found through the one bean of `label.domain.GrocyProductNumbers` that the import module
+  declares) and reads it like a barcode; `ScanService` resolves any scanned text, label or barcode. `LabelGeometry` is
+  the one source of the PDF, the preview and the check of a format (code with quiet zone and text must fit the label,
+  the line width grows with the font size; nothing is ever drawn outside the label); sheets are drawn only by
+  `LabelPdf`, in exact millimetres. Texts are measured only with `LabelFont` (the embedded font: characters and their
+  ink) and put into drawing order by `VisualOrder`, so preview and PDF wrap alike; Arabic is not joined (D42). A label
+  shows the stored label text of its product: an unsaved one is accepted by the preview only (400 `LABEL_TEXT_UNSAVED`
+  on a print). The print list belongs to its user; its entries are technical records (emptied with one bulk delete) that
+  go with their user and their product (`deleteCascade`), so they never count as a use of a product. Shipped formats
+  (`ShippedLabelFormat`) are created once (marker `ShippedDataSet.LABEL_FORMATS` in `shipped_data`) and are ordinary
+  formats afterwards: changeable, deletable, never looked up by code. The setting `LabelSettings.DEFAULT_FORMAT` holds
+  the id of a format, 0 = none.
 - The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
   `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
