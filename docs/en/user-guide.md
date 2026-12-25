@@ -124,7 +124,14 @@ your changes on top. Every value of others that saving would replace is listed w
 or save again. The list also names values that a change of yours empties, for example days that someone else has
 entered while you set "Never expires" to "Yes"; to keep those, take back your own change. A cell stays listed until it
 shows the value of the other user or is saved, even if you undo a step or enter something else. As long as there are
-such cells, "Save" asks first and says how many they are. The changes to a product that was deleted meanwhile can only
+such cells, "Save" asks first and says how many they are.
+
+The other way round, a value of someone else can rule out an entry of yours, for example days that you have entered
+while they set "Never expires" to "Yes". Such an entry is not sent. It is listed with what you had entered and the
+value that rules it out, also after a later save, until you dismiss it. If you change the other value back, your entry
+is an open change again.
+
+The changes to a product that was deleted meanwhile can only
 be dropped. If the current state cannot be read, the page says so and offers "Try again"; your changes stay.
 
 **Leaving.** "Discard changes", leaving the page, signing out and closing the tab ask first while changes are open.

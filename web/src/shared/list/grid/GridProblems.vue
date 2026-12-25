@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
-import { computed, ref, useId, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useStoredMessages, type StoredFieldMessage } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
@@ -8,18 +9,20 @@ import type { FilterDefinitions } from '../filters';
 import { inputText } from './cellText';
 import type { GridColumn } from './columns';
 import type { EditableTable } from './editableTable';
+import { useLostInputText } from './lostInput';
 import type { RowState } from './edits';
 
 /**
  * W06.4: every cell that keeps the changes from being saved, also in rows and columns that are not on the page; each
  * entry leads to its cell. A value someone else has changed can be taken over here, and the changes of a row that no
- * longer exists can be dropped. The slot says what happened; `headingId` takes the focus.
+ * longer exists can be dropped. Input that such a value rules out is named until it is dismissed. The slot says what happened; `headingId` takes the focus.
  */
 const props = defineProps<{ grid: EditableTable<Row, F, S>; headingId: string }>();
 defineSlots<{ default: () => unknown }>();
 const { t } = useText();
 const format = useFormat();
 const messages = useStoredMessages();
+const lostText = useLostInputText(() => props.grid);
 const id = useId();
 /** More are not read one by one; correcting some brings up the next. */
 const SHOWN = 50;
@@ -33,6 +36,8 @@ interface Problem {
   column?: GridColumn<Row, S> | undefined;
   /** Someone else's value can be taken; not where another cell of the user's rules it out. */
   takeable?: boolean;
+  /** Input that is ruled out: named, not sent. */
+  lost?: boolean;
 }
 
 function errorText(errors: readonly StoredFieldMessage[]): string {
@@ -50,18 +55,20 @@ function problemsOf(state: RowState<Row>): Problem[] {
     const conflict = state.conflicts.has(column.key);
     const block = state.blocks.get(column.key);
     const theirs = inputText(column, column.read(state.row), props.grid.language.value, state.row);
+    const lost = lostText(state, column);
     const reasons = [
+      ...lost,
       ...(errors === undefined ? [] : [errorText(errors)]),
-      ...(conflict && block !== undefined ? [t(block.reason)] : []),
+      ...((conflict || lost.length > 0) && block !== undefined ? [t(block.reason)] : []),
       ...(conflict ? [t('web.grid.conflict', [theirs || t('web.grid.empty')])] : []),
     ];
     return reasons.length === 0 ? [] : [{ key: `${row}-${column.key}`, row, state, column,
-      takeable: conflict && block === undefined,
+      takeable: conflict && block === undefined, lost: lost.length > 0,
       text: t('web.grid.problem.cell', [name, t(column.label), reasons.join(' ')]) }];
   });
 }
 
-const problems = computed(() => props.grid.edits.changed.value.flatMap(problemsOf));
+const problems = computed(() => props.grid.edits.withInput.value.flatMap(problemsOf));
 
 /**
  * The panel keeps its height while its entries are solved: leaving a cell solves one, and what the mouse was pressed
@@ -85,6 +92,14 @@ function takeTheirs({ state, column }: Problem): void {
   document.getElementById(props.headingId)?.focus();
 }
 
+/** With the last one the panel may go as well. */
+function dismiss({ row, column }: Problem): Promise<void> {
+  return keepingFocus(async () => {
+    props.grid.edits.dismiss({ row, column: column?.key ?? '' });
+    await nextTick();
+  }, () => (document.getElementById(props.headingId) === null ? undefined : props.headingId));
+}
+
 function drop({ row }: Problem): void {
   props.grid.edits.drop(row);
   document.getElementById(props.headingId)?.focus();
@@ -104,6 +119,9 @@ function drop({ row }: Problem): void {
         <UiButton v-if="problem.takeable" variant="quiet" :label="t('web.grid.problem.take')"
           :aria-label="t('web.grid.problem.takeAt', [grid.nameOf(problem.state.row), problem.column === undefined ? '' : t(problem.column.label)])"
           @click="takeTheirs(problem)" />
+        <UiButton v-if="problem.lost" variant="quiet" :label="t('web.grid.problem.dismiss')"
+          :aria-label="t('web.grid.problem.dismissAt', [grid.nameOf(problem.state.row), problem.column === undefined ? '' : t(problem.column.label)])"
+          @click="dismiss(problem)" />
         <UiButton v-if="problem.state.gone" variant="quiet" :label="t('web.grid.problem.drop')"
           @click="drop(problem)" />
       </li>

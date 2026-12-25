@@ -5,6 +5,7 @@ import { useText } from '@/shared/i18n';
 import type { FilterDefinitions } from '../filters';
 import { inputText } from './cellText';
 import { HEADER_ROW, SELECT_COLUMN, type EditableTable } from './editableTable';
+import { useLostInputText } from './lostInput';
 import { usePopupPlace } from './popupPlace';
 
 /**
@@ -15,6 +16,7 @@ import { usePopupPlace } from './popupPlace';
 const props = defineProps<{ id: string; grid: EditableTable<Row, F, S>; focused: boolean }>();
 const { t } = useText();
 const messages = useStoredMessages();
+const lostText = useLostInputText(() => props.grid);
 
 const cell = computed(() => {
   const { row: index, column: place } = props.grid.active.value;
@@ -34,6 +36,7 @@ const lines = computed(() => {
     shown: [
       ...messages.fieldMessages(state.errors.get(key) ?? []).map(({ message }) => message),
       ...(state.conflicts.has(key) ? [t('web.grid.conflict', [loaded])] : []),
+      ...lostText(state, column),
       ...(state.gone ? [t('web.grid.gone')] : []),
       ...(block === undefined ? [] : [t(block.reason)]),
     ],

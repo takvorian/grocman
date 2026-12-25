@@ -45,7 +45,7 @@ function shown(column: GridColumn<Row>, value: GridValue, invalid: boolean): str
 
 const cells = computed(() => props.columns.map((column) => {
   const value = state.value.valueOf(column.key);
-  const { changes, errors, blocks, conflicts } = state.value;
+  const { changes, errors, blocks, conflicts, lost } = state.value;
   const invalid = errors.has(column.key);
   const text = shown(column, value, invalid);
   return {
@@ -57,7 +57,7 @@ const cells = computed(() => props.columns.map((column) => {
       'grid__cell--off': value === false,
       'grid__cell--changed': changes.has(column.key),
       'grid__cell--error': invalid,
-      'grid__cell--conflict': conflicts.has(column.key),
+      'grid__cell--conflict': conflicts.has(column.key) || lost.has(column.key),
       'grid__cell--blocked': blocks.has(column.key),
     }],
     readonly: blocks.has(column.key) || state.value.gone || props.locked,

@@ -576,6 +576,55 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(Object.keys(theirs).map((field) => stored('Flour')[field as keyof StoredProduct])).toEqual(listed.map(() => undefined));
   });
 
+  it.each([
+    { rule: 'days, against never expires', entered: ['Days after the purchase', '5'], theirs: { neverExpires: true, defaultDueDays: undefined },
+      listed: 'Flour, Days after the purchase: Your entry can no longer apply: 5. Someone else has changed “Never expires” to: Yes. This product never expires.',
+      back: ['Never expires', 'No'], sentBack: { neverExpires: false, defaultDueDays: 5 } },
+    { rule: 'minimum stock, against no stock tracking', entered: ['Minimum stock', '3.5'], theirs: { stockTracked: false, minStockAmount: undefined },
+      listed: 'Flour, Minimum stock: Your entry can no longer apply: 3.5. Someone else has changed “Track stock” to: No. The stock of this product is not tracked.',
+      back: ['Track stock', 'Yes'], sentBack: { stockTracked: true, minStockAmount: 3.5 } },
+    { rule: 'days for chilling, against no chilling', entered: ['Days for chilling', '9'], theirs: { chillMode: 'NONE', chillDays: undefined },
+      listed: 'Flour, Days for chilling: Your entry can no longer apply: 9. Someone else has changed “To be chilled from” to: No.',
+      back: ['To be chilled from', 'Days after the purchase'], sentBack: { chillMode: 'DAYS_AFTER_PURCHASE', chillDays: 9 } },
+  ])('W06.4, D35: an entry someone else rules out is named, also in a hidden column, and never sent ($rule)', async ({ entered, theirs, listed, back, sentBack }) => {
+    const { save, stored, state, user, patches, enter } = await renderBulk({ arrange: ({ products }) =>
+      Object.assign(products[1]!, { chillMode: 'DAYS_AFTER_PURCHASE', chillDays: 4 }) });
+    await enter('Flour', entered[0]!, entered[1]!);
+    await enter('Flour', 'Tare (g)', '7');
+    await user.selectOptions(screen.getByLabelText('Column set'), 'General'); // the cell is hidden
+    Object.assign(state.products[1]!, { version: 4, ...theirs });
+    await save();
+    expect(problems()).toHaveTextContent('Nothing was saved. Your other changes are still in the table.');
+    expect(problems()).toHaveTextContent('Entries of yours that can no longer apply, because someone else has saved a value that rules them out: 1.');
+    expect(problems()).toHaveTextContent('Cells to check: 1');
+    expect(within(problems()).getAllByRole('button')[0]).toHaveTextContent(listed);
+    expect(count()).toBe('Changed cells: 1, products: 1');
+    await save();
+    const { products } = await sent(patches().at(-1)) as { products: object[] };
+    expect(products.map((product) => Object.keys(product))).toEqual([['id', 'version', 'tareWeight']]);
+    expect(stored('Flour')).toMatchObject({ version: 5, tareWeight: 7, ...theirs });
+    // still named after the save, until it is dismissed or possible again
+    const named = () => screen.queryByRole('region', { name: /^Entries of yours that can no longer apply/ });
+    expect(named()).toHaveTextContent(listed);
+    await user.click(within(named()!).getByRole('button', { name: new RegExp(`^Flour, ${entered[0]}`) }));
+    expect(cell('Flour', entered[0]!)).toHaveFocus();
+    expect(described(cell('Flour', entered[0]!))).toContain('Your entry can no longer apply');
+    await user.selectOptions(screen.getByLabelText('Column set'), FULL_SET.en);
+    cell('Flour', back[0]!).focus();
+    await paste(back[1]!);
+    expect(named()).toBeNull();
+    await user.click(button('Undo'));
+    await user.click(within(named()!).getByRole('button', { name: `Dismiss: Flour, ${entered[0]}` }));
+    await settle();
+    expect(named()).toBeNull();
+    expect(document.body).not.toHaveFocus();
+    await user.click(button('Undo'));
+    cell('Flour', back[0]!).focus();
+    await paste(back[1]!);
+    await save();
+    expect(stored('Flour')).toMatchObject({ version: 6, ...sentBack });
+  });
+
   it('W06.4: when the current state cannot be read after a conflict, the page says that nothing was saved, and reads again', async () => {
     const { enter, save, state, server, user } = await renderBulk();
     await enter('Milk', 'Tare (g)', '5');

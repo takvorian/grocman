@@ -173,6 +173,68 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect([changes(empty), edits.stateOf(empty).valueOf('quantity')]).toEqual([{}, '9']);
   });
 
+  it('W06.4, D35: input that a value of someone else rules out is named, not sent, until it is dismissed', () => {
+    const { edits, set, changes } = table();
+    const lost = () => Object.fromEntries(edits.stateOf(ROW).lost);
+    const five = { quantity: { value: '5', causes: ['active'] } };
+    set('quantity', '3');
+    set('quantity', '5');
+    expect(lost()).toEqual({});
+    edits.rebase([{ ...ROW, version: 1, active: false, quantity: '', note: 'Theirs' }]);
+    expect([changes(), lost(), edits.changed.value.length, edits.withInput.value.length, edits.lostCount.value])
+      .toEqual([{}, five, 0, 1, 1]);
+    edits.undo();
+    expect(lost(), 'an older entry comes back the same way').toEqual({ quantity: { value: '3', causes: ['active'] } });
+    set('active', true);
+    expect([changes(), lost()]).toEqual([{ quantity: '3', active: true }, {}]);
+    edits.undo();
+    edits.dismiss({ row: 1, column: 'quantity' });
+    expect([lost(), edits.withInput.value]).toEqual([{}, []]);
+    edits.undo();
+    expect(Object.keys(lost()), 'dismissed by mistake').toEqual(['quantity']);
+    edits.discard();
+    expect(edits.lostCount.value).toBe(0);
+  });
+
+  it('W06.4, D35: it outlives a save of the row and is an open change again once it is possible', () => {
+    const { edits, set, changes } = table();
+    const theirs = { ...ROW, version: 1, active: false, quantity: '' };
+    set('quantity', '5');
+    set('note', 'mine');
+    edits.rebase([theirs]);
+    expect(changes()).toEqual({ note: 'mine' });
+    const saved = { ...theirs, version: 2, note: 'mine' };
+    edits.accept([saved]);
+    expect([changes(saved), [...edits.stateOf(saved).lost.keys()]]).toEqual([{}, ['quantity']]);
+    expect(edits.stateOf({ ...saved, version: 9 }).lost.size, 'a newer list does not drop it').toBe(1);
+    edits.accept([{ ...saved, version: 3 }]);
+    expect(edits.stateOf(saved).lost.get('quantity')).toEqual({ value: '5', causes: ['active'] });
+    edits.rebase([{ ...saved, version: 4, active: true, quantity: '1' }]);
+    expect([changes(saved), edits.lostCount.value]).toEqual([{ quantity: '5' }, 0]);
+  });
+
+  it('W06.4: input the user ruled out is no loss; taking that back over their value names it', () => {
+    const { edits, set, changes } = table();
+    set('quantity', '5');
+    set('active', false);
+    edits.rebase([{ ...ROW, version: 1, active: false, quantity: '' }]);
+    expect([changes(), edits.lostCount.value]).toEqual([{}, 0]);
+    edits.undo();
+    expect([...edits.stateOf(ROW).lost.keys()]).toEqual(['quantity']);
+  });
+
+  it('W06.4: an entry others agreed with for a while, and what depends on it, is still there when they change again', () => {
+    const { edits, set, changes } = table();
+    const inactive = { ...ROW, active: false, quantity: '' };
+    edits.set([{ row: inactive, column: 'active', value: true }, { row: inactive, column: 'quantity', value: '5' }]);
+    edits.rebase([{ ...inactive, version: 1, active: true }]);
+    expect(changes(inactive)).toEqual({ quantity: '5' });
+    edits.rebase([{ ...inactive, version: 2 }]);
+    expect(changes(inactive)).toEqual({ quantity: '5', active: true });
+    set('active', false, inactive);
+    expect(edits.lostCount.value, 'ruled out by the user').toBe(0);
+  });
+
   it('W06.4: the newest state counts, whether the list has it or the last answer', () => {
     const { edits, set } = table();
     set('quantity', '5');

@@ -65,6 +65,8 @@ const grid = useEditableTable({
 });
 
 const changedCells = edits.changeCount;
+/** W06.4: input that a value of someone else rules out. */
+const lostEntries = edits.lostCount;
 const changedProducts = computed(() => edits.changed.value.length);
 const refusal = computed(() => (saving.outcome.value?.kind === 'refused' ? saving.outcome.value : undefined));
 const success = computed(() => (saving.outcome.value?.kind === 'saved' ? saving.outcome.value : undefined));
@@ -123,14 +125,17 @@ function discard(): Promise<void> {
       <UiButton icon="check" :label="t('web.form.save')" :busy="saving.busy.value" :disabled="changedCells === 0 && grid.editing.value === undefined"
         @click="save" />
     </div>
-    <GridProblems v-if="refusal !== undefined" :grid="grid" :heading-id="problemsId">
-      <p class="product-bulk__line">{{ t('web.products.bulk.notSaved') }}</p>
-      <p v-for="(reason, index) in refusal.reasons" :key="index" class="product-bulk__line">
+    <GridProblems v-if="refusal !== undefined || lostEntries > 0" :grid="grid" :heading-id="problemsId">
+      <p v-if="refusal !== undefined" class="product-bulk__line">
+        {{ lostEntries === 0 ? t('web.products.bulk.notSaved') : t('web.products.bulk.notSavedOthers') }}
+      </p>
+      <p v-if="lostEntries > 0" class="product-bulk__line">{{ t('web.products.bulk.lost', [format.number(lostEntries)]) }}</p>
+      <p v-for="(reason, index) in refusal?.reasons" :key="index" class="product-bulk__line">
         {{ messages.text(reason) }}
       </p>
-      <UiButton v-if="refusal.unread !== undefined" variant="secondary" icon="reload"
+      <UiButton v-if="refusal?.unread !== undefined" variant="secondary" icon="reload"
         :label="t('web.record.failed.retry')" :busy="saving.busy.value" @click="readUnread" />
-      <p v-if="refusal.stepwise" class="product-bulk__line product-bulk__hint">{{ t('web.products.bulk.stepwise') }}</p>
+      <p v-if="refusal?.stepwise" class="product-bulk__line product-bulk__hint">{{ t('web.products.bulk.stepwise') }}</p>
     </GridProblems>
     <UiMessage v-if="success !== undefined" :id="savedId" class="product-bulk__saved" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="saving.outcome.value = undefined">

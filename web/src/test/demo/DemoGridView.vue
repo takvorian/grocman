@@ -35,7 +35,7 @@ demoTable.edits = edits; // the test saves through it
 
 <template>
   <UiPageHeader :title="t('web.demo.title')" />
-  <GridProblems v-if="edits.changed.value.length > 0" :grid="grid" :heading-id="PROBLEMS_ID">
+  <GridProblems v-if="edits.withInput.value.length > 0" :grid="grid" :heading-id="PROBLEMS_ID">
     {{ t('web.demo.edit') }}
   </GridProblems>
   <EditableTable :grid="grid">
