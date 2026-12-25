@@ -21,7 +21,10 @@ export interface CellBlock {
   reason: TextKey;
   /** The change that blocks the cell also empties it, as the server would refuse its value (D35). */
   clears: boolean;
-  /** What was entered before the cell was blocked stays, as an error with this reason, until it is taken back. */
+  /**
+   * The cell can be empty all the same: only a value is refused. One that was entered before the cell was blocked stays,
+   * as an error with this reason, until it is taken back.
+   */
   keeps?: boolean;
 }
 

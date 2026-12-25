@@ -79,18 +79,30 @@ export function useBulkChoices(lists: ChoiceLists, parents: BulkParents): BulkCh
       && (record.active || saved.some((ref) => String(ref.id) === id)));
   }
 
+  /** FM-P-2: never the product itself nor one with a parent, as the open changes of all products make them. */
+  function parentOptions(product: Product | undefined): readonly GridOption[] {
+    const saved = String(product?.parentProduct?.id);
+    return [...offered('parents', savedIn('parentProductId', product)).filter(({ value }) => !parents.added.value.has(value)),
+      ...parents.added.value.values()]
+      .filter(({ value }) => value !== String(product?.id) && (value === saved || !parents.isRuledOut(value)));
+  }
+
+  function isParentAvailable(id: string, product: Product): boolean {
+    return id === String(product.parentProduct?.id) || parents.added.value.has(id)
+      || (!parents.isRuledOut(id) && isAvailable('parents', id, []));
+  }
+
   return {
     parents,
-    options(field, product) {
-      const options = offered(LIST_OF[field], savedIn(field, product));
-      return field === 'parentProductId' // FM-P-2: never its own parent, nor one with a parent itself
-        ? options.filter(({ value }) => value !== String(product?.id) && !parents.getsParent(value)) : options;
-    },
-    labelOf: (field, id, product) => labelIn(LIST_OF[field], id, savedIn(field, product)),
+    options: (field, product) => (field === 'parentProductId' ? parentOptions(product)
+      : offered(LIST_OF[field], savedIn(field, product))),
+    labelOf: (field, id, product) => (field === 'parentProductId' ? parents.added.value.get(id)?.label : undefined)
+      ?? labelIn(LIST_OF[field], id, savedIn(field, product)),
     tagOptions: (product) => offered('tags', product?.keys ?? []),
     tagLabel: (id, product) => labelIn('tags', id, product?.keys ?? []),
     availabilityFor: (product) => ({
-      isAvailable: (field, id) => isAvailable(LIST_OF[field], id, savedIn(field, product)),
+      isAvailable: (field, id) => (field === 'parentProductId' ? isParentAvailable(id, product)
+        : isAvailable(LIST_OF[field], id, savedIn(field, product))),
       areTagsAvailable: (ids) => ids.every((id) => isAvailable('tags', id, product.keys)),
     }),
   };

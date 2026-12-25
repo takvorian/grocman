@@ -31,7 +31,8 @@ interface Problem {
   row: number;
   /** Absent: the whole row. */
   column?: GridColumn<Row, S> | undefined;
-  conflict?: boolean;
+  /** Someone else's value can be taken; not where another cell of the user's rules it out. */
+  takeable?: boolean;
 }
 
 function errorText(errors: readonly StoredFieldMessage[]): string {
@@ -46,14 +47,17 @@ function problemsOf(state: RowState<Row>): Problem[] {
   }
   return props.grid.allColumns.flatMap((column): Problem[] => {
     const errors = state.errors.get(column.key);
-    const at = [name, t(column.label)];
-    const entry = { key: `${row}-${column.key}`, row, state, column };
-    if (errors !== undefined) {
-      return [{ ...entry, text: t('web.grid.problem.cell', [...at, errorText(errors)]) }];
-    }
+    const conflict = state.conflicts.has(column.key);
+    const block = state.blocks.get(column.key);
     const theirs = inputText(column, column.read(state.row), props.grid.language.value, state.row);
-    return state.conflicts.has(column.key) ? [{ ...entry, conflict: true,
-      text: t('web.grid.problem.cell', [...at, t('web.grid.conflict', [theirs || t('web.grid.empty')])]) }] : [];
+    const reasons = [
+      ...(errors === undefined ? [] : [errorText(errors)]),
+      ...(conflict && block !== undefined ? [t(block.reason)] : []),
+      ...(conflict ? [t('web.grid.conflict', [theirs || t('web.grid.empty')])] : []),
+    ];
+    return reasons.length === 0 ? [] : [{ key: `${row}-${column.key}`, row, state, column,
+      takeable: conflict && block === undefined,
+      text: t('web.grid.problem.cell', [name, t(column.label), reasons.join(' ')]) }];
   });
 }
 
@@ -97,7 +101,7 @@ function drop({ row }: Problem): void {
     <ul v-if="problems.length > 0" class="grid-problems__list" :aria-labelledby="`${id}-count`">
       <li v-for="problem in problems.slice(0, SHOWN)" :key="problem.key">
         <button type="button" class="grid-problems__link" @click="open(problem)">{{ problem.text }}</button>
-        <UiButton v-if="problem.conflict" variant="quiet" :label="t('web.grid.problem.take')"
+        <UiButton v-if="problem.takeable" variant="quiet" :label="t('web.grid.problem.take')"
           :aria-label="t('web.grid.problem.takeAt', [grid.nameOf(problem.state.row), problem.column === undefined ? '' : t(problem.column.label)])"
           @click="takeTheirs(problem)" />
         <UiButton v-if="problem.state.gone" variant="quiet" :label="t('web.grid.problem.drop')"

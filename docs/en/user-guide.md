@@ -91,9 +91,10 @@ the columns, the order, the filters and the page size for each user.
 **Copying and pasting.** Ctrl+C copies the content of one cell. Ctrl+V pastes a range copied from a spreadsheet,
 starting at the current cell. Numbers are read in the language of the user interface: in English with a decimal point,
 in German with a decimal comma. Groups, units, locations and other choices are named by their name, units also by
-their abbreviation, several tags separated by commas. The line above the table says how many cells were pasted, lay
-outside the table or could not be changed. What cannot be read stays in its cell as it was pasted and is marked as an
-error.
+their abbreviation, several tags separated by commas; a tag whose name itself contains a comma, a semicolon or a
+quotation mark is copied in quotation marks. Pasted cells are judged together, by what all of them make of the
+products. The line above the table says how many cells were pasted, lay outside the table or could not be changed.
+What cannot be read stays in its cell as it was pasted and is marked as an error.
 
 **One field for many products.** Select rows in the first column, with the Shift key a range of them, or all rows on
 this page. Then choose the field and the new value above the table and press "Apply to selection". Tags can be added,
@@ -119,10 +120,12 @@ afterwards. At most 500 products can be saved together. With more, the page asks
 others stay open until you save again, and if a later step is refused, the earlier ones stay saved.
 
 **If someone else has changed the same products,** nothing is saved. The table then shows their current state with
-your changes on top. Cells that both have changed are listed: take the other value, or save again. Before your values
-replace those of others, the page asks and says how many cells that concerns. The changes to a product that was
-deleted meanwhile can only be dropped. If the current state cannot be read, the page says so and offers "Try again";
-your changes stay.
+your changes on top. Every value of others that saving would replace is listed with that value: take the other value,
+or save again. The list also names values that a change of yours empties, for example days that someone else has
+entered while you set "Never expires" to "Yes"; to keep those, take back your own change. A cell stays listed until it
+shows the value of the other user or is saved, even if you undo a step or enter something else. As long as there are
+such cells, "Save" asks first and says how many they are. The changes to a product that was deleted meanwhile can only
+be dropped. If the current state cannot be read, the page says so and offers "Try again"; your changes stay.
 
 **Leaving.** "Discard changes", leaving the page, signing out and closing the tab ask first while changes are open.
 

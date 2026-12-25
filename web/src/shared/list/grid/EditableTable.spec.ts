@@ -483,6 +483,32 @@ describe('the editable table (W06)', () => {
     expect(screen.getByRole('rowheader', { name: 'Item 6' })).toBeVisible();
   });
 
+  it('W06.4: a conflict stays listed with the value of the other user, whatever writes into its cell', async () => {
+    const { user } = await renderGrid();
+    cell('Item 1', QUANTITY).focus();
+    await paste('61');
+    cell('Item 1', QUANTITY).focus();
+    await paste('62');
+    demoTable.edits?.rebase([demoRow(1, { version: 1, quantity: '99' })]);
+    await settle();
+    const listed = () => screen.queryByRole('button', { name: /^Item 1, .*Someone else has changed this value to: 99$/ });
+    expect(listed()).toBeVisible();
+    cell('Item 1', QUANTITY).focus();
+    await user.keyboard('{Control>}z{/Control}');
+    expect([cell('Item 1', QUANTITY).textContent.trim(), listed()]).toEqual(['61', expect.anything()]);
+    await user.keyboard('63{Enter}');
+    expect(listed()).toBeVisible();
+    cell('Item 1', QUANTITY).focus();
+    await paste('64');
+    expect(listed()).toBeVisible();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Item 1' }));
+    await user.selectOptions(screen.getByLabelText('Field'), screen.getAllByRole('columnheader')[QUANTITY]!.textContent.trim());
+    await user.type(screen.getByLabelText('New value'), '65{Enter}');
+    expect([cell('Item 1', QUANTITY).textContent.trim(), listed()]).toEqual(['65', expect.anything()]);
+    await user.click(screen.getByRole('button', { name: /^Take the other value/ }));
+    expect([cell('Item 1', QUANTITY).textContent.trim(), listed()]).toEqual(['99', null]);
+  });
+
   it('W06.4: another user\'s value can be taken over, the changes of a deleted row dropped', async () => {
     const { user } = await renderGrid();
     demoTable.edits?.set([{ row: demoRow(1), column: 'quantity', value: '5' }, { row: demoRow(2), column: 'quantity', value: '6' }]);

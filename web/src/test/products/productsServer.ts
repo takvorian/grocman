@@ -263,7 +263,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
       ...unit('stockUnitId'),
       ...((body.stockUnitId as number | undefined) === undefined ? [{ field: 'stockUnitId', code: 'NOT_NULL' }] : []),
       ...check('productGroupId', body.productGroupId, current?.productGroupId, state.stores.groups),
-      ...check('parentProductId', body.parentProductId, current?.parentProductId, state.products),
+      ...check('parentProductId', body.parentProductId, current?.parentProductId, products),
       ...hierarchyViolations(body, current, products),
       ...unit('purchaseUnitId'),
       ...unit('consumeUnitId'),

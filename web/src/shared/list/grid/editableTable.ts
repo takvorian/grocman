@@ -4,7 +4,7 @@ import type { StoredFieldMessage, StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import type { FilterDefinitions } from '../filters';
 import type { ListView } from '../useListView';
-import { clipboardCells, clipboardText, inputText, nameKeys, parseCell, type CellLanguage } from './cellText';
+import { clipboardCells, clipboardText, copiedText, nameKeys, parseCell, type CellLanguage } from './cellText';
 import { emptyValue, sameValue, type ColumnOf, type GridColumn, type GridValue } from './columns';
 import type { CellChange, CellRef, GridEdits, RowState } from './edits';
 import { useRowSelection, type RowSelection } from './rowSelection';
@@ -344,7 +344,7 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
         return undefined;
       }
       const state = edits.stateOf(row);
-      return clipboardText(inputText(column, state.valueOf(column.key), language.value, state.row));
+      return clipboardText(copiedText(column, state.valueOf(column.key), language.value, state.row));
     },
     setForSelection,
     say: (message) => {

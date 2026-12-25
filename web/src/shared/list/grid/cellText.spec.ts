@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORIES, DEMO_COLUMNS, demoRow, type DemoRow } from '@/test/demo/demoGrid';
-import { clipboardCells, clipboardText, inputText, matchingOptions, nameKeys, parseCell, type CellLanguage } from './cellText';
+import { clipboardCells, clipboardText, copiedText, inputText, matchingOptions, nameKeys, parseCell, type CellLanguage } from './cellText';
 import type { GridColumn, GridValue } from './columns';
 
 const DE: CellLanguage = { locale: 'de', yes: 'Ja', no: 'Nein' };
@@ -71,8 +71,34 @@ describe('the texts of the cells (W06.2)', () => {
     expect(read('tags', 'Vegan, Fish')).toEqual({ invalid: 'Vegan, Fish' });
     const alike = { ...column('tags'), options: () => [{ value: '1', label: 'Salt' }, { value: '2', label: 'fine' },
       { value: '3', label: 'Salt, fine' }] } as GridColumn<DemoRow>;
-    expect(parseCell(alike, 'Salt, fine, Salt', EN), 'the longest name counts').toEqual(['3', '1']);
+    expect(parseCell(alike, 'Salt, fine, Salt', EN), 'divided first').toEqual(['1', '2']);
+    expect(parseCell(alike, '"Salt, fine", Salt', EN)).toEqual(['3', '1']);
     expect(read('tags', '')).toEqual([]);
+  });
+
+  it('W06.2, W06.3: tags are read back as they were copied, whatever their names', () => {
+    const names = ['red', 'hot', 'red, hot', 'say "hi", twice', '"red"', 'a;b', '"', ', x'];
+    const tags = { ...column('tags'), options: () => names.map((label, index) => ({ value: String(index), label })),
+      labelOf: (id: string) => names[Number(id)] } as GridColumn<DemoRow>;
+    const ids = names.map((_name, index) => String(index));
+    const chosen = [...ids.map((id) => [id]), ...ids.flatMap((one) => ids.filter((id) => id !== one).map((id) => [one, id])), ids];
+    for (const value of chosen) {
+      const text = clipboardCells(clipboardText(copiedText(tags, value, EN)))[0]?.[0] ?? '';
+      expect(parseCell(tags, text, EN), text).toEqual(value);
+    }
+    expect(copiedText(tags, ['0', '1'], EN)).toBe('red, hot');
+    expect(copiedText(tags, ['2'], EN)).toBe('"red, hot"');
+    expect(copiedText(tags, ['3'], EN)).toBe('"say ""hi"", twice"');
+    expect(parseCell(tags, '"red, hot" red', EN), 'no name in quotes').toEqual({ invalid: '"red, hot" red' });
+    expect(parseCell(tags, '"hot, red"', EN)).toEqual({ invalid: '"hot, red"' });
+  });
+
+  it('W06.3: an undivided name is found where its parts name nothing, however they are combined', () => {
+    const names = ['red', 'red, hot', 'hot, spicy'];
+    const tags = { ...column('tags'), options: () => names.map((label) => ({ value: label, label })) } as GridColumn<DemoRow>;
+    expect(parseCell(tags, 'red, hot', EN)).toEqual(['red, hot']);
+    expect(parseCell(tags, 'red, hot, spicy', EN)).toEqual(['red', 'hot, spicy']);
+    expect(parseCell(tags, 'red, hot, mild', EN)).toEqual({ invalid: 'red, hot, mild' });
   });
 
   it('W06.2: only a text of several lines keeps its line breaks', () => {

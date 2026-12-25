@@ -142,6 +142,13 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
     void lists.parents.refresh(); // which products can be a parent may have changed with them
   }
 
+  /** Nobody knows whether the save went through: a product that has all of its changes now was saved. */
+  async function readAfterLostAnswer(ids: readonly number[]): Promise<void> {
+    await readAgain(ids);
+    const open = new Set(edits.changed.value.map(({ row }) => row.id));
+    edits.accept(ids.filter((id) => !open.has(id)).map((id) => edits.rowOf(id)).filter((row) => row !== undefined));
+  }
+
   /** Says what a conflict means now; the failure to read belongs to it, or nothing would say that nothing was saved. */
   async function conflictWith(ids: readonly number[], others: readonly StoredText[]): Promise<SaveOutcome> {
     const args = [{ number: ids.length }];
@@ -195,7 +202,7 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
         await refused(error, rows, language);
         return;
       }
-      readAgainAfterLostAnswer(error, () => readAgain(rows.map(({ id }) => id)));
+      readAgainAfterLostAnswer(error, () => readAfterLostAnswer(rows.map(({ id }) => id)));
       throw error;
     }
   }

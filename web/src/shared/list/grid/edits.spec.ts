@@ -101,6 +101,51 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect(edits.rebase([ROW])).toEqual([]); // older than what is known
   });
 
+  it('W06.4: a conflict belongs to the cell: undo, another value and a paste leave it; their value and a save end it', () => {
+    const { edits, set } = table();
+    set('quantity', '5');
+    set('quantity', '6');
+    edits.rebase([{ ...ROW, version: 3, quantity: '9' }]);
+    const conflicts = () => [...edits.stateOf(ROW).conflicts];
+    edits.undo();
+    expect([edits.stateOf(ROW).valueOf('quantity'), conflicts()]).toEqual(['5', ['quantity']]);
+    set('quantity', '7');
+    expect(conflicts()).toEqual(['quantity']);
+    edits.setTogether(() => [{ row: ROW, column: 'quantity', value: '8' }, { row: ROW, column: 'name', value: 'New' }]);
+    expect(conflicts()).toEqual(['quantity']);
+    set('quantity', '9');
+    expect([conflicts(), edits.changeCount.value]).toEqual([[], 1]);
+    edits.undo();
+    expect(conflicts(), 'back with the value').toEqual(['quantity']);
+    edits.rebase([{ ...ROW, version: 4, quantity: '1' }]);
+    expect(conflicts(), 'they took theirs back').toEqual([]);
+    edits.rebase([{ ...ROW, version: 5, quantity: '9' }]);
+    edits.accept([{ ...ROW, version: 6, quantity: '8', name: 'New' }]);
+    set('quantity', '2');
+    expect(conflicts()).toEqual([]);
+  });
+
+  it('W06.4: a value of someone else that an undo brings an older one over is a conflict, though the row had no change left', () => {
+    const { edits, set } = table();
+    set('quantity', '5');
+    set('quantity', '1'); // as loaded
+    edits.rebase([{ ...ROW, version: 2, quantity: '9' }]);
+    edits.undo();
+    expect([edits.stateOf(ROW).valueOf('quantity'), [...edits.stateOf(ROW).conflicts]]).toEqual(['5', ['quantity']]);
+  });
+
+  it('W06.4, D35: a value of someone else that a change of the user empties is a conflict', () => {
+    const { edits, set, changes } = table();
+    const empty = { ...ROW, quantity: '' };
+    edits.set([{ row: empty, column: 'active', value: false }]);
+    expect(changes(empty)).toEqual({ active: false });
+    expect(edits.rebase([{ ...empty, version: 1, quantity: '9', name: 'Theirs' }]), 'only the name shows theirs')
+      .toEqual([{ row: 1, column: 'name' }]);
+    expect([changes(empty), [...edits.stateOf(empty).conflicts]]).toEqual([{ quantity: '', active: false }, ['quantity']]);
+    set('active', true, empty);
+    expect([changes(empty), edits.stateOf(empty).valueOf('quantity')]).toEqual([{}, '9']);
+  });
+
   it('W06.4: the newest state counts, whether the list has it or the last answer', () => {
     const { edits, set } = table();
     set('quantity', '5');

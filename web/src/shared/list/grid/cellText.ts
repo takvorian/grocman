@@ -12,12 +12,16 @@ export interface CellLanguage {
 /** What spreadsheets write for a boolean in any language, beside the words of the user interface. */
 const TRUE_WORDS = ['true', '1', 'x', 'wahr'];
 const FALSE_WORDS = ['false', '0', 'falsch'];
-/** Between several choices in one cell of the clipboard. */
-const SEPARATORS = /[,;]/g;
-const LEADING_SEPARATORS = /^[\s,;]+/;
+/**
+ * One of several choices in a cell of the clipboard, up to the separator: a name in quotes, with its own quotes doubled,
+ * or any other text. A quote opens a name only if a closing one ends it.
+ */
+const CHOICE = /\s*(?:"((?:[^"]|"")+)"\s*(?=[,;]|$)|[^,;]*)([,;]|$)/gy;
+/** What would end the name of a choice, or open a quoted one. */
+const CHOICE_NEEDS_QUOTES = /[,;"]/;
 const LINE_BREAKS = /\s*[\r\n\t]+\s*/g;
 
-/** The text of a cell as it is edited and copied: decimals in the language without groups, choices by their names. */
+/** The text of a cell as it is edited: decimals in the language without groups, choices by their names. */
 export function inputText<Row>(column: GridColumn<Row>, value: GridValue, language: CellLanguage, row?: Row): string {
   if (isInvalidInput(value)) {
     return value.invalid;
@@ -32,6 +36,17 @@ export function inputText<Row>(column: GridColumn<Row>, value: GridValue, langua
     return value === '' ? '' : column.labelOf(value, row);
   }
   return column.type === 'decimal' && isCanonicalDecimal(value) ? decimalToInput(language.locale, value) : value;
+}
+
+/** W06.2: the same for the clipboard, which `parseCell` reads back as it was: a name with a separator is in quotes. */
+export function copiedText<Row>(column: GridColumn<Row>, value: GridValue, language: CellLanguage, row?: Row): string {
+  return column.type === 'choices' && typeof value === 'object' && !isInvalidInput(value)
+    ? value.map((id) => column.labelOf(id, row)).map((name) => (CHOICE_NEEDS_QUOTES.test(name) ? quoted(name) : name)).join(', ')
+    : inputText(column, value, language, row);
+}
+
+function quoted(text: string): string {
+  return `"${text.replaceAll('"', '""')}"`;
 }
 
 /** Compares names by the rules of the server; a paste compares the same names again and again. */
@@ -95,21 +110,34 @@ function readBoolean(text: string, language: CellLanguage, keyOf: NameKey): bool
   return word === keyOf(language.no) || FALSE_WORDS.includes(word) ? false : undefined;
 }
 
+/**
+ * The choices a text names. Every separator outside quotes divides it; only where that leaves a part without a name can
+ * a longer part be one (`Salt, fine`).
+ */
 function readChoices(options: readonly GridOption[], text: string, keyOf: NameKey): readonly string[] | undefined {
-  const ids = new Set<string>();
-  let rest = text.replace(LEADING_SEPARATORS, '');
-  while (rest !== '') {
-    // a name may hold a comma itself: the longest text that names an option counts
-    const ends = [...rest.matchAll(SEPARATORS)].map(({ index }) => index).concat(rest.length).reverse();
-    const [end, id] = ends.map((place) => [place, idNamed(options, rest.slice(0, place).trim(), keyOf)] as const)
-      .find(([, named]) => named !== undefined) ?? [];
-    if (id === undefined) {
-      return undefined;
+  const parts = [...text.matchAll(CHOICE)].map(({ 0: whole, 1: name, 2: separator = '', index }) => ({ start: index,
+    end: index + whole.length - separator.length, name: name?.replaceAll('""', '"') }))
+    .filter(({ start, end }) => text.slice(start, end).trim() !== '');
+  const hopeless = new Set<number>();
+
+  function from(first: number): readonly string[] | undefined {
+    const part = parts[first];
+    if (part === undefined || hopeless.has(first)) {
+      return part === undefined ? [] : undefined;
     }
-    ids.add(id);
-    rest = rest.slice(end).replace(LEADING_SEPARATORS, '');
+    for (let last = first; last === first || (part.name === undefined && parts[last]?.name === undefined
+      && last < parts.length); last += 1) {
+      const id = idNamed(options, part.name ?? text.slice(part.start, parts[last]?.end).trim(), keyOf);
+      const rest = id === undefined ? undefined : from(last + 1);
+      if (id !== undefined && rest !== undefined) {
+        return [id, ...rest];
+      }
+    }
+    hopeless.add(first);
+    return undefined;
   }
-  return [...ids];
+  const ids = from(0);
+  return ids === undefined ? undefined : [...new Set(ids)];
 }
 
 /**
@@ -145,7 +173,7 @@ export function clipboardText(cell: string): string {
   if (cell === '') {
     return '\n';
   }
-  return NEEDS_QUOTES.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  return NEEDS_QUOTES.test(cell) ? quoted(cell) : cell;
 }
 
 /**

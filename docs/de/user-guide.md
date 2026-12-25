@@ -92,9 +92,11 @@ und wieder löschen. Die Seite merkt sich Spalten, Reihenfolge, Filter und Seite
 **Kopieren und Einfügen.** Strg+C kopiert den Inhalt einer Zelle. Strg+V fügt einen Bereich aus einer
 Tabellenkalkulation ab der aktuellen Zelle ein. Zahlen werden in der Sprache der Oberfläche gelesen: auf Deutsch mit
 Dezimalkomma, auf Englisch mit Dezimalpunkt. Gruppen, Einheiten, Lagerorte und andere Auswahlen werden mit ihrem Namen
-angegeben, Einheiten auch mit ihrer Abkürzung, mehrere Kennzeichen durch Kommas getrennt. Die Zeile über der Tabelle
-nennt, wie viele Zellen eingefügt wurden, außerhalb der Tabelle lagen oder nicht änderbar waren. Was sich nicht lesen
-lässt, bleibt wie eingefügt in seiner Zelle stehen und ist als Fehler markiert.
+angegeben, Einheiten auch mit ihrer Abkürzung, mehrere Kennzeichen durch Kommas getrennt; ein Kennzeichen, dessen Name
+selbst ein Komma, ein Semikolon oder ein Anführungszeichen enthält, wird in Anführungszeichen (") kopiert. Eingefügte
+Zellen werden gemeinsam beurteilt, nach dem, was alle zusammen aus den Lebensmitteln machen. Die Zeile über der
+Tabelle nennt, wie viele Zellen eingefügt wurden, außerhalb der Tabelle lagen oder nicht änderbar waren. Was sich
+nicht lesen lässt, bleibt wie eingefügt in seiner Zelle stehen und ist als Fehler markiert.
 
 **Ein Feld für viele Lebensmittel.** Wählen Sie Zeilen in der ersten Spalte aus, mit der Umschalttaste einen Bereich
 oder alle Zeilen dieser Seite. Wählen Sie dann über der Tabelle das Feld und den neuen Wert und drücken Sie „Auf
@@ -122,11 +124,14 @@ fragt die Seite zuerst und speichert die ersten 500; die übrigen bleiben offen,
 späterer Schritt abgelehnt, bleiben die früheren gespeichert.
 
 **Hat jemand anderes dieselben Lebensmittel geändert,** wird nichts gespeichert. Die Tabelle zeigt dann deren
-aktuellen Stand mit Ihren Änderungen darüber. Zellen, die beide geändert haben, werden aufgeführt: Übernehmen Sie den
-anderen Wert oder speichern Sie erneut. Bevor Ihre Werte die von anderen ersetzen, fragt die Seite nach und nennt die
-Zahl der betroffenen Zellen. Die Änderungen an einem inzwischen gelöschten Lebensmittel lassen sich nur verwerfen.
-Lässt sich der aktuelle Stand nicht lesen, sagt die Seite das und bietet „Erneut versuchen“ an; Ihre Änderungen
-bleiben.
+aktuellen Stand mit Ihren Änderungen darüber. Jeder Wert von anderen, den das Speichern ersetzen würde, wird mit
+diesem Wert aufgeführt: Übernehmen Sie den anderen Wert oder speichern Sie erneut. Die Liste nennt auch Werte, die
+eine Ihrer Änderungen leert, zum Beispiel Tage, die jemand anderes eingetragen hat, während Sie „Läuft nicht ab“ auf
+„Ja“ gesetzt haben; um sie zu behalten, nehmen Sie Ihre eigene Änderung zurück. Eine Zelle bleibt aufgeführt, bis sie
+den Wert des anderen zeigt oder gespeichert ist, auch wenn Sie einen Schritt rückgängig machen oder etwas anderes
+eingeben. Solange es solche Zellen gibt, fragt „Speichern“ zuerst nach und nennt ihre Zahl. Die Änderungen an einem
+inzwischen gelöschten Lebensmittel lassen sich nur verwerfen. Lässt sich der aktuelle Stand nicht lesen, sagt die
+Seite das und bietet „Erneut versuchen“ an; Ihre Änderungen bleiben.
 
 **Verlassen.** „Änderungen verwerfen“, das Verlassen der Seite, das Abmelden und das Schließen des Tabs fragen zuerst
 nach, solange Änderungen offen sind.

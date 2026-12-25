@@ -34,7 +34,7 @@ const TABLE_ID = 'products-bulk';
 const FIRST_NUTRIENT = 'nutrition.energyKcal';
 
 const lists = useProductChoiceLists();
-const choices = useBulkChoices(lists, useBulkParents(lists.parents, () => edits.entered('parentProductId')));
+const choices = useBulkChoices(lists, useBulkParents(lists.parents, (column) => edits.entered(column)));
 const failed = useCombinedFailure([
   { label: textKey('web.products.group'), list: lists.groups },
   { label: textKey('web.products.parent'), list: lists.parents },

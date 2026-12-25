@@ -1,5 +1,5 @@
-import { computed } from 'vue';
-import type { GridValue } from '@/shared/list/grid';
+import { computed, type ComputedRef } from 'vue';
+import type { GridOption, GridValue } from '@/shared/list/grid';
 import type { ReferenceList } from '@/shared/record';
 import type { Product } from './productsApi';
 
@@ -7,31 +7,49 @@ import type { Product } from './productsApi';
 export interface BulkParents {
   /** The product is the parent of others, or becomes it by an open change. */
   hasChildren(product: Product): boolean;
-  /** An open change gives the product a parent of its own (one that has a parent saved is not in the list of parents). */
-  getsParent(id: string): boolean;
+  /** An open change gives the product a parent of its own or deactivates it: it cannot be chosen any more. */
+  isRuledOut(id: string): boolean;
+  /** Products only an open change makes a possible parent (one that loses its own, one that is activated), by id. */
+  readonly added: ComputedRef<ReadonlyMap<string, GridOption>>;
 }
 
-/** `entered`: the open changes of the column "parent product", by product. */
+interface Changes {
+  key: string;
+  childrenMore: ReadonlyMap<string, number>;
+  ruledOut: ReadonlySet<string>;
+  added: ReadonlyMap<string, GridOption>;
+}
+
+type Entered = ReadonlyMap<number, { row: Product; value: GridValue }>;
+
+/** `entered`: the open changes of a column, by product. */
 export function useBulkParents(parents: ReferenceList<Product>,
-  entered: () => ReadonlyMap<number, { row: Product; value: GridValue }>): BulkParents {
+  entered: (column: 'parentProductId' | 'active') => Entered): BulkParents {
   /** The open changes that matter; the same object while they are the same, so that no other change draws all rows. */
-  const changes = computed<{ key: string; childrenMore: ReadonlyMap<string, number>; withParent: ReadonlySet<string> }>((old) => {
-    const moved = [...entered()].flatMap(([id, { row, value }]) => {
-      const saved = String(row.parentProduct?.id ?? '');
-      return typeof value === 'string' && value !== saved ? [{ id: String(id), saved, value }] : [];
+  const changes = computed<Changes>((old) => {
+    const [parentOf, activeOf] = [entered('parentProductId'), entered('active')];
+    const changed = [...new Map([...parentOf, ...activeOf])].flatMap(([id, { row }]) => {
+      const saved = { parent: String(row.parentProduct?.id ?? ''), active: row.active };
+      const [parent, active] = [parentOf.get(id)?.value, activeOf.get(id)?.value];
+      const now = { parent: typeof parent === 'string' ? parent : saved.parent,
+        active: typeof active === 'boolean' ? active : saved.active };
+      return now.parent === saved.parent && now.active === saved.active ? []
+        : [{ id: String(id), name: row.name, saved, now }];
     });
-    const key = JSON.stringify(moved);
+    const key = JSON.stringify(changed);
     if (old?.key === key) {
       return old;
     }
     const childrenMore = new Map<string, number>();
-    const count = (parent: string, by: number): Map<string, number> =>
-      childrenMore.set(parent, (childrenMore.get(parent) ?? 0) + by);
-    moved.forEach(({ saved, value }) => {
-      count(saved, -1);
-      count(value, 1);
+    changed.forEach(({ saved, now }) => {
+      childrenMore.set(saved.parent, (childrenMore.get(saved.parent) ?? 0) - 1);
+      childrenMore.set(now.parent, (childrenMore.get(now.parent) ?? 0) + 1);
     });
-    return { key, childrenMore, withParent: new Set(moved.filter(({ value }) => value !== '').map(({ id }) => id)) };
+    const possible = ({ parent, active }: { parent: string; active: boolean }): boolean => parent === '' && active;
+    return { key, childrenMore,
+      ruledOut: new Set(changed.filter(({ now }) => !possible(now)).map(({ id }) => id)),
+      added: new Map(changed.filter(({ saved, now }) => possible(now) && !possible(saved))
+        .map(({ id, name }) => [id, { value: id, label: name }])) };
   });
   /** Read again after a save, unlike the rows of the page. */
   const savedChildren = computed(() => new Map(parents.records.value?.map(({ id, usage }) => [id, usage.children])));
@@ -39,6 +57,7 @@ export function useBulkParents(parents: ReferenceList<Product>,
   return {
     hasChildren: ({ id, usage }) =>
       (savedChildren.value.get(id) ?? usage.children) + (changes.value.childrenMore.get(String(id)) ?? 0) > 0,
-    getsParent: (id) => changes.value.withParent.has(id),
+    isRuledOut: (id) => changes.value.ruledOut.has(id),
+    added: computed(() => changes.value.added),
   };
 }

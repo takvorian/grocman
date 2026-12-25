@@ -94,6 +94,13 @@ describe('the test server of products (FM-P, FM-NU, FM-K-4)', () => {
     expect(products.map(({ name, version }) => [name, version])).toEqual([['Flour', 2], ['Milk', 2], ['Blue cheese', 1]]);
   });
 
+  it('FM-P-7, FM-P-2: a parent is judged as active or not by what the same change makes of it', async () => {
+    const change = (active: boolean, parent: number) => answer('PATCH', PRODUCTS_PATH, { products: [
+      { id: 2, version: 0, parentProductId: parent }, { id: parent, version: 0, active }] });
+    expect(await (await change(false, 5)).json()).toMatchObject({ errors: [{ field: 'products[0].parentProductId', code: 'REFERENCE_INACTIVE' }] });
+    expect((await change(true, 6)).status).toBe(200);
+  });
+
   it('FM-P-7, FM-P-2, FM-NU-4: a bulk change is judged by its result; null clears, warnings come with the answer', async () => {
     const response = await answer('PATCH', PRODUCTS_PATH, { products: [
       { id: 1, version: 0, name: 'Flour', description: null, nutrition: { saturatedFat: 9, salt: null } },
