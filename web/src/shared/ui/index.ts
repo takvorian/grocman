@@ -34,6 +34,8 @@ export { default as UiSegmented } from './UiSegmented.vue';
 export { default as UiSelect } from './UiSelect.vue';
 export { default as UiSelectField } from './UiSelectField.vue';
 export { default as UiTabs, type TabItem } from './UiTabs.vue';
+/** W05.1: marks an input whose value was filled in for the user; its hint says from where. */
+export const PREFILLED_FIELD_CLASS = 'ui-field-prefilled';
 export { default as UiTextArea } from './UiTextArea.vue';
 export { default as UiTextField } from './UiTextField.vue';
 export { default as UiTimeField } from './UiTimeField.vue';
