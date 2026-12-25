@@ -15,8 +15,8 @@ public enum RecordUse {
     /** Products with the unit as stock, purchase, consume or nutrition reference unit (this module). */
     UNIT_PRODUCTS(RecordKind.UNIT),
     /**
-     * Any other use: barcodes with a content in the unit (this module), bookings, recipe ingredients, shopping list
-     * items.
+     * Any other use: barcodes with a content in the unit and prices (this module), bookings, recipe ingredients,
+     * shopping list items.
      */
     UNIT_OTHER(RecordKind.UNIT),
 
@@ -36,8 +36,8 @@ public enum RecordUse {
     /** Products whose default store it is (products, M1; W10.1). */
     STORE_PRODUCTS(RecordKind.STORE),
     /**
-     * Any other use: barcodes sold there (this module), stock entries, prices, receipts, receipt aliases, shopping list
-     * items.
+     * Any other use: barcodes sold there and prices (this module), stock entries, receipts, receipt aliases, shopping
+     * list items.
      */
     STORE_OTHER(RecordKind.STORE),
     /** Products in the group (products, M1; W10.3). */

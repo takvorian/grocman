@@ -24,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
  * (stock, bookings, recipes, shopping) reports it with a {@link RecordUseCounter} for one of the {@code PRODUCT_…}
  * uses of {@link RecordUse} and a foreign key to {@code product(id)}.
  *
- * <p>Barcodes ({@link ProductBarcodeService}), conversions and state transitions ({@link ProductTransitionService})
- * belong to the product and are deleted with it; they are no use that keeps it (FM-P-8 names stock, bookings, recipes
+ * <p>Barcodes ({@link ProductBarcodeService}), conversions, state transitions ({@link ProductTransitionService}) and
+ * prices ({@link ProductPriceService}) belong to the product and are deleted with it; they are no use that keeps it (FM-P-8 names stock, bookings, recipes
  * and shopping). Every save of a product brings the conversions of its barcodes in line with its units (FM-P-4,
  * {@link BarcodeConversions}).
  *
@@ -145,8 +145,8 @@ public class ProductService {
     }
 
     /**
-     * Deletes a product that nothing uses, with its tags, picture, barcodes, conversions and state
-     * transitions (FM-P-8, {@link ProductBelongings}).
+     * Deletes a product that nothing uses, with its tags, picture, barcodes, conversions, state transitions and
+     * prices (FM-P-8, {@link ProductBelongings}).
      *
      * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product does not exist
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION}, or

@@ -1,9 +1,12 @@
 package de.tiktak.grocman.masterdata.config;
 
+import de.tiktak.grocman.masterdata.domain.PriceHistoryPeriod;
+import de.tiktak.grocman.masterdata.domain.PriceSettings;
 import de.tiktak.grocman.masterdata.domain.ProductSettings;
 import de.tiktak.grocman.masterdata.domain.RecordUse;
 import de.tiktak.grocman.masterdata.domain.RecordUseCounter;
 import de.tiktak.grocman.masterdata.persistence.ProductBarcodeRepository;
+import de.tiktak.grocman.masterdata.persistence.ProductPriceRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductTransitionRepository;
 import de.tiktak.grocman.setting.domain.SettingDefinition;
@@ -11,8 +14,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Wiring of the products: their default settings (FM-SET, FM-P-1) and what they and their barcodes use of other master
- * data (FM-P-8).
+ * Wiring of the products: their settings (FM-SET, FM-P-1, FM-PR-6) and what they, their barcodes, transitions and prices
+ * use of other master data (FM-P-8).
  */
 @Configuration(proxyBeanMethods = false)
 public class ProductsConfig {
@@ -85,5 +88,20 @@ public class ProductsConfig {
     @Bean
     RecordUseCounter productChildUses(ProductRepository products) {
         return RecordUseCounter.of(RecordUse.PRODUCT_CHILDREN, products::countByParents);
+    }
+
+    @Bean
+    SettingDefinition<PriceHistoryPeriod> priceHistoryPeriodSetting() {
+        return PriceSettings.HISTORY_PERIOD;
+    }
+
+    @Bean
+    RecordUseCounter priceStoreUses(ProductPriceRepository prices) {
+        return RecordUseCounter.of(RecordUse.STORE_OTHER, prices::countByStores);
+    }
+
+    @Bean
+    RecordUseCounter priceUnitUses(ProductPriceRepository prices) {
+        return RecordUseCounter.of(RecordUse.UNIT_OTHER, prices::countByUnits);
     }
 }

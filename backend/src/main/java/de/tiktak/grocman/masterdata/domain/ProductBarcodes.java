@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.masterdata.persistence.ProductBarcodeRepository;
+import de.tiktak.grocman.masterdata.persistence.ProductPriceRepository;
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.util.ArrayList;
@@ -40,13 +41,15 @@ class ProductBarcodes {
     private final UnitRepository units;
     private final StoreRepository stores;
     private final BarcodeConversions conversions;
+    private final ProductPriceRepository prices;
 
     ProductBarcodes(ProductBarcodeRepository barcodes, UnitRepository units, StoreRepository stores,
-            BarcodeConversions conversions) {
+            BarcodeConversions conversions, ProductPriceRepository prices) {
         this.barcodes = barcodes;
         this.units = units;
         this.stores = stores;
         this.conversions = conversions;
+        this.prices = prices;
     }
 
     /**
@@ -140,8 +143,9 @@ class ProductBarcodes {
         updateConversions(barcodes.findByProductIdIn(products.stream().map(Product::getId).toList()));
     }
 
-    /** Deletes a barcode with its conversion. */
+    /** Deletes a barcode with its conversion; the prices of the package stay without it (FM-PR-8). */
     void delete(ProductBarcode barcode) {
+        prices.findByProductBarcodeId(barcode.getId()).forEach(ProductPrice::forgetBarcode);
         conversions.remove(List.of(barcode));
         barcodes.delete(barcode);
         barcodes.flush();

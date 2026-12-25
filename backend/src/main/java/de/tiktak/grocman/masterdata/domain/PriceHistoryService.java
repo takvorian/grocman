@@ -1,0 +1,165 @@
+package de.tiktak.grocman.masterdata.domain;
+
+import de.tiktak.grocman.common.domain.TimePrecision;
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.masterdata.persistence.ProductPriceRepository;
+import de.tiktak.grocman.masterdata.persistence.ProductPriceSpecifications;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.masterdata.persistence.UnitRepository;
+import de.tiktak.grocman.setting.domain.SettingsService;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Reads prices: the history of a product with its key figures (FM-PR-6) and the last price (FM-PR-5) for other modules.
+ * Excluded entries are shown but never count (FM-PR-4); dishes have no prices (FM-PR-8).
+ */
+@Service
+public class PriceHistoryService {
+
+    static final String FROM_FIELD = "from";
+    static final String TO_FIELD = "to";
+    static final String UNIT_FIELD = "unit";
+    /** The latest entry last; ids grow in the order the entries are recorded. */
+    private static final Comparator<ProductPrice> CHRONOLOGICAL = Comparator.comparing(ProductPrice::getPriceDate)
+            .thenComparing(ProductPrice::getId);
+
+    private final ProductPriceRepository prices;
+    private final ProductRepository products;
+    private final UnitRepository units;
+    private final UnitService unitService;
+    private final PriceConversions conversions;
+    private final SettingsService settings;
+    private final InstallationCalendar calendar;
+
+    PriceHistoryService(ProductPriceRepository prices, ProductRepository products, UnitRepository units,
+            UnitService unitService, PriceConversions conversions, SettingsService settings,
+            InstallationCalendar calendar) {
+        this.prices = prices;
+        this.products = products;
+        this.units = units;
+        this.unitService = unitService;
+        this.conversions = conversions;
+        this.settings = settings;
+        this.calendar = calendar;
+    }
+
+    /** The first and the last day; {@code null}: no limit. */
+    private record Period(@Nullable LocalDate from, @Nullable LocalDate to) {
+    }
+
+    /**
+     * The price history of a product, active or not.
+     *
+     * @throws NotFoundException 404 when the product does not exist
+     * @throws ValidationException 400 {@code INVALID} for a day no database can store, {@code PERIOD_REVERSED} on
+     *     {@value #TO_FIELD}, {@code UNIT_UNKNOWN} on {@value #UNIT_FIELD}
+     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code CONVERSION_NOT_FOUND} when the present
+     *     stock unit does not convert into the unit asked for (FM-U-4)
+     */
+    @Transactional(readOnly = true)
+    public PriceHistory history(long productId, PriceHistoryQuery query) {
+        Product product = NamedRecords.find(products, productId);
+        Period period = period(query);
+        Unit unit = unit(product, query.unit());
+        List<PriceHistory.Entry> entries = entries(find(product, period, query.storeId()), unit.getId());
+        List<BigDecimal> counted = entries.stream().filter(PriceHistory.Entry::counts).map(PriceHistory.Entry::price)
+                .toList();
+        return new PriceHistory(period.from(), period.to(), UnitSummary.of(unit), entries,
+                PriceStatistics.of(counted).orElse(null));
+    }
+
+    private List<ProductPrice> find(Product product, Period period, @Nullable Long storeId) {
+        if (product.getKind() == ProductKind.DISH) {
+            return List.of();
+        }
+        return prices.findAll(ProductPriceSpecifications.matching(product.getId(), period.from(), period.to(),
+                storeId)).stream().sorted(CHRONOLOGICAL).toList();
+    }
+
+    private List<PriceHistory.Entry> entries(List<ProductPrice> found, long unitId) {
+        List<Optional<BigDecimal>> converted = conversions.convert(found, price -> unitId);
+        List<PriceHistory.Entry> entries = new ArrayList<>();
+        for (int index = 0; index < found.size(); index++) {
+            entries.add(new PriceHistory.Entry(ProductPriceView.of(found.get(index)),
+                    converted.get(index).orElse(null)));
+        }
+        return entries;
+    }
+
+    /** Days are inclusive; "today" is the day of the installation (Q-NF-5). */
+    private Period period(PriceHistoryQuery query) {
+        LocalDate from = TimePrecision.requireStorable(FROM_FIELD, query.from());
+        LocalDate to = TimePrecision.requireStorable(TO_FIELD, query.to());
+        if (from == null && to == null) {
+            return new Period(settings.value(PriceSettings.HISTORY_PERIOD).firstDay(calendar.today()), null);
+        }
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new ValidationException(new FieldViolation(TO_FIELD, ErrorCodes.FIELD_PERIOD_REVERSED));
+        }
+        return new Period(from, to);
+    }
+
+    private Unit unit(Product product, @Nullable String named) {
+        if (named == null) {
+            return product.getStockUnit();
+        }
+        Unit unit = units.getReferenceById(unitService.requireReferenced(new UnitReference(UNIT_FIELD, named)).id());
+        conversions.requireConvertible(product, unit);
+        return unit;
+    }
+
+    /**
+     * The last price of a product per present stock unit (FM-PR-5); of several on the same day the one recorded last.
+     * What counts is described at {@link #lastPrices}.
+     *
+     * @param storeId only prices of this store; {@code null}: of any store or none
+     * @return empty for an unknown product, a dish and a product without a price that counts
+     */
+    @Transactional(readOnly = true)
+    public Optional<LastPrice> lastPrice(long productId, @Nullable Long storeId) {
+        return Optional.ofNullable(lastPrices(List.of(productId), storeId).get(productId));
+    }
+
+    /**
+     * The last prices of many products, with the same number of queries however many. A price recorded in an earlier
+     * stock unit is converted; one that cannot be converted is passed over, as in the key figures of the history.
+     *
+     * @return by product id; products without a price that counts are missing
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, LastPrice> lastPrices(Collection<Long> productIds, @Nullable Long storeId) {
+        if (productIds.isEmpty()) {
+            return Map.of();
+        }
+        List<ProductPrice> latest = (storeId == null ? prices.findLatestPerUnit(productIds)
+                : prices.findLatestPerUnitInStore(productIds, storeId)).stream().sorted(CHRONOLOGICAL).toList();
+        List<Optional<BigDecimal>> converted = conversions.convert(latest,
+                price -> price.getProduct().getStockUnit().getId());
+        Map<Long, LastPrice> last = new HashMap<>();
+        for (int index = 0; index < latest.size(); index++) {
+            ProductPrice price = latest.get(index);
+            converted.get(index).ifPresent(perUnit -> last.put(price.getProduct().getId(), lastPrice(price, perUnit)));
+        }
+        return last;
+    }
+
+    private static LastPrice lastPrice(ProductPrice price, BigDecimal perUnit) {
+        Store store = price.getStore();
+        return new LastPrice(price.getId(), price.getPriceDate(), store == null ? null : RecordRef.of(store), perUnit,
+                UnitSummary.of(price.getProduct().getStockUnit()), price.isDiscounted());
+    }
+}

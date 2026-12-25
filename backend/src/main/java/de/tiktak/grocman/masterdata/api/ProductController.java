@@ -152,10 +152,10 @@ public class ProductController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(operationId = "deleteProduct", summary = "Delete a product that nothing uses, with its picture, "
-            + "barcodes, conversions and state transitions",
+            + "barcodes, conversions, state transitions and prices",
             description = "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items "
                     + "(deactivate it instead), 409 CONCURRENT_MODIFICATION. Its state transitions "
-                    + "(product-transitions) do not keep it: they are deleted with it.")
+                    + "(product-transitions) and prices do not keep it: they are deleted with it.")
     public void delete(@PathVariable long id,
             @Parameter(description = MasterDataApi.VERSION_DESCRIPTION)
             @RequestParam(required = false) @Nullable Long version,
