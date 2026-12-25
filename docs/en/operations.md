@@ -165,7 +165,7 @@ server must not send anything to the internet, deactivate all services: products
   before you test them.
 - **Credentials:** a stored key or header value is never shown, only "Stored". "Change" replaces it, "Remove" deletes
   the key; both take effect when you save. A header value is deleted with its header. If you rename a header, enter its
-  value again.
+  value again; if it gets the name of a removed one, it takes over that one's stored value.
 
 - **Shipped services:** Open Food Facts, Open Beauty Facts, Open Products Facts and Open Pet Food Facts, all active,
   without key. They can be deactivated and reordered, not deleted.
