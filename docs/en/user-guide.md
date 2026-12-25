@@ -68,17 +68,17 @@ scanner or the keyboard enters it.
 
 - **Barcode.** A scan searches at once; after typing, press Enter or "Search". Your own products come first: if the
   barcode belongs to one of them, the page leads there and creates no second one. Otherwise the active barcode services
-  are asked, and the page says what each of them answered. The search can be stopped at any time. It only fills in fields
-  you have not filled in yourself; each of them is marked "From the barcode search" and can be changed. If one of
+  are asked, and the page says what each of them answered. The search can be stopped at any time. It only fills in
+  fields you have not filled in yourself; each of them is marked "From the barcode search" and can be changed. If one of
   your products has a similar name, the barcode can be added to it instead.
 - **Another barcode.** What the search filled in belongs to its barcode, and so do the content of the package and the
-  choice of the picture: change or clear the barcode, and they go from the page. What you entered elsewhere stays. Put the
-  barcode right again, and they come back.
+  choice of the picture: change or clear the barcode, and they go from the page. What you entered elsewhere stays. Put
+  the barcode right again, and they come back.
 - **Without a barcode.** Leave the field empty and go on with the name.
-- **Master data.** The page shows the most important fields, "Show all fields" the others. Locations and shelf life
-  come from the active food created last in the same group (dishes do not count), or else from the settings. What you enter always wins, then the
-  search, then the last product, then the settings. The nutrition values found are folded away; please compare them
-  with the package.
+- **Master data.** The page shows the most important fields, "Show all fields" the others. Locations and shelf life come
+  from the active food created last in the same group (dishes do not count), or else from the settings. What you enter
+  always wins, then the search, then the last product, then the settings. The nutrition values found are folded away;
+  please compare them with the package.
 - **Package size and picture.** Amount and unit say what is in the package with this barcode. Together with the purchase
   unit they become a conversion for this barcode only; the page shows it before you save. The picture of the service is
   copied to your own server when you save. Until then you can see it only on the page of the service.
