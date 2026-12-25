@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddToPrintListData, AddToPrintListErrors, AddToPrintListResponses, ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, ClearPrintListData, ClearPrintListErrors, ClearPrintListResponses, CopyProductTransitionData, CopyProductTransitionErrors, CopyProductTransitionResponses, CreateActionData, CreateActionErrors, CreateActionResponses, CreateContainerTypeData, CreateContainerTypeErrors, CreateContainerTypeResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLabelFormatData, CreateLabelFormatErrors, CreateLabelFormatResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateLocationData, CreateLocationErrors, CreateLocationResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateProductBarcodeData, CreateProductBarcodeErrors, CreateProductBarcodeResponses, CreateProductData, CreateProductErrors, CreateProductGroupData, CreateProductGroupErrors, CreateProductGroupResponses, CreateProductResponses, CreateProductTransitionData, CreateProductTransitionErrors, CreateProductTransitionResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStoreData, CreateStoreErrors, CreateStoreResponses, CreateUnitConversionData, CreateUnitConversionErrors, CreateUnitConversionResponses, CreateUnitData, CreateUnitErrors, CreateUnitResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteActionData, DeleteActionErrors, DeleteActionResponses, DeleteContainerTypeData, DeleteContainerTypeErrors, DeleteContainerTypeResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLabelFormatData, DeleteLabelFormatErrors, DeleteLabelFormatResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteLocationData, DeleteLocationErrors, DeleteLocationResponses, DeleteProductBarcodeData, DeleteProductBarcodeErrors, DeleteProductBarcodeResponses, DeleteProductData, DeleteProductErrors, DeleteProductGroupData, DeleteProductGroupErrors, DeleteProductGroupResponses, DeleteProductResponses, DeleteProductTransitionData, DeleteProductTransitionErrors, DeleteProductTransitionResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStoreData, DeleteStoreErrors, DeleteStoreResponses, DeleteUnitConversionData, DeleteUnitConversionErrors, DeleteUnitConversionResponses, DeleteUnitData, DeleteUnitErrors, DeleteUnitResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportProductsData, ExportProductsErrors, ExportProductsResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, FindBarcodeData, FindBarcodeErrors, FindBarcodeResponses, GetActionData, GetActionErrors, GetActionResponses, GetContainerTypeData, GetContainerTypeErrors, GetContainerTypeResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetLabelFormatData, GetLabelFormatErrors, GetLabelFormatResponses, GetLabelFormatTestPageData, GetLabelFormatTestPageErrors, GetLabelFormatTestPageResponses, GetLocationData, GetLocationErrors, GetLocationResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetPrintListData, GetPrintListErrors, GetPrintListResponses, GetProductBarcodeData, GetProductBarcodeErrors, GetProductBarcodeResponses, GetProductData, GetProductErrors, GetProductGroupData, GetProductGroupErrors, GetProductGroupOrderData, GetProductGroupOrderErrors, GetProductGroupOrderResponses, GetProductGroupResponses, GetProductNutritionData, GetProductNutritionErrors, GetProductNutritionResponses, GetProductQrCodeData, GetProductQrCodeErrors, GetProductQrCodeResponses, GetProductResponses, GetProductTransitionData, GetProductTransitionErrors, GetProductTransitionResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStoreData, GetStoreErrors, GetStoreResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUnitConversionData, GetUnitConversionErrors, GetUnitConversionResponses, GetUnitData, GetUnitErrors, GetUnitResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportProductsData, ImportProductsErrors, ImportProductsResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListActionsData, ListActionsErrors, ListActionsResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListContainerTypesData, ListContainerTypesErrors, ListContainerTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListLabelFormatsData, ListLabelFormatsErrors, ListLabelFormatsResponses, ListLocationsData, ListLocationsErrors, ListLocationsResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListProductBarcodesData, ListProductBarcodesErrors, ListProductBarcodesResponses, ListProductGroupsData, ListProductGroupsErrors, ListProductGroupsResponses, ListProductsData, ListProductsErrors, ListProductsResponses, ListProductTransitionsData, ListProductTransitionsErrors, ListProductTransitionsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListStatesData, ListStatesErrors, ListStatesResponses, ListStoresData, ListStoresErrors, ListStoresResponses, ListTextAreasData, ListTextAreasErrors, ListTextAreasResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUnitConversionsData, ListUnitConversionsErrors, ListUnitConversionsResponses, ListUnitsData, ListUnitsErrors, ListUnitsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PatchProductsData, PatchProductsErrors, PatchProductsResponses, PrintLabelsData, PrintLabelsErrors, PrintLabelsResponses, PutViewData, PutViewErrors, PutViewResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveFromPrintListData, RemoveFromPrintListErrors, RemoveFromPrintListResponses, RemoveProductPictureData, RemoveProductPictureErrors, RemoveProductPictureResponses, RemoveStoreLogoData, RemoveStoreLogoErrors, RemoveStoreLogoResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderContainerTypesData, ReorderContainerTypesErrors, ReorderContainerTypesResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ReorderLocationsData, ReorderLocationsErrors, ReorderLocationsResponses, ReorderStoresData, ReorderStoresErrors, ReorderStoresResponses, ReplaceProductPictureData, ReplaceProductPictureErrors, ReplaceProductPictureResponses, ReplaceStoreLogoData, ReplaceStoreLogoErrors, ReplaceStoreLogoResponses, ResetProductGroupOrderData, ResetProductGroupOrderErrors, ResetProductGroupOrderResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, ResolveScanData, ResolveScanErrors, ResolveScanResponses, ResolveUnitConversionData, ResolveUnitConversionErrors, ResolveUnitConversionResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveProductGroupOrderData, SaveProductGroupOrderErrors, SaveProductGroupOrderResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TextsData, TextsErrors, TextsResponses, UpdateActionData, UpdateActionErrors, UpdateActionResponses, UpdateContainerTypeData, UpdateContainerTypeErrors, UpdateContainerTypeResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLabelFormatData, UpdateLabelFormatErrors, UpdateLabelFormatResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateLocationData, UpdateLocationErrors, UpdateLocationResponses, UpdatePrintListEntryData, UpdatePrintListEntryErrors, UpdatePrintListEntryResponses, UpdateProductBarcodeData, UpdateProductBarcodeErrors, UpdateProductBarcodeResponses, UpdateProductData, UpdateProductErrors, UpdateProductGroupData, UpdateProductGroupErrors, UpdateProductGroupResponses, UpdateProductResponses, UpdateProductTransitionData, UpdateProductTransitionErrors, UpdateProductTransitionResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStoreData, UpdateStoreErrors, UpdateStoreResponses, UpdateUnitConversionData, UpdateUnitConversionErrors, UpdateUnitConversionResponses, UpdateUnitData, UpdateUnitErrors, UpdateUnitResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
+import type { AddToPrintListData, AddToPrintListErrors, AddToPrintListResponses, ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, ClearPrintListData, ClearPrintListErrors, ClearPrintListResponses, CopyProductTransitionData, CopyProductTransitionErrors, CopyProductTransitionResponses, CreateActionData, CreateActionErrors, CreateActionResponses, CreateBarcodeProviderData, CreateBarcodeProviderErrors, CreateBarcodeProviderResponses, CreateContainerTypeData, CreateContainerTypeErrors, CreateContainerTypeResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLabelFormatData, CreateLabelFormatErrors, CreateLabelFormatResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateLocationData, CreateLocationErrors, CreateLocationResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateProductBarcodeData, CreateProductBarcodeErrors, CreateProductBarcodeResponses, CreateProductData, CreateProductErrors, CreateProductGroupData, CreateProductGroupErrors, CreateProductGroupResponses, CreateProductResponses, CreateProductTransitionData, CreateProductTransitionErrors, CreateProductTransitionResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStoreData, CreateStoreErrors, CreateStoreResponses, CreateUnitConversionData, CreateUnitConversionErrors, CreateUnitConversionResponses, CreateUnitData, CreateUnitErrors, CreateUnitResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteActionData, DeleteActionErrors, DeleteActionResponses, DeleteBarcodeProviderData, DeleteBarcodeProviderErrors, DeleteBarcodeProviderResponses, DeleteContainerTypeData, DeleteContainerTypeErrors, DeleteContainerTypeResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLabelFormatData, DeleteLabelFormatErrors, DeleteLabelFormatResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteLocationData, DeleteLocationErrors, DeleteLocationResponses, DeleteProductBarcodeData, DeleteProductBarcodeErrors, DeleteProductBarcodeResponses, DeleteProductData, DeleteProductErrors, DeleteProductGroupData, DeleteProductGroupErrors, DeleteProductGroupResponses, DeleteProductResponses, DeleteProductTransitionData, DeleteProductTransitionErrors, DeleteProductTransitionResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStoreData, DeleteStoreErrors, DeleteStoreResponses, DeleteUnitConversionData, DeleteUnitConversionErrors, DeleteUnitConversionResponses, DeleteUnitData, DeleteUnitErrors, DeleteUnitResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportProductsData, ExportProductsErrors, ExportProductsResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, FindBarcodeData, FindBarcodeErrors, FindBarcodeResponses, GetActionData, GetActionErrors, GetActionResponses, GetBarcodeProviderData, GetBarcodeProviderErrors, GetBarcodeProviderResponses, GetContainerTypeData, GetContainerTypeErrors, GetContainerTypeResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetLabelFormatData, GetLabelFormatErrors, GetLabelFormatResponses, GetLabelFormatTestPageData, GetLabelFormatTestPageErrors, GetLabelFormatTestPageResponses, GetLocationData, GetLocationErrors, GetLocationResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetPrintListData, GetPrintListErrors, GetPrintListResponses, GetProductBarcodeData, GetProductBarcodeErrors, GetProductBarcodeResponses, GetProductData, GetProductErrors, GetProductGroupData, GetProductGroupErrors, GetProductGroupOrderData, GetProductGroupOrderErrors, GetProductGroupOrderResponses, GetProductGroupResponses, GetProductNutritionData, GetProductNutritionErrors, GetProductNutritionResponses, GetProductQrCodeData, GetProductQrCodeErrors, GetProductQrCodeResponses, GetProductResponses, GetProductTransitionData, GetProductTransitionErrors, GetProductTransitionResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStoreData, GetStoreErrors, GetStoreResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUnitConversionData, GetUnitConversionErrors, GetUnitConversionResponses, GetUnitData, GetUnitErrors, GetUnitResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportProductsData, ImportProductsErrors, ImportProductsResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListActionsData, ListActionsErrors, ListActionsResponses, ListBarcodeProvidersData, ListBarcodeProvidersErrors, ListBarcodeProvidersResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListContainerTypesData, ListContainerTypesErrors, ListContainerTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListLabelFormatsData, ListLabelFormatsErrors, ListLabelFormatsResponses, ListLocationsData, ListLocationsErrors, ListLocationsResponses, ListLookupSourcesData, ListLookupSourcesErrors, ListLookupSourcesResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListProductBarcodesData, ListProductBarcodesErrors, ListProductBarcodesResponses, ListProductGroupsData, ListProductGroupsErrors, ListProductGroupsResponses, ListProductsData, ListProductsErrors, ListProductsResponses, ListProductTransitionsData, ListProductTransitionsErrors, ListProductTransitionsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListStatesData, ListStatesErrors, ListStatesResponses, ListStoresData, ListStoresErrors, ListStoresResponses, ListTextAreasData, ListTextAreasErrors, ListTextAreasResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUnitConversionsData, ListUnitConversionsErrors, ListUnitConversionsResponses, ListUnitsData, ListUnitsErrors, ListUnitsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, LookUpBarcodeData, LookUpBarcodeErrors, LookUpBarcodeResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PatchProductsData, PatchProductsErrors, PatchProductsResponses, PrintLabelsData, PrintLabelsErrors, PrintLabelsResponses, PutViewData, PutViewErrors, PutViewResponses, RecordLookupSourceData, RecordLookupSourceErrors, RecordLookupSourceResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveFromPrintListData, RemoveFromPrintListErrors, RemoveFromPrintListResponses, RemoveProductPictureData, RemoveProductPictureErrors, RemoveProductPictureResponses, RemoveStoreLogoData, RemoveStoreLogoErrors, RemoveStoreLogoResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderBarcodeProvidersData, ReorderBarcodeProvidersErrors, ReorderBarcodeProvidersResponses, ReorderContainerTypesData, ReorderContainerTypesErrors, ReorderContainerTypesResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ReorderLocationsData, ReorderLocationsErrors, ReorderLocationsResponses, ReorderStoresData, ReorderStoresErrors, ReorderStoresResponses, ReplaceProductPictureData, ReplaceProductPictureErrors, ReplaceProductPictureResponses, ReplaceStoreLogoData, ReplaceStoreLogoErrors, ReplaceStoreLogoResponses, ResetProductGroupOrderData, ResetProductGroupOrderErrors, ResetProductGroupOrderResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, ResolveScanData, ResolveScanErrors, ResolveScanResponses, ResolveUnitConversionData, ResolveUnitConversionErrors, ResolveUnitConversionResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveProductGroupOrderData, SaveProductGroupOrderErrors, SaveProductGroupOrderResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TakeLookupPictureData, TakeLookupPictureErrors, TakeLookupPictureResponses, TestBarcodeProviderData, TestBarcodeProviderErrors, TestBarcodeProviderResponses, TextsData, TextsErrors, TextsResponses, UpdateActionData, UpdateActionErrors, UpdateActionResponses, UpdateBarcodeProviderData, UpdateBarcodeProviderErrors, UpdateBarcodeProviderResponses, UpdateContainerTypeData, UpdateContainerTypeErrors, UpdateContainerTypeResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLabelFormatData, UpdateLabelFormatErrors, UpdateLabelFormatResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateLocationData, UpdateLocationErrors, UpdateLocationResponses, UpdatePrintListEntryData, UpdatePrintListEntryErrors, UpdatePrintListEntryResponses, UpdateProductBarcodeData, UpdateProductBarcodeErrors, UpdateProductBarcodeResponses, UpdateProductData, UpdateProductErrors, UpdateProductGroupData, UpdateProductGroupErrors, UpdateProductGroupResponses, UpdateProductResponses, UpdateProductTransitionData, UpdateProductTransitionErrors, UpdateProductTransitionResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStoreData, UpdateStoreErrors, UpdateStoreResponses, UpdateUnitConversionData, UpdateUnitConversionErrors, UpdateUnitConversionResponses, UpdateUnitData, UpdateUnitErrors, UpdateUnitResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -177,6 +177,160 @@ export const redeemPairingCode = <ThrowOnError extends boolean = false>(options:
  */
 export const issueToken = <ThrowOnError extends boolean = false>(options: Options<IssueTokenData, ThrowOnError>): RequestResult<IssueTokenResponses, IssueTokenErrors, ThrowOnError> => (options.client ?? client).post<IssueTokenResponses, IssueTokenErrors, ThrowOnError>({
     url: '/api/v1/auth/tokens',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * What is behind a barcode
+ *
+ * First the own products (KNOWN), then the active barcode services one after the other. Creates nothing. Can take as long as the time limits of the services together. Services that fail are part of the answer (attempts). 400 REQUIRED, BARCODE_INVALID or BARCODE_IS_LABEL on code for a text no barcode can be.
+ */
+export const lookUpBarcode = <ThrowOnError extends boolean = false>(options: Options<LookUpBarcodeData, ThrowOnError>): RequestResult<LookUpBarcodeResponses, LookUpBarcodeErrors, ThrowOnError> => (options.client ?? client).get<LookUpBarcodeResponses, LookUpBarcodeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/barcode-lookup/{code}',
+    ...options
+});
+
+/**
+ * The barcode services in the order they are asked
+ *
+ * Always all of them on one page.
+ */
+export const listBarcodeProviders = <ThrowOnError extends boolean = false>(options?: Options<ListBarcodeProvidersData, ThrowOnError>): RequestResult<ListBarcodeProvidersResponses, ListBarcodeProvidersErrors, ThrowOnError> => (options?.client ?? client).get<ListBarcodeProvidersResponses, ListBarcodeProvidersErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/barcode-providers',
+    ...options
+});
+
+/**
+ * Add a configured barcode service, asked last
+ *
+ * Any service that answers a GET with JSON. 400 VALIDATION_FAILED names the fields: SERVICE_ADDRESS_INVALID, BARCODE_PLACEHOLDER_MISSING, HEADER_NAME_INVALID, NOT_PRINTABLE_ASCII, JSON_PATH_INVALID, DUPLICATE, REQUIRED. 409 NAME_NOT_UNIQUE.
+ */
+export const createBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<CreateBarcodeProviderData, ThrowOnError>): RequestResult<CreateBarcodeProviderResponses, CreateBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).post<CreateBarcodeProviderResponses, CreateBarcodeProviderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set the order in which the services are asked
+ *
+ * The list names every service exactly once with the version read. 400 DUPLICATE; 409 ORDER_MISMATCH when it does not name exactly the current services (reload), 409 CONCURRENT_MODIFICATION. Returns all services in the new order.
+ */
+export const reorderBarcodeProviders = <ThrowOnError extends boolean = false>(options: Options<ReorderBarcodeProvidersData, ThrowOnError>): RequestResult<ReorderBarcodeProvidersResponses, ReorderBarcodeProvidersErrors, ThrowOnError> => (options.client ?? client).put<ReorderBarcodeProvidersResponses, ReorderBarcodeProvidersErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers/order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a configured barcode service
+ *
+ * 422 BARCODE_PROVIDER_NOT_DELETABLE for a shipped service: deactivate it instead. 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<DeleteBarcodeProviderData, ThrowOnError>): RequestResult<DeleteBarcodeProviderResponses, DeleteBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).delete<DeleteBarcodeProviderResponses, DeleteBarcodeProviderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers/{id}',
+    ...options
+});
+
+/**
+ * One barcode service
+ */
+export const getBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<GetBarcodeProviderData, ThrowOnError>): RequestResult<GetBarcodeProviderResponses, GetBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).get<GetBarcodeProviderResponses, GetBarcodeProviderErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/barcode-providers/{id}',
+    ...options
+});
+
+/**
+ * Replace the settings of a barcode service
+ *
+ * Secrets that are not sent stay; SECRET_REENTER on them when the address leads to another server. PROVIDER_VALUE_FIXED on a value a shipped service does not let change. 400 VALIDATION_FAILED names the fields: SERVICE_ADDRESS_INVALID, BARCODE_PLACEHOLDER_MISSING, HEADER_NAME_INVALID, NOT_PRINTABLE_ASCII, JSON_PATH_INVALID, DUPLICATE, REQUIRED. 409 NAME_NOT_UNIQUE. 409 CONCURRENT_MODIFICATION.
+ */
+export const updateBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<UpdateBarcodeProviderData, ThrowOnError>): RequestResult<UpdateBarcodeProviderResponses, UpdateBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).put<UpdateBarcodeProviderResponses, UpdateBarcodeProviderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Ask one service and show its raw answer
+ *
+ * With the stored settings, also when it is inactive; never from the cache. A failure of the service is part of the answer (result FAILED). 400 BARCODE_NOT_SEARCHABLE unless the barcode is an EAN-8, UPC-A, EAN-13 or GTIN-14 with the right check digit.
+ */
+export const testBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<TestBarcodeProviderData, ThrowOnError>): RequestResult<TestBarcodeProviderResponses, TestBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).post<TestBarcodeProviderResponses, TestBarcodeProviderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers/{id}/test',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1826,6 +1980,67 @@ export const updateProduct = <ThrowOnError extends boolean = false>(options: Opt
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Copy the picture the barcode lookup found
+ *
+ * The server takes its address from its own lookup of the barcode, loads the picture and stores it like an uploaded one, with its origin. 400 BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE on code; 409 CONCURRENT_MODIFICATION; 422 LOOKUP_NOT_FOUND, LOOKUP_WITHOUT_PICTURE, LOOKUP_PICTURE_NOT_LOADED, LOOKUP_PICTURE_UNUSABLE.
+ */
+export const takeLookupPicture = <ThrowOnError extends boolean = false>(options: Options<TakeLookupPictureData, ThrowOnError>): RequestResult<TakeLookupPictureResponses, TakeLookupPictureErrors, ThrowOnError> => (options.client ?? client).put<TakeLookupPictureResponses, TakeLookupPictureErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}/lookup-picture',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Record that the data of a product come from the lookup
+ *
+ * Call it after creating a product from a suggestion (code) or as a copy of another product (fromProductId): the licences of the services ask for their name. Exactly one of the two. Replaces an earlier record; with fromProductId nothing changes when that product has none. Returns the same as GET /lookup-sources. 400 REQUIRED on code without either, INVALID on fromProductId with both, BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE on code, UNKNOWN_ID on fromProductId; 409 CONCURRENT_MODIFICATION; 422 LOOKUP_NOT_FOUND.
+ */
+export const recordLookupSource = <ThrowOnError extends boolean = false>(options: Options<RecordLookupSourceData, ThrowOnError>): RequestResult<RecordLookupSourceResponses, RecordLookupSourceErrors, ThrowOnError> => (options.client ?? client).put<RecordLookupSourceResponses, RecordLookupSourceErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}/lookup-source',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Where data and picture of a product were taken from
+ *
+ * At most one entry for each part, always on one page; empty when nothing was taken over. Replacing or removing the picture removes its entry.
+ */
+export const listLookupSources = <ThrowOnError extends boolean = false>(options: Options<ListLookupSourcesData, ThrowOnError>): RequestResult<ListLookupSourcesResponses, ListLookupSourcesErrors, ThrowOnError> => (options.client ?? client).get<ListLookupSourcesResponses, ListLookupSourcesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{id}/lookup-sources',
+    ...options
 });
 
 /**

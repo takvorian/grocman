@@ -84,6 +84,109 @@ export type BarcodeLookupResponse = {
     unit?: UnitRef;
 };
 
+export type BarcodeProviderCreateRequest = {
+    active: boolean;
+    /**
+     * http or https address with {barcode} and, if the service wants its key in the address, {key}, both after the host.
+     */
+    address?: string;
+    /**
+     * Contact sent to the service in the User-Agent, printable ASCII; without it the address of the GrocMan project.
+     */
+    contact?: string;
+    /**
+     * The complete list of headers.
+     */
+    headers?: Array<ProviderHeaderRequest>;
+    /**
+     * The key for {key}, printable ASCII; stored encrypted and never returned.
+     */
+    key?: string | null;
+    /**
+     * Name shown to the users. The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    /**
+     * The complete list of paths, NAME among them.
+     */
+    paths?: Array<ProviderPathRequest>;
+    /**
+     * Time limit for an answer, in seconds.
+     */
+    timeoutSeconds: number;
+};
+
+export type BarcodeProviderOrderRequest = {
+    providers: Array<ProviderOrderEntry>;
+};
+
+export type BarcodeProviderResponse = {
+    active: boolean;
+    address?: string;
+    /**
+     * The entered contact, absent for that of the project.
+     */
+    contact?: string;
+    /**
+     * What the service really gets as contact.
+     */
+    contactUsed: string;
+    dataLicence?: LicenceResponse;
+    headers: Array<ProviderHeaderResponse>;
+    id: number;
+    /**
+     * Whether a key is stored; false as well when it can no longer be decrypted and must be entered again.
+     */
+    keyStored: boolean;
+    name: string;
+    /**
+     * Whether the service answers only with a key.
+     */
+    needsKey: boolean;
+    paths: Array<ProviderPathResponse>;
+    pictureLicence?: LicenceResponse;
+    /**
+     * Identifier of a shipped service, absent for a configured one. A shipped service cannot be deleted; only active, timeoutSeconds, contact and, if needsKey, key can change.
+     */
+    service?: string;
+    sortOrder: number;
+    timeoutSeconds: number;
+    version: number;
+};
+
+export type BarcodeProviderUpdateRequest = {
+    active: boolean;
+    /**
+     * Only for a configured service: http or https address with {barcode} and, if the service wants its key in the address, {key}, both after the host.
+     */
+    address?: string;
+    /**
+     * Contact sent to the service in the User-Agent, printable ASCII; without it the address of the GrocMan project.
+     */
+    contact?: string;
+    /**
+     * The complete list of headers.
+     */
+    headers?: Array<ProviderHeaderRequest>;
+    /**
+     * The key, printable ASCII. Absent: unchanged; null: deleted. Must be sent again when the address changes to another scheme, host or port.
+     */
+    key?: string | null;
+    /**
+     * Fixed for a shipped service. The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    /**
+     * The complete list of paths, NAME among them.
+     */
+    paths?: Array<ProviderPathRequest>;
+    /**
+     * Time limit for an answer, in seconds.
+     */
+    timeoutSeconds: number;
+    version?: number;
+};
+
 export type BarcodeResponse = {
     amount?: number;
     barcode: string;
@@ -500,6 +603,11 @@ export type LanguageUpdateRequest = {
     version?: number;
 };
 
+export type LicenceResponse = {
+    address: string;
+    name: string;
+};
+
 export type LocationCreateRequest = {
     active: boolean;
     description?: string;
@@ -547,6 +655,90 @@ export type LoginRequest = {
     password: string;
     rememberMe?: boolean;
     username: string;
+};
+
+export type LookupAttemptResponse = {
+    /**
+     * Answered from the cache.
+     */
+    cached: boolean;
+    /**
+     * Only with result FAILED.
+     */
+    failure?: 'TIMEOUT' | 'UNREACHABLE' | 'RATE_LIMITED' | 'ACCESS_DENIED' | 'HTTP_ERROR' | 'REDIRECTED' | 'TOO_LARGE' | 'NOT_READABLE' | 'ADDRESS_REFUSED' | 'KEY_MISSING';
+    result: 'FOUND' | 'NOT_FOUND' | 'OTHER_SERVICE' | 'FAILED';
+    service: string;
+};
+
+export type LookupPictureRequest = {
+    code: string;
+    version?: number;
+};
+
+export type LookupPictureResponse = {
+    /**
+     * The copied picture (GET /files/{id}).
+     */
+    pictureFileId: number;
+    /**
+     * New version of the product.
+     */
+    version: number;
+};
+
+export type LookupResponse = {
+    /**
+     * The services asked, in this order.
+     */
+    attempts: Array<LookupAttemptResponse>;
+    /**
+     * The barcode without white space.
+     */
+    code: string;
+    /**
+     * The existing product, only with status KNOWN.
+     */
+    product?: Ref;
+    /**
+     * Existing products with a similar name, the most similar first: the barcode may belong to one of them.
+     */
+    similarProducts: Array<Ref>;
+    status: 'KNOWN' | 'FOUND' | 'NOT_FOUND' | 'UNAVAILABLE' | 'NOT_SEARCHABLE' | 'NO_SERVICE';
+    /**
+     * Only with status FOUND.
+     */
+    suggestion?: ProductSuggestionResponse;
+};
+
+export type LookupSourceRequest = {
+    /**
+     * The barcode of the product that was looked up.
+     */
+    code?: string;
+    /**
+     * The product whose data were copied; the copy needs no barcode.
+     */
+    fromProductId?: number;
+};
+
+export type LookupSourceResponse = {
+    barcode: string;
+    licence?: LicenceResponse;
+    part: 'DATA' | 'PICTURE';
+    /**
+     * Page of the product at the service.
+     */
+    productAddress?: string;
+    /**
+     * Name of the service when it was asked.
+     */
+    service: string;
+    takenAt: string;
+};
+
+export type LookupValueResponse = {
+    lookupField: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
+    value: string;
 };
 
 export type MeResponse = {
@@ -641,6 +833,13 @@ export type PageResponseActionResponse = {
     totalElements: number;
 };
 
+export type PageResponseBarcodeProviderResponse = {
+    content: Array<BarcodeProviderResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseBarcodeResponse = {
     content: Array<BarcodeResponse>;
     page: number;
@@ -713,6 +912,13 @@ export type PageResponseLanguageResponse = {
 
 export type PageResponseLocationResponse = {
     content: Array<LocationResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseLookupSourceResponse = {
+    content: Array<LookupSourceResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -1076,6 +1282,30 @@ export type ProductResponse = {
     version: number;
 };
 
+export type ProductSuggestionResponse = {
+    brand?: string;
+    category?: string;
+    /**
+     * The content read from contentText; absent when it has no known unit.
+     */
+    content?: SuggestedAmountResponse;
+    /**
+     * The content as the service states it, e.g. 6 x 0,33 l.
+     */
+    contentText?: string;
+    name: string;
+    nutrition?: SuggestedNutritionResponse;
+    /**
+     * Address of the picture at the service. Never store or link it: after saving the product, PUT /products/{id}/lookup-picture copies it.
+     */
+    pictureAddress?: string;
+    /**
+     * The product group most similar to the category.
+     */
+    productGroup?: Ref;
+    source: SuggestionSourceResponse;
+};
+
 export type ProductUpdateRequest = {
     active: boolean;
     checkStockInRecipes: boolean;
@@ -1140,6 +1370,79 @@ export type ProfileUpdateRequest = {
     email?: string | null;
     language?: string | null;
     version?: number;
+};
+
+export type ProviderHeaderRequest = {
+    name: string;
+    /**
+     * Printable ASCII. Absent: the stored value of the header of this name stays.
+     */
+    value?: string;
+};
+
+export type ProviderHeaderResponse = {
+    name: string;
+    /**
+     * False: the stored value can no longer be decrypted (another GROCMAN_SECRET_KEY). The service is not asked until the value is entered again or the header is removed.
+     */
+    valueStored: boolean;
+};
+
+export type ProviderOrderEntry = {
+    id: number;
+    version: number;
+};
+
+export type ProviderPathRequest = {
+    lookupField: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
+    /**
+     * JSON path to one value: properties ($.product.name, $['name']), positions ($.items[0]) and the first element with a value ($.values[?(@.id=='208')].amount).
+     */
+    path: string;
+};
+
+export type ProviderPathResponse = {
+    lookupField: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
+    path: string;
+};
+
+export type ProviderTestRequest = {
+    barcode: string;
+};
+
+export type ProviderTestResponse = {
+    /**
+     * Only with result FAILED.
+     */
+    failure?: 'TIMEOUT' | 'UNREACHABLE' | 'RATE_LIMITED' | 'ACCESS_DENIED' | 'HTTP_ERROR' | 'REDIRECTED' | 'TOO_LARGE' | 'NOT_READABLE' | 'ADDRESS_REFUSED' | 'KEY_MISSING';
+    /**
+     * Absent when there was no answer.
+     */
+    raw?: RawAnswerResponse;
+    result: 'FOUND' | 'NOT_FOUND' | 'OTHER_SERVICE' | 'FAILED';
+    /**
+     * What the wizard would suggest, only with result FOUND.
+     */
+    suggestion?: ProductSuggestionResponse;
+    /**
+     * The text found per field.
+     */
+    values: Array<LookupValueResponse>;
+};
+
+export type RawAnswerResponse = {
+    /**
+     * The text as sent, usually JSON; secrets of the request are replaced by ***.
+     */
+    body: string;
+    /**
+     * HTTP status of the service.
+     */
+    status: number;
+    /**
+     * Whether body was cut off.
+     */
+    truncated: boolean;
 };
 
 export type RecordOrderEntry = {
@@ -1348,6 +1651,51 @@ export type StoreUpdateRequest = {
 export type StoreUsageResponse = {
     products: number;
     total: number;
+};
+
+export type SuggestedAmountResponse = {
+    amount: number;
+    unit: SuggestedUnitResponse;
+};
+
+export type SuggestedNutritionResponse = {
+    carbohydrates?: number;
+    energyKcal?: number;
+    fat?: number;
+    fibre?: number;
+    protein?: number;
+    /**
+     * The amount the values are for, 100 g or 100 ml; the user can change it.
+     */
+    reference: SuggestedAmountResponse;
+    salt?: number;
+    saturatedFat?: number;
+    /**
+     * What the service itself says the values are for; absent when it does not say it. PER_100_G with a reference in millilitres: the values are taken over unchanged, ask the user.
+     */
+    statedReference?: 'PER_100_G' | 'PER_100_ML';
+    sugar?: number;
+};
+
+export type SuggestedUnitResponse = {
+    abbreviation: string;
+    decimals: number;
+    id: number;
+    name: string;
+    namePlural: string;
+};
+
+export type SuggestionSourceResponse = {
+    dataLicence?: LicenceResponse;
+    pictureLicence?: LicenceResponse;
+    /**
+     * Page of the product at the service.
+     */
+    productAddress?: string;
+    /**
+     * Name of the service.
+     */
+    service: string;
 };
 
 export type SystemInfoResponse = {
@@ -1918,6 +2266,232 @@ export type IssueTokenResponses = {
 };
 
 export type IssueTokenResponse = IssueTokenResponses[keyof IssueTokenResponses];
+
+export type LookUpBarcodeData = {
+    body?: never;
+    path: {
+        code: string;
+    };
+    query?: {
+        /**
+         * Search again: ask the services even if their answer is known.
+         */
+        refresh?: boolean | null;
+    };
+    url: '/api/v1/barcode-lookup/{code}';
+};
+
+export type LookUpBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type LookUpBarcodeError = LookUpBarcodeErrors[keyof LookUpBarcodeErrors];
+
+export type LookUpBarcodeResponses = {
+    /**
+     * OK
+     */
+    200: LookupResponse;
+};
+
+export type LookUpBarcodeResponse = LookUpBarcodeResponses[keyof LookUpBarcodeResponses];
+
+export type ListBarcodeProvidersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/barcode-providers';
+};
+
+export type ListBarcodeProvidersErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListBarcodeProvidersError = ListBarcodeProvidersErrors[keyof ListBarcodeProvidersErrors];
+
+export type ListBarcodeProvidersResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseBarcodeProviderResponse;
+};
+
+export type ListBarcodeProvidersResponse = ListBarcodeProvidersResponses[keyof ListBarcodeProvidersResponses];
+
+export type CreateBarcodeProviderData = {
+    body: BarcodeProviderCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/barcode-providers';
+};
+
+export type CreateBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateBarcodeProviderError = CreateBarcodeProviderErrors[keyof CreateBarcodeProviderErrors];
+
+export type CreateBarcodeProviderResponses = {
+    /**
+     * Created
+     */
+    201: BarcodeProviderResponse;
+};
+
+export type CreateBarcodeProviderResponse = CreateBarcodeProviderResponses[keyof CreateBarcodeProviderResponses];
+
+export type ReorderBarcodeProvidersData = {
+    body: BarcodeProviderOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/barcode-providers/order';
+};
+
+export type ReorderBarcodeProvidersErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReorderBarcodeProvidersError = ReorderBarcodeProvidersErrors[keyof ReorderBarcodeProvidersErrors];
+
+export type ReorderBarcodeProvidersResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseBarcodeProviderResponse;
+};
+
+export type ReorderBarcodeProvidersResponse = ReorderBarcodeProvidersResponses[keyof ReorderBarcodeProvidersResponses];
+
+export type DeleteBarcodeProviderData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/barcode-providers/{id}';
+};
+
+export type DeleteBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteBarcodeProviderError = DeleteBarcodeProviderErrors[keyof DeleteBarcodeProviderErrors];
+
+export type DeleteBarcodeProviderResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteBarcodeProviderResponse = DeleteBarcodeProviderResponses[keyof DeleteBarcodeProviderResponses];
+
+export type GetBarcodeProviderData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/barcode-providers/{id}';
+};
+
+export type GetBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetBarcodeProviderError = GetBarcodeProviderErrors[keyof GetBarcodeProviderErrors];
+
+export type GetBarcodeProviderResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeProviderResponse;
+};
+
+export type GetBarcodeProviderResponse = GetBarcodeProviderResponses[keyof GetBarcodeProviderResponses];
+
+export type UpdateBarcodeProviderData = {
+    body: BarcodeProviderUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/barcode-providers/{id}';
+};
+
+export type UpdateBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateBarcodeProviderError = UpdateBarcodeProviderErrors[keyof UpdateBarcodeProviderErrors];
+
+export type UpdateBarcodeProviderResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeProviderResponse;
+};
+
+export type UpdateBarcodeProviderResponse = UpdateBarcodeProviderResponses[keyof UpdateBarcodeProviderResponses];
+
+export type TestBarcodeProviderData = {
+    body: ProviderTestRequest;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/barcode-providers/{id}/test';
+};
+
+export type TestBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type TestBarcodeProviderError = TestBarcodeProviderErrors[keyof TestBarcodeProviderErrors];
+
+export type TestBarcodeProviderResponses = {
+    /**
+     * OK
+     */
+    200: ProviderTestResponse;
+};
+
+export type TestBarcodeProviderResponse = TestBarcodeProviderResponses[keyof TestBarcodeProviderResponses];
 
 export type FindBarcodeData = {
     body?: never;
@@ -4725,6 +5299,90 @@ export type UpdateProductResponses = {
 };
 
 export type UpdateProductResponse = UpdateProductResponses[keyof UpdateProductResponses];
+
+export type TakeLookupPictureData = {
+    body: LookupPictureRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}/lookup-picture';
+};
+
+export type TakeLookupPictureErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type TakeLookupPictureError = TakeLookupPictureErrors[keyof TakeLookupPictureErrors];
+
+export type TakeLookupPictureResponses = {
+    /**
+     * OK
+     */
+    200: LookupPictureResponse;
+};
+
+export type TakeLookupPictureResponse = TakeLookupPictureResponses[keyof TakeLookupPictureResponses];
+
+export type RecordLookupSourceData = {
+    body: LookupSourceRequest;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}/lookup-source';
+};
+
+export type RecordLookupSourceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RecordLookupSourceError = RecordLookupSourceErrors[keyof RecordLookupSourceErrors];
+
+export type RecordLookupSourceResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLookupSourceResponse;
+};
+
+export type RecordLookupSourceResponse = RecordLookupSourceResponses[keyof RecordLookupSourceResponses];
+
+export type ListLookupSourcesData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}/lookup-sources';
+};
+
+export type ListLookupSourcesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListLookupSourcesError = ListLookupSourcesErrors[keyof ListLookupSourcesErrors];
+
+export type ListLookupSourcesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLookupSourceResponse;
+};
+
+export type ListLookupSourcesResponse = ListLookupSourcesResponses[keyof ListLookupSourcesResponses];
 
 export type GetProductNutritionData = {
     body?: never;

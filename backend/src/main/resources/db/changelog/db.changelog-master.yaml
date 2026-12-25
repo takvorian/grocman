@@ -33,3 +33,5 @@ databaseChangeLog:
       file: db/changelog/label/001-labels.yaml
   - include:
       file: db/changelog/masterdata/005-product-transitions.yaml
+  - include:
+      file: db/changelog/barcode/001-barcode-lookup.yaml

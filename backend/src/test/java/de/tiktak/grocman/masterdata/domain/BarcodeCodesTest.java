@@ -1,9 +1,11 @@
 package de.tiktak.grocman.masterdata.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.common.error.ValidationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -79,5 +81,27 @@ class BarcodeCodesTest {
         assertThat(BarcodeCodes.isOwnLabel("grcy:p:7")).isTrue();
         assertThat(BarcodeCodes.isOwnLabel("4311501043271")).isFalse();
         assertThat(BarcodeCodes.isOwnLabel("")).isFalse();
+    }
+
+    @ParameterizedTest // FM-BC-4: EAN-8, UPC-A, EAN-13, GTIN-14
+    @ValueSource(strings = {"96385074", "036000291452", "4006381333931", "4 006381 333931", "14006381333938"})
+    void articleNumber_hasTheRightCheckDigit(String code) {
+        assertThat(ScannedCode.of("code", code).articleNumber()).isTrue();
+    }
+
+    @ParameterizedTest // FM-BC-4: wrong check digit, other lengths, letters
+    @ValueSource(strings = {"96385075", "036000291453", "4006381333932", "14006381333931", "0", "40063813339",
+        "004006381333931", "ABCDEFGH", "4006381333931X"})
+    void otherCodes_areNoArticleNumbers(String code) {
+        assertThat(ScannedCode.of("code", code).articleNumber()).isFalse();
+    }
+
+    @Test // FM-P-4: the same rules as for the barcodes of products
+    void scannedCode_isStoredAndComparedLikeABarcode() {
+        assertThat(ScannedCode.of("code", " 0 36000 29145 2"))
+                .isEqualTo(new ScannedCode("036000291452", BarcodeCodes.key("0036000291452"), true));
+        assertThatThrownBy(() -> ScannedCode.of("code", "grocman:p:12"))
+                .isInstanceOfSatisfying(ValidationException.class, invalid -> assertThat(invalid.getViolations())
+                        .containsExactly(new FieldViolation("code", ErrorCodes.FIELD_BARCODE_IS_LABEL)));
     }
 }

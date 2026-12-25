@@ -15,9 +15,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Checks of a new order sent as the complete list of records (drag to reorder: locations, stores, product groups).
- * Position i of the list becomes sort order i + 1.
+ * Position i of the list becomes sort order i + 1. Other modules with ordered records check theirs with
+ * {@link #requireEveryOnce}.
  */
-final class Reordering {
+public final class Reordering {
 
     private Reordering() {
     }
@@ -30,7 +31,7 @@ final class Reordering {
      * @throws ConflictException 409 {@code ORDER_MISMATCH} when the list names a record that no longer exists or
      *     misses one created meanwhile: only reloading helps
      */
-    static void requireEveryOnce(String field, List<RecordVersion> order, Set<Long> current) {
+    public static void requireEveryOnce(String field, List<RecordVersion> order, Set<Long> current) {
         Set<Long> named = new HashSet<>();
         for (RecordVersion entry : order) {
             if (!named.add(entry.id())) {

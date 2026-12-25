@@ -1,8 +1,11 @@
 package de.tiktak.grocman.masterdata.persistence;
 
 import de.tiktak.grocman.masterdata.domain.NamedRecord;
+import de.tiktak.grocman.masterdata.domain.RecordRef;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.NoRepositoryBean;
 
 /** What every repository of a {@link NamedRecord} offers: lookups by comparison key and filtered lists. */
@@ -13,4 +16,9 @@ public interface NamedRecordRepository<T extends NamedRecord> extends JpaReposit
     boolean existsByNormalizedName(String normalizedName);
 
     boolean existsByNormalizedNameAndIdNot(String normalizedName, long id);
+
+    /** Number and name of every active record. */
+    @Query("select new de.tiktak.grocman.masterdata.domain.RecordRef(r.id, r.name) from #{#entityName} r "
+            + "where r.active = true")
+    List<RecordRef> findActiveNames();
 }

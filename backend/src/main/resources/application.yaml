@@ -109,6 +109,9 @@ logging:
     # Hibernate logs failed statements with the rejected values (e.g. a duplicate name) at WARN: personal data (Q-NF-4).
     # GlobalExceptionHandler reports them at DEBUG instead.
     org.hibernate.orm.jdbc.error: ERROR
+    # D34 (f): the HTTP client logs addresses and headers at DEBUG, and both can hold the key of a barcode service.
+    # Fixed here, so that a lower level for everything does not include it.
+    org.apache.hc: WARN
 
 grocman:
   delivery:
