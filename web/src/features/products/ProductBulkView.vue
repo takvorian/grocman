@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, useId } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onScopeDispose, ref, useId } from 'vue';
 import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { confirmDiscard, trackUnsavedChanges, useStoredMessages } from '@/shared/form';
@@ -14,6 +14,7 @@ import { useBulkChoices } from './bulkChoices';
 import { useBulkParents } from './bulkParents';
 import { COLUMN_SETS, useBulkProducts } from './bulkProducts';
 import { useBulkSave } from './bulkSave';
+import BulkPrintLabels from './BulkPrintLabels.vue';
 import { useProductChoiceLists } from './productChoices';
 import { useCombinedFailure, useProductFilterChoices } from './productFilters';
 import { productRules } from './productForm';
@@ -22,8 +23,10 @@ import { ProductsRoute } from './routeNames';
 
 /**
  * W06: many products in one table, edited like a spreadsheet and saved together (FM-P-7). The fields, their rules and
- * choices are those of the product's page (W04).
+ * choices are those of the product's page (W04). Its CSV file is the server's (W06.5), read when it is first asked for.
  */
+const BulkExportDialog = defineAsyncComponent(() => import('./BulkExportDialog.vue'));
+const BulkImportDialog = defineAsyncComponent(() => import('./BulkImportDialog.vue'));
 const { t } = useText();
 const format = useFormat();
 const router = useRouter();
@@ -44,7 +47,7 @@ const failed = useCombinedFailure([
   { label: textKey('web.products.amounts.containerType'), list: lists.containerTypes },
   { label: textKey('web.products.storage.defaultLocation'), list: lists.locations },
 ]);
-const { columns, list } = useBulkProducts(choices, useProductFilterChoices({ group: lists.groups, tag: lists.tags,
+const { columns, list, exportQuery } = useBulkProducts(choices, useProductFilterChoices({ group: lists.groups, tag: lists.tags,
   location: lists.locations, store: lists.stores, parent: lists.parents }));
 
 const rowKey = ({ id }: Product): number => id;
@@ -88,6 +91,18 @@ function save(): Promise<void> {
   }, () => (refusal.value === undefined ? undefined : problemsId));
 }
 
+const exporting = ref(false);
+const importing = ref(false);
+
+/** W06.5: products were changed beside the table, which has no open changes now: it shows them as they are. */
+function readImported(): void {
+  saving.outcome.value = undefined;
+  grid.say(undefined);
+  grid.showChangedOnly(false);
+  void lists.parents.refresh();
+  void list.reload();
+}
+
 function readUnread(): Promise<void> {
   return keepingFocus(() => saving.readUnread(), () => problemsId);
 }
@@ -107,6 +122,9 @@ function discard(): Promise<void> {
 <template>
   <UiPageHeader :title="t('web.products.bulk.title')">
     <template #actions>
+      <UiButton variant="secondary" icon="download" :label="t('web.products.bulk.export.open')" @click="exporting = true" />
+      <UiButton variant="secondary" icon="upload" :label="t('web.products.bulk.import.open')" :disabled="saving.busy.value"
+        @click="importing = true" />
       <UiButton variant="secondary" :label="t('web.products.bulk.back')"
         @click="router.push({ name: ProductsRoute.LIST })" />
     </template>
@@ -162,9 +180,13 @@ function discard(): Promise<void> {
     </UiMessage>
     <EditableTable :id="TABLE_ID" :grid="grid">
       <template #tools><ColumnSets :list="list" :sets="COLUMN_SETS" /></template>
-      <template #above><SetFieldBar :grid="grid" /></template>
+      <template #above><SetFieldBar :grid="grid" /><BulkPrintLabels :grid="grid" :save="save" /></template>
     </EditableTable>
   </div>
+  <BulkExportDialog v-if="exporting" :query="exportQuery" :found="list.total.value" :has-open-changes="hasInput"
+    @close="exporting = false" />
+  <BulkImportDialog v-if="importing" :columns="columns" :blocked="hasInput" @close="importing = false"
+    @imported="readImported" />
 </template>
 
 <style scoped>

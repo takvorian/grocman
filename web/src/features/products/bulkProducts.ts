@@ -6,6 +6,7 @@ import {
   asListColumns, gridColumns, type CellBlock, type GridOption, type GridValue, type ReadCell,
 } from '@/shared/list/grid';
 import type { BulkChoices } from './bulkChoices';
+import type { ExportQuery } from './bulkTransfer';
 import { AMOUNT } from './limits';
 import { DUE_DAYS, NUTRIENTS, productValues, type ProductForm, type ReferenceField } from './productForm';
 import { productFilterParams, useProductFilters, type ProductFilterChoices } from './productFilters';
@@ -141,6 +142,8 @@ const PAGE_SIZES = [50, 100, 250, 500];
 
 export function useBulkProducts(choices: BulkChoices, filterChoices: ProductFilterChoices) {
   const columns = useBulkColumns(choices);
+  /** W06.5: what the list asked for last: search, filters and order, as the endpoint takes them. */
+  let asked: ExportQuery = {};
   const list = useListView({
     viewKey: 'products.bulk',
     title: textKey('web.products.bulk.title'),
@@ -150,8 +153,11 @@ export function useBulkProducts(choices: BulkChoices, filterChoices: ProductFilt
     defaultSort: { field: 'name', direction: 'asc' },
     pageSizes: PAGE_SIZES,
     filters: useProductFilters(filterChoices),
-    load: (query, signal) => call(api.listProducts({
-      query: { ...pageParams(query), ...productFilterParams(query) }, signal, headers: listHeaders(query) })),
+    load: (query, signal) => {
+      const { sort, ...paging } = pageParams(query);
+      asked = { sort, ...productFilterParams(query) };
+      return call(api.listProducts({ query: { ...paging, ...asked }, signal, headers: listHeaders(query) }));
+    },
   });
-  return { columns, list };
+  return { columns, list, exportQuery: () => asked };
 }

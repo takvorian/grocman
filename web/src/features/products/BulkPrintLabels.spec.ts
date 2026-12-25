@@ -1,0 +1,148 @@
+import { screen, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { defineFeature, type Feature } from '@/app/features/feature';
+import { FEATURES } from '@/app/features/registry';
+import { renderApp, settle } from '@/test/app';
+import { appeared, pageHas } from '@/test/events';
+import { withPermissions } from '@/test/fakeServer';
+import { ENTRIES_PATH, household, installLabelsServer, type LabelsState } from '@/test/labels/labelsServer';
+import { gridCell, question, rowsShown, shownIn } from '@/test/products/bulkPages';
+import { button, expectFocusOnPage } from '@/test/products/productPages';
+import { installProductsServer, PRODUCTS_PATH } from '@/test/products/productsServer';
+
+interface Options {
+  listed?: Partial<Record<number, number>>;
+  features?: readonly Feature[];
+  german?: boolean;
+}
+
+/** The table and the labels of the whole application; products are changed as in the tests of the table. */
+async function renderBulk({ listed, features = FEATURES, german = false }: Options = {}) {
+  const state: LabelsState = household(listed);
+  const user = withPermissions('MASTERDATA_READ', 'MASTERDATA_WRITE');
+  const app = await renderApp('/products/bulk', { features, ...(german ? { storedLanguage: 'de' } : {}),
+    user: german ? { ...user, language: 'de' } : user, before: (server) => {
+      installLabelsServer(server, state);
+      installProductsServer(server, state.products);
+    } });
+  await rowsShown();
+  const events = userEvent.setup({ delay: null });
+  const select = async (...names: string[]): Promise<void> => {
+    for (const name of names) {
+      await events.click(screen.getByRole('checkbox', { name: german ? `${name} auswählen` : `Select ${name}` }));
+    }
+  };
+  return { ...app, state, user: events, select,
+    listedNow: () => state.entries.map(({ productId, copies }) => [productId, copies]),
+    onLabels: () => pageHas(() => screen.queryByRole('table', { name: german ? 'Druckliste' : 'Print list' }) ?? undefined) };
+}
+
+const message = async () => await appeared('#bulk-labels-message') as HTMLElement;
+
+describe('labels of the selected products (W06.3, W27)', () => {
+  it('W06.3, W27.1: the selection goes to the print list, one label each, also inactive ones, and leads to the labels', async () => {
+    const { user, select, listedNow, onLabels, router } = await renderBulk({ listed: { 1: 2 } });
+    expect(button('Print labels')).toBeDisabled();
+    await select('Milk', 'Crème');
+    await user.click(button('Print labels'));
+    await onLabels();
+    expect(await pageHas(() => screen.queryByRole('rowheader', { name: /Crème/ }) ?? undefined)).toBeVisible();
+    expect(router.currentRoute.value.name).toBe('labels');
+    expect(listedNow()).toEqual([[1, 3], [6, 1]]);
+    await expectFocusOnPage();
+  });
+
+  it('W06.3, D42: open changes are saved first, once the user agrees: a label never shows an unsaved text', async () => {
+    const { user, select, listedNow, onLabels, state } = await renderBulk();
+    await user.click(gridCell('Milk', 'Short text for the label'));
+    await user.keyboard('Fresh{Enter}');
+    await select('Milk');
+    await user.click(button('Print labels'));
+    expect(await question()).toHaveTextContent('Changed cells that are not saved yet: 1.');
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+    await expectFocusOnPage();
+    expect([listedNow(), shownIn('Milk', 'Short text for the label'), state.products.products[0]!.labelText]).toEqual([[], 'Fresh', 'Milk 3.5']);
+    await user.click(button('Print labels'));
+    await user.click(within(await question()).getByRole('button', { name: 'Save and go on' }));
+    await onLabels();
+    expect([state.products.products[0]!.labelText, listedNow()]).toEqual(['Fresh', [[1, 1]]]);
+  });
+
+  it('W06.3, W06.4: changes that cannot be saved keep the page: nothing is put on the print list', async () => {
+    const { user, select, listedNow, router } = await renderBulk();
+    await user.click(gridCell('Milk', 'Short text for the label'));
+    await user.keyboard(`${'x'.repeat(101)}{Enter}`);
+    await select('Milk');
+    await user.click(button('Print labels'));
+    await user.click(within(await question()).getByRole('button', { name: 'Save and go on' }));
+    await settle();
+    expect(screen.getByRole('region', { name: /Nothing was saved/ })).toHaveTextContent('At most 100 characters are allowed.');
+    expect([listedNow(), router.currentRoute.value.name]).not.toContain('labels');
+    expect(listedNow()).toEqual([]);
+    await expectFocusOnPage();
+  });
+
+  it('W06.3, W06.4: an entry someone else ruled out is discarded only once the user says so', async () => {
+    const { user, select, listedNow, onLabels, state } = await renderBulk();
+    await user.selectOptions(screen.getByLabelText('Column set'), 'All fields');
+    await user.click(gridCell('Flour', 'Minimum stock'));
+    await user.keyboard('3{Enter}');
+    Object.assign(state.products.products[1]!, { version: 4, stockTracked: false });
+    await user.click(button('Save'));
+    await settle();
+    await select('Milk');
+    await user.click(button('Print labels'));
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+    await settle();
+    expect([listedNow(), screen.queryAllByText(/Your entry can no longer apply: 3/).length > 0]).toEqual([[], true]);
+    await user.click(button('Print labels'));
+    await user.click(within(await question()).getByRole('button', { name: 'Discard changes' }));
+    await onLabels();
+    expect(listedNow()).toEqual([[1, 1]]);
+  });
+
+  it('W06.3, W27.1: products the print list refuses are named; nothing is added and the selection stays', async () => {
+    const { user, select, listedNow, state } = await renderBulk({ listed: { 1: 500 } });
+    await select('Milk', 'Salt', 'Flour');
+    state.products.products.splice(4, 1); // Salt
+    await user.click(button('Print labels'));
+    expect(await message()).toHaveTextContent('Nothing was added to the print list.');
+    expect(within(await message()).getAllByRole('listitem').map(({ textContent }) => textContent.trim())).toEqual([
+      expect.stringMatching(/^Milk: /), 'Salt: There is no such record (any more). Please reload and try again.']);
+    expect(await message()).toHaveFocus();
+    expect(listedNow()).toEqual([[1, 500]]);
+    await pageHas(() => screen.queryByRole('rowheader', { name: 'Salt' }) === null || undefined);
+    await user.click(button('Close message'));
+    expect(document.getElementById('bulk-labels-message')).toBeNull();
+    await expectFocusOnPage();
+  });
+
+  it('W06.3, W00.7: a lost answer says where to look before trying again', async () => {
+    const { user, select, server, router } = await renderBulk();
+    server.on('POST', ENTRIES_PATH, () => new Response('', { status: 502 }));
+    await select('Milk');
+    await user.click(button('Print labels'));
+    expect(await message()).toHaveTextContent('The labels may already be on the print list');
+    expect(router.currentRoute.value.path).toBe('/products/bulk');
+  });
+
+  it.each([
+    { labels: [], why: 'the page of the labels does not exist' },
+    { labels: [defineFeature({ name: 'labels', routes: [{ path: 'labels', name: 'labels', component: { render: () => null },
+      meta: { permissions: ['SETTINGS_ADMIN'] } }] })], why: 'the user may not open it' },
+  ])('W06.3, W00.2: there is no button when $why', async ({ labels }) => {
+    await renderBulk({ features: [...FEATURES.filter(({ name }) => name !== 'labels'), ...labels] });
+    expect(button('Undo')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Print labels' })).toBeNull();
+  });
+
+  it('W06.3, Q-I18N-1: in German', async () => {
+    const { user, select, listedNow, onLabels, server } = await renderBulk({ german: true });
+    await select('Milk');
+    await user.click(button('Etiketten drucken'));
+    await onLabels();
+    expect(listedNow()).toEqual([[1, 1]]);
+    expect(server.requestsTo('PATCH', PRODUCTS_PATH)).toEqual([]);
+  });
+});
