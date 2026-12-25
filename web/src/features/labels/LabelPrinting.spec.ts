@@ -319,6 +319,19 @@ describe('PDF and test print (W27.4)', () => {
     expect(tab.open).not.toHaveBeenCalled();
   });
 
+  it('W27.4: a click with the mouse after a failure the user has seen prints at once', async () => {
+    fakeTab();
+    const { user, server, state } = await renderPrint({ listed: { 1: 2 } });
+    Object.assign(state.entries[0]!, { copies: 7, version: 1 });
+    await replace(user, copiesOf('Milk'), '5{Enter}');
+    await screen.findByText(/^The entry “Milk” was not changed/);
+    await settle();
+    await user.click(button('Create PDF'));
+    await question();
+    expect(screen.queryByText(NOT_SAVED)).toBeNull();
+    expect(await sent(pdfs(server)[0])).toMatchObject({ items: [{ productId: 1, copies: 7 }] });
+  });
+
   it('W27.4: a number refused between Tab and Enter: said first, printed the second time', async () => {
     const tab = fakeTab();
     const { user, server, state } = await renderPrint({ listed: { 1: 2 } });

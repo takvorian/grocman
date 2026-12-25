@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
 import { jsonResponse, problemResponse } from '@/test/fakeServer';
 import {
-  button, copiesOf, listRows, placeNames, READER, renderPrint, scan, search, searchField,
+  button, copiesOf, fakeTab, listRows, placeNames, READER, renderPrint, scan, search, searchField,
 } from '@/test/labels/labelPages';
 import { ENTRIES_PATH, PRINT_LIST_PATH, SCAN_PATH } from '@/test/labels/labelsServer';
 import { problem } from '@/test/masterData/masterDataServer';
@@ -169,6 +169,27 @@ describe('the print list (W27.1)', () => {
       .toEqual(['4001234567893: The server did not answer. Please check on the list whether it was added.']));
   });
 
+  it.each([
+    ['button', 'Create PDF'], ['button', 'Test print (frames only)'], ['button', 'Add by …'],
+    ['button', 'Change the label text of Cheese'], ['link', 'Manage formats'], ['textbox', 'Number of labels for Cheese'],
+  ])('W27.1, W04.4: a scanned code with a space on the %s "%s" is looked up whole and presses nothing', async (role, name) => {
+    const { open } = fakeTab();
+    const { user, server, state, router } = await renderPrint({ listed: LISTED });
+    state.products.barcodes.push({ id: 90, version: 0, productId: 2, barcode: 'ABC 12345' });
+    const target = screen.getByRole(role, { name });
+    target.focus();
+    await scan(user, 'ABC 12345');
+    await screen.findByText('Added: Flour. Labels: 1.');
+    await settle();
+    expect(lastQuery(server, SCAN_PATH)).toEqual({ code: 'ABC 12345' });
+    expect(target).toHaveFocus();
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(copiesOf('Cheese')).toHaveValue('1');
+    expect(router.currentRoute.value.name).toBe('labels');
+  });
+
   it('W27.1, W04.4: the next scan may follow at once, also into a field', async () => {
     const { user } = await renderPrint({ listed: LISTED });
     await user.click(copiesOf('Cheese'));
@@ -318,6 +339,33 @@ describe('the print list (W27.1)', () => {
     await replace(user, copiesOf('Milk'), '5{Enter}');
     expect(await list().findByRole('alert')).toHaveTextContent(/^“Milk” is no longer on the print list/);
   });
+
+  it.each([['is lost', () => problem(500, 'INTERNAL_ERROR')], ['is refused', () => problem(409, 'CONCURRENT_MODIFICATION')]])(
+    'W27.1: that a number was not changed is no longer said once the next one of the same entry is saved: the first %s',
+    async (_how, failure) => {
+      const { user, server, state } = await renderPrint({ listed: LISTED });
+      const saving = server.handlerFor('PUT', `${ENTRIES_PATH}/11`);
+      let fail = (): void => undefined;
+      let save = (): void => undefined;
+      const failed = new Promise<void>((resolve) => { fail = resolve; });
+      const saved = new Promise<void>((resolve) => { save = resolve; });
+      server.on('PUT', `${ENTRIES_PATH}/11`, async (request) => {
+        if (server.requestsTo('PUT', `${ENTRIES_PATH}/11`).length === 1) {
+          await failed;
+          return failure();
+        }
+        await saved;
+        return saving(request);
+      });
+      await replace(user, copiesOf('Milk'), '5{Enter}');
+      await replace(user, copiesOf('Milk'), '6{Enter}');
+      fail();
+      expect(await list().findByRole('alert')).toHaveTextContent(/“Milk” was not changed/);
+      save();
+      await vi.waitFor(() => expect(state.entries[0]?.copies).toBe(6));
+      await vi.waitFor(() => expect(list().queryByRole('alert')).toBeNull());
+      expect(copiesOf('Milk')).toHaveValue('6');
+    });
 
   it('W27.1: why a change failed is not hidden by the next one that waited for it', async () => {
     const hold = holdAnswers('PUT', `${ENTRIES_PATH}/11`);

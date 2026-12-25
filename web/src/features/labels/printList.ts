@@ -2,7 +2,7 @@ import { computed, reactive, readonly, ref, shallowRef, type ComputedRef, type R
 import { ErrorCode, ifMatch, isApiError, type ApiError, type LabelItemRequest } from '@/api';
 import { isAnswerLost, isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import type { StoredText } from '@/shared/form';
-import { textKey, useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import {
   addToPrintList, changeCopies, clearPrintList, loadPrintList, removeEntry, type PrintListEntry,
 } from './labelsApi';
@@ -70,6 +70,8 @@ export function usePrintList(): PrintList {
   const entries = shallowRef<readonly PrintListEntry[]>([]);
   const loaded = ref(false);
   const message = shallowRef<StoredText>();
+  /** What is said of a change of one entry, until a later change of the same entry is saved. */
+  let said: { entryId: number; message: StoredText } | undefined;
   const running = ref(0);
   const failures = ref(0);
   const drafts = reactive(new Map<number, string>());
@@ -138,12 +140,21 @@ export function usePrintList(): PrintList {
     return entries.value.find(({ id }) => id === entryId);
   }
 
+  function sayOf(entryId: number, key: TextKey, name: string): void {
+    message.value = { key, args: [name] };
+    said = { entryId, message: message.value };
+  }
+
   /** Says what a refused change of one entry means, unless its field does (400). */
-  function explain(result: ChangeResult, name: string): ChangeResult {
-    if (!result.done && isApiError(result.error, ErrorCode.CONCURRENT_MODIFICATION)) {
-      message.value = { key: textKey('web.labels.list.conflict'), args: [name] };
-    } else if (!result.done && isApiError(result.error, ErrorCode.NOT_FOUND)) {
-      message.value = { key: textKey('web.labels.list.gone'), args: [name] };
+  function explain(result: ChangeResult, entryId: number, name: string): ChangeResult {
+    if (result.done) {
+      if (said?.entryId === entryId && message.value === said.message) {
+        message.value = undefined;
+      }
+    } else if (isApiError(result.error, ErrorCode.CONCURRENT_MODIFICATION)) {
+      sayOf(entryId, textKey('web.labels.list.conflict'), name);
+    } else if (isApiError(result.error, ErrorCode.NOT_FOUND)) {
+      sayOf(entryId, textKey('web.labels.list.gone'), name);
     }
     return result;
   }
@@ -152,11 +163,11 @@ export function usePrintList(): PrintList {
   function explainLostCopies(entryId: number, copies: number, name: string, isRead: boolean): void {
     const saved = find(entryId)?.copies;
     if (!isRead) {
-      message.value = { key: textKey('web.labels.list.copiesUnknown'), args: [name] };
+      sayOf(entryId, textKey('web.labels.list.copiesUnknown'), name);
     } else if (saved === undefined) {
-      message.value = { key: textKey('web.labels.list.gone'), args: [name] };
+      sayOf(entryId, textKey('web.labels.list.gone'), name);
     } else if (saved !== copies) {
-      message.value = { key: textKey('web.labels.list.copiesNotSaved'), args: [name] };
+      sayOf(entryId, textKey('web.labels.list.copiesNotSaved'), name);
     }
   }
 
@@ -226,7 +237,7 @@ export function usePrintList(): PrintList {
           const saved = await changeCopies(entry, copies);
           entries.value = entries.value.map((other) => (other.id === entryId ? saved : other));
         }
-      }, (isRead) => explainLostCopies(entryId, copies, name, isRead)), name);
+      }, (isRead) => explainLostCopies(entryId, copies, name, isRead)), entryId, name);
     },
     async remove(entryId) {
       const name = find(entryId)?.product.name ?? '';
@@ -244,7 +255,7 @@ export function usePrintList(): PrintList {
           }
           await readAgain(); // removed elsewhere already: that is what the user wanted
         }
-      }), name);
+      }), entryId, name);
     },
     async clear(expected) {
       let cleared = false;
