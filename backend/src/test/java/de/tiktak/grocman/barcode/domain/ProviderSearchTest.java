@@ -19,6 +19,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,8 @@ class ProviderSearchTest {
 
     private static final ServiceProduct PRODUCT = new ServiceProduct("Rice", null, null, List.of(), null, null, null);
 
+    /** For every wait: a defect fails the test instead of stopping it. */
+    private static final Duration LIMIT = Duration.ofSeconds(5);
     private static final ServiceProduct OTHER = new ServiceProduct("Oats", null, null, List.of(), null, null, null);
 
     private final ProviderRegistry registry = mock(ProviderRegistry.class);
@@ -77,12 +80,16 @@ class ProviderSearchTest {
     private void theFirstRequestWaits(Throwable failure) {
         when(calls.ask(any(), any())).thenAnswer(call -> {
             asked.countDown();
-            answered.await();
+            answered.await(LIMIT.toSeconds(), TimeUnit.SECONDS);
             if (failure != null) {
                 throw failure;
             }
             return ProviderAnswer.of(new Found(PRODUCT), null);
         }).thenReturn(ProviderAnswer.of(new Found(OTHER), null));
+    }
+
+    private static SearchResult resultOf(Future<SearchResult> search) throws Exception {
+        return search.get(LIMIT.toSeconds(), TimeUnit.SECONDS);
     }
 
     static Stream<Throwable> failures() {
@@ -95,13 +102,17 @@ class ProviderSearchTest {
         theFirstRequestWaits(failure);
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<SearchResult> first = executor.submit(() -> search.search(code, false));
-            asked.await();
-            Future<SearchResult> waiting = executor.submit(() -> search.search(code, false));
-            await().until(() -> FakeWeb.waitingFor(search) == 1);
-            answered.countDown();
+            Future<SearchResult> waiting;
+            try {
+                assertThat(asked.await(LIMIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+                waiting = executor.submit(() -> search.search(code, false));
+                await().atMost(LIMIT).until(() -> FakeWeb.waitingFor(search) == 1);
+            } finally {
+                answered.countDown();
+            }
 
-            assertThatThrownBy(first::get).hasCause(failure);
-            assertThatThrownBy(waiting::get).hasCause(failure);
+            assertThatThrownBy(() -> resultOf(first)).hasCause(failure);
+            assertThatThrownBy(() -> resultOf(waiting)).hasCause(failure);
         }
         verify(calls, times(1)).ask(any(), any());
     }
@@ -112,15 +123,15 @@ class ProviderSearchTest {
         when(registry.active()).thenReturn(List.of(service(7))).thenReturn(List.of(service(8)));
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<SearchResult> before = executor.submit(() -> search.search(code, false));
-            asked.await();
-            Future<SearchResult> after = executor.submit(() -> search.search(code, false));
-            await().until(() -> after.isDone() || FakeWeb.waitingFor(search) == 1);
-            boolean joined = !after.isDone();
-            answered.countDown();
+            try {
+                assertThat(asked.await(LIMIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+                Future<SearchResult> after = executor.submit(() -> search.search(code, false));
+                assertThat(resultOf(after).hit().orElseThrow().product()).isEqualTo(OTHER);
+            } finally {
+                answered.countDown();
+            }
 
-            assertThat(joined).isFalse();
-            assertThat(after.get().hit().orElseThrow().product()).isEqualTo(OTHER);
-            assertThat(before.get().hit().orElseThrow().product()).isEqualTo(PRODUCT);
+            assertThat(resultOf(before).hit().orElseThrow().product()).isEqualTo(PRODUCT);
         }
     }
 }
