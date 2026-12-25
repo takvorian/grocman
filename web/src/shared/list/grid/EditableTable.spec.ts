@@ -416,6 +416,10 @@ describe('the editable table (W06)', () => {
     await user.click(screen.getByRole('button', { name: 'Next page' }));
     await settle();
     expect(screen.queryAllByRole('row', { selected: true })).toEqual([]);
+    expect(screen.getByText('Selected on this page: 0')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Previous page' }));
+    await settle();
+    expect(screen.queryAllByRole('row', { selected: true }), 'nor do they come back').toEqual([]);
   });
 
   it('W06.3: a field is set for the selection as one step; a row that cannot take it is counted', async () => {

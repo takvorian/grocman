@@ -482,6 +482,8 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     const queries = server.requestsTo('GET', PRODUCTS_PATH).slice(before).map(({ url }) => new URL(url).searchParams);
     expect(queries.filter((query) => query.get('sort') === 'id,asc').map((query) => query.get('q')))
       .toEqual([null, null]); // both pages, without the search
+    const single = many.filter(({ id }) => server.requestsTo('GET', `${PRODUCTS_PATH}/${id}`).length > 0);
+    expect(single.map(({ id }) => id), 'only one the list does not have').toEqual([1052]);
   });
 
   it('W06.1, W06.4: the choices are read again when the server refuses one, the parents also after a save', async () => {

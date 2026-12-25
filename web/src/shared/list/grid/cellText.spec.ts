@@ -69,6 +69,9 @@ describe('the texts of the cells (W06.2)', () => {
     expect(read('tags', 'Salt, fine')).toEqual(['9']);
     expect(read('tags', 'Vegan, Salt, fine; Organic;')).toEqual(['7', '9', '8']);
     expect(read('tags', 'Vegan, Fish')).toEqual({ invalid: 'Vegan, Fish' });
+    const alike = { ...column('tags'), options: () => [{ value: '1', label: 'Salt' }, { value: '2', label: 'fine' },
+      { value: '3', label: 'Salt, fine' }] } as GridColumn<DemoRow>;
+    expect(parseCell(alike, 'Salt, fine, Salt', EN), 'the longest name counts').toEqual(['3', '1']);
     expect(read('tags', '')).toEqual([]);
   });
 
