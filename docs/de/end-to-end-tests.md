@@ -21,12 +21,14 @@ Pakete von `e2e/` und den Browser, wenn sie fehlen, startet den Stack `deploy/do
 Anwendung bereit ist, führt die Tests aus, entfernt den Stack und endet mit dem Exit-Code der Tests. Jeder Start ist eine
 frische Installation: Die Datenbank liegt im Arbeitsspeicher. Der Stack hat ein eigenes Projekt, eigene Container
 (`grocman-e2e-app`, `grocman-e2e-db`) und einen eigenen Port und kann deshalb neben dem Test-Stack laufen.
+Auf einem Rechner ist nur ein Lauf zur selben Zeit möglich; ihn zeigt der Container `grocman-e2e-lock` an, der nie gestartet
+wird. Nach einem gewaltsam beendeten Lauf einmal `--stop` aufrufen.
 
 | Aufruf | Wirkung |
 |---|---|
 | `sh scripts/e2e.sh grocman:mine` | Testet ein anderes Image (auch mit `GROCMAN_E2E_IMAGE`) |
 | `sh scripts/e2e.sh --keep` | Lässt den Stack laufen und verwendet einen, der schon läuft |
-| `sh scripts/e2e.sh --stop` | Entfernt einen Stack, der behalten wurde oder übrig geblieben ist |
+| `sh scripts/e2e.sh --stop` | Entfernt einen Stack, der behalten wurde oder übrig geblieben ist, und die Marke eines gewaltsam beendeten Laufs; nicht, solange ein anderer Lauf aktiv ist |
 | `sh scripts/e2e.sh -- signIn --workers 1` | Gibt alles nach `--` an `playwright test` weiter |
 
 `GROCMAN_E2E_HTTP_PORT` ändert den Port (Standard 18090). Lint, Typen und Lizenzen prüft `npm run check` in `e2e/` ohne
@@ -34,13 +36,16 @@ Stack.
 
 ## Einen Fehler untersuchen
 
-Ein fehlgeschlagener Test hinterlässt Trace, Bildschirmfoto und Video in `e2e/test-results/` und das Protokoll des Stacks
-in `e2e/test-results/stack.log`. Der Bericht zeigt sie zusammen:
+Ein fehlgeschlagener Test hinterlässt Trace, Bildschirmfoto und Video in `e2e/test-results/`. Der Bericht in
+`e2e/playwright-report/` zeigt sie beim fehlgeschlagenen Schritt:
 
 ```sh
 cd e2e
 npx playwright show-report
 ```
+
+Das Protokoll von Anwendung und Datenbank gehört nicht zum Bericht: Schlägt ein Lauf fehl, schreibt es das Skript nach den
+Tests in `e2e/test-results/stack.log`. Beide Ordner gehören zum letzten Lauf; der nächste ersetzt sie.
 
 Für die Arbeit an einem Test den Stack behalten und Playwright direkt in `e2e/` aufrufen:
 
@@ -53,7 +58,7 @@ npx playwright test --ui
 ```
 
 Nach `--keep` mit einem anderen Port für diese Aufrufe `GROCMAN_E2E_URL` setzen, z. B. `http://127.0.0.1:18095`. In der CI sind
-Bericht und Traces eines fehlgeschlagenen Laufs das Artefakt `e2e-reports`.
+Bericht, Traces und `stack.log` eines fehlgeschlagenen oder abgebrochenen Laufs das Artefakt `e2e-reports`.
 
 ## Einen Ablauf ergänzen
 
@@ -74,7 +79,13 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
   noch auf eine leere Datenbank. Daten, um die es im Ablauf nicht geht, kommen aus der API: eine Methode in
   `e2e/support/masterData.ts` oder ein neues Fixture in `e2e/support/test.ts` ergänzen.
 - Elemente über Rolle und zugänglichen Namen finden, nie über CSS-Klassen. Namen sind Texte der Anwendung und werden mit
-  ihrem Schlüssel angegeben; ESLint lehnt ausgeschriebene ab. Ausgeschrieben wird nur, was der Test selbst eingibt.
+  ihrem Schlüssel angegeben. Ausgeschrieben wird nur, was der Test selbst eingibt, mit `uniqueName` oder `uniqueMark`
+  eindeutig gemacht.
+- ESLint (`e2e/eslint/no-written-text.js`) lehnt ausgeschriebene Texte ab, wo ein Text der Seite erwartet wird, auch in
+  Arrays, Verkettungen, Bedingungen, `new RegExp` und hinter einer Konstante derselben Datei. Nicht erkennen kann es einen
+  Text, der über einen Parameter, eine Schleife, eine Eigenschaft eines Objekts, das Ergebnis einer Funktion oder eine Konstante
+  einer anderen Datei kommt, und keinen, der mit `toBe` oder `toEqual` verglichen wird: Die muss das Review finden.
+- Erwartete Zahlen und Daten kommen aus `numberIn` und `dateIn` in `e2e/support/formats.ts`, nicht aus `Intl`.
 - Nie eine Zeit lang warten, sondern auf das, was der Benutzer sieht (`await expect(…).toBeVisible()`).
 - Der Administrator meldet sich nur in `e2e/tests/administrator.setup.ts` an; kein Test ändert diesen Benutzer.
 - Es gibt keine Wiederholungen: Ein Test, der ab und zu fehlschlägt, hat einen Fehler.

@@ -20,13 +20,14 @@ sh scripts/e2e.sh
 packages of `e2e/` and the browser if they are missing, starts the stack `deploy/docker-compose.e2e.yml`, waits until the
 application is healthy, runs the tests, removes the stack and ends with the exit code of the tests. Every start is a
 fresh installation: the database lives in memory. The stack has its own project, containers (`grocman-e2e-app`,
-`grocman-e2e-db`) and port, so it can run beside the test stack.
+`grocman-e2e-db`) and port, so it can run beside the test stack. Only one run at a time is possible on a machine; the
+container `grocman-e2e-lock`, which is never started, marks it. After a run that was killed, call `--stop` once.
 
 | Call | Effect |
 |---|---|
 | `sh scripts/e2e.sh grocman:mine` | Tests another image (also with `GROCMAN_E2E_IMAGE`) |
 | `sh scripts/e2e.sh --keep` | Leaves the stack running, and uses one that is running already |
-| `sh scripts/e2e.sh --stop` | Removes a stack that was kept or left behind |
+| `sh scripts/e2e.sh --stop` | Removes a stack that was kept or left behind, and the mark of a killed run; not while another run is active |
 | `sh scripts/e2e.sh -- signIn --workers 1` | Passes everything after `--` to `playwright test` |
 
 `GROCMAN_E2E_HTTP_PORT` changes the port (default 18090). Lint, types and licences are checked without a stack by
@@ -34,13 +35,16 @@ fresh installation: the database lives in memory. The stack has its own project,
 
 ## Debugging a failure
 
-A failed test leaves a trace, a screenshot and a video in `e2e/test-results/`, and the log of the stack in
-`e2e/test-results/stack.log`. The report shows them together:
+A failed test leaves a trace, a screenshot and a video in `e2e/test-results/`. The report in `e2e/playwright-report/` shows
+them with the failed step:
 
 ```sh
 cd e2e
 npx playwright show-report
 ```
+
+The log of the application and the database is not part of the report: when a run fails, the script writes it to
+`e2e/test-results/stack.log` after the tests. Both folders belong to the last run; the next one replaces them.
 
 For work on a test, keep the stack and call Playwright directly in `e2e/`:
 
@@ -52,8 +56,8 @@ npx playwright test signIn --debug
 npx playwright test --ui
 ```
 
-After `--keep` with another port, set `GROCMAN_E2E_URL` for these calls, e.g. `http://127.0.0.1:18095`. In CI the report and the
-traces of a failed run are the artifact `e2e-reports`.
+After `--keep` with another port, set `GROCMAN_E2E_URL` for these calls, e.g. `http://127.0.0.1:18095`. In CI the report, the
+traces and `stack.log` of a failed or cancelled run are the artifact `e2e-reports`.
 
 ## Adding a flow
 
@@ -74,7 +78,12 @@ reruns need no registration.
   empty database. Data the flow is not about comes from the API: add a method to `e2e/support/masterData.ts` or a new
   fixture to `e2e/support/test.ts`.
 - Find elements by role and accessible name, never by CSS class. Names are texts of the application and are given by their
-  key; ESLint refuses written ones. Only what the test enters itself is written out.
+  key. Only what the test enters itself is written out, made unique by `uniqueName` or `uniqueMark`.
+- ESLint (`e2e/eslint/no-written-text.js`) refuses written texts where a text of the page is expected, also in arrays,
+  concatenations, conditions, `new RegExp` and behind a constant of the same file. It cannot see a text that arrives through
+  a parameter, a loop, a property of an object, the result of a function or a constant of another file, nor one compared with
+  `toBe` or `toEqual`: reviews have to find those.
+- Expected numbers and dates come from `numberIn` and `dateIn` in `e2e/support/formats.ts`, not from `Intl`.
 - Never wait for a time. Wait for what the user sees (`await expect(…).toBeVisible()`).
 - The administrator signs in only in `e2e/tests/administrator.setup.ts`; no test changes this user.
 - There are no retries: a test that fails now and then has a defect.
