@@ -25,6 +25,10 @@ final class ProductCellReader {
     private static final Pattern WHOLE_NUMBER = Pattern.compile("-?\\d{1,9}");
     /** More digits than any amount has are refused before they are read. */
     private static final int MAX_NUMBER_LENGTH = 40;
+    /** Longest text that names a record: no name of one is longer, nor {@code <key type>: <key>}. */
+    private static final int RECORD_NAME_MAX_LENGTH = 255;
+    /** Longest cell of tags, which has no limit of its own: more fits into no cell of a spreadsheet. */
+    private static final int TAGS_MAX_LENGTH = 32_767;
     /** What spreadsheets make of a truth value when they save a file, in English and German. */
     private static final Map<String, Boolean> TRUTH_VALUES = Map.of("true", true, "false", false, "1", true, "0",
             false, "wahr", true, "falsch", false);
@@ -88,8 +92,11 @@ final class ProductCellReader {
             });
         }
         return switch (column.type()) {
-            case NAME, TEXT -> new Outcome.Value(text);
-            case LINE -> new Outcome.Value(SingleLineText.stored(text));
+            case NAME -> text.length() <= NamedRecord.NAME_MAX_LENGTH ? new Outcome.Value(text)
+                    : new Outcome.Refused(ErrorCodes.FIELD_NAME_TOO_LONG);
+            case TEXT -> text.length() <= Product.DESCRIPTION_MAX_LENGTH ? new Outcome.Value(text)
+                    : tooLong(Product.DESCRIPTION_MAX_LENGTH);
+            case LINE -> line(column, text);
             case BOOLEAN -> allowed(TRUTH_VALUES.get(text.toLowerCase(Locale.ROOT)));
             case PRODUCT_KIND -> choice(ProductKind.values(), text);
             case DUE_TYPE -> choice(DueType.values(), text);
@@ -102,6 +109,17 @@ final class ProductCellReader {
             case TAGS -> tags(text);
             case UNIT, PRODUCT, PRODUCT_GROUP, CONTAINER_TYPE, LOCATION, STORE -> record(column.type(), text);
         };
+    }
+
+    /** Refused before a comparison key is made of the text, which takes long for a long one. */
+    private static Outcome tooLong(int maxLength) {
+        return new Outcome.Refused(ErrorCodes.FIELD_TEXT_TOO_LONG, maxLength);
+    }
+
+    private static Outcome line(ProductColumn column, String text) {
+        return SingleLineText.violation(column.field(), text, Product.LABEL_TEXT_MAX_LENGTH)
+                .<Outcome>map(violation -> new Outcome.Refused(violation.code(), violation.args()))
+                .orElseGet(() -> new Outcome.Value(SingleLineText.stored(text)));
     }
 
     private Outcome decimal(String text) {
@@ -120,6 +138,9 @@ final class ProductCellReader {
     }
 
     private Outcome record(ProductColumn.CellType type, String name) {
+        if (name.length() > RECORD_NAME_MAX_LENGTH) {
+            return tooLong(RECORD_NAME_MAX_LENGTH);
+        }
         Set<Long> found = names.of(type).find(name);
         return switch (found.size()) {
             case 0 -> new Outcome.Refused(ErrorCodes.FIELD_NAME_UNKNOWN);
@@ -130,6 +151,9 @@ final class ProductCellReader {
 
     /** By ascending id, as a stored product has them, so that another order is no change. */
     private Outcome tags(String text) {
+        if (text.length() > TAGS_MAX_LENGTH) {
+            return tooLong(TAGS_MAX_LENGTH);
+        }
         List<Long> ids = new ArrayList<>();
         for (String name : ProductNames.splitTags(text)) {
             Outcome tag = record(ProductColumn.CellType.TAGS, name);

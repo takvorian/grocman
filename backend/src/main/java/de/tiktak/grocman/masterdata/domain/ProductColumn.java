@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.text.UniqueNames;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -92,7 +93,8 @@ public enum ProductColumn {
     }
 
     static Optional<ProductColumn> ofHeader(String header) {
-        return Arrays.stream(values()).filter(column -> column.header.equalsIgnoreCase(header.strip())).findFirst();
+        String name = UniqueNames.displayName(header);
+        return Arrays.stream(values()).filter(column -> column.header.equalsIgnoreCase(name)).findFirst();
     }
 
     /** The column of a violated field, that of {@code keyIds[2]} being {@link #KEYS}. */

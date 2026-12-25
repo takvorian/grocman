@@ -131,12 +131,18 @@ public class ProductController {
             description = "1 to 500 products, each once, with id, version and the changed fields: absent = unchanged, "
                     + "null = cleared; nutrition likewise value by value. The rules of updateProduct apply to what all "
                     + "changes make of the products together: two products can swap their names (their versions then "
-                    + "count up by 2). Every violation is named on products[i].<field>: UNKNOWN_ID or DUPLICATE on "
+                    + "count up by 2). The request is checked in stages, and a stage begins only when "
+                    + "the one before found nothing, so that correcting its errors can bring up others. 1: the JSON "
+                    + "types; only the first wrong value is named (INVALID). 2: every value by itself (required, "
+                    + "digits, range, length of description); all violations are named. 3: ids, versions, names, "
+                    + "label texts, references and the rules between fields, for all products; all violations are "
+                    + "named. Errors are on products[i].<field>. Stage 3 has UNKNOWN_ID or DUPLICATE on "
                     + "id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name "
-                    + "(also for two products of the request), and the 400 codes of updateProduct. The status is 409 "
+                    + "(also for two products of the request), and the other codes of updateProduct. The status is 409 "
                     + "when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else "
                     + "NAME_NOT_UNIQUE), otherwise 400. 409 CONCURRENT_MODIFICATION without errors: a record was "
-                    + "deleted or a name taken in the same moment, try again.")
+                    + "deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of "
+                    + "every product (FM-NU-4).")
     public ProductsResponse patch(@Valid @RequestBody ProductsPatchRequest request) {
         return new ProductsResponse(bulk.change(patchMapper.toChanges(request)).stream().map(mapper::toResponse)
                 .toList());
@@ -146,9 +152,10 @@ public class ProductController {
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(operationId = "deleteProduct", summary = "Delete a product that nothing uses, with its picture, "
-            + "barcodes and conversions",
+            + "barcodes, conversions and state transitions",
             description = "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items "
-                    + "(deactivate it instead), 409 CONCURRENT_MODIFICATION.")
+                    + "(deactivate it instead), 409 CONCURRENT_MODIFICATION. Its state transitions "
+                    + "(product-transitions) do not keep it: they are deleted with it.")
     public void delete(@PathVariable long id,
             @Parameter(description = MasterDataApi.VERSION_DESCRIPTION)
             @RequestParam(required = false) @Nullable Long version,

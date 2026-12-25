@@ -31,6 +31,6 @@ public class ProductImportMapper {
         return new ProductImportResponse.ImportRowResponse(row.number(), row.action(), row.id(), row.name(),
                 row.changes().stream().map(change -> new ProductImportResponse.ImportChangeResponse(change.column(),
                         change.oldValue(), change.newValue())).toList(),
-                problems.fieldErrors(row.violations()));
+                problems.fieldErrors(row.violations()), ProductMapper.warnings(row.warnings()));
     }
 }

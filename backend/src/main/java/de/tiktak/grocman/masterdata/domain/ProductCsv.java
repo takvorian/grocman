@@ -5,6 +5,7 @@ import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.CsvFormat;
 import de.tiktak.grocman.common.text.PropertiesFormat;
+import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.file.domain.FileService;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -29,7 +30,7 @@ record ProductCsv(CsvFormat.Dialect dialect, List<Row> rows) {
     record Row(int number, Map<ProductColumn, String> cells) {
 
         boolean isEmpty(ProductColumn column) {
-            return cells.getOrDefault(column, "").isBlank();
+            return UniqueNames.isBlank(cells.getOrDefault(column, ""));
         }
     }
 
@@ -86,7 +87,7 @@ record ProductCsv(CsvFormat.Dialect dialect, List<Row> rows) {
 
     private static List<String> withoutTrailingBlanks(List<String> cells) {
         int size = cells.size();
-        while (size > 0 && cells.get(size - 1).isBlank()) {
+        while (size > 0 && UniqueNames.isBlank(cells.get(size - 1))) {
             size--;
         }
         return cells.subList(0, size);

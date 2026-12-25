@@ -4,18 +4,19 @@ import static de.tiktak.grocman.masterdata.api.MasterDataClient.READER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.WRITER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.body;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.unique;
+import static de.tiktak.grocman.masterdata.api.ProductImportClient.assertCounts;
+import static de.tiktak.grocman.masterdata.api.ProductImportClient.changes;
+import static de.tiktak.grocman.masterdata.api.ProductImportClient.errors;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.PRODUCTS;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.id;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
-import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -33,10 +34,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -45,7 +43,6 @@ import tools.jackson.databind.json.JsonMapper;
 class ProductCsvIT {
 
     private static final String EXPORT = PRODUCTS + "/export";
-    private static final String IMPORT = PRODUCTS + "/import";
     private static final String ENGLISH = "en";
     private static final String HEADER = "id,name,description,kind,labelText,active,productGroup,parentProduct,"
             + "stockUnit,purchaseUnit,consumeUnit,defaultContainerType,defaultLocation,consumeLocation,defaultStore,"
@@ -65,29 +62,13 @@ class ProductCsvIT {
 
     private MasterDataClient api;
     private ProductFixtures fixtures;
+    private ProductImportClient csv;
 
     @BeforeEach
     void setUp() {
         api = new MasterDataClient(mvc, json);
         fixtures = new ProductFixtures(api, units);
-    }
-
-    private ResultActions importFile(byte[] file, boolean dryRun, RequestPostProcessor user) throws Exception {
-        return mvc.perform(multipart(IMPORT).file(new MockMultipartFile(FileService.FILE_FIELD, "products.csv",
-                "text/csv", file)).param("dryRun", Boolean.toString(dryRun))
-                .header(HttpHeaders.ACCEPT_LANGUAGE, ENGLISH).with(user));
-    }
-
-    private ResultActions importLines(boolean dryRun, String... lines) throws Exception {
-        return importFile(String.join("\r\n", lines).getBytes(StandardCharsets.UTF_8), dryRun, WRITER);
-    }
-
-    private JsonNode preview(String... lines) throws Exception {
-        return api.expect(importLines(true, lines), 200);
-    }
-
-    private JsonNode imported(String... lines) throws Exception {
-        return api.expect(importLines(false, lines), 200);
+        csv = new ProductImportClient(mvc, api);
     }
 
     private byte[] export(String search, String language) throws Exception {
@@ -113,36 +94,6 @@ class ProductCsvIT {
         List<JsonNode> found = search(name);
         assertThat(found).hasSize(1);
         return read(found.getFirst());
-    }
-
-    /** {@code row: column old -> new} for every change of the preview. */
-    private static List<String> changes(JsonNode result) {
-        List<String> changes = new ArrayList<>();
-        result.get("rows").forEach(row -> row.get("changes").forEach(change -> changes.add(row.get("row").asInt() + ": "
-                + change.get("column").asString() + " " + text(change, "oldValue") + " -> "
-                + text(change, "newValue"))));
-        return changes;
-    }
-
-    private static String text(JsonNode change, String property) {
-        return change.has(property) ? change.get(property).asString() : "none";
-    }
-
-    /** {@code row: column CODE} for every error of the preview. */
-    private static List<String> errors(JsonNode result) {
-        List<String> errors = new ArrayList<>();
-        result.get("rows").forEach(row -> row.get("errors").forEach(error -> {
-            assertThat(error.get("message").asString()).isNotBlank();
-            errors.add(row.get("row").asInt() + ": " + error.get("field").asString() + " "
-                    + error.get("code").asString());
-        }));
-        return errors;
-    }
-
-    private static void assertCounts(JsonNode result, int created, int changed, int unchanged, int refused) {
-        assertThat(List.of(result.get("created").asInt(), result.get("changed").asInt(),
-                result.get("unchanged").asInt(), result.get("refused").asInt()))
-                .containsExactly(created, changed, unchanged, refused);
     }
 
     /** A product with a value in every field. */
@@ -174,7 +125,7 @@ class ProductCsvIT {
         fixtures.createProduct("name", name + " plain", "neverExpires", true, "active", false);
         byte[] file = export(name, language);
 
-        JsonNode result = api.expect(importFile(file, false, WRITER), 200);
+        JsonNode result = api.expect(csv.importFile(file, false, WRITER), 200);
 
         assertThat(changes(result)).isEmpty();
         assertThat(errors(result)).isEmpty();
@@ -190,7 +141,7 @@ class ProductCsvIT {
         String file = exportText(name, "de");
         api.expect(api.deleteAs(PRODUCTS + "/" + id(product), 0, WRITER), 204);
 
-        JsonNode result = imported(file.replaceFirst("\r\n" + id(product) + ";", "\r\n;"));
+        JsonNode result = csv.imported(file.replaceFirst("\r\n" + id(product) + ";", "\r\n;"));
 
         assertCounts(result, 1, 0, 0, 0);
         JsonNode restored = named(name);
@@ -245,7 +196,7 @@ class ProductCsvIT {
                         + product.get("name").asString().toUpperCase(Locale.ROOT), "2: description old -> none",
                 "2: defaultLocation none -> " + location.get("name").asString(), "2: minStockAmount 2 -> 2.5");
 
-        JsonNode preview = preview(file);
+        JsonNode preview = csv.preview(file);
 
         assertThat(preview.get("dryRun").asBoolean()).isTrue();
         assertCounts(preview, 1, 1, 1, 0);
@@ -256,7 +207,7 @@ class ProductCsvIT {
         assertThat(read(product)).isEqualTo(product);
         assertThat(search(created)).isEmpty();
 
-        JsonNode result = imported(file);
+        JsonNode result = csv.imported(file);
 
         assertThat(changes(result)).isEqualTo(changes(preview));
         assertThat(read(product).get("minStockAmount").asDouble()).isEqualTo(2.5);
@@ -270,18 +221,19 @@ class ProductCsvIT {
         JsonNode product = fixtures.createProduct("description", "stays", "minStockAmount", 3);
         String name = unique("Renamed");
 
-        imported("ID,Name", id(product) + "," + name);
+        csv.imported("ID,Name", id(product) + "," + name);
 
         assertThat(read(product).get("name").asString()).isEqualTo(name);
         assertThat(read(product).get("description").asString()).isEqualTo("stays");
-        assertThat(changes(preview("id,tareWeight", id(product) + ",5"))).containsExactly("2: tareWeight none -> 5");
+        assertThat(changes(csv.preview("id,tareWeight", id(product) + ",5")))
+                .containsExactly("2: tareWeight none -> 5");
     }
 
     @Test // W06.5: what spreadsheets make of truth values and enum values
     void truthValues_areReadAsSpreadsheetsWriteThem() throws Exception {
         JsonNode product = fixtures.createProduct();
 
-        imported("id;freezable;moveOnOpen;stockTracked;kind", id(product) + ";FALSCH;WAHR;1;dish");
+        csv.imported("id;freezable;moveOnOpen;stockTracked;kind", id(product) + ";FALSCH;WAHR;1;dish");
 
         JsonNode read = read(product);
         assertThat(read.get("freezable").asBoolean()).isFalse();
@@ -294,14 +246,14 @@ class ProductCsvIT {
     void nutrition_comesAndGoesWithItsCells() throws Exception {
         JsonNode product = fixtures.createProduct();
 
-        List<String> preview = changes(preview("id,fat", id(product) + ",1.5"));
-        imported("id,fat", id(product) + ",1.5");
+        List<String> preview = changes(csv.preview("id,fat", id(product) + ",1.5"));
+        csv.imported("id,fat", id(product) + ",1.5");
 
         assertThat(preview).contains("2: fat none -> 1.5", "2: nutritionRefAmount none -> 100");
         JsonNode nutrition = read(product).get("nutrition");
         assertThat(nutrition.get("refAmount").asDouble()).isEqualTo(100);
         assertThat(preview).contains("2: nutritionRefUnit none -> " + nutrition.get("refUnit").get("name").asString());
-        imported("id,fat,nutritionRefAmount,nutritionRefUnit", id(product) + ",,,");
+        csv.imported("id,fat,nutritionRefAmount,nutritionRefUnit", id(product) + ",,,");
         assertThat(read(product).has("nutrition")).isFalse();
     }
 
@@ -315,13 +267,13 @@ class ProductCsvIT {
         String[] file = {"id,name,parentProduct,stockUnit", "," + child + "," + parent + ",g", "," + parent + ",,g",
             "," + other + "," + newName + ",g", id(renamed) + "," + newName + ",,g"};
 
-        assertThat(changes(preview(file))).contains("2: parentProduct none -> " + parent);
-        JsonNode result = imported(file);
+        assertThat(changes(csv.preview(file))).contains("2: parentProduct none -> " + parent);
+        JsonNode result = csv.imported(file);
 
         assertThat(named(child).get("parentProduct").get("id").asLong())
                 .isEqualTo(result.get("rows").get(1).get("productId").asLong());
         assertThat(named(other).get("parentProduct").get("id").asLong()).isEqualTo(id(renamed));
-        assertThat(errors(preview("name,parentProduct,stockUnit", child + "1," + child + "1,g",
+        assertThat(errors(csv.preview("name,parentProduct,stockUnit", child + "1," + child + "1,g",
                 child + "2," + child + ",g"))).containsExactly("2: parentProduct PARENT_IS_SELF",
                 "3: parentProduct PARENT_IS_CHILD");
     }
@@ -339,7 +291,7 @@ class ProductCsvIT {
                     + retired.get("name").asString(), ";" + twice.toUpperCase(Locale.ROOT) + ";g",
             id(product) + ";x;g"};
 
-        JsonNode preview = preview(file);
+        JsonNode preview = csv.preview(file);
 
         assertThat(errors(preview)).contains("2: name NAME_NOT_UNIQUE", "2: stockUnit NAME_UNKNOWN",
                 "2: minStockAmount CSV_NUMBER_FORMAT", "2: active VALUE_NOT_ALLOWED", "2: kind VALUE_NOT_ALLOWED",
@@ -349,7 +301,7 @@ class ProductCsvIT {
                 "8: id DUPLICATE");
         assertCounts(preview, 0, 0, 0, 7);
         assertThat(preview.get("rows").get(1).has("action")).isFalse();
-        JsonNode problem = api.expect(importLines(false, file), 400);
+        JsonNode problem = api.expect(csv.importLines(false, file), 400);
         assertThat(problem.get("errors").size()).isEqualTo(errors(preview).size());
         assertThat(problem.get("errors").get(0).get("field").asString()).startsWith("rows[0].");
         assertThat(read(product)).isEqualTo(product);
@@ -361,7 +313,7 @@ class ProductCsvIT {
         JsonNode product = fixtures.createProduct();
         JsonNode taken = fixtures.createProduct();
 
-        fixtures.assertConflict(importLines(false, "id,name,stockUnit", "," + created + ",g",
+        fixtures.assertConflict(csv.importLines(false, "id,name,stockUnit", "," + created + ",g",
                 id(product) + "," + taken.get("name").asString() + ",g"), ErrorCodes.NAME_NOT_UNIQUE,
                 "rows[1].name:NAME_NOT_UNIQUE");
 
@@ -378,16 +330,17 @@ class ProductCsvIT {
         JsonNode third = fixtures.key(fixtures.keyType("PRODUCT"), "Same name");
         JsonNode product = fixtures.createProduct();
 
-        assertThat(errors(preview("id,keys", id(product) + ",same name"))).containsExactly("2: keys NAME_AMBIGUOUS");
-        imported("id,keys", id(product) + "," + first.get("name").asString() + " | " + typeName + ": same name|#"
+        assertThat(errors(csv.preview("id,keys", id(product) + ",same name")))
+                .containsExactly("2: keys NAME_AMBIGUOUS");
+        csv.imported("id,keys", id(product) + "," + first.get("name").asString() + " | " + typeName + ": same name|#"
                 + id(third));
 
         List<Long> tags = new ArrayList<>();
         read(product).get("keys").forEach(key -> tags.add(id(key)));
         assertThat(tags).containsExactlyInAnyOrder(id(first), id(second), id(third));
-        assertThat(errors(preview("id,keys", id(product) + ",#" + id(first) + "|#" + id(first))))
+        assertThat(errors(csv.preview("id,keys", id(product) + ",#" + id(first) + "|#" + id(first))))
                 .containsExactly("2: keys DUPLICATE");
-        imported("id,keys", id(product) + ",");
+        csv.imported("id,keys", id(product) + ",");
         assertThat(read(product).get("keys").size()).isZero();
     }
 
@@ -397,32 +350,70 @@ class ProductCsvIT {
         "`name\nx,y` # CSV_SURPLUS_CELL"})
     void unreadableFiles_areRefused(String content, String code) throws Exception {
         String file = content.replace("\\n", "\n");
-        fixtures.assertViolations(importLines(true, file), "file:" + code);
-        fixtures.assertViolations(importLines(false, file), "file:" + code);
+        fixtures.assertViolations(csv.importLines(true, file), "file:" + code);
+        fixtures.assertViolations(csv.importLines(false, file), "file:" + code);
     }
 
     @Test // W06.5: the limit of the rows, in both directions of the message
     void tooManyRows_areRefused() throws Exception {
         String rows = IntStream.rangeClosed(0, 2000).mapToObj(row -> "x" + row).collect(Collectors.joining("\n"));
 
-        fixtures.assertViolations(importLines(true, "name\n" + rows), "file:CSV_TOO_MANY_ROWS");
+        fixtures.assertViolations(csv.importLines(true, "name\n" + rows), "file:CSV_TOO_MANY_ROWS");
     }
 
     @Test // Q-SEC-5: exporting needs MASTERDATA_READ, importing MASTERDATA_WRITE
     void permissions() throws Exception {
-        importFile("name".getBytes(StandardCharsets.UTF_8), true, READER).andExpect(status().isForbidden());
+        csv.importFile("name".getBytes(StandardCharsets.UTF_8), true, READER).andExpect(status().isForbidden());
         mvc.perform(get(EXPORT).with(ProductFixtures.KEY_WRITER)).andExpect(status().isForbidden());
-        importFile("name".getBytes(StandardCharsets.UTF_8), false, WRITER).andExpect(status().isOk())
+        csv.importFile("name".getBytes(StandardCharsets.UTF_8), false, WRITER).andExpect(status().isOk())
                 .andExpect(jsonPath("$.rows.length()").value(0));
     }
 
     @Test // W06.5: names that look like a formula or an id stay what they are
     void strangeNames_areKept() throws Exception {
         String name = "#" + UUID.randomUUID().toString().replaceAll("\\D", "").substring(0, 8);
-        imported("name,stockUnit", name + ",g", "'=" + name + ",g");
+        csv.imported("name,stockUnit", name + ",g", "'=" + name + ",g");
 
         assertThat(search(name).stream()
                 .map(product -> product.get("name").asString())).containsExactlyInAnyOrder(name, "=" + name);
-        assertThat(errors(preview("name,stockUnit", name + ",g"))).isEmpty();
+        assertThat(errors(csv.preview("name,stockUnit", name + ",g"))).isEmpty();
+    }
+
+    /** {@code row: field CODE} for every nutrition warning. */
+    private static List<String> warnings(JsonNode result) {
+        List<String> warnings = new ArrayList<>();
+        result.get("rows").forEach(row -> row.get("warnings").forEach(warning -> warnings.add(row.get("row").asInt()
+                + ": " + warning.get("field").asString() + " " + warning.get("code").asString())));
+        return warnings;
+    }
+
+    @Test // W06.5, FM-NU-4: preview and import name implausible nutrition values as the product does; both go through
+    void implausibleNutrition_isReportedAndSaved() throws Exception {
+        JsonNode changed = fixtures.createProduct();
+        JsonNode unchanged = fixtures.createProduct("nutrition", body("sugar", 2, "carbohydrates", 1));
+        String created = unique("Created");
+        long jar = id(api.create("/api/v1/units", UnitApi.unit(unique("Jar"), UnitApi.unique("j"))));
+        JsonNode parent = fixtures.createProduct();
+        api.create("/api/v1/unit-conversions", body("productId", id(parent), "fromUnitId", jar,
+                "toUnitId", fixtures.unit(ShippedUnit.GRAM), "factor", 10));
+        String[] file = {"id,name,stockUnit,fat,saturatedFat,sugar,carbohydrates,nutritionRefAmount,nutritionRefUnit,"
+                + "parentProduct",
+            id(changed) + "," + changed.get("name").asString() + ",g,5,50,,,,,",
+            id(unchanged) + "," + unchanged.get("name").asString() + ",g,,,2,1,100,g,",
+            "," + created + ",g,11,,,,1,#" + jar + ",#" + id(parent),
+            "," + created + " plausible,g,1,,,,,,"};
+        List<String> expected = List.of("2: nutrition.saturatedFat SATURATED_FAT_EXCEEDS_FAT",
+                "3: nutrition.sugar SUGAR_EXCEEDS_CARBOHYDRATES", "4: nutrition.refAmount SUM_EXCEEDS_REFERENCE");
+
+        JsonNode preview = csv.preview(file);
+        assertThat(errors(preview)).isEmpty();
+        assertThat(warnings(preview)).isEqualTo(expected);
+        assertCounts(preview, 2, 1, 1, 0);
+        JsonNode result = csv.imported(file);
+        assertThat(warnings(result)).isEqualTo(expected);
+        assertThat(read(changed).get("nutrition").get("warnings").get(0).get("field").asString())
+                .isEqualTo("nutrition.saturatedFat");
+        assertThat(api.getJson(PRODUCTS + "/" + result.get("rows").get(2).get("productId").asLong()).get("nutrition")
+                .get("warnings").get(0).get("code").asString()).isEqualTo("SUM_EXCEEDS_REFERENCE");
     }
 }

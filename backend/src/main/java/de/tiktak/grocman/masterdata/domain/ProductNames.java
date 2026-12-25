@@ -1,8 +1,10 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import de.tiktak.grocman.common.text.UniqueNames;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -22,6 +24,13 @@ record ProductNames(Map<ProductColumn.CellType, NameDirectory> records) {
 
     NameDirectory of(ProductColumn.CellType type) {
         return records.get(type);
+    }
+
+    /** The same with other names of the products. */
+    ProductNames withProducts(NameDirectory products) {
+        Map<ProductColumn.CellType, NameDirectory> changed = new EnumMap<>(records);
+        changed.put(ProductColumn.CellType.PRODUCT, products);
+        return new ProductNames(changed);
     }
 
     /** The text of a value; {@code null} when there is none. */
@@ -69,6 +78,6 @@ record ProductNames(Map<ProductColumn.CellType, NameDirectory> records) {
             }
         }
         names.add(name.toString());
-        return names.stream().filter(tag -> !tag.isBlank()).toList();
+        return names.stream().filter(tag -> !UniqueNames.isBlank(tag)).toList();
     }
 }

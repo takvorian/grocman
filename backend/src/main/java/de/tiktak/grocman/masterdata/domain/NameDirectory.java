@@ -44,6 +44,19 @@ final class NameDirectory {
         }
     }
 
+    /** The directory in which these records have that name instead of their own; those not known yet are added. */
+    NameDirectory with(Map<Long, String> changed) {
+        List<Entry> entries = new ArrayList<>();
+        names.forEach((id, own) -> entries.add(changed.containsKey(id) ? new Entry(id, changed.get(id))
+                : new Entry(id, own)));
+        changed.forEach((id, name) -> {
+            if (!names.containsKey(id)) {
+                entries.add(new Entry(id, name));
+            }
+        });
+        return new NameDirectory(entries);
+    }
+
     boolean contains(long id) {
         return names.containsKey(id);
     }

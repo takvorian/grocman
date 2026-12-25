@@ -22,12 +22,15 @@ public record ProductImportResponse(Boolean dryRun, Integer created, Integer cha
      * @param row its number in a spreadsheet, the header being 1
      * @param action absent when the row names no product for certain; {@code errors} then says why
      * @param productId absent for a product that is not saved yet
-     * @param name name of the product after the import
+     * @param name name of the product after the import; one too long to be a name is cut to 100 characters
      * @param changes the changed fields; for a new product every field that has a value
      * @param errors what is wrong; {@code field} is the name of the column
+     * @param warnings implausible nutrition values of the product after the import (FM-NU-4), as in the response of a
+     *     single product: they refuse nothing
      */
     public record ImportRowResponse(Integer row, @Nullable ProductImportAction action, @Nullable Long productId,
-            String name, List<ImportChangeResponse> changes, List<ProblemResponse.FieldErrorResponse> errors) {
+            String name, List<ImportChangeResponse> changes, List<ProblemResponse.FieldErrorResponse> errors,
+            List<NutritionWarningResponse> warnings) {
     }
 
     /**

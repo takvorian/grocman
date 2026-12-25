@@ -2,6 +2,7 @@ package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.common.error.FieldViolation;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -12,9 +13,15 @@ import org.jspecify.annotations.Nullable;
  * @param id {@code null} for a product that is not saved yet
  * @param name after the import
  * @param violations on names of columns; empty unless the import only looked
+ * @param warnings implausible nutrition values after the import (FM-NU-4), which refuse nothing
  */
 public record ImportedProduct(int number, @Nullable ProductImportAction action, @Nullable Long id, String name,
-        List<Change> changes, List<FieldViolation> violations) {
+        List<Change> changes, List<FieldViolation> violations, Set<NutritionWarning> warnings) {
+
+    /** The same, once the product is saved. */
+    ImportedProduct withId(long savedId) {
+        return new ImportedProduct(number, action, savedId, name, changes, violations, warnings);
+    }
 
     /**
      * A changed field, as canonical text (decimals with a point, records by name).

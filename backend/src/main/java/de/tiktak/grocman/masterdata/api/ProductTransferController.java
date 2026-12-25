@@ -65,24 +65,35 @@ public class ProductTransferController {
             preceded by an apostrophe.
             """;
     private static final String IMPORT_RULES = """
-            The file has at most 2000 products and 10 MiB (413 PAYLOAD_TOO_LARGE). Separator and decimal mark are \
-            recognised from the header line; the byte-order mark is optional; the order of the columns and upper or \
-            lower case do not matter; an apostrophe before a formula is taken away; units may also be named by their \
-            abbreviation, every record as #<id>; true and false also as 1 and 0, WAHR and FALSCH.
+            The file has at most 2000 products (400 CSV_TOO_MANY_ROWS) and 10 MiB (413 PAYLOAD_TOO_LARGE). Separator \
+            and decimal mark are recognised from the header line; the byte-order mark is optional; the order of the \
+            columns and upper or lower case do not matter; an apostrophe before a formula is taken away; units may \
+            also be named by their abbreviation, every record as #<id>; true and false also as 1 and 0, WAHR and \
+            FALSCH.
 
             A row with id changes that product, also its name. A row without id changes the product with that name \
-            (ignoring case and accents), or creates one. Leave out the column id for a file from another installation. \
-            A column the file does not have leaves its field unchanged, a new product gets the default. An empty cell \
-            clears the field; where a value is required, a new product gets the default and an existing one is refused \
-            (NOT_NULL). A parent may be a product that another row creates or renames.
+            (ignoring case and accents), or creates one. Leave out the column id for a file from another \
+            installation. A column the file does not have leaves its field unchanged, a new product gets the default. \
+            An empty cell clears the field; where a value is required, a new product gets the default and an existing \
+            one is refused (NOT_NULL).
+
+            Names count as they are after the import, with every row applied. parentProduct therefore names the \
+            product that has this name after the import, be it that another row creates it or gives it the name; a \
+            name that no product has then is refused (NAME_UNKNOWN), also the former name of a product that the file \
+            renames. The answer shows the old parent by its name before the import and the new one by its name after \
+            it: the same name twice is another product of that name. Rows with id are assigned first: when one of \
+            them gives a product another name, a row without id that has the former name creates a new product.
+
+            Longest texts, surrounding white space not counted: name 100 characters (NAME_TOO_LONG); description \
+            2000, labelText 100, a name of a record 255, the cell keys 32767 (TEXT_TOO_LONG).
 
             All rows are one transaction with the rules of patchProducts. With dryRun=true nothing is saved and the \
-            answer is always 200 for a readable file, with the changes and the errors of every row. Otherwise a file \
-            with any error is refused: errors names rows[i].<column>, i counting the products from 0, with the status \
-            409 when there are only conflicts, else 400. Codes besides those of patchProducts: CSV_NUMBER_FORMAT, \
-            VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, NAME_AMBIGUOUS; DUPLICATE on id or name for a product named \
-            twice. The import does not notice that a product was changed since the file was exported: dryRun shows \
-            what would be overwritten.
+            answer is always 200 for a readable file, with the changes, the errors and the nutrition warnings \
+            (FM-NU-4) of every row; warnings refuse nothing. Otherwise a file with any error is refused: errors names \
+            rows[i].<column>, i counting the products from 0, with the status 409 when there are only conflicts, else \
+            400. Codes besides those of patchProducts: CSV_NUMBER_FORMAT, VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, \
+            NAME_AMBIGUOUS, TEXT_TOO_LONG; DUPLICATE on id or name for a product named twice. The import does not \
+            notice that a product was changed since the file was exported: dryRun shows what would be overwritten.
 
             400 on file, also with dryRun: FILE_EMPTY, CSV_UNREADABLE (not UTF-8 or misplaced quotes), \
             CSV_COLUMN_UNKNOWN, CSV_COLUMN_TWICE, CSV_COLUMN_MISSING (neither id nor name), CSV_SURPLUS_CELL, \

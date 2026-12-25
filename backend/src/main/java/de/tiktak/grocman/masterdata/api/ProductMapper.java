@@ -108,11 +108,13 @@ public class ProductMapper {
         NutritionValues values = view.values();
         return new NutritionResponse(view.refAmount(), units.toRef(view.refUnit()), values.energyKcal(),
                 values.energyKj(), values.fat(), values.saturatedFat(), values.carbohydrates(), values.sugar(),
-                values.fibre(), values.protein(), values.salt(), warnings(view.warnings()));
+                values.fibre(), values.protein(), values.salt(),
+                view.warnings() == null ? null : warnings(view.warnings()));
     }
 
-    private static @Nullable List<NutritionWarningResponse> warnings(@Nullable Collection<NutritionWarning> warnings) {
-        return warnings == null ? null : warnings.stream().sorted()
+    /** FM-NU-4, on the fields of {@code nutrition}. */
+    static List<NutritionWarningResponse> warnings(Collection<NutritionWarning> warnings) {
+        return warnings.stream().sorted()
                 .map(warning -> new NutritionWarningResponse(NUTRITION_PREFIX + warning.field(), warning)).toList();
     }
 
