@@ -265,6 +265,7 @@ Every command a job runs also runs locally the same way.
 | Documentation | every push, pull requests from forks | `sh scripts/check-docs.sh` |
 | Backup image | every push, pull requests from forks | builds `deploy/backup` and runs `bash deploy/backup/test.sh` inside it |
 | Complete image | every push, pull requests from forks | `sh scripts/build-image.sh --apk debug` with jar, web UI and debug APK, then `bash scripts/smoke-test-image.sh`: starts it with a database and checks health, web UI with its headers, texts, APK download and that the API stays closed |
+| End-to-end tests | every push, pull requests from forks | `npm run check` in `e2e/`, then `sh scripts/e2e.sh` against the image of the job before; report and traces are kept when it fails (see [End-to-end tests](end-to-end-tests.md)) |
 | Signed release APK | push to `main`, version tag `v*` | environment `release`: `./gradlew assembleRelease` with the signing key from the secrets; artifact `apk-release` |
 | Publish images | push to `main`, version tag `v*`, signing key present | environment `release`: builds the image with the release APK, smoke-tests it and pushes `ghcr.io/<owner>/grocman` and `ghcr.io/<owner>/grocman-backup` |
 

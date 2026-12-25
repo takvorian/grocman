@@ -1,0 +1,80 @@
+# End-to-end tests
+
+English | [Deutsch](../de/end-to-end-tests.md)
+
+The tests in `e2e/` (Playwright, Chromium) use the complete image as a user does, in a real browser. They cover the
+main flows; rules and special cases are tested in `backend/` and `web/`.
+
+## Running the tests
+
+From the repository root (Git Bash on Windows); needs Docker with Compose and Node 24:
+
+```sh
+(cd web && npm ci && npm run build)
+(cd backend && ./gradlew bootJar)
+sh scripts/build-image.sh --apk none grocman:local
+sh scripts/e2e.sh
+```
+
+`scripts/e2e.sh` never builds the image: after a change of the application, build it again. The script installs the
+packages of `e2e/` and the browser if they are missing, starts the stack `deploy/docker-compose.e2e.yml`, waits until the
+application is healthy, runs the tests, removes the stack and ends with the exit code of the tests. Every start is a
+fresh installation: the database lives in memory. The stack has its own project, containers (`grocman-e2e-app`,
+`grocman-e2e-db`) and port, so it can run beside the test stack.
+
+| Call | Effect |
+|---|---|
+| `sh scripts/e2e.sh grocman:mine` | Tests another image (also with `GROCMAN_E2E_IMAGE`) |
+| `sh scripts/e2e.sh --keep` | Leaves the stack running, and uses one that is running already |
+| `sh scripts/e2e.sh --stop` | Removes a stack that was kept or left behind |
+| `sh scripts/e2e.sh -- signIn --workers 1` | Passes everything after `--` to `playwright test` |
+
+`GROCMAN_E2E_HTTP_PORT` changes the port (default 18090). Lint, types and licences are checked without a stack by
+`npm run check` in `e2e/`.
+
+## Debugging a failure
+
+A failed test leaves a trace, a screenshot and a video in `e2e/test-results/`, and the log of the stack in
+`e2e/test-results/stack.log`. The report shows them together:
+
+```sh
+cd e2e
+npx playwright show-report
+```
+
+For work on a test, keep the stack and call Playwright directly in `e2e/`:
+
+```sh
+sh scripts/e2e.sh --keep
+cd e2e
+npx playwright test signIn --headed
+npx playwright test signIn --debug
+npx playwright test --ui
+```
+
+After `--keep` with another port, set `GROCMAN_E2E_URL` for these calls, e.g. `http://127.0.0.1:18095`. In CI the report and the
+traces of a failed run are the artifact `e2e-reports`.
+
+## Adding a flow
+
+One file `e2e/tests/<flow>.spec.ts` per flow; it imports `test` and `expect` from `e2e/support/test.ts`. Files, workers and
+reruns need no registration.
+
+| Fixture | Purpose |
+|---|---|
+| `users` | `signedIn({ permissions, language })` creates a user with a role of its own and signs the page in; `create` and `createNew` for tests of the sign-in |
+| `app` | The frame of every page in English: navigation, language, sign-out; `app.in('de')` in German |
+| `t` | The English text of a key: `t('web.login.submit')`, with placeholders `t('web.home.welcome', [name])` |
+| `texts` | The texts of all languages, also the messages of the server (`server.…`) |
+| `masterData` | Units, locations, product groups, stores, products and barcodes, created through the API |
+| `administrator` | The API with the administrator's session, to prepare data and to read it back |
+
+- The name of a test starts with its identifiers: `Q-QA-5 W04.4: …`.
+- A test creates what it needs under names of its own (`e2e/support/unique.ts`) and does not rely on other tests or on an
+  empty database. Data the flow is not about comes from the API: add a method to `e2e/support/masterData.ts` or a new
+  fixture to `e2e/support/test.ts`.
+- Find elements by role and accessible name, never by CSS class. Names are texts of the application and are given by their
+  key; ESLint refuses written ones. Only what the test enters itself is written out.
+- Never wait for a time. Wait for what the user sees (`await expect(…).toBeVisible()`).
+- The administrator signs in only in `e2e/tests/administrator.setup.ts`; no test changes this user.
+- There are no retries: a test that fails now and then has a defect.

@@ -31,10 +31,11 @@ GrocMan ist in Entwicklung. Der laufende Meilenstein ist **M0 (Fundament)**.
 | `backend/` | Spring-Boot-Anwendung (Gradle), `Dockerfile` des Images |
 | `web/` | Vue-Anwendung |
 | `android/` | Android-App |
-| `deploy/` | `docker-compose.yml` (Betrieb), `docker-compose.dev.yml` (Test-Stack), `.env.example`, `backup/` (Sicherungs-Image) |
+| `e2e/` | Ende-zu-Ende-Tests (Playwright) |
+| `deploy/` | `docker-compose.yml` (Betrieb), `docker-compose.dev.yml` (Test-Stack), `docker-compose.e2e.yml` (Stack der Ende-zu-Ende-Tests), `.env.example`, `backup/` (Sicherungs-Image) |
 | `docs/` | Dokumentation auf Englisch (`docs/en`) und Deutsch (`docs/de`) |
 | `schema/` | JSON-Schemas für Rezept und Wochenplan (geplant) |
-| `scripts/` | Hilfsskripte: `check-docs.sh` prüft die Dokumentation, `build-image.sh` und `smoke-test-image.sh` bauen und prüfen das Image |
+| `scripts/` | Hilfsskripte: `check-docs.sh` prüft die Dokumentation, `build-image.sh` und `smoke-test-image.sh` bauen und prüfen das Image, `e2e.sh` führt die Ende-zu-Ende-Tests aus |
 | `.github/` | GitHub-Actions-Workflow `ci.yml` |
 | `Planung/` | Pflichtenheft (deutsch) |
 
@@ -95,6 +96,20 @@ bash deploy/backup/test.sh
 GitHub Actions führen dieselben Befehle bei jedem Push (und bei Pull Requests aus Forks) aus und veröffentlichen beide
 Images, nur für `linux/amd64`, für `main` und Versions-Tags; siehe [Images und CI](docs/de/operations.md#images-und-ci),
 auch zum Signaturschlüssel der App.
+
+### Ende-zu-Ende-Tests
+
+Die Tests in `e2e/` bedienen die Anwendung in einem echten Browser gegen einen eigenen Stack (Port 18090), den das
+Skript aus einem vorhandenen Image startet und danach entfernt:
+
+```sh
+(cd web && npm ci && npm run build)
+(cd backend && ./gradlew bootJar)
+sh scripts/build-image.sh --apk none grocman:local
+sh scripts/e2e.sh
+```
+
+Einen Fehler untersuchen und einen Ablauf ergänzen: [Ende-zu-Ende-Tests](docs/de/end-to-end-tests.md).
 
 ### Prüfung der Dokumentation
 

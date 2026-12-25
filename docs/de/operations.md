@@ -279,6 +279,7 @@ alles. Jeder Befehl eines Jobs läuft auch lokal genauso.
 | Dokumentation | jeder Push, Pull Requests aus Forks | `sh scripts/check-docs.sh` |
 | Sicherungs-Image | jeder Push, Pull Requests aus Forks | baut `deploy/backup` und führt darin `bash deploy/backup/test.sh` aus |
 | Vollständiges Image | jeder Push, Pull Requests aus Forks | `sh scripts/build-image.sh --apk debug` mit JAR, Weboberfläche und Debug-APK, danach `bash scripts/smoke-test-image.sh`: startet es mit einer Datenbank und prüft Health, Weboberfläche mit ihren Headern, Texte, APK-Download und dass die API geschlossen bleibt |
+| Ende-zu-Ende-Tests | jeder Push, Pull Requests aus Forks | `npm run check` in `e2e/`, danach `sh scripts/e2e.sh` gegen das Image des Jobs davor; Bericht und Traces bleiben bei einem Fehler erhalten (siehe [Ende-zu-Ende-Tests](end-to-end-tests.md)) |
 | Signiertes Release-APK | Push auf `main`, Versions-Tag `v*` | Umgebung `release`: `./gradlew assembleRelease` mit dem Signaturschlüssel aus den Secrets; Artefakt `apk-release` |
 | Images veröffentlichen | Push auf `main`, Versions-Tag `v*`, Signaturschlüssel vorhanden | Umgebung `release`: baut das Image mit dem Release-APK, prüft es mit dem Smoke-Test und schiebt `ghcr.io/<owner>/grocman` und `ghcr.io/<owner>/grocman-backup` |
 
