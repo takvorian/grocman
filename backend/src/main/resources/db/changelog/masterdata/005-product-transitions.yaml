@@ -1,0 +1,125 @@
+# State transitions per product (FM-ST-1, W09.2).
+databaseChangeLog:
+  - changeSet:
+      id: masterdata-005-1
+      author: grocman
+      comment: State transitions per product (FM-ST-1)
+      changes:
+        - createSequence:
+            sequenceName: product_transition_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: product_transition
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_transition_product
+                    references: product(id)
+              - column:
+                  name: action_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_transition_action
+                    references: action(id)
+              # Empty: fresh, that is without a state.
+              - column:
+                  name: from_state_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_transition_from_state
+                    references: state(id)
+              # The id of the from-state, 0 for fresh; set by the entity. A unique constraint does not compare empty
+              # values, so it needs a column that always has one.
+              - column:
+                  name: from_state_key
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: to_state_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_transition_to_state
+                    references: state(id)
+              - column:
+                  name: due_mode
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              # Set for REPLACE and EARLIEST only.
+              - column:
+                  name: due_days
+                  type: INT
+              # Empty: the location stays.
+              - column:
+                  name: target_location_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_transition_location
+                    references: location(id)
+              - column:
+                  name: yield_factor
+                  type: DECIMAL(18,6)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            constraintName: uk_product_transition_origin
+            tableName: product_transition
+            columnNames: product_id, action_id, from_state_key
+        - createIndex:
+            indexName: ix_product_transition_action
+            tableName: product_transition
+            columns:
+              - column:
+                  name: action_id
+        - createIndex:
+            indexName: ix_product_transition_from_state
+            tableName: product_transition
+            columns:
+              - column:
+                  name: from_state_id
+        - createIndex:
+            indexName: ix_product_transition_to_state
+            tableName: product_transition
+            columns:
+              - column:
+                  name: to_state_id
+        - createIndex:
+            indexName: ix_product_transition_location
+            tableName: product_transition
+            columns:
+              - column:
+                  name: target_location_id

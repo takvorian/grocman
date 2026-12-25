@@ -9,6 +9,7 @@ import de.tiktak.grocman.masterdata.persistence.UnitConversionRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -122,6 +123,39 @@ public class UnitConversionResolver {
                 .map(steps -> new ExactConversion(query.amount(), steps))).toList();
     }
 
+    /**
+     * Converts amounts that each have a context of their own, e.g. those of many products, with one query per scope
+     * however many amounts.
+     *
+     * @param queries units that exist
+     * @param contexts one per query
+     * @return one amount per query, in the order of the queries; empty without a path or out of range
+     */
+    List<Optional<BigDecimal>> convertEach(List<ConversionQuery> queries, List<ConversionContext> contexts) {
+        Map<ConversionScope, Map<Long, List<UnitConversion>>> loaded = conversionsOf(contexts);
+        List<Optional<BigDecimal>> amounts = new ArrayList<>();
+        for (int index = 0; index < queries.size(); index++) {
+            ConversionQuery query = queries.get(index);
+            ConversionOutcome outcome = UnitConverter.convert(query.amount(), query.fromUnitId(), query.toUnitId(),
+                    candidates(contexts.get(index), level -> loaded.get(level.scope())
+                            .getOrDefault(level.ownerId(), List.of())));
+            amounts.add(outcome instanceof ConversionOutcome.Converted converted ? Optional.of(converted.amount())
+                    : Optional.empty());
+        }
+        return amounts;
+    }
+
+    /** The conversions of every level of the contexts, by scope and owner. */
+    private Map<ConversionScope, Map<Long, List<UnitConversion>>> conversionsOf(List<ConversionContext> contexts) {
+        Map<ConversionScope, Set<Long>> owners = contexts.stream().flatMap(context -> context.levels().stream())
+                .collect(Collectors.groupingBy(ConversionContext.Level::scope,
+                        Collectors.mapping(ConversionContext.Level::ownerId, Collectors.toSet())));
+        Map<ConversionScope, Map<Long, List<UnitConversion>>> loaded = new EnumMap<>(ConversionScope.class);
+        owners.forEach((scope, ids) -> loaded.put(scope, conversions.findByScopeTypeAndScopeOwnerIdIn(scope, ids)
+                .stream().collect(Collectors.groupingBy(UnitConversion::getScopeOwnerId))));
+        return loaded;
+    }
+
     private static Set<Long> unitIds(List<ConversionQuery> queries) {
         return queries.stream().flatMap(query -> Stream.of(query.fromUnitId(), query.toUnitId()))
                 .collect(Collectors.toSet());
@@ -133,10 +167,15 @@ public class UnitConversionResolver {
 
     /** The conversions of every level of the context, each marked with its level. */
     private List<CandidateConversion> candidates(ConversionContext context) {
+        return candidates(context, level ->
+                conversions.findByScopeTypeAndScopeOwnerId(level.scope(), level.ownerId()));
+    }
+
+    private static List<CandidateConversion> candidates(ConversionContext context,
+            Function<ConversionContext.Level, List<UnitConversion>> conversionsOf) {
         List<CandidateConversion> candidates = new ArrayList<>();
         for (ConversionContext.Level level : context.levels()) {
-            conversions.findByScopeTypeAndScopeOwnerId(level.scope(), level.ownerId()).forEach(conversion ->
-                    candidates.add(candidate(conversion, level.level())));
+            conversionsOf.apply(level).forEach(conversion -> candidates.add(candidate(conversion, level.level())));
         }
         return candidates;
     }

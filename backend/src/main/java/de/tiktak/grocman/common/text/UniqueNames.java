@@ -27,16 +27,14 @@ public final class UniqueNames {
     /** Longest comparison key: the length of every column holding one. */
     public static final int KEY_MAX_LENGTH = 255;
 
-    private static final String WHITESPACE_CLASS = "[\\p{Zs}\\t\\n\\x0B\\f\\r]";
-    private static final Pattern WHITESPACE = Pattern.compile(WHITESPACE_CLASS + "+");
-    private static final Pattern SURROUNDING_WHITESPACE =
-            Pattern.compile("^" + WHITESPACE_CLASS + "+|" + WHITESPACE_CLASS + "+$");
+    private static final Pattern WHITESPACE = Pattern.compile("[\\p{Zs}\\t\\n\\x0B\\f\\r]+");
     /** Combining diacritical marks (U+0300–U+036F): removed where they sit on a letter. */
     private static final int FIRST_ACCENT = 0x0300;
     private static final int LAST_ACCENT = 0x036F;
     private static final String SHARP_S = "\u00DF";
     private static final String FINAL_SIGMA = "\u03C2";
     private static final String SIGMA = "\u03C3";
+    private static final char VERTICAL_TAB = 0x0B;
     private static final char ESCAPE_START = '{';
     private static final char ESCAPE_END = '}';
     private static final int FIRST_PRINTABLE_ASCII = 0x20;
@@ -88,15 +86,29 @@ public final class UniqueNames {
         if (!hasOnlyAllowedCharacters(display)) {
             return Optional.of(ErrorCodes.FIELD_NAME_INVALID_CHARACTER);
         }
+        // The length goes first: only a short name is normalised for its key.
         if (display.length() > maxLength || withKey && !keyFits(display)) {
             return Optional.of(ErrorCodes.FIELD_NAME_TOO_LONG);
         }
         return Optional.empty();
     }
 
-    /** The name as shown: what the user typed without leading and trailing white space. */
+    /** The name as shown: what the user typed without leading and trailing white space. In linear time. */
     public static String displayName(String name) {
-        return SURROUNDING_WHITESPACE.matcher(name).replaceAll("");
+        int start = 0;
+        int end = name.length();
+        while (start < end && isWhitespace(name.charAt(start))) {
+            start++;
+        }
+        while (start < end && isWhitespace(name.charAt(end - 1))) {
+            end--;
+        }
+        return name.substring(start, end);
+    }
+
+    /** Whether {@code text} has nothing but white space, i.e. an empty {@link #displayName}. */
+    public static boolean isBlank(String text) {
+        return text.codePoints().allMatch(UniqueNames::isWhitespace);
     }
 
     /**
@@ -131,8 +143,12 @@ public final class UniqueNames {
         };
     }
 
+    /** The characters of {@link #WHITESPACE}; every one of them is a single {@code char}. */
     private static boolean isWhitespace(int codePoint) {
-        return WHITESPACE.matcher(Character.toString(codePoint)).matches();
+        return switch (codePoint) {
+            case '\t', '\n', VERTICAL_TAB, '\f', '\r' -> true;
+            default -> Character.getType(codePoint) == Character.SPACE_SEPARATOR;
+        };
     }
 
     private static String removeAccentsOnLetters(String text) {

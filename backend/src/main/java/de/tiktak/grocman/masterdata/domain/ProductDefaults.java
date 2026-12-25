@@ -4,7 +4,7 @@ import de.tiktak.grocman.masterdata.persistence.LocationRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import de.tiktak.grocman.setting.domain.SettingsService;
 import java.math.BigDecimal;
-import java.util.Optional;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -34,14 +34,38 @@ class ProductDefaults {
         return links.withDefaults(unit, location);
     }
 
+    /** FM-P-1: a new product of which nothing is said yet; it has no name. */
+    ProductDraft newProduct() {
+        return new ProductDraft("", null, ProductKind.FOOD, null, true,
+                applyTo(new ProductLinks(null, null, null, null, null, null, null, null, null)),
+                ProductBehaviour.DEFAULT, new ProductAmounts(null, null, null), ShelfLife.DEFAULT, null, List.of());
+    }
+
+    /** FM-NU-2: the reference amount of a nutrition table, the default one where it names none. */
+    static BigDecimal nutritionRefAmount(NutritionDraft nutrition) {
+        return nutrition.refAmount() == null ? NUTRITION_REF_AMOUNT : nutrition.refAmount();
+    }
+
+    /** FM-NU-2: the units of a nutrition table that names none. */
+    NutritionUnits nutritionUnits() {
+        return new NutritionUnits(nutritionUnit(ShippedUnit.GRAM), nutritionUnit(ShippedUnit.MILLILITRE));
+    }
+
+    private @Nullable Unit nutritionUnit(ShippedUnit shipped) {
+        return units.findByShippedUnit(shipped).filter(Unit::isActive).orElse(null);
+    }
+
     /**
-     * FM-NU-2: gram, or millilitre for liquids, i.e. products counted in a volume unit. Empty when the user deleted
-     * or deactivated that shipped unit, like an unusable default of {@link #applyTo}: the request must then name the
+     * Gram, and millilitre for liquids, i.e. products counted in a volume unit. {@code null} when the user deleted or
+     * deactivated that shipped unit, like an unusable default of {@link #applyTo}: the request must then name the
      * unit. A liquid never falls back to gram, which would change what the values mean.
      */
-    Optional<Unit> nutritionRefUnit(@Nullable Unit stockUnit) {
-        boolean liquid = stockUnit != null && stockUnit.getKind() == UnitKind.VOLUME;
-        return units.findByShippedUnit(liquid ? ShippedUnit.MILLILITRE : ShippedUnit.GRAM)
-                .filter(Unit::isActive);
+    record NutritionUnits(@Nullable Unit gram, @Nullable Unit millilitre) {
+
+        static final NutritionUnits NOT_NEEDED = new NutritionUnits(null, null);
+
+        @Nullable Unit forStockUnit(@Nullable Unit stockUnit) {
+            return stockUnit != null && stockUnit.getKind() == UnitKind.VOLUME ? millilitre : gram;
+        }
     }
 }

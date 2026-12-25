@@ -124,7 +124,17 @@ final class ProductFixtures {
 
     /** Asserts a 400 whose field errors are exactly {@code expected}, each {@code field:CODE}. */
     void assertViolations(ResultActions result, String... expected) throws Exception {
-        JsonNode problem = api.expect(result, 400);
+        assertFieldErrors(api.expect(result, 400), expected);
+    }
+
+    /** Asserts a 409 with {@code code} whose field errors are exactly {@code expected}, each {@code field:CODE}. */
+    void assertConflict(ResultActions result, String code, String... expected) throws Exception {
+        JsonNode problem = api.expect(result, 409);
+        assertThat(problem.get("code").asString()).isEqualTo(code);
+        assertFieldErrors(problem, expected);
+    }
+
+    private static void assertFieldErrors(JsonNode problem, String... expected) {
         List<String> actual = new ArrayList<>();
         problem.get("errors").forEach(error -> actual.add(error.get("field").asString() + ":"
                 + error.get("code").asString()));

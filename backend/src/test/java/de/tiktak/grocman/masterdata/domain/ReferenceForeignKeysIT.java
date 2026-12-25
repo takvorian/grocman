@@ -33,7 +33,7 @@ class ReferenceForeignKeysIT {
     private static final String TAGGED_PRODUCT = "fk_product_key_product";
     /** Owners whose row the services lock before they save. */
     private static final Set<String> LOCKED_OWNERS = Set.of("fk_product_barcode_product", "fk_unit_conversion_product",
-            "fk_unit_conversion_product_barcode");
+            "fk_unit_conversion_product_barcode", "fk_product_transition_product");
 
     @Autowired
     private DataSource dataSource;
@@ -54,6 +54,12 @@ class ReferenceForeignKeysIT {
     void conversionReferences_areAllRecognised() throws SQLException {
         assertThat(UnitConversionService.REFERENCE_FOREIGN_KEYS).containsExactlyInAnyOrderElementsOf(
                 without(foreignKeys("unit_conversion"), LOCKED_OWNERS));
+    }
+
+    @Test // FM-ST-1
+    void transitionReferences_areAllRecognised() throws SQLException {
+        assertThat(ProductTransitionService.REFERENCE_FOREIGN_KEYS).containsExactlyInAnyOrderElementsOf(
+                without(foreignKeys("product_transition"), LOCKED_OWNERS));
     }
 
     private static Set<String> without(Collection<String> names, Set<String> excluded) {

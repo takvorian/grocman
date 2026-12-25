@@ -2,6 +2,7 @@ package de.tiktak.grocman.masterdata.persistence;
 
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.ProductLabel;
+import de.tiktak.grocman.masterdata.domain.ProductNameKey;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -32,6 +33,20 @@ public interface ProductRepository extends NamedRecordRepository<Product> {
     @QueryHints(@QueryHint(name = SpecHints.HINT_SPEC_LOCK_TIMEOUT, value = "" + StoreRepository.LOCK_TIMEOUT_MILLIS))
     @Query("select p from Product p where p.id in :ids order by p.id")
     List<Product> findLockedByIdIn(@Param("ids") Collection<Long> ids);
+
+    /** The names of all products. */
+    @Query("select new de.tiktak.grocman.masterdata.domain.ProductNameKey(p.id, p.name, p.normalizedName) "
+            + "from Product p")
+    List<ProductNameKey> findNames();
+
+    /** The products with these comparison keys. */
+    @Query("select new de.tiktak.grocman.masterdata.domain.ProductNameKey(p.id, p.name, p.normalizedName) "
+            + "from Product p where p.normalizedName in :keys")
+    List<ProductNameKey> findNameKeys(@Param("keys") Collection<String> keys);
+
+    /** The products among {@code ids} that are the parent of a product not among them (FM-P-2). */
+    @Query("select distinct p.parentProduct.id from Product p where p.parentProduct.id in :ids and p.id not in :ids")
+    List<Long> findParentsOfOthers(@Param("ids") Collection<Long> ids);
 
     /** Children per parent product (FM-P-2). */
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(p.parentProduct.id, count(p)) from Product p "

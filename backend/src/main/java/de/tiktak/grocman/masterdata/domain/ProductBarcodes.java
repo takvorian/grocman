@@ -8,6 +8,7 @@ import de.tiktak.grocman.masterdata.persistence.ProductBarcodeRepository;
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -122,7 +123,7 @@ class ProductBarcodes {
         for (Checked next : checked) {
             added.add(saveAndFlush(new ProductBarcode(product, next.draft(), next.unit(), next.store()), next));
         }
-        updateConversions(product, added);
+        updateConversions(added);
         return added;
     }
 
@@ -130,13 +131,13 @@ class ProductBarcodes {
     ProductBarcode change(ProductBarcode barcode, Checked checked) {
         barcode.change(checked.draft(), checked.unit(), checked.store());
         ProductBarcode saved = saveAndFlush(barcode, checked);
-        updateConversions(saved.getProduct(), List.of(saved));
+        updateConversions(List.of(saved));
         return saved;
     }
 
-    /** The product was saved: the conversions of its barcodes follow its units and their kinds. */
-    void productChanged(Product product) {
-        updateConversions(product, barcodes.findByProductId(product.getId()));
+    /** The products were saved: the conversions of their barcodes follow their units and the kinds of these. */
+    void productsChanged(Collection<Product> products) {
+        updateConversions(barcodes.findByProductIdIn(products.stream().map(Product::getId).toList()));
     }
 
     /** Deletes a barcode with its conversion. */
@@ -153,9 +154,9 @@ class ProductBarcodes {
         barcodes.deleteAll(all);
     }
 
-    private void updateConversions(Product product, List<ProductBarcode> changed) {
+    private void updateConversions(List<ProductBarcode> changed) {
         ReferenceDeletions.translate(() -> {
-            conversions.update(product, changed);
+            conversions.update(changed);
             barcodes.flush();
             return changed;
         }, UnitConversionService.REFERENCE_FOREIGN_KEYS);

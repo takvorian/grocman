@@ -1,18 +1,25 @@
 package de.tiktak.grocman.masterdata.api;
 
+import static de.tiktak.grocman.masterdata.api.MasterDataClient.READER;
+import static de.tiktak.grocman.masterdata.api.MasterDataClient.WRITER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.body;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.unique;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.PRODUCTS;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.id;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.with;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +39,8 @@ class StatementCountsIT {
     private static final String CONVERSIONS = "/api/v1/unit-conversions";
     private static final int FEW = 2;
     private static final int MANY = 12;
+    /** What a bulk change needs besides one update per product, however many there are. */
+    private static final int BULK_STATEMENTS = 19;
 
     @Autowired
     private MockMvc mvc;
@@ -48,6 +57,8 @@ class StatementCountsIT {
     private MasterDataClient api;
     private ProductFixtures fixtures;
     private long box;
+    /** One for all products: the names in a CSV file are read per key type. */
+    private long tags;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -55,6 +66,7 @@ class StatementCountsIT {
         fixtures = new ProductFixtures(api, units);
         box = id(api.create("/api/v1/units", with(UnitApi.unit(unique("Box"), UnitApi.unique("b")), "kind",
                 "PACKAGE")));
+        tags = fixtures.keyType("PRODUCT");
     }
 
     /** A product bought in boxes with records of its own in every reference that a list could load by mistake. */
@@ -72,14 +84,16 @@ class StatementCountsIT {
     }
 
     private long statementsOf(String path, int rows) throws Exception {
+        return statementsOf(() -> assertThat(api.getJson(path).path("content").size()).isEqualTo(rows));
+    }
+
+    private long statementsOf(ThrowingCallable request) throws Exception {
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
         try {
             statistics.clear();
-            JsonNode answer = api.getJson(path);
-            long statements = statistics.getPrepareStatementCount();
-            assertThat(answer.path("content").size()).isEqualTo(rows);
-            return statements;
+            assertThatCode(request).doesNotThrowAnyException();
+            return statistics.getPrepareStatementCount();
         } finally {
             statistics.setStatisticsEnabled(false);
         }
@@ -116,5 +130,84 @@ class StatementCountsIT {
         String code = addBarcode(product());
 
         assertThat(statementsOf("/api/v1/barcodes/" + code, 0)).isEqualTo(1);
+    }
+
+    /** Products with records of their own in every reference, with tags, barcodes and nutrition values. */
+    private List<JsonNode> products(int count, String marker) throws Exception {
+        List<JsonNode> products = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            JsonNode product = fixtures.createProduct("name", marker + " " + index, "purchaseUnitId", box,
+                    "parentProductId", id(fixtures.createProduct()), "productGroupId", id(fixtures.group()),
+                    "defaultContainerTypeId", id(fixtures.containerType()), "defaultStoreId", id(fixtures.store()),
+                    "defaultLocationId", id(fixtures.location()), "consumeLocationId", id(fixtures.location()),
+                    "keyIds", List.of(id(fixtures.key(tags, unique("Tag")))),
+                    "nutrition", body("fat", 1, "refAmount", 1, "refUnitId", fixtures.unit(ShippedUnit.KILOGRAM)));
+            addBarcode(product);
+            products.add(product);
+        }
+        return products;
+    }
+
+    private long statementsOfBulkChange(int count) throws Exception {
+        List<Map<String, Object>> rows = products(count, unique("Bulk")).stream().map(product -> body("id",
+                id(product), "version", 0, "minStockAmount", 3)).toList();
+        return statementsOf(() -> api.expect(api.patchJson(PRODUCTS, body("products", rows), WRITER), 200));
+    }
+
+    @Test // FM-P-7: only the update of the product itself is a statement per row
+    void bulkChange_loadsNothingPerRow() throws Exception {
+        long few = statementsOfBulkChange(FEW);
+
+        assertThat(statementsOfBulkChange(MANY)).isEqualTo(few + MANY - FEW);
+        assertThat(few).isEqualTo(BULK_STATEMENTS + FEW);
+    }
+
+    private long statementsOfImport(int count, boolean dryRun) throws Exception {
+        ProductImportClient csv = new ProductImportClient(mvc, api);
+        List<String> lines = new ArrayList<>(List.of("id,minStockAmount,nutritionRefUnit,nutritionRefAmount"));
+        products(count, unique("Import")).forEach(product -> lines.add(id(product) + ",3,,"));
+        String[] file = lines.toArray(String[]::new);
+        return statementsOf(() -> api.expect(csv.importLines(dryRun, file), 200));
+    }
+
+    @Test // W06.5: the preview needs the same number of statements for any number of rows, the import one more per row
+    void csvImport_loadsNothingPerRow() throws Exception {
+        assertThat(statementsOfImport(MANY, true)).isEqualTo(statementsOfImport(FEW, true));
+        assertThat(statementsOfImport(MANY, false)).isEqualTo(statementsOfImport(FEW, false) + MANY - FEW);
+    }
+
+    @Test // W06.5: the export of 2 and of 12 products
+    void csvExport_needsNoStatementPerRow() throws Exception {
+        String few = unique("Few");
+        String many = unique("Many");
+        products(FEW, few);
+        products(MANY, many);
+
+        assertThat(statementsOfExport(many, MANY)).isEqualTo(statementsOfExport(few, FEW));
+    }
+
+    private long statementsOfExport(String marker, int rows) throws Exception {
+        return statementsOf(() -> assertThat(mvc.perform(get(PRODUCTS + "/export").param("q", marker).with(READER))
+                .andReturn().getResponse().getContentAsString().lines().count()).isEqualTo(rows + 1L));
+    }
+
+    @Test // FM-ST-1: transitions of many products, each with an action, states and a location of its own
+    void transitions_needNoStatementPerRow() throws Exception {
+        String marker = unique("Transition");
+        for (int index = 0; index <= MANY; index++) {
+            api.create("/api/v1/product-transitions", body(
+                    "productId", id(fixtures.createProduct("name", marker + " " + index)),
+                    "actionId", id(api.create(MasterDataClient.ACTIONS, body("name", unique("Action"), "icon", "COOK",
+                            "active", true))),
+                    "fromStateId", state(), "toStateId", state(), "dueMode", "KEEP",
+                    "targetLocationId", id(fixtures.location())));
+        }
+
+        assertSameForFewAndMany("/api/v1/product-transitions?q=" + marker);
+    }
+
+    private long state() throws Exception {
+        return id(api.create(MasterDataClient.STATES, body("name", unique("State"), "color", "#112233", "active",
+                true)));
     }
 }

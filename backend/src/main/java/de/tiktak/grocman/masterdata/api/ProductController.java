@@ -6,8 +6,7 @@ import de.tiktak.grocman.common.api.Paging;
 import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
 import de.tiktak.grocman.file.domain.FileService;
-import de.tiktak.grocman.masterdata.domain.ProductFilter;
-import de.tiktak.grocman.masterdata.domain.ProductKind;
+import de.tiktak.grocman.masterdata.domain.ProductBulkService;
 import de.tiktak.grocman.masterdata.domain.ProductPictureService;
 import de.tiktak.grocman.masterdata.domain.ProductService;
 import de.tiktak.grocman.masterdata.domain.ProductView;
@@ -17,7 +16,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.net.URI;
 import org.jspecify.annotations.Nullable;
@@ -28,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -50,7 +49,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class ProductController {
 
     static final String PATH = "/api/v1/products";
-    private static final String NAME = "name";
+    static final String NAME = "name";
     private static final String RULES = "400 names every violated rule: NOT_NULL on stockUnitId (none given and no "
             + "default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), "
             + "PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, "
@@ -68,14 +67,18 @@ public class ProductController {
 
     private final ProductService products;
     private final ProductPictureService pictures;
+    private final ProductBulkService bulk;
     private final ProductMapper mapper;
+    private final ProductPatchMapper patchMapper;
     private final BarcodeMapper barcodeMapper;
 
-    public ProductController(ProductService products, ProductPictureService pictures, ProductMapper mapper,
-            BarcodeMapper barcodeMapper) {
+    public ProductController(ProductService products, ProductPictureService pictures, ProductBulkService bulk,
+            ProductMapper mapper, ProductPatchMapper patchMapper, BarcodeMapper barcodeMapper) {
         this.products = products;
         this.pictures = pictures;
+        this.bulk = bulk;
         this.mapper = mapper;
+        this.patchMapper = patchMapper;
         this.barcodeMapper = barcodeMapper;
     }
 
@@ -87,30 +90,9 @@ public class ProductController {
     @SortableFields({NAME, "kind", "productGroup", "defaultLocation", "defaultStore", "stockTracked",
         "minStockAmount", "active", "id"})
     public PageResponse<ProductResponse> list(@ParameterObject PageQuery query,
-            @Parameter(description = "Part of the name, ignoring case and accents, taken literally.")
-            @RequestParam(required = false) @Size(max = MasterDataApi.TEXT_FILTER_MAX_LENGTH) @Nullable String q,
-            @Parameter(description = "Only active (true) or only inactive (false) products.")
-            @RequestParam(required = false) @Nullable Boolean active,
-            @Parameter(description = "Only products of this kind.")
-            @RequestParam(required = false) @Nullable ProductKind kind,
-            @Parameter(description = "Only products of this product group.")
-            @RequestParam(required = false) @Nullable Long productGroupId,
-            @Parameter(description = "Only the children of this product.")
-            @RequestParam(required = false) @Nullable Long parentProductId,
-            @Parameter(description = "Only products without (true) or with (false) a parent.")
-            @RequestParam(required = false) @Nullable Boolean topLevel,
-            @Parameter(description = "Only products with this tag.")
-            @RequestParam(required = false) @Nullable Long keyId,
-            @Parameter(description = "Only products with this default location.")
-            @RequestParam(required = false) @Nullable Long locationId,
-            @Parameter(description = "Only products with this default store.")
-            @RequestParam(required = false) @Nullable Long storeId,
-            @Parameter(description = "Only products whose stock is (true) or is not (false) tracked.")
-            @RequestParam(required = false) @Nullable Boolean stockTracked) {
-        ProductFilter filter = new ProductFilter(q, active, kind, productGroupId, parentProductId, topLevel, keyId,
-                locationId, storeId, stockTracked);
-        return PageResponse.of(products.list(filter, Paging.toPageable(SortDefaults.orDefault(query, NAME))),
-                mapper::toResponse);
+            @ParameterObject @Valid ProductListFilter filter) {
+        return PageResponse.of(products.list(filter.toFilter(),
+                Paging.toPageable(SortDefaults.orDefault(query, NAME))), mapper::toResponse);
     }
 
     @GetMapping("/{id}")
@@ -143,13 +125,37 @@ public class ProductController {
         return mapper.toResponse(products.update(id, version, mapper.toDraft(request)));
     }
 
+    @PatchMapping
+    @RequiresPermission(Permission.MASTERDATA_WRITE)
+    @Operation(operationId = "patchProducts", summary = "Change several products together, all or nothing",
+            description = "1 to 500 products, each once, with id, version and the changed fields: absent = unchanged, "
+                    + "null = cleared; nutrition likewise value by value. The rules of updateProduct apply to what all "
+                    + "changes make of the products together: two products can swap their names (their versions then "
+                    + "count up by 2). The request is checked in stages, and a stage begins only when "
+                    + "the one before found nothing, so that correcting its errors can bring up others. 1: the JSON "
+                    + "types; only the first wrong value is named (INVALID). 2: every value by itself (required, "
+                    + "digits, range, length of description); all violations are named. 3: ids, versions, names, "
+                    + "label texts, references and the rules between fields, for all products; all violations are "
+                    + "named. Errors are on products[i].<field>. Stage 3 has UNKNOWN_ID or DUPLICATE on "
+                    + "id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name "
+                    + "(also for two products of the request), and the other codes of updateProduct. The status is 409 "
+                    + "when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else "
+                    + "NAME_NOT_UNIQUE), otherwise 400. 409 CONCURRENT_MODIFICATION without errors: a record was "
+                    + "deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of "
+                    + "every product (FM-NU-4).")
+    public ProductsResponse patch(@Valid @RequestBody ProductsPatchRequest request) {
+        return new ProductsResponse(bulk.change(patchMapper.toChanges(request)).stream().map(mapper::toResponse)
+                .toList());
+    }
+
     @DeleteMapping("/{id}")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(operationId = "deleteProduct", summary = "Delete a product that nothing uses, with its picture, "
-            + "barcodes and conversions",
+            + "barcodes, conversions and state transitions",
             description = "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items "
-                    + "(deactivate it instead), 409 CONCURRENT_MODIFICATION.")
+                    + "(deactivate it instead), 409 CONCURRENT_MODIFICATION. Its state transitions "
+                    + "(product-transitions) do not keep it: they are deleted with it.")
     public void delete(@PathVariable long id,
             @Parameter(description = MasterDataApi.VERSION_DESCRIPTION)
             @RequestParam(required = false) @Nullable Long version,

@@ -12,6 +12,7 @@ import de.tiktak.grocman.masterdata.persistence.ProductGroupRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -60,11 +61,53 @@ class ProductReferenceFinder {
     }
 
     /**
+     * What several products need alike, read once for all of them.
+     *
+     * @param tags the keys that exist among those the products name, by id
+     * @param nutritionUnits the units of a nutrition table that names none
+     */
+    record Shared(Map<Long, KeyTag> tags, ProductDefaults.NutritionUnits nutritionUnits) {
+    }
+
+    Shared shared(Collection<ProductDraft> drafts) {
+        Set<Long> keyIds = drafts.stream().flatMap(draft -> draft.keyIds().stream()).collect(Collectors.toSet());
+        boolean unitMissing = drafts.stream().map(ProductDraft::nutrition)
+                .anyMatch(nutrition -> nutrition != null && nutrition.refUnitId() == null);
+        return new Shared(keys.findTags(keyIds).stream().collect(Collectors.toMap(KeyTag::id, Function.identity())),
+                unitMissing ? defaults.nutritionUnits() : ProductDefaults.NutritionUnits.NOT_NEEDED);
+    }
+
+    /**
+     * Loads every record the drafts name with one query per kind of record. {@link #find} then takes them from the
+     * persistence context instead of loading them one by one. Called after the products are locked, so that none of
+     * them is read before its lock.
+     */
+    void preload(Collection<ProductDraft> drafts) {
+        load(products, drafts, List.of(ProductLinks::parentProductId));
+        load(units, drafts, List.of(ProductLinks::stockUnitId, ProductLinks::purchaseUnitId,
+                ProductLinks::consumeUnitId));
+        load(groups, drafts, List.of(ProductLinks::productGroupId));
+        load(containerTypes, drafts, List.of(ProductLinks::defaultContainerTypeId));
+        load(locations, drafts, List.of(ProductLinks::defaultLocationId, ProductLinks::consumeLocationId));
+        load(stores, drafts, List.of(ProductLinks::defaultStoreId));
+        units.findAllById(drafts.stream().map(ProductDraft::nutrition).filter(Objects::nonNull)
+                .map(NutritionDraft::refUnitId).filter(Objects::nonNull).collect(Collectors.toSet()));
+    }
+
+    private static void load(JpaRepository<?, Long> repository, Collection<ProductDraft> drafts,
+            List<Function<ProductLinks, @Nullable Long>> links) {
+        Set<Long> ids = drafts.stream().flatMap(draft -> links.stream().map(link -> link.apply(draft.links())))
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        repository.findAllById(ids);
+    }
+
+    /**
      * The records the draft names; the result is only usable when nothing was added to {@code violations}.
      *
      * @param current the product being changed, {@code null} for a new one
      */
-    ProductReferences find(ProductDraft draft, @Nullable Product current, List<FieldViolation> violations) {
+    ProductReferences find(ProductDraft draft, @Nullable Product current, ProductHierarchy hierarchy,
+            ProductDefaults.NutritionUnits nutritionUnits, List<FieldViolation> violations) {
         ProductLinks links = draft.links();
         Unit stockUnit = unit(STOCK_UNIT_FIELD, links.stockUnitId(), current, Product::getStockUnit, violations);
         if (links.stockUnitId() == null) {
@@ -73,7 +116,7 @@ class ProductReferenceFinder {
         return new ProductReferences(
                 record("productGroupId", links.productGroupId(), groups, NamedRecord::isActive, current,
                         Product::getProductGroup, violations),
-                parent(links.parentProductId(), current, violations),
+                parent(links.parentProductId(), current, hierarchy, violations),
                 stockUnit,
                 unit("purchaseUnitId", links.purchaseUnitId(), current, Product::getPurchaseUnit, violations),
                 unit("consumeUnitId", links.consumeUnitId(), current, Product::getConsumeUnit, violations),
@@ -85,16 +128,15 @@ class ProductReferenceFinder {
                         Product::getConsumeLocation, violations),
                 record("defaultStoreId", links.defaultStoreId(), stores, NamedRecord::isActive, current,
                         Product::getDefaultStore, violations),
-                nutritionRefUnit(draft.nutrition(), stockUnit, current, violations));
+                nutritionRefUnit(draft.nutrition(), nutritionUnits.forStockUnit(stockUnit), current, violations));
     }
 
     /** FM-K-4: every tag exists, belongs to a key type for products and is active, or the product has it already. */
-    void checkKeys(List<Long> keyIds, @Nullable Product current, List<FieldViolation> violations) {
+    void checkKeys(List<Long> keyIds, @Nullable Product current, Map<Long, KeyTag> found,
+            List<FieldViolation> violations) {
         if (new HashSet<>(keyIds).size() != keyIds.size()) {
             violations.add(new FieldViolation(KEYS_FIELD, ErrorCodes.FIELD_DUPLICATE));
         }
-        Map<Long, KeyTag> found = keys.findTags(keyIds).stream()
-                .collect(Collectors.toMap(KeyTag::id, Function.identity()));
         Set<Long> carried = current == null ? Set.of() : current.getKeyIds();
         for (int index = 0; index < keyIds.size(); index++) {
             String field = KEYS_FIELD + "[" + index + "]";
@@ -109,25 +151,25 @@ class ProductReferenceFinder {
         }
     }
 
-    /** FM-P-2: one level only. The caller has locked the product and the parent ({@link ProductService}). */
+    /** FM-P-2: one level only. The caller has locked the product and the parent ({@link ProductRules#lock}). */
     private @Nullable Product parent(@Nullable Long parentId, @Nullable Product current,
-            List<FieldViolation> violations) {
-        Product parent = record(PARENT_FIELD, parentId, products, NamedRecord::isActive, current,
+            ProductHierarchy hierarchy, List<FieldViolation> violations) {
+        Product parent = record(PARENT_FIELD, parentId, products, hierarchy::isActive, current,
                 Product::getParentProduct, violations);
         if (parent == null) {
             return null;
         }
         if (parent.equals(current)) {
             violations.add(new FieldViolation(PARENT_FIELD, ErrorCodes.FIELD_PARENT_IS_SELF));
-        } else if (parent.getParentProduct() != null) {
+        } else if (hierarchy.isChild(parent)) {
             violations.add(new FieldViolation(PARENT_FIELD, ErrorCodes.FIELD_PARENT_IS_CHILD));
-        } else if (current != null && products.existsByParentProductId(current.getId())) {
+        } else if (current != null && hierarchy.hasChildren(current)) {
             violations.add(new FieldViolation(PARENT_FIELD, ErrorCodes.FIELD_PRODUCT_HAS_CHILDREN));
         }
         return parent;
     }
 
-    private @Nullable Unit nutritionRefUnit(@Nullable NutritionDraft nutrition, @Nullable Unit stockUnit,
+    private @Nullable Unit nutritionRefUnit(@Nullable NutritionDraft nutrition, @Nullable Unit defaultUnit,
             @Nullable Product current, List<FieldViolation> violations) {
         if (nutrition == null) {
             return null;
@@ -135,11 +177,10 @@ class ProductReferenceFinder {
         if (nutrition.refUnitId() != null) {
             return unit(NUTRITION_UNIT_FIELD, nutrition.refUnitId(), current, Product::getNutritionRefUnit, violations);
         }
-        Unit unit = defaults.nutritionRefUnit(stockUnit).orElse(null);
-        if (unit == null) {
+        if (defaultUnit == null) {
             violations.add(new FieldViolation(NUTRITION_UNIT_FIELD, ErrorCodes.FIELD_NOT_NULL));
         }
-        return unit;
+        return defaultUnit;
     }
 
     private @Nullable Unit unit(String field, @Nullable Long id, @Nullable Product current,
