@@ -20,7 +20,8 @@ import tools.jackson.core.JacksonException;
 
 /**
  * Remembers what services said (FM-BC-3, D34 (d)): "found", "not found" and "a sister service has it", all for
- * {@link #KEPT}. A failure is never remembered. Every method is a short transaction of its own, so that no connection is held while a service is asked.
+ * {@link #KEPT}. A failure is never remembered. Every method is a short transaction of its own, so that no connection
+ * is held while a service is asked.
  */
 @Service
 public class LookupCache {

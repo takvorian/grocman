@@ -65,7 +65,8 @@ public class LookupMapper {
             return null;
         }
         NutritionValues values = nutrition.values();
-        return new SuggestedNutritionResponse(toResponse(nutrition.reference()), nutrition.stated(), values.energyKcal(), values.fat(),
+        return new SuggestedNutritionResponse(toResponse(nutrition.reference()), nutrition.stated(),
+                values.energyKcal(), values.fat(),
                 values.saturatedFat(), values.carbohydrates(), values.sugar(), values.fibre(), values.protein(),
                 values.salt());
     }

@@ -22,7 +22,9 @@ final class AddressRules {
      * public range: Azure (platform host). In the shared range: Alibaba Cloud.
      */
     private static final List<Range> CLOUD_HOSTS_V4 = ranges("168.63.129.16/32", "100.100.100.200/32");
-    /** The same, all in the range of home networks: AWS (metadata, containers, DNS), Google, Oracle, Scaleway, Akamai. */
+    /**
+     * The same, all in the range of home networks: AWS (metadata, containers, DNS), Google, Oracle, Scaleway, Akamai.
+     */
     private static final List<Range> CLOUD_HOSTS_V6 = ranges("fd00:ec2::/32", "fd20:ce::254/128",
             "fd00:c1::a9fe:a9fe/128", "fd00:42::42/128", "fd00:a9fe:a9fe::1/128");
     /** Private networks and the shared address space of providers (also used by VPNs such as Tailscale). */
@@ -48,7 +50,8 @@ final class AddressRules {
     }
 
     private static boolean isPermittedV4(byte[] bytes, NetworkScope scope) {
-        return !contains(NEVER_V4, bytes) && !contains(CLOUD_HOSTS_V4, bytes) && (scope == NetworkScope.HOME_NETWORK || !contains(HOME_V4, bytes));
+        return !contains(NEVER_V4, bytes) && !contains(CLOUD_HOSTS_V4, bytes)
+                && (scope == NetworkScope.HOME_NETWORK || !contains(HOME_V4, bytes));
     }
 
     private static boolean isPermittedV6(byte[] bytes, NetworkScope scope) {

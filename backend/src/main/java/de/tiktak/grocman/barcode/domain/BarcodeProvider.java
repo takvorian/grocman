@@ -27,7 +27,10 @@ public class BarcodeProvider extends BaseEntity {
 
     public static final int NAME_MAX_LENGTH = 100;
     public static final int CONTACT_MAX_LENGTH = 200;
-    /** Longest key or header value, enough for a signed token (JWT); encrypted and in Base64 it fits {@value #ENCRYPTED_MAX_LENGTH} characters. */
+    /**
+     * Longest key or header value, enough for a signed token (JWT); encrypted and in Base64 it fits
+     * {@value #ENCRYPTED_MAX_LENGTH} characters.
+     */
     public static final int SECRET_MAX_LENGTH = 4096;
     static final int ENCRYPTED_MAX_LENGTH = 5600;
     /** FM-BC-3. */
