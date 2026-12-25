@@ -1,0 +1,216 @@
+# Label formats (FM-QR-5) and the print list of each user (W27.6). "columns", "rows" and "system" are reserved words in
+# some databases, hence column_count, row_count and is_system. A row of the print list goes with its user and with its
+# product: it keeps neither from being deleted.
+databaseChangeLog:
+  - changeSet:
+      id: label-001-1
+      author: grocman
+      comment: Label formats (FM-QR-5)
+      changes:
+        - createSequence:
+            sequenceName: label_format_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: label_format
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Comparison key (common.text.UniqueNames): unique ignoring case and accents.
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_label_format_normalized_name
+              # Lengths in millimetres.
+              - column:
+                  name: page_width
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: page_height
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: margin_top
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: margin_left
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: column_count
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: row_count
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: label_width
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: label_height
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: gap_horizontal
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: gap_vertical
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              # Edge length of the code without its quiet zone, at least 12 mm (FM-QR-6).
+              - column:
+                  name: qr_size
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: text_lines
+                  type: INT
+                  constraints:
+                    nullable: false
+              # In points.
+              - column:
+                  name: font_size
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              # TEXT_BELOW or TEXT_BESIDE (LabelLayout).
+              - column:
+                  name: layout
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: show_border
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # Shipped with the installation.
+              - column:
+                  name: is_system
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+  - changeSet:
+      id: label-001-2
+      author: grocman
+      comment: Print lists (W27.6)
+      changes:
+        - createSequence:
+            sequenceName: print_list_entry_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: print_list_entry
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_print_list_entry_user
+                    references: user_account(id)
+                    deleteCascade: true
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_print_list_entry_product
+                    references: product(id)
+                    deleteCascade: true
+              - column:
+                  name: copies
+                  type: INT
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: print_list_entry
+            columnNames: user_id, product_id
+            constraintName: uk_print_list_entry_user_product
+        - createIndex:
+            tableName: print_list_entry
+            indexName: ix_print_list_entry_product_id
+            columns:
+              - column:
+                  name: product_id

@@ -286,6 +286,24 @@ public final class ErrorCodes {
     /** Field: a JPEG with several scans (progressive) has too many pixels. */
     public static final String FIELD_IMAGE_TOO_COMPLEX = "IMAGE_TOO_COMPLEX";
 
+    // --- M1-B6: labels (FM-QR, W27) ---------------------------------------------------------------------------------
+    /** 404: the code is one of a label (GrocMan's or Grocy's) that names nothing known here (FM-QR-2, FM-QR-7). */
+    public static final String LABEL_NOT_FOUND = "LABEL_NOT_FOUND";
+    /** Field: the columns need {0} mm, the sheet is only {1} mm wide (FM-QR-5). */
+    public static final String FIELD_LABELS_TOO_WIDE = "LABELS_TOO_WIDE";
+    /** Field: the rows need {0} mm, the sheet is only {1} mm high (FM-QR-5). */
+    public static final String FIELD_LABELS_TOO_HIGH = "LABELS_TOO_HIGH";
+    /** Field: code, quiet zone and text need {0} mm, the label is only {1} mm wide (FM-QR-6). */
+    public static final String FIELD_LABEL_TOO_NARROW = "LABEL_TOO_NARROW";
+    /** Field: code, quiet zone and text need {0} mm, the label is only {1} mm high (FM-QR-6). */
+    public static final String FIELD_LABEL_TOO_LOW = "LABEL_TOO_LOW";
+    /** Field: one print has at most {0} labels (FM-QR-4). */
+    public static final String FIELD_TOO_MANY_LABELS = "TOO_MANY_LABELS";
+    /** Field: the print list holds at most {0} products (W27.6). */
+    public static final String FIELD_PRINT_LIST_FULL = "PRINT_LIST_FULL";
+    /** Field: a label text that is not saved can only be previewed, not printed (W04.8). */
+    public static final String FIELD_LABEL_TEXT_UNSAVED = "LABEL_TEXT_UNSAVED";
+
     private ErrorCodes() {
     }
 

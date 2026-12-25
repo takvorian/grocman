@@ -3,6 +3,7 @@ package de.tiktak.grocman.setting.api;
 import static de.tiktak.grocman.testsupport.JsonAssertions.absent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
@@ -31,6 +32,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Currency;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -41,6 +43,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -91,7 +94,8 @@ class SettingsIT {
         mvc.perform(get(SETTINGS).with(PLAIN_USER))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].key").value(contains("general.colorScheme", "general.currency",
-                        "general.timeZone", "general.weekStart", "stock.defaultLocationId", "stock.defaultUnitId")))
+                        "general.timeZone", "general.weekStart", "labels.defaultFormatId", "stock.defaultLocationId",
+                        "stock.defaultUnitId")))
                 .andExpect(jsonPath("$[2].type").value("TIME_ZONE"))
                 .andExpect(absent("$[2]", "value"))
                 .andExpect(jsonPath("$[2].defaultValue").value("Europe/Berlin"))
@@ -246,6 +250,17 @@ class SettingsIT {
                 .andExpect(jsonPath("$.errors[0].code").value(code))
                 .andExpect(jsonPath("$.errors[0].message").isNotEmpty());
         assertThat(repository.findByOwnerIdAndSettingKey(0L, key)).isEmpty();
+    }
+
+    @Test // Q-I18N-3: a limit in a message has the decimal separator of the message's language
+    void limitInAMessage_isWrittenInItsLanguage() throws Exception {
+        for (Map.Entry<String, String> expected : Map.of("de", "99,99", "en", "99.99").entrySet()) {
+            mvc.perform(put(SETTINGS).with(ADMIN).header(HttpHeaders.ACCEPT_LANGUAGE, expected.getKey())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"settings\":[" + entry("test.decimal", "100", null) + "]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].message").value(containsString(expected.getValue())));
+        }
     }
 
     @Test // Q-NF-3: all or nothing; every invalid entry is reported

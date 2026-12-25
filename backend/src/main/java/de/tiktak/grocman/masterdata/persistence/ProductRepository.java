@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.persistence;
 
 import de.tiktak.grocman.masterdata.domain.Product;
+import de.tiktak.grocman.masterdata.domain.ProductLabel;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -72,4 +73,9 @@ public interface ProductRepository extends NamedRecordRepository<Product> {
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(k, count(p)) from Product p join p.keyIds k "
             + "where k in :ids group by k")
     List<UsageCount> countByKeys(@Param("ids") Collection<Long> ids);
+
+    /** What labels show of the products (FM-QR-3). */
+    @Query("select new de.tiktak.grocman.masterdata.domain.ProductLabel(p.id, p.version, p.name, p.labelText, "
+            + "p.active) from Product p where p.id in :ids")
+    List<ProductLabel> findLabelsByIdIn(@Param("ids") Collection<Long> ids);
 }

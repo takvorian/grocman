@@ -31,6 +31,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation(libs.springdoc.webmvc.ui)
+    // labels (FM-QR): PDF and QR code, both Apache-2.0
+    implementation(libs.pdfbox)
+    implementation(libs.zxing.core)
     // compiled against in one place only (file.persistence.MariaDbBinaryUploads reads the URL with the driver's own
     // parser, ArchitectureTest), shipped like the other drivers
     compileOnly("org.mariadb.jdbc:mariadb-java-client")

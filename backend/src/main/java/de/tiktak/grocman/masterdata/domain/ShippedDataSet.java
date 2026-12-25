@@ -4,5 +4,7 @@ package de.tiktak.grocman.masterdata.domain;
 public enum ShippedDataSet {
 
     /** The shipped units and their global conversions (FM-U-7). */
-    UNITS
+    UNITS,
+    /** The label formats of the label module (FM-QR-5). */
+    LABEL_FORMATS
 }

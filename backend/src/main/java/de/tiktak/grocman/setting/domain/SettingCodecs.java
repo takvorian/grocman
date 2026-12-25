@@ -208,10 +208,10 @@ public final class SettingCodecs {
                 default -> throw wrongType();
             };
             if (number.compareTo(min) < 0) {
-                throw new InvalidSettingValueException(ErrorCodes.FIELD_MIN, min.toPlainString());
+                throw new InvalidSettingValueException(ErrorCodes.FIELD_MIN, min);
             }
             if (number.compareTo(max) > 0) {
-                throw new InvalidSettingValueException(ErrorCodes.FIELD_MAX, max.toPlainString());
+                throw new InvalidSettingValueException(ErrorCodes.FIELD_MAX, max);
             }
             BigDecimal stripped = number.stripTrailingZeros();
             if (stripped.scale() > maxScale) {
