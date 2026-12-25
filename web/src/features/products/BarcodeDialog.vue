@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, shallowRef, watch } from 'vue';
 import { isApiError, type BarcodeCreateRequest } from '@/api';
+import { contentOf, isInput, putBack, scannerInput, type InputContent } from '@/shared/composables/scannerInput';
 import { decimal, maxLength, positive, required, type Validator } from '@/shared/form';
 import { fromApiNumber, installationCurrency, toApiNumber } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -15,7 +16,6 @@ import { AMOUNT, BARCODE_NOTE_MAX_LENGTH, PRICE } from './limits';
 import { loadStores, type Product } from './productsApi';
 import { useRecordChoice } from './recordChoice';
 import { ProductsRoute, ProductTabName } from './routeNames';
-import { scannerInput } from './scannerInput';
 
 /**
  * W04.4, FM-P-4: a barcode of a product, new or changed. A hand scanner types the code and sends Enter, wherever the focus
@@ -164,27 +164,9 @@ async function codeEntered(): Promise<void> {
   codeInput()?.select();
 }
 
-type InputElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-const isInput = (target: EventTarget | null): target is InputElement => target instanceof HTMLInputElement
-  || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
-
-/** What stands in an element, as typed: also what is no number yet. */
-interface Content {
-  element: InputElement;
-  text: string;
-}
-
-/** As if the user had typed it: the field tells its form. */
-function putBack({ element, text }: Content): void {
-  if (element.value !== text) {
-    element.value = text;
-    element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
-  }
-}
-
-const noticeScan = scannerInput<Content | undefined>({
+const noticeScan = scannerInput<InputContent | undefined>({
   isBlocked: () => form.busy.value,
-  before: (target) => (isInput(target) && target !== codeInput() ? { element: target, text: target.value } : undefined),
+  before: (target) => (target === codeInput() ? undefined : contentOf(target)),
   scanned(scan, before) {
     if (before !== undefined) {
       putBack(before);

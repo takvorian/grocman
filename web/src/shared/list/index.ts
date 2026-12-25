@@ -19,5 +19,8 @@ export {
   SAVE_DELAY_MS, SEARCH_DELAY_MS, useListView, VIEW_WAIT_MS,
   type ListLoader, type ListQuery, type ListView, type ListViewOptions, type Page,
 } from './useListView';
+export {
+  useInlineEditing, type CellEdit, type InlineEditing, type InlineEditingOptions,
+} from './useInlineEditing';
 export type { SortOrder } from './viewState';
 export { flushViewSaves } from './viewMemory';

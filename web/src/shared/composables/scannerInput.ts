@@ -24,10 +24,37 @@ export interface ScannerOptions<S> {
  */
 export type ScannerKey = 'scanned' | 'following' | 'blocked' | undefined;
 
+type InputElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+export function isInput(target: EventTarget | null): target is InputElement {
+  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+    || target instanceof HTMLSelectElement;
+}
+
+/** What stands in a field, as typed: also what is no number yet. */
+export interface InputContent {
+  element: InputElement;
+  text: string;
+}
+
+/** For `before`: what the field had that a scan was typed into; `undefined` when it was none. */
+export function contentOf(target: EventTarget | null): InputContent | undefined {
+  return isInput(target) ? { element: target, text: target.value } : undefined;
+}
+
+/** Gives a field back what it had before a scan, as if the user had typed it: the field tells its form. */
+export function putBack({ element, text }: InputContent): void {
+  if (element.value !== text) {
+    element.value = text;
+    element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  }
+}
+
 /**
  * W04.4, FM-P-4: tells a hand scanner from typing: it sends the characters faster than anyone types, then Enter. Give
  * it every `keydown`; at the Enter of a scan it calls `scanned` with the code and the state before the scan. It takes
- * the whole scan or nothing: one that stalled is not recognised, and what arrived stays where it was typed.
+ * the whole scan or nothing: one that stalled is not recognised, and what arrived stays where it was typed. Used by the
+ * dialog of a barcode and the print list of the labels (W27.1).
  */
 export function scannerInput<S>({ before, scanned, isBlocked }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
   let burst: { code: string; target: EventTarget | null; before: S } | undefined;

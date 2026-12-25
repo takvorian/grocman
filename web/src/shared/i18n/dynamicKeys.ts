@@ -1,6 +1,7 @@
 import {
   PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
-  type KeyTypeResponse, type LocationResponse, type NutritionWarningResponse, type PermissionAreaResponse, type PermissionEntryResponse,
+  type KeyTypeResponse, type LabelFormatResponse, type LocationResponse,
+  type NutritionWarningResponse, type PermissionAreaResponse, type PermissionEntryResponse,
   type ProductResponse, type TextResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
@@ -104,6 +105,12 @@ type MissingNutritionWarning = Exclude<NutritionWarningResponse['code'], (typeof
 const everyNutritionWarningListed: [MissingNutritionWarning] extends [never] ? true : never = true;
 void everyNutritionWarningListed;
 
+/** FM-QR-5: where the text of a label stands; the type check fails when the contract gains or loses one. */
+export const LABEL_LAYOUTS = ['TEXT_BELOW', 'TEXT_BESIDE'] as const satisfies readonly LabelFormatResponse['layout'][];
+type MissingLabelLayout = Exclude<LabelFormatResponse['layout'], (typeof LABEL_LAYOUTS)[number]>;
+const everyLabelLayoutListed: [MissingLabelLayout] extends [never] ? true : never = true;
+void everyLabelLayoutListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -129,6 +136,7 @@ export const DECLARED_ENUMS = {
   DueType: DUE_TYPES,
   ChillMode: CHILL_MODES,
   NutritionWarning: NUTRITION_WARNINGS,
+  LabelLayout: LABEL_LAYOUTS,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;
