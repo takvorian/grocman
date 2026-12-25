@@ -2,8 +2,8 @@
 # tags, the release-signed APK and publishes both images to GHCR. Overview: docs/en/operations.md, "Images and CI".
 #
 # - Every push to a branch, and pull requests from forks (a pull request from a branch of this repository is already
-#   tested by the push of that branch): backend, web, Android, documentation, backup image and a smoke test of the
-#   complete image (with the debug APK). Nothing is published.
+#   tested by the push of that branch): backend, web, Android, documentation, backup image, a smoke test of the
+#   complete image (with the debug APK) and the end-to-end tests against that image. Nothing is published.
 # - Push to main and version tags v*: additionally, in the environment "release", the signed release APK (secrets
 #   GROCMAN_KEYSTORE_BASE64, GROCMAN_KEYSTORE_PASSWORD, GROCMAN_KEY_ALIAS, GROCMAN_KEY_PASSWORD), embedded into the
 #   image, and both images pushed as ghcr.io/<owner>/grocman and ghcr.io/<owner>/grocman-backup (tags:
@@ -193,6 +193,55 @@ jobs:
         run: sh scripts/build-image.sh --apk debug grocman:ci
       - name: Start it with a database and fetch web UI, texts and APK
         run: bash scripts/smoke-test-image.sh grocman:ci android/app/build/outputs/apk/debug/app-debug.apk
+      # For the end-to-end tests of this run only; no registry is involved.
+      - name: Save the image
+        run: docker save --output grocman-image.tar grocman:ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-ci
+          path: grocman-image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  e2e:
+    name: End-to-end tests
+    needs: [image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: e2e/.nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install
+        working-directory: e2e
+        run: npm ci
+      - name: Licences, lint, types
+        working-directory: e2e
+        run: npm run check
+      - name: Install Chromium
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-ci
+      - name: Load the image
+        run: docker load --input grocman-image.tar
+      - name: End-to-end tests against the image and a database
+        run: sh scripts/e2e.sh grocman:ci
+      - name: Keep the report, traces and the log of the stack
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-reports
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
 
   android-release:
     name: Signed release APK
@@ -288,7 +337,7 @@ jobs:
 
   publish:
     name: Publish images
-    needs: [backend, web, android, docs, backup, image, android-release]
+    needs: [backend, web, android, docs, backup, image, e2e, android-release]
     if: needs.android-release.outputs.signed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
