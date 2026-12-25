@@ -177,17 +177,21 @@ Internet senden, deaktiviere alle Dienste: Produkte werden dann von Hand angeleg
   einmal.
 - **Inhalt:** Er wird nur übernommen, wenn der ganze Text verstanden wird, etwa `500 g`, `4 x 125 g` oder
   `100 g x 4`. Bei einem Bruch (`1/2 l`), einem Bereich (`1-2 kg`) oder einer ungefähren Angabe wird nur der Text
-  gezeigt.
+  gezeigt. Dasselbe gilt für `1.500 g`: Das kann 1,5 g wie auch 1500 g heißen; `1.500 kg` können nur anderthalb sein.
 - **Eigene Dienste:** jeder Dienst, der eine `GET`-Anfrage mit JSON beantwortet: eine Adresse mit `{barcode}`,
   wahlweise Anfrage-Header und je Wert ein Pfad, etwa `$.product.name` oder `$.items[0].title`. Ein Pfad für den Namen
   ist nötig. Verlangt der Dienst seinen Schlüssel in der Adresse, schreibe dort `{key}` und gib den Schlüssel getrennt
   ein. Schreibe den Schlüssel nie in die Adresse selbst: Die Adresse wird angezeigt, der Schlüssel nicht. Schlüssel
   und Header-Werte werden mit `GROCMAN_SECRET_KEY` verschlüsselt gespeichert; führt die Adresse zu einem anderen
-  Server, müssen sie neu eingegeben werden. Dasselbe gilt, wenn sich `GROCMAN_SECRET_KEY` ändert: Der Dienst zeigt,
-  welche Werte fehlen, und wird bis dahin nicht gefragt. Der Test mit einem Barcode zeigt die Rohantwort neben den
-  daraus gelesenen Werten. Schlüssel und Header-Werte erscheinen dort als `***`, auch wenn ein Header-Wert ein
-  gewöhnliches Wort der Antwort ist; die Suche selbst liest die unveränderte Antwort. Werte mit weniger als 4 Zeichen
-  werden nicht verdeckt: Verwende keinen so kurzen Wert als Geheimnis.
+  Server, müssen sie neu eingegeben werden. Ändert sich `GROCMAN_SECRET_KEY`, zeigt der Dienst, welche
+  Werte fehlen, und wird nicht gefragt, bis du sie neu eingibst; seine anderen Einstellungen lassen sich weiter ändern,
+  und er lässt sich abschalten. Der Test mit einem Barcode zeigt die Rohantwort neben den daraus gelesenen Werten.
+  Schlüssel und Header-Werte erscheinen dort als `***`, auch wenn ein Header-Wert ein gewöhnliches Wort der Antwort
+  ist.
+- **Dienste, die Zugangsdaten wiederholen:** Enthält ein Wert der Antwort den Schlüssel oder den Wert eines Headers mit
+  Zugangsdaten, lässt die Suche ihn weg; ohne seinen Namen gilt das Produkt als nicht gefunden. Als Header mit
+  Zugangsdaten gilt einer, dessen Name `auth`, `cookie`, `key`, `password`, `secret`, `session` oder `token` enthält.
+  Werte mit weniger als 4 Zeichen werden weder verdeckt noch weggelassen: Verwende keinen so kurzen Wert als Geheimnis.
 - **Welche Adressen erlaubt sind:** Ein eigener Dienst darf im Heimnetz stehen, auch auf demselben Rechner,
   wenn du dessen Adresse in diesem Netz einträgst. `localhost`, Link-Local-Adressen und die bekannten Adressen,
   unter denen Cloud-Rechner Zugangsdaten herausgeben, werden nie gefragt. Bilder werden nur aus dem Internet oder vom
