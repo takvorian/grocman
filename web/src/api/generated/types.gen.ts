@@ -253,6 +253,7 @@ export type ImportRowResponse = {
     name: string;
     productId?: number;
     row: number;
+    warnings: Array<NutritionWarningResponse>;
 };
 
 export type IssuedTokenResponse = {
