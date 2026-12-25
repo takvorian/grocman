@@ -8,13 +8,12 @@ import { confirm } from '@/shared/composables/confirmation';
 import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import {
-  choiceFilter, DataTable, listHeaders, pageParams, useListView, type ListColumn,
+  choiceFilter, DataTable, listHeaders, pageParams, useInlineEditing, useListView, type ListColumn,
 } from '@/shared/list';
 import { UiButton, UiMessage } from '@/shared/ui';
 import TextCell from './TextCell.vue';
 import { currentText, FALLBACK, resetText, saveText, textAreas } from './textsApi';
 import { referencePlaceholders, textValidators } from './textRules';
-import { useInlineEditing } from './useInlineEditing';
 
 /**
  * W25.1, W25.2: the table text key × languages. One column per language; which languages are shown is the user's

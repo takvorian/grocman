@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { scannerInput } from './scannerInput';
+import { contentOf, putBack, scannerInput, wouldPress, type InputContent, type ScannerKey } from './scannerInput';
 
 /** Sends keys `gap` milliseconds apart; returns what each one was. */
 function listen() {
@@ -24,6 +24,40 @@ function listen() {
     });
   } };
 }
+
+describe('what a scan leaves behind (W04.4)', () => {
+  const element = (tag: string, type?: string): HTMLElement => Object.assign(document.createElement(tag),
+    type === undefined ? {} : { type });
+
+  it.each<[string, HTMLElement, string, ScannerKey, boolean]>([
+    ['Enter of a scan in a field', element('input'), 'Enter', 'scanned', true],
+    ['a space on a button', element('button'), ' ', 'following', true],
+    ['a space on a link', element('a'), ' ', 'following', true],
+    ['Enter on a link', element('a'), 'Enter', 'following', true],
+    ['a space on a check box', element('input', 'checkbox'), ' ', 'following', true],
+    ['a space in a date (it opens the calendar)', element('input', 'date'), ' ', 'following', true],
+    ['a space in a field', element('input'), ' ', 'following', false],
+    ['a space in a list', element('select'), ' ', 'following', false],
+    ['another character on a button', element('button'), 'a', 'following', false],
+    ['a space pressed by hand', element('button'), ' ', undefined, false],
+  ])('W04.4, W27.1: %s', (_what, target, key, kind, expected) => {
+    const event = new KeyboardEvent('keydown', { key });
+    Object.defineProperty(event, 'target', { value: target });
+    expect(wouldPress(kind, event)).toBe(expected);
+  });
+
+  it.each([[true, 1], [false, 0]])('W04.4, W27.1: an empty date field with a part of a date (%s) is emptied again', (badInput, times) => {
+    const field = element('input', 'date') as HTMLInputElement;
+    const before = contentOf(field) as InputContent;
+    Object.defineProperty(field, 'validity', { value: { badInput } }); // jsdom has no dates typed in part
+    const emptied = vi.spyOn(field, 'value', 'set');
+    const told = vi.fn();
+    field.addEventListener('input', told);
+    putBack(before);
+    expect(emptied.mock.calls).toEqual(Array(times).fill(['']));
+    expect(told).toHaveBeenCalledTimes(times); // the form follows
+  });
+});
 
 describe('a hand scanner (W04.4, FM-P-4)', () => {
   it('W04.4: fast characters and Enter are a scan, with the state before the first of them', () => {
@@ -60,6 +94,30 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
     wait(600);
     send([...'40000002', 'Enter']);
     expect(scanned).toHaveBeenCalledExactlyOnceWith('40000002', expect.any(Number));
+  });
+
+  it('W04.4, W27.1: right after a whole scan the next one may follow, also behind a second Enter', () => {
+    const { send, scanned, wait } = listen();
+    send([...'40000001', 'Enter']);
+    wait(20);
+    send([...'40000002', 'Enter', 'Enter']);
+    wait(290);
+    expect(send([...'40000003', 'Enter']).at(-1)).toBe('scanned');
+    expect(scanned.mock.calls.map(([code]) => code)).toEqual(['40000001', '40000002', '40000003']);
+  });
+
+  it('W04.4, W27.1: right after a scan, what a person types and a scan that stalls are none', () => {
+    const { send, scanned, wait } = listen();
+    send([...'40000001', 'Enter']);
+    send([...'500', 'Enter'], 120); // typed by hand
+    send([...'40000002', 'Enter']);
+    wait(1000);
+    send([...'40000003', 'Enter']);
+    wait(100);
+    send([...'4000']);
+    wait(200);
+    expect(send([...'0004567', 'Enter']).at(-1)).toBe('following');
+    expect(scanned.mock.calls.map(([code]) => code)).toEqual(['40000001', '40000003']);
   });
 
   it('W04.4: typing by hand, few characters, a held key, shortcuts and a changed focus are none', () => {

@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCookies } from '@/test/app';
 import { FakeServer, jsonResponse, problemResponse, TEST_ORIGIN, testUser } from '@/test/fakeServer';
 import {
-  api, call, callConditional, callForText, configureApi, DEFAULT_REQUEST_TIMEOUT_MS, ErrorCode, ifMatch, isApiError, requestTimeout,
-  type ApiEvents,
+  api, call, callConditional, callForFile, callForText, configureApi, DEFAULT_REQUEST_TIMEOUT_MS, ErrorCode, fileUrl,
+  ifMatch, isApiError, productQrCodeUrl, requestTimeout, type ApiError, type ApiEvents,
 } from './index';
+
+const PDF_TYPE = { 'Content-Type': 'application/pdf' };
+const PRINT = { formatId: 1, items: [{ productId: 1, copies: 1 }] };
+const print = () => api.printLabels({ body: PRINT, parseAs: 'blob' });
 
 describe('API wrapper (API-C-5, Q-SEC-2)', () => {
   let server: FakeServer;
@@ -92,6 +96,56 @@ describe('API wrapper (API-C-5, Q-SEC-2)', () => {
       await expect(callForText(api.exportTexts({ query: { language: 'xx', format: 'json' }, parseAs: 'text' })))
         .rejects.toMatchObject({ code: 'LANGUAGE_NOT_FOUND', detail: 'Unknown.' });
     });
+
+  it('W27.4: a binary file is passed through as it came, with session, language and CSRF header like any call', async () => {
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00]);
+    server.on('POST', '/api/v1/labels', () => new Response(pdf, { headers: { 'Content-Type': 'application/pdf' } }));
+    const { file, response } = await callForFile(print(), 'application/pdf');
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(pdf);
+    expect(response.status).toBe(200);
+    const [request] = server.requestsTo('POST', '/api/v1/labels');
+    expect(request?.headers.get('X-XSRF-TOKEN')).toBe(server.csrfToken);
+    expect(request?.headers.get('Accept-Language')).toBe('de');
+  });
+
+  it('W27.4: what is not the expected file is UNEXPECTED_RESPONSE: JSON, HTML, nothing', async () => {
+    const unexpected = { code: ErrorCode.UNEXPECTED_RESPONSE };
+    for (const answer of [() => jsonResponse({ sheets: [] }), () => new Response('', { headers: PDF_TYPE }),
+      () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } })]) {
+      server.on('POST', '/api/v1/labels', answer);
+      await expect(callForFile(print(), 'application/pdf')).rejects.toMatchObject(unexpected);
+    }
+  });
+
+  it('W27.4: a refused file is an ApiError with the field errors of its problem, 401 and 403 reach the session', async () => {
+    server.on('POST', '/api/v1/labels', () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid.',
+      { errors: [{ field: 'items', code: 'TOO_MANY_LABELS', message: 'Too many.' }] }));
+    const error = await callForFile(print(), 'application/pdf').catch((e: unknown) => e) as ApiError;
+    expect(error).toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+    expect(error.errorsOf('items')).toHaveLength(1);
+    server.on('POST', '/api/v1/labels', () => problemResponse(401, 'UNAUTHENTICATED', 'Sign in.'));
+    await expect(callForFile(print(), 'application/pdf')).rejects.toMatchObject({ code: ErrorCode.UNAUTHENTICATED });
+    expect(events.onUnauthenticated).toHaveBeenCalledTimes(1);
+    server.on('POST', '/api/v1/labels', () => problemResponse(403, 'PASSWORD_CHANGE_REQUIRED', 'Change it.'));
+    await expect(callForFile(print(), 'application/pdf')).rejects.toMatchObject({ status: 403 });
+    expect(events.onPasswordChangeRequired).toHaveBeenCalledTimes(1);
+  });
+
+  it('W27.4: a file that does not come in time is TIMEOUT, a cancelled one ABORTED', async () => {
+    server.on('POST', '/api/v1/labels', () => new Promise<Response>(() => undefined));
+    await expect(callForFile(api.printLabels({ body: PRINT, parseAs: 'blob', headers: requestTimeout(1) }),
+      'application/pdf')).rejects.toMatchObject({ code: ErrorCode.TIMEOUT });
+    const cancelled = new AbortController();
+    const running = callForFile(api.printLabels({ body: PRINT, parseAs: 'blob', signal: cancelled.signal }),
+      'application/pdf');
+    cancelled.abort();
+    await expect(running).rejects.toMatchObject({ code: ErrorCode.ABORTED });
+  });
+
+  it('E6, FM-QR-1: pictures the browser loads itself are named by their address', () => {
+    expect(fileUrl(7)).toBe('/api/v1/files/7');
+    expect(productQrCodeUrl(12)).toBe('/api/v1/products/12/qr-code');
+  });
 
   it('H6: 204 and problem+json-like JSON types are accepted as they are', async () => {
     server.on('POST', '/api/v1/auth/logout', () => new Response(null, { status: 204 }));

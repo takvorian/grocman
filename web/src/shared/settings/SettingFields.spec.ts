@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, onMounted } from 'vue';
 import type { SettingResponse } from '@/api';
 import { defineFeature } from '@/app/features/feature';
@@ -11,7 +11,7 @@ import { problemResponse, withPermissions } from '@/test/fakeServer';
 import { installSettingsServer, type SettingsServer } from '@/test/settings/settingsServer';
 import SettingEntriesForm from './SettingEntriesForm.vue';
 import type { SettingText } from './settingTexts';
-import { useSettingEntries } from './useSettingEntries';
+import { useSettingEntries, type SettingEntriesOptions } from './useSettingEntries';
 
 /**
  * The setting fields of every value type (FM-SET) and secrets (W23.4, Q-SEC-9), on test-only tabs: M0 has neither
@@ -55,10 +55,16 @@ const TEXTS: Record<string, SettingText> = {
 const EXTRA_TEXTS = Object.fromEntries(Object.entries(NAMES).flatMap(([name, label]) => [
   [`web.test.${name}.label`, label], [`web.test.${name}.help`, `Help for ${label}.`]]));
 
+/** The records `test.count` names in the tests of `choices`; without them it is a number. */
+let choices: SettingEntriesOptions['choices'];
+afterEach(() => {
+  choices = undefined;
+});
+
 const TestPage = defineComponent({
   setup() {
     const settings = useSettingEntries({ include: (setting) => setting.key.startsWith('test.'), texts: TEXTS,
-      applied: (answer) => applied.push(answer) });
+      applied: (answer) => applied.push(answer), ...(choices === undefined ? {} : { choices }) });
     onMounted(() => settings.load());
     return () => [h('h1', '–'), settings.loading.value ? h('p', '…') : h(SettingEntriesForm, { settings, legend: '–' })];
   },
@@ -159,6 +165,35 @@ describe('setting fields (FM-SET)', () => {
       expect(applied[0]?.find((setting) => setting.key === 'test.count')).toMatchObject({ value: 7, version: 2 });
       expect(reportedMissingKeys()).toEqual(new Set());
     });
+
+  /** 0 = none, two records, and whatever else is named. */
+  const recordChoices = (named: readonly string[]) => {
+    const known = [{ value: '0', label: 'None' }, { value: '3', label: 'Third' }, { value: '4', label: 'Fourth' }];
+    return [...known, ...named.filter((id) => !known.some(({ value }) => value === id))
+      .map((value) => ({ value, label: `Gone ${value}` }))];
+  };
+
+  it('W27.5, FM-SET: a setting that names a record is a choice of records, sent as a number, also in its default',
+    async () => {
+      choices = { 'test.count': recordChoices };
+      const { user, settings } = await open();
+      const field = screen.getByRole('combobox', { name: 'Count' });
+      expect(screen.queryByRole('textbox', { name: 'Count' })).toBeNull();
+      expect(field).toHaveDisplayValue('Gone 5'); // what it has stays named
+      expect(screen.getByText('Help for Count. Default: Third.')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Factor' })).toBeInTheDocument(); // the others stay as they are
+      await user.selectOptions(field, 'Fourth');
+      await save(user);
+      expect(await settings.putBodies()).toEqual([{ settings: [{ key: 'test.count', value: 4, version: 1 }] }]);
+      expect(within(screen.getByRole('combobox', { name: 'Count' })).queryByText('Gone 5')).toBeNull();
+    });
+
+  it('W27.5, FM-SET: a setting that names a record and may not be changed is shown by its name', async () => {
+    choices = { 'test.count': recordChoices };
+    await open(['test.count']);
+    expect(screen.queryByRole('combobox', { name: 'Count' })).toBeNull();
+    expect(screen.getByText('Gone 5')).toBeInTheDocument();
+  });
 
   it('FM-SET: every type can be reset to its default', async () => {
     const { user, settings } = await open();

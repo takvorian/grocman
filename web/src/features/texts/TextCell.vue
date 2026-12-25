@@ -5,7 +5,7 @@ import { confirmDiscard, useStoredMessages } from '@/shared/form';
 import { enumKey, useText } from '@/shared/i18n';
 import { UiBadge, UiButton, UiMessage, UiTextArea, type BadgeTone } from '@/shared/ui';
 import { describePlaceholders, referencePlaceholders } from './textRules';
-import type { InlineEditing } from './useInlineEditing';
+import type { InlineEditing } from '@/shared/list';
 
 /**
  * W25.1, W25.2: one cell of the text table – a key in a language. Shown: the text (always as plain text, D20) and its
