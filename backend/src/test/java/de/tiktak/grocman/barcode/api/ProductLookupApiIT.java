@@ -15,6 +15,7 @@ import de.tiktak.grocman.file.domain.FileService;
 import de.tiktak.grocman.masterdata.domain.TestImages;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -116,7 +117,7 @@ class ProductLookupApiIT {
     @Test // D34 (b)
     void theOriginOfTheData_isRecordedOnceAndGoesWithTheProduct() throws Exception {
         api.put(path + "/lookup-source", body("code", barcode), WRITER, 200);
-        JsonNode source = api.put(path + "/lookup-source", body("code", barcode), WRITER, 200);
+        JsonNode source = api.put(path + "/lookup-source", body("code", barcode), WRITER, 200).get("content").get(0);
 
         assertThat(source.get("part").asString()).isEqualTo("DATA");
         assertThat(source.get("barcode").asString()).isEqualTo(barcode);
@@ -128,6 +129,53 @@ class ProductLookupApiIT {
 
         api.delete(path + "?version=" + api.get(path, READER, 200).get("version").asLong(), WRITER, 204);
         api.get(path + "/lookup-sources", READER, 404);
+    }
+
+    @Test // D34 (b), W04.7: the origin goes with the data, not with the picture; a copy has no barcode
+    void theOriginOfTheData_goesWithACopy() throws Exception {
+        web.answer(PICTURES, TestImages.jpeg(100, 100));
+        takePicture(200);
+        JsonNode original = api.put(path + "/lookup-source", body("code", barcode), WRITER, 200).get("content").get(0);
+        JsonNode copy = api.product(unique("Copy"), "X" + newBarcode());
+        String copyPath = PRODUCTS + copy.get("id").asLong();
+        int requests = web.requests().size();
+
+        JsonNode answer = api.put(copyPath + "/lookup-source", body("fromProductId", product.get("id").asLong()),
+                WRITER, 200);
+
+        assertThat(answer).isEqualTo(api.get(copyPath + "/lookup-sources", READER, 200));
+        assertThat(answer.get("content")).singleElement().satisfies(source -> {
+            for (String property : List.of("part", "barcode", "service", "productAddress", "licence")) {
+                assertThat(source.get(property)).as(property).isEqualTo(original.get(property));
+            }
+        });
+        assertThat(sources()).hasSize(2);
+        assertThat(web.requests()).hasSize(requests);
+    }
+
+    @Test // D34 (b): nothing to take over, nothing lost
+    void aProductWithoutOrigin_leavesThatOfTheCopy() throws Exception {
+        api.put(path + "/lookup-source", body("code", barcode), WRITER, 200);
+        long other = api.product(unique("Other"), newBarcode()).get("id").asLong();
+
+        JsonNode answer = api.put(path + "/lookup-source", body("fromProductId", other), WRITER, 200);
+        JsonNode itself = api.put(path + "/lookup-source", body("fromProductId", product.get("id").asLong()), WRITER,
+                200);
+
+        assertThat(answer.get("content")).hasSize(1);
+        assertThat(itself).isEqualTo(answer);
+        assertThat(api.put(PRODUCTS + other + "/lookup-source", body("fromProductId", other), WRITER, 200)
+                .get("content")).isEmpty();
+    }
+
+    @Test
+    void theOrigin_isNamedExactlyOnce() throws Exception {
+        assertThat(errors(api.put(path + "/lookup-source", body(), WRITER, 400))).containsExactly("code:REQUIRED");
+        assertThat(errors(api.put(path + "/lookup-source", body("code", barcode, "fromProductId", 1), WRITER, 400)))
+                .containsExactly("fromProductId:INVALID");
+        assertThat(errors(api.put(path + "/lookup-source", body("fromProductId", 999_999_999), WRITER, 400)))
+                .containsExactly("fromProductId:UNKNOWN_ID");
+        api.put(PRODUCTS + "999999999/lookup-source", body("fromProductId", product.get("id").asLong()), WRITER, 404);
     }
 
     @Test // FM-P-9: only what the lookup of a barcode of this product returned

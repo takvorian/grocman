@@ -5,6 +5,9 @@ import de.tiktak.grocman.barcode.persistence.ProductLookupSourceRepository;
 import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.masterdata.domain.PreparedPicture;
 import de.tiktak.grocman.masterdata.domain.ProductService;
 import de.tiktak.grocman.masterdata.domain.ProductView;
@@ -17,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class LookupSourceService {
 
     private static final String PART_CONSTRAINT = "uk_product_lookup_source_product_part";
+
+    private static final String FROM_PRODUCT_FIELD = "fromProductId";
 
     private final ProductLookupSourceRepository sources;
     private final ProductService products;
@@ -35,8 +40,31 @@ public class LookupSourceService {
 
     /** Replaces the origin of the data. */
     @Transactional
-    public LookupSourceView saveData(long productId, String barcode, Hit hit) {
-        return replace(ProductLookupSource.ofData(productId, barcode, hit));
+    public List<LookupSourceView> saveData(long productId, String barcode, Hit hit) {
+        replace(ProductLookupSource.ofData(productId, barcode, hit));
+        return list(productId);
+    }
+
+    /**
+     * The data were copied from another product: their origin goes with them. Nothing changes when that product has
+     * none.
+     *
+     * @throws de.tiktak.grocman.common.error.NotFoundException 404 when the product does not exist
+     * @throws ValidationException 400 {@code UNKNOWN_ID} on {@code fromProductId}
+     */
+    @Transactional
+    public List<LookupSourceView> copyData(long productId, long fromProductId) {
+        products.requireExisting(productId);
+        try {
+            products.requireExisting(fromProductId);
+        } catch (NotFoundException unknown) {
+            throw new ValidationException(new FieldViolation(FROM_PRODUCT_FIELD, ErrorCodes.FIELD_UNKNOWN_ID));
+        }
+        if (productId != fromProductId) {
+            sources.findByProductIdAndPart(fromProductId, LookupPart.DATA)
+                    .ifPresent(origin -> replace(origin.forCopy(productId)));
+        }
+        return list(productId);
     }
 
     /**
@@ -51,9 +79,9 @@ public class LookupSourceService {
         return product;
     }
 
-    private LookupSourceView replace(ProductLookupSource source) {
+    private void replace(ProductLookupSource source) {
         sources.deletePart(source.getProductId(), source.getPart());
-        return LookupSourceView.of(UniqueViolations.translate(() -> sources.saveAndFlush(source), PART_CONSTRAINT,
-                () -> new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION)));
+        UniqueViolations.translate(() -> sources.saveAndFlush(source), PART_CONSTRAINT,
+                () -> new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION));
     }
 }

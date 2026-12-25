@@ -1,6 +1,7 @@
 package de.tiktak.grocman.barcode.api;
 
 import de.tiktak.grocman.barcode.domain.LookupSourceService;
+import de.tiktak.grocman.barcode.domain.LookupSourceView;
 import de.tiktak.grocman.barcode.domain.LookupTakeoverService;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
@@ -10,6 +11,7 @@ import de.tiktak.grocman.security.domain.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpHeaders;
@@ -55,11 +57,17 @@ public class ProductLookupController {
     @PutMapping("/lookup-source")
     @RequiresPermission(Permission.MASTERDATA_WRITE)
     @Operation(operationId = "recordLookupSource", summary = "Record that the data of a product come from the lookup",
-            description = "Call it after creating a product from a suggestion: the licences of the services ask for "
-                    + "their name. Replaces an earlier record. 400 BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE "
-                    + "on code; 422 LOOKUP_NOT_FOUND.")
-    public LookupSourceResponse recordSource(@PathVariable long id, @Valid @RequestBody LookupCodeRequest request) {
-        return mapper.toResponse(takeovers.recordSource(id, request.code()));
+            description = "Call it after creating a product from a suggestion (code) or as a copy of another product "
+                    + "(fromProductId): the licences of the services ask for their name. Exactly one of the two. "
+                    + "Replaces an earlier record; with fromProductId nothing changes when that product has none. "
+                    + "Returns the same as GET /lookup-sources. 400 REQUIRED on code without either, INVALID on "
+                    + "fromProductId with both, BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE on code, UNKNOWN_ID "
+                    + "on fromProductId; 409 CONCURRENT_MODIFICATION; 422 LOOKUP_NOT_FOUND.")
+    public PageResponse<LookupSourceResponse> recordSource(@PathVariable long id,
+            @Valid @RequestBody LookupSourceRequest request) {
+        request.requireOneOrigin();
+        return page(request.fromProductId() == null ? takeovers.recordSource(id, request.code())
+                : sources.copyData(id, request.fromProductId()));
     }
 
     @GetMapping("/lookup-sources")
@@ -68,6 +76,10 @@ public class ProductLookupController {
             description = "At most one entry for each part, always on one page; empty when nothing was taken over. "
                     + "Replacing or removing the picture removes its entry.")
     public PageResponse<LookupSourceResponse> sources(@PathVariable long id) {
-        return PageResponse.of(new PageImpl<>(sources.list(id)), mapper::toResponse);
+        return page(sources.list(id));
+    }
+
+    private PageResponse<LookupSourceResponse> page(List<LookupSourceView> all) {
+        return PageResponse.of(new PageImpl<>(all), mapper::toResponse);
     }
 }

@@ -9,6 +9,7 @@ import de.tiktak.grocman.masterdata.domain.ProductBarcodeService;
 import de.tiktak.grocman.masterdata.domain.ProductService;
 import de.tiktak.grocman.masterdata.domain.ProductView;
 import de.tiktak.grocman.masterdata.domain.ScannedCode;
+import java.util.List;
 import org.springframework.stereotype.Service;
 
 /**
@@ -45,7 +46,7 @@ public class LookupTakeoverService {
      * @throws ValidationException 400 on {@code code} unless it is a barcode of the product that can be looked up
      * @throws BusinessRuleException 422 {@code LOOKUP_NOT_FOUND}
      */
-    public LookupSourceView recordSource(long productId, String entered) {
+    public List<LookupSourceView> recordSource(long productId, String entered) {
         ScannedCode code = barcodeOf(productId, entered);
         return sources.saveData(productId, code.text(), search(code));
     }

@@ -51,6 +51,17 @@ public class ProductLookupSource extends BaseEntity {
         // JPA
     }
 
+    /** The same origin for another product. */
+    private ProductLookupSource(long productId, ProductLookupSource original) {
+        this.productId = productId;
+        this.part = original.part;
+        this.barcode = original.barcode;
+        this.serviceName = original.serviceName;
+        this.productAddress = original.productAddress;
+        this.licenceName = original.licenceName;
+        this.licenceAddress = original.licenceAddress;
+    }
+
     private ProductLookupSource(long productId, LookupPart part, @Nullable Long fileId, String barcode,
             SearchResult.Hit hit, @Nullable Licence licence) {
         this.productId = productId;
@@ -66,6 +77,11 @@ public class ProductLookupSource extends BaseEntity {
     static ProductLookupSource ofData(long productId, String barcode, SearchResult.Hit hit) {
         return new ProductLookupSource(productId, LookupPart.DATA, null, barcode, hit,
                 hit.source().provider().dataLicence());
+    }
+
+    /** The origin of data copied from another product, which must be of {@link LookupPart#DATA}. */
+    ProductLookupSource forCopy(long copyId) {
+        return new ProductLookupSource(copyId, this);
     }
 
     static ProductLookupSource ofPicture(long productId, long fileId, String barcode, SearchResult.Hit hit) {
