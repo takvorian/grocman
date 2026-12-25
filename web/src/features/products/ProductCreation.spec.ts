@@ -41,7 +41,7 @@ describe('step 1: the barcode (W05.1)', () => {
   it('W05.1: screen readers hear what was found and what was filled in', async () => {
     const { user } = await open();
     await searchFor(user, CHOCOLATE);
-    await pageHas(() => screen.getAllByRole('status').some((region) => region.textContent
+    await pageHas(() => screen.queryAllByRole('status').some((region) => region.textContent
       === '“Milk chocolate” found at Open Food Facts. Filled in: Name, Product group, Description, Nutrition, '
         + 'Content. Please check it.') || undefined);
   });

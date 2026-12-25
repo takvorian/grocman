@@ -46,8 +46,6 @@ const DEFAULTS = {
   kind: 'FOOD', keyIds: [], active: true, stockTracked: true, checkStockInRecipes: true, freezable: true,
   openedCountsAsMissing: false, moveOnOpen: false, dueType: 'BEST_BEFORE', neverExpires: false, chillMode: 'NONE',
 } as const satisfies Partial<Body>;
-/** What a test creates; the household has been there for longer. */
-const FIRST_NEW_ID = 100;
 const GRAM = 1;
 const MILLILITRE = 3;
 
@@ -89,7 +87,7 @@ export function household(): ProductsState {
         lastPrice: 1.19 },
       { id: 12, version: 0, productId: 1, barcode: 'MILK-2', note: 'From the farm' },
     ],
-    locations: storageWithConversions(), stores: shops(), keys: shippedKeys(), nextId: FIRST_NEW_ID,
+    locations: storageWithConversions(), stores: shops(), keys: shippedKeys(), nextId: 100,
   };
 }
 
@@ -418,7 +416,6 @@ function installList(server: FakeServer, state: ProductsState, response: (entry:
       && (state.createdOn?.[entry.id] ?? '') >= (params.get('createdSince') ?? '')
       && same('storeId', entry.defaultStoreId) && same('stockTracked', entry.stockTracked)
       && (topLevel === null || String(entry.parentProductId === undefined) === topLevel)
-      && (params.get('createdSince') === null || entry.id >= FIRST_NEW_ID)
       && (params.get('keyId') === null || entry.keyIds.includes(Number(params.get('keyId')))));
     const descending = params.get('sort')?.endsWith(',desc') ?? false;
     const nameIn = (records: readonly Named[], id: number | undefined) => {
