@@ -258,6 +258,97 @@ class PriceRecordingIT {
         assertLast(null, inGrams, "0.5");
     }
 
+    @Test // FM-PR-5, FM-PR-4: the same rules among the prices of one store: tie, outliers, the one before
+    void lastPrice_perStore_countsLikeTheOthers() {
+        long store = store().id();
+        ProductPriceView before = record(product, perGram(DAY.minusDays(1), "1", store));
+        ProductPriceView first = record(product, perGram(DAY, "3", store));
+        ProductPriceView second = record(product, perGram(DAY, "2", store));
+        record(product, perGram(DAY.plusDays(1), "9", null));
+
+        assertLast(store, second, "2");
+        exclude(second);
+        assertLast(store, first, "3");
+        exclude(first);
+        assertLast(store, before, "1");
+        exclude(before);
+        assertThat(histories.lastPrice(product.id(), store)).isEmpty();
+    }
+
+    @Test // FM-PR-5, FM-PR-8: also per store a product that became a dish has none
+    void lastPrice_perStore_ofADish() {
+        long store = store().id();
+        record(product, perGram(DAY, "1", store));
+        products.update(product.id(), product.version(), draft(product.name(), ProductKind.DISH, gram()));
+
+        assertThat(histories.lastPrice(product.id(), store)).isEmpty();
+        assertThat(histories.lastPrice(product.id(), null)).isEmpty();
+    }
+
+    @Test // FM-PR-5, FM-PR-6: a latest price that vanishes in the present stock unit gives way to the one before
+    void lastPrice_passesOverAPriceThatBecomesZero() {
+        long store = store().id();
+        ProductPriceView usable = record(product, perGram(DAY, "5", store));
+        record(product, perGram(DAY.plusDays(1), "0.0002", store));
+        ProductView other = product(ProductKind.FOOD);
+        ProductPriceView ofOther = record(other, perGram(DAY, "7", store));
+        conversions.createForProduct(product.id(), new ConversionDraft(shipped(ShippedUnit.PIECE), gram(),
+                new BigDecimal("0.01"), null));
+        stockIn(product, ShippedUnit.PIECE);
+
+        for (Long asked : new Long[] {store, null}) {
+            assertLast(asked, usable, "0.05");
+            assertThat(histories.lastPrices(List.of(product.id(), other.id()), asked))
+                    .hasEntrySatisfying(other.id(), last -> assertThat(last.priceId()).isEqualTo(ofOther.id()))
+                    .hasEntrySatisfying(product.id(), last -> assertThat(last.priceId()).isEqualTo(usable.id()));
+        }
+    }
+
+    @Test // FM-PR-5, FM-S-7: a value and a proposal come from the package, not from the rounded price per unit
+    void lastPrice_ofAnAmount() {
+        for (String packPrice : List.of("1.29", "0.19")) {
+            record(product, new PriceDraft(DAY, null, new BigDecimal(packPrice), new BigDecimal("0.5"),
+                    shipped(ShippedUnit.KILOGRAM), null, false, null));
+
+            LastPrice last = histories.lastPrice(product.id(), null).orElseThrow();
+
+            assertThat(last.packPrice()).isEqualByComparingTo(packPrice);
+            assertThat(last.packAmount()).isEqualByComparingTo("0.5");
+            assertThat(last.packUnit().id()).isEqualTo(shipped(ShippedUnit.KILOGRAM));
+            assertThat(last.stockAmount()).isEqualByComparingTo("500");
+            assertThat(last.priceOf(new BigDecimal("500"))).isEqualByComparingTo(packPrice);
+        }
+        LastPrice last = histories.lastPrice(product.id(), null).orElseThrow();
+        assertThat(last.pricePerUnit()).isEqualByComparingTo("0.0004");
+        assertThat(last.priceOf(new BigDecimal("250"))).isEqualByComparingTo("0.095");
+        assertThat(last.priceOf(BigDecimal.ZERO)).isEqualByComparingTo("0");
+    }
+
+    @Test // FM-PR-5: the same after a change of the stock unit
+    void lastPrice_ofAnAmount_inTheNewStockUnit() {
+        record(product, new PriceDraft(DAY, null, new BigDecimal("1.29"), new BigDecimal("500"), gram(), null, false,
+                null));
+        stockIn(product, ShippedUnit.KILOGRAM);
+
+        LastPrice last = histories.lastPrice(product.id(), null).orElseThrow();
+
+        assertThat(last.stockAmount()).isEqualByComparingTo("0.5");
+        assertThat(last.pricePerUnit()).isEqualByComparingTo("2.58");
+        assertThat(last.priceOf(new BigDecimal("0.25"))).isEqualByComparingTo("0.645");
+    }
+
+    @Test // FM-PR-1: a package whose price per stock unit cannot be stored is a business error for every source
+    void record_refusesWhatTheStockUnitCannotExpress() {
+        PriceDraft vanishing = new PriceDraft(DAY, null, new BigDecimal("0.01"), new BigDecimal("1000"), gram(), null,
+                false, null);
+        assertThatThrownBy(() -> record(product, vanishing)).isInstanceOfSatisfying(ValidationException.class,
+                refused -> assertThat(refused.getViolations()).containsExactly(
+                        new FieldViolation("packPrice", ErrorCodes.FIELD_PRICE_OUT_OF_RANGE)));
+        assertThatThrownBy(() -> record(product, in(shipped(ShippedUnit.PIECE), null, null)))
+                .isInstanceOfSatisfying(BusinessRuleException.class, refused -> assertThat(refused.getCode())
+                        .isEqualTo(ErrorCodes.CONVERSION_NOT_FOUND));
+    }
+
     @Test // FM-PR-5: many products at once; unknown ones and dishes are missing
     void lastPrices_ofManyProducts() {
         ProductView other = product(ProductKind.FOOD);

@@ -120,6 +120,7 @@ class ProductPricesIT {
         assertThat(price.get("date").asString()).isEqualTo(PriceApi.DAY);
         assertThat(number(price.get("pricePerUnit"))).isEqualTo("0.004");
         assertThat(id(price.get("unit"))).isEqualTo(fixtures.unit(ShippedUnit.GRAM));
+        assertThat(number(price.get("stockAmount"))).isEqualTo("500");
         assertThat(number(price.get("packPrice"))).isEqualTo("2");
         assertThat(number(price.get("packAmount"))).isEqualTo("500");
         assertThat(id(price.get("packUnit"))).isEqualTo(fixtures.unit(ShippedUnit.GRAM));
@@ -164,6 +165,7 @@ class ProductPricesIT {
                 id(barcode));
 
         assertThat(number(price.get("pricePerUnit"))).isEqualTo("0.005");
+        assertThat(number(price.get("stockAmount"))).isEqualTo("400");
         assertRefused(prices.tryCreate(product, "packAmount", 1, "packUnitId", pack), "CONVERSION_NOT_FOUND");
     }
 
@@ -180,6 +182,24 @@ class ProductPricesIT {
         assertThat(new BigDecimal(prices.create(product, "packPrice", largest, "packAmount", 1).get("pricePerUnit")
                 .asString())).isEqualByComparingTo(largest);
         fixtures.assertViolations(prices.tryCreate(product, "packPrice", largest, "packAmount", 0.5),
+                "packPrice:PRICE_OUT_OF_RANGE");
+    }
+
+    @Test // FM-PR-1: so is a package whose content cannot be stored in the stock unit
+    void stockAmount_outOfRange() throws Exception {
+        long gram = fixtures.unit(ShippedUnit.GRAM);
+        JsonNode inKilograms = fixtures.createProduct("stockUnitId", fixtures.unit(ShippedUnit.KILOGRAM));
+        assertThat(number(prices.create(inKilograms, "packAmount", new BigDecimal("0.05")).get("stockAmount")))
+                .isEqualTo("0.0001");
+        fixtures.assertViolations(prices.tryCreate(inKilograms, "packAmount", new BigDecimal("0.04")),
+                "packPrice:PRICE_OUT_OF_RANGE");
+
+        JsonNode inGrams = fixtures.createProduct("stockUnitId", gram);
+        fixtures.assertViolations(prices.tryCreate(inGrams, "packPrice", 99999999, "packAmount",
+                new BigDecimal("99999999999"), "packUnitId", fixtures.unit(ShippedUnit.KILOGRAM)),
+                "packPrice:PRICE_OUT_OF_RANGE");
+        fixtures.assertViolations(prices.tryCreate(inGrams, "packPrice", 0, "packAmount",
+                new BigDecimal("99999999999"), "packUnitId", fixtures.unit(ShippedUnit.KILOGRAM)),
                 "packPrice:PRICE_OUT_OF_RANGE");
     }
 
@@ -285,6 +305,8 @@ class ProductPricesIT {
 
         JsonNode corrected = prices.patch(product, noted, "packPrice", 3);
         assertThat(id(corrected.get("unit"))).isEqualTo(kilogram);
+        assertThat(number(noted.get("stockAmount"))).isEqualTo("500");
+        assertThat(number(corrected.get("stockAmount"))).isEqualTo("0.5");
         assertThat(number(corrected.get("pricePerUnit"))).isEqualTo("6");
     }
 
@@ -428,6 +450,7 @@ class ProductPricesIT {
         JsonNode price = prices.create(product, "storeId", id(store));
         String storePath = STORES + "/" + id(store);
 
+        api.getAs(storePath, READER).andExpect(jsonPath("$.usage.total").value(1));
         assertConflict(api.deleteAs(storePath, 0, WRITER), "STORE_IN_USE");
         api.deleteAs(path(product, price), 0, WRITER).andExpect(status().isNoContent());
         api.deleteAs(storePath, 0, WRITER).andExpect(status().isNoContent());
@@ -442,9 +465,8 @@ class ProductPricesIT {
         api.expect(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(product, "stockUnitId",
                 fixtures.unit(ShippedUnit.GRAM)), WRITER), 200);
 
+        api.getAs("/api/v1/units/" + id(bag), READER).andExpect(jsonPath("$.usageCount").value(1));
         assertConflict(api.deleteAs("/api/v1/units/" + id(bag), 0, WRITER), "UNIT_IN_USE");
-        assertThat(rows.countByUnits(List.of(id(bag)))).singleElement()
-                .satisfies(use -> assertThat(use.count()).isEqualTo(1));
     }
 
     @Test // FM-PR-9: reading needs MASTERDATA_READ, entering and excluding MASTERDATA_WRITE

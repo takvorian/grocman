@@ -65,8 +65,7 @@ public class ProductPriceController {
                     + "Without from and to the setting shopping.priceHistoryPeriod counts back from today; with "
                     + "only one of them the other side is open (to = today: everything). A dish has no entries. 400 "
                     + "PERIOD_REVERSED on to, UNIT_UNKNOWN on unit; 422 CONVERSION_NOT_FOUND when the stock unit does "
-                    + "not convert into unit with the conversions of the product (those of its barcodes do not "
-                    + "count).")
+                    + "not convert into unit.")
     public PriceHistoryResponse history(@PathVariable long productId,
             @Parameter(description = "First day, inclusive.")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate from,
@@ -75,7 +74,10 @@ public class ProductPriceController {
             @Parameter(description = "Only prices of this store.")
             @RequestParam(required = false) @Nullable Long storeId,
             @Parameter(description = "The unit the prices are shown for, e.g. the purchase unit: its id (digits only) "
-                    + "or its abbreviation; absent: the stock unit.")
+                    + "or its abbreviation; absent: the stock unit. The stock unit has to convert into it with the "
+                    + "conversions of the product or the global ones: a purchase unit whose content is only known at a "
+                    + "barcode is refused with 422 CONVERSION_NOT_FOUND, since packages of several sizes would be "
+                    + "ambiguous.")
             @RequestParam(required = false) @Nullable String unit) {
         return mapper.toResponse(histories.history(productId, new PriceHistoryQuery(from, to, storeId, unit)));
     }

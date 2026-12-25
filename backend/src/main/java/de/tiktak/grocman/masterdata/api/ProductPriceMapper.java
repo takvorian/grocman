@@ -37,7 +37,7 @@ public class ProductPriceMapper {
                 store == null ? null
                         : new ProductPriceResponse.PriceStoreRef(store.id(), store.name(), store.color()),
                 view.pricePerUnit(), units.toRef(view.unit()), view.packPrice(), view.packAmount(),
-                units.toRef(view.packUnit()),
+                units.toRef(view.packUnit()), view.stockAmount(),
                 barcode == null ? null
                         : new ProductPriceResponse.PriceBarcodeRef(barcode.id(), barcode.barcode()),
                 view.source(), view.discounted(), view.excluded(), view.note());

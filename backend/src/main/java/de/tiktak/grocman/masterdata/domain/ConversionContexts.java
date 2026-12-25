@@ -52,20 +52,15 @@ public class ConversionContexts {
             throw new ValidationException(violations);
         }
         if (scanned != null) {
-            return of(scanned);
+            return of(scanned.getProduct(), scanned);
         }
-        return product == null ? ConversionContext.global() : of(product);
+        return product == null ? ConversionContext.global() : of(product, null);
     }
 
-    /** The context of a product that is at hand. */
-    static ConversionContext of(Product product) {
-        return ConversionContext.forProduct(product.getId(), parentId(product));
-    }
-
-    /** Likewise of a barcode. */
-    static ConversionContext of(ProductBarcode barcode) {
-        Product product = barcode.getProduct();
-        return ConversionContext.forBarcode(barcode.getId(), product.getId(), parentId(product));
+    /** The context of a product that is at hand, and of one of its barcodes if there is one. */
+    static ConversionContext of(Product product, @Nullable ProductBarcode barcode) {
+        return barcode == null ? ConversionContext.forProduct(product.getId(), parentId(product))
+                : ConversionContext.forBarcode(barcode.getId(), product.getId(), parentId(product));
     }
 
     private static @Nullable Long parentId(Product product) {

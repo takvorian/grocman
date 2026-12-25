@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
+import de.tiktak.grocman.masterdata.domain.PriceHistoryService;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.security.domain.Permission;
@@ -27,6 +28,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +57,9 @@ class PriceHistoryIT {
 
     @Autowired
     private UnitService units;
+
+    @Autowired
+    private PriceHistoryService histories;
 
     @Autowired
     private MutableClock clock;
@@ -310,6 +315,79 @@ class PriceHistoryIT {
 
         convert(ShippedUnit.PIECE, 150, ShippedUnit.GRAM);
         assertThat(prices(prices.history(product, perKilogram))).containsExactly("30");
+    }
+
+    private String per(ShippedUnit unit) {
+        return "from=2000-01-01&unit=" + fixtures.unit(unit);
+    }
+
+    private JsonNode pack(String packPrice, Object... namesAndValues) throws Exception {
+        return api.create(path(product), ProductFixtures.with(prices.price("packPrice", new BigDecimal(packPrice),
+                "packAmount", 1, "packUnitId", fixtures.unit(ShippedUnit.PACKAGE)), namesAndValues));
+    }
+
+    /** A package of 500 g whose content only its barcode knows. */
+    private long barcodeOf500Grams() throws Exception {
+        return id(api.create(PRODUCTS + "/" + id(product) + "/barcodes", body("barcode", "H-" + UUID.randomUUID(),
+                "amount", 500, "unitId", fixtures.unit(ShippedUnit.GRAM))));
+    }
+
+    @Test // FM-PR-8: what a package held is frozen with its price, whatever its conversion becomes later
+    void editedConversion_doesNotRewriteHistory() throws Exception {
+        JsonNode conversion = convert(ShippedUnit.PACKAGE, 500, ShippedUnit.GRAM);
+        pack("0.19");
+        pack("1.29");
+        pack("3.00");
+
+        for (int grams : List.of(500, 490, 430)) {
+            conversion = api.expect(api.putJson(CONVERSIONS + "/" + id(conversion), body(
+                    "fromUnitId", fixtures.unit(ShippedUnit.PACKAGE), "toUnitId", fixtures.unit(ShippedUnit.GRAM),
+                    "factor", grams, "version", conversion.get("version").asLong()), WRITER), 200);
+            JsonNode history = prices.history(product, per(ShippedUnit.KILOGRAM));
+            assertThat(prices(history)).containsExactly("0.38", "2.58", "6");
+            assertThat(prices(prices.everything(product))).containsExactly("0.0004", "0.0026", "0.006");
+        }
+    }
+
+    @Test // FM-PR-6, FM-U-3: the same price entered for 500 g and for the package of 500 g has not changed
+    void contentOfTheBarcode_countsWhenConverting() throws Exception {
+        product = fixtures.createProduct("purchaseUnitId", fixtures.unit(ShippedUnit.PACKAGE));
+        prices.create(product, "packPrice", 1.29);
+        pack("1.29", "productBarcodeId", barcodeOf500Grams());
+
+        JsonNode history = prices.history(product, per(ShippedUnit.KILOGRAM));
+        assertThat(prices(history)).containsExactly("2.58", "2.58");
+        assertFigures(history, 2, "2.58", "2.58", "2.58", "2.58", "0");
+
+        convert(ShippedUnit.PACKAGE, 490, ShippedUnit.GRAM);
+        assertThat(prices(prices.history(product, per(ShippedUnit.KILOGRAM)))).containsExactly("2.58", "2.58");
+    }
+
+    @Test // FM-PR-6, FM-PR-5: a price per package is converted with its barcode after a change of the stock unit
+    void earlierStockUnit_isConvertedByTheBarcode() throws Exception {
+        long pack = fixtures.unit(ShippedUnit.PACKAGE);
+        product = fixtures.createProduct("stockUnitId", pack, "purchaseUnitId", pack);
+        long barcode = barcodeOf500Grams();
+        pack("1.29", "productBarcodeId", barcode);
+        pack("1.29");
+        JsonNode current = api.getJson(PRODUCTS + "/" + id(product));
+        api.expect(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(current, "purchaseUnitId", pack,
+                "stockUnitId", fixtures.unit(ShippedUnit.GRAM)), WRITER), 200);
+
+        assertThat(prices(prices.everything(product))).containsExactly("0.0026", "-");
+        assertThat(prices(prices.history(product, per(ShippedUnit.KILOGRAM)))).containsExactly("2.58", "-");
+        assertThat(histories.lastPrice(id(product), null)).hasValueSatisfying(last ->
+                assertThat(last.priceOf(new BigDecimal("500"))).isEqualByComparingTo("1.29"));
+    }
+
+    @Test // W04.9: a purchase unit whose content only a barcode knows is no unit for the whole history
+    void purchaseUnit_knownByABarcodeOnly_isRefused() throws Exception {
+        product = fixtures.createProduct("purchaseUnitId", fixtures.unit(ShippedUnit.PACKAGE));
+        pack("1.29", "productBarcodeId", barcodeOf500Grams());
+
+        api.getAs(path(product) + "?" + per(ShippedUnit.PACKAGE), READER)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("CONVERSION_NOT_FOUND"));
     }
 
     @Test // FM-U-4: a unit the stock unit does not convert into, or that does not exist

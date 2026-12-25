@@ -16,7 +16,10 @@ public record ProductPriceResponse(Long id, Long version, LocalDate date, @Nulla
         @Schema(description = "Price per unit, rounded to 4 decimal places.") BigDecimal pricePerUnit,
         @Schema(description = "The stock unit of the product when the price was recorded.") UnitRef unit,
         @Schema(description = "The price of packAmount in packUnit, as entered.") BigDecimal packPrice,
-        BigDecimal packAmount, UnitRef packUnit, @Nullable PriceBarcodeRef barcode,
+        BigDecimal packAmount, UnitRef packUnit,
+        @Schema(description = "What packAmount is in unit, converted when the price was recorded; a conversion changed "
+                + "later does not change it. pricePerUnit is packPrice divided by it.") BigDecimal stockAmount,
+        @Nullable PriceBarcodeRef barcode,
         @Schema(description = "Only MANUAL entries can be changed and deleted; every entry can be excluded.")
         PriceSource source,
         @Schema(description = "A special offer.") Boolean discounted,

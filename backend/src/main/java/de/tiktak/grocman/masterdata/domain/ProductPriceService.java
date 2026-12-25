@@ -12,7 +12,6 @@ import de.tiktak.grocman.masterdata.persistence.ProductPriceRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -29,8 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
  * stay while the price per stock unit is calculated. The product as it is after waiting for that lock only shows in
  * {@code READ_COMMITTED}; in any other isolation the changes refuse to run ({@link ReadCommitted}).
  *
- * <p>Inactive products have prices like active ones. Dishes have none: entries of a product that became a dish are kept,
- * but neither shown nor changed until it is a food again.
+ * <p>Inactive products have prices like active ones. Dishes have none: entries of a product that became a dish are
+ * kept, but neither shown nor changed until it is a food again.
  */
 @Service
 public class ProductPriceService {
@@ -91,9 +90,12 @@ public class ProductPriceService {
     }
 
     /**
-     * Records the price of a purchase, a receipt or an import (FM-PR-2, FM-PR-3) in the transaction of the caller, which
-     * was started as {@code READ_COMMITTED}. A caller that records prices of several products does so in the order of
-     * their ids, or two of them can deadlock. The caller has checked the date; inactive stores and units are accepted.
+     * Records the price of a purchase, a receipt or an import (FM-PR-2, FM-PR-3) in the transaction of the caller,
+     * which was started as {@code READ_COMMITTED}. A caller that records prices of several products does so in the
+     * order of their ids, or two of them can deadlock. Inactive stores and units and any date are accepted.
+     *
+     * <p>The draft refuses values that cannot be stored with an {@link IllegalArgumentException} ({@link PriceDraft}):
+     * importers and receipts round and shorten before they build it.
      *
      * @throws IllegalArgumentException for {@link PriceSource#MANUAL}, see {@link #create}
      * @throws NotFoundException 404 when the product does not exist
@@ -114,9 +116,9 @@ public class ProductPriceService {
     }
 
     /**
-     * Changes an entry. Whatever its source it can be excluded as an outlier (FM-PR-4); the rest changes only for prices
-     * entered by hand (FM-PR-3). A change of price, amount, unit or barcode calculates the price per present stock unit;
-     * any other change leaves the price as it was recorded.
+     * Changes an entry. Whatever its source it can be excluded as an outlier (FM-PR-4); the rest changes only for
+     * prices entered by hand (FM-PR-3). A change of price, amount, unit or barcode calculates the price per present
+     * stock unit; any other change leaves the price as it was recorded.
      *
      * @throws NotFoundException 404 when the product has no such entry
      * @throws ValidationException 400 with every violated rule
@@ -156,17 +158,17 @@ public class ProductPriceService {
         PriceDraft draft = changes.applyTo(price.toDraft());
         PriceReferences references = check(product, draft, price);
         if (changes.concernPrice()) {
-            price.changePrice(pricePerStockUnit(product, draft, references));
+            price.changePrice(perStockUnit(product, draft, references));
         }
         price.change(draft, references);
     }
 
     private ProductPrice add(Product product, PriceSource source, PriceDraft draft, PriceReferences references) {
         return save(new ProductPrice(product, source, draft, references,
-                pricePerStockUnit(product, draft, references)));
+                perStockUnit(product, draft, references)));
     }
 
-    private BigDecimal pricePerStockUnit(Product product, PriceDraft draft, PriceReferences references) {
+    private StockUnitPrice perStockUnit(Product product, PriceDraft draft, PriceReferences references) {
         return conversions.perStockUnit(product, draft, references).orElseThrow(() -> new ValidationException(
                 new FieldViolation(PRICE_FIELD, ErrorCodes.FIELD_PRICE_OUT_OF_RANGE)));
     }

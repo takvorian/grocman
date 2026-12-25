@@ -25,9 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
  * uses of {@link RecordUse} and a foreign key to {@code product(id)}.
  *
  * <p>Barcodes ({@link ProductBarcodeService}), conversions, state transitions ({@link ProductTransitionService}) and
- * prices ({@link ProductPriceService}) belong to the product and are deleted with it; they are no use that keeps it (FM-P-8 names stock, bookings, recipes
- * and shopping). Every save of a product brings the conversions of its barcodes in line with its units (FM-P-4,
- * {@link BarcodeConversions}).
+ * prices ({@link ProductPriceService}) belong to the product and are deleted with it; they are no use that keeps it
+ * (FM-P-8 names stock, bookings, recipes and shopping). Every save of a product brings the conversions of its barcodes
+ * in line with its units (FM-P-4, {@link BarcodeConversions}).
  *
  * <p>Changes lock the product (and its parent, in the order of the ids) and run in {@code READ_COMMITTED}: the check of
  * the one-level hierarchy (FM-P-2) and the barcodes to change or delete must show what another transaction committed

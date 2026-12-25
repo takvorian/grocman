@@ -1,10 +1,14 @@
 package de.tiktak.grocman.masterdata.persistence;
 
+import de.tiktak.grocman.masterdata.domain.LatestPrice;
+import de.tiktak.grocman.masterdata.domain.PriceDay;
 import de.tiktak.grocman.masterdata.domain.ProductPrice;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +18,14 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProductPriceRepository extends JpaRepository<ProductPrice, Long>,
         JpaSpecificationExecutor<ProductPrice> {
+
+    /** FM-PR-4, FM-PR-8: no outliers, no dishes; and the store, if one is asked for. */
+    String COUNTING = "and p.excluded = false "
+            + "and product.kind <> de.tiktak.grocman.masterdata.domain.ProductKind.DISH "
+            + "and (:storeId is null or p.store.id = :storeId) ";
+    /** What a last price shows. */
+    String WITH_REFERENCES = "select p from ProductPrice p join fetch p.product product "
+            + "join fetch product.stockUnit join fetch p.packUnit left join fetch p.store ";
 
     /** With every referenced record shown, so that a history needs no query per entry. */
     @Override
@@ -27,26 +39,32 @@ public interface ProductPriceRepository extends JpaRepository<ProductPrice, Long
     List<ProductPrice> findByProductBarcodeId(long productBarcodeId);
 
     /**
-     * FM-PR-5: the last price that counts per product and unit it was recorded in (a product has several units only
-     * after a change of its stock unit).
+     * FM-PR-5: the latest day with a price that counts, per product and unit it was recorded in (a product has several
+     * units only after a change of its stock unit). With {@link #findLastOfDays} it finds the last price in grouped
+     * queries, whose effort grows with the number of prices and not with its square.
+     *
+     * @param storeId {@code null}: of any store or none
      */
-    @Query("select p from ProductPrice p join fetch p.product product join fetch product.stockUnit "
-            + "left join fetch p.store where product.id in :productIds "
-            + "and product.kind <> de.tiktak.grocman.masterdata.domain.ProductKind.DISH and p.excluded = false "
-            + "and not exists (select 1 from ProductPrice other where other.product = p.product "
-            + "and other.unit = p.unit and other.excluded = false and (other.priceDate > p.priceDate "
-            + "or other.priceDate = p.priceDate and other.id > p.id))")
-    List<ProductPrice> findLatestPerUnit(@Param("productIds") Collection<Long> productIds);
+    @Query("select new de.tiktak.grocman.masterdata.domain.PriceDay(product.id, p.unit.id, max(p.priceDate)) "
+            + "from ProductPrice p join p.product product where product.id in :productIds " + COUNTING
+            + "group by product.id, p.unit.id")
+    List<PriceDay> findLatestDays(@Param("productIds") Collection<Long> productIds,
+            @Param("storeId") @Nullable Long storeId);
 
-    /** Likewise among the prices of one store. */
-    @Query("select p from ProductPrice p join fetch p.product product join fetch product.stockUnit "
-            + "join fetch p.store store where product.id in :productIds and store.id = :storeId "
-            + "and product.kind <> de.tiktak.grocman.masterdata.domain.ProductKind.DISH and p.excluded = false "
-            + "and not exists (select 1 from ProductPrice other where other.product = p.product "
-            + "and other.store = p.store and other.unit = p.unit and other.excluded = false "
-            + "and (other.priceDate > p.priceDate or other.priceDate = p.priceDate and other.id > p.id))")
-    List<ProductPrice> findLatestPerUnitInStore(@Param("productIds") Collection<Long> productIds,
-            @Param("storeId") long storeId);
+    /** The price recorded last on each of {@code dates}, likewise. */
+    @Query("select new de.tiktak.grocman.masterdata.domain.LatestPrice(product.id, p.unit.id, p.priceDate, max(p.id)) "
+            + "from ProductPrice p join p.product product where product.id in :productIds "
+            + "and p.priceDate in :dates " + COUNTING + "group by product.id, p.unit.id, p.priceDate")
+    List<LatestPrice> findLastOfDays(@Param("productIds") Collection<Long> productIds,
+            @Param("dates") Collection<LocalDate> dates, @Param("storeId") @Nullable Long storeId);
+
+    /** Every price that counts, of some products. */
+    @Query(WITH_REFERENCES + "where product.id in :productIds " + COUNTING)
+    List<ProductPrice> findCounting(@Param("productIds") Collection<Long> productIds,
+            @Param("storeId") @Nullable Long storeId);
+
+    @Query(WITH_REFERENCES + "where p.id in :ids")
+    List<ProductPrice> findWithReferences(@Param("ids") Collection<Long> ids);
 
     /** Prices per store. */
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(p.store.id, count(p)) from ProductPrice p "

@@ -16,9 +16,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -91,11 +94,11 @@ public class PriceHistoryService {
     }
 
     private List<PriceHistory.Entry> entries(List<ProductPrice> found, long unitId) {
-        List<Optional<BigDecimal>> converted = conversions.convert(found, price -> unitId);
+        List<Optional<ConvertedPrice>> converted = conversions.convert(found, price -> unitId);
         List<PriceHistory.Entry> entries = new ArrayList<>();
         for (int index = 0; index < found.size(); index++) {
             entries.add(new PriceHistory.Entry(ProductPriceView.of(found.get(index)),
-                    converted.get(index).orElse(null)));
+                    converted.get(index).map(ConvertedPrice::perUnit).orElse(null)));
         }
         return entries;
     }
@@ -136,7 +139,9 @@ public class PriceHistoryService {
 
     /**
      * The last prices of many products, with the same number of queries however many. A price recorded in an earlier
-     * stock unit is converted; one that cannot be converted is passed over, as in the key figures of the history.
+     * stock unit is converted; one that cannot be converted, or only to a price too small or too large, is passed over
+     * for the one before, as in the key figures of the history. Only for products with such a price every entry is
+     * read.
      *
      * @return by product id; products without a price that counts are missing
      */
@@ -145,21 +150,58 @@ public class PriceHistoryService {
         if (productIds.isEmpty()) {
             return Map.of();
         }
-        List<ProductPrice> latest = (storeId == null ? prices.findLatestPerUnit(productIds)
-                : prices.findLatestPerUnitInStore(productIds, storeId)).stream().sorted(CHRONOLOGICAL).toList();
-        List<Optional<BigDecimal>> converted = conversions.convert(latest,
-                price -> price.getProduct().getStockUnit().getId());
-        Map<Long, LastPrice> last = new HashMap<>();
-        for (int index = 0; index < latest.size(); index++) {
-            ProductPrice price = latest.get(index);
-            converted.get(index).ifPresent(perUnit -> last.put(price.getProduct().getId(), lastPrice(price, perUnit)));
+        LastPrices latest = lastOf(latestPerUnit(productIds, storeId));
+        if (latest.passedOver().isEmpty()) {
+            return latest.found();
         }
+        Map<Long, LastPrice> last = new HashMap<>(latest.found());
+        last.putAll(lastOf(prices.findCounting(latest.passedOver(), storeId)).found());
         return last;
     }
 
-    private static LastPrice lastPrice(ProductPrice price, BigDecimal perUnit) {
+    /**
+     * The last price of every product.
+     *
+     * @param passedOver the products whose latest price could not be converted
+     */
+    private record LastPrices(Map<Long, LastPrice> found, Set<Long> passedOver) {
+    }
+
+    private LastPrices lastOf(List<ProductPrice> candidates) {
+        List<ProductPrice> oldestFirst = candidates.stream().sorted(CHRONOLOGICAL).toList();
+        List<Optional<ConvertedPrice>> converted = conversions.convert(oldestFirst,
+                price -> price.getProduct().getStockUnit().getId());
+        Map<Long, LastPrice> found = new HashMap<>();
+        Set<Long> passedOver = new HashSet<>();
+        for (int index = 0; index < oldestFirst.size(); index++) {
+            ProductPrice price = oldestFirst.get(index);
+            long productId = price.getProduct().getId();
+            Optional<LastPrice> last = converted.get(index).map(perUnit -> lastPrice(price, perUnit));
+            if (last.isPresent()) {
+                found.put(productId, last.get());
+                passedOver.remove(productId);
+            } else {
+                passedOver.add(productId);
+            }
+        }
+        return new LastPrices(found, passedOver);
+    }
+
+    /** The latest price per product and unit it was recorded in: first the day, then the last one of that day. */
+    private List<ProductPrice> latestPerUnit(Collection<Long> productIds, @Nullable Long storeId) {
+        Set<PriceDay> days = new HashSet<>(prices.findLatestDays(productIds, storeId));
+        if (days.isEmpty()) {
+            return List.of();
+        }
+        Set<LocalDate> dates = days.stream().map(PriceDay::date).collect(Collectors.toSet());
+        return prices.findWithReferences(prices.findLastOfDays(productIds, dates, storeId).stream()
+                .filter(latest -> days.contains(latest.day())).map(LatestPrice::priceId).toList());
+    }
+
+    private static LastPrice lastPrice(ProductPrice price, ConvertedPrice converted) {
         Store store = price.getStore();
-        return new LastPrice(price.getId(), price.getPriceDate(), store == null ? null : RecordRef.of(store), perUnit,
-                UnitSummary.of(price.getProduct().getStockUnit()), price.isDiscounted());
+        return new LastPrice(price.getId(), price.getPriceDate(), store == null ? null : RecordRef.of(store),
+                price.getPackPrice(), price.getPackAmount(), UnitSummary.of(price.getPackUnit()), converted.perUnit(),
+                UnitSummary.of(price.getProduct().getStockUnit()), converted.content(), price.isDiscounted());
     }
 }

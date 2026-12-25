@@ -201,7 +201,8 @@ public final class UnitConverter {
         return fromUnitId == low ? path : path.map(UnitConverter::reversed);
     }
 
-    private static List<ConversionStep> reversed(List<ConversionStep> steps) {
+    /** The same path in the other direction. */
+    static List<ConversionStep> reversed(List<ConversionStep> steps) {
         return steps.reversed().stream().map(step -> new ConversionStep(step.conversion(), !step.inverse())).toList();
     }
 

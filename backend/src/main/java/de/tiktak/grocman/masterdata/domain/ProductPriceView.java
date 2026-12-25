@@ -9,10 +9,11 @@ import org.jspecify.annotations.Nullable;
  *
  * @param pricePerUnit per {@code unit}, the stock unit of the product when the price was recorded
  * @param packPrice what {@code packAmount} of {@code packUnit} cost
+ * @param stockAmount what {@code packAmount} was in {@code unit} when the price was recorded
  */
 public record ProductPriceView(long id, long version, LocalDate date, @Nullable StoreRef store,
         BigDecimal pricePerUnit, UnitSummary unit, BigDecimal packPrice, BigDecimal packAmount, UnitSummary packUnit,
-        @Nullable BarcodeRef barcode, PriceSource source, boolean discounted, boolean excluded,
+        BigDecimal stockAmount, @Nullable BarcodeRef barcode, PriceSource source, boolean discounted, boolean excluded,
         @Nullable String note) {
 
     /** A store with the colour of its line in the chart (W04.9). */
@@ -29,7 +30,7 @@ public record ProductPriceView(long id, long version, LocalDate date, @Nullable 
         return new ProductPriceView(price.getId(), price.getVersion(), price.getPriceDate(),
                 store == null ? null : new StoreRef(store.getId(), store.getName(), store.getColor()),
                 price.getPricePerUnit(), UnitSummary.of(price.getUnit()), price.getPackPrice(), price.getPackAmount(),
-                UnitSummary.of(price.getPackUnit()),
+                UnitSummary.of(price.getPackUnit()), price.getStockAmount(),
                 barcode == null ? null : new BarcodeRef(barcode.getId(), barcode.getBarcode()), price.getSource(),
                 price.isDiscounted(), price.isExcluded(), price.getNote());
     }

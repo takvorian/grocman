@@ -14,8 +14,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Wiring of the products: their settings (FM-SET, FM-P-1, FM-PR-6) and what they, their barcodes, transitions and prices
- * use of other master data (FM-P-8).
+ * Wiring of the products: their settings (FM-SET, FM-P-1, FM-PR-6) and what they, their barcodes, transitions and
+ * prices use of other master data (FM-P-8).
  */
 @Configuration(proxyBeanMethods = false)
 public class ProductsConfig {

@@ -2,7 +2,6 @@ package de.tiktak.grocman.masterdata.domain;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.stream.Stream;
 
 /**
  * A converted amount that is not rounded and has no range: the amount and the path to the other unit, for a calculation
@@ -20,9 +19,16 @@ record ExactConversion(BigDecimal amount, List<ConversionStep> steps) {
         return UnitConverter.follow(steps, value.multiply(amount), reference);
     }
 
-    /** This amount converted further along the path of {@code next}, which starts in the other unit. */
-    ExactConversion followedBy(ExactConversion next) {
-        return new ExactConversion(amount.multiply(next.amount()),
-                Stream.concat(steps.stream(), next.steps().stream()).toList());
+    /**
+     * What {@code portion}, an amount in the other unit, has of {@code value}, which belongs to this whole amount:
+     * exact and rounded like {@link #scaled}. This amount is greater than 0.
+     */
+    BigDecimal shareOf(BigDecimal value, BigDecimal portion) {
+        return UnitConverter.follow(UnitConverter.reversed(steps), value.multiply(portion), amount);
+    }
+
+    /** This amount in the other unit, rounded like {@link #scaled}. */
+    BigDecimal rounded() {
+        return scaled(BigDecimal.ONE, BigDecimal.ONE);
     }
 }

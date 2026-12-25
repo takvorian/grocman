@@ -15,8 +15,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A price entry (FM-PR-1): what a product cost on a day, as far as known in which store. The product and the source
- * never change. {@code pricePerUnit} counts per {@code unit}, the stock unit of the product when the price was
- * recorded; a later change of the product's stock unit leaves both as they are (FM-PR-6).
+ * never change. {@code stockAmount} is what the package holds in {@code unit}, the stock unit of the product when the
+ * price was recorded, and {@code pricePerUnit} the price of one such unit. A later change of the stock unit or of a
+ * conversion leaves all three as they are (FM-PR-6, FM-PR-8).
  */
 @Entity
 public class ProductPrice extends BaseEntity {
@@ -26,8 +27,6 @@ public class ProductPrice extends BaseEntity {
     /** Decimal places of a price ({@code DECIMAL(12,4)}). */
     static final int PRICE_SCALE = 4;
     private static final int PRICE_PRECISION = 12;
-    /** Digits before the decimal point of a price. */
-    static final int PRICE_INTEGER_DIGITS = PRICE_PRECISION - PRICE_SCALE;
     private static final int AMOUNT_PRECISION = 15;
     private static final int SOURCE_LENGTH = 20;
 
@@ -59,6 +58,9 @@ public class ProductPrice extends BaseEntity {
     @JoinColumn(name = "pack_unit_id", nullable = false)
     private Unit packUnit;
 
+    @Column(nullable = false, precision = AMOUNT_PRECISION, scale = UnitConverter.AMOUNT_SCALE)
+    private BigDecimal stockAmount;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_barcode_id")
     private @Nullable ProductBarcode productBarcode;
@@ -81,21 +83,21 @@ public class ProductPrice extends BaseEntity {
 
     /** A new entry; the draft and its references have been checked. */
     ProductPrice(Product product, PriceSource source, PriceDraft draft, PriceReferences references,
-            BigDecimal pricePerStockUnit) {
+            StockUnitPrice perStockUnit) {
         this.product = product;
         this.source = source;
         store(draft, references);
-        price(pricePerStockUnit);
+        price(perStockUnit);
     }
 
-    /** Replaces what was observed, but not the price per unit. */
+    /** Replaces what was observed, but not what follows from it for the stock unit. */
     void change(PriceDraft draft, PriceReferences references) {
         store(draft, references);
     }
 
-    /** Sets the price per present stock unit of the product. */
-    void changePrice(BigDecimal pricePerStockUnit) {
-        price(pricePerStockUnit);
+    /** Sets amount and price in the present stock unit of the product. */
+    void changePrice(StockUnitPrice perStockUnit) {
+        price(perStockUnit);
     }
 
     private void store(PriceDraft draft, PriceReferences references) {
@@ -109,9 +111,25 @@ public class ProductPrice extends BaseEntity {
         note = OrderedRecord.optionalText(draft.note());
     }
 
-    private void price(BigDecimal pricePerStockUnit) {
-        pricePerUnit = pricePerStockUnit;
+    private void price(StockUnitPrice perStockUnit) {
+        stockAmount = perStockUnit.amount();
+        pricePerUnit = perStockUnit.price();
         unit = product.getStockUnit();
+    }
+
+    /** Whether a price fits {@code DECIMAL(12,4)} without rounding. */
+    static boolean isStorablePrice(BigDecimal price) {
+        return fits(price, PRICE_PRECISION, PRICE_SCALE);
+    }
+
+    /** Whether an amount fits {@code DECIMAL(15,4)} without rounding. */
+    static boolean isStorableAmount(BigDecimal amount) {
+        return fits(amount, AMOUNT_PRECISION, UnitConverter.AMOUNT_SCALE);
+    }
+
+    private static boolean fits(BigDecimal value, int precision, int scale) {
+        BigDecimal stripped = value.stripTrailingZeros();
+        return stripped.scale() <= scale && stripped.precision() - stripped.scale() <= precision - scale;
     }
 
     /** The barcode is deleted; the price stays (FM-PR-8). */
@@ -155,6 +173,10 @@ public class ProductPrice extends BaseEntity {
 
     public Unit getPackUnit() {
         return packUnit;
+    }
+
+    public BigDecimal getStockAmount() {
+        return stockAmount;
     }
 
     public @Nullable ProductBarcode getProductBarcode() {

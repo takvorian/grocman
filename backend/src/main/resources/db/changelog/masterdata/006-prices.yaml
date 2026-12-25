@@ -89,6 +89,12 @@ databaseChangeLog:
                     nullable: false
                     foreignKeyName: fk_product_price_pack_unit
                     references: unit(id)
+              # What pack_amount is in unit_id, converted when the price was recorded; price_per_unit follows from it.
+              - column:
+                  name: stock_amount
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
               - column:
                   name: product_barcode_id
                   type: BIGINT
