@@ -13,6 +13,7 @@ import {
 import { refusedPicture } from '@/test/masterData/pictures';
 import { installNamedRecords, refusedName } from '@/test/masterData/recordsServer';
 import { household as shops, installStoresServer, type StoresState } from '@/test/stores/storesServer';
+import { installBulkChange } from './bulkChangeServer';
 import { contextOf, follow, pathBetween, storedAmount } from '@/test/units/resolution';
 import { installUnitsServer, type ConversionOwners, type StoredUnit } from '@/test/units/unitsServer';
 import {
@@ -245,7 +246,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
   }
 
   /** `ProductReferenceFinder.find`: every record exists and is active, or the product has it already. */
-  function referenceViolations(body: Body, current: StoredProduct | undefined): Violation[] {
+  function referenceViolations(body: Body, current: StoredProduct | undefined, products = state.products): Violation[] {
     function check(field: string, id: number | undefined, now: number | undefined, records: readonly Named[],
       unknown = 'UNKNOWN_ID'): Violation[] {
       const found = records.find((entry) => entry.id === id);
@@ -263,7 +264,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
       ...((body.stockUnitId as number | undefined) === undefined ? [{ field: 'stockUnitId', code: 'NOT_NULL' }] : []),
       ...check('productGroupId', body.productGroupId, current?.productGroupId, state.stores.groups),
       ...check('parentProductId', body.parentProductId, current?.parentProductId, state.products),
-      ...hierarchyViolations(body, current),
+      ...hierarchyViolations(body, current, products),
       ...unit('purchaseUnitId'),
       ...unit('consumeUnitId'),
       ...check('defaultContainerTypeId', body.defaultContainerTypeId, current?.defaultContainerTypeId,
@@ -275,9 +276,10 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     ];
   }
 
-  /** FM-P-2: one level only. */
-  function hierarchyViolations({ parentProductId }: Body, current: StoredProduct | undefined): Violation[] {
-    const parent = state.products.find(({ id }) => id === parentProductId);
+  /** FM-P-2: one level only, by the hierarchy all changes of a request lead to. */
+  function hierarchyViolations({ parentProductId }: Body, current: StoredProduct | undefined,
+    products: readonly StoredProduct[]): Violation[] {
+    const parent = products.find(({ id }) => id === parentProductId);
     const field = 'parentProductId';
     if (parent === undefined) {
       return [];
@@ -288,7 +290,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     if (parent.parentProductId !== undefined) {
       return [{ field, code: 'PARENT_IS_CHILD' }];
     }
-    return current !== undefined && childrenOf(current.id).length > 0 ? [{ field, code: 'PRODUCT_HAS_CHILDREN' }] : [];
+    return current !== undefined && products.some((entry) => entry.parentProductId === current.id) ? [{ field, code: 'PRODUCT_HAS_CHILDREN' }] : [];
   }
 
   /** `ProductReferenceFinder.checkKeys` (FM-K-4). */
@@ -306,11 +308,15 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     });
   }
 
-  function refusedAfterName(body: Body, current: StoredProduct | undefined): Response | undefined {
-    const found = [
+  function violationsAfterName(body: Body, current: StoredProduct | undefined, products = state.products): Violation[] {
+    return [
       ...(!body.stockTracked && (body.minStockAmount ?? 0) > 0 ? [{ field: 'minStockAmount', code: 'STOCK_NOT_TRACKED' }] : []),
-      ...shelfLifeViolations(body), ...referenceViolations(body, current), ...keyViolations(body, current),
+      ...shelfLifeViolations(body), ...referenceViolations(body, current, products), ...keyViolations(body, current),
     ];
+  }
+
+  function refusedAfterName(body: Body, current: StoredProduct | undefined): Response | undefined {
+    const found = violationsAfterName(body, current);
     return found.length === 0 ? undefined : invalid(...found);
   }
 
@@ -349,6 +355,8 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     },
   });
   installPictures(server, state, response, nextId);
+  installBulkChange(server, PRODUCTS_PATH, { products: () => state.products, violations, violationsAfterName, store: stored,
+    changed: (id) => followProduct(barcodes, id), response });
   return state;
 }
 

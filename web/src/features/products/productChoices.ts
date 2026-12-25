@@ -11,7 +11,7 @@ import {
 import { isRefused, useOfferedLabel } from './recordChoice';
 
 /** The records a product refers to, each read once for all fields that name them. */
-interface ChoiceLists {
+export interface ChoiceLists {
   units: ReferenceList<Awaited<ReturnType<typeof loadAllUnits>>[number]>;
   groups: ReferenceList<Awaited<ReturnType<typeof loadProductGroups>>[number]>;
   parents: ReferenceList<Product>;
@@ -20,7 +20,7 @@ interface ChoiceLists {
   stores: ReferenceList<Awaited<ReturnType<typeof loadStores>>[number]>;
   tags: ReferenceList<KeyResponse>;
 }
-type ListName = keyof ChoiceLists;
+export type ListName = keyof ChoiceLists;
 
 /** The list a field chooses from. */
 export const LIST_OF: Readonly<Record<ReferenceField, Exclude<ListName, 'tags'>>> = {
@@ -30,7 +30,22 @@ export const LIST_OF: Readonly<Record<ReferenceField, Exclude<ListName, 'tags'>>
 };
 const TAGS = /^keyIds(\[\d+\])?$/;
 
-const SAVED: Readonly<Record<ReferenceField, (product: Product) => RecordRef | undefined>> = {
+/** The list behind a field the server refuses. */
+export function listOf(field: string): ListName | undefined {
+  return TAGS.test(field) ? 'tags' : (LIST_OF as Partial<Record<string, ListName>>)[field];
+}
+
+/** Starts reading every list a product chooses from. */
+export function useProductChoiceLists(): ChoiceLists {
+  return {
+    units: useReferenceList(loadAllUnits), groups: useReferenceList(loadProductGroups),
+    parents: useReferenceList(loadParentProducts), containerTypes: useReferenceList(loadContainerTypes),
+    locations: useReferenceList(loadLocations), stores: useReferenceList(loadStores), tags: useReferenceList(loadTags),
+  };
+}
+
+/** The record a product has in a field now. */
+export const SAVED: Readonly<Record<ReferenceField, (product: Product) => RecordRef | undefined>> = {
   productGroupId: ({ productGroup }) => productGroup, parentProductId: ({ parentProduct }) => parentProduct,
   stockUnitId: ({ stockUnit }) => stockUnit, purchaseUnitId: ({ purchaseUnit }) => purchaseUnit,
   consumeUnitId: ({ consumeUnit }) => consumeUnit, defaultStoreId: ({ defaultStore }) => defaultStore,
@@ -63,11 +78,7 @@ export interface ProductChoices extends Availability {
 export function useProductChoices(form: () => Pick<Form<ProductForm, Product>, 'values' | 'set' | 'touch'>,
   saved: () => Product | undefined): ProductChoices {
   const labelOf = useOfferedLabel();
-  const lists: ChoiceLists = {
-    units: useReferenceList(loadAllUnits), groups: useReferenceList(loadProductGroups),
-    parents: useReferenceList(loadParentProducts), containerTypes: useReferenceList(loadContainerTypes),
-    locations: useReferenceList(loadLocations), stores: useReferenceList(loadStores), tags: useReferenceList(loadTags),
-  };
+  const lists = useProductChoiceLists();
 
   function offeredIn(field: ReferenceField): ComputedRef<OfferedRecord[]> {
     return useOfferedRecords(lists[LIST_OF[field]], () => {
@@ -97,10 +108,6 @@ export function useProductChoices(form: () => Pick<Form<ProductForm, Product>, '
   REFERENCE_FIELDS.forEach((field) => recheck(field, () => [idIn(form().values, field)].filter((id) => id !== ''),
     offered[field]));
   recheck('keyIds', () => form().values.keyIds, offeredTags);
-
-  function listOf(field: string): ListName | undefined {
-    return TAGS.test(field) ? 'tags' : (LIST_OF as Partial<Record<string, ListName>>)[field];
-  }
 
   const colors = computed(() => new Map([...saved()?.keys ?? [], ...lists.tags.records.value ?? []]
     .map(({ id, color }) => [id, color])));
