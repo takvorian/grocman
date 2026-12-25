@@ -839,7 +839,7 @@ export const listLabelFormats = <ThrowOnError extends boolean = false>(options?:
 /**
  * Add a label format
  *
- * To copy a format, send its values with another name. Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label); 409 NAME_NOT_UNIQUE.
+ * To copy a format, send its values with another name. Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label; the width needed for text grows with fontSize, so that the widest character and an ellipsis fit a line), MAX on gapHorizontal or gapVertical (wider or higher than the sheet, also with a single column or row); 409 NAME_NOT_UNIQUE.
  */
 export const createLabelFormat = <ThrowOnError extends boolean = false>(options: Options<CreateLabelFormatData, ThrowOnError>): RequestResult<CreateLabelFormatResponses, CreateLabelFormatErrors, ThrowOnError> => (options.client ?? client).post<CreateLabelFormatResponses, CreateLabelFormatErrors, ThrowOnError>({
     security: [
@@ -894,7 +894,7 @@ export const getLabelFormat = <ThrowOnError extends boolean = false>(options: Op
 /**
  * Replace every value of a label format, also of a shipped one
  *
- * Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label); 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ * Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label; the width needed for text grows with fontSize, so that the widest character and an ellipsis fit a line), MAX on gapHorizontal or gapVertical (wider or higher than the sheet, also with a single column or row); 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
  */
 export const updateLabelFormat = <ThrowOnError extends boolean = false>(options: Options<UpdateLabelFormatData, ThrowOnError>): RequestResult<UpdateLabelFormatResponses, UpdateLabelFormatErrors, ThrowOnError> => (options.client ?? client).put<UpdateLabelFormatResponses, UpdateLabelFormatErrors, ThrowOnError>({
     security: [
@@ -955,7 +955,7 @@ export const printLabels = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Empty the own print list
  *
- * Needs no version: the list as a whole has none. Also 204 when the list is empty already, or when it is emptied or an entry is changed at the same moment.
+ * Needs no version: the list as a whole has none. Also 204 when the list is empty already, or when it is emptied or an entry is changed or removed at the same moment. 409 CONCURRENT_MODIFICATION only when products are added at the very same moment: repeat the request.
  */
 export const clearPrintList = <ThrowOnError extends boolean = false>(options?: Options<ClearPrintListData, ThrowOnError>): RequestResult<ClearPrintListResponses, ClearPrintListErrors, ThrowOnError> => (options?.client ?? client).delete<ClearPrintListResponses, ClearPrintListErrors, ThrowOnError>({
     security: [
