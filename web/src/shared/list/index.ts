@@ -19,5 +19,5 @@ export {
   SAVE_DELAY_MS, SEARCH_DELAY_MS, useListView, VIEW_WAIT_MS,
   type ListLoader, type ListQuery, type ListView, type ListViewOptions, type Page,
 } from './useListView';
-export type { SortOrder } from './viewState';
+export type { ColumnSet, SortOrder } from './viewState';
 export { flushViewSaves } from './viewMemory';

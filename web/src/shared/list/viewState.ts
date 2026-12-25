@@ -7,6 +7,12 @@ export interface SortOrder<S extends string = string> {
   direction: 'asc' | 'desc';
 }
 
+/** W06.1: a choice of columns the user has named: the keys of the columns shown. */
+export interface ColumnSet {
+  name: string;
+  columns: readonly string[];
+}
+
 /**
  * Q-UX-2: what a list remembers per user (`/me/views/{viewKey}`): sort, page size, column choice and filters. The page
  * number and the search text are not remembered: the data behind a page number changes, and a search is a momentary
@@ -19,6 +25,8 @@ export interface RememberedView {
   columns: Record<string, boolean>;
   /** Only filters that are set. */
   filters: Record<string, unknown>;
+  /** W06.1: the named choices of columns of a list that offers them. */
+  columnSets?: readonly ColumnSet[];
 }
 
 /** What a stored state is checked against when it is read back. */
@@ -48,6 +56,9 @@ export function encodeView(view: RememberedView): Record<string, unknown> {
   }
   if (Object.keys(view.filters).length > 0) {
     content.filters = view.filters;
+  }
+  if (view.columnSets !== undefined && view.columnSets.length > 0) {
+    content.columnSets = view.columnSets;
   }
   return content;
 }
@@ -86,17 +97,34 @@ function decodeFilters(stored: unknown, filters: FilterDefinitions): Record<stri
   }));
 }
 
+/** A set whose columns are all gone, and one without a name, is dropped; so are the columns a set names in vain. */
+function decodeColumnSets<Row>(stored: unknown, columns: readonly ListColumn<Row>[]): ColumnSet[] {
+  if (!Array.isArray(stored)) {
+    return [];
+  }
+  return stored.flatMap((entry: unknown): ColumnSet[] => {
+    if (!isRecord(entry) || typeof entry.name !== 'string' || entry.name === '' || !Array.isArray(entry.columns)) {
+      return [];
+    }
+    const named = new Set(entry.columns as unknown[]);
+    const known = columns.map(({ key }) => key).filter((key) => named.has(key));
+    return known.length === 0 ? [] : [{ name: entry.name, columns: known }];
+  });
+}
+
 /**
  * Reads a stored state back. Q-UX-2: whatever no longer fits the list (an unknown or no longer sortable column, a
  * removed filter, a value of the wrong type, a page size not offered) is dropped piece by piece; the rest applies.
  */
 export function decodeView<Row>(content: unknown, definition: ViewDefinition<Row>): RememberedView {
   const stored = isRecord(content) ? content : {};
+  const columnSets = decodeColumnSets(stored.columnSets, definition.columns);
   const size = typeof stored.size === 'number' && definition.pageSizes.includes(stored.size) ? stored.size : undefined;
   return {
     sort: decodeSort(stored.sort, definition.columns),
     size,
     columns: decodeColumns(stored.columns, definition.columns),
     filters: decodeFilters(stored.filters, definition.filters),
+    ...(columnSets.length > 0 ? { columnSets } : {}),
   };
 }

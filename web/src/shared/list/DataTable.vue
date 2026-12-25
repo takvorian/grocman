@@ -1,17 +1,18 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string, C">
-import { computed, useId, watch } from 'vue';
+import { computed, useId } from 'vue';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
-import {
-  UiButton, UiIcon, UiLiveRegion, UiMenuButton, UiMessage, useAnnouncer, type IconName, type MenuEntry,
-} from '@/shared/ui';
+import { UiButton, UiIcon, UiLiveRegion, UiMenuButton, UiMessage, type MenuEntry } from '@/shared/ui';
 import { alignsEnd, cellText, staysOnOneLine, type CellFormat, type CellValue, type ListColumn } from './columns';
 import type { FilterDefinitions } from './filters';
 import ListColumnChooser from './ListColumnChooser.vue';
 import ListExportStatus from './ListExportStatus.vue';
 import ListFilters from './ListFilters.vue';
 import ListPager from './ListPager.vue';
+import ListState from './ListState.vue';
+import { useLoadAnnouncer } from './loadAnnouncer';
+import { ariaSort, sortIcon, type AriaSort } from './sortState';
 import type { ListView } from './useListView';
 
 /**
@@ -58,31 +59,8 @@ function actionsLabel(row: Row): string {
   return t('web.list.rowActions', [first === undefined ? '' : cellText(first, row, cellFormat.value)]);
 }
 const empty = computed(() => status.value === 'ready' && props.list.rows.value.length === 0);
-/** Announced politely after each completed load (screen readers), not while typing; the same count again too. */
-const announcer = useAnnouncer();
-watch(() => status.value === 'ready' && !props.list.loading.value, (loaded) => {
-  if (loaded) {
-    announcer.announce(t('web.list.count', [format.number(props.list.total.value)]));
-  } else {
-    announcer.clear();
-  }
-}, { immediate: true });
-
-function ariaSort(column: ListColumn<Row, S>): 'ascending' | 'descending' | 'none' | undefined {
-  if (column.sortField === undefined) {
-    return undefined;
-  }
-  const sort = props.list.sort.value;
-  if (sort?.field !== column.sortField) {
-    return 'none';
-  }
-  return sort.direction === 'asc' ? 'ascending' : 'descending';
-}
-
-function sortIcon(column: ListColumn<Row, S>): IconName {
-  const state = ariaSort(column);
-  return state === 'ascending' ? 'sortAscending' : state === 'descending' ? 'sortDescending' : 'sortable';
-}
+const announcer = useLoadAnnouncer(props.list);
+const sortOf = (column: ListColumn<Row, S>): AriaSort | undefined => ariaSort(column, props.list.sort.value);
 
 /** The width that limits a column's content; a value on one line has none. */
 function widthOf(column: ListColumn<Row, S>): ListColumn<Row, S>['width'] {
@@ -136,11 +114,11 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
         <thead>
           <tr>
             <th v-for="column in columns" :key="column.key" scope="col" :class="cellClass(column)"
-              :aria-sort="ariaSort(column)">
+              :aria-sort="sortOf(column)">
               <button v-if="column.sortField !== undefined" type="button" class="data-table__sort"
                 @click="list.sortBy(column.sortField)">
                 <span>{{ t(column.label, column.labelArgs) }}</span>
-                <UiIcon :name="sortIcon(column)" />
+                <UiIcon :name="sortIcon(sortOf(column))" />
               </button>
               <template v-else>{{ t(column.label, column.labelArgs) }}</template>
             </th>
@@ -173,18 +151,7 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
           </template>
           <tr v-if="status !== 'ready' || empty" class="data-table__state">
             <td :colspan="columnCount">
-              <span v-if="status === 'starting'">{{ t('web.list.loading') }}</span>
-              <span v-else-if="status === 'error'" class="data-table__failure">
-                <span role="alert">{{ list.failure.value ?? t('web.list.loadFailed') }}</span>
-                <UiButton variant="secondary" icon="reload" :label="t('web.list.retry')"
-                  @click="keepingFocus(() => list.reload())" />
-              </span>
-              <span v-else-if="list.narrowed.value" class="data-table__failure">
-                {{ t('web.list.noMatch') }}
-                <UiButton variant="secondary" icon="resetFilters" :label="t('web.list.resetFilters')"
-                  @click="keepingFocus(() => list.resetFilters())" />
-              </span>
-              <span v-else>{{ t('web.list.empty') }}</span>
+              <ListState :list="list" />
             </td>
           </tr>
         </tbody>
@@ -349,13 +316,5 @@ tr > :first-child {
   text-align: center;
   color: var(--app-text-muted);
   border-right: 0;
-}
-
-.data-table__failure {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--app-space-3);
 }
 </style>

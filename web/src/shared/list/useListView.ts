@@ -14,8 +14,9 @@ import {
   copyFilterValue, effectiveFilterValue, isEmptyFilterValue, type ChoiceFilter, type FilterDefinitions,
   type FilterValues, type MultiChoiceFilter,
 } from './filters';
-import { createViewMemory } from './viewMemory';
-import { decodeView, encodeSort, encodeView, type SortOrder } from './viewState';
+import { comparisonKey } from './comparisonKey';
+import { createViewMemory, fitsViewMemory } from './viewMemory';
+import { decodeView, encodeSort, encodeView, type ColumnSet, type SortOrder } from './viewState';
 
 /** One page of a list as the API answers it (API-C-4). */
 export interface Page<Row> {
@@ -134,6 +135,16 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   dismissRememberFailure(): void;
   isVisible(key: string): boolean;
   setVisible(key: string, visible: boolean): void;
+  /** Shows exactly these columns and those that cannot be hidden (W06.1). */
+  showColumns(keys: readonly string[]): void;
+  /** W06.1: the choices of columns the user has named, remembered with the list (`<ListColumnSets>`). */
+  readonly columnSets: Readonly<Ref<readonly ColumnSet[]>>;
+  /**
+   * Remembers the columns shown now under a name; a set of the same name is replaced. `false`: the remembered state
+   * would be larger than the server stores, nothing was changed.
+   */
+  saveColumnSet(name: string): boolean;
+  removeColumnSet(name: string): void;
   sortBy(field: S): void;
   setPage(page: number): void;
   setSize(size: number): void;
@@ -217,6 +228,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   const search = ref('');
   const filters = reactive(emptyFilters(definitions)) as FilterValues<F>;
   const columnChoice = ref<Record<string, boolean>>({});
+  const columnSets = shallowRef<readonly ColumnSet[]>([]);
   const status = ref<ListStatus>('starting');
   /** The server's reason and its language, the page's when the request was sent (Q-I18N-3). */
   const failure = shallowRef<{ detail: string; language: string }>();
@@ -343,7 +355,11 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   }
 
   function remember(): void {
-    memory.save(encodeView({
+    memory.save(encoded(columnSets.value));
+  }
+
+  function encoded(sets: readonly ColumnSet[]): Record<string, unknown> {
+    return encodeView({
       sort: sort.value,
       size: size.value === pageSizes[0] ? undefined : size.value,
       columns: { ...columnChoice.value },
@@ -351,7 +367,8 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
         .map(([key, filter]) => [key, filter, effectiveFilterValue(filter, filters[key])] as const)
         .filter(([, filter, value]) => !isEmptyFilterValue(filter, value))
         .map(([key, , value]) => [key, value])),
-    }));
+      columnSets: sets,
+    });
   }
 
   /** A change of what the list shows: back to the first page, load, remember. */
@@ -396,6 +413,9 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
     const columns = Object.entries(remembered.columns).filter(([key]) => untouched(`column:${key}`));
     columnChoice.value = { ...Object.fromEntries(columns), ...columnChoice.value };
+    if (untouched('columnSets')) {
+      columnSets.value = remembered.columnSets ?? [];
+    }
     const restored = Object.entries(remembered.filters).filter(([key]) => untouched(`filter:${key}`));
     for (const [key, value] of restored) {
       (filters as Record<string, unknown>)[key] = value;
@@ -505,6 +525,38 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     if (!restoring) {
       remember();
     }
+  }
+
+  function showColumns(keys: readonly string[]): void {
+    const hideable = allColumns.value.filter((column) => column.hideable !== false);
+    columnChoice.value = Object.fromEntries(hideable
+      .filter((column) => keys.includes(column.key) === (column.hiddenByDefault === true))
+      .map((column) => [column.key, keys.includes(column.key)]));
+    hideable.forEach(({ key }) => touched.add(`column:${key}`));
+    if (!restoring) {
+      remember();
+    }
+  }
+
+  function setColumnSets(sets: readonly ColumnSet[]): void {
+    columnSets.value = sets;
+    touched.add('columnSets');
+    if (!restoring) {
+      remember();
+    }
+  }
+
+  function otherSets(name: string): readonly ColumnSet[] {
+    return columnSets.value.filter((set) => comparisonKey(set.name) !== comparisonKey(name));
+  }
+
+  function saveColumnSet(name: string): boolean {
+    const sets = [...otherSets(name), { name, columns: visibleColumns.value.map(({ key }) => key) }];
+    if (!fitsViewMemory(encoded(sets))) {
+      return false;
+    }
+    setColumnSets(sets);
+    return true;
   }
 
   function setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void {
@@ -618,6 +670,10 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     },
     isVisible,
     setVisible,
+    showColumns,
+    columnSets: readonly(columnSets),
+    saveColumnSet,
+    removeColumnSet: (name) => setColumnSets(otherSets(name)),
     sortBy,
     setPage(next) {
       fromMemory = false;
