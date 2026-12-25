@@ -1067,7 +1067,7 @@ export type PriceHistoryResponse = {
 
 export type PriceStatisticsResponse = {
     /**
-     * Last price less the first one of the period; 0 for a single entry.
+     * Last price less the first one of the period, rounded once like the mean; 0 for a single entry.
      */
     change: number;
     /**
@@ -1079,7 +1079,7 @@ export type PriceStatisticsResponse = {
     last: number;
     lowest: number;
     /**
-     * Unweighted mean, rounded to 4 decimal places.
+     * Unweighted mean of the prices before they are rounded, rounded to 4 decimal places itself.
      */
     mean: number;
 };
@@ -1383,7 +1383,7 @@ export type ProductPriceResponse = {
      */
     source: 'PURCHASE' | 'RECEIPT' | 'MANUAL' | 'IMPORT';
     /**
-     * What packAmount is in unit, converted when the price was recorded; a conversion changed later does not change it. pricePerUnit is packPrice divided by it.
+     * What packAmount is in unit, converted when the package was recorded; a conversion changed later does not change it. pricePerUnit is packPrice divided by it. It has up to 10 decimal places, more than an amount of the stock, because prices are calculated from it: one piece of a pack of six is 0.1666666667 packs.
      */
     stockAmount: number;
     store?: PriceStoreRef;
@@ -5857,7 +5857,7 @@ export type GetProductPriceHistoryData = {
          */
         storeId?: number | null;
         /**
-         * The unit the prices are shown for, e.g. the purchase unit: its id (digits only) or its abbreviation; absent: the stock unit. The stock unit has to convert into it with the conversions of the product or the global ones: a purchase unit whose content is only known at a barcode is refused with 422 CONVERSION_NOT_FOUND, since packages of several sizes would be ambiguous.
+         * The unit the prices are shown for, e.g. the purchase unit: its id (digits only) or its abbreviation; absent: the stock unit. The stock unit has to convert into it with the conversions of the product or the global ones, or it is the package of a barcode whose content does: a purchase unit whose content is only known at a barcode is refused with 422 CONVERSION_NOT_FOUND, since packages of several sizes would be ambiguous. Per package means the package of the product, also for an entry with a barcode of another size; only where the product does not know its package, a price per package of a barcode stays as it is.
          */
         unit?: string | null;
     };

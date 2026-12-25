@@ -20,7 +20,7 @@ import { textKey, useText } from '@/shared/i18n';
  * knowingly). Nothing is overwritten silently. `settled()` waits for the saves running now; it is registered with the
  * unsaved-changes tracking, so leaving the page or signing out never asks about a text that is being saved.
  *
- * Generic in the cell (`C`) and the save result (`R`), so it can move to the list building block unchanged.
+ * Generic in the cell (`C`) and the save result (`R`). Used by the texts (W25.2) and the print list (W27.1).
  */
 export interface InlineEditingOptions<C, R> {
   /** The rules of a cell's text (shared/form validators). */

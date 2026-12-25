@@ -37,6 +37,8 @@ export interface ProductsState {
   locations: LocationsState;
   stores: StoresState;
   keys: KeysState;
+  /** The day a product was created on, by its id (`createdSince`); the others are old. */
+  createdOn?: Record<number, string>;
   nextId: number;
 }
 
@@ -410,6 +412,8 @@ function installList(server: FakeServer, state: ProductsState, response: (entry:
     const matching = state.products.filter((entry) => comparisonKey(entry.name).includes(search)
       && same('active', entry.active) && same('kind', entry.kind) && same('productGroupId', entry.productGroupId)
       && same('parentProductId', entry.parentProductId) && same('locationId', entry.defaultLocationId)
+      && same('hasBarcode', state.barcodes.some(({ productId }) => productId === entry.id))
+      && (state.createdOn?.[entry.id] ?? '') >= (params.get('createdSince') ?? '')
       && same('storeId', entry.defaultStoreId) && same('stockTracked', entry.stockTracked)
       && (topLevel === null || String(entry.parentProductId === undefined) === topLevel)
       && (params.get('keyId') === null || entry.keyIds.includes(Number(params.get('keyId')))));

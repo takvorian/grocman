@@ -9,7 +9,7 @@ import {
   serverFieldMessage, trackUnsavedChanges, useStoredMessages, type StoredArgument, type StoredFieldMessage,
 } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
-import type { FieldMessage } from '@/shared/ui';
+import type { ChoiceOption, FieldMessage } from '@/shared/ui';
 import { knowsValues } from './settingDisplay';
 import type { SettingText, SettingTexts } from './settingTexts';
 import {
@@ -26,6 +26,8 @@ export interface SettingEntry {
   /** As last read from the server; its version is sent with a change (API-C-6). */
   readonly setting: SettingResponse;
   readonly texts: SettingText;
+  /** The records a setting that names one offers (`SettingEntriesOptions.choices`). */
+  readonly choices?: readonly ChoiceOption[] | undefined;
   /** The field's value; for a secret unused (see `secretInput`). */
   readonly input: EditorValue;
   /** "Reset to default" was chosen for a stored value: saving sends `null`. */
@@ -59,6 +61,13 @@ export interface SettingEntriesOptions {
   include: (setting: SettingResponse) => boolean;
   /** The texts of the settings, by key (the rule of `settingTexts.ts`); a setting without texts is not shown. */
   texts: SettingTexts;
+  /**
+   * W27.5: for a setting whose value is the id of a record (`labels.defaultFormatId`, 0 = none), by its key: the records
+   * as choices, `'0'` among them; read reactively. `named`: the ids the setting has and the field shows, to be named also
+   * when they are inactive or deleted. The setting is then a choice, also in its default and when it is only shown,
+   * never a number.
+   */
+  choices?: Readonly<Record<string, (named: readonly string[]) => readonly ChoiceOption[]>>;
   /**
    * Called with every list of settings the server answered after a save or a conflict, so that the running UI follows
    * (the settings pages pass `usePreferencesStore().applySettings`: time zone, currency, week start, Q-NF-5).
@@ -381,7 +390,9 @@ export function useSettingEntries(options: SettingEntriesOptions) {
 
   return {
     entries: computed<readonly SettingEntry[]>(() => entries.value
-      .map((entry) => ({ ...entry, errors: stored.fieldMessages(entry.errors) }))),
+      .map((entry) => ({ ...entry, choices: options.choices?.[entry.setting.key]?.([
+        currentEditorValue(entry.setting), entry.input].filter((value) => typeof value === 'string')),
+        errors: stored.fieldMessages(entry.errors) }))),
     loading, busy, message, statusId, dirty, load, setInput, resetToDefault, setSecretInput, discard, save, deleteSecret, changed,
   };
 }

@@ -630,15 +630,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `SettingTextsIT`); a setting without texts is not shown. Pass `usePreferencesStore().applySettings` as `applied`.
   Example `features/settings/GeneralSettingsView.vue`.
 - More shared pieces: `callForText(api.x(…))` for endpoints that answer text (exports; `{ text, response }`); list
-  column `labelArgs` for a head with arguments; `useDeletion().remove({ …, question: { message, args } })` when
-  deleting takes more with it than the name says; `trackUnsavedChanges(hasChanges, settle?)` (`@/shared/form`) for
-  editing outside `useForm`: leaving and signing out wait for `settle` (running saves) before they ask;
-  `useLanguageStore().refresh({ languages })` after texts or languages changed in this browser;
-  `@/shared/account` (`<AccessTokens :source :view-key>` with a `TokenSource`, account limits, `sameAs`) for token
-  lists of a user; `UiQrCode`, `UiBadge`, `UiProgress`, `UiFileField`, `UiComboField`, `UiTimeField`, `UiColorField`,
-  `UiColorMarker`, `UiOrderableList` (order by drag and drop, keyboard and buttons; reading and saving through `useRecordOrder`
-  from `@/shared/record`; example `features/keys/KeyTypePanel.vue`). Editing in table
-  cells (W25.2) is `features/texts/useInlineEditing.ts` (generic; it moves to `@/shared/list` with its second user).
+  column `labelArgs` for a head with arguments; `useDeletion().remove({ …, question: { message, args } })` when deleting
+  takes more with it than the name says; `trackUnsavedChanges(hasChanges, settle?)` (`@/shared/form`) for editing
+  outside `useForm`: leaving and signing out wait for `settle` (running saves) before they ask;
+  `useLanguageStore().refresh({ languages })` after texts or languages changed in this browser; `@/shared/account`
+  (`<AccessTokens :source :view-key>` with a `TokenSource`, account limits, `sameAs`) for token lists of a user;
+  `UiQrCode`, `UiBadge`, `UiProgress`, `UiFileField`, `UiComboField`, `UiTimeField`, `UiColorField`, `UiColorMarker`,
+  `UiOrderableList` (order by drag and drop, keyboard and buttons; reading and saving through `useRecordOrder` from
+  `@/shared/record`; example `features/keys/KeyTypePanel.vue`). Editing in table cells (W25.2, the label texts of W27.1)
+  is `useInlineEditing` from `@/shared/list`. A file the server answers (a PDF) is read with `callForFile(api.x({ …,
+  parseAs: 'blob' }), mediaType)` (`{ file, response }`; another media type is `UNEXPECTED_RESPONSE`); the QR code of a
+  product is the picture `productQrCodeUrl(id)` from `@/api`. A setting whose value is the id of a record (0 = none) is
+  shown as a choice through the option `choices` of `useSettingEntries` (`features/labels` for
+  `labels.defaultFormatId`).
 - Messages (Q-I18N-3): never keep a message as a finished string. Own texts are stored as key + arguments, server
   texts with the language their request was sent in (`StoredText`, `serverFieldMessage`), and drawn with
   `useStoredMessages()` (`@/shared/form`), so that they follow a language switch: a server field message in another
@@ -746,8 +750,12 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   back never scrolls. A popup that a control unfolds beside itself closes through `usePopupClosing({ root, isOpen,
   close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving to a control outside. A dialog that
   a hand scanner feeds (W04.4): Enter in a field never saves, only the button does; a scan is recognised by
-  `scannerInput` (`features/products`; it moves to `@/shared` with its second user), which takes the whole scan or
-  nothing, puts it into the field of the code wherever the focus is and gives the other field back what it had.
+  `scannerInput` (`@/shared/composables/scannerInput`), which takes the whole scan or nothing, wherever the focus is,
+  and gives a field back what it had (`contentOf`, `putBack`); no key of a scan presses anything: the page prevents
+  every key for which `wouldPress(kind, event)` says so (Enter anywhere, a space on a button, link, check box or date).
+  Right after the Enter of a whole scan the next one may follow at once. A page or dialog that takes no scans but has
+  controls a scan could press wraps them in `features/labels/ScanGuard.vue` (it moves to `@/shared` with its second
+  feature), which says that the scan was not used.
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
