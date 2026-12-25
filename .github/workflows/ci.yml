@@ -207,7 +207,7 @@ jobs:
     name: End-to-end tests
     needs: [image]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -220,7 +220,7 @@ jobs:
       - name: Install
         working-directory: e2e
         run: npm ci
-      - name: Licences, lint, types
+      - name: Licences, lint and its tests, types
         working-directory: e2e
         run: npm run check
       - name: Install Chromium
@@ -231,10 +231,13 @@ jobs:
           name: image-ci
       - name: Load the image
         run: docker load --input grocman-image.tar
+      # Shorter than the job, and the tests have a limit of their own (e2e/playwright.config.ts): a hanging run still
+      # leaves its report.
       - name: End-to-end tests against the image and a database
+        timeout-minutes: 22
         run: sh scripts/e2e.sh grocman:ci
       - name: Keep the report, traces and the log of the stack
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-reports

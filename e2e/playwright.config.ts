@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 import { BASE_URL, BROWSER_LOCALE } from './support/stack';
 
 const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const IS_CI = process.env.CI !== undefined;
 
 /**
  * Q-QA-5: the end-to-end tests against the stack of deploy/docker-compose.e2e.yml (scripts/e2e.sh). The time limits are
@@ -12,7 +14,9 @@ export default defineConfig({
   testDir: './tests',
   outputDir: './test-results',
   fullyParallel: true,
-  forbidOnly: process.env.CI !== undefined,
+  forbidOnly: IS_CI,
+  // Ends a hanging run while the CI job still has the time to keep its report.
+  globalTimeout: IS_CI ? 10 * MINUTE : 0,
   retries: 0,
   workers: 4,
   timeout: 90 * SECOND,
