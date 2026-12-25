@@ -23,7 +23,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Comma and full stop both separate decimals. One followed by exactly three digits can also separate thousands; then
  * the reading counts that is plausible for a single package: {@code 1.500 kg} is one and a half, {@code 453.592 g} no
- * half ton. {@code 1.500 g} can be a spice or a sack of flour, so it gives no amount.
+ * half ton. {@code 1.500 g} can be a spice or a sack of flour, so it gives no amount. Nobody writes three decimal
+ * places for pieces: {@code 1.000 Stück} are a thousand.
  */
 final class ContentText {
 
@@ -52,8 +53,7 @@ final class ContentText {
         }
 
         boolean isPlausible(BigDecimal base) {
-            return base.compareTo(smallestPackage) >= 0 && base.compareTo(largestPackage) <= 0
-                    && (this != COUNT || isWhole(base));
+            return base.compareTo(smallestPackage) >= 0 && base.compareTo(largestPackage) <= 0;
         }
     }
 
@@ -105,6 +105,7 @@ final class ContentText {
     /** Between two statements of the same content. */
     private static final Pattern SEPARATOR = Pattern.compile(" ?[/=(|;] ?|, ");
     private static final Pattern PACK = Pattern.compile("\\d+");
+    private static final Pattern THREE_DECIMALS = Pattern.compile("\\d+[.,]\\d{3}");
     private static final Pattern THOUSANDS = Pattern.compile("[1-9]\\d{0,2}[.,]\\d{3}");
     private static final Map<String, Measure> MEASURES = measures();
 
@@ -204,14 +205,16 @@ final class ContentText {
     private static Optional<BigDecimal> number(String text, Measure measure) {
         String digits = text.replace(" ", "");
         BigDecimal decimal = new BigDecimal(digits.replace(',', '.'));
+        boolean countWithDecimals = measure.dimension() == Dimension.COUNT && THREE_DECIMALS.matcher(digits).matches();
         if (!THOUSANDS.matcher(digits).matches()) {
-            return Optional.of(decimal);
+            return countWithDecimals ? Optional.empty() : Optional.of(decimal);
         }
         BigDecimal thousands = new BigDecimal(digits.replaceAll("[.,]", ""));
-        if (measure.isPlausible(decimal) == measure.isPlausible(thousands)) {
+        boolean decimalPossible = !countWithDecimals && measure.isPlausible(decimal);
+        if (decimalPossible == measure.isPlausible(thousands)) {
             return Optional.empty();
         }
-        return Optional.of(measure.isPlausible(decimal) ? decimal : thousands);
+        return Optional.of(decimalPossible ? decimal : thousands);
     }
 
     private static BigDecimal packs(String packs) {

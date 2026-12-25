@@ -48,6 +48,8 @@ class ContentTextTest {
             10.000 dl                 | 1000    | MILLILITRE
             75.000 cl                 | 750     | MILLILITRE
             1.500 Stück               | 1500    | PIECE
+            1.000 Stück               | 1000    | PIECE
+            10,000 pcs                | 10000   | PIECE
             17.637 oz / 500 g         | 500     | GRAM
             0,750 g                   | 0.75    | GRAM
             1234.567 g                | 1234.567 | GRAM
@@ -56,9 +58,10 @@ class ContentTextTest {
         assertRead(text, amount, unit);
     }
 
-    @ParameterizedTest // both readings are packages, or none is
+    @ParameterizedTest // both readings are packages, or none is; pieces have no decimals
     @ValueSource(strings = {"1.500 g", "1.000 g", "1,000 ml", "50.000 g", "20 x 1.750 g", "1.000 cl",
-            "1.000 Stück", "10.000 Stück", "60.500 Stück", "60.000 kg", "100,000 l"})
+            "12.000 Stück", "20.000 Stück", "25,000 pcs", "50.000 St", "60.500 Stück", "100.000 Stück", "0.500 Stück",
+            "1000.000 Stück", "60.000 kg", "100,000 l"})
     void aSeparatorThatCanMeanBoth_givesNoAmount(String text) {
         assertThat(ContentText.read(text)).isEmpty();
     }
@@ -123,7 +126,8 @@ class ContentTextTest {
     @ParameterizedTest
     @ValueSource(strings = {"1/2 l", "½ l", "1 1/2 l", "1½ kg", "10-12 St", "10 – 12 Stück", "400 bis 500 g",
             "ca. 500 g", "etwa 500 g", "approx. 500 g", "mind. 500 g", "> 500 g", "~500 g", "500 g + 100 g gratis",
-            "500 g + 20 %", "400 g (Abtropfgewicht 240 g)", "Abtropfgewicht: 240 g", "240 g abgetropft", "400 g, drained 240 g",
+            "500 g + 20 %", "400 g (Abtropfgewicht 240 g)", "Abtropfgewicht: 240 g", "240 g abgetropft",
+            "400 g, drained 240 g",
             "2 Packungen à 250 g", "12 Stück à 50 g", "2 Packungen 500 g", "500 g für 4 Portionen", "4 Portionen",
             "0,7 l 40 % vol", "2,5 Stück", "330 ml cans", "500 g / Packung", "100 g x", "x 100 g", "100 g x 4 g",
             "6 x 0,33", "5 l Wasser ergibt 6 l", "-500 g", "1.5.2 kg", "1.000.000 g"})
