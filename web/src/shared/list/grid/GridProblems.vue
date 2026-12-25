@@ -55,15 +55,15 @@ function problemsOf(state: RowState<Row>): Problem[] {
     const conflict = state.conflicts.has(column.key);
     const block = state.blocks.get(column.key);
     const theirs = inputText(column, column.read(state.row), props.grid.language.value, state.row);
-    const lost = lostText(state, column);
+    const lost = state.lost.has(column.key);
     const reasons = [
-      ...lost,
+      ...lostText(state, column),
       ...(errors === undefined ? [] : [errorText(errors)]),
-      ...((conflict || lost.length > 0) && block !== undefined ? [t(block.reason)] : []),
+      ...((conflict || lost) && block !== undefined ? [t(block.reason)] : []),
       ...(conflict ? [t('web.grid.conflict', [theirs || t('web.grid.empty')])] : []),
     ];
     return reasons.length === 0 ? [] : [{ key: `${row}-${column.key}`, row, state, column,
-      takeable: conflict && block === undefined, lost: lost.length > 0,
+      takeable: conflict && block === undefined, lost,
       text: t('web.grid.problem.cell', [name, t(column.label), reasons.join(' ')]) }];
   });
 }
@@ -84,25 +84,28 @@ function open({ row, column }: Problem): void {
   void props.grid.goTo({ row, column: (column ?? props.grid.allColumns[0])?.key ?? '' });
 }
 
-/** The entry goes with its button: the focus stays in the list. */
-function takeTheirs({ state, column }: Problem): void {
-  if (column !== undefined) {
-    props.grid.edits.set([{ row: state.row, column: column.key, value: column.read(state.row) }]);
-  }
-  document.getElementById(props.headingId)?.focus();
-}
-
-/** With the last one the panel may go as well. */
-function dismiss({ row, column }: Problem): Promise<void> {
+/** The entry goes with its button: the focus stays in the list, or in the table when the panel goes with its last one. */
+function solving(change: () => void): Promise<void> {
   return keepingFocus(async () => {
-    props.grid.edits.dismiss({ row, column: column?.key ?? '' });
+    change();
     await nextTick();
   }, () => (document.getElementById(props.headingId) === null ? undefined : props.headingId));
 }
 
-function drop({ row }: Problem): void {
-  props.grid.edits.drop(row);
-  document.getElementById(props.headingId)?.focus();
+function takeTheirs({ state, column }: Problem): Promise<void> {
+  return solving(() => {
+    if (column !== undefined) {
+      props.grid.edits.set([{ row: state.row, column: column.key, value: column.read(state.row) }]);
+    }
+  });
+}
+
+function dismiss({ row, column }: Problem): Promise<void> {
+  return solving(() => props.grid.edits.dismiss({ row, column: column?.key ?? '' }));
+}
+
+function drop({ row }: Problem): Promise<void> {
+  return solving(() => props.grid.edits.drop(row));
 }
 </script>
 

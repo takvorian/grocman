@@ -641,6 +641,122 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(screen.queryByText(/Your entry can no longer apply/)).toBeNull();
   });
 
+  /** Someone else saves the tare of Milk. */
+  const saveTheirs = (state: { products: StoredProduct[] }, tareWeight: number): void => {
+    const [milk] = state.products;
+    Object.assign(milk!, { version: milk!.version + 1, tareWeight });
+  };
+  const reload = async (user: { click: (element: Element) => Promise<void> }): Promise<void> => {
+    await user.click(within(within(screen.getByRole('grid')).getAllByRole('columnheader')[1] as HTMLElement).getByRole('button'));
+    await settle();
+  };
+  const answerQuestion = async (user: { click: (element: Element) => Promise<void> }, name: string): Promise<void> => {
+    await user.click(within(await question()).getByRole('button', { name }));
+    await settle();
+  };
+
+  it('W06.4: a value seen before it was changed needs no question; one saved since then does, though it was there before', async () => {
+    const { enter, save, stored, state, user } = await renderBulk({ arrange: ({ products }) => {
+      products[0]!.tareWeight = 10;
+    } });
+    await enter('Milk', 'Tare (g)', '20');
+    await user.click(button('Undo'));
+    saveTheirs(state, 30);
+    await reload(user);
+    expect(shown('Milk', 'Tare (g)')).toBe('30');
+    await enter('Milk', 'Tare (g)', '40');
+    saveTheirs(state, 10);
+    await save(); // no question about the 30, which was seen; the server refuses
+    expect(problems()).toHaveTextContent('Milk, Tare (g): Someone else has changed this value to: 10');
+    await save();
+    expect(await question()).toHaveTextContent('saved in the meantime: 1');
+    await answerQuestion(user, 'Keep editing');
+    expect(stored('Milk').tareWeight).toBe(10);
+    await save();
+    await answerQuestion(user, 'Overwrite and save');
+    expect(stored('Milk').tareWeight).toBe(40);
+  });
+
+  it('W06.4: the same after their value was taken; a value that is theirs again as it was needs no question', async () => {
+    const { enter, save, stored, state, user } = await renderBulk({ arrange: ({ products }) => {
+      products[0]!.tareWeight = 10;
+    } });
+    await enter('Milk', 'Tare (g)', '20');
+    saveTheirs(state, 30);
+    await save();
+    await user.click(within(problems()).getByRole('button', { name: /^Take the other value/ }));
+    await enter('Milk', 'Tare (g)', '40');
+    saveTheirs(state, 10);
+    await save();
+    await save();
+    await answerQuestion(user, 'Overwrite and save');
+    expect(stored('Milk').tareWeight).toBe(40);
+    // made against 40: theirs 50, then 40 again
+    await enter('Milk', 'Tare (g)', '45');
+    saveTheirs(state, 50);
+    await save();
+    saveTheirs(state, 40);
+    await save();
+    await answerQuestion(user, 'Overwrite and save'); // about the 50; the server refuses
+    await save();
+    expect(stored('Milk').tareWeight).toBe(45);
+  });
+
+  it('W06.4: what the question is about is listed above the table, also when no save was refused', async () => {
+    const { enter, save, server, state, user } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '5');
+    server.on('PATCH', PRODUCTS_PATH, () => { // lost, and someone else was faster
+      saveTheirs(state, 9);
+      return new Response('', { status: 502 });
+    });
+    await save();
+    const listed = await pageHas(() => screen.queryByRole('region', { name: /^Cells of yours in which someone else has saved another value in the meantime: 1\./ }) ?? undefined);
+    expect(within(listed).getByRole('button', { name: 'Milk, Tare (g): Someone else has changed this value to: 9' })).toBeVisible();
+    await save();
+    await answerQuestion(user, 'Keep editing');
+    await user.click(within(listed).getByRole('button', { name: /^Take the other value/ }));
+    await settle();
+    expect(screen.queryByRole('region', { name: /^Cells of yours/ })).toBeNull();
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it.each([
+    { rule: 'days before the due date, against never expires', entered: ['To be chilled from', 'Days before the due date'],
+      theirs: { neverExpires: true, defaultDueDays: undefined }, listed: 'Flour, To be chilled from: Someone else has changed “Never expires” to: Yes. A product that never expires' },
+    { rule: 'never expires, against days before the due date', entered: ['Never expires', 'Yes'],
+      theirs: { chillMode: 'DAYS_BEFORE_DUE' }, listed: 'Flour, To be chilled from: Someone else has changed “To be chilled from” to: Days before the due date. A product that never expires' },
+  ])('W06.4, D35: a cell the rules refuse because of what someone else saved says so ($rule)', async ({ entered, theirs, listed }) => {
+    const { save, state, user } = await renderBulk({ arrange: ({ products }) =>
+      Object.assign(products[1]!, { chillMode: 'DAYS_AFTER_PURCHASE', chillDays: 4, defaultDueDays: undefined }) });
+    await user.click(cell('Flour', entered[0]!));
+    await paste(entered[1]!);
+    Object.assign(state.products[1]!, { version: 4, ...theirs });
+    await save();
+    expect(within(problems()).getAllByRole('button')[0]).toHaveTextContent(listed);
+    await user.click(within(problems()).getAllByRole('button')[0]!);
+    expect(described(cell('Flour', 'To be chilled from'))).toContain('Someone else has changed');
+  });
+
+  it('W06.2, FM-P-2: an inactive parent is known by its record: pasted by its name, or as it was called while inactive', async () => {
+    const { user, save, stored } = await renderBulk({ arrange: ({ products }) => {
+      Object.assign(products[2]!, { active: false }); // Cheese, the parent of Gouda
+    } });
+    expect(shown('Gouda', 'Parent product')).toBe('Cheese (inactive)');
+    await user.click(cell('Gouda', 'Parent product'));
+    await paste('Cheese');
+    expect([shown('Gouda', 'Parent product'), count()]).toEqual(['Cheese (inactive)', 'Changed cells: 0, products: 0']);
+    // in the order of the names: Cheese, Crème, Flour; Crème is activated by the same paste
+    await user.click(cell('Crème', 'Parent product'));
+    await paste('\t\t\t\tYes\nCrème (inactive)\t\t\t\tYes');
+    expect(cell('Flour', 'Parent product')).not.toHaveAttribute('aria-invalid');
+    expect(shown('Flour', 'Parent product')).toBe('Crème');
+    await save();
+    expect([stored('Crème').active, stored('Flour').parentProductId]).toEqual([true, 6]);
+    cell('Flour', 'Parent product').focus();
+    await user.keyboard('{F2}{Control>}a{/Control}inactive');
+    expect(within(screen.getByRole('listbox')).queryAllByRole('option'), 'no other name is searched').toEqual([]);
+  });
+
   it('W06.4: when the current state cannot be read after a conflict, the page says that nothing was saved, and reads again', async () => {
     const { enter, save, state, server, user } = await renderBulk();
     await enter('Milk', 'Tare (g)', '5');

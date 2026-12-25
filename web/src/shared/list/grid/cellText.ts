@@ -91,9 +91,11 @@ export function matchingOptions(options: readonly GridOption[], text: string, ke
     .filter(({ rank }) => rank >= 0).sort((left, right) => left.rank - right.rank).map(({ option }) => option);
 }
 
-/** The one option a text names; never one of two. */
+/** The one option a text names, by what it is called now or was called in another state; never one of two. */
 export function idNamed(options: readonly GridOption[], text: string, keyOf: NameKey): string | undefined {
-  for (const reads of namedBy(text, keyOf)) {
+  const key = keyOf(text);
+  const before: Reading = ({ otherLabels = [] }) => otherLabels.some((name) => keyOf(name) === key);
+  for (const reads of [...namedBy(text, keyOf), before]) {
     const named = options.filter(reads);
     if (named.length > 0) {
       return named.length === 1 ? named[0]?.value : undefined;

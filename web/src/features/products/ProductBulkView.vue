@@ -67,6 +67,8 @@ const grid = useEditableTable({
 const changedCells = edits.changeCount;
 /** W06.4: input that a value of someone else rules out. */
 const lostEntries = edits.lostCount;
+/** W06.4: cells in which saving would overwrite someone else: listed before the question about them comes. */
+const conflicts = edits.conflictCount;
 const hasInput = computed(() => edits.withInput.value.length > 0);
 const changedProducts = computed(() => edits.changed.value.length);
 const refusal = computed(() => (saving.outcome.value?.kind === 'refused' ? saving.outcome.value : undefined));
@@ -126,11 +128,14 @@ function discard(): Promise<void> {
       <UiButton icon="check" :label="t('web.form.save')" :busy="saving.busy.value" :disabled="changedCells === 0 && grid.editing.value === undefined"
         @click="save" />
     </div>
-    <GridProblems v-if="refusal !== undefined || lostEntries > 0" :grid="grid" :heading-id="problemsId">
+    <GridProblems v-if="refusal !== undefined || lostEntries > 0 || conflicts > 0" :grid="grid" :heading-id="problemsId">
       <p v-if="refusal !== undefined" class="product-bulk__line">
         {{ lostEntries === 0 ? t('web.products.bulk.notSaved') : t('web.products.bulk.notSavedOthers') }}
       </p>
       <p v-if="lostEntries > 0" class="product-bulk__line">{{ t('web.products.bulk.lost', [format.number(lostEntries)]) }}</p>
+      <p v-if="refusal === undefined && conflicts > 0" class="product-bulk__line">
+        {{ t('web.products.bulk.conflicts', [format.number(conflicts)]) }}
+      </p>
       <p v-for="(reason, index) in refusal?.reasons" :key="index" class="product-bulk__line">
         {{ messages.text(reason) }}
       </p>

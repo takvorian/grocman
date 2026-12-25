@@ -146,6 +146,69 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect([edits.stateOf(reloaded).valueOf('quantity'), [...edits.stateOf(reloaded).conflicts]]).toEqual(['5', ['quantity']]);
   });
 
+  /** The row as the other user saves it, one version after the other. */
+  const theirs = (version: number, quantity: string) => ({ ...ROW, version, quantity });
+
+  it('W06.4: an input is compared with the value it was made against, not with that of an earlier one taken back', () => {
+    const { edits, set } = table();
+    const conflicts = () => [...edits.stateOf(ROW).conflicts];
+    set('quantity', '2');
+    edits.undo();
+    const reloaded = theirs(1, '3');
+    set('quantity', '4', reloaded);
+    expect([conflicts(), edits.conflictCount.value], 'made against their value').toEqual([[], 0]);
+    edits.rebase([theirs(2, '1')]);
+    expect([edits.stateOf(ROW).valueOf('quantity'), conflicts()], 'the first value again, saved by them').toEqual(['4', ['quantity']]);
+    expect(edits.conflictCount.value).toBe(1);
+  });
+
+  it('W06.4: a value taken over from someone else is what the next input is compared with; an undo brings the old one back', () => {
+    const { edits, set } = table();
+    const conflicts = () => [...edits.stateOf(ROW).conflicts];
+    set('quantity', '2');
+    edits.rebase([theirs(1, '3')]);
+    expect(conflicts()).toEqual(['quantity']);
+    set('quantity', '3'); // taken over
+    set('quantity', '4');
+    expect(conflicts()).toEqual([]);
+    edits.rebase([theirs(2, '1')]);
+    expect(conflicts()).toEqual(['quantity']);
+    edits.undo();
+    expect(edits.stateOf(ROW).changes.size, 'taken over: it follows them').toBe(0);
+    edits.undo();
+    expect([edits.stateOf(ROW).valueOf('quantity'), conflicts()], '2 was entered over the 1 they have again').toEqual(['2', []]);
+  });
+
+  it('W06.4: input that goes on keeps what it began against, and an input beside it has its own', () => {
+    const { edits, set } = table();
+    set('note', 'mine');
+    edits.rebase([{ ...theirs(1, '3'), note: 'Theirs' }]);
+    set('note', 'mine, too');
+    set('quantity', '4');
+    expect([...edits.stateOf(ROW).conflicts], 'the 3 was seen').toEqual(['note']);
+    edits.rebase([theirs(2, '3')]);
+    expect(edits.conflictCount.value, 'they took their note back').toBe(0);
+  });
+
+  it('W06.4, D35: what a change empties is compared with what the row showed when that change was made', () => {
+    const { edits, set } = table();
+    set('note', 'mine');
+    edits.rebase([theirs(1, '3')]);
+    set('active', false);
+    expect([...edits.stateOf(ROW).conflicts], 'the 3 was seen').toEqual([]);
+    edits.rebase([theirs(2, '1')]);
+    expect([...edits.stateOf(ROW).conflicts]).toEqual(['quantity']);
+  });
+
+  it('W06.4: a value typed as it once was is input like any other: no later change of someone else takes it away', () => {
+    const { edits, set, changes } = table();
+    set('quantity', '2');
+    edits.rebase([theirs(1, '3')]);
+    set('quantity', '1');
+    edits.rebase([theirs(2, '5')]);
+    expect([changes(), [...edits.stateOf(ROW).conflicts]]).toEqual([{ quantity: '1' }, ['quantity']]);
+  });
+
   it('W06.2, FM-P-7: cells that rule each other out are not read for ever: they end as unreadable', () => {
     const { edits } = table();
     const rows = Array.from({ length: 20 }, (_, index) => demoRow(index + 1));
