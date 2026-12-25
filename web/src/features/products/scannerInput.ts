@@ -1,49 +1,71 @@
 /** The most time between two characters of a hand scanner; a person needs longer. */
 const MAX_GAP_MS = 50;
+/**
+ * No key came for this long before a scan. A shorter pause is one inside a scan that stalled: what follows is the rest
+ * of a code, never a code.
+ */
+const QUIET_BEFORE_MS = 500;
 /** Shorter than any code of a package: so few keys can be pressed at once by accident. */
 const MIN_LENGTH = 6;
 /** Keys that belong to the character after them. */
 const MODIFIERS: readonly string[] = ['Shift', 'AltGraph', 'Control', 'Alt', 'CapsLock'];
 
 export interface ScannerOptions<S> {
-  /** The state before the first character, which is typed wherever the focus is. */
-  before: () => S;
-  /** `target`: where the characters arrived. */
-  scanned: (code: string, before: S, target: EventTarget | null) => void;
+  /** The state before the first character, which is typed into `target`, wherever the focus is. */
+  before: (target: EventTarget | null) => S;
+  scanned: (code: string, before: S) => void;
+  /** While it says so, no key counts; nor does the rest of a scan that began meanwhile. */
+  isBlocked: () => boolean;
 }
 
-/** What a key turned out to be: the Enter of a scan, a character of one, or neither. */
-export type ScannerKey = 'scanned' | 'character' | undefined;
+/**
+ * What a key turned out to be: the Enter of a scan; one that shortly follows a character on the same element, perhaps
+ * of a scan that stalled; one that does not count (`isBlocked`); or none of these.
+ */
+export type ScannerKey = 'scanned' | 'following' | 'blocked' | undefined;
 
 /**
  * W04.4, FM-P-4: tells a hand scanner from typing: it sends the characters faster than anyone types, then Enter. Give
- * it every `keydown`; at the Enter of a scan it calls `scanned` with the code and the state before the scan.
+ * it every `keydown`; at the Enter of a scan it calls `scanned` with the code and the state before the scan. It takes
+ * the whole scan or nothing: one that stalled is not recognised, and what arrived stays where it was typed.
  */
-export function scannerInput<S>({ before, scanned }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
-  let scan: { code: string; last: number; before: S; target: EventTarget | null } | undefined;
-
-  const goesOn = (event: KeyboardEvent): boolean => scan !== undefined && event.target === scan.target
-    && event.timeStamp - scan.last <= MAX_GAP_MS;
+export function scannerInput<S>({ before, scanned, isBlocked }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
+  let burst: { code: string; target: EventTarget | null; before: S } | undefined;
+  let lastKey = Number.NEGATIVE_INFINITY;
+  let lastCharacter: { time: number; target: EventTarget | null } | undefined;
+  let wasBlocked = false;
 
   return (event) => {
     if (MODIFIERS.includes(event.key)) {
       return undefined;
     }
-    const running = !event.repeat && goesOn(event) ? scan : undefined;
-    scan = undefined;
-    if (event.key === 'Enter') {
+    const { key, target, timeStamp: time } = event;
+    const pause = time - lastKey;
+    lastKey = time;
+    wasBlocked = isBlocked() || (wasBlocked && pause <= MAX_GAP_MS);
+    const running = !wasBlocked && !event.repeat && pause <= MAX_GAP_MS && burst?.target === target ? burst : undefined;
+    burst = undefined;
+    if (wasBlocked) {
+      return 'blocked';
+    }
+    const kind = lastCharacter?.target === target && time - lastCharacter.time <= QUIET_BEFORE_MS ? 'following' : undefined;
+    if (key === 'Enter') {
       if (running === undefined || running.code.length < MIN_LENGTH) {
-        return undefined;
+        return kind;
       }
-      scanned(running.code, running.before, running.target);
+      scanned(running.code, running.before);
       return 'scanned';
     }
     const shortcut = (event.ctrlKey || event.altKey || event.metaKey) && !event.getModifierState('AltGraph');
-    if (event.key.length !== 1 || event.repeat || shortcut) {
+    if (key.length !== 1 || event.repeat || shortcut) {
       return undefined;
     }
-    scan = { code: (running?.code ?? '') + event.key, last: event.timeStamp, target: event.target,
-      before: running?.before ?? before() };
-    return running === undefined ? undefined : 'character';
+    lastCharacter = { time, target };
+    if (running !== undefined) {
+      burst = { ...running, code: running.code + key };
+    } else if (pause > QUIET_BEFORE_MS) {
+      burst = { code: key, target, before: before(target) };
+    }
+    return kind;
   };
 }

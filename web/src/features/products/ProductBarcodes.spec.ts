@@ -50,6 +50,11 @@ function keysEvery(milliseconds: number): void {
   keyTime += PAUSE;
   vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => (keyTime += keyGap));
 }
+/** One pause, for example of a scanner that stalls. */
+function pause(milliseconds: number): void {
+  keyTime += milliseconds;
+}
+const STALL = 70;
 const SCANNER = 1;
 const PERSON = 200;
 afterEach(() => vi.restoreAllMocks());
@@ -179,6 +184,140 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
       expect(unit).toHaveDisplayValue('Gram');
       expect(element).toBeInTheDocument();
       expect(changesSent(server)).toHaveLength(0);
+    });
+
+  /** A new barcode of the flour with 500 g, typed by hand; the scanner comes next. */
+  async function openFilled(options: ProductPageOptions = {}) {
+    keysEvery(PERSON);
+    const app = await open(2, 'Flour', options);
+    const opened = await openNew(app.user, 'Flour');
+    const field = (name: string) => within(opened.element).getByLabelText<HTMLInputElement>(name,
+      { selector: 'input, select, textarea' });
+    await app.user.type(opened.code, '40000001');
+    await app.user.type(opened.amount, '500');
+    await app.user.selectOptions(opened.unit, 'Gram');
+    keysEvery(SCANNER);
+    const contents = () => ['Barcode', 'Amount', 'Unit', 'Store', 'Last price', 'Note'].map((name) => field(name).value);
+    return { ...app, ...opened, field, contents };
+  }
+  const FILLED = ['40000001', '500', '1', '', '', ''];
+  const NOTE_FIELD = 5;
+  const AMOUNT_FIELD = 1;
+  const CODE = '4001111111116';
+
+  it.each([
+    ['Note', 'after the 4th key', 4], ['Note', 'before the last key', 12], ['Note', 'before Enter', 13],
+    ['Amount', 'after the 4th key', 4], ['Amount', 'before the last key', 12], ['Amount', 'before Enter', 13],
+  ])('W04.4, FM-P-4: a scan into "%s" that stalls %s stays where it was typed: no part of it is the code', async (name, _where, at) => {
+    const { user, server, field, contents, element } = await openFilled();
+    field(name).focus();
+    await user.keyboard(CODE.slice(0, at));
+    pause(STALL);
+    await user.keyboard(`${CODE.slice(at)}{Enter}`);
+    await settle();
+    const expected = [...FILLED];
+    expected[name === 'Note' ? NOTE_FIELD : AMOUNT_FIELD] = name === 'Note' ? `${CODE}\n` : `500${CODE}`;
+    expect(contents()).toEqual(expected);
+    expect(element).toBeInTheDocument();
+    expect(changesSent(server)).toHaveLength(0);
+  });
+
+  it.each(['Save', 'Cancel', 'Close dialog'])('W04.4, FM-P-4: a scan on the button "%s" does not press it, also when it stalls', async (name) => {
+    const { user, server, element, contents } = await openFilled();
+    const target = within(element).getByRole('button', { name });
+    target.focus();
+    await user.keyboard('4001 11');
+    pause(STALL);
+    await user.keyboard('1 1111116{Enter}');
+    await settle();
+    expect(contents()).toEqual(FILLED);
+    expect(target).toHaveFocus();
+    pause(PAUSE);
+    await user.keyboard(`${CODE}{Enter}`);
+    await settle();
+    expect(contents()).toEqual([CODE, ...FILLED.slice(1)]);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(element).toBeInTheDocument();
+    expect(changesSent(server)).toHaveLength(0);
+  });
+
+  it('W04.4, FM-P-4: a scan shortly after a key typed by hand is not taken', async () => {
+    const { user, server, field, contents } = await openFilled();
+    field('Note').focus();
+    await user.keyboard('a');
+    pause(STALL);
+    await user.keyboard(`${CODE}{Enter}`);
+    await settle();
+    expect(contents()).toEqual([...FILLED.slice(0, NOTE_FIELD), `a${CODE}\n`]);
+    expect(changesSent(server)).toHaveLength(0);
+  });
+
+  it('W04.4, FM-P-4: a scan replaces a code typed by hand and not looked up', async () => {
+    const { user, server, code, contents } = await openFilled();
+    keysEvery(PERSON);
+    await replace(user, code, '12');
+    keysEvery(SCANNER);
+    await user.keyboard(`${CODE}{Enter}`);
+    await settle();
+    expect(contents()).toEqual([CODE, ...FILLED.slice(1)]);
+    expect(code).toHaveFocus();
+    expect(changesSent(server)).toHaveLength(0);
+  });
+
+  it('W04.4, FM-P-4: a scan behind the code of a saved barcode replaces it', async () => {
+    keysEvery(SCANNER);
+    const { user, server } = await open(1, 'Milk');
+    await listed(MILK);
+    await chooseAction(user, region(), MILK, 'Edit');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit barcode of “Milk”' }));
+    const code = dialog.getByRole('textbox', { name: 'Barcode' });
+    await user.click(code);
+    pause(PAUSE);
+    await user.keyboard('40000001{Enter}');
+    await settle();
+    expect(code).toHaveValue('40000001');
+    expect(dialog.getByRole('textbox', { name: 'Amount' })).toHaveValue('1000');
+    expect(changesSent(server)).toHaveLength(0);
+  });
+
+  it('W04.4, FM-P-4: a scan into an amount that is no number leaves exactly what was typed', async () => {
+    const { user, server, amount, contents } = await openFilled();
+    keysEvery(PERSON);
+    await replace(user, amount, '5x');
+    keysEvery(SCANNER);
+    await user.keyboard('40000002{Enter}');
+    await settle();
+    expect(contents()).toEqual(['40000002', '5x', '1', '', '', '']);
+    expect(amount).toBeInvalid();
+    expect(changesSent(server)).toHaveLength(0);
+  });
+
+  it.each(['Barcode', 'Amount', 'Unit', 'Last price', 'Note'])(
+    'W04.4, W00.7: while a save runs, keys change nothing in "%s", scanned or typed', async (name) => {
+      const answers = holdAnswers('POST', barcodesOf(2));
+      const { user, server, element, field, contents, save } = await openFilled({ arrange: ({ barcodes }, before) => {
+        barcodes.push({ id: 90, version: 0, productId: 3, barcode: '40000001' });
+        answers.before(before);
+      } });
+      await save();
+      field(name).focus();
+      pause(PAUSE);
+      await user.keyboard('40000002{Enter}');
+      keysEvery(PERSON);
+      await user.keyboard('4{Backspace}k{ArrowDown}');
+      keysEvery(SCANNER);
+      await user.keyboard('4000');
+      answers.open(); // in the middle of a scan
+      expect(await within(element).findByRole('link', { name: 'Go to “Cheese”' })).toBeInTheDocument();
+      await settle();
+      await user.keyboard('0002{Enter}');
+      await settle();
+      expect(contents()).toEqual(FILLED);
+      expect(changesSent(server)).toHaveLength(1);
+      field('Note').focus();
+      keysEvery(PERSON);
+      await user.keyboard('ok');
+      expect(contents()).toEqual([...FILLED.slice(0, NOTE_FIELD), 'ok']);
     });
 
   it('W04.4: Enter typed by hand saves from no field, the button does', async () => {
@@ -453,9 +592,12 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
       await listed(MILK);
       const [method, path] = kind === 'new' ? ['POST', barcodesOf(1)] : ['PUT', `${barcodesOf(1)}/11`];
       const answer = server.handlerFor(method, path);
+      let isLost = true;
       server.on(method, path, async (request) => {
-        await answer(request); // it was saved
-        return new Response('', { status: 503 });
+        const real = await answer(request); // it was saved
+        const response = isLost ? new Response('', { status: 503 }) : real;
+        isLost = false;
+        return response;
       });
       let dialog;
       if (kind === 'new') {
@@ -471,6 +613,7 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
       await settle();
       if (kind === 'new') { // a second attempt is refused, because the first was saved
         await user.click(dialog.getByRole('button', { name: 'Save' }));
+        expect(await dialog.findByText('This product already has this barcode.')).toBeInTheDocument();
         await settle();
       }
       await user.click(dialog.getByRole('button', { name: 'Cancel' }));
@@ -480,6 +623,74 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
       await vi.waitFor(() => expect(plain(screen.getAllByRole('tab')[2]?.textContent)).toBe(`Barcodes (${count})`));
       await expectFocusOnPage();
     });
+
+  it('W04.1, W04.4, W00.7: after a lost answer the numbers are read again also when the user leaves for another tab', async () => {
+    const { user, server, router } = await open(1, 'Milk');
+    await listed(MILK);
+    const answer = server.handlerFor('POST', barcodesOf(1));
+    server.on('POST', barcodesOf(1), async (request) => {
+      await answer(request);
+      return new Response('', { status: 503 });
+    });
+    const { code, save } = await openNew(user, 'Milk');
+    await user.type(code, '4000000000099');
+    await save();
+    await settle();
+    const leaving = router.push('/products/1?tab=conversions');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await leaving;
+    await vi.waitFor(() => expect(plain(screen.getAllByRole('tab')[2]?.textContent)).toBe('Barcodes (3)'));
+  });
+
+  it.each(['after a refusal', 'without a save'])('W04.4, W00.7: giving up %s reads nothing again', async (when) => {
+    const { user, server } = await open(1, 'Milk');
+    await listed(MILK);
+    const { element, dialog, code, save } = await openNew(user, 'Milk');
+    await user.type(code, 'MILK-2');
+    if (when === 'after a refusal') {
+      await save();
+      expect(await within(element).findByText('This product already has this barcode.')).toBeInTheDocument();
+    }
+    await settle();
+    const before = server.requestsTo('GET', barcodesOf(1)).length;
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await vi.waitFor(() => expect(element).not.toBeInTheDocument());
+    await settle();
+    expect(server.requestsTo('GET', barcodesOf(1))).toHaveLength(before);
+  });
+
+  it('D40 (e): the note follows a change of the barcodes', async () => {
+    const NOTE = /cannot be converted into the stock unit “Piece”/;
+    const { user } = await open(2, 'Butter', { arrange: butter });
+    expect(await screen.findByText(NOTE)).toBeInTheDocument();
+    await chooseAction(user, region(), '4000000000013', 'Delete');
+    await answerDeletion(user, '4000000000013');
+    await vi.waitFor(() => expect(screen.queryByText(NOTE)).not.toBeInTheDocument());
+    const { code, amount, unit, save } = await openNew(user, 'Butter');
+    await user.type(code, '4000000000013');
+    await user.type(amount, '250');
+    await user.selectOptions(unit, 'Gram');
+    await save();
+    expect(await screen.findByText(NOTE)).toBeInTheDocument();
+  });
+
+  it('W04.4, D40 (e): the reason is that of the newest product read, not of the one a form with input was loaded with', async () => {
+    const { user, router, state } = await renderProduct(1, 'Milk', { arrange: ({ products, locations }) => {
+      const { purchaseUnitId: _none, ...milk } = products[0]!;
+      products[0] = { ...milk, stockUnitId: 4 }; // a package today: the conversion comes with the next save
+      locations.units.conversions = locations.units.conversions.filter(({ scope }) => scope !== 'BARCODE');
+    } });
+    await user.type(screen.getByRole('textbox', { name: 'Description' }), 'x');
+    await router.push('/products/1?tab=barcodes');
+    await listed('None yet: It is created when the barcode is saved again');
+    Object.assign(state.products[0]!, { purchaseUnitId: 2, version: state.products[0]!.version + 1 }); // by someone else
+    await user.click(button('Deactivate')); // refused, and the page reads the product again
+    await screen.findByText(/^The product was not changed: someone else has changed it/);
+    await listed('The purchase unit “Kilogram” is a measure');
+    await router.push('/products/1');
+    await vi.waitFor(() => expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Whole milkx'));
+  });
 
   it('W04.4, Q-SEC-7: a reader sees the barcodes and the note, but nothing to change', async () => {
     await open(2, 'Butter', { permissions: READER, arrange: butter });

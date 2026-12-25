@@ -21,7 +21,7 @@ import { scannerInput } from './scannerInput';
  * W04.4, FM-P-4: a barcode of a product, new or changed. A hand scanner types the code and sends Enter, wherever the focus
  * is: Enter in a field therefore never saves, only the button does. In the field of the code it looks the code up, which
  * stays selected, so that the next scan replaces it; a scan into another field goes to the code, and that field gets back
- * what it had.
+ * what it had. A scan is taken as a whole or not at all (`scannerInput`), and while a save runs no key changes a field.
  * One instance per opening (`useRecordEditing`).
  */
 const props = defineProps<{ product: Product; barcode?: Barcode | undefined }>();
@@ -31,6 +31,11 @@ defineSlots<{
   codeActions?: () => unknown;
 }>();
 const { t } = useText();
+
+/** Keys that press the button or link with the focus. */
+const PRESSING_KEYS: readonly string[] = ['Enter', ' '];
+/** Keys that lead out of a field or the dialog; every other one can change what a select has chosen. */
+const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
 interface BarcodeForm {
   barcode: string;
@@ -159,28 +164,49 @@ async function codeEntered(): Promise<void> {
   codeInput()?.select();
 }
 
-const noticeScan = scannerInput<BarcodeForm>({
-  before: () => ({ ...form.values }),
-  scanned(scan, before, target) {
-    if (form.busy.value) {
-      return;
+type InputElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+const isInput = (target: EventTarget | null): target is InputElement => target instanceof HTMLInputElement
+  || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+
+/** What stands in an element, as typed: also what is no number yet. */
+interface Content {
+  element: InputElement;
+  text: string;
+}
+
+/** As if the user had typed it: the field tells its form. */
+function putBack({ element, text }: Content): void {
+  if (element.value !== text) {
+    element.value = text;
+    element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  }
+}
+
+const noticeScan = scannerInput<Content | undefined>({
+  isBlocked: () => form.busy.value,
+  before: (target) => (isInput(target) && target !== codeInput() ? { element: target, text: target.value } : undefined),
+  scanned(scan, before) {
+    if (before !== undefined) {
+      putBack(before);
     }
-    // In its own field the code is what stands there, unless the scan was added to one that was complete before.
-    const isAdded = before.barcode !== '' && [searched, record.value?.barcode].includes(barcodeOf(before.barcode));
-    const scannedCode = target === codeInput() && !isAdded ? form.values.barcode : scan;
-    for (const [field, value] of Object.entries({ ...before, barcode: scannedCode })) {
-      if (form.values[field as keyof BarcodeForm] !== value) {
-        form.set(field, value);
-      }
-    }
+    form.set('barcode', scan);
     void codeEntered();
   },
 });
 
+/** Whether a key that does not count would change a field or press a button. */
+const wouldAct = ({ key, ctrlKey, metaKey, target }: KeyboardEvent): boolean => key === 'Enter'
+  || (key.length === 1 && !ctrlKey && !metaKey)
+  || (target instanceof HTMLSelectElement && !KEYS_TO_LEAVE.includes(key));
+
 function keyPressed(event: KeyboardEvent): void {
-  const scan = noticeScan(event);
+  const kind = noticeScan(event);
   const { key, target } = event;
-  if (scan === 'scanned' || (scan === 'character' && key === ' ' && target instanceof HTMLButtonElement)) {
+  if (kind === 'blocked') {
+    if (wouldAct(event)) {
+      event.preventDefault();
+    }
+  } else if (kind === 'scanned' || (kind === 'following' && !isInput(target) && PRESSING_KEYS.includes(key))) {
     event.preventDefault(); // or the button that has the focus would be pressed
   } else if (key === 'Enter' && target instanceof HTMLInputElement) {
     event.preventDefault();
