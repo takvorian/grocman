@@ -221,7 +221,7 @@
           },
           "key" : {
             "description" : "The key for {key}, printable ASCII; stored encrypted and never returned.",
-            "maxLength" : 500,
+            "maxLength" : 4096,
             "minLength" : 0,
             "type" : [ "string", "null" ]
           },
@@ -283,10 +283,9 @@
           "dataLicence" : {
             "$ref" : "#/components/schemas/LicenceResponse"
           },
-          "headerNames" : {
-            "description" : "Names of the stored headers; their values are never returned.",
+          "headers" : {
             "items" : {
-              "type" : "string"
+              "$ref" : "#/components/schemas/ProviderHeaderResponse"
             },
             "type" : "array"
           },
@@ -295,6 +294,7 @@
             "type" : "integer"
           },
           "keyStored" : {
+            "description" : "Whether a key is stored; false as well when it can no longer be decrypted and must be entered again.",
             "type" : "boolean"
           },
           "name" : {
@@ -330,7 +330,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "active", "contactUsed", "headerNames", "id", "keyStored", "name", "needsKey", "paths", "sortOrder", "timeoutSeconds", "version" ],
+        "required" : [ "active", "contactUsed", "headers", "id", "keyStored", "name", "needsKey", "paths", "sortOrder", "timeoutSeconds", "version" ],
         "type" : "object"
       },
       "BarcodeProviderUpdateRequest" : {
@@ -362,7 +362,7 @@
           },
           "key" : {
             "description" : "The key, printable ASCII. Absent: unchanged; null: deleted. Must be sent again when the address changes to another scheme, host or port.",
-            "maxLength" : 500,
+            "maxLength" : 4096,
             "minLength" : 0,
             "type" : [ "string", "null" ]
           },
@@ -1310,17 +1310,6 @@
         "required" : [ "cached", "result", "service" ],
         "type" : "object"
       },
-      "LookupCodeRequest" : {
-        "properties" : {
-          "code" : {
-            "maxLength" : 200,
-            "minLength" : 0,
-            "type" : "string"
-          }
-        },
-        "required" : [ "code" ],
-        "type" : "object"
-      },
       "LookupPictureRequest" : {
         "properties" : {
           "code" : {
@@ -1386,6 +1375,22 @@
           }
         },
         "required" : [ "attempts", "code", "similarProducts", "status" ],
+        "type" : "object"
+      },
+      "LookupSourceRequest" : {
+        "properties" : {
+          "code" : {
+            "description" : "The barcode of the product that was looked up.",
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "fromProductId" : {
+            "description" : "The product whose data were copied; the copy needs no barcode.",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
         "type" : "object"
       },
       "LookupSourceResponse" : {
@@ -2983,12 +2988,25 @@
           },
           "value" : {
             "description" : "Printable ASCII. Absent: the stored value of the header of this name stays.",
-            "maxLength" : 500,
+            "maxLength" : 4096,
             "minLength" : 0,
             "type" : "string"
           }
         },
         "required" : [ "name" ],
+        "type" : "object"
+      },
+      "ProviderHeaderResponse" : {
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "valueStored" : {
+            "description" : "False: the stored value can no longer be decrypted (another GROCMAN_SECRET_KEY). The service is not asked until the value is entered again or the header is removed.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "name", "valueStored" ],
         "type" : "object"
       },
       "ProviderOrderEntry" : {
@@ -3559,6 +3577,11 @@
           },
           "saturatedFat" : {
             "type" : "number"
+          },
+          "statedReference" : {
+            "description" : "What the service itself says the values are for; absent when it does not say it. PER_100_G with a reference in millilitres: the values are taken over unchanged, ask the user.",
+            "enum" : [ "PER_100_G", "PER_100_ML" ],
+            "type" : "string"
           },
           "sugar" : {
             "type" : "number"
@@ -9032,7 +9055,7 @@
     },
     "/api/v1/products/{id}/lookup-source" : {
       "put" : {
-        "description" : "Call it after creating a product from a suggestion: the licences of the services ask for their name. Replaces an earlier record. 400 BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE on code; 422 LOOKUP_NOT_FOUND.",
+        "description" : "Call it after creating a product from a suggestion (code) or as a copy of another product (fromProductId): the licences of the services ask for their name. Exactly one of the two. Replaces an earlier record; with fromProductId nothing changes when that product has none. Returns the same as GET /lookup-sources. 400 REQUIRED on code without either, INVALID on fromProductId with both, BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE on code, UNKNOWN_ID on fromProductId; 409 CONCURRENT_MODIFICATION; 422 LOOKUP_NOT_FOUND.",
         "operationId" : "recordLookupSource",
         "parameters" : [ {
           "in" : "path",
@@ -9047,7 +9070,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/LookupCodeRequest"
+                "$ref" : "#/components/schemas/LookupSourceRequest"
               }
             }
           },
@@ -9058,7 +9081,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LookupSourceResponse"
+                  "$ref" : "#/components/schemas/PageResponseLookupSourceResponse"
                 }
               }
             },

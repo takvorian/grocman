@@ -126,11 +126,11 @@ export type BarcodeProviderResponse = {
      */
     contactUsed: string;
     dataLicence?: LicenceResponse;
-    /**
-     * Names of the stored headers; their values are never returned.
-     */
-    headerNames: Array<string>;
+    headers: Array<ProviderHeaderResponse>;
     id: number;
+    /**
+     * Whether a key is stored; false as well when it can no longer be decrypted and must be entered again.
+     */
     keyStored: boolean;
     name: string;
     /**
@@ -526,10 +526,6 @@ export type LookupAttemptResponse = {
     service: string;
 };
 
-export type LookupCodeRequest = {
-    code: string;
-};
-
 export type LookupPictureRequest = {
     code: string;
     version?: number;
@@ -568,6 +564,17 @@ export type LookupResponse = {
      * Only with status FOUND.
      */
     suggestion?: ProductSuggestionResponse;
+};
+
+export type LookupSourceRequest = {
+    /**
+     * The barcode of the product that was looked up.
+     */
+    code?: string;
+    /**
+     * The product whose data were copied; the copy needs no barcode.
+     */
+    fromProductId?: number;
 };
 
 export type LookupSourceResponse = {
@@ -1110,6 +1117,14 @@ export type ProviderHeaderRequest = {
     value?: string;
 };
 
+export type ProviderHeaderResponse = {
+    name: string;
+    /**
+     * False: the stored value can no longer be decrypted (another GROCMAN_SECRET_KEY). The service is not asked until the value is entered again or the header is removed.
+     */
+    valueStored: boolean;
+};
+
 export type ProviderOrderEntry = {
     id: number;
     version: number;
@@ -1354,6 +1369,10 @@ export type SuggestedNutritionResponse = {
     reference: SuggestedAmountResponse;
     salt?: number;
     saturatedFat?: number;
+    /**
+     * What the service itself says the values are for; absent when it does not say it. PER_100_G with a reference in millilitres: the values are taken over unchanged, ask the user.
+     */
+    statedReference?: 'PER_100_G' | 'PER_100_ML';
     sugar?: number;
 };
 
@@ -4248,7 +4267,7 @@ export type TakeLookupPictureResponses = {
 export type TakeLookupPictureResponse = TakeLookupPictureResponses[keyof TakeLookupPictureResponses];
 
 export type RecordLookupSourceData = {
-    body: LookupCodeRequest;
+    body: LookupSourceRequest;
     path: {
         id: number;
     };
@@ -4269,7 +4288,7 @@ export type RecordLookupSourceResponses = {
     /**
      * OK
      */
-    200: LookupSourceResponse;
+    200: PageResponseLookupSourceResponse;
 };
 
 export type RecordLookupSourceResponse = RecordLookupSourceResponses[keyof RecordLookupSourceResponses];

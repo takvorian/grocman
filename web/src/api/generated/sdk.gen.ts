@@ -1576,7 +1576,7 @@ export const takeLookupPicture = <ThrowOnError extends boolean = false>(options:
 /**
  * Record that the data of a product come from the lookup
  *
- * Call it after creating a product from a suggestion: the licences of the services ask for their name. Replaces an earlier record. 400 BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE on code; 422 LOOKUP_NOT_FOUND.
+ * Call it after creating a product from a suggestion (code) or as a copy of another product (fromProductId): the licences of the services ask for their name. Exactly one of the two. Replaces an earlier record; with fromProductId nothing changes when that product has none. Returns the same as GET /lookup-sources. 400 REQUIRED on code without either, INVALID on fromProductId with both, BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE on code, UNKNOWN_ID on fromProductId; 409 CONCURRENT_MODIFICATION; 422 LOOKUP_NOT_FOUND.
  */
 export const recordLookupSource = <ThrowOnError extends boolean = false>(options: Options<RecordLookupSourceData, ThrowOnError>): RequestResult<RecordLookupSourceResponses, RecordLookupSourceErrors, ThrowOnError> => (options.client ?? client).put<RecordLookupSourceResponses, RecordLookupSourceErrors, ThrowOnError>({
     security: [
