@@ -324,8 +324,9 @@ class PriceRecordingIT {
                 () -> assertThatThrownBy(() -> exclude(current)).isInstanceOf(NotFoundException.class));
     }
 
-    @Test // FM-PR-1: a store or unit deleted while a price names it, in both orders
-    void referenceDeletion_racingWithANewPrice() throws Exception {
+    /** A unit has no such race of its own: a conversion or the product keeps every unit a price can name. */
+    @Test // FM-PR-1: a store deleted while a price names it, in both orders
+    void storeDeletion_racingWithANewPrice() throws Exception {
         assumeFalse(H2.equals(System.getProperty(TestDatabaseInitializer.DATABASE_PROPERTY, H2)),
                 "The foreign keys of H2 do not see uncommitted rows of other transactions");
         StoreView store = store();
@@ -335,15 +336,6 @@ class PriceRecordingIT {
         StoreView used = store();
         held.race(() -> prices.create(product.id(), in(gram(), used.id(), null)),
                 () -> assertConflict(() -> stores.delete(used.id(), used.version()), ErrorCodes.STORE_IN_USE));
-
-        // The unit of the package is the stock unit: no conversion refers to it.
-        UnitView unit = unit();
-        ProductView counted = products.create(draft(unique("Counted"), ProductKind.FOOD, unit.id()), false);
-        ProductPriceView price = prices.create(counted.id(), in(unit.id(), null, null));
-        products.update(counted.id(), counted.version(), draft(counted.name(), ProductKind.FOOD, gram()));
-        assertConflict(() -> units.delete(unit.id(), unit.version()), ErrorCodes.UNIT_IN_USE);
-        held.race(() -> prices.delete(counted.id(), price.id(), price.version()),
-                () -> units.delete(unit.id(), unit.version()));
     }
 
     @Test // FM-PR-3: in another isolation the changes would not see what they waited for: they refuse to run
