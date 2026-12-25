@@ -2,10 +2,11 @@ import { screen, waitFor, within } from '@testing-library/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { createProductInDialog, openProductCreation } from '@/shared/composables/productCreation';
+import { DIALOG_ACTIONS_CLASS } from '@/shared/ui';
 import { settle } from '@/test/app';
 import { callerFeature } from '@/test/creation/callerFeature';
 import { replace } from '@/test/pageActions';
-import { renderProducts } from '@/test/products/productPages';
+import { READER, renderProducts } from '@/test/products/productPages';
 import { simulateKeys } from '@/test/products/scannerKeys';
 import { CHOCOLATE } from '@/test/products/lookupServer';
 
@@ -56,6 +57,42 @@ describe('the creation called by another page (W05.6)', () => {
     expect(answers()).toEqual([]);
     await user.click(within(question).getAllByRole('button').at(-1) as HTMLElement);
     await waitFor(() => expect(answers()).toEqual(['0']));
+  });
+
+  /** Asked for by the page below, with nothing entered that leaving would ask about. */
+  async function openPlain() {
+    const app = await renderProducts('/caller', { features: [...FEATURES, callerFeature] });
+    await screen.findByRole('textbox', { name: 'Note' });
+    const answer = createProductInDialog();
+    await screen.findByRole('dialog', { name: 'New product' });
+    await settle();
+    return { ...app, answer };
+  }
+
+  it('W05.6: when the page below changes, the caller is answered that nothing was created', async () => {
+    const { router, answer } = await openPlain();
+    await router.push('/products');
+    await expect(answer).resolves.toBeUndefined();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('W05.6: so it is when the application around it goes', async () => {
+    const { view, answer } = await openPlain();
+    view.unmount();
+    await expect(answer).resolves.toBeUndefined();
+  });
+
+  it('W05.6: who may not create products gets no dialog, and the caller its answer', async () => {
+    await renderProducts('/caller', { features: [...FEATURES, callerFeature], permissions: READER });
+    await screen.findByRole('textbox', { name: 'Note' });
+    await expect(createProductInDialog({ name: 'Rice' })).resolves.toBeUndefined();
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('W05.6, W00.7: the actions stay in view while the dialog scrolls', async () => {
+    const { dialog } = await openFromCaller('x');
+    expect(dialog.getByRole('button', { name: 'Save' }).closest(`.${DIALOG_ACTIONS_CLASS}`)).not.toBeNull();
   });
 
   it('W05.6: a second call while one is open is answered at once', async () => {

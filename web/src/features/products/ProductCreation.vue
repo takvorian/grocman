@@ -1,36 +1,37 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
-import { isApiError, type Ref as RecordRef } from '@/api';
+import { ApiError, isApiError, type Ref as RecordRef } from '@/api';
 import { isFocusLost } from '@/shared/composables/focusReturn';
-import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import type { ProductCreationStart } from '@/shared/composables/productCreation';
 import { confirmDiscard, FormStatus, useForm, type Form, type LeaveRequests, type Validator } from '@/shared/form';
-import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { RecordMessage, ReferenceFailure, useRecordChanges } from '@/shared/record';
-import { PREFILLED_FIELD_CLASS, UiButton, UiLiveRegion, UiTextField, useAnnouncer } from '@/shared/ui';
-import { barcodeOf, isBarcode } from './barcodeCodes';
+import { DIALOG_ACTIONS_CLASS, PREFILLED_FIELD_CLASS, UiButton, UiLiveRegion, UiTextField, useAnnouncer } from '@/shared/ui';
+import { useBarcodeBound } from './barcodeBound';
+import { barcodeOf, isBarcode, isSameBarcode } from './barcodeCodes';
 import { useContentPair } from './barcodeContent';
 import { useBarcodeLookup } from './barcodeLookup';
 import { BARCODE_NOT_UNIQUE, createBarcode } from './barcodesApi';
 import {
-  contentBody, CREATION_LABELS, creationBody, creationRules, NEW_CREATION, PACKAGE, SUGGESTED_PARTS, suggestedValues,
+  contentBody, CREATION_LABELS, creationBody, creationRules, NEW_CREATION, PACKAGE, suggestedValues, takenOverParts,
   type CreationForm,
 } from './creationForm';
 import CreationNotices from './CreationNotices.vue';
 import CreationNutrition from './CreationNutrition.vue';
+import { useCreationRequest, type Created, type Earlier } from './creationRequest';
 import { useCreationScans } from './creationScans';
-import { noticeMissing, useFollowUps, type Takeover } from './followUps';
+import { EARLIER_NOTICE_ID, noticeMissing, useFollowUps, type Takeover } from './followUps';
 import { provideFieldMarks, useGivenValues } from './givenValues';
 import { useGroupDefaults } from './groupDefaults';
-import { findCreated, type LookupAnswer } from './lookupApi';
+import type { LookupAnswer } from './lookupApi';
 import LookupResult from './LookupResult.vue';
 import { useProductDefaults } from './newProduct';
+import { useOfferedSuggestion } from './offeredSuggestion';
 import PackageFields from './PackageFields.vue';
 import { useProductChoices, type ProductChoices } from './productChoices';
 import ProductFields from './ProductFields.vue';
-import { createProduct, type Product } from './productsApi';
+import type { Product } from './productsApi';
 import ProductSection from './ProductSection.vue';
 import { useRecordChoice } from './recordChoice';
 
@@ -44,9 +45,9 @@ import { useRecordChoice } from './recordChoice';
 const props = defineProps<{ called?: boolean; start?: ProductCreationStart }>();
 const emit = defineEmits<{ created: [product: RecordRef, form: LeaveRequests]; cancel: [] }>();
 const { t } = useText();
-const format = useFormat();
 const announcer = useAnnouncer();
-const lookup = useBarcodeLookup();
+const request = useCreationRequest();
+const lookup = useBarcodeLookup((found) => suggested.prepare(found));
 const followUps = useFollowUps();
 
 const SAVE_KEYS = 'Control+Enter';
@@ -57,15 +58,15 @@ const takePicture = ref(true);
 /** Search without anything entered. */
 const isAsked = ref(false);
 const done = shallowRef<{ product: RecordRef; attached: string | undefined }>();
+/** Created by an attempt whose answer was lost, without what the user has entered since (W05.5). */
+const earlier = shallowRef<Earlier>();
 
 /** Set when a save starts: what follows it. */
 let opensProduct = true;
 let takeover: Takeover | undefined;
-/** The answer to a save was lost: the product may exist (W05.5). */
-let isUncertain = false;
 
 const unknownOwner: Validator = (value) => (lookup.answer.value?.product !== undefined
-  && lookup.answer.value.code === barcodeOf(String(value))
+  && isSameBarcode(lookup.answer.value.code, String(value))
   ? { code: BARCODE_NOT_UNIQUE, key: textKey('web.lookup.taken'), args: [lookup.answer.value.product.name] } : undefined);
 
 const plainForm: Form<CreationForm, Product> = useForm<CreationForm, Product>({
@@ -78,6 +79,7 @@ const plainForm: Form<CreationForm, Product> = useForm<CreationForm, Product>({
 });
 const choices: ProductChoices = useProductChoices(() => plainForm, () => undefined);
 const { settings, values: emptyValues } = useProductDefaults(plainForm, choices, NEW_CREATION);
+const suggested = useOfferedSuggestion(choices);
 const given = useGivenValues(plainForm, emptyValues);
 const { form } = given;
 const unitChoice = useRecordChoice(form, PACKAGE.unitId, choices.lists.units, () => undefined);
@@ -85,9 +87,8 @@ useContentPair(form, PACKAGE.amount, PACKAGE.unitId);
 const latestOfGroup = useGroupDefaults(given, choices);
 
 const code = computed(() => barcodeOf(form.values.barcodes[0].barcode));
-/** Of the barcode in the field now. */
-const answer = computed(() => (lookup.answer.value?.code === code.value ? lookup.answer.value : undefined));
-const suggestion = computed(() => answer.value?.suggestion);
+const suggestion = computed(() => lookup.answer.value?.suggestion);
+const barcodeBound = useBarcodeBound({ code: () => code.value, given, lookup, takePicture, search: () => void search() });
 
 const nutrition = computed(() => (given.originOf('nutrition.refUnitId') === 'lookup'
   && given.originOf('nutrition.refAmount') !== undefined ? suggestion.value?.nutrition : undefined));
@@ -102,9 +103,9 @@ provideFieldMarks({
   },
   isRevealed: (path) => given.wasGiven(path),
 });
-/** The names of the fields that still have what the search found. */
-const filled = computed(() => SUGGESTED_PARTS.filter(({ path }) => given.originOf(path) === 'lookup')
-  .map(({ label }) => t(label)).join(', '));
+/** The names of what still is as the search found it. */
+const filled = computed(() => takenOverParts(form.values, (path) => given.originOf(path) === 'lookup')
+  .map((label) => t(label)).join(', '));
 
 const codeInput = (): HTMLInputElement | null =>
   document.getElementById(form.idOf(PACKAGE.barcode)) as HTMLInputElement | null;
@@ -120,11 +121,11 @@ async function focusName(): Promise<void> {
   document.getElementById(form.idOf('name'))?.focus();
 }
 
-function announceResult({ status, code: found, product, suggestion: suggested }: LookupAnswer): void {
+function announceResult({ status, code: found, product, suggestion: article }: LookupAnswer): void {
   if (product !== undefined) {
     announcer.announce(t('web.products.barcodes.taken', [product.name]));
-  } else if (suggested !== undefined) {
-    announcer.announce([t('web.lookup.result.found', [suggested.name, suggested.source.service]),
+  } else if (article !== undefined) {
+    announcer.announce([t('web.lookup.result.found', [article.name, article.source.service]),
       filled.value === '' ? '' : t('web.lookup.result.filled', [filled.value])].join(' '));
   } else {
     announcer.announce(status === 'NOT_SEARCHABLE' ? t('web.lookup.result.notSearchable')
@@ -132,7 +133,7 @@ function announceResult({ status, code: found, product, suggestion: suggested }:
   }
 }
 
-/** W05.1: searches for the barcode in the field; what the user has entered by then or meanwhile stays. */
+/** W05.1: searches for the barcode in the field; what the user has entered by then or meanwhile stays, and what was found stays found. */
 async function search(refresh = false): Promise<void> {
   if (form.busy.value) {
     return;
@@ -145,18 +146,15 @@ async function search(refresh = false): Promise<void> {
     await focusCode();
     return;
   }
-  if (lookup.answer.value?.code !== wanted) {
-    given.revoke('lookup');
-  }
-  takePicture.value = true;
-  const found = await lookup.search(wanted, refresh);
+  const known = refresh || suggestion.value === undefined ? undefined : lookup.answer.value;
+  const found = known ?? await lookup.search(wanted, refresh);
   if (found === undefined) {
     await keepFocusAtCode();
     return;
   }
-  given.revoke('lookup');
-  if (found.suggestion !== undefined) {
-    given.give('lookup', suggestedValues(found.suggestion));
+  if (known === undefined) {
+    given.revoke('lookup', found.suggestion === undefined ? []
+      : given.give('lookup', suggestedValues(suggested.offered(found.suggestion))));
   }
   await nextTick();
   announceResult(found);
@@ -181,15 +179,18 @@ function cancelSearch(): void {
   void focusCode();
 }
 
-/** Another barcode is typed: a search still running is not for it. */
+/** The field of the barcode has another text: typed, scanned or put back. */
 function codeChanged(): void {
   isAsked.value = false;
-  if (lookup.running.value !== undefined && lookup.running.value !== code.value) {
-    lookup.cancel();
+  barcodeBound.codeChanged();
+  if (lookup.answer.value === undefined) {
+    announcer.clear(); // or it would still name what was found for another barcode
   }
-  if (lookup.failure.value !== undefined) {
-    lookup.clear();
-  }
+}
+
+function setCode(barcode: string): void {
+  form.set(PACKAGE.barcode, barcode);
+  codeChanged();
 }
 const codeField = computed(() => {
   const { errors, 'onUpdate:modelValue': update, ...binding } = form.bind(PACKAGE.barcode);
@@ -208,7 +209,7 @@ const scans = useCreationScans({
   isSaving: () => form.busy.value || changes.busy.value,
   hasInput: () => lookup.running.value !== undefined || given.hasInput('barcode'),
   take(scanned) {
-    form.set(PACKAGE.barcode, scanned);
+    setCode(scanned);
     void focusCode();
     void search();
   },
@@ -218,7 +219,10 @@ const scans = useCreationScans({
 
 /** An empty form for the next product; what the page shows of the last one stays. */
 function startOver(): void {
+  request.forget();
+  earlier.value = undefined;
   lookup.clear();
+  barcodeBound.clear();
   given.clear();
   isAsked.value = false;
   takePicture.value = true;
@@ -226,50 +230,37 @@ function startOver(): void {
 }
 
 async function goOn(): Promise<void> {
+  codeInput()?.focus(); // before the form is emptied: leaving a field checks it
+  if (earlier.value !== undefined) {
+    done.value = { product: earlier.value.product, attached: undefined };
+  }
   startOver();
   await focusCode();
   scans.next();
 }
 
-/** W05.5: the server creates product and barcode together or not at all; after a lost answer it is asked which. */
-async function create(values: CreationForm): Promise<Product> {
-  const name = values.name.trim();
-  const day = format.today();
+/** W05.5: what is still entered is not in a product that an attempt before created: then nothing is saved now. */
+async function save(values: CreationForm): Promise<Product> {
+  const created = await choices.saving(sendRequest(values));
+  if (created.isEarlier) {
+    earlier.value = created;
+    throw ApiError.aborted(); // the notice says it, not the form
+  }
+  if (opensProduct && created.takeover !== undefined) {
+    (await followUps.run(created.product, created.takeover, false)).forEach(noticeMissing);
+  }
+  return created.product;
+}
+
+async function sendRequest(values: CreationForm): Promise<Created> {
   try {
-    return await choices.saving(createProduct(creationBody(values)));
+    return await request.send(creationBody(values), takeover);
   } catch (error) {
     if (isApiError(error)) {
       unitChoice.refused(error);
     }
-    if (isAnswerLost(error) || isUncertain) {
-      isUncertain = true;
-      const created = await findAfterLostAnswer(name, day);
-      if (created !== undefined) {
-        return created;
-      }
-    }
     throw error;
   }
-}
-
-async function findAfterLostAnswer(name: string, day: string): Promise<Product | undefined> {
-  try {
-    return await findCreated(name, day);
-  } catch (error) {
-    if (!isApiError(error)) {
-      throw error;
-    }
-    return undefined; // the server cannot be reached; the next save asks again
-  }
-}
-
-async function save(values: CreationForm): Promise<Product> {
-  const product = await create(values);
-  isUncertain = false;
-  if (opensProduct && takeover !== undefined) {
-    (await followUps.run(product, takeover, false)).forEach(noticeMissing);
-  }
-  return product;
 }
 
 /** D34 (b): the origin is recorded as long as anything of the service is in the product. */
@@ -287,16 +278,21 @@ async function submit(stays: boolean): Promise<void> {
   lookup.cancel();
   opensProduct = !stays;
   takeover = plannedTakeover();
+  earlier.value = undefined;
   const planned = takeover;
   const product = await form.submit();
   if (product === undefined) {
-    if (form.errorsOf(PACKAGE.barcode).some((error) => error.code === BARCODE_NOT_UNIQUE) && answer.value?.product === undefined) {
+    if (earlier.value !== undefined) {
+      await goOnFromEarlier(earlier.value);
+    } else if (form.errorsOf(PACKAGE.barcode).some((error) => error.code === BARCODE_NOT_UNIQUE) && lookup.answer.value?.product === undefined) {
       void lookup.search(code.value); // taken meanwhile: says by which product
     }
     return;
   }
   if (!stays) {
-    leaveWith(product);
+    if (!followUps.isInterrupted()) { // else the way leads to the sign-in page, and from there back here
+      leaveWith(product);
+    }
     return;
   }
   if (planned !== undefined) {
@@ -304,6 +300,15 @@ async function submit(stays: boolean): Promise<void> {
   }
   done.value = { product: { id: product.id, name: product.name }, attached: undefined };
   await goOn();
+}
+
+/** W05.5: what the attempt before planned follows; what was entered since stays, for the user to decide. */
+async function goOnFromEarlier({ product, takeover: planned }: Earlier): Promise<void> {
+  if (planned !== undefined) {
+    void followUps.run(product, planned, true);
+  }
+  await nextTick();
+  document.getElementById(EARLIER_NOTICE_ID)?.focus();
 }
 
 /** Barcodes scanned meanwhile are named: no page that follows knows them. */
@@ -363,7 +368,7 @@ onMounted(() => {
   }
   void focusCode();
   if (props.start?.barcode !== undefined) {
-    form.set(PACKAGE.barcode, props.start.barcode);
+    setCode(props.start.barcode);
     void search();
   }
 });
@@ -382,9 +387,9 @@ defineExpose({
 <template>
   <form ref="root" class="product-creation" novalidate @submit.prevent="submit(false)"
     @beforeinput.capture="refuseWhileSaving">
-    <CreationNotices :done="done" :follow-ups="followUps" :scans="scans" :called="called"
+    <CreationNotices :done="done" :earlier="earlier?.product" :follow-ups="followUps" :scans="scans" :called="called"
       :busy="form.busy.value"
-      @dismiss="done = undefined" @discard="goOn" />
+      @dismiss="done = undefined" @discard="goOn" @use="use" />
     <ReferenceFailure :list="settings" :text="t('web.products.defaultsFailed')" :next-field="form.idOf('name')" />
     <div ref="barcodeSection">
       <ProductSection :title="t('web.lookup.title')">
@@ -397,7 +402,7 @@ defineExpose({
             <UiButton :label="t('web.lookup.search')" :disabled="form.busy.value" @click="search()" />
           </div>
         </div>
-        <LookupResult :lookup="lookup" :code="code" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value"
+        <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value"
           @again="search(true)" @cancel="cancelSearch" @attach="attach" @use="use" />
         <RecordMessage :changes="changes" />
       </ProductSection>
@@ -416,7 +421,7 @@ defineExpose({
     <p v-if="followUps.running.value && form.busy.value" class="product-creation__note" role="status">
       {{ t('web.lookup.takingOver') }}
     </p>
-    <div class="product-creation__actions">
+    <div :class="['product-creation__actions', DIALOG_ACTIONS_CLASS]">
       <span class="product-creation__note">{{ called ? t('web.lookup.saveKey') : t('web.lookup.nextKey') }}</span>
       <UiButton variant="secondary" :label="t('web.form.cancel')" @click="emit('cancel')" />
       <UiButton v-if="!called" variant="secondary" :label="t('web.lookup.saveNext')" :disabled="form.busy.value"

@@ -13,8 +13,6 @@ import { ProductsRoute, ProductTabName } from './routeNames';
  */
 const props = defineProps<{
   lookup: BarcodeLookup;
-  /** The barcode in the field now: an answer about another one is not shown. */
-  code: string;
   /** The names of the fields filled in from it. */
   filled: string;
   /** Opened by another page: a product found is handed to it. */
@@ -26,7 +24,7 @@ const emit = defineEmits<{ again: []; cancel: []; attach: [product: RecordRef]; 
 const { t } = useText();
 const messages = useStoredMessages();
 
-const answer = computed(() => (props.lookup.answer.value?.code === props.code ? props.lookup.answer.value : undefined));
+const answer = computed(() => props.lookup.answer.value);
 const suggestion = computed(() => answer.value?.suggestion);
 const source = computed(() => suggestion.value?.source);
 /** What the service says beside the fields: only to compare. */

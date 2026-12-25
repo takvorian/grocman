@@ -3,10 +3,10 @@ import { isFocusLost, keepingFocus } from './focusReturn';
 
 const BAD_REQUEST = 400;
 const SERVER_ERROR = 500;
-/** Answers the application handles itself (the session ended or needs a new password): no refusal of the change. */
 const SESSION_CODES = [ErrorCode.UNAUTHENTICATED, ErrorCode.PASSWORD_CHANGE_REQUIRED];
 
-function isSessionAnswer(error: unknown): boolean {
+/** Answers the application handles itself (the session ended or needs a new password): no refusal of the change. */
+export function isSessionAnswer(error: unknown): boolean {
   return SESSION_CODES.some((code) => isApiError(error, code));
 }
 

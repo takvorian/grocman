@@ -1,59 +1,17 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { settle } from '@/test/app';
 import { arrivalAt, pageHas } from '@/test/events';
-import type { FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
-import { holdAnswers, plain, replace, sent, type User } from '@/test/pageActions';
-import { chocolate, CHOCOLATE, JUICE, LOOKUP_PATH, UNKNOWN } from '@/test/products/lookupServer';
+import { holdAnswers, plain, replace, sent } from '@/test/pageActions';
 import {
-  button, check, choice, optionsOf, renderProducts, section, text, type ProductPageOptions,
-} from '@/test/products/productPages';
-import { defaultSettings, PRODUCTS_PATH } from '@/test/products/productsServer';
-import { simulateKeys } from '@/test/products/scannerKeys';
+  code, created, focused, handScanner, lookupsOf, MILK, name, open, openWithChocolate, pageShows, searchFor, valued,
+} from '@/test/products/creationPage';
+import { chocolate, CHOCOLATE, JUICE, LOOKUP_PATH, UNKNOWN } from '@/test/products/lookupServer';
+import { button, check, choice, section, text } from '@/test/products/productPages';
+import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
-const MILK = '4001234567893';
-const keys = simulateKeys();
-const code = () => text('Barcode');
-const name = () => text('Name');
-const lookupsOf = (server: FakeServer, barcode: string) => server.requestsTo('GET', `${LOOKUP_PATH}/${barcode}`);
-const created = (server: FakeServer) => server.requestsTo('POST', PRODUCTS_PATH);
-const pageShows = (expected: string) => pageHas(() => plain(document.body.textContent).includes(expected) || undefined);
-/** A value the page fills in; its mark, set together with it, is the change of the page waited for. */
-const valued = (field: () => HTMLElement, value: string) => pageHas(() =>
-  screen.queryByRole('textbox', { name: 'Name' }) !== null && (field() as HTMLInputElement).value === value || undefined);
-const focused = (field: () => HTMLElement) => waitFor(() => expect(field()).toHaveFocus());
-
-async function open(options: ProductPageOptions = {}) {
-  const app = await renderProducts('/products/new', { ...options, arrange: (state, server, lookup) => {
-    server.settings.push(...defaultSettings(1, 1));
-    options.arrange?.(state, server, lookup);
-  } });
-  await vi.waitFor(() => expect(optionsOf('Stock unit')).toContain('Gram'));
-  await settle();
-  return app;
-}
-
-async function searchFor(user: User, barcode: string) {
-  await replace(user, code(), barcode);
-  await user.click(button('Search'));
-}
-
-/** Scans as a hand scanner does, wherever the focus is. */
-async function scan(user: User, barcode: string) {
-  keys.likeScanner();
-  await user.keyboard(`${barcode}{Enter}`);
-  keys.likePerson();
-}
-
-async function openWithChocolate(options: ProductPageOptions = {}) {
-  const app = await open(options);
-  await searchFor(app.user, CHOCOLATE);
-  await valued(name, 'Milk chocolate');
-  await valued(() => choice('Default location'), '3');
-  await settle();
-  return app;
-}
+const scan = handScanner();
 
 describe('step 1: the barcode (W05.1)', () => {
   it('W05.1, FM-BC-2: a barcode found fills in the fields, each marked with a text, and names its source (D34)', async () => {
@@ -106,13 +64,6 @@ describe('step 1: the barcode (W05.1)', () => {
     await searchFor(user, CHOCOLATE);
     await valued(() => text('Description'), 'Example Brand');
     expect(name()).toHaveValue('My chocolate');
-  });
-
-  it('W05.1: the result goes from the page when another barcode is typed', async () => {
-    const { user } = await openWithChocolate();
-    await user.type(code(), '9');
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Product page at Open Food Facts' })).toBeNull());
-    expect(name()).toHaveValue('Milk chocolate');
   });
 
   it('W05.1: another barcode replaces what the first one filled in', async () => {

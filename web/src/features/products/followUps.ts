@@ -1,9 +1,11 @@
 import { computed, onScopeDispose, shallowRef, type ComputedRef } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
+import { useSessionStore } from '@/app/stores/session';
+import { isSessionAnswer } from '@/shared/composables/lostAnswer';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import type { StoredText } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
-import { isSessionAnswer } from './barcodeLookup';
+import { keepParts, takeKeptParts } from './keptParts';
 import { recordLookupSource, takeLookupPicture } from './lookupApi';
 import { loadProduct, type Product } from './productsApi';
 
@@ -33,18 +35,37 @@ export const MISSING_TEXTS: Readonly<Record<Part, { text: TextKey; withoutReason
   picture: { text: textKey('web.lookup.missing.picture'), withoutReason: textKey('web.lookup.missing.pictureShort') },
 };
 
+/** What a new attempt has brought; `{0}` is the product. */
+export const COMPLETED_TEXTS: Readonly<Record<Part, TextKey>> = {
+  source: textKey('web.lookup.completed.source'), picture: textKey('web.lookup.completed.picture'),
+};
+
 /** The service has no (usable) picture: the same answer would come again. */
 const FINAL_CODES: readonly string[] = ['LOOKUP_WITHOUT_PICTURE', 'LOOKUP_PICTURE_UNUSABLE', ErrorCode.NOT_FOUND];
-const LOST_CODES: readonly string[] = [ErrorCode.NETWORK, ErrorCode.TIMEOUT];
+
+/** A part that was missing and is there now. */
+export type CompletedPart = Pick<MissingPart, 'product' | 'part'>;
+
+/** The element that says that an attempt before created the product. */
+export const EARLIER_NOTICE_ID = 'creation-notice-earlier';
+/** The element that says of a part that it is missing, or there after all; it takes the focus after a new attempt. */
+export const noticeIdOf = ({ product, part }: CompletedPart): string => `creation-notice-${product.id}-${part}`;
 
 export interface FollowUps {
   readonly running: ComputedRef<boolean>;
   readonly missing: ComputedRef<readonly MissingPart[]>;
-  /** Takes over what the product still lacks; the parts that failed. They are listed in `missing` if `listed`. */
+  /** The parts a new attempt has brought. */
+  readonly completed: ComputedRef<readonly CompletedPart[]>;
+  /** The session has ended: what is missing is kept for the user, and nothing else can be done here. */
+  isInterrupted(): boolean;
+  /**
+   * Takes over what the product still lacks; the parts that failed. They are listed in `missing` if `listed`; what the end
+   * of the session prevented is listed in any case.
+   */
   run(product: Product, takeover: Takeover, listed: boolean): Promise<readonly MissingPart[]>;
   /** Tries a missing part again. */
   repeat(part: MissingPart): Promise<void>;
-  dismiss(part: MissingPart): void;
+  dismiss(part: CompletedPart): void;
 }
 
 /** Says in the notice area what a product lacks, for a page the user has left. */
@@ -56,19 +77,34 @@ export function noticeMissing({ product, part, reason }: MissingPart): void {
 
 /**
  * W05.3, W05.5: picture and origin of a new product, requests of their own after it was created. The product stays
- * whatever becomes of them: a part that failed is said, and can be asked for again without creating anything twice.
+ * whatever becomes of them: a part that failed is said, and can be asked for again without creating anything twice, also
+ * after signing in again when the session ended meanwhile.
  */
 export function useFollowUps(): FollowUps {
   const { locale } = useText();
   const active = shallowRef(0);
-  const missing = shallowRef<readonly MissingPart[]>([]);
+  const session = useSessionStore();
+  const userId = session.user?.id;
+  const missing = shallowRef<readonly MissingPart[]>(userId === undefined ? [] : takeKeptParts(userId));
+  const completed = shallowRef<readonly CompletedPart[]>([]);
   let isGone = false;
+  let hasSessionEnded = false;
+  const isInterrupted = (): boolean => hasSessionEnded || session.user?.id !== userId;
+
+  function keep(parts: readonly MissingPart[]): void {
+    if (userId !== undefined) {
+      keepParts(userId, parts);
+    }
+  }
   onScopeDispose(() => {
     isGone = true;
+    if (isInterrupted()) {
+      keep(missing.value);
+    }
   });
 
   function reasonOf(error: ApiError, language: string): StoredText {
-    if (LOST_CODES.includes(error.code)) {
+    if (error.detail === '') {
       return { key: textKey('web.lookup.missing.unreachable') };
     }
     return { text: error.detail, language };
@@ -76,6 +112,11 @@ export function useFollowUps(): FollowUps {
 
   async function attempt(product: Product, code: string, part: Part): Promise<MissingPart | undefined> {
     const language = locale.value;
+    const failed = { product: { id: product.id, name: product.name }, code, part };
+    const signedOut: MissingPart = { ...failed, reason: { key: textKey('web.lookup.missing.signedOut') }, repeatable: true };
+    if (isInterrupted()) {
+      return signedOut;
+    }
     active.value += 1;
     try {
       await (part === 'source' ? recordLookupSource(product.id, code) : takeLookupPicture(product.id, code, product.version));
@@ -84,36 +125,45 @@ export function useFollowUps(): FollowUps {
       if (!isApiError(error)) {
         throw error;
       }
-      return isSessionAnswer(error) ? undefined : { product: { id: product.id, name: product.name }, code, part,
-        reason: reasonOf(error, language), repeatable: !FINAL_CODES.includes(error.code) };
+      if (isSessionAnswer(error)) {
+        hasSessionEnded = true;
+        return signedOut;
+      }
+      return { ...failed, reason: reasonOf(error, language), repeatable: !FINAL_CODES.includes(error.code) };
     } finally {
       active.value -= 1;
     }
   }
 
   function list(parts: readonly MissingPart[]): void {
-    if (isGone) {
-      parts.forEach(noticeMissing);
-    } else {
+    if (!isGone) {
       missing.value = [...missing.value, ...parts];
+    } else if (isInterrupted()) {
+      keep(parts);
+    } else {
+      parts.forEach(noticeMissing);
     }
   }
 
-  function dismiss(part: MissingPart): void {
+  function dismiss(part: CompletedPart): void {
     missing.value = missing.value.filter((entry) => entry !== part);
+    completed.value = completed.value.filter((entry) => entry !== part);
   }
 
   return {
     running: computed(() => active.value > 0),
     missing: computed(() => missing.value),
+    completed: computed(() => completed.value),
+    isInterrupted,
     async run(product, { code, source, picture }, listed) {
       const parts: Part[] = [...(source ? ['source' as const] : []), ...(picture ? ['picture' as const] : [])];
       const failed: MissingPart[] = [];
+      completed.value = [];
       for (const part of parts) { // the source first: it is quick, and the picture needs the version nobody changes
         const result = await attempt(product, code, part);
         failed.push(...(result === undefined ? [] : [result]));
       }
-      if (listed) {
+      if (listed || isInterrupted()) {
         list(failed);
       }
       return failed;
@@ -125,7 +175,11 @@ export function useFollowUps(): FollowUps {
       const again = part.part === 'picture' && product.pictureFileId !== undefined ? undefined
         : await attempt(product, code, part.part);
       dismiss(part);
-      list(again === undefined ? [] : [again]);
+      if (again === undefined) {
+        completed.value = [...completed.value, part];
+      } else {
+        list([again]);
+      }
     },
     dismiss,
   };

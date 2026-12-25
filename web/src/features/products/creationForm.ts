@@ -84,11 +84,23 @@ export function suggestedValues({ name, brand, productGroup, content, nutrition 
   ];
 }
 
-/** What a suggestion can fill in, in the order of the page, with the first field of each. */
-export const SUGGESTED_PARTS = [
-  { path: 'name', label: textKey('web.products.name') },
-  { path: 'productGroupId', label: textKey('web.products.group') },
-  { path: 'description', label: textKey('web.products.description') },
-  { path: 'nutrition.refUnitId', label: textKey('web.products.nutrition.title') },
-  { path: PACKAGE.unitId, label: textKey('web.products.barcodes.content') },
-] as const satisfies readonly { path: string; label: TextKey }[];
+const NUTRIENT_PATHS = NUTRIENTS.map(({ field }) => `nutrition.${field}`);
+
+/** What a suggestion can fill in, in the order of the page, with the fields of each. */
+const SUGGESTED_PARTS: readonly { label: TextKey; paths: readonly string[] }[] = [
+  { label: textKey('web.products.name'), paths: ['name'] },
+  { label: textKey('web.products.group'), paths: ['productGroupId'] },
+  { label: textKey('web.products.description'), paths: ['description'] },
+  { label: textKey('web.products.nutrition.title'), paths: ['nutrition.refAmount', 'nutrition.refUnitId', ...NUTRIENT_PATHS] },
+  { label: textKey('web.products.barcodes.content'), paths: [PACKAGE.amount, PACKAGE.unitId] },
+];
+
+/**
+ * W05.1, D34 (b): the parts of a product that are taken over from the barcode search: those with at least one value that
+ * is still the one it gave (`isFound`) and is saved. A nutrition table without a value is not saved, nor its reference.
+ */
+export function takenOverParts(values: CreationForm, isFound: (path: string) => boolean): TextKey[] {
+  const isSaved = (path: string): boolean => !path.startsWith('nutrition.')
+    || NUTRIENTS.some(({ field }) => values.nutrition[field] !== '');
+  return SUGGESTED_PARTS.filter(({ paths }) => paths.some((path) => isFound(path) && isSaved(path))).map(({ label }) => label);
+}

@@ -19,8 +19,8 @@ const open = shallowRef<OpenCreation>();
  * W05.6, FM-R-6: creates a product from another page or dialog (a recipe, the list of assignments, booking a purchase) and
  * returns there: the creation opens as a dialog above the caller, which keeps its state and its input, and answers the new
  * product, an existing one the barcode belongs to, or `undefined`. The way back is this promise, never an address, so no
- * address can lead anywhere by it. The caller offers it only to who may change master data (`MASTERDATA_WRITE`). A request
- * while one is open is answered `undefined`.
+ * address can lead anywhere by it. The caller offers it only to who may change master data (`MASTERDATA_WRITE`); for others
+ * nothing opens, and they are answered `undefined`, like a request while one is open.
  */
 export function createProductInDialog(start: ProductCreationStart = {}): Promise<RecordRef | undefined> {
   if (open.value !== undefined) {

@@ -1,8 +1,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, onScopeDispose, readonly, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import { openConfirmation } from '@/shared/composables/confirmation';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
-import { trackUnsavedChanges } from '@/shared/form';
-import { barcodeOf } from './barcodeCodes';
+import { trackUnsavedChanges, type ValidationMessage } from '@/shared/form';
+import { barcodeOf, isSameBarcode, validBarcode } from './barcodeCodes';
 
 /** Keys that lead out of a select; every other one can change what it has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
@@ -24,7 +24,16 @@ export interface CreationScansOptions {
   save: () => void;
 }
 
+/** A scan that is no barcode, such as the label of a product. */
+export interface RefusedScan {
+  readonly code: string;
+  readonly reason: ValidationMessage;
+}
+
 export interface CreationScans {
+  /** The last scan, if it could not be taken; until the next one. */
+  readonly refused: Readonly<ShallowRef<RefusedScan | undefined>>;
+  dismissRefused(): void;
   /** The barcodes scanned while another product was being entered, the oldest first. */
   readonly waiting: Readonly<ShallowRef<readonly string[]>>;
   /** The next one can be taken in without anything being lost. */
@@ -41,9 +50,11 @@ export interface CreationScans {
  * W05.1, W05.5: a hand scanner beside the creation of a product. It types the code and sends Enter, wherever the focus is:
  * Enter in a field therefore never saves. A scan is taken as a whole, and the field it was typed into gets back what it had.
  * Its barcode is searched for at once, or waits visibly while a product is being entered or saved, or a question is open.
+ * What is no barcode is refused at once with its reason.
  */
 export function useCreationScans(options: CreationScansOptions): CreationScans {
   const waiting = shallowRef<readonly string[]>([]);
+  const refused = shallowRef<RefusedScan>();
   const question = openConfirmation();
   const isReplaceable = computed(() => !options.isSaving() && (options.code() === '' || !options.hasInput()));
   onScopeDispose(trackUnsavedChanges(() => waiting.value.length > 0));
@@ -53,11 +64,16 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
       putBack(before);
     }
     const code = barcodeOf(text);
+    const reason = validBarcode(code, { values: {} });
+    refused.value = reason === undefined ? undefined : { code, reason };
+    if (reason !== undefined) {
+      return;
+    }
     // into the empty field it is the barcode of this product; elsewhere perhaps that of the next one
     const isMeantHere = before?.element === options.codeInput() || !options.hasInput();
     if (isReplaceable.value && isMeantHere && question.value === null) {
       void nextTick(() => options.take(code)); // once the page shows what was given back, or it would miss the change
-    } else if (code !== options.code() && !waiting.value.includes(code)) {
+    } else if (![options.code(), ...waiting.value].some((known) => isSameBarcode(known, code))) {
       waiting.value = [...waiting.value, code];
     }
   }
@@ -100,6 +116,10 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
 
   return {
     waiting: readonly(waiting),
+    refused: readonly(refused),
+    dismissRefused() {
+      refused.value = undefined;
+    },
     isReplaceable,
     next() {
       const [code] = waiting.value;
