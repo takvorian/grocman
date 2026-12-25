@@ -153,6 +153,24 @@ class ProductLookupApiIT {
         assertThat(web.requests()).hasSize(requests);
     }
 
+    @Test // D34 (b), W04.7: an inactive product can be copied, so its origin goes along
+    void theOriginOfAnInactiveProduct_goesWithACopy() throws Exception {
+        String code = newBarcode();
+        JsonNode inactive = api.post("/api/v1/products", body("name", unique("Inactive"), "active", false,
+                "stockUnitId", product.get("stockUnit").get("id").asLong(), "barcodes",
+                List.of(body("barcode", code))), WRITER, 201);
+        long source = inactive.get("id").asLong();
+        api.put(PRODUCTS + source + "/lookup-source", body("code", code), WRITER, 200);
+        long copy = api.product(unique("Copy"), newBarcode()).get("id").asLong();
+
+        JsonNode answer = api.put(PRODUCTS + copy + "/lookup-source",
+                body("fromProductId", source), WRITER, 200);
+
+        assertThat(inactive.get("active").asBoolean()).isFalse();
+        assertThat(answer.get("content")).singleElement()
+                .satisfies(origin -> assertThat(origin.get("barcode").asString()).isEqualTo(code));
+    }
+
     @Test // D34 (b): nothing to take over, nothing lost
     void aProductWithoutOrigin_leavesThatOfTheCopy() throws Exception {
         api.put(path + "/lookup-source", body("code", barcode), WRITER, 200);
