@@ -136,7 +136,7 @@ public class LabelPrintService {
         boolean rightToLeft = VisualOrder.isRightToLeft(text);
         double fontSize = spec.fontSize().doubleValue();
         List<String> lines = LabelText.wrap(text, spec.textLines(), line ->
-                font.width(VisualOrder.of(line, rightToLeft), fontSize) <= geometry.textWidth());
+                font.extent(VisualOrder.of(line, rightToLeft, font), fontSize).width() <= geometry.textWidth());
         return geometry.place(lines, rightToLeft, font);
     }
 

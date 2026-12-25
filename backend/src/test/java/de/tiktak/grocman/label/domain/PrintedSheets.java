@@ -5,6 +5,7 @@ import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.Result;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
@@ -18,6 +19,7 @@ import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.pdfbox.pdmodel.font.PDVectorFont;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImage;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.util.Matrix;
@@ -29,8 +31,9 @@ public final class PrintedSheets {
     private static final double MM = 25.4 / 72;
     private static final int DPI = 600;
 
-    /** A text as drawn in one piece. */
-    public record Text(String text, double x, double baseline, double width, double fontSize, boolean embedded) {
+    /** A text as drawn in one piece; {@code ink} encloses the outlines of all its characters. */
+    public record Text(String text, double x, double baseline, double width, double fontSize, boolean embedded,
+            Rectangle2D ink) {
     }
 
     /** One page: filled shapes (codes), stroked rectangles (frames) and texts. */
@@ -90,6 +93,7 @@ public final class PrintedSheets {
         private double baseline;
         private double fontSize;
         private boolean embedded;
+        private Rectangle2D ink;
 
         Reader(PDPage page) {
             super(page);
@@ -122,6 +126,7 @@ public final class PrintedSheets {
         @Override
         public void beginText() {
             text = new StringBuilder();
+            ink = null;
         }
 
         @Override
@@ -133,12 +138,26 @@ public final class PrintedSheets {
                 embedded = font.isEmbedded();
             }
             text.append(font.toUnicode(code));
+            addInk(matrix, font, code);
             textEnd = (matrix.getTranslateX() + displacement.getX() * matrix.getScalingFactorX()) * MM;
+        }
+
+        private void addInk(Matrix matrix, PDFont font, int code) throws IOException {
+            Path2D outline = ((PDVectorFont) font).getNormalizedPath(code);
+            if (outline.getCurrentPoint() == null) {
+                return;
+            }
+            AffineTransform toPage = matrix.createAffineTransform();
+            toPage.concatenate(font.getFontMatrix().createAffineTransform());
+            Rectangle2D points = outline.createTransformedShape(toPage).getBounds2D();
+            Rectangle2D glyph = new Rectangle2D.Double(points.getX() * MM, (pageHeight - points.getMaxY()) * MM,
+                    points.getWidth() * MM, points.getHeight() * MM);
+            ink = ink == null ? glyph : ink.createUnion(glyph);
         }
 
         @Override
         public void endText() {
-            texts.add(new Text(text.toString(), textX, baseline, textEnd - textX, fontSize, embedded));
+            texts.add(new Text(text.toString(), textX, baseline, textEnd - textX, fontSize, embedded, ink));
         }
 
         @Override

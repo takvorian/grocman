@@ -148,11 +148,11 @@ final class LabelGeometry {
     }
 
     /** Left edge of the space for text, from the left edge of the label. */
-    private double textX() {
+    double textX() {
         return isTextBeside() ? codeX() + codeSize + quietZone : sideMargin;
     }
 
-    /** Width a line of text may have. */
+    /** Width a line of text may have, with all its ink. */
     double textWidth() {
         return labelWidth - textX() - sideMargin;
     }
@@ -163,9 +163,11 @@ final class LabelGeometry {
         double top = isTextBeside() ? (labelHeight - lines.size() * lineHeight) / 2 : codeY() + codeSize + quietZone;
         List<LabelLine> placed = new ArrayList<>();
         for (int index = 0; index < lines.size(); index++) {
-            String printed = VisualOrder.of(lines.get(index), rightToLeft);
+            String printed = VisualOrder.of(lines.get(index), rightToLeft, font);
+            LabelFont.Extent extent = font.extent(printed, fontSize);
+            double left = isTextBeside() ? textX() : (labelWidth - extent.width()) / 2;
+            double x = left - extent.left();
             double width = font.width(printed, fontSize);
-            double x = isTextBeside() ? textX() : (labelWidth - width) / 2;
             double baseline = top + index * lineHeight + BASELINE * fontSize * MM_PER_POINT;
             placed.add(new LabelLine(lines.get(index), printed, rightToLeft, x, baseline, width));
         }

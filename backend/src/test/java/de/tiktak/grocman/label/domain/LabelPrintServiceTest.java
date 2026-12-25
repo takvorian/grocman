@@ -35,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Batch print and test page, read back from the PDF in millimetres (FM-QR-3 to FM-QR-6, W27.2 to W27.4). */
 class LabelPrintServiceTest {
@@ -45,6 +46,8 @@ class LabelPrintServiceTest {
     private static final long LENTILS = 1;
     private static final long MUESLI = 20_000;
     private static final long PEAS = 3;
+    /** "Shalom" with all its points. */
+    private static final String POINTED = "ש\u05B8\u05C1לו\u05B9ם";
 
     private final LabelFormatRepository formats = mock();
     private final ProductLookup products = mock();
@@ -287,6 +290,56 @@ class LabelPrintServiceTest {
         assertThat(plan.sheets().getFirst().labels().getFirst().lines().getFirst().text()).isEqualTo("שלום עולם");
     }
 
+    /** All ink of the text of the labels, as drawn in the PDF, lies in the area for text of its label. */
+    private void assertInkInside(LabelSpec spec, List<PrintItem> items) throws IOException {
+        LabelGeometry geometry = new LabelGeometry(spec);
+        List<LabelSheet> sheets = prints.plan(FORMAT, 1, items).sheets();
+        List<PrintedSheets.Page> pages = PrintedSheets.read(prints.print(FORMAT, 1, items));
+        for (int sheet = 0; sheet < pages.size(); sheet++) {
+            List<Double> labels = sheets.get(sheet).labels().stream().flatMap(label -> label.lines().stream()
+                    .map(line -> geometry.labelX(label.position()))).toList();
+            List<PrintedSheets.Text> texts = pages.get(sheet).texts();
+            assertThat(texts).hasSameSizeAs(labels);
+            for (int index = 0; index < texts.size(); index++) {
+                PrintedSheets.Text text = texts.get(index);
+                double left = labels.get(index) + geometry.textX();
+                assertThat(text.ink().getMinX()).as("%s: %s", spec, text).isGreaterThanOrEqualTo(left - 0.01);
+                assertThat(text.ink().getMaxX()).as("%s: %s", spec, text)
+                        .isLessThanOrEqualTo(left + geometry.textWidth() + 0.01);
+            }
+        }
+    }
+
+    @Test // FM-QR-3: each point stands over or under its letter, not beside it
+    void hebrewPoints_standAtTheirLetter() throws IOException {
+        add(PEAS, "ש\u05B8", null);
+        add(LENTILS, "ש", null);
+        use(TestFormats.A4_24);
+
+        List<PrintedSheets.Text> texts = PrintedSheets.read(prints.print(FORMAT, 1,
+                List.of(item(PEAS, 1), item(LENTILS, 1)))).getFirst().texts();
+
+        Rectangle2D pointed = texts.getFirst().ink();
+        Rectangle2D plain = texts.getLast().ink();
+        assertThat(pointed.getWidth()).as("the point adds nothing to the side").isCloseTo(plain.getWidth(), TOLERANCE);
+        assertThat(pointed.getMaxY()).as("but below").isGreaterThan(plain.getMaxY() + 0.1);
+    }
+
+    @ParameterizedTest // FM-QR-3: pointed Hebrew in the largest font of a label of 25 mm; a point wider than its letter
+    @ValueSource(strings = {POINTED, "ו\u05B8ו\u05B8ו\u05B8ו\u05B8ו\u05B8ו\u05B8", "ا\u064Eل\u0651ح\u064E"})
+    void marks_stayInTheAreaForText(String text) throws IOException {
+        LabelSpec labels = TestFormats.label(TestFormats.grid(TestFormats.margins(TestFormats.A4_24, "5", "5"), 8, 4),
+                "25", "70", "0", "0");
+        LabelSpec largest = TestFormats.content(labels, "12", 2, "23", LabelLayout.TEXT_BELOW, false);
+        LabelSpec tooLarge = TestFormats.content(labels, "12", 2, "23.1", LabelLayout.TEXT_BELOW, false);
+        assertThat(new LabelGeometry(largest).violations(font)).isEmpty();
+        assertThat(new LabelGeometry(tooLarge).violations(font)).isNotEmpty();
+        add(PEAS, text, null);
+        use(largest);
+
+        assertInkInside(largest, List.of(item(PEAS, 9)));
+    }
+
     @Test // FM-QR-3, W27.5: 72 pt on a label of 18 mm: refused when saved, and even then nothing beside the label
     void hugeFont_neverLeavesTheLabel() {
         LabelSpec labels = TestFormats.label(TestFormats.grid(TestFormats.margins(TestFormats.A4_24, "0.5", "6"), 11,
@@ -301,13 +354,15 @@ class LabelPrintServiceTest {
     }
 
     @Test // FM-QR-3, W27.5: no line is wider than its area, in the shipped and in 2,000 random formats, valid or not
-    void lines_stayInTheirArea() {
+    void lines_stayInTheirArea() throws IOException {
         add(LENTILS, "W", null);
         add(MUESLI, "‱‱‱‱ WWWWWWWWWWWWWW Früchtemüsli חלב טרי ᙶᙶᙶ Ǆ 😴😴 mit Äpfeln", null);
+        add(PEAS, "ו\u05B8 " + POINTED + " ح\u064Eل\u0651ا\u064E " + "ו\u05B8".repeat(40), null);
         List<PrintItem> items = List.of(item(LENTILS, 1), item(MUESLI, 1), item(PEAS, 1));
         for (ShippedLabelFormat shipped : ShippedLabelFormat.values()) {
             use(shipped.spec());
             assertLinesInside(prints.plan(FORMAT, 1, items));
+            assertInkInside(shipped.spec(), items);
         }
         Random random = new Random(20_261_225);
         int valid = 0;
@@ -316,6 +371,9 @@ class LabelPrintServiceTest {
             use(spec);
             LabelPrint plan = prints.plan(FORMAT, 1, items);
             assertLinesInside(plan);
+            if (run % 10 == 0) {
+                assertInkInside(spec, items);
+            }
             if (new LabelGeometry(spec).violations(font).isEmpty()) {
                 valid++;
                 assertThat(plan.sheets()).flatExtracting(LabelSheet::labels)

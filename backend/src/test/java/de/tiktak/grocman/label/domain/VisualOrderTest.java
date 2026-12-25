@@ -7,8 +7,10 @@ import org.junit.jupiter.api.Test;
 /** Lines with right-to-left characters in the order they stand on paper (FM-QR-3). */
 class VisualOrderTest {
 
+    private static final LabelFont FONT = new LabelFont();
+
     private static String printed(String line) {
-        return VisualOrder.of(line, VisualOrder.isRightToLeft(line));
+        return VisualOrder.of(line, VisualOrder.isRightToLeft(line), FONT);
     }
 
     @Test // FM-QR-3
@@ -27,7 +29,7 @@ class VisualOrderTest {
     void ellipsis_standsAtTheEndOfTheText() {
         assertThat(printed("שלום עו…")).isEqualTo("…וע םולש");
         assertThat(printed("Milk חלב…")).isEqualTo("Milk בלח…");
-        assertThat(VisualOrder.of("500…", true)).as("a line of numbers in a Hebrew text").isEqualTo("…500");
+        assertThat(VisualOrder.of("500…", true, FONT)).as("a line of numbers in a Hebrew text").isEqualTo("…500");
     }
 
     @Test // FM-QR-3: numbers and Latin words inside keep their own direction
@@ -42,9 +44,17 @@ class VisualOrderTest {
         assertThat(printed("חלב (טרי)")).isEqualTo("(ירט) בלח");
     }
 
-    @Test // FM-QR-3: a vowel point stays with its letter
-    void combiningMarks_stayWithTheirLetter() {
-        assertThat(printed("ש\u05B8ל")).isEqualTo("לש\u05B8");
+    @Test // FM-QR-3: Hebrew and Arabic marks lie right of the pen, so they are drawn before their letter
+    void combiningMarks_areDrawnBeforeTheirLetter() {
+        assertThat(printed("ש\u05B8\u05C1לו\u05B9ם")).isEqualTo("ם\u05B9ול\u05B8\u05C1ש");
+        assertThat(printed("ح\u064Eل\u0651\u064E")).isEqualTo("\u0651\u064Eل\u064Eح");
+    }
+
+    @Test // FM-QR-3: marks of Latin letters lie left of the pen: after their letter, also inside a Hebrew line
+    void latinMarks_areDrawnAfterTheirLetter() {
+        assertThat(printed("q\u0323a")).isEqualTo("q\u0323a");
+        assertThat(printed("של q\u0323a")).isEqualTo("q\u0323a לש");
+        assertThat(printed("ש\u0323ל")).as("a Latin mark on a Hebrew letter").isEqualTo("לש\u0323");
     }
 
     @Test // FM-QR-3: known limit: Arabic letters come in the right order but not joined

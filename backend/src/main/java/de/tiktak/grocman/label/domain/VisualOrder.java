@@ -10,9 +10,10 @@ import java.util.Map;
 
 /**
  * Hebrew and Arabic are read from right to left, but a PDF draws characters from left to right: each printed line is
- * put into the order in which its characters stand on paper (Unicode bidirectional algorithm; FM-QR-3). A letter keeps
- * its combining marks, brackets in right-to-left parts are mirrored. Arabic letters are not joined: each is printed in
- * the isolated form of its character.
+ * put into the order in which its characters are drawn (Unicode bidirectional algorithm; FM-QR-3). A letter keeps its
+ * combining marks: they are drawn before or after it, as the font needs it to put them over the letter
+ * ({@link LabelFont#isMarkOfNextLetter}). Brackets in right-to-left parts are mirrored. Arabic letters are not joined:
+ * each is printed in the isolated form of its character.
  */
 final class VisualOrder {
 
@@ -38,12 +39,12 @@ final class VisualOrder {
         return !new Bidi(text, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight();
     }
 
-    /** {@code line} from left to right as printed, as part of a text read in the given direction. */
-    static String of(String line, boolean rightToLeft) {
-        Bidi bidi = new Bidi(line, rightToLeft ? Bidi.DIRECTION_RIGHT_TO_LEFT : Bidi.DIRECTION_LEFT_TO_RIGHT);
-        if (bidi.isLeftToRight()) {
+    /** {@code line} as {@code font} draws it from left to right, as part of a text read in the given direction. */
+    static String of(String line, boolean rightToLeft, LabelFont font) {
+        if (line.isEmpty()) {
             return line;
         }
+        Bidi bidi = new Bidi(line, rightToLeft ? Bidi.DIRECTION_RIGHT_TO_LEFT : Bidi.DIRECTION_LEFT_TO_RIGHT);
         List<Integer> starts = characterStarts(line);
         String[] characters = new String[starts.size() - 1];
         byte[] levels = new byte[characters.length];
@@ -51,9 +52,19 @@ final class VisualOrder {
             String character = line.substring(starts.get(index), starts.get(index + 1));
             levels[index] = (byte) bidi.getLevelAt(starts.get(index));
             characters[index] = isRightToLeft(levels[index]) ? MIRRORED.getOrDefault(character, character) : character;
+            characters[index] = withMarksInPlace(characters[index], font);
         }
         Bidi.reorderVisually(levels, 0, characters, 0, characters.length);
         return String.join("", characters);
+    }
+
+    /** A letter with its marks: those lying over the next letter drawn come first. */
+    private static String withMarksInPlace(String character, LabelFont font) {
+        StringBuilder before = new StringBuilder();
+        StringBuilder letter = new StringBuilder();
+        character.codePoints().forEach(part ->
+                (font.isMarkOfNextLetter(part) ? before : letter).appendCodePoint(part));
+        return before.append(letter).toString();
     }
 
     /** Odd levels of the bidirectional algorithm run from right to left. */
