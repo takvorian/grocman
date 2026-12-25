@@ -161,6 +161,21 @@ describe('what counts as entered by the user (W05.1)', () => {
     await valued(name, 'Milk chocolate');
   });
 
+  it('W05.1: a field that still has what the search gave gets the newer value when the search is repeated', async () => {
+    const { user, lookup } = await openWithChocolate();
+    lookup.known.set(CHOCOLATE, { ...chocolate(), name: 'Dark chocolate' });
+    await user.click(button('Search again'));
+    await valued(name, 'Dark chocolate');
+    expect(name()).toHaveAccessibleDescription('✓ From the barcode search');
+  });
+
+  it('W05.1: a field that was filled in and emptied is filled in again when the search is repeated', async () => {
+    const { user } = await openWithChocolate();
+    await user.clear(name());
+    await user.click(button('Search again'));
+    await valued(name, 'Milk chocolate');
+  });
+
   it('W05.1, FM-NU: one value corrected keeps the others when the search is repeated', async () => {
     const { user } = await openWithChocolate();
     await user.click(button('Show nutrition values'));

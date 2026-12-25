@@ -171,12 +171,19 @@ describe('a save whose answer is lost (W05.5)', () => {
 
   it('W05.5: a product is the one that was sent only with the same content of its barcode', async () => {
     const line = connection();
-    const { user, state } = await openWithChocolate({ before: line.before });
-    line.is('lost');
-    state.barcodes.push({ id: 90, version: 0, productId: 2, barcode: CHOCOLATE, amount: 100, unitId: 1 });
+    const { user, server, state } = await openWithChocolate({ before: line.before });
+    line.is('stored');
     await user.click(button('Save & next'));
     await unreachable();
-    expect(screen.queryByText(/“.+” has been created/)).toBeNull();
+    // the same in every property but the content of the barcode
+    state.barcodes.splice(0, state.barcodes.length, ...state.barcodes.map((entry) =>
+      (entry.barcode === CHOCOLATE ? { ...entry, amount: 250 } : entry)));
+    line.is('good');
+    await user.click(button('Save & next'));
+    await waitFor(() => expect(created(server)).toHaveLength(2));
+    await waitFor(() => expect(status()).toHaveTextContent('Please correct the marked fields.'));
+    expect(screen.queryByText(/“.+” has/)).toBeNull();
+    expect(name()).toHaveValue('Milk chocolate');
   });
 
   it('W05.5, W00.7: an answer of a proxy without a reason is said with a text of the page', async () => {
@@ -284,7 +291,7 @@ describe('the session ends before picture and origin (W05.5)', () => {
   const other = { ...me, id: me.id + 1, username: 'other' };
 
   /** Saves, is signed out by the answer to the origin, and signs in as `next`. */
-  async function signInAgain(action: string, next: typeof me) {
+  async function signInAgain(action: string, next: typeof me, ...waiting: string[]) {
     const app = await openWithChocolate({ before: (server) => {
       const record = server.handlerFor('PUT', SOURCE);
       let isFirst = true;
@@ -301,6 +308,10 @@ describe('the session ends before picture and origin (W05.5)', () => {
         return Response.json(next);
       });
     } });
+    if (waiting.length > 0) {
+      await scan(app.user, ...waiting);
+      await pageShows(`Scanned: ${waiting.join(', ')}.`);
+    }
     await app.user.click(button(action));
     await app.user.type(await screen.findByLabelText('User name'), 'somebody');
     await app.user.type(screen.getByLabelText('Password'), 'something');
@@ -324,6 +335,11 @@ describe('the session ends before picture and origin (W05.5)', () => {
   it('W05.5: another user is told nothing of it', async () => {
     await signInAgain('Save & next', other);
     expect(document.body).not.toHaveTextContent('Milk chocolate');
+  });
+
+  it('W05.5: nor of the barcodes that waited', async () => {
+    await signInAgain('Save', other, JUICE);
+    expect(document.body).not.toHaveTextContent(JUICE);
   });
 });
 
