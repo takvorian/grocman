@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -24,8 +26,14 @@ final class SecretMask {
     static final String HIDDEN = "***";
     static final int SHORTEST = 4;
     /** A header whose name contains one of these carries a credential, such as {@code Authorization}. */
-    static final Set<String> CREDENTIAL_NAMES = Set.of("auth", "cookie", "key", "password", "secret", "session",
-            "token");
+    static final Set<String> CREDENTIAL_NAMES = Set.of("auth", "cookie", "credential", "key", "passwd", "password",
+            "pwd", "secret", "session", "signature", "token");
+    /** What stands before the credential in an {@code Authorization} header: words, no secrets. */
+    private static final Set<String> SCHEMES = Set.of("apikey", "basic", "bearer", "digest", "token");
+    private static final Pattern PART_SEPARATOR = Pattern.compile("[;,\\s]+");
+    /** The equals signs at the end of a Base64 text do not make it one. */
+    private static final Pattern NAMED_VALUE = Pattern.compile("[^=]+=(?<value>[^=].*)");
+    private static final Pattern QUOTES = Pattern.compile("^\"|\"$");
 
     private final Set<String> secrets;
     private final Set<String> credentials;
@@ -35,16 +43,16 @@ final class SecretMask {
         List<String> all = new ArrayList<>();
         List<String> granting = new ArrayList<>();
         headers.forEach((name, value) -> {
-            List<String> forms = List.of(value, withoutScheme(value));
-            all.addAll(forms);
+            all.addAll(List.of(value, afterFirstWord(value)));
             if (isCredential(name)) {
-                granting.addAll(forms);
+                granting.add(value);
+                granting.addAll(parts(value));
             }
         });
         if (key != null) {
-            all.add(key);
             granting.add(key);
         }
+        all.addAll(granting);
         secrets = searchable(all);
         credentials = searchable(granting);
     }
@@ -55,8 +63,18 @@ final class SecretMask {
     }
 
     /** {@code Bearer abc}: a service that complains about a token names only {@code abc}. */
-    private static String withoutScheme(String headerValue) {
+    private static String afterFirstWord(String headerValue) {
         return headerValue.substring(headerValue.indexOf(' ') + 1);
+    }
+
+    /** The values in {@code session=abc; lang=de} or {@code Token token="abc"}: a service may repeat just one. */
+    private static List<String> parts(String headerValue) {
+        return PART_SEPARATOR.splitAsStream(headerValue)
+                .filter(part -> !SCHEMES.contains(part.toLowerCase(Locale.ROOT)))
+                .map(part -> {
+                    Matcher named = NAMED_VALUE.matcher(part);
+                    return QUOTES.matcher(named.matches() ? named.group("value") : part).replaceAll("");
+                }).toList();
     }
 
     private static Set<String> searchable(Collection<String> values) {

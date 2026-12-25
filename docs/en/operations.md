@@ -180,8 +180,9 @@ anything to the internet, deactivate all services: products are then created by 
   an ordinary word of the answer.
 - **Services that repeat a credential:** if a value of the answer contains the key or the value of a credential
   header, the lookup drops it; without its name the product counts as not found. A credential header is one whose
-  name contains `auth`, `cookie`, `key`, `password`, `secret`, `session` or `token`. Values of fewer than 4 characters
-  are neither hidden nor dropped: do not use such a short value as a secret.
+  name contains `auth`, `cookie`, `credential`, `key`, `passwd`, `password`, `pwd`, `secret`, `session`, `signature`
+  or `token`; each part of its value counts, such as both values of a cookie.
+  Values of fewer than 4 characters are neither hidden nor dropped: do not use such a short value as a secret.
 - **Which addresses are allowed:** an own service may be in the home network, also on the same machine if you
   enter its address in that network. `localhost`, link-local addresses and the
   known addresses at which cloud hosts hand out credentials are never asked. Pictures are loaded only from

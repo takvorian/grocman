@@ -69,12 +69,31 @@ class SecretMaskTest {
 
     @ParameterizedTest // the name of the header decides, in any case
     @ValueSource(strings = {"Authorization", "Proxy-Authorization", "cookie", "X-API-KEY", "X-Access-Token",
-            "client_secret", "X-Auth", "X-Password", "Session-Id"})
+            "client_secret", "X-Auth", "X-Password", "Session-Id", "X-Passwd", "DB-PWD", "X-Credentials",
+            "X-Signature"})
     void theValueOfAHeaderNamedLikeACredential_isOne(String name) {
         SecretMask mask = new SecretMask(null, Map.of(name, "Bearer ab/12"));
 
         assertThat(mask.holdsCredential("https://example.org/?t=ab%2f12")).isTrue();
         assertThat(mask.holdsCredential("https://example.org/?t=ab")).isFalse();
+    }
+
+    @ParameterizedTest // a service may repeat only one of the values; short ones and the scheme are ordinary words
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            Cookie        | session=abcdef0123; lang=de            | abcdef0123  | lang=de de session Basic
+            Cookie        | lang=de;id="abc/123";x=1               | abc%2F123   | lang=de id= x=1
+            Authorization | Token token="abcdef0123", user=ab      | abcdef0123  | Token token= user=ab
+            Authorization | Bearer abcdef0123                      | abcdef0123  | Bearer
+            Authorization | Basic dXNlcjpwYXNz==                   | dXNlcjpwYXNz== | Basic
+            X-Api-Key     | abcd1234,efgh5678                      | efgh5678    | abcd efgh
+            """)
+    void everyPartOfACredential_isOne(String name, String value, String repeated, String ordinary) {
+        SecretMask mask = new SecretMask(null, Map.of(name, value));
+
+        assertThat(mask.holdsCredential("x " + repeated + " y")).isTrue();
+        assertThat(mask.hide("x " + repeated + " y")).isEqualTo("x *** y");
+        assertThat(mask.holdsCredential(value)).isTrue();
+        assertThat(mask.holdsCredential(ordinary)).isFalse();
     }
 
     @Test // however long it is
@@ -85,6 +104,17 @@ class SecretMaskTest {
         assertThat(mask.holdsCredential("product de-DE,de;q=0.9,en;q=0.8")).isFalse();
         assertThat(mask.hide("product")).isEqualTo("***");
         assertThat(mask.holdsCredential("product key/1")).isTrue();
+    }
+
+    @Test // W23.3: a secret across the place where the answer is cut off does not show its first part
+    void theRawAnswer_isMaskedBeforeItIsCutOff() {
+        String before = "x".repeat(RawAnswer.MAX_LENGTH - 5);
+
+        RawAnswer shown = RawAnswer.of(200, before + "abcdef0123" + "y".repeat(50))
+                .shown(new SecretMask("abcdef0123", Map.of())::hide);
+
+        assertThat(shown.body()).isEqualTo(before + "***yy");
+        assertThat(shown.truncated()).isTrue();
     }
 
     @ParameterizedTest // the largest answer, made to be slow; quadratic in either length it takes minutes

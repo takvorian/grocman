@@ -190,7 +190,8 @@ Internet senden, deaktiviere alle Dienste: Produkte werden dann von Hand angeleg
   ist.
 - **Dienste, die Zugangsdaten wiederholen:** Enthält ein Wert der Antwort den Schlüssel oder den Wert eines Headers mit
   Zugangsdaten, lässt die Suche ihn weg; ohne seinen Namen gilt das Produkt als nicht gefunden. Als Header mit
-  Zugangsdaten gilt einer, dessen Name `auth`, `cookie`, `key`, `password`, `secret`, `session` oder `token` enthält.
+  Zugangsdaten gilt einer, dessen Name `auth`, `cookie`, `credential`, `key`, `passwd`, `password`, `pwd`,
+  `secret`, `session`, `signature` oder `token` enthält; jeder Teil seines Werts zählt, etwa beide Werte eines Cookies.
   Werte mit weniger als 4 Zeichen werden weder verdeckt noch weggelassen: Verwende keinen so kurzen Wert als Geheimnis.
 - **Welche Adressen erlaubt sind:** Ein eigener Dienst darf im Heimnetz stehen, auch auf demselben Rechner,
   wenn du dessen Adresse in diesem Netz einträgst. `localhost`, Link-Local-Adressen und die bekannten Adressen,

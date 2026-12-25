@@ -8,8 +8,8 @@ import java.util.List;
  * each with hexadecimal digits in either case. It still knows where each character stood, so that a secret can be found
  * and hidden in the text as it was sent (Q-SEC-9).
  *
- * <p>A plus sign may stand for a space, so the two count as the same character. Everything here takes time in proportion
- * to the length of the text: it comes from a third party.
+ * <p>A plus sign may stand for a space, so the two count as the same character. Everything here takes time in
+ * proportion to the length of the text: it comes from a third party.
  */
 final class DecodedText {
 

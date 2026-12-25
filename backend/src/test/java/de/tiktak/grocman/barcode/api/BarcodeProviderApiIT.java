@@ -231,6 +231,16 @@ class BarcodeProviderApiIT {
         assertThat(web.requests().getLast().address().getQuery()).isEqualTo("key=" + KEY);
     }
 
+    @Test // FM-BC-6: there is no stored value to keep
+    void aNewHeaderWithoutValue_isRefused() throws Exception {
+        Map<String, Object> service = service();
+        JsonNode created = create(service);
+
+        assertThat(errors(api.put(pathOf(created), with(withoutSecrets(service, created), "headers",
+                List.of(body("name", "X-Access"), body("name", "X-New"))), ADMIN, 400)))
+                .containsExactly("headers[1].value:REQUIRED");
+    }
+
     @Test // Q-SEC-9: a new address on the same server keeps the secrets, another server needs them again
     void storedSecrets_neverGoToAnotherServer() throws Exception {
         Map<String, Object> service = service();
@@ -453,6 +463,17 @@ class BarcodeProviderApiIT {
         assertThat(answer.get("status").asString()).isEqualTo("NOT_FOUND");
         assertThat(answer.toString()).doesNotContain(credential);
         assertThat(attempts(api.lookUp(barcode))).last().asString().endsWith(":NOT_FOUND*");
+    }
+
+    @Test // Q-SEC-9: cleaning a text takes invisible characters out, which may put a credential together again
+    void aCredentialInterruptedByAnInvisibleCharacter_isDropped() throws Exception {
+        String interrupted = TOKEN.substring(0, 5) + Character.toString(0x200B) + TOKEN.substring(5);
+        answerRepeating("Milk", "Milk " + interrupted);
+
+        JsonNode answer = api.lookUp(newBarcode());
+
+        assertThat(answer.get("status").asString()).isEqualTo("NOT_FOUND");
+        assertThat(answer.toString()).doesNotContain(TOKEN);
     }
 
     @Test // Q-SEC-9: a name is shortened to what a product can have, but no part of a credential may be left of it
