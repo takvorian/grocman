@@ -23,6 +23,9 @@ public class SuggestionService {
     private static final Map<ShippedUnit, String> ABBREVIATIONS = Map.of(ShippedUnit.GRAM, "g",
             ShippedUnit.KILOGRAM, "kg", ShippedUnit.MILLILITRE, "ml", ShippedUnit.LITRE, "l");
 
+    private static final BigDecimal THOUSAND = BigDecimal.valueOf(1000);
+    private static final int AMOUNT_SCALE = 4;
+
     private final UnitService units;
     private final SimilarNameService similarNames;
 
@@ -49,14 +52,31 @@ public class SuggestionService {
     private Optional<Nutrition> nutrition(ServiceNutrition stated) {
         return amount(BigDecimal.valueOf(ServiceNutrition.REFERENCE_AMOUNT),
                 stated.perMillilitres() ? ShippedUnit.MILLILITRE : ShippedUnit.GRAM)
-                .map(reference -> new Nutrition(reference, stated.values()));
+                .map(reference -> new Nutrition(reference, stated.stated(), stated.values()));
     }
 
+    /** In the unit itself, or in the other one of the pair g and kg, ml and l when only that one is there. */
     private Optional<Amount> amount(BigDecimal amount, ShippedUnit shipped) {
+        return unit(shipped).map(unit -> new Amount(amount, unit)).or(() -> switch (shipped) {
+            case KILOGRAM -> inOtherUnit(amount.multiply(THOUSAND), ShippedUnit.GRAM);
+            case LITRE -> inOtherUnit(amount.multiply(THOUSAND), ShippedUnit.MILLILITRE);
+            case GRAM -> inOtherUnit(amount.divide(THOUSAND), ShippedUnit.KILOGRAM);
+            case MILLILITRE -> inOtherUnit(amount.divide(THOUSAND), ShippedUnit.LITRE);
+            default -> Optional.empty();
+        });
+    }
+
+    /** Never rounded: an amount with more decimal places than are stored is none. */
+    private Optional<Amount> inOtherUnit(BigDecimal amount, ShippedUnit shipped) {
+        return amount.stripTrailingZeros().scale() > AMOUNT_SCALE ? Optional.empty()
+                : unit(shipped).map(unit -> new Amount(amount, unit));
+    }
+
+    private Optional<UnitSummary> unit(ShippedUnit shipped) {
         return units.findShipped(shipped)
                 .map(unit -> new UnitSummary(unit.id(), unit.name(), unit.namePlural(), unit.abbreviation(),
                         unit.decimals(), unit.active()))
                 .or(() -> Optional.ofNullable(ABBREVIATIONS.get(shipped)).flatMap(units::findByAbbreviation))
-                .filter(UnitSummary::active).map(unit -> new Amount(amount, unit));
+                .filter(UnitSummary::active);
     }
 }

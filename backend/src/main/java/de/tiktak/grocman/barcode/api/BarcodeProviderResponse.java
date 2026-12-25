@@ -15,9 +15,10 @@ public record BarcodeProviderResponse(Long id, Long version, String name,
         @Schema(description = "What the service really gets as contact.") String contactUsed,
         @Nullable String address,
         @Schema(description = "Whether the service answers only with a key.") Boolean needsKey,
+        @Schema(description = "Whether a key is stored; false as well when it can no longer be decrypted and must be "
+                + "entered again.")
         Boolean keyStored,
-        @Schema(description = "Names of the stored headers; their values are never returned.")
-        List<String> headerNames,
+        List<ProviderHeaderResponse> headers,
         List<ProviderPathResponse> paths, @Nullable LicenceResponse dataLicence,
         @Nullable LicenceResponse pictureLicence) {
 }

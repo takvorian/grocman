@@ -41,7 +41,7 @@ class ProviderCallsTest {
     }
 
     private static ReadyProvider ready(BarcodeLookupProvider provider, boolean lacksSecret, String address) {
-        return new ReadyProvider(1, "x", provider, new ProviderAccess("ua", Duration.ofSeconds(1), "s3cret"),
+        return new ReadyProvider(1, 0, "x", provider, new ProviderAccess("ua", Duration.ofSeconds(1), "s3cret"),
                 lacksSecret, address);
     }
 

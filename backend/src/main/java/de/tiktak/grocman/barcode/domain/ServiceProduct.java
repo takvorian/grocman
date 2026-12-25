@@ -5,6 +5,7 @@ import de.tiktak.grocman.masterdata.domain.NutritionValues;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,6 +28,17 @@ public record ServiceProduct(String name, @Nullable String brand, @Nullable Stri
 
     public ServiceProduct {
         categories = List.copyOf(categories);
+    }
+
+    /** The same product with every text changed; the numbers stay. */
+    ServiceProduct withTexts(UnaryOperator<String> change) {
+        return new ServiceProduct(change.apply(name), changed(brand, change), changed(content, change),
+                categories.stream().map(change).toList(), nutrition, changed(pictureAddress, change),
+                changed(productAddress, change));
+    }
+
+    private static @Nullable String changed(@Nullable String text, UnaryOperator<String> change) {
+        return text == null ? null : change.apply(text);
     }
 
     /** The known values as text. */

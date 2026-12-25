@@ -6,7 +6,6 @@ import de.tiktak.grocman.barcode.domain.LookupOutcome.Found;
 import de.tiktak.grocman.barcode.domain.LookupOutcome.NotFound;
 import de.tiktak.grocman.barcode.domain.ServiceRequests.JsonAnswer;
 import de.tiktak.grocman.common.text.MessageResolver;
-import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
 import java.util.ArrayList;
@@ -38,6 +37,7 @@ public class OpenFactsProvider implements BarcodeLookupProvider {
     private static final String PRODUCT_NOT_FOUND = "product_not_found";
     private static final String OTHER_PRODUCT_TYPE = "product_found_with_a_different_product_type";
     private static final String MILLILITRE = "ml";
+    /** Of the calculated content: {@link ContentText} would read three decimal places as thousands. */
     private static final int CONTENT_SCALE = 2;
     /** A category without translation starts with the code of its language: {@code en:Sodas}. */
     private static final Pattern UNTRANSLATED = Pattern.compile("[a-z]{2,3}:.*");
@@ -137,17 +137,13 @@ public class OpenFactsProvider implements BarcodeLookupProvider {
                 database.webAddress() + "/product/" + product.path("code").asString(barcode).replaceAll("\\D", "")));
     }
 
-    /** The content the service has calculated in g or ml, else the text of the package. */
+    /** The content the service has calculated in g or ml, else the text of the package; the service writes 0 too. */
     private static Optional<String> content(JsonNode product) {
         Optional<String> unit = text(product, "product_quantity_unit", ServiceProduct.TEXT_MAX_LENGTH);
         return Optional.ofNullable(ServiceTexts.number(product.path("product_quantity").asString("")))
-                .flatMap(amount -> unit.map(known -> plain(amount) + " " + known))
+                .map(amount -> amount.setScale(CONTENT_SCALE, RoundingMode.HALF_UP)).filter(amount -> amount.signum() > 0)
+                .flatMap(amount -> unit.map(known -> amount.stripTrailingZeros().toPlainString() + " " + known))
                 .or(() -> text(product, "quantity", ServiceProduct.TEXT_MAX_LENGTH));
-    }
-
-    /** With two decimal places at most: {@link ContentText} would read three as thousands. */
-    private static String plain(BigDecimal amount) {
-        return amount.setScale(CONTENT_SCALE, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     private static List<String> categories(JsonNode tags) {

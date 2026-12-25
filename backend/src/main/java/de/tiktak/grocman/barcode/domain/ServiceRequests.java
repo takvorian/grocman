@@ -8,8 +8,8 @@ import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
@@ -53,23 +53,26 @@ public class ServiceRequests {
     }
 
     /**
-     * @param withoutSecrets removes the secrets of the request from the answer before anything else sees it: some
-     *     services repeat them
-     * @param read turns the JSON of an answer with status 200 or 404 into the outcome
+     * @param headers sent besides the application's own; an {@code Accept} among them replaces the default one
+     * @param withoutSecrets hides the secrets of the request in the raw answer, which people see
+     * @param read turns the JSON of an answer with status 200 or 404 into the outcome; it gets the untouched
+     *     text
      */
     ProviderAnswer ask(URI address, Map<String, String> headers, NetworkScope scope, ProviderAccess access,
             UnaryOperator<String> withoutSecrets, Function<JsonAnswer, LookupOutcome> read) {
-        Map<String, String> all = new HashMap<>(headers);
+        Map<String, String> all = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        all.put("Accept", "application/json");
+        all.putAll(headers);
         all.put("User-Agent", access.userAgent());
-        all.putIfAbsent("Accept", "application/json");
         WebAnswer answer;
         try {
             answer = web.get(new WebCall(address, all, scope, access.timeout(), MAX_BYTES));
         } catch (WebFailure failure) {
             return ProviderAnswer.failed(failure.reason());
         }
-        String text = withoutSecrets.apply(new String(answer.body(), StandardCharsets.UTF_8));
-        return ProviderAnswer.of(outcome(answer, text, read), RawAnswer.of(answer.status(), text));
+        String text = new String(answer.body(), StandardCharsets.UTF_8);
+        return ProviderAnswer.of(outcome(answer, text, read),
+                RawAnswer.of(answer.status(), withoutSecrets.apply(text)));
     }
 
     private LookupOutcome outcome(WebAnswer answer, String text, Function<JsonAnswer, LookupOutcome> read) {

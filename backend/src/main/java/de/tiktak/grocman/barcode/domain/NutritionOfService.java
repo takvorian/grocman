@@ -19,9 +19,10 @@ final class NutritionOfService {
     }
 
     /** Empty when not a single value is known. */
-    static Optional<ServiceNutrition> of(boolean perMillilitres, NutritionValues values) {
+    static Optional<ServiceNutrition> of(boolean perMillilitres, @Nullable StatedReference stated,
+            NutritionValues values) {
         boolean known = Stream.of(values.energyKcal(), values.fat(), values.saturatedFat(), values.carbohydrates(),
                 values.sugar(), values.fibre(), values.protein(), values.salt()).anyMatch(Objects::nonNull);
-        return known ? Optional.of(new ServiceNutrition(perMillilitres, values)) : Optional.empty();
+        return known ? Optional.of(new ServiceNutrition(perMillilitres, stated, values)) : Optional.empty();
     }
 }

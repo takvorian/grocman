@@ -28,6 +28,9 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -140,7 +143,8 @@ class BarcodeProviderApiIT {
         assertThat(created.get("address").asString()).isEqualTo(service.get("address"));
         assertThat(created.get("needsKey").asBoolean()).isTrue();
         assertThat(created.get("keyStored").asBoolean()).isTrue();
-        assertThat(created.get("headerNames").get(0).asString()).isEqualTo("X-Access");
+        assertThat(created.get("headers").get(0).get("name").asString()).isEqualTo("X-Access");
+        assertThat(created.get("headers").get(0).get("valueStored").asBoolean()).isTrue();
         assertThat(created.get("paths")).hasSize(9);
         assertThat(created.toString()).doesNotContain("s3cret", "h3ader");
     }
@@ -366,7 +370,8 @@ class BarcodeProviderApiIT {
     void aTest_showsRawAnswerAndMapping(CapturedOutput output) throws Exception {
         JsonNode created = create(with(service(), "active", false));
         web.answer(HOST, 200, BarcodeFixtures.read("configured-found").replace("Hof Beispiel",
-                KEY + " s3cret%2Fkey%2B1 s3cret\\/key+1 " + HEADER_VALUE));
+                KEY + " s3cret%2Fkey%2B1 s3cret%2fkey%2b1 s3cret\\/key+1 " + HEADER_VALUE)
+                .replace("Landmilch 3,5 %", "Landmilch " + KEY));
 
         JsonNode answer = api.post(pathOf(created) + "/test", body("barcode", newBarcode()), ADMIN, 200);
         api.post(pathOf(created) + "/test", body("barcode", newBarcode()), ADMIN, 200);
@@ -374,12 +379,79 @@ class BarcodeProviderApiIT {
         assertThat(answer.get("result").asString()).isEqualTo("FOUND");
         assertThat(answer.get("raw").get("status").asInt()).isEqualTo(200);
         assertThat(answer.get("raw").get("truncated").asBoolean()).isFalse();
-        assertThat(answer.get("raw").get("body").asString()).contains("\"title\": \"Landmilch 3,5 %\"");
+        assertThat(answer.get("raw").get("body").asString()).contains("\"title\": \"Landmilch ***\"");
         assertThat(answer.get("values").get(0).get("field").asString()).isEqualTo("NAME");
-        assertThat(answer.get("values").get(1).get("value").asString()).isEqualTo("*** *** *** ***");
-        assertThat(answer.get("suggestion").get("name").asString()).isEqualTo("Landmilch 3,5 %");
+        assertThat(answer.get("values").get(1).get("value").asString()).isEqualTo("*** *** *** *** ***");
+        assertThat(answer.get("suggestion").get("name").asString()).isEqualTo("Landmilch ***");
         assertThat(answer.toString() + output).doesNotContain("s3cret", "h3ader");
         assertThat(web.requests()).hasSize(2);
+    }
+
+    @ParameterizedTest // FM-BC-6, FM-BC-2: ordinary header values are ordinary words of the answer
+    @CsvSource(delimiter = '|', textBlock = """
+            Accept-Language | de
+            X-Version       | 1
+            X-Scope         | product
+            X-Market        | Nudeln
+            """)
+    void aHeaderValueThatIsAWordOfTheAnswer_changesNothing(String header, String value) throws Exception {
+        create(with(service(), "headers", List.of(body("name", header, "value", value)), "paths",
+                List.of(path("NAME", "$.product.name"), path("CONTENT", "$.product.size"),
+                        path("PICTURE", "$.product.picture"))));
+        web.answer(FakeWeb.FOOD, 404, BarcodeFixtures.read("off-not-found"));
+        web.answer(HOST, 200, "{\"product\": {\"name\": \"Bandnudeln Nudeln\", \"size\": \"1 kg\", "
+                + "\"picture\": \"https://" + HOST + "/de/product/1.jpg\"}}");
+
+        JsonNode suggestion = api.lookUp(newBarcode()).get("suggestion");
+
+        assertThat(suggestion.get("name").asString()).isEqualTo("Bandnudeln Nudeln");
+        assertThat(suggestion.get("content").get("amount").asInt()).isEqualTo(1);
+        assertThat(suggestion.get("pictureAddress").asString()).isEqualTo("https://" + HOST + "/de/product/1.jpg");
+    }
+
+    @Test // Q-SEC-9: an address is shown and stored; one that repeats a credential is dropped
+    void anAddressWithACredential_isNotTakenOver() throws Exception {
+        create(service());
+        web.answer(FakeWeb.FOOD, 404, BarcodeFixtures.read("off-not-found"));
+        web.answer(HOST, 200, "{\"items\": [{\"title\": \"Milk\", \"link\": \"https://" + HOST
+                + "/?key=s3cret%2fkey%2B1\", \"images\": \"https://" + HOST + "/?token=h3ader-secret-of-a-token\"}]}");
+
+        JsonNode answer = api.lookUp(newBarcode());
+
+        assertThat(answer.get("status").asString()).isEqualTo("FOUND");
+        assertThat(answer.get("suggestion").get("source").has("productAddress")).isFalse();
+        assertThat(answer.get("suggestion").has("pictureAddress")).isFalse();
+    }
+
+    @ParameterizedTest // FM-BC-6: upper and lower case of a header name mean the same
+    @ValueSource(strings = {"accept", "Accept", "ACCEPT"})
+    void anOwnAcceptHeader_replacesTheDefault(String name) throws Exception {
+        JsonNode created = create(with(service(), "headers", List.of(body("name", name, "value",
+                "application/vnd.example+json"))));
+        web.answer(HOST, 200, BarcodeFixtures.read("configured-found"));
+
+        api.post(pathOf(created) + "/test", body("barcode", newBarcode()), ADMIN, 200);
+
+        assertThat(web.received()).singleElement().satisfies(headers -> assertThat(headers.get("Accept"))
+                .containsExactly("application/vnd.example+json"));
+        assertThat(errors(api.post(PROVIDERS, with(service(), "headers", List.of(body("name", name, "value", "a"),
+                body("name", "aCCept", "value", "b"))), ADMIN, 400))).containsExactly("headers[1].name:DUPLICATE");
+    }
+
+    @Test // Q-SEC-9: the longest key and header value, on every database
+    void theLongestSecrets_areStored() throws Exception {
+        String longest = "k".repeat(4096);
+        JsonNode created = create(with(service(), "key", longest, "headers",
+                List.of(body("name", "X-Access", "value", longest))));
+        web.answer(HOST, 200, BarcodeFixtures.read("configured-found"));
+
+        api.post(pathOf(created) + "/test", body("barcode", newBarcode()), ADMIN, 200);
+
+        assertThat(web.requests().getLast().address().getQuery()).isEqualTo("key=" + longest);
+        assertThat(web.requests().getLast().headers()).containsEntry("X-Access", longest);
+        assertThat(errors(api.post(PROVIDERS, with(service(), "key", longest + "k", "headers",
+                List.of(body("name", "X-Access", "value", longest + "k"))), ADMIN, 400)))
+                .containsExactlyInAnyOrder("key:SIZE", "headers[0].value:SIZE");
     }
 
     @Test // W23.3: a mapping that does not fit yet still shows what was read

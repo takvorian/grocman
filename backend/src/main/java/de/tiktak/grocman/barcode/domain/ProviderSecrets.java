@@ -3,6 +3,8 @@ package de.tiktak.grocman.barcode.domain;
 import de.tiktak.grocman.setting.domain.SecretCipher;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -31,6 +33,25 @@ public class ProviderSecrets {
 
     StoredHeader encryptHeader(long providerId, String name, String value) {
         return new StoredHeader(name, cipher.encrypt(value, headerPlace(providerId, name)));
+    }
+
+    /** What of the stored secrets still decrypts; everything else counts as not set. */
+    UsableSecrets usable(BarcodeProvider provider) {
+        Set<String> headers = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        provider.getHeaders().stream().filter(header -> value(provider.getId(), header) != null)
+                .map(StoredHeader::name).forEach(headers::add);
+        return new UsableSecrets(key(provider).isPresent(), headers);
+    }
+
+    /**
+     * Which secrets of a service are stored and decrypt.
+     *
+     * @param headerNames upper and lower case are the same
+     */
+    record UsableSecrets(boolean key, Set<String> headerNames) {
+
+        /** Of a service that is not stored yet. */
+        static final UsableSecrets NONE = new UsableSecrets(false, Set.of());
     }
 
     /** The plain value, {@code null} when it no longer decrypts. */

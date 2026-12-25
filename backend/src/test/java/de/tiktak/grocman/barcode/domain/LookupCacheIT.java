@@ -2,6 +2,7 @@ package de.tiktak.grocman.barcode.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tiktak.grocman.barcode.domain.LookupOutcome.Elsewhere;
 import de.tiktak.grocman.barcode.domain.LookupOutcome.Found;
 import de.tiktak.grocman.barcode.domain.LookupOutcome.NotFound;
 import de.tiktak.grocman.barcode.persistence.BarcodeLookupCacheRepository;
@@ -11,6 +12,7 @@ import de.tiktak.grocman.testsupport.RejectedChanges;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,13 +52,21 @@ class LookupCacheIT {
 
     private void insert(long provider, Duration age, String product) {
         answers.saveAndFlush(new BarcodeLookupCache(provider, CODE, Instant.now(java.time.Clock.systemUTC()).minus(age),
-                product));
+                product, null));
+    }
+
+    private long version(long provider) {
+        return providers.findById(provider).orElseThrow().getVersion();
+    }
+
+    private void store(List<Long> family, long provider, LookupOutcome outcome) {
+        cache.store(family, provider, version(provider), CODE, outcome);
     }
 
     @Test
     void anAnswer_isReadAsItWasStored() {
-        cache.store(List.of(food), food, CODE, PRODUCT);
-        cache.store(List.of(beauty), beauty, CODE, null);
+        store(List.of(food), food, new Found(PRODUCT));
+        store(List.of(beauty), beauty, new NotFound());
 
         assertThat(cache.find(CODE)).containsEntry(food, new Found(PRODUCT)).containsEntry(beauty, new NotFound());
     }
@@ -68,15 +78,16 @@ class LookupCacheIT {
 
         assertThat(cache.find(CODE)).containsOnlyKeys(food);
 
-        cache.store(List.of(food), food, "other", null);
+        cache.store(List.of(food), food, version(food), "other", new NotFound());
         assertThat(answers.findAll()).extracting(BarcodeLookupCache::getProviderId).containsExactlyInAnyOrder(food,
                 food);
     }
 
     @Test // D34 (c): one answer per family
     void anAnswer_replacesThoseOfTheFamily() {
-        cache.store(List.of(food, beauty), food, CODE, null);
-        cache.store(List.of(food, beauty), beauty, CODE, PRODUCT);
+        store(List.of(food, beauty), food, new Elsewhere("openBeautyFacts"));
+        assertThat(cache.find(CODE)).containsOnly(Map.entry(food, new Elsewhere("openBeautyFacts")));
+        store(List.of(food, beauty), beauty, new Found(PRODUCT));
 
         assertThat(cache.find(CODE)).containsOnlyKeys(beauty);
     }
@@ -90,9 +101,9 @@ class LookupCacheIT {
 
     @Test // an answer larger than the column is not kept, and the older one is gone
     void anOversizedProduct_isNotKept() {
-        cache.store(List.of(food), food, CODE, null);
-        cache.store(List.of(food), food, CODE, new ServiceProduct("a", null, "x".repeat(8000), List.of(), null, null,
-                null));
+        store(List.of(food), food, new NotFound());
+        store(List.of(food), food, new Found(new ServiceProduct("a", null, "x".repeat(8000), List.of(), null, null,
+                null)));
 
         assertThat(cache.find(CODE)).isEmpty();
     }
@@ -103,5 +114,12 @@ class LookupCacheIT {
 
         RejectedChanges.assertViolates(() -> insert(food, Duration.ZERO, null),
                 "uk_barcode_lookup_cache_provider_barcode");
+    }
+
+    @Test // an answer that was asked for with settings that have changed since
+    void anAnswerOfOlderSettings_isNotKept() {
+        cache.store(List.of(food), food, version(food) - 1, CODE, new Found(PRODUCT));
+
+        assertThat(cache.find(CODE)).isEmpty();
     }
 }

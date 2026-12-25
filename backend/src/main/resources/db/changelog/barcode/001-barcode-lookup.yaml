@@ -84,7 +84,7 @@ databaseChangeLog:
               # Q-SEC-9: SecretCipher, never the plain value.
               - column:
                   name: encrypted_key
-                  type: VARCHAR(1000)
+                  type: VARCHAR(5600)
         - createTable:
             tableName: barcode_provider_header
             columns:
@@ -108,7 +108,7 @@ databaseChangeLog:
               # Q-SEC-9: SecretCipher, never the plain value.
               - column:
                   name: encrypted_value
-                  type: VARCHAR(1000)
+                  type: VARCHAR(5600)
                   constraints:
                     nullable: false
         - addPrimaryKey:
@@ -196,10 +196,14 @@ databaseChangeLog:
                   type: DATETIME(6)
                   constraints:
                     nullable: false
-              # What the service knows (JSON of barcode.domain.ServiceProduct), null for "not found".
+              # What the service knows (JSON of barcode.domain.ServiceProduct), null: it does not have it.
               - column:
                   name: product
                   type: VARCHAR(8000)
+              # Identifier of the service of the same family that has it, null: none is known.
+              - column:
+                  name: other_service
+                  type: VARCHAR(50)
         - addUniqueConstraint:
             constraintName: uk_barcode_lookup_cache_provider_barcode
             tableName: barcode_lookup_cache

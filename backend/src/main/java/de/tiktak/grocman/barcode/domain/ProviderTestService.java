@@ -39,7 +39,6 @@ public class ProviderTestService {
         ProviderAnswer answer = calls.ask(provider, code.text());
         LookupAttempt attempt = LookupAttempt.of(provider.name(), answer.outcome(), false);
         return new ProviderTestView(attempt.result(), attempt.failure(), answer.raw(), answer.values(),
-                answer.outcome() instanceof LookupOutcome.Found found
-                        ? suggestions.suggestion(new Hit(provider, found.product())) : null);
+                answer.shown() == null ? null : suggestions.suggestion(new Hit(provider, answer.shown())));
     }
 }

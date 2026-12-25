@@ -1,5 +1,6 @@
 package de.tiktak.grocman.barcode.domain;
 
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import de.tiktak.grocman.barcode.persistence.BarcodeLookupCacheRepository;
@@ -42,6 +43,8 @@ public class FakeWeb implements WebRequests, AutoCloseable {
     private final Map<String, Answer> answers = new ConcurrentHashMap<>();
     private final List<WebCall> requests = new CopyOnWriteArrayList<>();
 
+    private final List<Headers> received = new CopyOnWriteArrayList<>();
+
     private record Answer(int status, byte[] body, Map<String, String> headers) {
     }
 
@@ -60,6 +63,7 @@ public class FakeWeb implements WebRequests, AutoCloseable {
     public void reset() {
         answers.clear();
         requests.clear();
+        received.clear();
         ((Map<?, ?>) ReflectionTestUtils.getField(budget, "families")).clear();
         cache.deleteAll();
         providers.findAll().stream().filter(provider -> !provider.isShipped()).forEach(providers::delete);
@@ -88,6 +92,11 @@ public class FakeWeb implements WebRequests, AutoCloseable {
         return List.copyOf(requests);
     }
 
+    /** The headers of each request as they arrived at the server. */
+    public List<Headers> received() {
+        return List.copyOf(received);
+    }
+
     public List<String> hosts() {
         return requests.stream().map(request -> request.address().getHost()).toList();
     }
@@ -104,6 +113,7 @@ public class FakeWeb implements WebRequests, AutoCloseable {
     }
 
     private void handle(HttpExchange exchange) throws IOException {
+        received.add(exchange.getRequestHeaders());
         Answer answer = answers.getOrDefault(exchange.getRequestHeaders().getFirst(ORIGINAL_HOST),
                 new Answer(500, new byte[0], Map.of()));
         answer.headers().forEach(exchange.getResponseHeaders()::set);

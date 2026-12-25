@@ -23,8 +23,8 @@ public record ProductSuggestion(String name, @Nullable String brand, @Nullable S
     public record Amount(BigDecimal amount, UnitSummary unit) {
     }
 
-    /** Values for a reference amount (FM-NU-2). */
-    public record Nutrition(Amount reference, NutritionValues values) {
+    /** Values for a reference amount (FM-NU-2), and what the service says they are for. */
+    public record Nutrition(Amount reference, @Nullable StatedReference stated, NutritionValues values) {
     }
 
     /** D34 (b): what has to be named with the data and the picture. */

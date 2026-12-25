@@ -108,7 +108,7 @@ class OpenFactsProviderTest {
         assertThat(product.content()).isEqualTo("etwa eine Packung");
         assertThat(product.categories()).isEmpty();
         assertThat(product.pictureAddress()).isNull();
-        assertThat(product.nutrition()).isEqualTo(new ServiceNutrition(false,
+        assertThat(product.nutrition()).isEqualTo(new ServiceNutrition(false, StatedReference.PER_100_G,
                 values("239.0", null, null, null, null, null, null, null)));
     }
 
@@ -161,7 +161,8 @@ class OpenFactsProviderTest {
         assertThat(found(BarcodeFixtures.FOUND, "off-found-100g")).isEqualTo(new ServiceProduct("Marzipan",
                 "Ritter Sport", "100 g",
                 List.of("Schokoladen", "Kakao und Kakaoprodukte", "Süßer Snack", "Imbiss"),
-                new ServiceNutrition(false, values("496", "27", "11", "52", "51", "6.2", "7", "0.01")),
+                new ServiceNutrition(false, StatedReference.PER_100_G,
+                        values("496", "27", "11", "52", "51", "6.2", "7", "0.01")),
                 "https://images.openfoodfacts.org/images/products/400/041/702/5005/front_de.169.400.jpg",
                 "https://world.openfoodfacts.org/product/4000417025005"));
     }
@@ -171,7 +172,7 @@ class OpenFactsProviderTest {
         ServiceProduct product = found(BarcodeFixtures.DRINK, "off-found-drink");
 
         assertThat(product.content()).isEqualTo("330 ml");
-        assertThat(product.nutrition()).isEqualTo(new ServiceNutrition(true,
+        assertThat(product.nutrition()).isEqualTo(new ServiceNutrition(true, StatedReference.PER_100_ML,
                 values("43.0", "0", "0", "10.6", "10.6", null, "0", "0")));
     }
 
@@ -180,7 +181,27 @@ class OpenFactsProviderTest {
         ServiceProduct product = found(BarcodeFixtures.OLD_NUTRITION, "off-found-old-nutrition");
 
         assertThat(product.name()).isEqualTo("Nutella");
-        assertThat(product.nutrition()).isEqualTo(new ServiceNutrition(false,
+        assertThat(product.nutrition()).isEqualTo(new ServiceNutrition(false, null,
                 values("539", "30.9", "10.6", "57.5", "56.3", "0", "6.3", "0.107")));
+    }
+
+    @Test // D34 (e): what the package states for the prepared product is not what is in it
+    void valuesOfThePreparedProduct_areNotTakenOver() {
+        ServiceProduct product = found(BarcodeFixtures.DRINK, "off-prepared");
+
+        assertThat(product.nutrition()).isEqualTo(new ServiceNutrition(true, StatedReference.PER_100_G,
+                values("44", "0", "0", "10.9", "10.9", null, "0", "0")));
+        assertThat(((Found) lookUp(OpenFactsDatabase.FOOD, BarcodeFixtures.DRINK, 200, BarcodeFixtures
+                .read("off-prepared").replace("as_sold", "prepared"), null)).product().nutrition()).isNull();
+    }
+
+    @ParameterizedTest // FM-BC-2: the service writes 0 when it could not calculate the content
+    @CsvSource({"0", "0.0", "0.001"})
+    void aCalculatedContentOfZero_isReplacedByTheText(String calculated) {
+        Found found = (Found) lookUp(OpenFactsDatabase.FOOD, BarcodeFixtures.ANY, 200, "{\"product\": {"
+                + "\"product_name\": \"Rice\", \"quantity\": \"500 g\", \"product_quantity_unit\": \"g\", "
+                + "\"product_quantity\": " + calculated + "}}", null);
+
+        assertThat(found.product().content()).isEqualTo("500 g");
     }
 }

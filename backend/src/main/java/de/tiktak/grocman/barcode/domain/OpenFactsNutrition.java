@@ -19,8 +19,8 @@ import tools.jackson.databind.JsonNode;
  * service calculated ({@code value_computed}). The older form {@code nutriments} is read when there is no other.
  *
  * <p>Drinks are often filed "per 100 g" though the label says 100 ml. For a product measured in millilitres a set of
- * the package per 100 ml is preferred; without one the values count for 100 ml. The user can change the reference
- * amount.
+ * the package per 100 ml is preferred; without one the values count for 100 ml, and {@link StatedReference} tells the
+ * user, who can change the reference amount. The older form calls both {@code _100g}: there nothing is stated.
  */
 final class OpenFactsNutrition {
 
@@ -43,11 +43,12 @@ final class OpenFactsNutrition {
         Optional<JsonNode> set = nutrition.isObject() ? chosenSet(nutrition, inMillilitres) : Optional.empty();
         if (set.isPresent()) {
             JsonNode chosen = set.get();
-            boolean perMillilitres = inMillilitres || chosen.path("per").asString("").equals(PER_100_ML);
-            return known(perMillilitres, (name, unit) -> newForm(chosen, name, unit));
+            StatedReference stated = chosen.path("per").asString("").equals(PER_100_ML) ? StatedReference.PER_100_ML
+                    : StatedReference.PER_100_G;
+            return known(inMillilitres || stated == StatedReference.PER_100_ML, stated, (name, unit) -> newForm(chosen, name, unit));
         }
         return nutrition.isObject() ? Optional.empty()
-                : known(inMillilitres, (name, unit) -> oldForm(product.path("nutriments"), name));
+                : known(inMillilitres, null, (name, unit) -> oldForm(product.path("nutriments"), name));
     }
 
     private static Optional<JsonNode> chosenSet(JsonNode nutrition, boolean inMillilitres) {
@@ -82,9 +83,9 @@ final class OpenFactsNutrition {
         return value.isValueNode() ? ServiceTexts.number(value.asString("")) : null;
     }
 
-    private static Optional<ServiceNutrition> known(boolean perMillilitres,
+    private static Optional<ServiceNutrition> known(boolean perMillilitres, @Nullable StatedReference stated,
             BiFunction<String, String, @Nullable BigDecimal> nutrient) {
-        return NutritionOfService.of(perMillilitres, new NutritionValues(
+        return NutritionOfService.of(perMillilitres, stated, new NutritionValues(
                 NutritionOfService.kcal(nutrient.apply("energy-kcal", KILOCALORIE),
                         nutrient.apply("energy-kj", KILOJOULE)),
                 nutrient.apply("fat", GRAM), nutrient.apply("saturated-fat", GRAM),

@@ -28,7 +28,8 @@ public class BarcodeProviderMapper {
         return new BarcodeProviderResponse(view.id(), view.version(), view.name(), view.service(), view.active(),
                 view.sortOrder(), view.timeoutSeconds(), view.contact(),
                 Optional.ofNullable(view.contact()).orElse(ProviderRegistry.PROJECT_ADDRESS), view.address(),
-                view.needsKey(), view.keyStored(), view.headerNames(),
+                view.needsKey(), view.keyStored(), view.headers().stream()
+                        .map(header -> new ProviderHeaderResponse(header.name(), header.valueStored())).toList(),
                 inFieldOrder(view.paths(), ProviderPathResponse::new), lookups.toResponse(view.dataLicence()),
                 lookups.toResponse(view.pictureLicence()));
     }

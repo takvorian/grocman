@@ -1,5 +1,6 @@
 package de.tiktak.grocman.barcode.domain;
 
+import de.tiktak.grocman.barcode.domain.ProviderSecrets.UsableSecrets;
 import de.tiktak.grocman.barcode.persistence.BarcodeLookupCacheRepository;
 import de.tiktak.grocman.barcode.persistence.BarcodeProviderRepository;
 import de.tiktak.grocman.common.domain.OptimisticLocking;
@@ -16,10 +17,10 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +31,6 @@ public class BarcodeProviderService {
     private static final String NAME_FIELD = "name";
     private static final String ORDER_FIELD = "providers";
     private static final String NAME_CONSTRAINT = "uk_barcode_provider_normalized_name";
-    private static final String CACHE_FOREIGN_KEY = "fk_barcode_lookup_cache_provider";
 
     private final BarcodeProviderRepository rows;
     private final BarcodeLookupCacheRepository cache;
@@ -66,7 +66,7 @@ public class BarcodeProviderService {
     @Transactional
     public ProviderView create(ProviderDraft draft) {
         requireFreeName(draft.name(), null);
-        ProviderDraftRules.checkConfigured(draft, null);
+        ProviderDraftRules.checkConfigured(draft, null, UsableSecrets.NONE);
         BarcodeProvider row = BarcodeProvider.configured(draft.name(), rows.maxSortOrder() + 1);
         row.change(draft.active(), draft.timeoutSeconds(), draft.contact());
         save(row); // the secrets are bound to the id
@@ -83,7 +83,7 @@ public class BarcodeProviderService {
      */
     @Transactional
     public ProviderView update(long id, long version, ProviderDraft draft) {
-        BarcodeProvider row = find(id);
+        BarcodeProvider row = findLocked(id);
         OptimisticLocking.verify(version, row);
         if (row.isShipped()) {
             boolean needsKey = registry.service(row).filter(BarcodeLookupProvider::needsKey).isPresent();
@@ -91,7 +91,7 @@ public class BarcodeProviderService {
             draft.key().ifPresent(key -> storeKey(row, key));
         } else {
             requireFreeName(draft.name(), id);
-            ProviderDraftRules.checkConfigured(draft, row);
+            ProviderDraftRules.checkConfigured(draft, row, secrets.usable(row));
             row.rename(draft.name());
             configure(row, draft);
             cache.deleteByProvider(id); // read with other paths or from another address
@@ -101,14 +101,13 @@ public class BarcodeProviderService {
     }
 
     private void configure(BarcodeProvider row, ProviderDraft draft) {
-        Map<String, StoredHeader> stored = row.getHeaders().stream()
-                .collect(Collectors.toMap(header -> UniqueNames.comparisonKey(header.name()), Function.identity()));
+        Map<String, StoredHeader> stored = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        row.getHeaders().forEach(header -> stored.put(header.name(), header));
         List<StoredHeader> headers = new ArrayList<>();
         for (ProviderDraft.Header header : draft.headers()) {
             headers.add(header.value().isPresent()
                     ? secrets.encryptHeader(row.getId(), header.name(), header.value().value())
-                    : new StoredHeader(header.name(),
-                            stored.get(UniqueNames.comparisonKey(header.name())).encryptedValue()));
+                    : new StoredHeader(header.name(), stored.get(header.name()).encryptedValue()));
         }
         Map<LookupField, String> paths = new EnumMap<>(LookupField.class);
         draft.paths().forEach(path -> paths.put(path.field(), path.path().strip()));
@@ -148,21 +147,22 @@ public class BarcodeProviderService {
      */
     @Transactional
     public void delete(long id, long version) {
-        BarcodeProvider row = find(id);
+        BarcodeProvider row = findLocked(id);
         OptimisticLocking.verify(version, row);
         if (row.isShipped()) {
             throw new BusinessRuleException(ErrorCodes.BARCODE_PROVIDER_NOT_DELETABLE);
         }
         cache.deleteByProvider(id);
-        try {
-            rows.delete(row);
-            rows.flush();
-        } catch (DataIntegrityViolationException rejected) {
-            if (UniqueViolations.isViolated(rejected, CACHE_FOREIGN_KEY)) {
-                throw new ConflictException(ErrorCodes.CONCURRENT_MODIFICATION); // it answered at this very moment
-            }
-            throw rejected;
-        }
+        rows.delete(row);
+        rows.flush();
+    }
+
+    /**
+     * The service, locked: {@link LookupCache} locks it as well, so an answer that arrives at this very moment is
+     * either stored before the change forgets it, or not stored any more.
+     */
+    private BarcodeProvider findLocked(long id) {
+        return rows.findForUpdateById(id).orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
     }
 
     private BarcodeProvider find(long id) {
@@ -189,11 +189,13 @@ public class BarcodeProviderService {
     private ProviderView view(BarcodeProvider row) {
         Optional<BarcodeLookupProvider> service = registry.service(row);
         String address = row.getAddress();
+        UsableSecrets usable = secrets.usable(row);
         boolean needsKey = address == null ? service.filter(BarcodeLookupProvider::needsKey).isPresent()
                 : ServiceAddress.needsKey(address);
         return new ProviderView(row.getId(), row.getVersion(), row.getName(), row.getService(), row.isActive(),
                 row.getSortOrder(), row.getTimeoutSeconds(), row.getContact(), address, needsKey,
-                row.getEncryptedKey() != null, row.getHeaders().stream().map(StoredHeader::name).toList(),
+                usable.key(), row.getHeaders().stream().map(StoredHeader::name)
+                        .map(name -> new ProviderView.Header(name, usable.headerNames().contains(name))).toList(),
                 row.getPaths(), service.map(BarcodeLookupProvider::dataLicence).orElse(null),
                 service.map(BarcodeLookupProvider::pictureLicence).orElse(null));
     }

@@ -27,9 +27,9 @@ public class BarcodeProvider extends BaseEntity {
 
     public static final int NAME_MAX_LENGTH = 100;
     public static final int CONTACT_MAX_LENGTH = 200;
-    /** Longest key or header value; encrypted and in Base64 it fits {@value #ENCRYPTED_MAX_LENGTH} characters. */
-    public static final int SECRET_MAX_LENGTH = 500;
-    static final int ENCRYPTED_MAX_LENGTH = 1000;
+    /** Longest key or header value, enough for a signed token (JWT); encrypted and in Base64 it fits {@value #ENCRYPTED_MAX_LENGTH} characters. */
+    public static final int SECRET_MAX_LENGTH = 4096;
+    static final int ENCRYPTED_MAX_LENGTH = 5600;
     /** FM-BC-3. */
     static final int DEFAULT_TIMEOUT_SECONDS = 3;
     public static final int MIN_TIMEOUT_SECONDS = 1;
@@ -38,7 +38,7 @@ public class BarcodeProvider extends BaseEntity {
     public static final int PATH_MAX_LENGTH = JsonPath.MAX_LENGTH;
     public static final int MOST_HEADERS = 10;
     public static final int MOST_PATHS = 20;
-    private static final int SERVICE_MAX_LENGTH = 50;
+    static final int SERVICE_MAX_LENGTH = 50;
     private static final int FIELD_MAX_LENGTH = 30;
     private static final int BATCH_SIZE = 50;
 

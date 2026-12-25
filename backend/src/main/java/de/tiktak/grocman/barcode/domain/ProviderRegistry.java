@@ -5,11 +5,11 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.NotFoundException;
 import java.time.Duration;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.boot.info.BuildProperties;
@@ -64,14 +64,14 @@ public class ProviderRegistry {
     }
 
     private Optional<ReadyProvider> ready(BarcodeProvider row) {
-        Map<String, String> headers = new HashMap<>();
+        Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         row.getHeaders().forEach(header -> headers.put(header.name(), secrets.value(row.getId(), header)));
         boolean headerLost = headers.values().stream().anyMatch(Objects::isNull);
         headers.values().removeIf(Objects::isNull);
         String key = secrets.key(row).orElse(null);
         ProviderAccess access = new ProviderAccess(userAgent(row), Duration.ofSeconds(row.getTimeoutSeconds()), key);
         return (row.isShipped() ? service(row) : Optional.of(configured(row, headers)))
-                .map(provider -> new ReadyProvider(row.getId(), row.getName(), provider, access,
+                .map(provider -> new ReadyProvider(row.getId(), row.getVersion(), row.getName(), provider, access,
                         headerLost || provider.needsKey() && key == null,
                         Optional.ofNullable(row.getAddress()).orElse("")));
     }

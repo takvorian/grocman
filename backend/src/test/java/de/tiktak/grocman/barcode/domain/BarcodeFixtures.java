@@ -8,7 +8,8 @@ import java.nio.charset.StandardCharsets;
 /**
  * Answers of barcode services in {@code src/test/resources/barcode}. The {@code off-…} and {@code obf-…} files are real
  * answers of the Open Food Facts family fetched once (data: ODbL 1.0), except {@code off-incomplete} and
- * {@code off-without-name}, which are written by hand like {@code configured-found}.
+ * {@code off-without-name}, which are written by hand like {@code configured-found}, and
+ * {@code off-prepared}: the recorded drink whose set per 100 ml is marked as for the prepared product.
  */
 public final class BarcodeFixtures {
 

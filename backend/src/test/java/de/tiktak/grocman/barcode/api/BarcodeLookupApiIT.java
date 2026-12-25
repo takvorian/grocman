@@ -18,6 +18,8 @@ import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.ParallelRequests;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -209,15 +211,35 @@ class BarcodeLookupApiIT {
         assertThat(web.hosts()).containsExactly(FakeWeb.FOOD, FakeWeb.BEAUTY);
     }
 
-    @Test // D34 (c): a service that is switched off is never asked, and "elsewhere" is not kept as "not found"
+    @Test // D34 (c), (d): a service that is switched off is never asked; that it has the product is asked for once
     void anInactiveDatabase_isNotAsked() throws Exception {
         String barcode = newBarcode();
         deactivate(BEAUTY);
         web.answer(FakeWeb.FOOD, 404, BarcodeFixtures.read("off-elsewhere-beauty"));
 
-        assertThat(api.lookUp(barcode).get("status").asString()).isEqualTo("NOT_FOUND");
-        assertThat(attempts(api.lookUp(barcode))).containsExactly(FOOD + ":OTHER_SERVICE");
-        assertThat(web.hosts()).containsExactly(FakeWeb.FOOD, FakeWeb.FOOD);
+        JsonNode first = api.lookUp(barcode);
+        JsonNode second = api.lookUp(barcode);
+
+        assertThat(first.get("status").asString()).isEqualTo("NOT_FOUND");
+        assertThat(attempts(first)).containsExactly(FOOD + ":OTHER_SERVICE");
+        assertThat(second.get("status").asString()).isEqualTo("NOT_FOUND");
+        assertThat(attempts(second)).containsExactly(FOOD + ":OTHER_SERVICE*");
+        assertThat(web.hosts()).containsExactly(FakeWeb.FOOD);
+    }
+
+    @Test // D34 (c): switched on again, or reachable again, it is asked directly
+    void aRememberedDetour_leadsToTheOtherDatabase() throws Exception {
+        String barcode = newBarcode();
+        web.answer(FakeWeb.FOOD, 404, BarcodeFixtures.read("off-elsewhere-beauty"));
+
+        JsonNode failed = api.lookUp(barcode);
+        web.answer(FakeWeb.BEAUTY, 200, BarcodeFixtures.read("obf-found"));
+        JsonNode found = api.lookUp(barcode);
+
+        assertThat(failed.get("status").asString()).isEqualTo("UNAVAILABLE");
+        assertThat(attempts(found)).containsExactly(FOOD + ":OTHER_SERVICE*", BEAUTY + ":FOUND");
+        assertThat(attempts(api.lookUp(barcode))).containsExactly(BEAUTY + ":FOUND*");
+        assertThat(web.hosts()).containsExactly(FakeWeb.FOOD, FakeWeb.BEAUTY, FakeWeb.BEAUTY);
     }
 
     @Test // FM-BC-3, D34 (d): the next one is asked, and an error is not kept
@@ -279,14 +301,38 @@ class BarcodeLookupApiIT {
         assertThat(web.requests()).isEmpty();
     }
 
-    @Test // FM-BC-3: the same barcode scanned twice at once
-    void parallelLookups_allGetTheAnswer() throws Exception {
+    @Test // FM-BC-3, FM-BC-5: the same barcode scanned several times at once costs one request of the 15
+    void parallelLookups_allGetTheAnswerOfOneRequest() throws Exception {
         String barcode = newBarcode();
         web.answer(FakeWeb.FOOD, 200, BarcodeFixtures.read("off-found-100g"));
 
         assertThat(ParallelRequests.run(6, () -> api.lookUp(barcode).get("status").asString()))
                 .containsOnly("FOUND");
         assertThat(attempts(api.lookUp(barcode))).containsExactly(FOOD + ":FOUND*");
+        assertThat(web.requests()).hasSize(1);
+    }
+
+    @Test // FM-BC-3: different barcodes at once, every answer is kept
+    void parallelLookupsOfDifferentBarcodes_areAllKept() throws Exception {
+        List<String> barcodes = Stream.generate(LookupClient::newBarcode).limit(6).toList();
+        web.answer(FakeWeb.FOOD, 200, BarcodeFixtures.read("off-found-100g"));
+
+        ParallelRequests.run(barcodes.stream().<Callable<JsonNode>>map(barcode -> () -> api.lookUp(barcode))
+                .toList());
+
+        for (String barcode : barcodes) {
+            assertThat(attempts(api.lookUp(barcode))).containsExactly(FOOD + ":FOUND*");
+        }
+    }
+
+    @Test // D34 (e), FM-NU-2: per 100 g for a drink; the user is told and can correct it
+    void theReferenceAmountOfTheService_isNamed() throws Exception {
+        web.answer(FakeWeb.FOOD, 200, BarcodeFixtures.read("off-prepared"));
+
+        JsonNode nutrition = api.lookUp(newBarcode()).get("suggestion").get("nutrition");
+
+        assertThat(nutrition.get("reference").get("unit").get("abbreviation").asString()).isEqualTo("ml");
+        assertThat(nutrition.get("statedReference").asString()).isEqualTo("PER_100_G");
     }
 
     @Test // Q-SEC-5: only who may create products

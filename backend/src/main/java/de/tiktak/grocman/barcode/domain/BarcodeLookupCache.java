@@ -7,8 +7,8 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a service said about a barcode (FM-BC-3): found or not found, never a failure (D34 (d)). A technical record,
- * replaced and deleted without a trace; {@link LookupCache} is the only user.
+ * What a service said about a barcode (FM-BC-3): found, not found or found elsewhere, never a failure (D34 (c), (d)). A
+ * technical record, replaced and deleted without a trace; {@link LookupCache} is the only user.
  */
 @Entity
 public class BarcodeLookupCache extends BaseEntity {
@@ -25,19 +25,25 @@ public class BarcodeLookupCache extends BaseEntity {
     @Column(nullable = false, updatable = false)
     private Instant fetchedAt;
 
-    /** JSON of {@link ServiceProduct}; {@code null}: not found. */
+    /** JSON of {@link ServiceProduct}; {@code null}: the service does not have it. */
     @Column(updatable = false, length = PRODUCT_MAX_LENGTH)
     private @Nullable String product;
+
+    /** Identifier of the service of the family that has the product. */
+    @Column(updatable = false, length = BarcodeProvider.SERVICE_MAX_LENGTH)
+    private @Nullable String otherService;
 
     protected BarcodeLookupCache() {
         // JPA
     }
 
-    BarcodeLookupCache(long providerId, String barcode, Instant fetchedAt, @Nullable String product) {
+    BarcodeLookupCache(long providerId, String barcode, Instant fetchedAt, @Nullable String product,
+            @Nullable String otherService) {
         this.providerId = providerId;
         this.barcode = barcode;
         this.fetchedAt = fetchedAt;
         this.product = product;
+        this.otherService = otherService;
     }
 
     public Long getProviderId() {
@@ -54,5 +60,9 @@ public class BarcodeLookupCache extends BaseEntity {
 
     public @Nullable String getProduct() {
         return product;
+    }
+
+    public @Nullable String getOtherService() {
+        return otherService;
     }
 }
