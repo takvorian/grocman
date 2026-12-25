@@ -30,12 +30,15 @@ const statusId = computed(() => `${props.id}-status`);
 const errorsId = computed(() => `${props.id}-errors`);
 const removing = computed(() => value.value.change === 'REMOVE');
 const typing = computed(() => value.value.change === 'REPLACE' || (props.state === 'none' && !removing.value));
+/** Nothing is stored: a plain input, without anything to say about a stored value. */
+const plain = computed(() => typing.value && props.state === 'none');
+const inputHint = computed(() => {
+  const about = t('web.barcodeSettings.credential.hint');
+  return plain.value && props.hint !== undefined ? `${props.hint} ${about}` : about;
+});
 const status = computed(() => {
   if (removing.value) {
     return t('web.barcodeSettings.credential.removed');
-  }
-  if (props.state === 'none') {
-    return t('web.barcodeSettings.credential.none');
   }
   if (typing.value) {
     return t('web.barcodeSettings.credential.replaced');
@@ -63,22 +66,24 @@ async function choose(next: CredentialInput): Promise<void> {
 </script>
 
 <template>
-  <div class="credential" role="group" :aria-labelledby="labelId">
-    <span :id="labelId" class="credential__label">{{ label }}</span>
-    <span :id="statusId" class="credential__status" :class="{ 'credential__status--problem': state === 'unreadable' }">
+  <div class="credential" :role="plain ? undefined : 'group'" :aria-labelledby="plain ? undefined : labelId">
+    <span v-if="!plain" :id="labelId" class="credential__label">{{ label }}</span>
+    <span v-if="!plain" :id="statusId" class="credential__status"
+      :class="{ 'credential__status--problem': state === 'unreadable' }">
       {{ status }}
     </span>
     <UiTextField v-if="typing" :id="id" v-model="text" type="password" autocomplete="new-password" :spellcheck="false"
-      autocapitalize="off" :label="t('web.barcodeSettings.credential.newValue', [label])" :errors="errors"
-      :hint="t('web.barcodeSettings.credential.hint')" @blur="emit('blur')" />
-    <small v-if="hint !== undefined" class="credential__hint">{{ hint }}</small>
+      autocapitalize="off" :label="plain ? label : t('web.barcodeSettings.credential.newValue', [label])"
+      :errors="errors" :hint="inputHint" @blur="emit('blur')" />
+    <small v-if="hint !== undefined && !plain" class="credential__hint">{{ hint }}</small>
     <div v-if="!typing || canKeep || canRemove" class="credential__actions">
       <UiButton v-if="!typing && !removing" :id="id" variant="secondary" icon="edit"
         :aria-describedby="errors.length > 0 ? `${statusId} ${errorsId}` : statusId"
         :label="t('web.barcodeSettings.credential.change')" @click="choose(replaceWith(''))" />
       <UiButton v-if="canKeep" :id="removing ? id : undefined" variant="secondary" icon="undo"
-        :aria-describedby="statusId" :label="t('web.barcodeSettings.credential.keep')" @click="choose(KEEP)" />
-      <UiButton v-if="canRemove" variant="secondary" icon="delete" :aria-describedby="statusId"
+        :aria-describedby="removing ? statusId : undefined"
+        :label="t('web.barcodeSettings.credential.keep')" @click="choose(KEEP)" />
+      <UiButton v-if="canRemove" variant="secondary" icon="delete" :aria-describedby="plain ? undefined : statusId"
         :label="t('web.barcodeSettings.credential.remove')" @click="choose(REMOVE)" />
     </div>
     <FieldErrors v-if="!typing" :id="errorsId" :errors="errors" />

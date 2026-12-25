@@ -16,7 +16,7 @@ import { allDynamicKeys } from './dynamicKeys';
 const KEY = /^(?:web|common)(?:\.[A-Za-z0-9_]+){2,}$/;
 const ANONYMOUS_KEY = /^(web\.login\.|common\.app\.)/;
 /** Text files of the web app (`web-<area>_en.properties`): every text in them must be used. */
-const WEB_TEXT_FILE = /^web-[A-Za-z0-9-]+_en\.properties$/;
+const WEB_TEXT_FILE = /^web-[a-z0-9-]+_en\.properties$/;
 
 function keysInCode(code: string): string[] {
   return stringLiterals(code).filter((literal) => KEY.test(literal));

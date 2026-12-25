@@ -25,8 +25,6 @@ const HIDDEN = '***';
 
 const test = computed(() => props.result?.test);
 const values = computed(() => (test.value === undefined ? [] : valueLines(props.service, test.value, t)));
-/** A shipped service has no paths: only its suggestion says what was read. */
-const showsValues = computed(() => values.value.length > 0 || test.value?.suggestion === undefined);
 const suggestion = computed(() => (test.value?.suggestion === undefined ? []
   : suggestionLines(test.value.suggestion, t, format)));
 const raw = computed(() => test.value?.raw);
@@ -43,7 +41,7 @@ const status = computed(() => {
   <p class="test-result__outcome" role="status">{{ status }}</p>
   <div v-if="test !== undefined" class="test-result" :class="{ 'test-result--outdated': running }" :aria-busy="running">
     <div class="test-result__column">
-      <section v-if="showsValues" :aria-labelledby="`${id}-values`">
+      <section :aria-labelledby="`${id}-values`">
         <h3 :id="`${id}-values`" class="test-result__heading">{{ t('web.barcodeSettings.test.values') }}</h3>
         <p v-if="values.length === 0" class="test-result__note">{{ t('web.barcodeSettings.test.valuesNone') }}</p>
         <dl v-else class="test-result__lines">
@@ -64,7 +62,7 @@ const status = computed(() => {
         </dl>
       </section>
     </div>
-    <section class="test-result__column" :aria-labelledby="`${id}-raw`">
+    <section class="test-result__column test-result__column--answer" :aria-labelledby="`${id}-raw`">
       <h3 :id="`${id}-raw`" class="test-result__heading">{{ t('web.barcodeSettings.test.raw') }}</h3>
       <p v-if="raw === undefined" class="test-result__note">{{ t('web.barcodeSettings.test.rawNone') }}</p>
       <template v-else>
@@ -102,6 +100,13 @@ const status = computed(() => {
   flex-direction: column;
   gap: var(--app-space-3);
   min-width: 0;
+}
+
+/* stays beside the values while a long list of them scrolls */
+.test-result__column--answer {
+  position: sticky;
+  top: 0;
+  align-self: start;
 }
 
 .test-result__heading {
