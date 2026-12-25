@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, shallowRef, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, shallowRef } from 'vue';
 import { isApiError, type BarcodeCreateRequest } from '@/api';
-import { decimal, maxLength, positive, required, type Validator } from '@/shared/form';
+import { decimal, maxLength, required } from '@/shared/form';
 import { fromApiNumber, installationCurrency, toApiNumber } from '@/shared/format';
-import { textKey, useText } from '@/shared/i18n';
+import { useText } from '@/shared/i18n';
 import { RecordDialog, ReferenceFailure, useRecordDialog, useReferenceList } from '@/shared/record';
 import { UiDecimalField, UiMessage, UiSelectField, UiTextArea, UiTextField } from '@/shared/ui';
 import { loadAllUnits } from '@/shared/units';
 import { barcodeOf, isBarcode, validBarcode } from './barcodeCodes';
+import { amountRules, contentComplete, useContentPair } from './barcodeContent';
 import {
   BARCODE_NOT_UNIQUE, createBarcode, findBarcode, loadBarcode, updateBarcode, type Barcode, type BarcodeOwner,
 } from './barcodesApi';
@@ -15,7 +16,7 @@ import { AMOUNT, BARCODE_NOTE_MAX_LENGTH, PRICE } from './limits';
 import { loadStores, type Product } from './productsApi';
 import { useRecordChoice } from './recordChoice';
 import { ProductsRoute, ProductTabName } from './routeNames';
-import { scannerInput } from './scannerInput';
+import { contentOf, isInput, putBack, scannerInput, type InputContent } from './scannerInput';
 
 /**
  * W04.4, FM-P-4: a barcode of a product, new or changed. A hand scanner types the code and sends Enter, wherever the focus
@@ -46,11 +47,6 @@ interface BarcodeForm {
   note: string;
 }
 
-/** D40 (d): an amount without a unit, or a unit without an amount, says nothing. */
-const contentComplete = (other: 'amount' | 'unitId'): Validator => (value, { values }) =>
-  (value === '' && (values as BarcodeForm)[other] !== ''
-    ? { code: 'CONTENT_INCOMPLETE', key: textKey('web.products.barcodes.contentIncomplete') } : undefined);
-
 /** Every field: the server replaces the barcode as a whole, so what is left out here would be cleared. */
 function requestBody(values: BarcodeForm): BarcodeCreateRequest {
   return {
@@ -70,7 +66,7 @@ const dialog = useRecordDialog<Barcode, BarcodeForm>({
   initial: { barcode: '', amount: '', unitId: '', storeId: '', lastPrice: '', note: '' },
   rules: {
     barcode: [required(), validBarcode],
-    amount: [contentComplete('unitId'), decimal(AMOUNT), positive(textKey('web.products.amountPositive'))],
+    amount: amountRules('unitId'),
     unitId: [contentComplete('amount'), (...value) => unitChoice.available(...value)],
     storeId: [(...value) => storeChoice.available(...value)],
     lastPrice: [decimal({ ...PRICE, min: 0 })],
@@ -164,27 +160,9 @@ async function codeEntered(): Promise<void> {
   codeInput()?.select();
 }
 
-type InputElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-const isInput = (target: EventTarget | null): target is InputElement => target instanceof HTMLInputElement
-  || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
-
-/** What stands in an element, as typed: also what is no number yet. */
-interface Content {
-  element: InputElement;
-  text: string;
-}
-
-/** As if the user had typed it: the field tells its form. */
-function putBack({ element, text }: Content): void {
-  if (element.value !== text) {
-    element.value = text;
-    element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
-  }
-}
-
-const noticeScan = scannerInput<Content | undefined>({
+const noticeScan = scannerInput<InputContent | undefined>({
   isBlocked: () => form.busy.value,
-  before: (target) => (isInput(target) && target !== codeInput() ? { element: target, text: target.value } : undefined),
+  before: (target) => (target === codeInput() ? undefined : contentOf(target)),
   scanned(scan, before) {
     if (before !== undefined) {
       putBack(before);
@@ -216,14 +194,7 @@ function keyPressed(event: KeyboardEvent): void {
   }
 }
 
-/** "Amount and unit" stands at the one that is missing, but clearing the other one mends it too. */
-watch(() => [form.values.amount, form.values.unitId], () => {
-  for (const [field, value] of [['amount', form.values.amount], ['unitId', form.values.unitId]] as const) {
-    if (value === '' && form.errorsOf(field).length > 0) {
-      form.set(field, value);
-    }
-  }
-});
+useContentPair(form, 'amount', 'unitId');
 
 const title = computed(() => (record.value === undefined ? t('web.products.barcodes.newTitle', [props.product.name])
   : t('web.products.barcodes.editTitle', [props.product.name])));
