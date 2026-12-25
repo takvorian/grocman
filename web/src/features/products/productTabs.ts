@@ -5,7 +5,10 @@ import type { ProductEntries } from './productEntries';
 import type { Product } from './productsApi';
 import { ProductTabName } from './routeNames';
 
-/** A tab of a product: its component gets the props `product: Product` and `page: ProductPage`. */
+/**
+ * A tab of a product: its component gets the props `product: Product` and `page: ProductPage`. The product is the newest
+ * one the page has read; only the master data get the one their form was loaded with.
+ */
 export interface ProductTab {
   /** In the address: `/products/7?tab=<name>`; the first tab goes without. */
   name: string;

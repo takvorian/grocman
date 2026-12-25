@@ -18,7 +18,7 @@ import type { ProductPage } from './productPage';
 import { deleteProduct, loadProduct, updateProduct, type Product } from './productsApi';
 import { PRODUCT_TABS } from './productTabs';
 import ProductTags from './ProductTags.vue';
-import { ProductsRoute } from './routeNames';
+import { ProductsRoute, ProductTabName } from './routeNames';
 
 /**
  * W04: one product – its name, tags and state, the actions "copy" and "delete" (W04.7: one that is in use is
@@ -175,7 +175,7 @@ const page: ProductPage = {
       </UiMessage>
       <RecordMessage :changes="changes" :actions="actions" />
       <UiTabs :model-value="tab.name" :tabs="tabs" :label="t('web.products.tab.label')" @update:model-value="showTab">
-        <component :is="tab.component" :product="product" :page="page" />
+        <component :is="tab.component" :product="tab.name === ProductTabName.DATA ? product : current" :page="page" />
       </UiTabs>
     </div>
   </template>
