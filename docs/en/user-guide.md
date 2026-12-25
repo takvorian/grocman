@@ -67,7 +67,75 @@ To be written with milestone M1.
 
 ### W06 Food – bulk editing
 
-To be written with milestone M1.
+"Edit many" in the list of products opens a table in which many products are changed at once. It needs the permission
+to change master data.
+
+**Columns.** Every field of the master data has a column: general fields, tags, short label text, quantities, storage,
+shelf life and nutrition values. "Column set" shows the columns of one topic or all of them; "Columns" shows and hides
+single ones. A choice of your own can be kept with "Save as set" under a name and deleted again. The page remembers
+the columns, the order, the filters and the page size for each user.
+
+**Keyboard and mouse.**
+
+- The arrow keys move from cell to cell; the first click goes to a cell, a second one edits it.
+- Typing replaces the content, F2 amends it, Delete empties the cell. In "Description", Alt+Enter breaks the line.
+- Enter keeps the input and goes down, Tab goes to the next cell that can be changed, Escape drops the input.
+- Space switches between "Yes" and "No" and opens a list of choices. Where several can be chosen, Space adds and
+  removes.
+- In a list of choices, typing narrows the list. What the text names exactly comes first, for example "g" for the
+  gram; Enter and Tab take the marked entry. Clicking elsewhere takes an entry only if its name is typed in full,
+  otherwise the cell keeps its value.
+- Ctrl+Z or "Undo" takes back the last step, a pasted range or a field set for a selection as a whole.
+- Escape and then Tab leaves the table.
+
+**Copying and pasting.** Ctrl+C copies the content of one cell. Ctrl+V pastes a range copied from a spreadsheet,
+starting at the current cell. Numbers are read in the language of the user interface: in English with a decimal point,
+in German with a decimal comma. Groups, units, locations and other choices are named by their name, units also by
+their abbreviation, several tags separated by commas; a tag whose name itself contains a comma, a semicolon or a
+quotation mark is copied in quotation marks. Pasted cells are judged together, by what all of them make of the
+products. The line above the table says how many cells were pasted, lay outside the table or could not be changed.
+What cannot be read stays in its cell as it was pasted and is marked as an error.
+
+**One field for many products.** Select rows in the first column, with the Shift key a range of them, or all rows on
+this page. Then choose the field and the new value above the table and press "Apply to selection". Tags can be added,
+removed or replaced. The selection holds only on the page shown and ends when you turn it. A value that is not valid
+is refused at its field and set nowhere. If the change also empties other cells, the line above the table says how
+many, even if their columns are hidden.
+
+**Cells that cannot be changed** are hatched and say why:
+
+- the days of the shelf life while the product never expires;
+- the days for chilling while no chilling is chosen;
+- the minimum stock and the setting for opened packages while the stock is not tracked;
+- the parent product while the product is itself the parent of others, because there is only one level.
+
+A value that is no longer possible after a change is emptied with it, for example the days when "Never expires"
+becomes "Yes". Undoing the change brings it back.
+
+**Saving.** Changed cells are marked and counted; they stay open while you search, sort or turn the page, and "Show
+changed only" lists their products. "Save" sends all of them together: either everything is saved or nothing. If
+something is wrong, a list above the table names the cells, and each entry leads to its cell. The server checks in
+several steps, so a correction can bring up further cells. Implausible nutrition values are saved, but named
+afterwards. At most 500 products can be saved together. With more, the page asks first and saves the first 500; the
+others stay open until you save again, and if a later step is refused, the earlier ones stay saved.
+
+**If someone else has changed the same products,** nothing is saved. The table then shows their current state with
+your changes on top. Every value of others that saving would replace is listed with that value: take the other value,
+or save again. The list also names values that a change of yours empties, for example days that someone else has
+entered while you set "Never expires" to "Yes"; to keep those, take back your own change. A cell stays listed until it
+shows the value of the other user or is saved, even if you undo a step or enter something else. As long as there are
+such cells, "Save" asks first and says how many they are.
+
+The other way round, a value of someone else can rule out an entry of yours, for example days that you have entered
+while they set "Never expires" to "Yes". Such an entry is not sent. It is listed with what you had entered and the
+value that rules it out, also after a later save, until you dismiss it. If you change the other value back, your entry
+is an open change again.
+
+The changes to a product that was deleted meanwhile can only
+be dropped. If the current state cannot be read, the page says so and offers "Try again"; your changes stay.
+
+**Leaving.** "Discard changes", leaving the page, signing out and closing the tab ask first while changes are open
+or entries that were ruled out are still listed.
 
 ### W07 Units and conversions
 

@@ -169,6 +169,11 @@ export function createViewMemory(viewKey: string, options: ViewMemoryOptions): V
   };
 }
 
+/** Whether the server stores the state as it is, its filters aside: they may be dropped, nothing else. */
+export function fitsViewMemory(content: Record<string, unknown>): boolean {
+  return JSON.stringify({ ...content, filters: undefined }).length <= VIEW_CONTENT_MAX_LENGTH;
+}
+
 /** A state too large for the server keeps its sort, size and columns and drops its filters (long texts). */
 function withinLimit(content: Record<string, unknown>): Record<string, unknown> {
   if (JSON.stringify(content).length <= VIEW_CONTENT_MAX_LENGTH) {
