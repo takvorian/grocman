@@ -17,6 +17,14 @@ final class AddressRules {
     /** This network, this machine, link-local, protocol assignments, documentation, benchmarks, multicast, reserved. */
     private static final List<Range> NEVER_V4 = ranges("0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "192.0.0.0/24",
             "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4");
+    /**
+     * Addresses at which cloud hosts serve machines their credentials or settings, outside the ranges above. In the
+     * public range: Azure (platform host). In the shared range: Alibaba Cloud.
+     */
+    private static final List<Range> CLOUD_HOSTS_V4 = ranges("168.63.129.16/32", "100.100.100.200/32");
+    /** The same, all in the range of home networks: AWS (metadata, containers, DNS), Google, Oracle, Scaleway, Akamai. */
+    private static final List<Range> CLOUD_HOSTS_V6 = ranges("fd00:ec2::/32", "fd20:ce::254/128",
+            "fd00:c1::a9fe:a9fe/128", "fd00:42::42/128", "fd00:a9fe:a9fe::1/128");
     /** Private networks and the shared address space of providers (also used by VPNs such as Tailscale). */
     private static final List<Range> HOME_V4 = ranges("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
             "100.64.0.0/10");
@@ -40,7 +48,7 @@ final class AddressRules {
     }
 
     private static boolean isPermittedV4(byte[] bytes, NetworkScope scope) {
-        return !contains(NEVER_V4, bytes) && (scope == NetworkScope.HOME_NETWORK || !contains(HOME_V4, bytes));
+        return !contains(NEVER_V4, bytes) && !contains(CLOUD_HOSTS_V4, bytes) && (scope == NetworkScope.HOME_NETWORK || !contains(HOME_V4, bytes));
     }
 
     private static boolean isPermittedV6(byte[] bytes, NetworkScope scope) {
@@ -51,7 +59,8 @@ final class AddressRules {
             return isPermittedV4(embedded(bytes, SIX_TO_FOUR_IPV4_OFFSET), scope);
         }
         return PUBLIC_V6.contains(bytes) && !contains(NEVER_V6, bytes)
-                || scope == NetworkScope.HOME_NETWORK && HOME_V6.contains(bytes);
+                || scope == NetworkScope.HOME_NETWORK && HOME_V6.contains(bytes)
+                        && !contains(CLOUD_HOSTS_V6, bytes);
     }
 
     private static byte[] embedded(byte[] bytes, int offset) {

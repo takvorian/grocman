@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.InetAddress;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** FM-BC-6, FM-P-9: which addresses outbound requests may reach. */
@@ -20,6 +21,38 @@ class AddressRulesTest {
     void thisMachineLinkLocalAndReservedAddresses_areNeverReached(String address) throws Exception {
         assertThat(permitted(address, NetworkScope.PUBLIC)).isFalse();
         assertThat(permitted(address, NetworkScope.HOME_NETWORK)).isFalse();
+    }
+
+    @ParameterizedTest // where cloud hosts hand out credentials and settings, whatever range the address is in
+    @CsvSource(delimiter = '|', textBlock = """
+            169.254.169.254          | AWS, Azure, Google, Oracle, DigitalOcean, Hetzner, OpenStack
+            169.254.170.2            | AWS containers (ECS)
+            169.254.170.23           | AWS containers (EKS)
+            169.254.42.42            | Scaleway
+            168.63.129.16            | Azure platform host
+            ::ffff:168.63.129.16     | the same, as IPv6
+            64:ff9b::a83f:8110       | the same, through NAT64
+            2002:a83f:8110::         | the same, through 6to4
+            100.100.100.200          | Alibaba Cloud
+            64:ff9b::6464:64c8       | the same, through NAT64
+            192.0.0.192              | Oracle, formerly
+            fd00:ec2::254            | AWS
+            fd00:ec2::23             | AWS containers (EKS)
+            fd20:ce::254             | Google
+            fd00:c1::a9fe:a9fe       | Oracle
+            fd00:42::42              | Scaleway
+            fd00:a9fe:a9fe::1        | Akamai (Linode)
+            fe80::a9fe:a9fe          | OpenStack
+            """)
+    void metadataAddressesOfCloudHosts_areNeverReached(String address, String host) throws Exception {
+        assertThat(permitted(address, NetworkScope.PUBLIC)).as(host).isFalse();
+        assertThat(permitted(address, NetworkScope.HOME_NETWORK)).as(host).isFalse();
+    }
+
+    @ParameterizedTest // only those
+    @ValueSource(strings = {"100.100.100.201", "fd20:ce::253", "fd00:c1::1", "fd00:42::1", "fd00:a9fe:a9fe::2"})
+    void theirNeighbours_stayInTheHomeNetwork(String address) throws Exception {
+        assertThat(permitted(address, NetworkScope.HOME_NETWORK)).isTrue();
     }
 
     @ParameterizedTest
