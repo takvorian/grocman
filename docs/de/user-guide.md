@@ -67,7 +67,69 @@ Wird mit Meilenstein M1 geschrieben.
 
 ### W06 Lebensmittel – Massenpflege
 
-Wird mit Meilenstein M1 geschrieben.
+„Viele bearbeiten“ in der Liste der Lebensmittel öffnet eine Tabelle, in der sich viele Lebensmittel auf einmal ändern
+lassen. Dafür ist das Recht nötig, Stammdaten zu ändern.
+
+**Spalten.** Jedes Feld der Stammdaten hat eine Spalte: allgemeine Felder, Kennzeichen, Kurztext fürs Etikett, Mengen,
+Lagerung, Haltbarkeit und Nährwerte. „Spaltenauswahl“ zeigt die Spalten eines Themas oder alle; „Spalten“ blendet
+einzelne ein und aus. Eine eigene Zusammenstellung lässt sich mit „Als Auswahl speichern“ unter einem Namen behalten
+und wieder löschen. Die Seite merkt sich Spalten, Reihenfolge, Filter und Seitengröße für jeden Benutzer.
+
+**Tastatur und Maus.**
+
+- Die Pfeiltasten führen von Zelle zu Zelle; der erste Klick geht zu einer Zelle, ein zweiter bearbeitet sie.
+- Tippen ersetzt den Inhalt, F2 ergänzt ihn, Entf leert die Zelle. In „Beschreibung“ bricht Alt+Enter die Zeile um.
+- Enter behält die Eingabe und geht nach unten, Tab geht zur nächsten änderbaren Zelle, Escape verwirft die Eingabe.
+- Die Leertaste wechselt zwischen „Ja“ und „Nein“ und öffnet eine Auswahlliste. Wo mehrere Einträge möglich sind, fügt
+  sie Einträge hinzu und entfernt sie.
+- In einer Auswahlliste grenzt Tippen die Einträge ein. Was der Text genau benennt, steht zuerst, zum Beispiel „g“ für
+  das Gramm; Enter und Tab übernehmen den markierten Eintrag. Ein Klick an eine andere Stelle übernimmt einen Eintrag
+  nur, wenn sein Name vollständig dasteht, sonst behält die Zelle ihren Wert.
+- Strg+Z oder „Rückgängig“ nimmt den letzten Schritt zurück, einen eingefügten Bereich oder ein für eine Auswahl
+  gesetztes Feld als Ganzes.
+- Escape und dann Tab verlässt die Tabelle.
+
+**Kopieren und Einfügen.** Strg+C kopiert den Inhalt einer Zelle. Strg+V fügt einen Bereich aus einer
+Tabellenkalkulation ab der aktuellen Zelle ein. Zahlen werden in der Sprache der Oberfläche gelesen: auf Deutsch mit
+Dezimalkomma, auf Englisch mit Dezimalpunkt. Gruppen, Einheiten, Lagerorte und andere Auswahlen werden mit ihrem Namen
+angegeben, Einheiten auch mit ihrer Abkürzung, mehrere Kennzeichen durch Kommas getrennt. Die Zeile über der Tabelle
+nennt, wie viele Zellen eingefügt wurden, außerhalb der Tabelle lagen oder nicht änderbar waren. Was sich nicht lesen
+lässt, bleibt wie eingefügt in seiner Zelle stehen und ist als Fehler markiert.
+
+**Ein Feld für viele Lebensmittel.** Wählen Sie Zeilen in der ersten Spalte aus, mit der Umschalttaste einen Bereich
+oder alle Zeilen dieser Seite. Wählen Sie dann über der Tabelle das Feld und den neuen Wert und drücken Sie „Auf
+Auswahl anwenden“. Kennzeichen lassen sich hinzufügen, entfernen oder ersetzen. Die Auswahl gilt nur auf der gezeigten
+Seite und endet beim Blättern. Ein ungültiger Wert wird an seinem Feld abgelehnt und nirgends gesetzt. Leert die
+Änderung auch andere Zellen, nennt die Zeile über der Tabelle deren Zahl, auch wenn ihre Spalten ausgeblendet sind.
+
+**Zellen, die sich nicht ändern lassen,** sind schraffiert und nennen den Grund:
+
+- die Tage der Haltbarkeit, solange das Lebensmittel nicht abläuft;
+- die Tage für das Kühlen, solange kein Kühlen gewählt ist;
+- der Mindestbestand und die Einstellung für geöffnete Packungen, solange kein Bestand geführt wird;
+- das übergeordnete Lebensmittel, solange das Lebensmittel selbst anderen übergeordnet ist, denn es gibt nur eine
+  Ebene.
+
+Ein Wert, der nach einer Änderung nicht mehr möglich ist, wird mit ihr geleert, zum Beispiel die Tage, wenn „Läuft
+nicht ab“ auf „Ja“ wechselt. Wird die Änderung zurückgenommen, kommt er wieder.
+
+**Speichern.** Geänderte Zellen sind markiert und werden gezählt; sie bleiben beim Suchen, Sortieren und Blättern
+offen, und „Nur geänderte zeigen“ zeigt ihre Lebensmittel. „Speichern“ sendet alle zusammen: Entweder wird alles
+gespeichert oder nichts. Stimmt etwas nicht, nennt eine Liste über der Tabelle die Zellen, und jeder Eintrag führt zu
+seiner Zelle. Der Server prüft in mehreren Schritten, deshalb kann eine Korrektur weitere Zellen melden. Unplausible
+Nährwerte werden gespeichert, aber danach genannt. Zusammen speichern lassen sich höchstens 500 Lebensmittel. Bei mehr
+fragt die Seite zuerst und speichert die ersten 500; die übrigen bleiben offen, bis Sie erneut speichern, und wird ein
+späterer Schritt abgelehnt, bleiben die früheren gespeichert.
+
+**Hat jemand anderes dieselben Lebensmittel geändert,** wird nichts gespeichert. Die Tabelle zeigt dann deren
+aktuellen Stand mit Ihren Änderungen darüber. Zellen, die beide geändert haben, werden aufgeführt: Übernehmen Sie den
+anderen Wert oder speichern Sie erneut. Bevor Ihre Werte die von anderen ersetzen, fragt die Seite nach und nennt die
+Zahl der betroffenen Zellen. Die Änderungen an einem inzwischen gelöschten Lebensmittel lassen sich nur verwerfen.
+Lässt sich der aktuelle Stand nicht lesen, sagt die Seite das und bietet „Erneut versuchen“ an; Ihre Änderungen
+bleiben.
+
+**Verlassen.** „Änderungen verwerfen“, das Verlassen der Seite, das Abmelden und das Schließen des Tabs fragen zuerst
+nach, solange Änderungen offen sind.
 
 ### W07 Mengeneinheiten und Umrechnungen
 
