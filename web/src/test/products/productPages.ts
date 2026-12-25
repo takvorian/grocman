@@ -40,6 +40,8 @@ export async function renderProduct(id: number, name: string, options: ProductPa
 }
 
 export const section = (name: string) => within(screen.getByRole('region', { name }));
+/** A part of a tab with a list: the scrolling region of its table has the same name and stands inside it. */
+export const listPart = (name: string) => screen.getAllByRole('region', { name })[0] as HTMLElement;
 export const text = (name: string) => screen.getByRole('textbox', { name });
 export const choice = (name: string) => screen.getByRole('combobox', { name });
 export const check = (name: string) => screen.getByRole('checkbox', { name });

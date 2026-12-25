@@ -26,9 +26,10 @@ async function edit(...page: Parameters<typeof renderProduct>) {
 }
 
 describe('the page of a product (W04.1)', () => {
-  it('W04.1, W00.1: name, tags, the tab "master data" and the path to the page', async () => {
+  it('W04.1, W00.1: name, tags, the tabs with the number of their entries and the path to the page', async () => {
     await renderProduct(1, 'Milk');
-    expect(screen.getAllByRole('tab').map((tab) => plain(tab.textContent))).toEqual(['Master data']);
+    await vi.waitFor(() => expect(screen.getAllByRole('tab').map((tab) => plain(tab.textContent)))
+      .toEqual(['Master data', 'Units & conversions (1)', 'Barcodes (2)']));
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Master data');
     expect(within(screen.getByRole('list', { name: 'Tags' })).getByText('Organic')).toHaveStyle({ backgroundColor: '#2E7D32' });
     const path = within(screen.getByRole('navigation', { name: 'Path' }));
@@ -59,6 +60,15 @@ describe('the page of a product (W04.1)', () => {
         tabs.pop();
       }
     });
+
+  it('W04.1, FM-P-4: the numbers in the tabs follow a saved product: without a package unit the conversion goes', async () => {
+    const { user } = await edit(1, 'Milk');
+    const label = () => plain(screen.getAllByRole('tab')[1]?.textContent);
+    await vi.waitFor(() => expect(label()).toBe('Units & conversions (1)'));
+    await user.selectOptions(choice('Purchase unit'), 'Kilogram');
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(label()).toBe('Units & conversions (0)'));
+  });
 
   it('W04.1, W00.7: a product that does not exist says so', async () => {
     await renderProducts('/products/999');

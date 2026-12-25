@@ -9,6 +9,7 @@ import {
 } from '@/shared/ui';
 import { AMOUNT, MAX_DAYS } from './limits';
 import NutritionFields from './NutritionFields.vue';
+import NutritionPerUnit from './NutritionPerUnit.vue';
 import type { ProductChoices } from './productChoices';
 import { DUE_DAYS, type ProductForm } from './productForm';
 import type { Product } from './productsApi';
@@ -108,6 +109,7 @@ function recheckChilling(): void {
   </div>
   <ProductSection :title="t('web.products.nutrition.title')">
     <NutritionFields :form="form" :choices="choices" :product="product" />
+    <NutritionPerUnit v-if="product !== undefined" :product="product" />
   </ProductSection>
 </template>
 

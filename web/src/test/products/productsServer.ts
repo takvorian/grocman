@@ -13,6 +13,11 @@ import {
 import { refusedPicture } from '@/test/masterData/pictures';
 import { installNamedRecords, refusedName } from '@/test/masterData/recordsServer';
 import { household as shops, installStoresServer, type StoresState } from '@/test/stores/storesServer';
+import { contextOf, follow, pathBetween, storedAmount } from '@/test/units/resolution';
+import { installUnitsServer, type ConversionOwners, type StoredUnit } from '@/test/units/unitsServer';
+import {
+  barcodeKey, installBarcodesServer, updateBarcodeConversions, type BarcodesOptions, type StoredBarcode,
+} from './barcodesServer';
 
 /**
  * Test support only: the products API of the backend (ProductController, ProductService, ProductReferenceFinder) as a
@@ -27,6 +32,8 @@ export type StoredProduct = Body & { id: number; version: number; pictureFileId?
 
 export interface ProductsState {
   products: StoredProduct[];
+  /** The barcodes of every product; their conversions are among `locations.units.conversions`. */
+  barcodes: StoredBarcode[];
   locations: LocationsState;
   stores: StoresState;
   keys: KeysState;
@@ -44,6 +51,20 @@ function product(id: number, name: string, stockUnitId: number, extra: Partial<S
   return { ...DEFAULTS, keyIds: [], id, version: 0, name, stockUnitId, stockEntries: 0, ...extra };
 }
 
+const PIECE: StoredUnit = { id: 8, version: 0, name: 'Piece', namePlural: 'Pieces', abbreviation: 'pc', kind: 'COUNT',
+  decimals: 0, active: true };
+
+/** The units with "Piece", the global conversions, one of Cheese (1 Package = 0.25 kg) and one of a barcode of Milk. */
+function storageWithConversions(): LocationsState {
+  const state = storage();
+  const { units, conversions } = state.units;
+  return { ...state, units: { ...state.units, units: [...units, PIECE], conversions: [
+    ...conversions.filter(({ scope }) => scope === 'GLOBAL'),
+    { id: 23, version: 0, scope: 'BARCODE', barcodeId: 11, fromUnitId: 4, factor: 1000, toUnitId: MILLILITRE },
+    { id: 24, version: 0, scope: 'PRODUCT', productId: 3, fromUnitId: 4, factor: 0.25, toUnitId: 2 },
+  ] } };
+}
+
 /** Milk (1, in use), Flour (2, unused), Cheese (3) with its child Gouda (4), Salt (5) and the inactive Crème (6). */
 export function household(): ProductsState {
   return {
@@ -59,7 +80,12 @@ export function household(): ProductsState {
       product(5, 'Salt', GRAM, { stockTracked: false, neverExpires: true }),
       product(6, 'Crème', GRAM, { active: false }),
     ],
-    locations: storage(), stores: shops(), keys: shippedKeys(), nextId: 100,
+    barcodes: [
+      { id: 11, version: 0, productId: 1, barcode: '4001234567893', amount: 1000, unitId: MILLILITRE, storeId: 1,
+        lastPrice: 1.19 },
+      { id: 12, version: 0, productId: 1, barcode: 'MILK-2', note: 'From the farm' },
+    ],
+    locations: storageWithConversions(), stores: shops(), keys: shippedKeys(), nextId: 100,
   };
 }
 
@@ -300,9 +326,20 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
       refAmount: nutrition.refAmount ?? 100, refUnitId: nutrition.refUnitId ?? (liquid ? MILLILITRE : GRAM) } };
   }
 
+  const owners: ConversionOwners = {
+    product: (id) => state.products.find((entry) => entry.id === id),
+    barcode: (id) => state.barcodes.find((entry) => entry.id === id),
+    barcodeWithCode: (code) => state.barcodes.find(({ barcode }) => barcodeKey(barcode) === barcodeKey(code)),
+  };
+  installUnitsServer(server, state.locations.units, owners); // again, now that products and barcodes are known
+  const barcodes: BarcodesOptions = { barcodes: state.barcodes, units: state.locations.units,
+    products: () => state.products, stores: () => state.stores.stores, unitRef, nextId };
+  installBarcodesServer(server, PRODUCTS_PATH, barcodes);
+  installNutrition(server, state, owners, unitRef);
   installList(server, state, (entry) => response(entry, false));
   installNamedRecords<StoredProduct, Body>(server, {
     path: PRODUCTS_PATH, records: () => state.products, inUseCode: 'PRODUCT_IN_USE', violations,
+    changed: ({ id }) => followProduct(barcodes, id),
     refused: ({ name }) => refusedName(name), refusedAfterName, store: stored,
     uses: ({ id, stockEntries }) => stockEntries + childrenOf(id).length, response, nextId,
     created: (id, body) => {
@@ -313,6 +350,54 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
   });
   installPictures(server, state, response, nextId);
   return state;
+}
+
+/** FM-P-4, D40 (f): barcodes and conversions go with their product, those of the barcodes follow its units. */
+function followProduct(options: BarcodesOptions, savedId: number): void {
+  const exists = (id: number | undefined) => options.products().some((entry) => entry.id === id);
+  options.barcodes.splice(0, options.barcodes.length, ...options.barcodes.filter(({ productId }) => exists(productId)));
+  options.units.conversions = options.units.conversions
+    .filter(({ scope, productId }) => scope !== 'PRODUCT' || exists(productId));
+  updateBarcodeConversions(options, ({ productId }) => productId === savedId);
+}
+
+/** `GET /products/{id}/nutrition` (FM-NU-5). */
+function installNutrition(server: FakeServer, state: ProductsState, owners: ConversionOwners,
+  unitRef: (id: number) => UnitRef): void {
+  server.on('GET', new RegExp(`^${PRODUCTS_PATH}/(\\d+)/nutrition$`), (request, match) => {
+    const params = new URL(request.url).searchParams;
+    const found = state.products.find(({ id }) => id === Number(match[1]));
+    if (found === undefined) {
+      return problem(404, 'NOT_FOUND');
+    }
+    const given = state.locations.units.units.find(({ id }) => String(id) === params.get('unit'));
+    if (given === undefined) {
+      return invalid({ field: 'unit', code: 'UNIT_UNKNOWN' });
+    }
+    const context = contextOf(owners, found.id, params.get('barcode'));
+    if (Array.isArray(context)) {
+      return invalid(...context);
+    }
+    const base = { amount: Number(params.get('amount')), unit: unitRef(given.id) };
+    const { nutrition } = found;
+    if (nutrition === undefined) {
+      return jsonResponse({ ...base, computable: false, reason: 'NO_NUTRITION_TABLE' });
+    }
+    const { refAmount = 100, refUnitId = GRAM } = nutrition;
+    const steps = pathBetween(state.locations.units, owners, given.id, refUnitId, context);
+    if (steps === undefined) {
+      return jsonResponse({ ...base, computable: false, reason: 'NO_CONVERSION' });
+    }
+    const converted = follow(steps, base.amount);
+    const values = NUTRIENTS.flatMap((field) => (nutrition[field] === undefined ? []
+      : [[field, storedAmount(nutrition[field] * converted / refAmount)] as const]));
+    if (values.some(([, value]) => value === undefined)) {
+      return jsonResponse({ ...base, computable: false, reason: 'OUT_OF_RANGE' });
+    }
+    const byField = Object.fromEntries(values) as Partial<Record<(typeof NUTRIENTS)[number], number>>;
+    return jsonResponse({ ...base, computable: true, ...byField,
+      energyKj: byField.energyKcal === undefined ? undefined : Math.round(byField.energyKcal * 4.184) });
+  });
 }
 
 /** `GET /products`: the filters of `ProductSpecifications`; products without a value of the sort property come last. */

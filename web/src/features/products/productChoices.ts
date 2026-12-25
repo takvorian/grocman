@@ -1,7 +1,6 @@
 import { computed, watch, type ComputedRef } from 'vue';
 import { isApiError, type KeyResponse, type Ref as RecordRef } from '@/api';
 import type { Form } from '@/shared/form';
-import { useText } from '@/shared/i18n';
 import { useOfferedRecords, useReferenceList, type OfferedRecord, type ReferenceList } from '@/shared/record';
 import type { ChoiceOption } from '@/shared/ui';
 import { loadAllUnits } from '@/shared/units';
@@ -9,6 +8,7 @@ import { REFERENCE_FIELDS, type Availability, type ProductForm, type ReferenceFi
 import {
   loadContainerTypes, loadLocations, loadParentProducts, loadProductGroups, loadStores, loadTags, type Product,
 } from './productsApi';
+import { isRefused, useOfferedLabel } from './recordChoice';
 
 /** The records a product refers to, each read once for all fields that name them. */
 interface ChoiceLists {
@@ -62,7 +62,7 @@ export interface ProductChoices extends Availability {
  */
 export function useProductChoices(form: () => Pick<Form<ProductForm, Product>, 'values' | 'set' | 'touch'>,
   saved: () => Product | undefined): ProductChoices {
-  const { t } = useText();
+  const labelOf = useOfferedLabel();
   const lists: ChoiceLists = {
     units: useReferenceList(loadAllUnits), groups: useReferenceList(loadProductGroups),
     parents: useReferenceList(loadParentProducts), containerTypes: useReferenceList(loadContainerTypes),
@@ -79,18 +79,6 @@ export function useProductChoices(form: () => Pick<Form<ProductForm, Product>, '
   const offered = Object.fromEntries(REFERENCE_FIELDS.map((field) => [field, offeredIn(field)])) as
     Record<ReferenceField, ComputedRef<OfferedRecord[]>>;
   const offeredTags = useOfferedRecords(lists.tags, () => saved()?.keys ?? [], () => form().values.keyIds);
-
-  function labelOf({ name, status }: OfferedRecord): string {
-    if (status === 'active') {
-      return name;
-    }
-    return status === 'inactive' ? t('web.products.choice.inactive', [name]) : t('web.products.choice.gone', [name]);
-  }
-
-  /** A record the list knows and that may not be saved; one that is not in the list (yet) is left to the server. */
-  function isRefused(records: readonly OfferedRecord[], id: string): boolean {
-    return records.some((record) => !record.choosable && String(record.id) === id);
-  }
 
   /** A choice that became unavailable says so at once, and no longer when it is available again. */
   function recheck(path: ReferenceField | 'keyIds', chosen: () => readonly string[],
