@@ -557,9 +557,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   then navigate. A routed page belongs to its path: `/x/7` → `/x/8` creates it anew (a dirty form asks first, the focus
   moves to its `h1`), a change of the query keeps it, so a page with tabs keeps the tab in the query, not in a child
   route. Tabs inside a page are `UiTabs` (the tabs of the shell, which are links to pages, are `AppSectionTabs`); a tab
-  of the product page is one entry in `features/products/productTabs.ts`. Examples `src/test/demo/DemoEditView.vue`,
-  dialog `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests `src/shared/form/useForm.spec.ts`; the demo
-  feature is test support only, never in the build.
+  of the product page is one entry in `features/products/productTabs.ts`. Its component gets the newest product the page
+  has read (only the master data get the one their form was loaded with), calls `page.arrived(heading)` when mounted and
+  `page.entriesChanged()` after a change of its entries, and guards an open dialog with `guardTabDialog`. Examples
+  `src/test/demo/DemoEditView.vue`, dialog `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests
+  `src/shared/form/useForm.spec.ts`; the demo feature is test support only, never in the build.
 - Settings tabs (W23.1): the tab table is `src/app/navigation/sectionTabs.ts` (`SETTINGS_SECTION`, route names fixed
   for all milestones: `settingsGeneral`, `settingsStock`, `settingsShopping`, `settingsCooking`,
   `settingsNotifications`, `settingsBarcode`, `settingsLabels`, `settingsUsers`, `settingsTexts`, `settingsImport`,
@@ -654,7 +656,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `features/states/offeredStates.ts`). Choices that may name inactive or deleted records are built with
   `useOfferedRecords`, a picture beside a record form with `usePictureUpload` (both `@/shared/record`). Defaults of a
   new record are applied once, when their data has loaded, never again when the choices are read again
-  (`features/products/newProduct.ts`).
+  (`features/products/newProduct.ts`). A single reading that a newer one replaces (a result that follows the input) is
+  `useReading` (`@/shared/composables`), shown with `<ReferenceFailure>` when it fails; `useReferenceList` is for
+  choices, which wait for a running read.
 - Two lists of one page that name or count each other (example `features/states/StatesView.vue`): each raises a
   revision when it changes, and the other list reads again on it, its open panel only if what it shows can have
   changed; never through the other's `section.refresh()`, which would answer back and loop.
@@ -672,22 +676,27 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`@/shared/form`) is only for a 409 without `errors` (today `BOOKING_TYPE_ALREADY_ASSIGNED`, `features/keys/keysApi.ts`). A conversion factor is shown with
   `format.amount(factor, unit, 6)`.
 - A dialog that edits different records is rendered with `v-if` and a new `:key` per opening, so that a late answer
-  never reaches the next one; it opens at once, loads what it needs itself, cancels its reads when it closes and
-  closes through `form.confirmDiscard()`, which answers `false` while a save runs, so no own `busy` check is needed
-  (example `features/units/ConversionDialog.vue`). A dialog whose input is no `useForm` (upload, download) uses
-  `useDialogRequest({ messageId, refused, close, abortable })` from `@/shared/form`: `run((signal) => …)`, `busy`, and
-  `close` for the close event and "cancel". It stays open until the answer; with `abortable: true`, only for requests
-  that change nothing on the server, closing aborts the request (examples `features/texts/ExportDialog.vue`,
-  `ImportDialog.vue`).
+  never reaches the next one; it opens at once, loads what it needs itself, cancels its reads when it closes and closes
+  through `form.confirmDiscard()`, which answers `false` while a save runs, so no own `busy` check is needed (example
+  `shared/units/ConversionDialog.vue`). Such a dialog is `useRecordDialog` with `<RecordDialog>`, opened through
+  `useRecordEditing` (`@/shared/record`; example `features/products/BarcodeDialog.vue`): while it saves, nothing typed
+  or pasted changes a field, and after a lost answer (network, timeout, 5xx) the page reads its records again once the
+  user gives up. Conversions are listed and edited only with `ConversionList` and `ConversionDialog` from
+  `@/shared/units`. A dialog whose input is no `useForm` (upload, download) uses `useDialogRequest({ messageId, refused,
+  close, abortable })` from `@/shared/form`: `run((signal) => …)`, `busy`, and `close` for the close event and "cancel".
+  It stays open until the answer; with `abortable: true`, only for requests that change nothing on the server, closing
+  aborts the request (examples `features/texts/ExportDialog.vue`, `ImportDialog.vue`).
 - Focus (Q-UX-1): after an action the focus is never on `body`. `useForm`, `useSettingEntries`, `useDialogRequest`,
-  `useDeletion`, the list pager and `UiMessage` (when it is closed) see to it. Any other action that disables or
-  removes its own control runs in `keepingFocus(action, messageId?)` (`@/shared/composables/focusReturn`;
-  `rememberFocus()` is the part that returns the focus): afterwards the focus is where the user put it, else on the
-  message of the refusal (`messageId` returns its id; the element has `tabindex="-1"` and scrolls into view), else
-  back on the control, else on the enclosing element with `data-focus-home` and a `tabindex` (list, panel, section),
-  else on the page's `h1`. The way back never scrolls. A popup that a control unfolds beside itself closes through
-  `usePopupClosing({ root, isOpen, close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving
-  to a control outside.
+  `useDeletion`, the list pager and `UiMessage` (when it is closed) see to it. Any other action that disables or removes
+  its own control runs in `keepingFocus(action, messageId?)` (`@/shared/composables/focusReturn`; `rememberFocus()` is
+  the part that returns the focus): afterwards the focus is where the user put it, else on the message of the refusal
+  (`messageId` returns its id; the element has `tabindex="-1"` and scrolls into view), else back on the control, else on
+  the enclosing element with `data-focus-home` and a `tabindex` (list, panel, section), else on the page's `h1`. The way
+  back never scrolls. A popup that a control unfolds beside itself closes through `usePopupClosing({ root, isOpen,
+  close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving to a control outside. A dialog that
+  a hand scanner feeds (W04.4): Enter in a field never saves, only the button does; a scan is recognised by
+  `scannerInput` (`features/products`; it moves to `@/shared` with its second user), which takes the whole scan or
+  nothing, puts it into the field of the code wherever the focus is and gives the other field back what it had.
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
