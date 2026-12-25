@@ -10,6 +10,7 @@ import { AppLogo, UiButton, UiDrawer } from '@/shared/ui';
 import AppHeader from './AppHeader.vue';
 import AppNavigation from './AppNavigation.vue';
 import AppSectionTabs from './AppSectionTabs.vue';
+import ProductCreationHost from './ProductCreationHost.vue';
 
 /**
  * W00.1: navigation on the left, header, content. Below 1,024 px the navigation moves into a drawer opened from the
@@ -103,6 +104,7 @@ function keepFocus(): void {
         </RouterView>
       </main>
     </div>
+    <ProductCreationHost />
   </div>
 </template>
 
