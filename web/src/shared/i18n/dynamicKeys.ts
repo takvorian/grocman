@@ -1,7 +1,7 @@
 import {
   PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
-  type KeyTypeResponse, type LocationResponse, type NutritionWarningResponse, type PermissionAreaResponse, type PermissionEntryResponse,
-  type ProductResponse, type TextResponse, type UnitResponse,
+  type KeyTypeResponse, type LocationResponse, type LookupAttemptResponse, type NutritionWarningResponse, type PermissionAreaResponse, type PermissionEntryResponse,
+  type ProductResponse, type SuggestedNutritionResponse, type TextResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -104,6 +104,30 @@ type MissingNutritionWarning = Exclude<NutritionWarningResponse['code'], (typeof
 const everyNutritionWarningListed: [MissingNutritionWarning] extends [never] ? true : never = true;
 void everyNutritionWarningListed;
 
+/** W05.1, FM-BC-3: what a barcode service answered; the type check fails when the contract gains or loses one. */
+const ATTEMPT_RESULTS = ['FOUND', 'NOT_FOUND', 'OTHER_SERVICE', 'FAILED'] as const satisfies
+  readonly LookupAttemptResponse['result'][];
+type MissingAttemptResult = Exclude<LookupAttemptResponse['result'], (typeof ATTEMPT_RESULTS)[number]>;
+const everyAttemptResultListed: [MissingAttemptResult] extends [never] ? true : never = true;
+void everyAttemptResultListed;
+
+/** W05.1: why a barcode service could not answer; the type check fails when the contract gains or loses one. */
+const LOOKUP_FAILURES = [
+  'TIMEOUT', 'UNREACHABLE', 'RATE_LIMITED', 'ACCESS_DENIED', 'HTTP_ERROR', 'REDIRECTED', 'TOO_LARGE', 'NOT_READABLE',
+  'ADDRESS_REFUSED', 'KEY_MISSING',
+] as const satisfies readonly NonNullable<LookupAttemptResponse['failure']>[];
+type MissingLookupFailure = Exclude<NonNullable<LookupAttemptResponse['failure']>, (typeof LOOKUP_FAILURES)[number]>;
+const everyLookupFailureListed: [MissingLookupFailure] extends [never] ? true : never = true;
+void everyLookupFailureListed;
+
+/** W05.2, D41 (k): what the nutrition values of a service are given for; the type check fails when it changes. */
+const STATED_REFERENCES = ['PER_100_G', 'PER_100_ML'] as const satisfies
+  readonly NonNullable<SuggestedNutritionResponse['statedReference']>[];
+type MissingStatedReference = Exclude<NonNullable<SuggestedNutritionResponse['statedReference']>,
+  (typeof STATED_REFERENCES)[number]>;
+const everyStatedReferenceListed: [MissingStatedReference] extends [never] ? true : never = true;
+void everyStatedReferenceListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -129,6 +153,9 @@ export const DECLARED_ENUMS = {
   DueType: DUE_TYPES,
   ChillMode: CHILL_MODES,
   NutritionWarning: NUTRITION_WARNINGS,
+  AttemptResult: ATTEMPT_RESULTS,
+  LookupFailure: LOOKUP_FAILURES,
+  StatedReference: STATED_REFERENCES,
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;
