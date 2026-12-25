@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, shallowRef } from 'vue';
 import { isApiError, type BarcodeCreateRequest } from '@/api';
+import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { decimal, maxLength, required } from '@/shared/form';
 import { fromApiNumber, installationCurrency, toApiNumber } from '@/shared/format';
 import { useText } from '@/shared/i18n';
@@ -16,7 +17,6 @@ import { AMOUNT, BARCODE_NOTE_MAX_LENGTH, PRICE } from './limits';
 import { loadStores, type Product } from './productsApi';
 import { useRecordChoice } from './recordChoice';
 import { ProductsRoute, ProductTabName } from './routeNames';
-import { contentOf, isInput, putBack, scannerInput, type InputContent } from './scannerInput';
 
 /**
  * W04.4, FM-P-4: a barcode of a product, new or changed. A hand scanner types the code and sends Enter, wherever the focus
@@ -33,8 +33,6 @@ defineSlots<{
 }>();
 const { t } = useText();
 
-/** Keys that press the button or link with the focus. */
-const PRESSING_KEYS: readonly string[] = ['Enter', ' '];
 /** Keys that lead out of a field or the dialog; every other one can change what a select has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
@@ -184,7 +182,7 @@ function keyPressed(event: KeyboardEvent): void {
     if (wouldAct(event)) {
       event.preventDefault();
     }
-  } else if (kind === 'scanned' || (kind === 'following' && !isInput(target) && PRESSING_KEYS.includes(key))) {
+  } else if (wouldPress(kind, event)) {
     event.preventDefault(); // or the button that has the focus would be pressed
   } else if (key === 'Enter' && target instanceof HTMLInputElement) {
     event.preventDefault();

@@ -108,7 +108,24 @@ To be written with milestone M1.
 
 ### W27 Print QR labels
 
-To be written with milestone M1.
+A label carries a QR code that stands for the food, and a short text. Scanned on this page, the code finds the food.
+"Master data" → "Labels" collects what is to be printed:
+
+1. Fill the print list: search by name, enter a barcode or the code of a label (a hand scanner works anywhere on the
+   page), or use "Add by …" for everything of a product group, a storage location or a tag, everything without a barcode
+   or everything new since a date.
+2. Check the label text and the number of labels. The label text is saved with the food; without one, the name is
+   printed. Changing it needs the permission "Edit master data".
+3. Choose the format. If the sheet was used in part, click its first free label in the preview.
+4. "Create PDF" opens the PDF in a new tab. Print it at 100 % (actual size), without fitting it to the page.
+
+The list stays until you empty it; after creating the PDF you are asked. If it is changed in another tab at the same
+time, nothing is overwritten: the page says so and shows the current state.
+
+"Manage formats", and the tab "Labels" of the settings, hold the label formats: size of the sheet, margins, columns and
+rows, gaps, size of label, code and font. To set up labels you have bought, copy a format that is similar, print its test
+page (frames only) on plain paper, hold it against the labels and correct the margins. The tab also sets the default
+format.
 
 ### A02 Create food (barcode and assistant)
 

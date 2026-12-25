@@ -24,8 +24,8 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.ChillMode.DAYS_BEFORE_DUE');
     expect(allDynamicKeys()).toContain('common.enum.NutritionWarning.SUM_EXCEEDS_REFERENCE');
     expect(allDynamicKeys()).toContain('common.enum.ResolutionLevel.PARENT_PRODUCT');
-    expect(allDynamicKeys()).toContain('common.enum.LookupFailure.RATE_LIMITED');
-    expect(allDynamicKeys()).toHaveLength(17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 2 + 2 + 3 + 3 + 4
-      + 4 + 10 + 2);
+    expect(allDynamicKeys()).toContain('common.enum.LookupFailure.TIMEOUT');
+    expect(allDynamicKeys()).toContain('common.enum.LabelLayout.TEXT_BESIDE');
+    expect(allDynamicKeys()).toHaveLength(17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 2 + 2 + 3 + 3 + 4 + 15 + 4 + 10 + 2 + 2);
   });
 });

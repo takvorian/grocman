@@ -1,11 +1,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, onScopeDispose, readonly, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import { openConfirmation } from '@/shared/composables/confirmation';
+import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { trackUnsavedChanges } from '@/shared/form';
 import { barcodeOf } from './barcodeCodes';
-import { contentOf, isInput, putBack, scannerInput, type InputContent } from './scannerInput';
 
-/** Keys that press the button or link with the focus. */
-const PRESSING_KEYS: readonly string[] = ['Enter', ' '];
 /** Keys that lead out of a select; every other one can change what it has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
 
@@ -73,7 +71,7 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
   function keyPressed(event: KeyboardEvent): void {
     const kind = noticeScan(event);
     const { key, target } = event;
-    if (kind === 'scanned' || (kind === 'following' && !isInput(target) && PRESSING_KEYS.includes(key))) {
+    if (wouldPress(kind, event)) {
       event.preventDefault(); // or the button that has the focus would be pressed
       event.stopPropagation();
       return;

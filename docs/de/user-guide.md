@@ -110,7 +110,25 @@ Wird mit Meilenstein M1 geschrieben.
 
 ### W27 QR-Etiketten drucken
 
-Wird mit Meilenstein M1 geschrieben.
+Ein Etikett trägt einen QR-Code, der für das Lebensmittel steht, und einen kurzen Text. Auf dieser Seite gescannt, findet
+der Code das Lebensmittel. „Stammdaten“ → „Etiketten“ sammelt, was gedruckt werden soll:
+
+1. Füllen Sie die Druckliste: nach dem Namen suchen, einen Barcode oder den Code eines Etiketts eingeben (ein
+   Handscanner funktioniert überall auf der Seite) oder „Hinzufügen nach …“ für alles aus einer Produktgruppe, einem
+   Lagerort oder mit einem Kennzeichen, alles ohne Barcode oder alles, was seit einem Datum neu ist.
+2. Prüfen Sie Kurztext und Anzahl der Etiketten. Der Kurztext wird am Lebensmittel gespeichert; ohne ihn wird der Name
+   gedruckt. Zum Ändern ist das Recht „Stammdaten bearbeiten“ nötig.
+3. Wählen Sie das Format. Ist der Bogen angebrochen, klicken Sie in der Vorschau auf sein erstes freies Etikett.
+4. „PDF erzeugen“ öffnet das PDF in einem neuen Reiter. Drucken Sie es mit 100 % (tatsächlicher Größe), ohne Anpassung
+   an die Seite.
+
+Die Liste bleibt, bis Sie sie leeren; nach dem Erzeugen des PDFs werden Sie gefragt. Wird sie gleichzeitig in einem
+anderen Reiter geändert, wird nichts überschrieben: Die Seite sagt es und zeigt den aktuellen Stand.
+
+„Formate pflegen“ und der Reiter „Etiketten“ der Einstellungen enthalten die Etikettenformate: Größe des Blatts, Ränder,
+Spalten und Zeilen, Abstände, Größe von Etikett, Code und Schrift. Um gekaufte Etiketten einzurichten, kopieren Sie ein
+ähnliches Format, drucken dessen Testseite (nur Rahmen) auf Normalpapier, halten sie gegen die Etiketten und berichtigen
+die Ränder. Der Reiter legt auch das Vorgabeformat fest.
 
 ### A02 Lebensmittel anlegen (Barcode und Assistent)
 
