@@ -4,6 +4,7 @@ export const ProductsRoute = {
   NEW: 'productNew',
   COPY: 'productCopy',
   DETAIL: 'product',
+  BULK: 'productBulk',
 } as const;
 
 /** W04.1: the tabs of a product as the address names them, `/products/7?tab=barcodes`; the first goes without. */

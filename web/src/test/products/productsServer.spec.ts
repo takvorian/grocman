@@ -70,6 +70,52 @@ describe('the test server of products (FM-P, FM-NU, FM-K-4)', () => {
     expect(list.content[0]?.nutrition).not.toHaveProperty('warnings');
   });
 
+  it('FM-P-7: a bulk change is checked in three stages, names every error of one and saves all or nothing', async () => {
+    const patch = (...changes: object[]) => refusal('PATCH', PRODUCTS_PATH, { products: changes });
+    expect(await patch()).toEqual([400, 'products SIZE']);
+    expect(await patch({ id: 1, version: 0, active: 'x' }, { id: 2, version: 0, active: 1, tareWeight: -1 }))
+      .toEqual([400, 'products[0].active INVALID']);
+    expect(await patch({ id: 1, version: 0, tareWeight: -1, name: null }, { id: 999, version: 0, nutrition: { fat: 1.23456 } }))
+      .toEqual([400, 'products[0].name NOT_NULL', 'products[0].tareWeight POSITIVE_OR_ZERO', 'products[1].nutrition.fat AMOUNT']);
+    expect(await patch({ id: 1, version: 3, neverExpires: true }, { id: 999, version: 0 }, { id: 2, version: 0, name: 'MILK',
+      labelText: 'x'.repeat(101) })).toEqual([400, 'products[0].version CONCURRENT_MODIFICATION', 'products[1].id UNKNOWN_ID',
+      'products[2].name NAME_NOT_UNIQUE', 'products[0].defaultDueDays NEVER_EXPIRES', 'products[0].dueDaysAfterOpen NEVER_EXPIRES',
+      'products[0].chillMode NEVER_EXPIRES', 'products[2].labelText TEXT_TOO_LONG']);
+    expect(await patch({ id: 1, version: 0, tareWeight: 1 }, { id: 2, version: 9 }))
+      .toEqual([409, 'products[1].version CONCURRENT_MODIFICATION']);
+    expect(await patch({ id: 2, version: 0, name: 'milk' })).toEqual([409, 'products[0].name NAME_NOT_UNIQUE']);
+    expect(state.products.every(({ version }) => version === 0)).toBe(true);
+  });
+
+  it('FM-P-7: products that swap their names count their versions twice, as the database lets go of the names first', async () => {
+    const response = await answer('PATCH', PRODUCTS_PATH, { products: [{ id: 1, version: 0, name: 'Flour' },
+      { id: 2, version: 0, name: 'Milk' }, { id: 3, version: 0, name: 'Blue cheese' }] });
+    const { products } = await response.json() as { products: { name: string; version: number }[] };
+    expect(products.map(({ name, version }) => [name, version])).toEqual([['Flour', 2], ['Milk', 2], ['Blue cheese', 1]]);
+  });
+
+  it('FM-P-7, FM-P-2: a parent is judged as active or not by what the same change makes of it', async () => {
+    const change = (active: boolean, parent: number) => answer('PATCH', PRODUCTS_PATH, { products: [
+      { id: 2, version: 0, parentProductId: parent }, { id: parent, version: 0, active }] });
+    expect(await (await change(false, 5)).json()).toMatchObject({ errors: [{ field: 'products[0].parentProductId', code: 'REFERENCE_INACTIVE' }] });
+    expect((await change(true, 6)).status).toBe(200);
+  });
+
+  it('FM-P-7, FM-P-2, FM-NU-4: a bulk change is judged by its result; null clears, warnings come with the answer', async () => {
+    const response = await answer('PATCH', PRODUCTS_PATH, { products: [
+      { id: 1, version: 0, name: 'Flour', description: null, nutrition: { saturatedFat: 9, salt: null } },
+      { id: 2, version: 0, name: 'Milk', parentProductId: 4 }, { id: 4, version: 0, parentProductId: null },
+      { id: 5, version: 0 }] });
+    expect(response.status).toBe(200);
+    const { products } = await response.json() as { products: { id: number; version: number; nutrition?: { warnings: object[] } }[] };
+    expect(products.map(({ id, version }) => [id, version])).toEqual([[1, 2], [2, 2], [4, 1], [5, 0]]);
+    expect(products[0]?.nutrition?.warnings).toEqual([{ code: 'SATURATED_FAT_EXCEEDS_FAT', field: 'nutrition.saturatedFat' }]);
+    expect(state.products[0]).toMatchObject({ name: 'Flour', nutrition: { fat: 3.5, saturatedFat: 9 } });
+    expect([state.products[0]?.description, state.products[0]?.nutrition?.salt]).toEqual([undefined, undefined]);
+    expect((await answer('PATCH', PRODUCTS_PATH, { products: [{ id: 1, version: 2, nutrition: null }] })).status).toBe(200);
+    expect(state.products[0]?.nutrition).toBeUndefined();
+  });
+
   it('W00.6: filters and sorting; products without a value come last in both directions', async () => {
     expect(await names('topLevel=false')).toEqual(['Gouda']);
     expect(await names('keyId=81&storeId=1&kind=FOOD')).toEqual(['Milk']);

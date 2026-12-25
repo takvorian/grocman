@@ -5,14 +5,11 @@ import { api, call } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
-import { PRODUCT_KINDS } from '@/shared/i18n/dynamicKeys';
-import {
-  booleanFilter, choiceFilter, DataTable, listColumns, listHeaders, pageParams, useListView,
-} from '@/shared/list';
+import { DataTable, listColumns, listHeaders, pageParams, useListView } from '@/shared/list';
 import { RecordMessage, ReferenceFailure, useRecordActions, useRecordChanges } from '@/shared/record';
 import { UiButton, UiMessage, UiPageHeader, type MenuEntry } from '@/shared/ui';
 import { productBody, productValues } from './productForm';
-import { useProductFilterChoices } from './productFilters';
+import { productFilterParams, useProductFilterChoices, useProductFilters } from './productFilters';
 import { deleteProduct, loadProduct, updateProduct, type Product } from './productsApi';
 import ProductTags from './ProductTags.vue';
 import { ProductsRoute } from './routeNames';
@@ -78,7 +75,6 @@ function rowActions(product: Product): MenuEntry[] {
 const choices = useProductFilterChoices();
 /** Takes the focus from "try again" once the choices of the filters are there. */
 const LIST_ID = 'products-list';
-const idOf = (value: string): number | undefined => (value === '' ? undefined : Number(value));
 
 const products = useListView({
   viewKey: 'products.list',
@@ -90,40 +86,9 @@ const products = useListView({
   rowActions,
   showRowActions: () => canWrite.value,
   rowActionsDisabled: () => changes.busy.value,
-  filters: {
-    active: booleanFilter(textKey('web.products.active'),
-      { yes: textKey('web.list.activeOnly'), no: textKey('web.list.inactiveOnly') }),
-    group: choiceFilter(textKey('web.products.group'),
-      () => choices.options('group')),
-    tag: choiceFilter(textKey('web.products.tags.filter'),
-      () => choices.options('tag')),
-    location: choiceFilter(textKey('web.products.storage.defaultLocation'),
-      () => choices.options('location')),
-    store: choiceFilter(textKey('web.products.store'),
-      () => choices.options('store')),
-    stockTracked: booleanFilter(textKey('web.products.stockTracked'),
-      { yes: textKey('web.products.filter.tracked'), no: textKey('web.products.filter.notTracked') }),
-    kind: choiceFilter(textKey('web.products.kind'),
-      () => PRODUCT_KINDS.map((kind) => ({ value: kind, label: t(enumKey('ProductKind', kind)) }))),
-    topLevel: booleanFilter(textKey('web.products.filter.level'),
-      { yes: textKey('web.products.filter.topLevel'), no: textKey('web.products.filter.children') }),
-    parent: choiceFilter(textKey('web.products.parent'),
-      () => choices.options('parent')),
-  },
+  filters: useProductFilters(choices),
   load: (query, signal) => call(api.listProducts({
-    query: {
-      ...pageParams(query),
-      q: query.search || undefined,
-      active: query.filters.active ?? undefined,
-      kind: PRODUCT_KINDS.find((kind) => kind === query.filters.kind),
-      productGroupId: idOf(query.filters.group),
-      parentProductId: idOf(query.filters.parent),
-      topLevel: query.filters.topLevel ?? undefined,
-      keyId: idOf(query.filters.tag),
-      locationId: idOf(query.filters.location),
-      storeId: idOf(query.filters.store),
-      stockTracked: query.filters.stockTracked ?? undefined,
-    },
+    query: { ...pageParams(query), ...productFilterParams(query) },
     signal, headers: listHeaders(query),
   })),
 });
@@ -136,6 +101,8 @@ function refresh(): Promise<void> {
 <template>
   <UiPageHeader :title="t('web.products.title')">
     <template v-if="canWrite" #actions>
+      <UiButton variant="secondary" icon="edit" :label="t('web.products.bulk.open')"
+        @click="router.push({ name: ProductsRoute.BULK })" />
       <UiButton icon="add" :label="t('web.products.new')" @click="router.push({ name: ProductsRoute.NEW })" />
     </template>
   </UiPageHeader>

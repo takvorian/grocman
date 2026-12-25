@@ -2,6 +2,8 @@
 export const NAME_MAX_LENGTH = 100;
 /** The longest description of a product (backend `ProductUpdateRequest`). */
 export const DESCRIPTION_MAX_LENGTH = 2000;
+/** The longest short text of a label (backend `Product.LABEL_TEXT_MAX_LENGTH`). */
+export const LABEL_TEXT_MAX_LENGTH = 100;
 /** An amount as the server stores it: DECIMAL(15,4). */
 export const AMOUNT = { fractionDigits: 4, integerDigits: 11 } as const;
 /** D36 (h): the longest shelf life in days (backend `ShelfLife.MAX_DAYS`). */

@@ -22,5 +22,5 @@ export {
 export {
   useInlineEditing, type CellEdit, type InlineEditing, type InlineEditingOptions,
 } from './useInlineEditing';
-export type { SortOrder } from './viewState';
+export type { ColumnSet, SortOrder } from './viewState';
 export { flushViewSaves } from './viewMemory';
