@@ -35,8 +35,8 @@ export class MasterData {
   }
 
   /** The name is taken as it is, so that a test can choose what a search finds. */
-  product(name: string, stockUnit: Unit): Promise<NamedRecord> {
-    return this.api.post('/products', { name, stockUnitId: stockUnit.id });
+  product(name: string, stockUnit: Unit, fields: { minStockAmount?: number } = {}): Promise<NamedRecord> {
+    return this.api.post('/products', { ...fields, name, stockUnitId: stockUnit.id });
   }
 
   async barcode(product: NamedRecord, barcode: string): Promise<void> {

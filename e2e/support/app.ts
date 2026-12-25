@@ -70,6 +70,11 @@ export class App {
     return this.page.getByRole('heading', { level: 1, name, exact: true });
   }
 
+  /** The title of the document while the page with this title is shown. */
+  documentTitle(key: string): string {
+    return this.t('web.login.system.documentTitle', [this.t(key), this.t('common.app.name')]);
+  }
+
   /** An entry of the navigation (W00.2). */
   navigationLink(key: string): Locator {
     return this.navigation.getByRole('link', { name: this.t(key), exact: true });

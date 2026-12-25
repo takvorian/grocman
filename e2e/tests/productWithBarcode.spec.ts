@@ -1,4 +1,4 @@
-import { Api } from '../support/api';
+import { Api, type Page } from '../support/api';
 import { expect, test } from '../support/test';
 import { uniqueBarcode, uniqueMark } from '../support/unique';
 
@@ -66,9 +66,23 @@ test('Q-QA-5 W04.2 W04.4: a new product gets a barcode with content and is found
     await expect(app.heading(name)).toBeVisible();
   });
 
-  const found = await new Api(page.request).get(`/barcodes/${barcode}`);
-  expect(found).toMatchObject({ barcode, amount: 500, unit: { id: gram.id },
-    product: { name, stockUnit: { id: gram.id }, purchaseUnit: { id: pack.id } } });
+  await test.step('see every field as it was entered (W04.2)', async () => {
+    await expect(field('web.products.name')).toHaveValue(name);
+    await expect(field('web.products.group')).toHaveValue(String(group.id));
+    await expect(field('web.products.storage.defaultLocation')).toHaveValue(String(location.id));
+    await expect(field('web.products.amounts.stockUnit')).toHaveValue(String(gram.id));
+    await expect(field('web.products.amounts.purchaseUnit')).toHaveValue(String(pack.id));
+    await expect(field('web.products.store')).toHaveValue(String(store.id));
+  });
+
+  const api = new Api(page.request);
+  const found = await api.get<{ product: { id: number } }>(`/barcodes/${barcode}`);
+  expect(found).toMatchObject({ barcode, amount: 500, unit: { id: gram.id }, product: { name } });
+  expect(await api.get(`/products/${found.product.id}`)).toMatchObject({ name, productGroup: { id: group.id },
+    defaultLocation: { id: location.id }, defaultStore: { id: store.id }, stockUnit: { id: gram.id },
+    purchaseUnit: { id: pack.id } });
+  const { content: barcodes } = await api.get<Page<unknown>>(`/products/${found.product.id}/barcodes`);
+  expect(barcodes).toMatchObject([{ barcode, amount: 500, unit: { id: gram.id }, store: { id: store.id } }]);
 });
 
 test('Q-QA-5 W04.4: a barcode of another product is refused and names its owner', async ({ masterData, page, t, users }) => {
