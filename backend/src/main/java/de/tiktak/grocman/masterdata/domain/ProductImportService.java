@@ -61,13 +61,15 @@ public class ProductImportService {
     public List<ImportedProduct> importFile(byte[] content, boolean dryRun) {
         ProductCsv file = ProductCsv.read(content);
         ProductNames before = names.read();
+        NameDirectory stored = before.of(ProductColumn.CellType.PRODUCT);
         ProductImportMatcher matcher = new ProductImportMatcher(file,
-                new ProductCellReader(before, limits, file.dialect()), before.of(ProductColumn.CellType.PRODUCT));
-        ProductNames after = before.withProducts(matcher.namesAfterImport());
+                new ProductCellReader(before, limits, file.dialect()), stored);
+        Map<Long, String> namesInFile = matcher.namesInFile();
+        ProductNames after = before.withProducts(stored.with(namesInFile));
         List<ProductImportRow> rows = matcher.rows();
         ProductCellReader reader = new ProductCellReader(after, limits, file.dialect());
         rows.forEach(row -> row.readCells(reader));
-        List<ProductBatch.Checked> checked = check(rows, batchRows(rows));
+        List<ProductBatch.Checked> checked = check(rows, batchRows(rows, namesInFile));
         Map<Integer, ImportedProduct> results = results(checked, rows, new ProductImportChanges(before, after));
         if (!dryRun) {
             refuseViolations(rows);
@@ -77,14 +79,24 @@ public class ProductImportService {
     }
 
     /** Locks the products of the file and the parents it names, and applies the cells to them as they are now. */
-    private List<ProductBatch.Row> batchRows(List<ProductImportRow> rows) {
+    private List<ProductBatch.Row> batchRows(List<ProductImportRow> rows, Map<Long, String> namesInFile) {
         Set<Long> ids = rows.stream().flatMap(row -> Stream.of(row.productId().orElse(null), row.chosenParent()))
                 .filter(Objects::nonNull).filter(id -> ProductImportRow.creatingRow(id).isEmpty())
                 .collect(Collectors.toSet());
         Map<Long, Product> locked = rules.lock(ids).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
+        Map<Long, String> namesNow = namesNow(locked, namesInFile);
+        rows.forEach(row -> row.requireParentStillMeant(namesNow));
         ProductDraft newProduct = defaults.newProduct();
         return rows.stream().flatMap(row -> batchRow(row, locked, newProduct).stream()).toList();
+    }
+
+    /** The names after the import as they follow from the locked products; one that was deleted meanwhile has none. */
+    private static Map<Long, String> namesNow(Map<Long, Product> locked, Map<Long, String> namesInFile) {
+        Map<Long, String> now = new HashMap<>(namesInFile);
+        now.keySet().removeIf(id -> ProductImportRow.creatingRow(id).isEmpty() && !locked.containsKey(id));
+        locked.forEach((id, product) -> now.putIfAbsent(id, product.getName()));
+        return now;
     }
 
     /** Empty for a row that names no product for certain, or one that was deleted meanwhile. */

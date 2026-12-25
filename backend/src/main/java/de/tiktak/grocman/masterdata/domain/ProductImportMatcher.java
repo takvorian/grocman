@@ -37,14 +37,13 @@ final class ProductImportMatcher {
     }
 
     /**
-     * The products by the names they have once every row is applied; a new one has the id
-     * {@link ProductImportRow#provisionalId}.
+     * The names the file gives to products, by {@link ProductImportRow#referenceId}: every other product keeps its own.
      */
-    NameDirectory namesAfterImport() {
-        Map<Long, String> changed = new HashMap<>();
+    Map<Long, String> namesInFile() {
+        Map<Long, String> given = new HashMap<>();
         rows.forEach(row -> row.referenceId().ifPresent(id ->
-                row.newName().ifPresent(name -> changed.put(id, name))));
-        return stored.with(changed);
+                row.newName().ifPresent(name -> given.put(id, name))));
+        return given;
     }
 
     private void matchById(ProductImportRow row) {

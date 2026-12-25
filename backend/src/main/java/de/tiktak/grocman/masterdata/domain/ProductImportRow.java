@@ -146,6 +146,25 @@ final class ProductImportRow {
         }
     }
 
+    /**
+     * Checks that the row still means the parent it was read with before the lock.
+     *
+     * @param names the names after the import as they follow from the locked products, by {@link #referenceId}; a
+     *     parent that was deleted has none
+     */
+    void requireParentStillMeant(Map<Long, String> names) {
+        Long parent = chosenParent();
+        if (parent == null) {
+            return;
+        }
+        String name = names.get(parent);
+        boolean meant = name != null && new NameDirectory(List.of(new NameDirectory.Entry(parent, name)))
+                .find(csv.cells().get(ProductColumn.PARENT_PRODUCT)).contains(parent);
+        if (!meant) {
+            refuse(ProductColumn.PARENT_PRODUCT, ErrorCodes.FIELD_CONCURRENT_MODIFICATION);
+        }
+    }
+
     /** The name in the file, for a row that names no product: an overlong one is cut. */
     String nameAsWritten() {
         return UniqueNames.displayName(csv.cells().getOrDefault(ProductColumn.NAME, "")).codePoints()
