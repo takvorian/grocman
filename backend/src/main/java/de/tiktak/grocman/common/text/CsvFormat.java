@@ -22,10 +22,11 @@ public final class CsvFormat {
     private static final char NEUTRALISER = '\'';
     /**
      * What a spreadsheet may run as a formula: tab or CR at the beginning, or {@code = + - @} (also full-width) as
-     * first character after white space. Apostrophes before it belong to a text that was neutralised already.
+     * first character after white space. Apostrophes before it belong to a text that was neutralised already. The
+     * runs never give back a character (possessive), so that a cell is judged in linear time.
      */
     private static final Pattern FORMULA = Pattern.compile(
-            "'*(?:[\\t\\r]|[\\s\\p{Z}]*[=+\\-@\\x{FF1D}\\x{FF0B}\\x{FF0D}\\x{FF20}])");
+            "'*+(?:[\\t\\r]|[\\s\\p{Z}]*+[=+\\-@\\x{FF1D}\\x{FF0B}\\x{FF0D}\\x{FF20}])");
 
     /** Separator and decimal mark, which belong together. */
     public enum Dialect {
@@ -144,14 +145,14 @@ public final class CsvFormat {
 
         /** The header decides; names of columns contain neither separator. */
         private static Dialect dialectOf(String text) {
-            String header = text.lines().filter(line -> !line.isBlank()).findFirst().orElse("");
+            String header = text.lines().filter(line -> !UniqueNames.isBlank(line)).findFirst().orElse("");
             return header.indexOf(Dialect.SEMICOLON.separator) >= 0 ? Dialect.SEMICOLON : Dialect.COMMA;
         }
 
         Table read() throws PropertiesFormat.UnreadableException {
             for (int number = 1; position < text.length(); number++) {
                 List<String> cells = readLine();
-                if (cells.stream().allMatch(String::isBlank)) {
+                if (cells.stream().allMatch(UniqueNames::isBlank)) {
                     continue;
                 }
                 if (lines.size() == maxLines) {
