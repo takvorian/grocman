@@ -527,6 +527,9 @@ class PriceHistoryIT {
         assertThat(histories.lastPrice(id(product), null)).hasValueSatisfying(last ->
                 assertThat(last.priceOf(new BigDecimal("500"))).isEqualByComparingTo("1.29"));
 
+        restockIn(ShippedUnit.PIECE);
+        assertThat(prices(prices.everything(product))).containsExactly("-", "-");
+        restockIn(ShippedUnit.GRAM);
         deleteBarcode(barcode);
         assertThat(prices(prices.everything(product))).containsExactly("-", "-");
         assertThat(histories.lastPrice(id(product), null)).isEmpty();
@@ -551,6 +554,28 @@ class PriceHistoryIT {
         api.getAs(path(product) + "?" + per(ShippedUnit.PACKAGE), READER)
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("CONVERSION_NOT_FOUND"));
+    }
+
+    @Test // W04.9, FM-U-4: what a barcode holds says nothing about a stock unit that is not its package
+    void contentOfABarcode_isNoWayFromAnotherStockUnit() throws Exception {
+        productStockedIn(ShippedUnit.GRAM);
+        barcodeOf(500, ShippedUnit.MILLILITRE);
+
+        api.getAs(path(product) + "?" + per(ShippedUnit.LITRE), READER)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("CONVERSION_NOT_FOUND"));
+    }
+
+    @Test // FM-PR-6: the key figures come from the prices before they are rounded
+    void figures_areNotCalculatedFromRoundedPrices() throws Exception {
+        prices.create(product, "packPrice", 2.54, "packAmount", 1000);
+        prices.create(product, "packPrice", 2.55, "packAmount", 1000);
+
+        JsonNode history = prices.everything(product);
+
+        assertThat(prices(history)).containsExactly("0.0025", "0.0026");
+        assertFigures(history, 2, "0.0026", "0.0025", "0.0026", "0.0025", "0");
+        assertThat(number(history.get("statistics").get("changePercent"))).isEqualTo("0.39");
     }
 
     @Test // FM-U-4: a unit the stock unit does not convert into, or that does not exist
