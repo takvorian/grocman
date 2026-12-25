@@ -63,11 +63,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true))
 </template>
 
 <style scoped>
-/* Where the scan was made can be far below: the message stays in view. */
+/* Where the scan was made can be far below: the message stays in view, above the sticky cells of a table. */
 .scan-guard {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 5;
+  background: var(--app-surface);
+  border-radius: var(--app-radius);
 }
 
 .scan-guard:empty {
