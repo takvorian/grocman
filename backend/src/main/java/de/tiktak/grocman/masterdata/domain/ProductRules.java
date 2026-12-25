@@ -3,11 +3,9 @@ package de.tiktak.grocman.masterdata.domain;
 import de.tiktak.grocman.common.domain.ReadCommitted;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -46,20 +44,21 @@ class ProductRules {
      * @return the records the draft names, only usable when nothing was added
      */
     ProductReferences check(ProductDraft draft, @Nullable Product current, List<FieldViolation> violations) {
-        return check(draft, current, stored, references.tags(draft.keyIds()), violations);
+        return check(draft, current, stored, references.shared(List.of(draft)), violations);
     }
 
     /** Likewise, for a product changed together with others. */
     ProductReferences check(ProductDraft draft, @Nullable Product current, ProductHierarchy hierarchy,
-            Map<Long, KeyTag> tags, List<FieldViolation> violations) {
+            ProductReferenceFinder.Shared shared, List<FieldViolation> violations) {
         SingleLineText.violation(ProductService.LABEL_TEXT_FIELD, draft.labelText(), Product.LABEL_TEXT_MAX_LENGTH)
                 .ifPresent(violations::add);
         if (!draft.behaviour().stockTracked() && isPositive(draft)) { // FM-P-3
             violations.add(new FieldViolation(ProductService.MIN_STOCK_FIELD, ErrorCodes.FIELD_STOCK_NOT_TRACKED));
         }
         violations.addAll(draft.shelfLife().violations());
-        ProductReferences found = references.find(draft, current, hierarchy, violations);
-        references.checkKeys(draft.keyIds(), current, tags, violations);
+        ProductReferences found = references.find(draft, current, hierarchy, shared.nutritionUnits(),
+                violations);
+        references.checkKeys(draft.keyIds(), current, shared.tags(), violations);
         return found;
     }
 

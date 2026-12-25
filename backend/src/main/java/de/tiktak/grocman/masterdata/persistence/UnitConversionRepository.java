@@ -21,6 +21,10 @@ public interface UnitConversionRepository extends JpaRepository<UnitConversion, 
     @EntityGraph(attributePaths = {"fromUnit", "toUnit"})
     List<UnitConversion> findByScopeTypeAndScopeOwnerId(ConversionScope scope, long scopeOwnerId);
 
+    /** The conversions of many owners of one scope with their units. */
+    @EntityGraph(attributePaths = {"fromUnit", "toUnit"})
+    List<UnitConversion> findByScopeTypeAndScopeOwnerIdIn(ConversionScope scope, Collection<Long> scopeOwnerIds);
+
     /** The conversions of these barcodes (FM-P-4: at most one each). */
     @Query("select c from UnitConversion c where c.productBarcode.id in :barcodeIds")
     List<UnitConversion> findByBarcodeIds(@Param("barcodeIds") Collection<Long> barcodeIds);

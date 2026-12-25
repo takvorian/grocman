@@ -67,12 +67,17 @@ public class ProductPatchMapper {
                 patch.chillMode().orElse(shelfLife.chillMode()), patch.chillDays().orElse(shelfLife.chillDays()));
     }
 
+    /** Without any value, reference included, there is no table, as in the CSV file (FM-NU-1). */
     private static @Nullable NutritionDraft nutrition(ProductPatchRequest patch, @Nullable NutritionDraft current) {
         if (!patch.nutrition().isPresent()) {
             return current;
         }
         NutritionPatchRequest changes = patch.nutrition().value();
-        return changes == null ? null : apply(changes, current == null ? NO_NUTRITION : current);
+        if (changes == null) {
+            return null;
+        }
+        NutritionDraft changed = apply(changes, current == null ? NO_NUTRITION : current);
+        return NO_NUTRITION.equals(changed) ? null : changed;
     }
 
     private static NutritionDraft apply(NutritionPatchRequest patch, NutritionDraft nutrition) {

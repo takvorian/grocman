@@ -6,7 +6,6 @@ import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
-import de.tiktak.grocman.key.domain.KeyTag;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -93,12 +92,13 @@ class ProductBatch {
         checkNames(rows, violations);
         ProductHierarchy hierarchy = new FinalHierarchy(rows);
         Map<Integer, Row> byIndex = rows.stream().collect(Collectors.toMap(Row::index, Function.identity()));
-        Map<Long, KeyTag> tags = references.tags(rows.stream().flatMap(row -> row.draft().keyIds().stream())
-                .collect(Collectors.toSet()));
+        List<ProductDraft> drafts = rows.stream().map(Row::draft).toList();
+        references.preload(drafts);
+        ProductReferenceFinder.Shared shared = references.shared(drafts);
         List<Checked> checked = new ArrayList<>();
         for (Row row : rows) {
             List<FieldViolation> found = new ArrayList<>();
-            checked.add(new Checked(row, rules.check(row.draft(), row.current(), hierarchy, tags, found)));
+            checked.add(new Checked(row, rules.check(row.draft(), row.current(), hierarchy, shared, found)));
             if (row.newParent() != null) {
                 checkNewParent(row, byIndex.get(row.newParent()), hierarchy, found);
             }

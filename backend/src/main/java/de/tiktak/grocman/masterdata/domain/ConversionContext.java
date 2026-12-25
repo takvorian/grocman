@@ -48,6 +48,11 @@ public record ConversionContext(List<Level> levels) {
         return new ConversionContext(productLevels(productId, parentProductId));
     }
 
+    /** Likewise for a product that is not saved yet and has no conversions of its own. */
+    static ConversionContext forNewProduct(@Nullable Long parentProductId) {
+        return new ConversionContext(parentLevels(parentProductId));
+    }
+
     /** The conversions of a barcode, of its product, of the product's parent (if any) and the global ones. */
     public static ConversionContext forBarcode(long barcodeId, long productId, @Nullable Long parentProductId) {
         List<Level> levels = new ArrayList<>();
@@ -59,6 +64,12 @@ public record ConversionContext(List<Level> levels) {
     private static List<Level> productLevels(long productId, @Nullable Long parentProductId) {
         List<Level> levels = new ArrayList<>();
         levels.add(new Level(ResolutionLevel.PRODUCT, ConversionScope.PRODUCT, productId));
+        levels.addAll(parentLevels(parentProductId));
+        return levels;
+    }
+
+    private static List<Level> parentLevels(@Nullable Long parentProductId) {
+        List<Level> levels = new ArrayList<>();
         if (parentProductId != null) {
             levels.add(new Level(ResolutionLevel.PARENT_PRODUCT, ConversionScope.PRODUCT, parentProductId));
         }

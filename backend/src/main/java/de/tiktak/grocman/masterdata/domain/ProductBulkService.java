@@ -43,7 +43,7 @@ public class ProductBulkService {
     /**
      * Changes the products.
      *
-     * @return the products in the order of the changes, without nutrition warnings
+     * @return the products in the order of the changes, with their nutrition warnings (FM-NU-4)
      * @throws de.tiktak.grocman.common.error.ValidationException 400 with every violation, on
      *     {@code products[i].<field>}: those of a single save, {@code UNKNOWN_ID} or {@code DUPLICATE} on {@code id},
      *     and the conflicts below
@@ -62,7 +62,7 @@ public class ProductBulkService {
         if (!violations.isEmpty()) {
             throw ProductBatch.refusal(violations.stream().map(violation -> violation.in(PRODUCTS_FIELD)).toList());
         }
-        return List.copyOf(views.views(batch.save(checked)).values());
+        return views.viewsWithWarnings(batch.save(checked));
     }
 
     /** The rows that can be judged: every product found, once. A stale one is judged too, by its current state. */

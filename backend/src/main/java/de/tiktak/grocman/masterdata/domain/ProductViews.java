@@ -2,11 +2,13 @@ package de.tiktak.grocman.masterdata.domain;
 
 import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.KeyTag;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -27,19 +29,32 @@ class ProductViews {
 
     /** One product with its nutrition warnings (FM-NU-4). */
     ProductView view(Product product) {
-        Set<NutritionWarning> warnings = nutritionCheck.warnings(product);
-        return ProductView.of(product, nutrition(product, warnings), tags(product.getKeyIds()),
-                uses.count(RecordKind.PRODUCT, product.getId()));
+        return viewsWithWarnings(List.of(product)).getFirst();
+    }
+
+    /** Several products with their nutrition warnings, in their order: no query per product. */
+    List<ProductView> viewsWithWarnings(List<Product> products) {
+        List<Set<NutritionWarning>> warnings = nutritionCheck.warnings(products.stream()
+                .map(NutritionCheck.Subject::of).toList());
+        return views(products, warnings);
     }
 
     /** Several products by id, in their order, without nutrition warnings: no query per product. */
     Map<Long, ProductView> views(List<Product> products) {
+        return views(products, null).stream().collect(Collectors.toMap(ProductView::id, Function.identity(),
+                (first, _) -> first, LinkedHashMap::new));
+    }
+
+    private List<ProductView> views(List<Product> products, @Nullable List<Set<NutritionWarning>> warnings) {
         Map<Long, UseCounts> counts = uses.count(RecordKind.PRODUCT, products.stream().map(Product::getId).toList());
         Map<Long, KeyTag> tags = tags(products.stream().flatMap(product -> product.getKeyIds().stream())
                 .collect(Collectors.toSet()));
-        Map<Long, ProductView> views = new LinkedHashMap<>();
-        products.forEach(product -> views.put(product.getId(), ProductView.of(product, nutrition(product, null), tags,
-                counts.get(product.getId()))));
+        List<ProductView> views = new ArrayList<>();
+        for (int index = 0; index < products.size(); index++) {
+            Product product = products.get(index);
+            views.add(ProductView.of(product, nutrition(product, warnings == null ? null : warnings.get(index)), tags,
+                    counts.get(product.getId())));
+        }
         return views;
     }
 

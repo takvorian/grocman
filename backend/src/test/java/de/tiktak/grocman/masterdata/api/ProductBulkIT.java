@@ -315,4 +315,50 @@ class ProductBulkIT {
         api.patchJson(PRODUCTS, body("products", List.of(row(product, "active", false))), READER)
                 .andExpect(status().isForbidden());
     }
+
+    @Test // FM-NU-4, FM-P-7: the answer has the nutrition warnings of every product; they refuse nothing
+    void implausibleNutrition_isSavedWithWarnings() throws Exception {
+        JsonNode grams = fixtures.createProduct();
+        JsonNode kilograms = fixtures.createProduct("nutrition", body("refAmount", 1, "refUnitId",
+                fixtures.unit(ShippedUnit.KILOGRAM), "fat", 600));
+        JsonNode plausible = fixtures.createProduct("nutrition", body("fat", 1));
+        JsonNode without = fixtures.createProduct();
+
+        JsonNode changed = api.expect(patch(row(grams, "nutrition", body("fat", 5, "saturatedFat", 50)),
+                row(kilograms, "nutrition", body("carbohydrates", 500)), row(plausible, "description", "x"),
+                row(without, "description", "x")), 200).get("products");
+
+        assertThat(changed.get(0).get("nutrition").get("warnings").toString()).isEqualTo(
+                "[{\"field\":\"nutrition.saturatedFat\",\"code\":\"SATURATED_FAT_EXCEEDS_FAT\"}]");
+        assertThat(changed.get(1).get("nutrition").get("warnings").toString()).isEqualTo(
+                "[{\"field\":\"nutrition.refAmount\",\"code\":\"SUM_EXCEEDS_REFERENCE\"}]");
+        assertThat(changed.get(2).get("nutrition").get("warnings")).isEmpty();
+        assertThat(changed.get(3).has("nutrition")).isFalse();
+        assertThat(changed.get(0)).isEqualTo(read(grams));
+        assertThat(changed.get(1)).isEqualTo(read(kilograms));
+    }
+
+    @Test // FM-NU-1, FM-NU-3: without any value there is no table, as in the CSV file
+    void emptyNutrition_makesNoTable() throws Exception {
+        JsonNode product = fixtures.createProduct();
+
+        JsonNode changed = api.expect(patch(row(product, "nutrition", cleared("fat"))), 200).get("products").get(0);
+
+        assertThat(changed.has("nutrition")).isFalse();
+        assertThat(read(product).has("nutrition")).isFalse();
+    }
+
+    @Test // W06.4: the values are checked before the rules that need the stored products, as the contract says
+    void violations_areNamedStageByStage() throws Exception {
+        JsonNode first = fixtures.createProduct();
+        JsonNode second = fixtures.createProduct();
+        Map<String, Object> stale = body("id", id(second), VERSION, 7);
+
+        fixtures.assertViolations(patch(row(first, "active", "yes", "minStockAmount", -1), stale),
+                "products[0].active:INVALID");
+        fixtures.assertViolations(patch(row(first, "minStockAmount", -1, "tareWeight", -1), stale),
+                "products[0].minStockAmount:POSITIVE_OR_ZERO", "products[0].tareWeight:POSITIVE_OR_ZERO");
+        fixtures.assertConflict(patch(row(first, "minStockAmount", 1), stale), ErrorCodes.CONCURRENT_MODIFICATION,
+                "products[1].version:CONCURRENT_MODIFICATION");
+    }
 }
