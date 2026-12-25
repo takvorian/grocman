@@ -7,6 +7,11 @@ const PAGE_ROWS = 10;
 /** Farther than any table: `activate` takes the last place inside. */
 const END = Number.MAX_SAFE_INTEGER;
 
+function producesCharacter(event: KeyboardEvent): boolean {
+  return event.key.length === 1 && ((!event.ctrlKey && !event.metaKey && !event.altKey)
+    || event.getModifierState('AltGraph') || (event.ctrlKey && event.altKey)); // AltGr: "@" and "€" of many keyboards
+}
+
 /**
  * W06.2, Q-UX-1: the keys of an editable table while no cell is edited (the grid pattern of WAI-ARIA). Tab goes from
  * one editable cell to the next as in a spreadsheet; so that the keyboard is never caught in the table, Tab after
@@ -79,7 +84,7 @@ export function useGridKeys<Row, F extends FilterDefinitions, S extends string>(
       void grid.activate(target);
       return true;
     }
-    if (row === HEADER_ROW || event.ctrlKey || event.metaKey || event.altKey) {
+    if (row === HEADER_ROW || ((event.ctrlKey || event.metaKey || event.altKey) && !producesCharacter(event))) {
       return false;
     }
     if (event.key === ' ' && event.shiftKey) {

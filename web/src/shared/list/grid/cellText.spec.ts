@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORIES, DEMO_COLUMNS, demoRow, type DemoRow } from '@/test/demo/demoGrid';
-import { clipboardCells, inputText, parseCell, type CellLanguage } from './cellText';
+import { clipboardCells, clipboardText, inputText, matchingOptions, nameKeys, parseCell, type CellLanguage } from './cellText';
 import type { GridColumn, GridValue } from './columns';
 
 const DE: CellLanguage = { locale: 'de', yes: 'Ja', no: 'Nein' };
@@ -47,9 +47,27 @@ describe('the texts of the cells (W06.2)', () => {
     expect(parseCell(required, '', EN)).toEqual({ invalid: '' });
   });
 
+  it('W06.1: while typing, what the text names comes first, then what begins with it, then what contains it', () => {
+    const options = ['Bottle', 'Millilitre', 'Milk drinks', 'Milk', 'Litre'].map((label, index) => ({ value: String(index),
+      label, ...(label === 'Litre' ? { aliases: ['l'] } : {}) }));
+    const order = (text: string) => matchingOptions(options, text, nameKeys()).map(({ label }) => label);
+    expect(order('Milk')).toEqual(['Milk', 'Milk drinks']);
+    expect(order('l')).toEqual(['Litre', 'Bottle', 'Millilitre', 'Milk drinks', 'Milk']);
+    expect(order('MIL')).toEqual(['Millilitre', 'Milk drinks', 'Milk']);
+    expect(order(' ')).toHaveLength(5);
+    expect(order('x')).toEqual([]);
+  });
+
+  it('W06.2: a cell on the clipboard is read back as it was', () => {
+    for (const text of ['plain', 'two\nlines', 'a\tb', 'say "hi"', '"all"', '"', '']) {
+      expect(clipboardCells(clipboardText(text)), JSON.stringify(text)).toEqual([[text]]);
+    }
+  });
+
   it('W06.3: tags separated by commas or semicolons; a name with a comma is one tag', () => {
     expect(read('tags', 'vegan; Organic, vegan')).toEqual(['7', '8']);
     expect(read('tags', 'Salt, fine')).toEqual(['9']);
+    expect(read('tags', 'Vegan, Salt, fine; Organic;')).toEqual(['7', '9', '8']);
     expect(read('tags', 'Vegan, Fish')).toEqual({ invalid: 'Vegan, Fish' });
     expect(read('tags', '')).toEqual([]);
   });

@@ -5,7 +5,7 @@ import {
   asListColumns, ColumnSets, EditableTable, GridProblems, SetFieldBar, useEditableTable, useGridEdits,
 } from '@/shared/list/grid';
 import { UiPageHeader } from '@/shared/ui';
-import { DEMO_COLUMNS, DEMO_RULES, demoRows, demoTable, type DemoRow } from './demoGrid';
+import { DEMO_COLUMNS, DEMO_RULES, demoAnswers, demoRows, demoTable, type DemoRow } from './demoGrid';
 
 /** An editable table as `@/shared/list/grid` describes it, on rows of the test. */
 const { t } = useText();
@@ -17,8 +17,10 @@ const list = useListView<DemoRow, Record<string, never>, 'name'>({
   columns,
   rowKey: (row) => row.id,
   pageSizes: [5, 50],
-  load: (query) => Promise.resolve(pageLocally(demoRows.value, query, { columns,
-    matches: (row, search) => row.name.includes(search) })),
+  load: async (query) => {
+    await demoAnswers.gate;
+    return pageLocally(demoRows.value, query, { columns, matches: (row, search) => row.name.includes(search) });
+  },
 });
 const rowKey = ({ id }: DemoRow): number => id;
 const edits = useGridEdits<DemoRow>({

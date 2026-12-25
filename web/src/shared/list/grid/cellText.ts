@@ -12,8 +12,9 @@ export interface CellLanguage {
 /** What spreadsheets write for a boolean in any language, beside the words of the user interface. */
 const TRUE_WORDS = ['true', '1', 'x', 'wahr'];
 const FALSE_WORDS = ['false', '0', 'falsch'];
-/** Several choices in one cell of the clipboard. */
-const SEPARATOR = /\s*[,;]\s*/;
+/** Between several choices in one cell of the clipboard. */
+const SEPARATORS = /[,;]/g;
+const LEADING_SEPARATORS = /^[\s,;]+/;
 const LINE_BREAKS = /\s*[\r\n\t]+\s*/g;
 
 /** The text of a cell as it is edited and copied: decimals in the language without groups, choices by their names. */
@@ -45,15 +46,39 @@ export function nameKeys(): NameKey {
   };
 }
 
-/** The one option a text names: by its label or an alias, as written, else by the rules of the server; never one of two. */
-function idNamed(options: readonly GridOption[], text: string, keyOf: NameKey): string | undefined {
+type Reading = (option: GridOption) => boolean;
+
+/** How a text names an option: by its label or an alias, as written, else by the rules of the server. */
+function namedBy(text: string, keyOf: NameKey): Reading[] {
   const key = keyOf(text);
-  const readings: ((option: GridOption) => boolean)[] = [
+  return [
     ({ label }) => label === text,
     ({ aliases = [] }) => aliases.includes(text),
     ({ label, aliases = [] }) => [label, ...aliases].some((name) => keyOf(name) === key),
   ];
-  for (const reads of readings) {
+}
+
+/**
+ * W06.1: the options a typed text can mean, the one it names first (as a pasted text is read), then those that begin
+ * with it, then those that contain it; each in the order of the list.
+ */
+export function matchingOptions(options: readonly GridOption[], text: string, keyOf: NameKey): readonly GridOption[] {
+  const typed = text.trim();
+  if (typed === '') {
+    return options;
+  }
+  const key = keyOf(typed);
+  const keys = ({ label, aliases = [] }: GridOption): string[] => [label, ...aliases].map(keyOf);
+  const readings: Reading[] = [...namedBy(typed, keyOf),
+    (option) => keys(option).some((name) => name.startsWith(key)),
+    (option) => keys(option).some((name) => name.includes(key))];
+  return options.map((option) => ({ option, rank: readings.findIndex((reads) => reads(option)) }))
+    .filter(({ rank }) => rank >= 0).sort((left, right) => left.rank - right.rank).map(({ option }) => option);
+}
+
+/** The one option a text names; never one of two. */
+export function idNamed(options: readonly GridOption[], text: string, keyOf: NameKey): string | undefined {
+  for (const reads of namedBy(text, keyOf)) {
     const named = options.filter(reads);
     if (named.length > 0) {
       return named.length === 1 ? named[0]?.value : undefined;
@@ -71,12 +96,20 @@ function readBoolean(text: string, language: CellLanguage, keyOf: NameKey): bool
 }
 
 function readChoices(options: readonly GridOption[], text: string, keyOf: NameKey): readonly string[] | undefined {
-  const whole = idNamed(options, text, keyOf); // a name may hold a comma itself
-  if (whole !== undefined) {
-    return [whole];
+  const ids = new Set<string>();
+  let rest = text.replace(LEADING_SEPARATORS, '');
+  while (rest !== '') {
+    // a name may hold a comma itself: the longest text that names an option counts
+    const ends = [...rest.matchAll(SEPARATORS)].map(({ index }) => index).concat(rest.length).reverse();
+    const [end, id] = ends.map((place) => [place, idNamed(options, rest.slice(0, place).trim(), keyOf)] as const)
+      .find(([, named]) => named !== undefined) ?? [];
+    if (id === undefined) {
+      return undefined;
+    }
+    ids.add(id);
+    rest = rest.slice(end).replace(LEADING_SEPARATORS, '');
   }
-  const ids = text.split(SEPARATOR).filter((name) => name !== '').map((name) => idNamed(options, name, keyOf));
-  return ids.includes(undefined) ? undefined : [...new Set(ids as string[])];
+  return [...ids];
 }
 
 /**
@@ -102,6 +135,17 @@ export function parseCell<Row>(column: GridColumn<Row>, text: string, language: 
     case 'choices':
       return trimmed === '' ? [] : readChoices(column.options(row, read), trimmed, keyOf) ?? invalid;
   }
+}
+
+/** What would end a cell of the clipboard, or open a quoted one. */
+const NEEDS_QUOTES = /[\t\r\n"]/;
+
+/** W06.2: a cell as spreadsheets put it on the clipboard, read back by `clipboardCells`; an empty one is an empty line. */
+export function clipboardText(cell: string): string {
+  if (cell === '') {
+    return '\n';
+  }
+  return NEEDS_QUOTES.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 /**

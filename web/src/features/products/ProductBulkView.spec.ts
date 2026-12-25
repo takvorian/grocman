@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fireEvent, screen, within } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
 import { settle } from '@/test/app';
@@ -9,6 +11,58 @@ import { button, READER, renderProducts, type ProductPageOptions } from '@/test/
 import { completeProducts, PRODUCTS_PATH, type StoredProduct } from '@/test/products/productsServer';
 
 const STORES_PATH = '/api/v1/stores';
+const CONTRACT = resolve(process.cwd(), '../backend/openapi/openapi.json');
+
+/**
+ * W06.1: every column with the property of the contract behind it, what it shows of "Stew" (`completeProducts`), and
+ * what is pasted into it and must be sent.
+ */
+const COLUMNS: readonly [label: string, property: string, shown: string, pasted: string, sent: unknown][] = [
+  ['Name', 'name', 'Stew', 'Ragout', 'Ragout'],
+  ['Product group', 'productGroupId', 'Fruit', 'Bread', 2],
+  ['Parent product', 'parentProductId', 'Cheese', 'Milk', 1],
+  ['Tags', 'keyIds', 'Basic supply', 'Organic', [81]],
+  ['Description', 'description', 'From the pot', 'From the oven', 'From the oven'],
+  ['Short text for the label', 'labelText', 'STEW', 'RAGOUT', 'RAGOUT'],
+  ['Active', 'active', 'Yes', 'No', false],
+  ['Track stock', 'stockTracked', 'Yes', 'Yes', undefined],
+  ['Check the stock in recipes', 'checkStockInRecipes', 'No', 'Yes', true],
+  ['Can be frozen', 'freezable', 'Yes', 'No', false],
+  ['Kind', 'kind', 'Cooked dish', 'Food', 'FOOD'],
+  ['Stock unit', 'stockUnitId', 'Kilogram', 'Gram', 1],
+  ['Purchase unit', 'purchaseUnitId', 'Package', 'Piece', 8],
+  ['Consume unit', 'consumeUnitId', 'Tablespoon', 'Millilitre', 3],
+  ['Minimum stock', 'minStockAmount', '12.5', '21', 21],
+  ['Opened packages do not count towards the minimum stock', 'openedCountsAsMissing', 'Yes', 'No', false],
+  ['Quick consumption', 'quickConsumeAmount', '3.25', '22', 22],
+  ['Default store', 'defaultStoreId', 'Market', 'REWE', 2],
+  ['Default container type', 'defaultContainerTypeId', 'Screw jar', 'Clip jar 1 l', 1],
+  ['Tare (g)', 'tareWeight', '345.5', '23', 23],
+  ['Default location', 'defaultLocationId', 'Fridge', 'Pantry', 3],
+  ['Consume location', 'consumeLocationId', 'Freezer', 'Fridge', 1],
+  ['Move to the consume location when opened', 'moveOnOpen', 'No', 'Yes', true],
+  ['Type of the due date', 'dueType', 'Use by', 'Best before', 'BEST_BEFORE'],
+  ['Never expires', 'neverExpires', 'No', 'No', undefined],
+  ['Days after the purchase', 'defaultDueDays', '11', '31', 31],
+  ['Days after opening', 'dueDaysAfterOpen', '12', '32', 32],
+  ['Days after freezing', 'dueDaysAfterFreezing', '13', '33', 33],
+  ['Days after thawing', 'dueDaysAfterThawing', '14', '34', 34],
+  ['To be chilled from', 'chillMode', 'Days before the due date', 'Days after the purchase', 'DAYS_AFTER_PURCHASE'],
+  ['Days for chilling', 'chillDays', '5', '35', 35],
+  ['Reference amount', 'nutrition.refAmount', '250', '100', 100],
+  ['Unit of the reference amount', 'nutrition.refUnitId', 'Millilitre', 'Gram', 1],
+  ['Energy (kcal)', 'nutrition.energyKcal', '91', '41', 41],
+  ['Fat (g)', 'nutrition.fat', '9.1', '8', 8],
+  ['of which saturates (g)', 'nutrition.saturatedFat', '1.2', '2', 2],
+  ['Carbohydrates (g)', 'nutrition.carbohydrates', '13.4', '7', 7],
+  ['of which sugars (g)', 'nutrition.sugar', '5.6', '3', 3],
+  ['Fibre (g)', 'nutrition.fibre', '2.3', '4', 4],
+  ['Protein (g)', 'nutrition.protein', '7.8', '6', 6],
+  ['Salt (g)', 'nutrition.salt', '0.9', '1', 1],
+];
+/** The seven "yes or no" of a product: in three products no two of them are alike. */
+const FLAGS = ['active', 'stockTracked', 'checkStockInRecipes', 'freezable', 'openedCountsAsMissing', 'moveOnOpen',
+  'neverExpires'] as const;
 const FULL_SET = { en: 'All fields', de: 'Alle Felder' };
 
 async function renderBulk(options: ProductPageOptions & { all?: boolean } = {}) {
@@ -42,6 +96,25 @@ function columnIndex(name: string): number {
 function cell(row: string, column: string): HTMLElement {
   const line = screen.getByRole('rowheader', { name: row }).closest('tr') as HTMLTableRowElement;
   return line.cells[columnIndex(column)] as HTMLElement;
+}
+
+/** Gouda is no child of Cheese (yet). */
+const withoutChildren = ({ products }: { products: StoredProduct[] }): void => {
+  delete products[3]!.parentProductId;
+};
+
+/** What Ctrl+V does in a browser. */
+async function paste(text: string): Promise<void> {
+  await fireEvent.paste(document.activeElement as Element, { clipboardData: { getData: () => text } });
+}
+
+async function offered(user: { click: (element: Element) => Promise<void>; keyboard: (keys: string) => Promise<void> },
+  row: string, column: string): Promise<(string | null)[]> {
+  await user.click(cell(row, column));
+  await user.keyboard('{F2}');
+  const names = within(screen.getByRole('listbox')).getAllByRole('option').map(({ textContent }) => textContent);
+  await user.keyboard('{Escape}');
+  return names;
 }
 
 const shown = (row: string, column: string) => plain(cell(row, column).textContent).trim();
@@ -143,17 +216,128 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     const { user } = await renderBulk({ arrange: (state) => {
       state.stores.groups.find(({ id }) => id === 2)!.active = false;
     } });
-    const offered = async (row: string, column: string) => {
-      await user.click(cell(row, column));
-      await user.keyboard('{F2}');
-      const names = within(screen.getByRole('listbox')).getAllByRole('option').map(({ textContent }) => textContent);
-      await user.keyboard('{Escape}');
-      return names;
-    };
-    expect(await offered('Flour', 'Parent product')).not.toContain('Flour');
-    expect(await offered('Milk', 'Parent product')).toContain('Flour');
-    expect((await offered('Flour', 'Product group')).some((name) => name?.includes('(inactive)'))).toBe(true);
-    expect((await offered('Milk', 'Product group')).some((name) => name?.includes('(inactive)'))).toBe(false);
+    expect(await offered(user, 'Flour', 'Parent product')).not.toContain('Flour');
+    expect(await offered(user, 'Milk', 'Parent product')).toContain('Flour');
+    expect((await offered(user, 'Flour', 'Product group')).some((name) => name?.includes('(inactive)'))).toBe(true);
+    expect((await offered(user, 'Milk', 'Product group')).some((name) => name?.includes('(inactive)'))).toBe(false);
+  });
+
+  it('W06.1, FM-P-7: the columns are the properties of the contract; each shows and sends its own', async () => {
+    const { user, save, patches } = await renderBulk({ arrange: (state) => state.products.push(completeProducts()[0]) });
+    const heads = within(screen.getByRole('grid')).getAllByRole('columnheader').slice(1).map(({ textContent }) => textContent.trim());
+    expect(heads).toEqual(COLUMNS.map(([label]) => label));
+    const { ProductPatchRequest, NutritionPatchRequest } = (JSON.parse(readFileSync(CONTRACT, 'utf8')) as
+      { components: { schemas: Record<string, { properties: object }> } }).components.schemas;
+    expect(COLUMNS.map(([, property]) => property).sort()).toEqual([
+      ...Object.keys(ProductPatchRequest?.properties ?? {}).filter((name) => !['id', 'version', 'nutrition'].includes(name)),
+      ...Object.keys(NutritionPatchRequest?.properties ?? {}).map((name) => `nutrition.${name}`)].sort());
+    expect(COLUMNS.map(([label]) => [label, shown('Stew', label)])).toEqual(COLUMNS.map(([label, , text]) => [label, text]));
+
+    await user.click(cell('Stew', 'Name'));
+    await paste(COLUMNS.map(([, , , text]) => text).join('\t'));
+    await save();
+    const { products } = await sent(patches()[0]) as { products: (Record<string, unknown> & { nutrition: object })[] };
+    const { id, version, nutrition, ...own } = products[0]!;
+    expect([id, version, products.length]).toEqual([7, 0, 1]);
+    expect({ ...own, ...Object.fromEntries(Object.entries(nutrition).map(([name, value]) => [`nutrition.${name}`, value])) })
+      .toEqual(Object.fromEntries(COLUMNS.filter(([, , , , value]) => value !== undefined)
+        .map(([, property, , , value]) => [property, value])));
+    expect(screen.getByText('Saved products: 1')).toBeVisible();
+  });
+
+  it('W06.1: no "yes or no" column shows another one\'s value, and each switches its own', async () => {
+    const rows = [1, 2, 4].map((bit, index) => ({ ...completeProducts()[1], id: 20 + index, name: `Flags ${index}`,
+      chillMode: 'NONE' as const, chillDays: undefined,
+      ...Object.fromEntries(FLAGS.map((flag, place) => [flag, ((place + 1) & bit) !== 0])) }));
+    const { user, save, patches } = await renderBulk({ arrange: (state) => state.products.push(...rows) });
+    const labels = FLAGS.map((flag) => COLUMNS.find(([, property]) => property === flag)?.[0] as string);
+    expect(rows.map(({ name }) => labels.map((label) => shown(name, label) === 'Yes')))
+      .toEqual(rows.map((row) => FLAGS.map((flag) => (row as unknown as Record<string, boolean>)[flag])));
+    await user.click(cell('Flags 0', 'Track stock')); // or the opened packages do not count
+    await user.keyboard(' ');
+    for (const label of labels.filter((name) => name !== 'Track stock')) {
+      await user.click(cell('Flags 0', label));
+      await user.keyboard(' ');
+    }
+    await save();
+    expect(await sent(patches()[0])).toEqual({ products: [{ id: 20, version: 0,
+      ...Object.fromEntries(FLAGS.map((flag, place) => [flag, ((place + 1) & 1) === 0])) }] });
+  });
+
+  it('W06.1: the first characters of a name choose nothing: "Milk" is Milk, "g" the gram, a click takes no guess', async () => {
+    const { user, enter } = await renderBulk({ arrange: (state) => {
+      state.stores.groups.unshift({ ...state.stores.groups[0]!, id: 31, name: 'Milk drinks' }, { ...state.stores.groups[0]!, id: 32, name: 'Milk' });
+    } });
+    await enter('Flour', 'Product group', 'Milk');
+    expect(shown('Flour', 'Product group')).toBe('Milk');
+    await enter('Milk', 'Stock unit', 'g');
+    expect(shown('Milk', 'Stock unit')).toBe('Gram');
+    await user.click(cell('Flour', 'Product group'));
+    await user.keyboard('Fro');
+    await user.click(cell('Milk', 'Name'));
+    expect(shown('Flour', 'Product group')).toBe('Milk');
+  });
+
+  it('W06.2, D35: pasted cells that depend on each other are judged by what the paste makes of the product', async () => {
+    const { user } = await renderBulk();
+    await user.click(cell('Salt', 'Never expires'));
+    await paste('No\t5\t\t\t\tDays before the due date\t2');
+    expect(['Never expires', 'Days after the purchase', 'To be chilled from', 'Days for chilling']
+      .map((column) => shown('Salt', column))).toEqual(['No', '5', 'Days before the due date', '2']);
+    expect(cell('Salt', 'To be chilled from')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByText('Pasted cells: 7; outside the table: 0; not changeable: 0')).toBeVisible();
+    await user.click(button('Undo'));
+    expect(count()).toBe('Changed cells: 0, products: 0');
+    expect(button('Undo')).toBeDisabled();
+  });
+
+  it('FM-P-2: the parent of other products gets none itself, and one that gets a parent is offered to no other', async () => {
+    const { user, enter, save, stored } = await renderBulk();
+    await user.click(cell('Cheese', 'Parent product'));
+    expect(cell('Cheese', 'Parent product')).toHaveAttribute('aria-readonly', 'true');
+    expect(described(cell('Cheese', 'Parent product'))).toContain('This product is the parent of other products');
+    // by open changes: Flour becomes a parent, Milk gets one
+    await enter('Milk', 'Parent product', 'Flour');
+    expect(cell('Flour', 'Parent product')).toHaveAttribute('aria-readonly', 'true');
+    expect(await offered(user, 'Salt', 'Parent product')).not.toContain('Milk');
+    // the last child goes elsewhere: Cheese is free again
+    await enter('Gouda', 'Parent product', 'Flour');
+    expect(cell('Cheese', 'Parent product')).not.toHaveAttribute('aria-readonly');
+    await enter('Cheese', 'Parent product', 'Flour');
+    await save();
+    expect(['Milk', 'Gouda', 'Cheese'].map((name) => stored(name).parentProductId)).toEqual([2, 2, 2]);
+    expect(cell('Flour', 'Parent product'), 'also after the save').toHaveAttribute('aria-readonly', 'true');
+  });
+
+  it('FM-P-2, W06.2: a pasted chain of parents is refused in its cells', async () => {
+    const { user } = await renderBulk({ arrange: (state) => {
+      state.products.splice(2, 2); // Crème, Flour, Milk, Salt
+    } });
+    await user.click(cell('Flour', 'Parent product'));
+    await paste('Salt\nFlour');
+    expect(shown('Flour', 'Parent product')).toBe('Salt');
+    expect(cell('Milk', 'Parent product')).toHaveAttribute('aria-invalid', 'true');
+    expect(shown('Milk', 'Parent product')).toBe('Flour');
+  });
+
+  it('W06.3, FM-K-4: an inactive tag can be removed from a selection, and is offered neither to add nor to replace', async () => {
+    const { user } = await renderBulk({ arrange: (state) => {
+      state.keys.keys.find(({ id }) => id === 82)!.active = false;
+    } });
+    await user.click(screen.getByRole('checkbox', { name: 'Select all rows on this page' }));
+    await user.selectOptions(screen.getByLabelText('Field'), 'Tags');
+    const bar = within(screen.getByRole('form', { name: 'Set a field for the selection' }));
+    const boxes = () => bar.getAllByRole('checkbox', { hidden: true }).map((box) => box.closest('label')?.textContent.trim());
+    expect(boxes()).toEqual(['Organic']);
+    await user.selectOptions(bar.getByLabelText('Action'), 'Replace');
+    expect(boxes()).toEqual(['Organic']);
+    await user.selectOptions(bar.getByLabelText('Action'), 'Remove');
+    expect(boxes().sort()).toEqual(['Basic supply (inactive)', 'Organic']);
+    await user.click(bar.getByText('0 chosen'));
+    await user.click(bar.getByLabelText('Basic supply (inactive)'));
+    await user.click(button('Apply to selection'));
+    expect([shown('Cheese', 'Tags'), shown('Milk', 'Tags')]).toEqual(['', 'Organic']);
+    expect(boxes(), 'nobody has it any more').toEqual(['Organic']);
   });
 
   it('W06.4: the rules of the product\'s page hold in the cells; saving leads to them without a request', async () => {
@@ -191,15 +375,16 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
   });
 
   it('W06.4, FM-P-2: the rules between products come from the server, also for a row that is filtered away', async () => {
-    const { enter, save, stored, user } = await renderBulk();
+    const { enter, save, stored, state, user } = await renderBulk({ arrange: withoutChildren });
     await enter('Cheese', 'Parent product', 'Milk');
+    state.products[3]!.parentProductId = 3; // Cheese becomes a parent meanwhile
     await enter('Flour', 'Name', 'MILK');
     await user.type(screen.getByLabelText('Search name'), 'gouda');
     await pageHas(() => screen.queryByRole('rowheader', { name: 'Cheese' }) === null || undefined);
     await save();
     expect(stored('Cheese').parentProductId).toBeUndefined();
     const [first] = within(problems()).getAllByRole('button');
-    expect(first).toHaveTextContent('Cheese, Parent product:');
+    expect(first, 'the input stays, with its reason').toHaveTextContent('Cheese, Parent product: This product is the parent of other products');
     await user.click(first as HTMLElement);
     expect(cell('Cheese', 'Parent product')).toHaveFocus();
     await user.keyboard('{Delete}');
@@ -222,10 +407,129 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect([shown('Milk', 'Tare (g)'), shown('Milk', 'Quick consumption')]).toEqual(['5', '7']);
     expect(within(problems()).getAllByRole('button').map(({ textContent }) => textContent.trim()))
       .toEqual(['Milk, Tare (g): Someone else has changed this value to: 9', 'Take the other value']);
+    // saving again would overwrite: asked first, and what was said stays
+    await save();
+    expect(await question()).toHaveTextContent('Cells in which saving replaces a value that someone else has saved in the meantime: 1');
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+    await settle();
+    expect(stored('Milk').tareWeight).toBe(9);
     await user.click(within(problems()).getByRole('button', { name: /^Take the other value/ }));
     await save();
     expect(stored('Milk')).toMatchObject({ version: 5, tareWeight: 9, quickConsumeAmount: 7, labelText: 'Theirs' });
     expect(stored('Flour').tareWeight).toBe(6);
+  });
+
+  it('W06.4: a value someone else changed is overwritten once the user says so', async () => {
+    const { enter, save, stored, state, user } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '5');
+    Object.assign(state.products[0]!, { version: 4, tareWeight: 9 });
+    await save();
+    await save();
+    await user.click(within(await question()).getByRole('button', { name: 'Overwrite and save' }));
+    await settle();
+    expect(stored('Milk')).toMatchObject({ version: 5, tareWeight: 5 });
+  });
+
+  it('W06.4: when the current state cannot be read after a conflict, the page says that nothing was saved, and reads again', async () => {
+    const { enter, save, state, server, user } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '5');
+    Object.assign(state.products[0]!, { version: 4, tareWeight: 9 });
+    let broken = true;
+    const answer = server.handlerFor('GET', `${PRODUCTS_PATH}/1`);
+    server.on('GET', `${PRODUCTS_PATH}/1`, (request) => (broken ? problemResponse(500, 'INTERNAL_ERROR', 'Broken') : answer(request)));
+    await save();
+    expect(problems()).toHaveTextContent('Someone else has changed or deleted products in the meantime: 1. Their current state could not be read.');
+    expect(count()).toBe('Changed cells: 1, products: 1');
+    await user.click(within(problems()).getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(problems()).toHaveTextContent('could not be read');
+    broken = false;
+    await user.click(within(problems()).getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(problems()).not.toHaveTextContent('could not be read');
+    expect(within(problems()).getByRole('button', { name: 'Milk, Tare (g): Someone else has changed this value to: 9' })).toBeVisible();
+    expect(shown('Milk', 'Tare (g)')).toBe('5');
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it('W06.4: a conflict without the products it means: all that were sent are read again', async () => {
+    const { enter, save, server, state } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '5');
+    await enter('Flour', 'Tare (g)', '6');
+    Object.assign(state.products[1]!, { version: 4, tareWeight: 9 });
+    server.on('PATCH', PRODUCTS_PATH, () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile'));
+    await save();
+    expect(problems()).toHaveTextContent('Someone else has changed or deleted products in the meantime: 2.');
+    expect(within(problems()).getByRole('button', { name: 'Flour, Tare (g): Someone else has changed this value to: 9' })).toBeVisible();
+  });
+
+  it('W06.4: more than ten products are read again through the list, whatever filter it has', async () => {
+    const many = Array.from({ length: 530 }, (_, index) => ({ ...completeProducts()[1], id: 1000 + index, name: `Of many ${index}` }));
+    const { user, save, state, server } = await renderBulk({ arrange: ({ products }) => products.push(...many), all: false });
+    await user.type(screen.getByLabelText('Search name'), 'of many 52');
+    await pageHas(() => screen.queryByRole('rowheader', { name: 'Milk' }) === null || undefined);
+    await user.click(screen.getByRole('checkbox', { name: 'Select all rows on this page' }));
+    await user.selectOptions(screen.getByLabelText('Field'), 'Tare (g)');
+    await user.type(screen.getByLabelText('New value'), '5{Enter}');
+    expect(count()).toBe('Changed cells: 11, products: 11'); // 52 and 520 to 529
+    many.slice(520).forEach(({ id }) => Object.assign(state.products.find((product) => product.id === id)!, { version: 3, tareWeight: 9 }));
+    state.products.splice(state.products.findIndex(({ id }) => id === 1052), 1);
+    const before = server.requestsTo('GET', PRODUCTS_PATH).length;
+    await save();
+    expect(problems()).toHaveTextContent('Someone else has changed or deleted products in the meantime: 11.');
+    expect(within(problems()).getAllByRole('button', { name: 'Drop its changes' })).toHaveLength(1);
+    expect(within(problems()).getAllByRole('button', { name: /^Take the other value/ })).toHaveLength(10);
+    const queries = server.requestsTo('GET', PRODUCTS_PATH).slice(before).map(({ url }) => new URL(url).searchParams);
+    expect(queries.filter((query) => query.get('sort') === 'id,asc').map((query) => query.get('q')))
+      .toEqual([null, null]); // both pages, without the search
+  });
+
+  it('W06.1, W06.4: the choices are read again when the server refuses one, the parents also after a save', async () => {
+    const { enter, save, state, server, user } = await renderBulk();
+    const reads = (path: string, topLevel = false) => server.requestsTo('GET', path)
+      .filter(({ url }) => !topLevel || new URL(url).searchParams.has('topLevel')).length;
+    await enter('Milk', 'Default store', 'Market');
+    state.stores.stores.find(({ name }) => name === 'Market')!.active = false;
+    const stores = reads(STORES_PATH);
+    await save();
+    expect(reads(STORES_PATH)).toBe(stores + 1);
+    expect((await offered(user, 'Flour', 'Default store'))).not.toContain('Market');
+    await user.click(cell('Milk', 'Default store'));
+    await user.keyboard('REWE{Enter}');
+    await enter('Milk', 'Name', 'Oat milk');
+    const parents = reads(PRODUCTS_PATH, true);
+    await save();
+    expect(reads(PRODUCTS_PATH, true)).toBe(parents + 1);
+    expect(await offered(user, 'Flour', 'Parent product')).toContain('Oat milk');
+  });
+
+  it('W06.4, W00.7: an open editor counts as a change: Back asks, and "Keep editing" returns to its cell', async () => {
+    const { user, router } = await renderBulk();
+    await router.push('/products');
+    await router.push('/products/bulk');
+    await pageHas(() => screen.queryByRole('rowheader', { name: 'Milk' }) ?? undefined);
+    await user.selectOptions(screen.getByLabelText('Column set'), FULL_SET.en);
+    await user.click(cell('Milk', 'Tare (g)'));
+    await user.keyboard('5');
+    router.back();
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+    await settle();
+    expect(router.currentRoute.value.path).toBe('/products/bulk');
+    expect(shown('Milk', 'Tare (g)')).toBe('5');
+    expect(cell('Milk', 'Tare (g)')).toHaveFocus();
+  });
+
+  it('W06.4, W00.7: closing the tab asks while only an editor is open', async () => {
+    const { user } = await renderBulk();
+    const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(asks()).toBe(false);
+    await user.click(cell('Milk', 'Tare (g)'));
+    await user.keyboard('5');
+    await settle();
+    expect(asks()).toBe(true);
+    await user.keyboard('{Escape}');
+    await settle();
+    expect(asks()).toBe(false);
   });
 
   it('W06.4: a product someone else deleted cannot be saved; its changes are dropped, the others go on', async () => {
@@ -315,7 +619,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
         stockTracked: false, checkStockInRecipes: false, freezable: false } } });
     }, all: false });
     const selectAll = async () => {
-      await user.click(screen.getByRole('checkbox', { name: 'Select all rows' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Select all rows on this page' }));
       await user.click(button('Apply to selection'));
     };
     await user.selectOptions(screen.getByLabelText('Field'), 'Short text for the label');
@@ -326,6 +630,8 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     await selectAll();
     expect(count()).toBe('Changed cells: 502, products: 502');
     await user.click(button('Save'));
+    expect(await question()).toHaveTextContent('so it takes several steps');
+    expect(await question()).toHaveTextContent('If a later step is refused, the earlier ones stay saved.');
     await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     expect(patches()).toHaveLength(0);
     await user.click(button('Save'));
@@ -337,11 +643,11 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
   it('Q-I18N-3, W06.2: decimals in German; messages follow a language switch', async () => {
     const { enter, save, stored, user, server } = await renderBulk({ german: true });
     await enter('Milk', 'Tara (g)', '1,5');
-    await enter('Cheese', 'Übergeordnetes Lebensmittel', 'Milk');
+    await enter('Cheese', 'Name', 'MILK');
     await save();
     expect(stored('Milk').tareWeight).toBeUndefined();
     await switchLanguage(server, user, 'English');
-    expect(within(problems()).getByRole('button', { name: 'Cheese, Parent product: Please check this entry and save again.' }))
+    expect(within(problems()).getByRole('button', { name: 'MILK, Name: Please check this entry and save again.' }))
       .toBeVisible();
     expect(shown('Milk', 'Tare (g)')).toBe('1.5');
   });

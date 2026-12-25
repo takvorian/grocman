@@ -69,11 +69,20 @@ export interface GridEdits<Row> {
   readonly changed: ComputedRef<readonly RowState<Row>[]>;
   readonly changeCount: ComputedRef<number>;
   readonly canUndo: ComputedRef<boolean>;
+  /** What was entered in a column, by row, also where another cell blocks it: for rules between the rows. */
+  entered(column: string): ReadonlyMap<number, { row: Row; value: GridValue }>;
+  /** What the rules say of a value, were it in this cell; empty: it can be there. */
+  check(row: Row, column: string, value: GridValue): readonly StoredFieldMessage[];
   /**
    * Changes cells in one undoable step. A cell another one of its row blocks (judged with all changes made) keeps its
    * value: returns how many those were.
    */
   set(changes: readonly CellChange<Row>[]): { blocked: number };
+  /**
+   * The same for cells that depend on each other (a pasted range): `read` makes the changes, and makes them again while
+   * the state they lead to lets it read them differently.
+   */
+  setTogether(read: () => readonly CellChange<Row>[]): { blocked: number };
   /** Takes back the last step; the cells it changed. */
   undo(): readonly CellRef[];
   /** W06.4: back to the loaded state, nothing can be undone. */
@@ -91,6 +100,9 @@ export interface GridEdits<Row> {
   /** Shows the messages of the server at their cells, in place of those of its last answer. */
   answered(messages: readonly (CellRef & { message: StoredFieldMessage })[]): void;
 }
+
+/** How often cells that depend on each other are read again: chains between them are shorter. */
+const MAX_READINGS = 4;
 
 const NO_INPUT = { values: new Map<string, GridValue>(), answers: new Map<string, readonly StoredFieldMessage[]>(),
   conflicts: new Set<string>(), gone: false };
@@ -118,11 +130,20 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   const states = new Map<number, ComputedRef<RowState<Row> | undefined>>();
   const steps = shallowRef<readonly Step[]>([]);
 
-  function blocksOf(read: ReadCell): Map<string, CellBlock> {
+  function blocksOf(read: ReadCell, row: Row): Map<string, CellBlock> {
     return new Map(columns.flatMap(({ key, blocked }) => {
-      const block = blocked?.(read);
+      const block = blocked?.(read, row);
       return block === undefined ? [] : [[key, block] as const];
     }));
+  }
+
+  function messagesOf(column: GridColumn<Row>, value: GridValue, rules: FormRules, context: { values: unknown }):
+    readonly StoredFieldMessage[] {
+    const text = isInvalidInput(value) ? value.invalid : undefined;
+    const checked = text === undefined ? value : NOT_A_DECIMAL;
+    const message = (text === undefined ? undefined : unreadable(column, text))
+      ?? rules[column.key]?.map((rule) => rule(checked, context)).find((found) => found !== undefined);
+    return message === undefined ? [] : [message];
   }
 
   function errorsOf(row: Row, valueOf: ReadCell, raw: ReadCell, blocks: ReadonlyMap<string, CellBlock>):
@@ -130,25 +151,23 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     const rules = options.rules(row);
     const context = { values: options.valuesOf(raw) };
     return new Map(columns.filter(({ key }) => !blocks.has(key)).flatMap((column) => {
-      const value = valueOf(column.key);
-      const text = isInvalidInput(value) ? value.invalid : undefined;
-      const checked = text === undefined ? value : NOT_A_DECIMAL;
-      const message = (text === undefined ? undefined : unreadable(column, text))
-        ?? rules[column.key]?.map((rule) => rule(checked, context)).find((found) => found !== undefined);
-      return message === undefined ? [] : [[column.key, [message]] as const];
+      const messages = messagesOf(column, valueOf(column.key), rules, context);
+      return messages.length === 0 ? [] : [[column.key, messages] as const];
     }));
   }
 
   function untouched(row: Row): RowState<Row> {
     const valueOf: ReadCell = (key) => columnOf.get(key)?.read(row) ?? '';
-    return { row, valueOf, changes: NO_INPUT.values, blocks: blocksOf(valueOf), errors: NO_INPUT.answers, invalid: false,
+    return { row, valueOf, changes: NO_INPUT.values, blocks: blocksOf(valueOf, row), errors: NO_INPUT.answers, invalid: false,
       conflicts: NO_INPUT.conflicts, gone: false };
   }
 
   function judge(input: RowInput<Row>): RowState<Row> {
     const loaded = untouched(input.row);
     const raw: ReadCell = (key) => input.values.get(key) ?? loaded.valueOf(key);
-    const blocks = blocksOf(raw);
+    const possible = blocksOf(raw, input.row);
+    const kept = new Map([...possible].filter(([key, { keeps }]) => keeps === true && !sameValue(raw(key), loaded.valueOf(key))));
+    const blocks = without(possible, new Set(kept.keys()));
     const values = new Map(columns.map((column) => {
       const block = blocks.get(column.key);
       if (block === undefined) {
@@ -162,7 +181,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     if (changes.size === 0) {
       return loaded;
     }
-    const wrong = errorsOf(input.row, valueOf, raw, blocks);
+    const wrong = new Map([...errorsOf(input.row, valueOf, raw, blocks),
+      ...[...kept].map(([key, { reason }]) => [key, [{ code: 'BLOCKED', key: reason }]] as const)]);
     const errors = new Map([...input.answers, ...wrong]);
     return { row: input.row, valueOf, changes, blocks, errors, invalid: wrong.size > 0, gone: input.gone,
       conflicts: new Set([...input.conflicts].filter((key) => changes.has(key))) };
@@ -222,31 +242,77 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
       conflicts: new Set([...input.conflicts].filter((key) => !written.has(key))) };
   }
 
-  function set(changes: readonly CellChange<Row>[]): { blocked: number } {
+  type WritableStep = { row: number; column: string; before: GridValue | undefined }[];
+
+  function keep(step: Step): void {
+    if (step.length > 0) {
+      steps.value = [...steps.value, step];
+    }
+  }
+
+  function apply(changes: readonly CellChange<Row>[]): { blocked: number; step: Step } {
     const byRow = new Map<number, { row: Row; values: Map<string, GridValue> }>();
     for (const { row, column, value } of changes) {
       const entry = byRow.get(rowKey(row)) ?? { row, values: new Map<string, GridValue>() };
       entry.values.set(column, value);
       byRow.set(rowKey(row), entry);
     }
-    const step: { row: number; column: string; before: GridValue | undefined }[] = [];
+    const step: WritableStep = [];
     let blocked = 0;
     byRow.forEach(({ row, values }, id) => {
       const input = inputOf(row);
-      const { blocks } = judge(write(input, values));
-      const possible = [...values].filter(([key]) => !blocks.has(key));
+      const next = write(input, values).values;
+      const loaded: ReadCell = (key) => columnOf.get(key)?.read(input.row) ?? '';
+      const blocks = blocksOf((key) => next.get(key) ?? loaded(key), input.row);
+      const possible = [...values].filter(([key, value]) => !blocks.has(key)
+        || (blocks.get(key)?.keeps === true && sameValue(value, loaded(key))));
       blocked += values.size - possible.length;
-      const now: ReadCell = (key) => input.values.get(key) ?? columnOf.get(key)?.read(input.row) ?? '';
+      const now: ReadCell = (key) => input.values.get(key) ?? loaded(key);
       const written = new Map(possible.filter(([key, value]) => !sameValue(value, now(key))));
       if (written.size > 0) {
         written.forEach((_value, column) => step.push({ row: id, column, before: input.values.get(column) }));
         inputs.set(id, write(input, written));
       }
     });
-    if (step.length > 0) {
-      steps.value = [...steps.value, step];
-    }
+    return { blocked, step };
+  }
+
+  function set(changes: readonly CellChange<Row>[]): { blocked: number } {
+    const { blocked, step } = apply(changes);
+    keep(step);
     return { blocked };
+  }
+
+  function setTogether(read: () => readonly CellChange<Row>[]): { blocked: number } {
+    const before = new Map(inputs);
+    let changes = read();
+    let result = apply(changes);
+    for (let reading = 2; reading <= MAX_READINGS; reading += 1) {
+      const again = read();
+      if (again.every(({ value }, index) => sameValue(value, changes[index]?.value ?? ''))) {
+        break;
+      }
+      new Set(changes.map(({ row }) => rowKey(row))).forEach((id) => {
+        const input = before.get(id);
+        if (input === undefined) {
+          inputs.delete(id);
+        } else {
+          inputs.set(id, input);
+        }
+      });
+      changes = again;
+      result = apply(changes);
+    }
+    keep(result.step);
+    return { blocked: result.blocked };
+  }
+
+  /** Read by rules between rows; only what is entered counts, or the blocks would depend on themselves. */
+  function entered(column: string): ReadonlyMap<number, { row: Row; value: GridValue }> {
+    return new Map([...inputs].flatMap(([id, { row, values }]) => {
+      const value = values.get(column);
+      return value === undefined ? [] : [[id, { row, value }] as const];
+    }));
   }
 
   function undo(): readonly CellRef[] {
@@ -293,7 +359,15 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     changed,
     changeCount: computed(() => changed.value.reduce((count, { changes }) => count + changes.size, 0)),
     canUndo: computed(() => steps.value.length > 0),
+    entered,
+    check(row, key, value) {
+      const column = columnOf.get(key);
+      const state = stateOf(row);
+      return column === undefined ? [] : messagesOf(column, value, options.rules(row),
+        { values: options.valuesOf((other) => (other === key ? value : state.valueOf(other))) });
+    },
     set,
+    setTogether,
     undo,
     discard: () => forget(new Set(inputs.keys())),
     drop: (row) => forget(new Set([row])),

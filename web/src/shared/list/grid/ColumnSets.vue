@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
-import { computed, ref, useId } from 'vue';
-import { keepingFocus } from '@/shared/composables/focusReturn';
+import { computed, nextTick, ref, useId } from 'vue';
+import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
 import { FormActions, FormStatus, maxLength, required, useForm } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { UiButton, UiDialog, UiMessage, UiSelectField, UiTextField } from '@/shared/ui';
@@ -18,6 +18,7 @@ const props = defineProps<{
 }>();
 const { t } = useText();
 const id = useId();
+const choiceId = `${id}-set`;
 const NAME_MAX_LENGTH = 40;
 const FIXED = 'fixed:';
 const OWN = 'own:';
@@ -61,6 +62,10 @@ async function submit(): Promise<void> {
     tooLarge.value = !saved;
     form.reset();
     naming.value = !saved;
+    await nextTick();
+    if (saved && isFocusLost()) { // the button that opened the dialog went with the save
+      document.getElementById(choiceId)?.focus();
+    }
   }
 }
 
@@ -82,7 +87,7 @@ function remove(): void {
 
 <template>
   <div class="column-sets" tabindex="-1" data-focus-home>
-    <UiSelectField :id="`${id}-set`" class="column-sets__choice" :label="t('web.grid.sets.label')" :options="options"
+    <UiSelectField :id="choiceId" class="column-sets__choice" :label="t('web.grid.sets.label')" :options="options"
       :placeholder="t('web.grid.sets.own')" :model-value="current?.value ?? ''" @update:model-value="choose" />
     <UiButton v-if="own !== undefined" variant="secondary" icon="delete" :label="t('web.grid.sets.remove')"
       @click="remove" />

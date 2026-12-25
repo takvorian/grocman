@@ -50,5 +50,7 @@ export const DEMO_RULES: FormRules = { name: [required()], quantity: [decimal({ 
 
 /** The rows the table shows; a test sets them before it renders the page. */
 export const demoRows = shallowRef<readonly DemoRow[]>([]);
+/** What the next answers of the list wait for; a test sets it to hold them. */
+export const demoAnswers: { gate?: Promise<void> | undefined } = {};
 /** The changes of the table rendered last, for a test that plays the server. */
 export const demoTable: { edits?: GridEdits<DemoRow> } = {};

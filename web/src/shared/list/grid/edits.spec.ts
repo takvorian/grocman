@@ -101,6 +101,27 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect(edits.rebase([ROW])).toEqual([]); // older than what is known
   });
 
+  it('W06.4: the newest state counts, whether the list has it or the last answer', () => {
+    const { edits, set } = table();
+    set('quantity', '5');
+    edits.accept([{ ...ROW, version: 1, quantity: '5' }]);
+    expect(edits.stateOf(ROW).valueOf('quantity'), 'the list is older').toBe('5');
+    const reloaded = { ...ROW, version: 2, quantity: '7' };
+    expect(edits.stateOf(reloaded).valueOf('quantity'), 'the list is newer').toBe('7');
+    set('name', 'New', reloaded);
+    expect(edits.changed.value[0]?.row).toBe(reloaded);
+  });
+
+  it('W06.4: input that was taken back does not hold on to the state it was made on', () => {
+    const { edits, set } = table();
+    set('quantity', '5');
+    set('quantity', '1'); // as loaded
+    const reloaded = { ...ROW, version: 2, quantity: '7' };
+    set('name', 'New', reloaded);
+    expect(edits.changed.value[0]?.row.version).toBe(2);
+    expect(Object.fromEntries(edits.stateOf(reloaded).changes)).toEqual({ name: 'New' });
+  });
+
   it('W06.4: a deleted row keeps its changes until they are dropped; discard drops everything', () => {
     const { edits, set } = table();
     set('quantity', '5');

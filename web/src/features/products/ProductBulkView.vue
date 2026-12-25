@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, useId } from 'vue';
-import { useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { confirmDiscard, trackUnsavedChanges, useStoredMessages } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import {
-  ColumnSets, EditableTable, GridProblems, SetFieldBar, useEditableTable, useGridEdits,
+  ColumnSets, EditableTable, GridProblems, SetFieldBar, useEditableTable, useGridEdits, type GridEdits,
 } from '@/shared/list/grid';
 import { ReferenceFailure } from '@/shared/record';
 import { UiButton, UiMessage, UiPageHeader } from '@/shared/ui';
 import { useBulkChoices } from './bulkChoices';
+import { useBulkParents } from './bulkParents';
 import { COLUMN_SETS, useBulkProducts } from './bulkProducts';
 import { useBulkSave } from './bulkSave';
 import { useProductChoiceLists } from './productChoices';
@@ -33,7 +34,7 @@ const TABLE_ID = 'products-bulk';
 const FIRST_NUTRIENT = 'nutrition.energyKcal';
 
 const lists = useProductChoiceLists();
-const choices = useBulkChoices(lists);
+const choices = useBulkChoices(lists, useBulkParents(lists.parents, () => edits.entered('parentProductId')));
 const failed = useCombinedFailure([
   { label: textKey('web.products.group'), list: lists.groups },
   { label: textKey('web.products.parent'), list: lists.parents },
@@ -47,7 +48,7 @@ const { columns, list } = useBulkProducts(choices, useProductFilterChoices({ gro
   location: lists.locations, store: lists.stores, parent: lists.parents }));
 
 const rowKey = ({ id }: Product): number => id;
-const edits = useGridEdits<Product>({
+const edits: GridEdits<Product> = useGridEdits<Product>({
   columns, rowKey,
   versionOf: ({ version }) => version,
   rules: (product) => productRules(() => choices.availabilityFor(product)),
@@ -70,6 +71,8 @@ const success = computed(() => (saving.outcome.value?.kind === 'saved' ? saving.
 
 const untrack = trackUnsavedChanges(() => changedCells.value > 0 || grid.editing.value !== undefined, saving.running);
 onScopeDispose(untrack);
+// Before the question about unsaved changes, which gives the focus back to where it was.
+onBeforeRouteLeave(() => grid.endEditing());
 
 function save(): Promise<void> {
   return keepingFocus(async () => {
@@ -78,6 +81,10 @@ function save(): Promise<void> {
     await nextTick();
     document.getElementById(savedId)?.scrollIntoView?.({ block: 'nearest' }); // it can stand above what is on screen
   }, () => (refusal.value === undefined ? undefined : problemsId));
+}
+
+function readUnread(): Promise<void> {
+  return keepingFocus(() => saving.readUnread(), () => problemsId);
 }
 
 function discard(): Promise<void> {
@@ -121,6 +128,8 @@ function discard(): Promise<void> {
       <p v-for="(reason, index) in refusal.reasons" :key="index" class="product-bulk__line">
         {{ messages.text(reason) }}
       </p>
+      <UiButton v-if="refusal.unread !== undefined" variant="secondary" icon="reload"
+        :label="t('web.record.failed.retry')" :busy="saving.busy.value" @click="readUnread" />
       <p v-if="refusal.stepwise" class="product-bulk__line product-bulk__hint">{{ t('web.products.bulk.stepwise') }}</p>
     </GridProblems>
     <UiMessage v-if="success !== undefined" :id="savedId" class="product-bulk__saved" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"

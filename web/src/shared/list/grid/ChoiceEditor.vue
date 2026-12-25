@@ -1,15 +1,15 @@
 <script setup lang="ts" generic="Row">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useText } from '@/shared/i18n';
-import { containsText } from '../localPage';
-import { useCellEditor, type CellEditorEvents, type CellEditorProps } from './cellEditor';
-import { inputText } from './cellText';
+import { useCellEditor, type CellEditorEvents, type CellEditorProps, type CellEnding } from './cellEditor';
+import { idNamed, inputText, matchingOptions, nameKeys } from './cellText';
 import type { ColumnOf, GridOption, GridValue } from './columns';
 import { showOption, usePopupPlace } from './popupPlace';
 
 /**
- * W06.1: chooses one of many options in a cell: a combo box whose list narrows while its text is typed. Enter and Tab
- * take the marked option; a text no option has stays in the cell as an error.
+ * W06.1: chooses one of many options in a cell: a combo box whose list narrows while its text is typed, the option the
+ * text names first. Enter and Tab take the marked option; a text no option has stays in the cell as an error. Going
+ * elsewhere takes only what the text names exactly, or the cell keeps its value: nothing is chosen by accident.
  */
 const props = defineProps<CellEditorProps<Row>>();
 const emit = defineEmits<CellEditorEvents>();
@@ -32,8 +32,8 @@ const offered = computed<readonly GridOption[]>(() => [
   ...(column.value.none === undefined ? [] : [{ value: '', label: t(column.value.none) }]),
   ...column.value.options(props.state.row, props.state.valueOf),
 ]);
-const matching = computed(() => offered.value.filter(({ label, aliases = [] }) =>
-  [label, ...aliases].some((name) => containsText(name, search.value))));
+const keyOf = nameKeys();
+const matching = computed(() => matchingOptions(offered.value, search.value, keyOf));
 const marked = ref(0);
 const markedOption = computed(() => matching.value[marked.value]);
 
@@ -47,9 +47,22 @@ function startingChoice(): GridValue {
   return touched.value && column.value.none !== undefined ? '' : loaded;
 }
 
-function chosen(): GridValue {
+/** The value without Enter or Tab; an input that was interrupted is kept as it is, for the user to see. */
+function unconfirmed(ending: CellEnding): GridValue {
+  const typed = text.value.trim();
+  const named = picked.value || typed === '' ? undefined : idNamed(offered.value, typed, keyOf);
+  if (named !== undefined || ending === 'left' || typed === '') {
+    return named ?? loaded;
+  }
+  return picked.value ? markedOption.value?.value ?? loaded : { invalid: typed };
+}
+
+function chosen(ending: CellEnding): GridValue {
   if (!touched.value) {
     return loaded;
+  }
+  if (ending !== 'confirmed') {
+    return unconfirmed(ending);
   }
   if (!picked.value && search.value.trim() === '' && matching.value.every(({ value }) => value !== startingChoice())) {
     return loaded;

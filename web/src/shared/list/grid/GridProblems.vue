@@ -92,6 +92,7 @@ function drop({ row }: Problem): void {
     <div :id="headingId" class="grid-problems__heading" tabindex="-1"><slot /></div>
     <p v-if="problems.length > 0" :id="`${id}-count`" class="grid-problems__count">
       {{ t('web.grid.problem.count', [format.number(problems.length)]) }}
+      <template v-if="problems.length > SHOWN">{{ t('web.grid.problem.more', [format.number(problems.length - SHOWN)]) }}</template>
     </p>
     <ul v-if="problems.length > 0" class="grid-problems__list" :aria-labelledby="`${id}-count`">
       <li v-for="problem in problems.slice(0, SHOWN)" :key="problem.key">
@@ -102,7 +103,6 @@ function drop({ row }: Problem): void {
         <UiButton v-if="problem.state.gone" variant="quiet" :label="t('web.grid.problem.drop')"
           @click="drop(problem)" />
       </li>
-      <li v-if="problems.length > SHOWN">{{ t('web.grid.problem.more', [format.number(problems.length - SHOWN)]) }}</li>
     </ul>
   </section>
 </template>

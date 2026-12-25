@@ -33,29 +33,47 @@ function endingMove(event: KeyboardEvent): EditMove | undefined {
 }
 
 /**
- * How the editing of a cell ends, once: Enter and Tab keep the value and move on, Escape drops it, and leaving the
- * editor any other way (a click elsewhere, the row leaving the page) keeps it, so that no input is lost.
+ * How the input is kept: `confirmed` by a key or a chosen option, `left` by going elsewhere, `interrupted` when the
+ * editor was taken from the user (its row left the page or moved, the window lost the focus).
  */
-export function useCellEditor(field: Readonly<Ref<HTMLElement | null>>, value: () => GridValue, emit: {
+export type CellEnding = 'confirmed' | 'left' | 'interrupted';
+
+/**
+ * How the editing of a cell ends, once: Enter and Tab keep the value and move on, Escape drops it, and any other end
+ * keeps it as well, so that no input is lost.
+ */
+export function useCellEditor(field: Readonly<Ref<HTMLElement | null>>, value: (ending: CellEnding) => GridValue, emit: {
   (event: 'commit', value: GridValue, move: EditMove): void;
   (event: 'cancel'): void;
 }): { commit: (move: EditMove) => void; onKeydown: (event: KeyboardEvent) => void; onFocusout: (event: FocusEvent) => void } {
   let ended = false;
+  /** The mouse was pressed outside the editor since the last key: leaving it is the user's doing. */
+  let pressed = false;
+  const onPress = ({ target }: PointerEvent): void => {
+    pressed = !(target instanceof Node && field.value?.contains(target));
+  };
 
-  function commit(move: EditMove): void {
+  function commit(move: EditMove, ending: CellEnding = 'confirmed'): void {
     if (!ended) {
       ended = true;
-      emit('commit', value(), move);
+      emit('commit', value(ending), move);
     }
   }
 
-  onMounted(() => field.value?.focus());
-  onBeforeUnmount(() => commit('none'));
+  onMounted(() => {
+    field.value?.focus();
+    window.addEventListener('pointerdown', onPress, true);
+  });
+  onBeforeUnmount(() => {
+    window.removeEventListener('pointerdown', onPress, true);
+    commit('none', 'interrupted');
+  });
 
   return {
     commit,
     onKeydown(event) {
       event.stopPropagation(); // the keys of the table are for the cells that are not edited
+      pressed = false;
       if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
@@ -73,7 +91,7 @@ export function useCellEditor(field: Readonly<Ref<HTMLElement | null>>, value: (
     },
     onFocusout({ currentTarget, relatedTarget }) {
       if (!(relatedTarget instanceof Node && (currentTarget as HTMLElement).contains(relatedTarget))) {
-        commit('none');
+        commit('none', relatedTarget !== null || pressed ? 'left' : 'interrupted');
       }
     },
   };

@@ -1,10 +1,11 @@
 import { computed, nextTick, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue';
-import type { StoredText } from '@/shared/form';
+import { isFocusLost } from '@/shared/composables/focusReturn';
+import type { StoredFieldMessage, StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import type { FilterDefinitions } from '../filters';
 import type { ListView } from '../useListView';
-import { clipboardCells, inputText, nameKeys, parseCell, type CellLanguage } from './cellText';
-import { emptyValue, type ColumnOf, type GridColumn, type GridValue } from './columns';
+import { clipboardCells, clipboardText, inputText, nameKeys, parseCell, type CellLanguage } from './cellText';
+import { emptyValue, sameValue, type ColumnOf, type GridColumn, type GridValue } from './columns';
 import type { CellChange, CellRef, GridEdits, RowState } from './edits';
 import { useRowSelection, type RowSelection } from './rowSelection';
 
@@ -16,8 +17,12 @@ export interface CellPosition {
 export const HEADER_ROW = -1;
 export const SELECT_COLUMN = 0;
 
-/** The cell being edited; `typed`: the character that started it, which replaces the value. */
-export interface CellEditing extends CellRef {
+/**
+ * The cell being edited; `typed`: the character that started it, which replaces the value; `of`: its row, which may
+ * leave the page before the input is kept (an answer to a search, another order, another page).
+ */
+export interface CellEditing<Row = unknown> extends CellRef {
+  of: Row;
   typed?: string | undefined;
 }
 
@@ -46,7 +51,7 @@ export interface EditableTable<Row, F extends FilterDefinitions = FilterDefiniti
   readonly language: ComputedRef<CellLanguage>;
   /** The one cell the Tab key reaches (roving `tabindex`). */
   readonly active: Readonly<Ref<CellPosition>>;
-  readonly editing: Readonly<ShallowRef<CellEditing | undefined>>;
+  readonly editing: Readonly<ShallowRef<CellEditing<Row> | undefined>>;
   /** What the last action did beyond the cells one sees change (a paste, an undo). */
   readonly note: Readonly<ShallowRef<StoredText | undefined>>;
   /** Only the rows with open changes are shown, wherever the list would have them. */
@@ -66,13 +71,18 @@ export interface EditableTable<Row, F extends FilterDefinitions = FilterDefiniti
   startEditing(typed?: string): void;
   commit(value: GridValue, move: EditMove): void;
   cancelEditing(): void;
+  /** Keeps the input of an open editor and gives the focus to its cell, before something else takes it (a question). */
+  endEditing(): Promise<void>;
   toggleBoolean(): void;
   clearCell(): void;
   undo(): Promise<void>;
   paste(text: string): void;
   copyText(): string | undefined;
-  /** W06.3: sets a field of the selected rows; `valueFor` makes the value of each (tags are added to its own). */
-  setForSelection(column: GridColumn<Row, S>, valueFor: (state: RowState<Row>) => GridValue): void;
+  /**
+   * W06.3: sets a field of the selected rows; `valueFor` makes the value of each (tags are added to its own). A value
+   * the rules refuse in every row is not set: returns their messages.
+   */
+  setForSelection(column: GridColumn<Row, S>, valueFor: (state: RowState<Row>) => GridValue): readonly StoredFieldMessage[];
   say(note: StoredText | undefined): void;
 }
 
@@ -98,7 +108,7 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
   const selection = useRowSelection(() => rows.value.map(rowKey));
   const wanted = ref<CellPosition>({ row: 0, column: 1 });
   const active = computed(() => inside(wanted.value));
-  const editing = shallowRef<CellEditing>();
+  const editing = shallowRef<CellEditing<Row>>();
 
   function inside({ row, column }: CellPosition): CellPosition {
     return { row: Math.max(HEADER_ROW, Math.min(row, rows.value.length - 1)),
@@ -164,8 +174,18 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
       next: editableBeside(from, 1), previous: editableBeside(from, -1), down: { ...from, row: from.row + 1 },
       up: { ...from, row: Math.max(0, from.row - 1) }, stay: from, none: undefined,
     };
-    if (to !== 'none') {
+    if (to === 'none') {
+      void keepFocus();
+    } else {
       void activate(target[to] ?? from);
+    }
+  }
+
+  /** The editor is gone and took the focus with it: the table gets it, no cell, which would take the keys still typed. */
+  async function keepFocus(): Promise<void> {
+    await nextTick();
+    if (isFocusLost()) {
+      element.value?.closest<HTMLElement>('[data-focus-home]')?.focus({ preventScroll: true });
     }
   }
 
@@ -197,7 +217,7 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
     const keyOf = nameKeys();
     let outside = 0;
     let gone = 0;
-    const changes: CellChange<Row>[] = [];
+    const targets: { row: Row; column: GridColumn<Row, S>; text: string }[] = [];
     clipboardCells(text).forEach((cells, down) => cells.forEach((cell, right) => {
       const row = rows.value[start.row + down];
       const column = columnAt({ row: 0, column: start.column + right });
@@ -205,27 +225,47 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
         outside += 1;
         return;
       }
-      const state = edits.stateOf(row);
-      if (state.gone) {
+      if (edits.stateOf(row).gone) {
         gone += 1;
         return;
       }
-      changes.push({ row, column: column.key,
-        value: parseCell(column, cell, language.value, keyOf, state.row, state.valueOf) });
+      targets.push({ row, column, text: cell });
     }));
-    const blocked = change(changes);
+    note.value = undefined;
+    const { blocked } = edits.setTogether(() => targets.map(({ row, column, text: cell }) => {
+      const state = edits.stateOf(row);
+      return { row, column: column.key,
+        value: parseCell(column, cell, language.value, keyOf, state.row, state.valueOf) };
+    }));
     note.value = { key: textKey('web.grid.pasted'),
-      args: [{ number: changes.length - blocked }, { number: outside }, { number: blocked + gone }] };
+      args: [{ number: targets.length - blocked }, { number: outside }, { number: blocked + gone }] };
   }
 
-  function setForSelection(column: GridColumn<Row, S>, valueFor: (state: RowState<Row>) => GridValue): void {
-    const selected = rows.value.filter((row) => selection.ids.value.has(rowKey(row)));
-    const possible = selected.map((row) => edits.stateOf(row)).filter((state) => !state.gone
-      && offers(column, state, valueFor(state)));
+  function setForSelection(column: GridColumn<Row, S>, valueFor: (state: RowState<Row>) => GridValue):
+    readonly StoredFieldMessage[] {
+    const selected = rows.value.filter((row) => selection.ids.value.has(rowKey(row))).map((row) => edits.stateOf(row));
+    const refused = selected.map((state) => edits.check(state.row, column.key, valueFor(state)));
+    if (refused.length > 0 && refused.every((messages) => messages.length > 0)) {
+      return refused[0] ?? [];
+    }
+    const possible = selected.filter((state) => !state.gone && offers(column, state, valueFor(state)));
     const blocked = selected.length - possible.length
       + change(possible.map((state) => ({ row: state.row, column: column.key, value: valueFor(state) })));
-    note.value = { key: textKey('web.grid.setDone'),
-      args: [{ key: column.label }, { number: selected.length - blocked }, { number: blocked }] };
+    const emptied = possible.reduce((sum, before) => sum + emptiedBeside(column.key, before), 0);
+    const args = [{ key: column.label }, { number: selected.length - blocked }, { number: blocked }];
+    note.value = emptied === 0 ? { key: textKey('web.grid.setDone'), args }
+      : { key: textKey('web.grid.setDoneEmptied'), args: [...args, { number: emptied }] };
+    return [];
+  }
+
+  /** The other cells of a row that a change has emptied, whether their columns are shown or not. */
+  function emptiedBeside(changedKey: string, before: RowState<Row>): number {
+    const after = edits.stateOf(before.row);
+    return options.columns.filter((column) => {
+      const empty = emptyValue(column);
+      return column.key !== changedKey && empty !== undefined && sameValue(after.valueOf(column.key), empty)
+        && !sameValue(before.valueOf(column.key), empty);
+    }).length;
   }
 
   /** A choice this row is not offered (itself as its parent) is not set. */
@@ -249,7 +289,7 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
     startEditing(typed) {
       const cell = editable();
       if (cell !== undefined) {
-        editing.value = { row: rowKey(cell.row), column: cell.column.key, typed };
+        editing.value = { row: rowKey(cell.row), column: cell.column.key, of: cell.row, typed };
       }
     },
     commit(value, to) {
@@ -258,15 +298,19 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
         return;
       }
       editing.value = undefined;
-      const row = rows.value.find((shown) => rowKey(shown) === cell.row) ?? edits.rowOf(cell.row);
-      if (row !== undefined) {
-        change([{ row, column: cell.column, value }]);
-      }
+      const row = rows.value.find((shown) => rowKey(shown) === cell.row) ?? cell.of;
+      change([{ row, column: cell.column, value }]);
       move(active.value, to);
     },
     cancelEditing() {
       editing.value = undefined;
       void activate(active.value);
+    },
+    async endEditing() {
+      if (editing.value !== undefined && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+        await activate(active.value);
+      }
     },
     toggleBoolean() {
       const cell = editable();
@@ -300,7 +344,7 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
         return undefined;
       }
       const state = edits.stateOf(row);
-      return inputText(column, state.valueOf(column.key), language.value, state.row);
+      return clipboardText(inputText(column, state.valueOf(column.key), language.value, state.row));
     },
     setForSelection,
     say: (message) => {

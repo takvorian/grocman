@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
-import { computed, ref, useId, watch } from 'vue';
-import { useFormat } from '@/shared/format';
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
+import { useStoredMessages, type StoredFieldMessage } from '@/shared/form';
+import { NOT_A_DECIMAL, useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import {
   UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextArea, UiTextField, type ChoiceOption,
@@ -11,12 +12,15 @@ import type { EditableTable } from './editableTable';
 
 /**
  * W06.3: sets one field for all selected rows, or adds and removes entries of a field with several choices (tags). It is
- * one step that Ctrl+Z takes back; the changes are saved like those made in the cells.
+ * one step that Ctrl+Z takes back; the changes are saved like those made in the cells. A value the rules of the cells
+ * refuse is refused here, at its field, and set nowhere.
  */
 const props = defineProps<{ grid: EditableTable<Row, F, S> }>();
 const { t } = useText();
 const format = useFormat();
+const messages = useStoredMessages();
 const id = useId();
+const valueId = `${id}-value`;
 const YES = 'true';
 const NO = 'false';
 type Mode = 'add' | 'remove' | 'replace';
@@ -25,6 +29,9 @@ const field = ref('');
 const text = ref('');
 const chosen = ref<readonly string[]>([]);
 const mode = ref<Mode>('add');
+/** Why the entered value was refused. */
+const refused = shallowRef<readonly StoredFieldMessage[]>([]);
+const errors = computed(() => messages.fieldMessages(refused.value));
 
 const settable = computed(() => props.grid.allColumns.filter(({ unique }) => unique !== true));
 const fields = computed(() => settable.value.map(({ key, label }) => ({ value: key, label: t(label) })));
@@ -33,14 +40,33 @@ const count = computed(() => props.grid.selection.ids.value.size);
 const modes = computed(() => [{ value: 'add', label: t('web.grid.set.add') },
   { value: 'remove', label: t('web.grid.set.remove') }, { value: 'replace', label: t('web.grid.set.replace') }]);
 
+/** What the selected rows have now, also what is offered no longer: exactly that can be removed. */
+function carried(target: ColumnOf<Row, 'choices'>): readonly ChoiceOption[] {
+  const found = new Map<string, ChoiceOption>();
+  props.grid.rows.value.filter((row) => props.grid.selection.ids.value.has(props.grid.keyOf(row))).forEach((shown) => {
+    const { row, valueOf } = props.grid.edits.stateOf(shown);
+    const now = valueOf(target.key);
+    if (Array.isArray(now) && (now as readonly string[]).some((value) => !found.has(value))) {
+      target.options(row, valueOf).filter(({ value }) => (now as readonly string[]).includes(value))
+        .forEach((option) => found.set(option.value, option));
+    }
+  });
+  return [...found.values()];
+}
+
 const options = computed<readonly ChoiceOption[]>(() => {
   const now = column.value;
+  if (now?.type === 'choices' && mode.value === 'remove') {
+    return carried(now);
+  }
   if (now?.type === 'boolean') {
     return [{ value: YES, label: t('web.list.yes') }, { value: NO, label: t('web.list.no') }];
   }
   return now?.type === 'choice' || now?.type === 'choices'
     ? (now as ColumnOf<Row, 'choice'>).options() : [];
 });
+/** What is chosen of what the action offers. */
+const usable = computed(() => chosen.value.filter((entry) => options.value.some((option) => option.value === entry)));
 /** What "nothing chosen" means; a field that must have a value has none. */
 const emptyLabel = computed(() => (column.value?.type === 'choice' && column.value.none !== undefined
   ? t(column.value.none) : undefined));
@@ -54,7 +80,9 @@ const value = computed<GridValue | undefined>(() => {
     case 'boolean':
       return text.value === '' ? undefined : text.value === YES;
     case 'choices':
-      return chosen.value.length === 0 && mode.value !== 'replace' ? undefined : chosen.value;
+      return usable.value.length === 0 && mode.value !== 'replace' ? undefined : usable.value;
+    case 'decimal':
+      return text.value === NOT_A_DECIMAL ? { invalid: text.value } : text.value;
     default:
       return text.value === '' ? emptyValue(now as GridColumn<Row, S>) : text.value;
   }
@@ -66,6 +94,9 @@ watch(field, () => {
   chosen.value = [];
   mode.value = 'add';
 });
+watch([field, text, chosen, mode], () => {
+  refused.value = [];
+});
 
 function combined(now: GridValue): GridValue {
   const before = Array.isArray(now) ? now as readonly string[] : [];
@@ -74,18 +105,24 @@ function combined(now: GridValue): GridValue {
   }
   switch (mode.value) {
     case 'add':
-      return [...new Set([...before, ...chosen.value])];
+      return [...new Set([...before, ...usable.value])];
     case 'remove':
-      return before.filter((entry) => !chosen.value.includes(entry));
+      return before.filter((entry) => !usable.value.includes(entry));
     case 'replace':
-      return chosen.value;
+      return usable.value;
   }
 }
 
-function apply(): void {
+async function apply(): Promise<void> {
   const [target, set] = [column.value, value.value];
   if (target !== undefined && set !== undefined && possible.value) {
-    props.grid.setForSelection(target, ({ valueOf }) => (target.type === 'choices' ? combined(valueOf(target.key)) : set));
+    refused.value = props.grid.setForSelection(target,
+      ({ valueOf }) => (target.type === 'choices' ? combined(valueOf(target.key)) : set));
+    if (refused.value.length > 0) {
+      props.grid.say(undefined);
+      await nextTick();
+      document.getElementById(valueId)?.focus();
+    }
   }
 }
 </script>
@@ -98,16 +135,17 @@ function apply(): void {
     <template v-if="column !== undefined">
       <UiSelectField v-if="column.type === 'choices'" :id="`${id}-mode`" class="set-field__mode" :model-value="mode"
         :label="t('web.grid.set.mode')" :options="modes" @update:model-value="mode = $event as Mode" />
-      <UiMultiSelect v-if="column.type === 'choices'" :id="`${id}-choices`" v-model="chosen" class="set-field__choices"
-        :label="t(column.label)" :options="options" :summary="t('web.list.chosen', [format.number(chosen.length)])" />
-      <UiSelectField v-else-if="column.type === 'choice' || column.type === 'boolean'" :id="`${id}-choice`"
+      <UiMultiSelect v-if="column.type === 'choices'" :id="valueId" v-model="chosen" class="set-field__choices"
+        :label="t(column.label)" :options="options" :summary="t('web.list.chosen', [format.number(usable.length)])"
+        :errors="errors" />
+      <UiSelectField v-else-if="column.type === 'choice' || column.type === 'boolean'" :id="valueId"
         v-model="text" class="set-field__field" :label="t('web.grid.set.value')" :options="options"
-        :placeholder="emptyLabel ?? t('web.grid.set.chooseValue')" />
-      <UiDecimalField v-else-if="column.type === 'decimal'" :id="`${id}-decimal`" v-model="text"
-        :label="t('web.grid.set.value')" :fraction-digits="column.fractionDigits" />
-      <UiTextArea v-else-if="column.multiline" :id="`${id}-area`" v-model="text" :label="t('web.grid.set.value')"
-        :rows="1" />
-      <UiTextField v-else :id="`${id}-text`" v-model="text" :label="t('web.grid.set.value')" />
+        :placeholder="emptyLabel ?? t('web.grid.set.chooseValue')" :errors="errors" />
+      <UiDecimalField v-else-if="column.type === 'decimal'" :id="valueId" v-model="text"
+        :label="t('web.grid.set.value')" :fraction-digits="column.fractionDigits" :errors="errors" />
+      <UiTextArea v-else-if="column.multiline" :id="valueId" v-model="text" :label="t('web.grid.set.value')"
+        :rows="1" :errors="errors" />
+      <UiTextField v-else :id="valueId" v-model="text" :label="t('web.grid.set.value')" :errors="errors" />
     </template>
     <UiButton type="submit" variant="secondary" :label="t('web.grid.set.apply')" :disabled="!possible" />
     <small v-if="count === 0" class="set-field__hint">{{ t('web.grid.set.hint') }}</small>

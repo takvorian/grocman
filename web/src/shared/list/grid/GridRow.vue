@@ -36,8 +36,9 @@ const format = useFormat();
 const state = computed(() => props.grid.edits.stateOf(props.row));
 const name = computed(() => props.grid.nameOf(props.row));
 
-function shown(column: GridColumn<Row>, value: GridValue): string {
-  return column.type === 'decimal' && typeof value === 'string' && value !== ''
+/** A refused value is shown as it was entered: rounded, it would look right. */
+function shown(column: GridColumn<Row>, value: GridValue, invalid: boolean): string {
+  return column.type === 'decimal' && typeof value === 'string' && value !== '' && !invalid
     ? format.number(value as `${number}`, column.fractionDigits)
     : inputText(column, value, props.grid.language.value, state.value.row);
 }
@@ -46,7 +47,7 @@ const cells = computed(() => props.columns.map((column) => {
   const value = state.value.valueOf(column.key);
   const { changes, errors, blocks, conflicts } = state.value;
   const invalid = errors.has(column.key);
-  const text = shown(column, value);
+  const text = shown(column, value, invalid);
   return {
     column, key: column.key, text, invalid,
     // no character is wider than 1rem; cutting off every text would make painting a large table slow

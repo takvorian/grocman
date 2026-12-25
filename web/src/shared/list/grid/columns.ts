@@ -16,11 +16,13 @@ export type GridValue = string | boolean | readonly string[] | InvalidInput;
 /** Reads the value of another cell of the same row. */
 export type ReadCell = (key: string) => GridValue;
 
-/** Why a cell cannot be edited now, because of another cell of its row. */
+/** Why a cell cannot be edited now, because of other cells or of what else is known of its row. */
 export interface CellBlock {
   reason: TextKey;
   /** The change that blocks the cell also empties it, as the server would refuse its value (D35). */
   clears: boolean;
+  /** What was entered before the cell was blocked stays, as an error with this reason, until it is taken back. */
+  keeps?: boolean;
 }
 
 export interface GridOption extends ChoiceOption {
@@ -39,7 +41,7 @@ interface ColumnBase<Row, S extends string> {
   hiddenByDefault?: boolean;
   /** The value of a row as the server sent it. */
   read: (row: Row) => GridValue;
-  blocked?: (read: ReadCell) => CellBlock | undefined;
+  blocked?: (read: ReadCell, row: Row) => CellBlock | undefined;
   /** The same value makes no sense in several rows (a unique name): not offered for a selection. */
   unique?: boolean;
 }

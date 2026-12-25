@@ -2,6 +2,7 @@ import { computed } from 'vue';
 import type { Ref as RecordRef } from '@/api';
 import { useText } from '@/shared/i18n';
 import type { GridOption } from '@/shared/list/grid';
+import type { BulkParents } from './bulkParents';
 import { LIST_OF, SAVED, type ChoiceLists, type ListName } from './productChoices';
 import type { Availability, ReferenceField } from './productForm';
 import type { Product } from './productsApi';
@@ -16,6 +17,7 @@ interface NamedRecord {
 
 /** W06.1: what the cells of many products choose from, with one list per kind of record for all rows. */
 export interface BulkChoices {
+  readonly parents: BulkParents;
   /** Active records and the one the product has now; without a product, the active ones. */
   options(field: ReferenceField, product?: Product): readonly GridOption[];
   labelOf(field: ReferenceField, id: string, product?: Product): string;
@@ -30,7 +32,7 @@ function perList<T>(make: (name: ListName) => T): Record<ListName, T> {
     containerTypes: make('containerTypes'), locations: make('locations'), tags: make('tags') };
 }
 
-export function useBulkChoices(lists: ChoiceLists): BulkChoices {
+export function useBulkChoices(lists: ChoiceLists, parents: BulkParents): BulkChoices {
   const { t } = useText();
 
   /** `undefined` until the list is loaded. */
@@ -78,10 +80,11 @@ export function useBulkChoices(lists: ChoiceLists): BulkChoices {
   }
 
   return {
+    parents,
     options(field, product) {
       const options = offered(LIST_OF[field], savedIn(field, product));
-      return field === 'parentProductId' && product !== undefined
-        ? options.filter(({ value }) => value !== String(product.id)) : options; // FM-P-2: never its own parent
+      return field === 'parentProductId' // FM-P-2: never its own parent, nor one with a parent itself
+        ? options.filter(({ value }) => value !== String(product?.id) && !parents.getsParent(value)) : options;
     },
     labelOf: (field, id, product) => labelIn(LIST_OF[field], id, savedIn(field, product)),
     tagOptions: (product) => offered('tags', product?.keys ?? []),

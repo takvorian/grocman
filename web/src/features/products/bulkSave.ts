@@ -29,7 +29,9 @@ export interface SavedWarnings {
 export type SaveOutcome =
   | { kind: 'saved'; products: number; left: number; warnings: readonly SavedWarnings[] }
   /** Nothing was saved. `stepwise`: the server found it, and may find more once this is corrected. */
-  | { kind: 'refused'; reasons: readonly StoredText[]; stepwise: boolean };
+  | { kind: 'refused'; reasons: readonly StoredText[]; stepwise: boolean;
+    /** Products someone else has changed whose current state could not be read. */
+    unread?: readonly number[] };
 
 const IDS: ReadonlySet<string> = new Set(REFERENCE_FIELDS);
 const TEXTS: ReadonlySet<string> = new Set(['description', 'labelText']);
@@ -117,6 +119,8 @@ export interface BulkSave {
   /** The save running now, for `trackUnsavedChanges`. */
   running: () => Promise<unknown> | undefined;
   save(): Promise<void>;
+  /** Reads the products again that could not be read after a conflict. */
+  readUnread(): Promise<void>;
   readonly unsavable: ComputedRef<boolean>;
 }
 
@@ -131,11 +135,27 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
   let running: Promise<unknown> | undefined;
   const unsavable = computed(() => edits.changed.value.some(({ invalid, gone }) => invalid || gone));
 
-  async function readAgain(ids: readonly number[]): Promise<number> {
+  async function readAgain(ids: readonly number[]): Promise<void> {
     const { products, gone } = await readCurrent(ids);
     edits.rebase(products);
     edits.markGone(gone);
-    return gone.length;
+    void lists.parents.refresh(); // which products can be a parent may have changed with them
+  }
+
+  /** Says what a conflict means now; the failure to read belongs to it, or nothing would say that nothing was saved. */
+  async function conflictWith(ids: readonly number[], others: readonly StoredText[]): Promise<SaveOutcome> {
+    const args = [{ number: ids.length }];
+    try {
+      await readAgain(ids);
+      return { kind: 'refused', stepwise: true,
+        reasons: [{ key: textKey('web.products.bulk.conflict'), args }, ...others] };
+    } catch (error) {
+      if (!isApiError(error)) {
+        throw error;
+      }
+      return { kind: 'refused', stepwise: false, unread: ids,
+        reasons: [{ key: textKey('web.products.bulk.conflictUnread'), args }, ...others] };
+    }
   }
 
   async function refused(error: ApiError, sent: readonly Product[], language: string): Promise<void> {
@@ -145,14 +165,9 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
       .forEach((name) => void lists[name].refresh());
     const outdated = stale.length === 0 && error.fieldErrors.length === 0
       && error.code === ErrorCode.CONCURRENT_MODIFICATION ? sent.map(({ id }) => id) : stale;
-    const reasons: StoredText[] = [...others];
-    if (outdated.length > 0) {
-      await readAgain(outdated);
-      reasons.unshift({ key: textKey('web.products.bulk.conflict'), args: [{ number: outdated.length }] });
-    } else if (error.fieldErrors.length === 0) {
-      reasons.push({ text: error.detail, language });
-    }
-    outcome.value = { kind: 'refused', reasons, stepwise: true };
+    outcome.value = outdated.length > 0 ? await conflictWith(outdated, others)
+      : { kind: 'refused', stepwise: true,
+        reasons: error.fieldErrors.length === 0 ? [{ text: error.detail, language }] : others };
   }
 
   function saved(sent: readonly RowState<Product>[], products: readonly Product[]): void {
@@ -185,30 +200,53 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
     }
   }
 
+  /** What the user must know before a save that goes through: whose values it overwrites, and how much it saves. */
+  async function mayStart(states: readonly RowState<Product>[], all: number): Promise<boolean> {
+    const overwritten = states.reduce((sum, { conflicts }) => sum + conflicts.size, 0);
+    return (overwritten === 0 || await confirm({
+      title: textKey('web.products.bulk.overwrite.title'), message: textKey('web.products.bulk.overwrite.message'),
+      args: [{ number: overwritten }], confirm: textKey('web.products.bulk.overwrite.confirm'),
+      cancel: textKey('web.form.keepEditing'), destructive: true,
+    })) && (all <= MAX_PRODUCTS || await confirm({
+      title: textKey('web.products.bulk.tooMany.title'), message: textKey('web.products.bulk.tooMany.message'),
+      args: [{ number: all }, { number: MAX_PRODUCTS }],
+      confirm: textKey('web.products.bulk.tooMany.confirm'), cancel: textKey('web.form.keepEditing'),
+    }));
+  }
+
   return {
     busy,
     outcome,
     unsavable,
+    async readUnread() {
+      const now = outcome.value;
+      if (busy.value || now?.kind !== 'refused' || now.unread === undefined) {
+        return;
+      }
+      busy.value = true;
+      try {
+        outcome.value = await conflictWith(now.unread, now.reasons.slice(1));
+      } finally {
+        busy.value = false;
+      }
+    },
     running: () => running,
     async save() {
       if (busy.value) {
         return;
       }
-      outcome.value = undefined;
       const states = edits.changed.value;
       if (unsavable.value) {
         outcome.value = { kind: 'refused', stepwise: false, reasons: [{ key: textKey('web.products.bulk.invalid') }] };
         return;
       }
-      if (states.length === 0 || (states.length > MAX_PRODUCTS && !await confirm({
-        title: textKey('web.products.bulk.tooMany.title'), message: textKey('web.products.bulk.tooMany.message'),
-        args: [{ number: states.length }, { number: MAX_PRODUCTS }],
-        confirm: textKey('web.products.bulk.tooMany.confirm'), cancel: textKey('web.form.keepEditing'),
-      }))) {
-        return;
+      const first = states.slice(0, MAX_PRODUCTS);
+      if (states.length === 0 || !await mayStart(first, states.length)) {
+        return; // what the last save said still holds
       }
+      outcome.value = undefined;
       busy.value = true;
-      running = send(states.slice(0, MAX_PRODUCTS));
+      running = send(first);
       try {
         await running;
       } finally {

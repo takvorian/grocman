@@ -56,7 +56,9 @@ function useBulkColumns(choices: BulkChoices) {
       hideable: false, unique: true },
     { ...reference('productGroupId', textKey('web.products.group'), textKey('web.products.noGroup')),
       sortField: 'productGroup' },
-    reference('parentProductId', textKey('web.products.parent'), textKey('web.products.noParent')),
+    { ...reference('parentProductId', textKey('web.products.parent'), textKey('web.products.noParent')),
+      blocked: (_read, product) => (choices.parents.hasChildren(product)
+        ? { reason: textKey('web.products.bulk.blocked.hasChildren'), clears: false, keeps: true } : undefined) },
     { key: 'keyIds', label: textKey('web.products.tags.label'), type: 'choices', width: 12, read: value('keyIds'),
       options: (product) => choices.tagOptions(product), labelOf: (id, product) => choices.tagLabel(id, product) },
     { key: 'description', label: textKey('web.products.description'), type: 'text', multiline: true, width: 16,
