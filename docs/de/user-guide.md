@@ -87,8 +87,8 @@ Wird mit Meilenstein M1 geschrieben.
 
 ### W27 QR-Etiketten drucken
 
-Ein Etikett trägt einen QR-Code, der das Lebensmittel in der App öffnet, und einen kurzen Text. „Stammdaten“ →
-„Etiketten“ sammelt, was gedruckt werden soll:
+Ein Etikett trägt einen QR-Code, der für das Lebensmittel steht, und einen kurzen Text. Auf dieser Seite gescannt, findet
+der Code das Lebensmittel. „Stammdaten“ → „Etiketten“ sammelt, was gedruckt werden soll:
 
 1. Füllen Sie die Druckliste: nach dem Namen suchen, einen Barcode oder den Code eines Etiketts eingeben (ein
    Handscanner funktioniert überall auf der Seite) oder „Hinzufügen nach …“ für alles aus einer Produktgruppe, einem

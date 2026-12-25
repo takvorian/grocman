@@ -87,8 +87,8 @@ To be written with milestone M1.
 
 ### W27 Print QR labels
 
-A label carries a QR code that opens the food in the app, and a short text. "Master data" → "Labels" collects what is
-to be printed:
+A label carries a QR code that stands for the food, and a short text. Scanned on this page, the code finds the food.
+"Master data" → "Labels" collects what is to be printed:
 
 1. Fill the print list: search by name, enter a barcode or the code of a label (a hand scanner works anywhere on the
    page), or use "Add by …" for everything of a product group, a storage location or a tag, everything without a barcode
