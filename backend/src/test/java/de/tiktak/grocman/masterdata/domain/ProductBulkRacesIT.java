@@ -1,5 +1,11 @@
 package de.tiktak.grocman.masterdata.domain;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.util.regex.Pattern;
+import org.slf4j.LoggerFactory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -21,6 +27,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Races of bulk changes of products with each other and with single saves (FM-P-7, W06.4). */
 @IntegrationTest
 class ProductBulkRacesIT {
+
+    /** Every database writes it at the end of the statement. */
+    private static final Pattern LOCKING = Pattern.compile("(?i)\\bfor (no key )?update\\b");
 
     @Autowired
     private ProductBulkService bulk;
@@ -126,5 +135,25 @@ class ProductBulkRacesIT {
     private static void assertStale(Runnable change) {
         assertThatThrownBy(change::run).isInstanceOfSatisfying(ConflictException.class,
                 conflict -> assertThat(conflict.getCode()).isEqualTo(ErrorCodes.CONCURRENT_MODIFICATION));
+    }
+
+    @Test // FM-P-7: the products are locked in the order of their ids, whatever the request says: no deadlock
+    void products_areLockedInTheOrderOfTheirIds() {
+        Logger statements = (Logger) LoggerFactory.getLogger("org.hibernate.SQL");
+        Level usual = statements.getLevel();
+        ListAppender<ILoggingEvent> log = new ListAppender<>();
+        log.start();
+        statements.addAppender(log);
+        statements.setLevel(Level.DEBUG);
+        try {
+            bulk.change(List.of(rename(second, unique()), rename(first, unique())));
+        } finally {
+            statements.setLevel(usual);
+            statements.detachAppender(log);
+        }
+
+        assertThat(log.list).extracting(ILoggingEvent::getFormattedMessage)
+                .filteredOn(sql -> LOCKING.matcher(sql).find()).hasSize(1)
+                .allSatisfy(sql -> assertThat(sql).containsPattern("order by \\w+\\.id\\s+for "));
     }
 }

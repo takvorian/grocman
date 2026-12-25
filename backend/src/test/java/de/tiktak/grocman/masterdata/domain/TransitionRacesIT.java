@@ -56,6 +56,9 @@ class TransitionRacesIT {
     private StateRepository stateRows;
 
     @Autowired
+    private LocationService locations;
+
+    @Autowired
     private UnitService units;
 
     @Autowired
@@ -127,8 +130,7 @@ class TransitionRacesIT {
 
     @Test // FM-ST-1: an action deleted while a transition chooses it, in both orders
     void actionDeletion_racingWithANewTransition() throws Exception {
-        assumeFalse(H2.equals(System.getProperty(TestDatabaseInitializer.DATABASE_PROPERTY, H2)),
-                "The foreign keys of H2 do not see uncommitted rows of other transactions");
+        assumeForeignKeysSeeOthers();
         held.race(() -> transitions.create(product.id(), from(null)),
                 () -> assertConflict(() -> actions.delete(action.id(), action.version()), ErrorCodes.ACTION_IN_USE));
 
@@ -137,6 +139,55 @@ class TransitionRacesIT {
                 BigDecimal.ONE);
         held.race(() -> actions.delete(unused.id(), unused.version()), () -> assertConflict(
                 () -> transitions.create(product.id(), draft), ErrorCodes.CONCURRENT_MODIFICATION));
+    }
+
+    @Test // FM-ST-1: a state deleted while a transition chooses it, as from-state and as to-state, in both orders
+    void stateDeletion_racingWithANewTransition() throws Exception {
+        assumeForeignKeysSeeOthers();
+        for (boolean asOrigin : List.of(true, false)) {
+            ProductView owner = createProduct();
+            StateView used = states.create(new StateDraft(unique("used"), "#112233", true));
+            held.race(() -> transitions.create(owner.id(), through(used, asOrigin)),
+                    () -> assertConflict(() -> states.delete(used.id(), used.version()), ErrorCodes.STATE_IN_USE));
+
+            ProductView other = createProduct();
+            StateView unused = states.create(new StateDraft(unique("unused"), "#112233", true));
+            held.race(() -> states.delete(unused.id(), unused.version()), () -> assertConflict(
+                    () -> transitions.create(other.id(), through(unused, asOrigin)),
+                    ErrorCodes.CONCURRENT_MODIFICATION));
+        }
+    }
+
+    private TransitionDraft through(StateView state, boolean asOrigin) {
+        return new TransitionDraft(action.id(), asOrigin ? state.id() : null, asOrigin ? cooked : state.id(),
+                TransitionDueMode.KEEP, null, null, BigDecimal.ONE);
+    }
+
+    @Test // FM-ST-1: a location deleted while a transition chooses it as target, in both orders
+    void locationDeletion_racingWithANewTransition() throws Exception {
+        assumeForeignKeysSeeOthers();
+        LocationView used = createLocation();
+        held.race(() -> transitions.create(product.id(), into(used)),
+                () -> assertConflict(() -> locations.delete(used.id(), used.version()), ErrorCodes.LOCATION_IN_USE));
+
+        ProductView other = createProduct();
+        LocationView unused = createLocation();
+        held.race(() -> locations.delete(unused.id(), unused.version()), () -> assertConflict(
+                () -> transitions.create(other.id(), into(unused)), ErrorCodes.CONCURRENT_MODIFICATION));
+    }
+
+    private LocationView createLocation() {
+        return locations.create(new LocationDraft(unique("Shelf"), null, LocationType.NORMAL, true));
+    }
+
+    private TransitionDraft into(LocationView location) {
+        return new TransitionDraft(action.id(), null, cooked, TransitionDueMode.KEEP, null, location.id(),
+                BigDecimal.ONE);
+    }
+
+    private static void assumeForeignKeysSeeOthers() {
+        assumeFalse(H2.equals(System.getProperty(TestDatabaseInitializer.DATABASE_PROPERTY, H2)),
+                "The foreign keys of H2 do not see uncommitted rows of other transactions");
     }
 
     @Test // FM-ST-1: the database itself allows one transition per origin, also for "fresh" (an empty from-state)
