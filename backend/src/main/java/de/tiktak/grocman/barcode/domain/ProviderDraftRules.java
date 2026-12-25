@@ -154,7 +154,7 @@ final class ProviderDraftRules {
         for (int index = 0; index < draft.paths().size(); index++) {
             Path path = draft.paths().get(index);
             String place = PATHS + "[" + index + "].";
-            check(place + "field", ErrorCodes.FIELD_DUPLICATE, fields.add(path.field()));
+            check(place + "lookupField", ErrorCodes.FIELD_DUPLICATE, fields.add(path.field()));
             check(place + "path", ErrorCodes.FIELD_JSON_PATH_INVALID, JsonPath.parse(path.path()).isPresent());
         }
         check(PATHS, ErrorCodes.FIELD_REQUIRED, fields.contains(LookupField.NAME));

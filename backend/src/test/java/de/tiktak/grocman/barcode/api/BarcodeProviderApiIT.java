@@ -73,7 +73,7 @@ class BarcodeProviderApiIT {
     }
 
     private static Map<String, Object> path(String field, String path) {
-        return body("field", field, "path", path);
+        return body("lookupField", field, "path", path);
     }
 
     /** The service behind {@code configured-found.json}, with a key and a secret header. */
@@ -285,7 +285,7 @@ class BarcodeProviderApiIT {
                         "key:NOT_PRINTABLE_ASCII", "headers[0].name:HEADER_NAME_INVALID",
                         "headers[1].name:HEADER_NAME_INVALID", "headers[2].value:NOT_PRINTABLE_ASCII",
                         "headers[3].name:DUPLICATE", "headers[3].value:REQUIRED", "paths[0].path:JSON_PATH_INVALID",
-                        "paths[1].field:DUPLICATE", "paths:REQUIRED");
+                        "paths[1].lookupField:DUPLICATE", "paths:REQUIRED");
         assertThat(errors(api.post(PROVIDERS, with(service(), "address", null, "key", null), ADMIN, 400)))
                 .containsExactly("address:REQUIRED");
         assertThat(errors(api.post(PROVIDERS, with(service(), "address", "https://" + HOST), ADMIN, 400)))
@@ -392,7 +392,7 @@ class BarcodeProviderApiIT {
         assertThat(answer.get("raw").get("status").asInt()).isEqualTo(200);
         assertThat(answer.get("raw").get("truncated").asBoolean()).isFalse();
         assertThat(answer.get("raw").get("body").asString()).contains("\"title\": \"Landmilch ***\"");
-        assertThat(answer.get("values").get(0).get("field").asString()).isEqualTo("NAME");
+        assertThat(answer.get("values").get(0).get("lookupField").asString()).isEqualTo("NAME");
         assertThat(answer.get("values").get(1).get("value").asString()).isEqualTo("*** *** *** *** ***");
         assertThat(answer.get("suggestion").get("name").asString()).isEqualTo("Landmilch ***");
         assertThat(answer.get("suggestion").has("brand")).isFalse();

@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /** Where a configured service has a value (FM-BC-6). */
-public record ProviderPathRequest(@NotNull LookupField field,
+public record ProviderPathRequest(@NotNull LookupField lookupField,
         @Schema(description = "JSON path to one value: properties ($.product.name, $['name']), positions "
                 + "($.items[0]) and the first element with a value ($.values[?(@.id=='208')].amount).",
                 example = "$.product.name")

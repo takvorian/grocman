@@ -65,7 +65,7 @@ public class BarcodeProviderMapper {
 
     private static List<ProviderDraft.Path> paths(@Nullable List<ProviderPathRequest> paths) {
         return paths == null ? List.of() : paths.stream()
-                .map(path -> new ProviderDraft.Path(path.field(), path.path())).toList();
+                .map(path -> new ProviderDraft.Path(path.lookupField(), path.path())).toList();
     }
 
     private static <T> List<T> inFieldOrder(Map<LookupField, String> values, BiFunction<LookupField, String, T> map) {

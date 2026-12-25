@@ -1423,7 +1423,7 @@
       },
       "LookupValueResponse" : {
         "properties" : {
-          "field" : {
+          "lookupField" : {
             "enum" : [ "NAME", "BRAND", "CONTENT", "CATEGORY", "PICTURE", "PRODUCT_PAGE", "ENERGY_KCAL", "ENERGY_KJ", "FAT", "SATURATED_FAT", "CARBOHYDRATES", "SUGAR", "FIBRE", "PROTEIN", "SALT" ],
             "type" : "string"
           },
@@ -1431,7 +1431,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "field", "value" ],
+        "required" : [ "lookupField", "value" ],
         "type" : "object"
       },
       "MeResponse" : {
@@ -3025,7 +3025,7 @@
       },
       "ProviderPathRequest" : {
         "properties" : {
-          "field" : {
+          "lookupField" : {
             "enum" : [ "NAME", "BRAND", "CONTENT", "CATEGORY", "PICTURE", "PRODUCT_PAGE", "ENERGY_KCAL", "ENERGY_KJ", "FAT", "SATURATED_FAT", "CARBOHYDRATES", "SUGAR", "FIBRE", "PROTEIN", "SALT" ],
             "type" : "string"
           },
@@ -3037,12 +3037,12 @@
             "type" : "string"
           }
         },
-        "required" : [ "field", "path" ],
+        "required" : [ "lookupField", "path" ],
         "type" : "object"
       },
       "ProviderPathResponse" : {
         "properties" : {
-          "field" : {
+          "lookupField" : {
             "enum" : [ "NAME", "BRAND", "CONTENT", "CATEGORY", "PICTURE", "PRODUCT_PAGE", "ENERGY_KCAL", "ENERGY_KJ", "FAT", "SATURATED_FAT", "CARBOHYDRATES", "SUGAR", "FIBRE", "PROTEIN", "SALT" ],
             "type" : "string"
           },
@@ -3050,7 +3050,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "field", "path" ],
+        "required" : [ "lookupField", "path" ],
         "type" : "object"
       },
       "ProviderTestRequest" : {

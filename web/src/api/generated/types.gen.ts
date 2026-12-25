@@ -593,7 +593,7 @@ export type LookupSourceResponse = {
 };
 
 export type LookupValueResponse = {
-    field: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
+    lookupField: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
     value: string;
 };
 
@@ -1131,7 +1131,7 @@ export type ProviderOrderEntry = {
 };
 
 export type ProviderPathRequest = {
-    field: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
+    lookupField: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
     /**
      * JSON path to one value: properties ($.product.name, $['name']), positions ($.items[0]) and the first element with a value ($.values[?(@.id=='208')].amount).
      */
@@ -1139,7 +1139,7 @@ export type ProviderPathRequest = {
 };
 
 export type ProviderPathResponse = {
-    field: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
+    lookupField: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
     path: string;
 };
 
