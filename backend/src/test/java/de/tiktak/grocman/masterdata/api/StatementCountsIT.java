@@ -1,25 +1,25 @@
 package de.tiktak.grocman.masterdata.api;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.READER;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.WRITER;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import java.util.ArrayList;
-import java.util.List;
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.body;
 import static de.tiktak.grocman.masterdata.api.MasterDataClient.unique;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.PRODUCTS;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.id;
 import static de.tiktak.grocman.masterdata.api.ProductFixtures.with;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
