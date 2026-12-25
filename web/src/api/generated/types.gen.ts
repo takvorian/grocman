@@ -390,6 +390,13 @@ export type LabelItemRequest = {
 
 export type LabelLineResponse = {
     baseline: number;
+    /**
+     * Base direction of the text, the same for all lines of a label (dir=rtl). The position x is the left end of the line in either case.
+     */
+    rightToLeft: boolean;
+    /**
+     * In reading order, also for Hebrew and Arabic: the browser puts it into visual order.
+     */
     text: string;
     width: number;
     x: number;
@@ -403,9 +410,18 @@ export type LabelPreviewResponse = {
     totalLabels: number;
 };
 
+export type LabelPrintItemRequest = {
+    copies: number;
+    /**
+     * Only with preview=true: shown in place of the product's label text, to try a text before it is saved; blank: the name is shown. Absent: the stored text. Same rules as labelText of a product. Without preview: 400 LABEL_TEXT_UNSAVED.
+     */
+    labelText?: string;
+    productId: number;
+};
+
 export type LabelPrintRequest = {
     formatId: number;
-    items: Array<LabelItemRequest>;
+    items: Array<LabelPrintItemRequest>;
     /**
      * Place of the first label on the first sheet, from 1, row by row; absent means 1.
      */

@@ -932,7 +932,7 @@ export const getLabelFormatTestPage = <ThrowOnError extends boolean = false>(opt
 /**
  * Labels of products as PDF, or their preview as JSON
  *
- * The PDF has the exact measures of the format and must be printed at 100 % (actual size). At most 500 items, 500 copies of each and 2000 labels in all. 400 VALIDATION_FAILED: UNKNOWN_ID or REFERENCE_INACTIVE on formatId, UNKNOWN_ID on items[i].productId (inactive products are printed), MAX on startPosition beyond the sheet, TOO_MANY_LABELS on items.
+ * The PDF has the exact measures of the format and must be printed at 100 % (actual size). At most 500 items, 500 copies of each and 2000 labels in all. 400 VALIDATION_FAILED: UNKNOWN_ID or REFERENCE_INACTIVE on formatId, UNKNOWN_ID on items[i].productId (inactive products are printed), MAX on startPosition beyond the sheet, TOO_MANY_LABELS on items; without preview LABEL_TEXT_UNSAVED on items[i].labelText.
  */
 export const printLabels = <ThrowOnError extends boolean = false>(options: Options<PrintLabelsData, ThrowOnError>): RequestResult<PrintLabelsResponses, PrintLabelsErrors, ThrowOnError> => (options.client ?? client).post<PrintLabelsResponses, PrintLabelsErrors, ThrowOnError>({
     security: [
@@ -955,7 +955,7 @@ export const printLabels = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Empty the own print list
  *
- * Needs no version: the list as a whole has none. 409 CONCURRENT_MODIFICATION when an entry is changed at the same moment.
+ * Needs no version: the list as a whole has none. Also 204 when the list is empty already, or when it is emptied or an entry is changed at the same moment.
  */
 export const clearPrintList = <ThrowOnError extends boolean = false>(options?: Options<ClearPrintListData, ThrowOnError>): RequestResult<ClearPrintListResponses, ClearPrintListErrors, ThrowOnError> => (options?.client ?? client).delete<ClearPrintListResponses, ClearPrintListErrors, ThrowOnError>({
     security: [
