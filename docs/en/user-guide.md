@@ -71,9 +71,12 @@ scanner or the keyboard enters it.
   are asked, and the page says what each of them answered. The search can be stopped at any time. It only fills in fields
   you have not filled in yourself; each of them is marked "From the barcode search" and can be changed. If one of
   your products has a similar name, the barcode can be added to it instead.
+- **Another barcode.** What the search filled in belongs to its barcode, and so do the content of the package and the
+  choice of the picture: change or clear the barcode, and they go from the page. What you entered elsewhere stays. Put the
+  barcode right again, and they come back.
 - **Without a barcode.** Leave the field empty and go on with the name.
 - **Master data.** The page shows the most important fields, "Show all fields" the others. Locations and shelf life
-  come from the product created last in the same group, or else from the settings. What you enter always wins, then the
+  come from the active food created last in the same group (dishes do not count), or else from the settings. What you enter always wins, then the
   search, then the last product, then the settings. The nutrition values found are folded away; please compare them
   with the package.
 - **Package size and picture.** Amount and unit say what is in the package with this barcode. Together with the purchase
@@ -83,8 +86,11 @@ scanner or the keyboard enters it.
   field never saves.
 
 A barcode scanned while you are still entering a product is not lost: it is shown at the top and searched for after
-"Save & next". If a picture or the source of the data cannot be taken over, the product is saved all the same, and the
-page says what is missing.
+"Save & next". A scan that is no barcode, such as one of your own labels, is refused at once. If a picture or the source
+of the data cannot be taken over, the product is saved all the same, and the page says what is missing and offers to try
+again; if your session ended just then, it does so once you have signed in again in the same tab. If the server does not
+answer a save, simply save again: the page first asks whether the product was created. If it was, and you have changed
+something since, the page says that these changes are not saved and leads to the product.
 
 ### W06 Food – bulk editing
 

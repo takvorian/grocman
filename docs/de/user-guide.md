@@ -72,9 +72,12 @@ Handscanner oder die Tastatur füllt.
   abbrechen. Sie füllt nur Felder aus, die Sie nicht selbst ausgefüllt haben; jedes davon ist mit „Aus der
   Barcode-Suche“ gekennzeichnet und änderbar. Heißt eines Ihrer Lebensmittel ähnlich, kann der Barcode stattdessen dort
   ergänzt werden.
+- **Anderer Barcode.** Was die Suche ausgefüllt hat, gehört zu ihrem Barcode, ebenso der Inhalt der Packung und die
+  Auswahl des Bildes: Ändern oder leeren Sie den Barcode, verschwinden sie von der Seite. Was Sie sonst eingegeben haben,
+  bleibt. Berichtigen Sie den Barcode wieder, kommen sie zurück.
 - **Ohne Barcode.** Lassen Sie das Feld leer und machen Sie mit dem Namen weiter.
 - **Stammdaten.** Die Seite zeigt die wichtigsten Felder, „Alle Felder anzeigen“ die übrigen. Lagerorte und Haltbarkeit
-  kommen vom zuletzt angelegten Lebensmittel derselben Gruppe, sonst aus den Einstellungen. Ihre Eingabe geht immer vor,
+  kommen vom zuletzt angelegten aktiven Lebensmittel derselben Gruppe (Gerichte zählen nicht), sonst aus den Einstellungen. Ihre Eingabe geht immer vor,
   dann die Suche, dann das letzte Lebensmittel, dann die Einstellungen. Gefundene Nährwerte sind eingeklappt; bitte
   vergleichen Sie sie mit der Packung.
 - **Packungsgröße und Bild.** Menge und Einheit sagen, was in der Packung mit diesem Barcode ist. Zusammen mit der
@@ -85,8 +88,12 @@ Handscanner oder die Tastatur füllt.
   den nächsten Barcode. Die Eingabetaste in einem Feld speichert nie.
 
 Ein Barcode, der gescannt wird, während Sie noch ein Lebensmittel eingeben, geht nicht verloren: Er steht oben und wird
-nach „Speichern & weiteres“ gesucht. Können Bild oder Herkunft der Daten nicht übernommen werden, ist das Lebensmittel
-trotzdem gespeichert, und die Seite sagt, was fehlt.
+nach „Speichern & weiteres“ gesucht. Ein Scan, der kein Barcode ist, etwa eines Ihrer eigenen Etiketten, wird sofort
+abgelehnt. Können Bild oder Herkunft der Daten nicht übernommen werden, ist das Lebensmittel trotzdem gespeichert, und die
+Seite sagt, was fehlt, und bietet einen neuen Versuch an; ist gerade dann Ihre Sitzung abgelaufen, tut sie das, sobald Sie
+sich im selben Tab wieder angemeldet haben. Antwortet der Server auf ein Speichern nicht, speichern Sie einfach noch einmal:
+Die Seite fragt zuerst, ob das Lebensmittel angelegt wurde. Wurde es das und haben Sie seitdem etwas geändert, sagt die
+Seite, dass diese Änderungen nicht gespeichert sind, und führt zu dem Lebensmittel.
 
 ### W06 Lebensmittel – Massenpflege
 
