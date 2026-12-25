@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import {
   required, serverFieldMessage, useStoredMessages, wholeNumber, type StoredFieldMessage,
 } from '@/shared/form';
@@ -10,56 +10,70 @@ import { MAX_COPIES } from './limits';
 import type { PrintList } from './printList';
 
 /**
- * W27.1: how many labels of a listed product. Saved when the field is left or with Enter; Escape takes the typing back. A
- * number that cannot be saved stays with its message, and the list knows of it (`invalid`), so that nothing is printed
- * with another number than the one on the page.
+ * W27.1: how many labels of a listed product. Saved when the field is left or with Enter; Escape takes the typing back.
+ * The field shows the number the server has, or what is being typed; the list knows of it (`drafts`), so that nothing is
+ * printed with another number than the one on the page. A number that cannot be saved stays with its message; after a
+ * save that was refused for another reason, or whose answer was lost, the field shows the saved number again.
  */
 const props = defineProps<{ entry: PrintListEntry; list: PrintList }>();
 const { t } = useText();
 const messages = useStoredMessages();
 const RULES = [required(), wholeNumber({ min: 1, max: MAX_COPIES })];
 
-const draft = ref(String(props.entry.copies));
+/** What the list has now: the row follows a moment later. */
+const saved = computed(() => String((props.list.entries.value.find(({ id }) => id === props.entry.id)
+  ?? props.entry).copies));
+const draft = computed({
+  get: () => props.list.drafts.get(props.entry.id) ?? saved.value,
+  set: (typed) => props.list.drafts.set(props.entry.id, typed),
+});
 const errors = shallowRef<readonly StoredFieldMessage[]>([]);
 
-function show(problems: readonly StoredFieldMessage[]): void {
-  errors.value = problems;
-  if (problems.length > 0) {
-    props.list.invalid.set(props.entry.id, props.entry.product.name);
-  } else {
-    props.list.invalid.delete(props.entry.id);
-  }
-}
-onBeforeUnmount(() => show([]));
+/** The number of the save that was asked for last, while it runs. */
+let sending: string | undefined;
 
 function takeSaved(): void {
-  draft.value = String(props.entry.copies);
-  show([]);
+  props.list.drafts.delete(props.entry.id);
+  errors.value = [];
 }
-// changed by a scan, in another tab, or by this field itself: what is being typed stays
-watch(() => props.entry.copies, (now, before) => {
-  if (draft.value === String(before)) {
-    draft.value = String(now);
-  }
-});
+onBeforeUnmount(takeSaved);
 
 async function save(): Promise<void> {
   const typed = draft.value;
+  if (typed === sending) {
+    return; // by Enter, before the field was left
+  }
   const problem = RULES.map((rule) => rule(typed, { values: { copies: typed } })).find((found) => found !== undefined);
-  show(problem === undefined ? [] : [problem]);
-  if (problem !== undefined || Number(typed) === props.entry.copies) {
+  errors.value = problem === undefined ? [] : [problem];
+  if (problem !== undefined) {
     return;
   }
-  const result = await props.list.setCopies(props.entry.id, Number(typed));
-  if (result.done || draft.value !== typed) {
+  if (sending === undefined && Number(typed) === Number(saved.value)) {
+    takeSaved();
     return;
   }
-  const atField = result.error.errorsOf('copies').map((error) => serverFieldMessage(error, result.language));
-  if (atField.length > 0) {
-    show(atField);
-  } else {
-    takeSaved(); // the list says why, and shows what is saved
+  sending = typed;
+  let refused: readonly StoredFieldMessage[] = [];
+  try {
+    refused = await send(Number(typed));
+  } finally {
+    if (sending === typed) {
+      sending = undefined;
+    }
+    if (draft.value === typed) {
+      errors.value = refused;
+      if (refused.length === 0) {
+        takeSaved(); // saved, or the list says why not
+      }
+    }
   }
+}
+
+/** The messages of a refusal that belong at the field. */
+async function send(copies: number): Promise<StoredFieldMessage[]> {
+  const result = await props.list.setCopies(props.entry.id, copies);
+  return result.done ? []
+    : result.error.errorsOf('copies').map((error) => serverFieldMessage(error, result.language));
 }
 </script>
 

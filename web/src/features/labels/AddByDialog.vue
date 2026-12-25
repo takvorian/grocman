@@ -2,19 +2,21 @@
 import { computed, watch } from 'vue';
 import { calendarDate, FormActions, FormStatus, required, useForm, wholeNumber } from '@/shared/form';
 import { useFormat } from '@/shared/format';
-import { useText } from '@/shared/i18n';
+import { textKey, useText } from '@/shared/i18n';
 import { ReferenceFailure, useReferenceList, type ReferenceList } from '@/shared/record';
 import { useReading } from '@/shared/composables/useReading';
 import { UiCheckbox, UiDateField, UiDecimalField, UiDialog, UiSelectField, type ChoiceOption } from '@/shared/ui';
 import { MAX_COPIES, MAX_LIST_PRODUCTS } from './limits';
 import type { PrintList } from './printList';
+import ScanGuard from './ScanGuard.vue';
 import {
   findProducts, isEmpty, isTooMany, loadLocations, loadProductGroups, loadTags, newItems, NO_CRITERIA, type Criteria,
 } from './productsToAdd';
 
 /**
  * W27.1 "add by …", FM-QR-4: puts all active products with something in common on the print list. It says beforehand how
- * many there are; those already listed keep their number of labels. One instance per opening.
+ * many there are; those already listed keep their number of labels. Only the button adds, never Enter, and a scan does
+ * nothing here (`ScanGuard`). One instance per opening.
  */
 const props = defineProps<{ list: PrintList }>();
 const emit = defineEmits<{ close: []; added: [added: number, listed: number] }>();
@@ -98,6 +100,7 @@ async function submit(): Promise<void> {
 <template>
   <UiDialog open :title="t('web.labels.addBy.title')" :close-label="t('web.dialog.close')" @close="close">
     <form class="add-by" novalidate @submit.prevent="submit">
+      <ScanGuard :text="textKey('web.labels.scan.afterDialog')" />
       <p class="add-by__hint">{{ t('web.labels.addBy.explanation') }}</p>
       <ReferenceFailure :list="groups" :text="t('web.labels.addBy.choicesFailed', [t('web.labels.addBy.group')])"
         :next-field="form.idOf('productGroupId')" />

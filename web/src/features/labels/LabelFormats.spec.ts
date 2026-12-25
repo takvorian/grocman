@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeTab, READER, renderLabels, WRITER, type LabelPageOptions } from '@/test/labels/labelPages';
+import { settle } from '@/test/app';
+import { fakeTab, READER, renderLabels, scan, WRITER, type LabelPageOptions } from '@/test/labels/labelPages';
 import { FORMATS_PATH } from '@/test/labels/labelsServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { answerDeletion, chooseAction, openMenu, replace, rowsOf, sent } from '@/test/pageActions';
@@ -74,6 +75,52 @@ describe('maintaining label formats (W27.5, FM-QR-5)', () => {
     await replace(user, fields.getByRole('textbox', { name: field }), value);
     await user.click(fields.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(fields.getByRole('textbox', { name: field })).toHaveAccessibleDescription(message));
+  });
+
+  it('W27.5, FM-QR-6: beside the code, the room for the text counts, too', async () => {
+    const { user } = await renderFormats('/labels/formats?format=2');
+    await screen.findByRole('heading', { name: 'Label format “A4 · 65 labels”' });
+    const fields = panel('A4 · 65 labels');
+    await replace(user, fields.getByRole('textbox', { name: 'Label width (mm)' }), '31');
+    await user.click(fields.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(fields.getByRole('textbox', { name: 'Label width (mm)' })).toHaveAccessibleDescription(
+      'The code with its white margin and the text need 31.34 mm, but the label is only 31 mm wide.'));
+  });
+
+  it('W27.5, W04.4: a scan into the form of a format saves and changes nothing and is said; nor does Enter save',
+    async () => {
+      const { user, server } = await renderFormats('/labels/formats?format=1');
+      await screen.findByRole('heading', { name: 'Label format “A4 · 24 labels”' });
+      const fields = panel('A4 · 24 labels');
+      const name = fields.getByRole('textbox', { name: 'Name' });
+      await user.click(name);
+      await scan(user, '4001234567893');
+      expect(await screen.findByText(/^The scanned code “4001234567893” was not used\. Scanning works on the page/))
+        .toBeInTheDocument();
+      expect(name).toHaveValue('A4 · 24 labels');
+      await user.type(name, '!{Enter}');
+      screen.getByRole('button', { name: 'New format' }).focus();
+      await scan(user, '40012345');
+      await screen.findByText(/^The scanned code “40012345” was not used/);
+      await settle();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(server.requestsTo('PUT', `${FORMATS_PATH}/1`)).toHaveLength(0);
+      await user.click(fields.getByRole('button', { name: 'Save' }));
+      await screen.findByRole('heading', { name: 'Label format “A4 · 24 labels!”' });
+    });
+
+  it('W27.5, W04.4: a scan in the dialog of a new format creates nothing and is said there', async () => {
+    const { user, server } = await renderFormats();
+    await user.click(screen.getByRole('button', { name: 'New format' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New format' }));
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await user.type(name, 'Mine{Enter}');
+    await scan(user, '4001234567893');
+    await dialog.findByText(/^The scanned code “4001234567893” was not used/);
+    await settle();
+    expect(name).toHaveValue('Mine');
+    expect(screen.getAllByText(/^The scanned code/)).toHaveLength(1); // not on the page behind it, too
+    expect(server.requestsTo('POST', FORMATS_PATH)).toHaveLength(0);
   });
 
   it('W27.5, FM-QR-6: a code below 12 mm or a side of 0 is not sent', async () => {
@@ -173,6 +220,15 @@ describe('the settings tab "Labels" (W23.1, W27.5)', () => {
   const ADMIN: LabelPageOptions = { permissions: [...WRITER, 'SETTINGS_ADMIN'] };
   const choice = () => screen.findByRole('combobox', { name: DEFAULT_LABEL });
   const optionsOf = (field: HTMLElement) => within(field).getAllByRole('option').map(({ textContent }) => textContent?.trim());
+
+  it('W23.1, W04.4: a scan does not change the default format', async () => {
+    const { user } = await renderFormats('/settings/labels', ADMIN);
+    const field = await choice();
+    field.focus();
+    await scan(user, '4001234567893');
+    await screen.findByText(/^The scanned code “4001234567893” was not used/);
+    expect(field).toHaveDisplayValue('None (the first active format)');
+  });
 
   it('W23.1, W27.5: the default format is a choice of the active formats and is saved as its id', async () => {
     const { user, settings } = await renderFormats('/settings/labels', ADMIN);

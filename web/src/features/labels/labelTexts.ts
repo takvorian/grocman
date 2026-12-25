@@ -1,3 +1,4 @@
+import { readonly, ref, type Ref } from 'vue';
 import { isApiError } from '@/api';
 import { maxLength } from '@/shared/form';
 import { useInlineEditing, type InlineEditing } from '@/shared/list';
@@ -16,10 +17,15 @@ export interface LabelTexts {
   draftOf(product: Product): string | undefined;
   /** The names of the products with such a text. */
   unsaved(): string[];
+  /** A text is being saved now. */
+  isSaving(): boolean;
+  /** How many saves were refused or lost their answer so far. */
+  readonly failures: Readonly<Ref<number>>;
 }
 
 /** W27.1: the label texts of the listed products, edited in the table and saved at the product, one by one. */
 export function useLabelTexts(list: PrintList): LabelTexts {
+  const failures = ref(0);
   const editing = useInlineEditing<Product, Product>({
     rules: () => [maxLength(LABEL_TEXT_MAX_LENGTH)],
     async send(product, text) {
@@ -29,6 +35,7 @@ export function useLabelTexts(list: PrintList): LabelTexts {
         list.productSaved(saved);
         return saved;
       } catch (error) {
+        failures.value += 1;
         if (isApiError(error) && error.fieldErrors.some(({ code }) => code === UNKNOWN_ID)) {
           void list.read(); // the entry goes with its product
         }
@@ -52,6 +59,8 @@ export function useLabelTexts(list: PrintList): LabelTexts {
     draftOf,
     unsaved: () => list.entries.value.filter(({ product }) => draftOf(product) !== undefined)
       .map(({ product }) => product.name),
+    isSaving: () => [...editing.edits.values()].some(({ busy }) => busy),
+    failures: readonly(failures),
   };
 }
 

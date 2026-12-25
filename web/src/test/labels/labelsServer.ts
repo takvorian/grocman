@@ -18,7 +18,8 @@ import { installSettingsServer, type SettingsServer } from '@/test/settings/sett
 /**
  * Test support only: the labels API of the backend (label formats, print list, printing, scan resolution, D42) as a
  * stand-in for `FakeServer`, with the products it is about. Codes, statuses and the order of the checks are those of the
- * backend; how a text is wrapped is simplified (a fixed width per character).
+ * backend, and so is the room a label needs (`LabelGeometry`); how a text is wrapped is simplified (a fixed width per
+ * character).
  */
 export const FORMATS_PATH = '/api/v1/label-formats';
 export const PRINT_LIST_PATH = '/api/v1/labels/print-list';
@@ -49,6 +50,11 @@ const LINE_HEIGHT = 1.2;
 const BASELINE = 0.95;
 /** The quiet zone of a code, as a share of its size. */
 const QUIET_ZONE = 4 / 21;
+const TEXT_MARGIN_MM = 2;
+const PRINTER_MARGIN_MM = 4;
+const MIN_TEXT_WIDTH_MM = 10;
+/** `LabelFont.narrowestLine`: the widest character of the font and "…", in font sizes. */
+const NARROWEST_LINE = 2.5864;
 const RIGHT_TO_LEFT = /[\u0590-\u08ff]/;
 
 const FORMAT = { pageWidth: 210, pageHeight: 297, gapHorizontal: 0, gapVertical: 0, textLines: 2, showBorder: false,
@@ -98,34 +104,51 @@ function formatViolations(body: LabelFormatCreateRequest): Violation[] {
 
 const upTo2 = (value: number): string => plainDecimal(Math.ceil(value * 100 - 1e-6) / 100);
 
-/** `LabelFormatRules` (FM-QR-5, FM-QR-6): whether everything fits, all violations at once. */
+type Measures = Pick<LabelFormatCreateRequest, 'pageWidth' | 'marginLeft' | 'columns' | 'gapHorizontal' | 'labelWidth'
+  | 'labelHeight' | 'qrSize' | 'fontSize' | 'textLines' | 'layout'>;
+
+/** `LabelGeometry`: where code and text stand on a label, and the room they need. */
+function geometryOf({ pageWidth, marginLeft, columns, gapHorizontal, labelWidth, labelHeight, qrSize, fontSize, textLines,
+  layout }: Measures) {
+  const isBeside = layout === 'TEXT_BESIDE';
+  const quiet = qrSize * QUIET_ZONE;
+  const lineHeight = fontSize * MILLIMETRES_PER_POINT * LINE_HEIGHT;
+  const text = textLines * lineHeight;
+  const gridWidth = marginLeft + columns * labelWidth + (columns - 1) * gapHorizontal;
+  const side = Math.max(TEXT_MARGIN_MM, PRINTER_MARGIN_MM - Math.min(marginLeft, Math.max(0, pageWidth - gridWidth)));
+  const codeX = isBeside ? Math.max(quiet, side) : (labelWidth - qrSize) / 2;
+  const codeY = isBeside ? (labelHeight - qrSize) / 2
+    : Math.max(quiet, (labelHeight - (qrSize + quiet + text)) / 2);
+  const textX = isBeside ? codeX + qrSize + quiet : side;
+  const narrowest = Math.max(MIN_TEXT_WIDTH_MM, NARROWEST_LINE * fontSize * MILLIMETRES_PER_POINT);
+  return { isBeside, quiet, lineHeight, gridWidth, codeX, codeY, textX, textWidth: labelWidth - textX - side,
+    neededWidth: isBeside ? textX + narrowest + side : Math.max(qrSize + 2 * quiet, narrowest + 2 * side),
+    neededHeight: isBeside ? Math.max(qrSize + 2 * quiet, text) : 2 * quiet + qrSize + text };
+}
+
+/** `LabelGeometry.violations` (FM-QR-5, FM-QR-6): whether everything fits, all violations at once. */
 function sizeViolations(body: LabelFormatCreateRequest): Violation[] {
-  const { pageWidth, pageHeight, columns, rows, gapHorizontal, gapVertical, labelWidth, labelHeight, qrSize, fontSize,
-    textLines, layout } = body;
-  const wide = body.marginLeft + columns * labelWidth + (columns - 1) * gapHorizontal;
-  const high = body.marginTop + rows * labelHeight + (rows - 1) * gapVertical;
-  const code = qrSize * (1 + 2 * QUIET_ZONE);
-  const text = textLines * fontSize * MILLIMETRES_PER_POINT * LINE_HEIGHT;
-  const [needsWide, needsHigh] = layout === 'TEXT_BELOW' ? [code, code + text] : [code, Math.max(code, text)];
+  const { pageWidth, pageHeight, rows, gapHorizontal, gapVertical, labelWidth, labelHeight } = body;
+  const { gridWidth, neededWidth, neededHeight } = geometryOf(body);
+  const gridHeight = body.marginTop + rows * labelHeight + (rows - 1) * gapVertical;
   const fits = (field: string, limit: string, needed: number, available: number): Violation[] =>
     (needed > available + 1e-6 ? [{ field, code: limit, args: [upTo2(needed), plainDecimal(available)] }] : []);
   return [
     ...(gapHorizontal > pageWidth ? [{ field: 'gapHorizontal', code: 'MAX', args: [plainDecimal(pageWidth)] }] : []),
     ...(gapVertical > pageHeight ? [{ field: 'gapVertical', code: 'MAX', args: [plainDecimal(pageHeight)] }] : []),
-    ...fits('columns', 'LABELS_TOO_WIDE', wide, pageWidth), ...fits('rows', 'LABELS_TOO_HIGH', high, pageHeight),
-    ...fits('labelWidth', 'LABEL_TOO_NARROW', needsWide, labelWidth),
-    ...fits('labelHeight', 'LABEL_TOO_LOW', needsHigh, labelHeight),
+    ...fits('columns', 'LABELS_TOO_WIDE', gridWidth, pageWidth),
+    ...fits('rows', 'LABELS_TOO_HIGH', gridHeight, pageHeight),
+    ...fits('labelWidth', 'LABEL_TOO_NARROW', neededWidth, labelWidth),
+    ...fits('labelHeight', 'LABEL_TOO_LOW', neededHeight, labelHeight),
   ];
 }
 
-/** `LabelLayout`: the lines of a text, cut to the lines of the format. */
-function linesOf(text: string, format: LabelFormatResponse, codeSize: number, codeY: number):
+/** The lines of a text, cut to the lines of the format, as `LabelGeometry.place` puts them on the label. */
+function linesOf(text: string, format: LabelFormatResponse):
   LabelPreviewResponse['sheets'][number]['labels'][number]['lines'] {
   const character = format.fontSize * MILLIMETRES_PER_POINT / 2;
-  const height = format.fontSize * MILLIMETRES_PER_POINT * LINE_HEIGHT;
-  const isBelow = format.layout === 'TEXT_BELOW';
-  const left = isBelow ? 1 : codeSize + 3;
-  const longest = Math.floor((format.labelWidth - left - 1) / character);
+  const { isBeside, quiet, lineHeight, codeY, textX, textWidth } = geometryOf(format);
+  const longest = Math.floor(textWidth / character);
   const lines: string[] = [];
   for (const word of text.split(' ')) {
     const last = lines.at(-1);
@@ -139,27 +162,28 @@ function linesOf(text: string, format: LabelFormatResponse, codeSize: number, co
   if (lines.length > cut.length) {
     cut[cut.length - 1] = `${cut.at(-1)}…`;
   }
+  const top = isBeside ? (format.labelHeight - cut.length * lineHeight) / 2 : codeY + format.qrSize + quiet;
   return cut.map((line, index) => {
     const width = line.length * character;
-    return { text: line, width, x: isBelow ? (format.labelWidth - width) / 2 : left,
-      baseline: (isBelow ? codeY + codeSize : 2) + (index + BASELINE) * height, rightToLeft: RIGHT_TO_LEFT.test(line) };
+    return { text: line, width, x: isBeside ? textX : (format.labelWidth - width) / 2,
+      baseline: top + index * lineHeight + BASELINE * format.fontSize * MILLIMETRES_PER_POINT,
+      rightToLeft: RIGHT_TO_LEFT.test(line) };
   });
 }
 
 function preview(format: LabelFormatResponse, start: number, labels: { productId: number; text: string }[]):
   LabelPreviewResponse {
-  const { labelWidth, qrSize, columns, rows, layout } = format;
-  const places = columns * rows;
-  const codeY = qrSize * QUIET_ZONE;
+  const { codeX, codeY } = geometryOf(format);
+  const places = format.columns * format.rows;
   const sheets: LabelPreviewResponse['sheets'] = [];
   labels.forEach(({ productId, text }, index) => {
     const place = start - 1 + index;
     const number = Math.floor(place / places) + 1;
     sheets[number - 1] ??= { number, skipped: number === 1 ? start - 1 : 0, free: 0, labels: [] };
     sheets[number - 1]?.labels.push({ position: place % places + 1, productId,
-      lines: linesOf(text, format, qrSize, codeY) });
+      lines: linesOf(text, format) });
   });
-  return { codeX: layout === 'TEXT_BELOW' ? (labelWidth - qrSize) / 2 : codeY, codeY, codeSize: qrSize,
+  return { codeX, codeY, codeSize: format.qrSize,
     totalLabels: labels.length,
     sheets: sheets.map((sheet) => ({ ...sheet, free: places - sheet.skipped - sheet.labels.length })) };
 }
@@ -192,17 +216,12 @@ export function installLabelsServer(server: FakeServer, state: LabelsState, defa
 
   server.on('GET', SCAN_PATH, (request) => {
     const code = new URL(request.url).searchParams.get('code') ?? '';
-    const id = /^grocman:p:(\d+)$/.exec(code)?.[1];
-    if (id === undefined && code.startsWith('grocman:')) {
-      return jsonResponse({}); // a label of something else
-    }
-    if (id === undefined && !/^[^\s/\\;%]{1,64}$/.test(code)) {
-      return invalid({ field: 'code', code: 'BARCODE_INVALID' });
-    }
-    const productId = id === undefined
-      ? state.products.barcodes.find(({ barcode }) => barcodeKey(barcode) === barcodeKey(code))?.productId : Number(id);
+    const isLabel = /^\s*(?:grocman|grcy):/i.test(code);
+    // a label of Grocy names nothing before an import, and one of another record nothing at all
+    const productId = isLabel ? Number(/^grocman:p:(\d+)$/i.exec(code.replaceAll(/\s/g, ''))?.[1])
+      : state.products.barcodes.find(({ barcode }) => barcodeKey(barcode) === barcodeKey(code))?.productId;
     const found = productId === undefined ? undefined : productOf(productId);
-    return found === undefined ? problem(404, id === undefined ? 'BARCODE_NOT_FOUND' : 'LABEL_NOT_FOUND')
+    return found === undefined ? problem(404, isLabel ? 'LABEL_NOT_FOUND' : 'BARCODE_NOT_FOUND')
       : jsonResponse({ product: { id: found.id, name: found.name, active: found.active } });
   });
   return settings;

@@ -1,12 +1,14 @@
 import { screen, within } from '@testing-library/vue';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { settle } from '@/test/app';
 import {
   button, copiesOf, fakeTab, listRows, placeNames, renderLabels, renderPrint, search, statuses,
 } from '@/test/labels/labelPages';
-import { FORMATS_PATH, PRINT_LIST_PATH, PRINT_PATH } from '@/test/labels/labelsServer';
+import { type LabelsState, ENTRIES_PATH, FORMATS_PATH, PRINT_LIST_PATH, PRINT_PATH } from '@/test/labels/labelsServer';
 import { problem } from '@/test/masterData/masterDataServer';
-import { plain, replace, sent } from '@/test/pageActions';
+import { holdAnswers, plain, replace, sent } from '@/test/pageActions';
+import { PRODUCTS_PATH } from '@/test/products/productsServer';
+import { unjoined } from './unjoined';
 
 const LISTED = { 1: 2, 3: 1 };
 const FOUR = 3;
@@ -139,7 +141,7 @@ describe('the preview of the sheets (W27.3)', () => {
       Object.assign(products.products[1]!, { labelText: 'Flour from the old mill in the valley' });
       Object.assign(products.products[2]!, { labelText: 'תה ירוק' });
     } });
-    await vi.waitFor(() => expect(placeNames()[0]).toContain('printed: Flour from the'));
+    await vi.waitFor(() => expect(placeNames()[0]).toContain('printed: Flour from'));
     const lines = [...button(placeNames()[0]!).querySelectorAll('text')];
     expect(lines).toHaveLength(3);
     expect(lines.map((line) => line.getAttribute('dir'))).toEqual(['ltr', 'ltr', 'ltr']);
@@ -147,7 +149,18 @@ describe('the preview of the sheets (W27.3)', () => {
     expect(line).toHaveAttribute('dir', 'rtl');
     expect(line).toHaveTextContent('תה ירוק');
     const width = Number(line.getAttribute('textLength'));
-    expect(Number(line.getAttribute('x'))).toBeCloseTo(17 + width); // left edge + width
+    expect(Number(line.getAttribute('x'))).toBeCloseTo(14 * (1 + 8 / 21) + width); // code with its quiet zones + width
+  });
+
+  it('W27.3, D42: Arabic letters are drawn apart, as the PDF prints them; the words stay as they are', async () => {
+    const text = 'شاي \u0623\u064eخضر 2';
+    const { server } = await renderPrint({ listed: { 2: 1 },
+      arrange: ({ products }) => Object.assign(products.products[1]!, { labelText: text }) });
+    const place = await screen.findByRole('button', { name: `Label 1, row 1, column 1: Flour, printed: ${text}` });
+    const drawn = place.querySelector('text')?.textContent ?? '';
+    expect(drawn.replaceAll('\u200c', '|')).toBe('ش|ا|ي \u0623\u064e|خ|ض|ر 2'); // the mark stays with its letter
+    expect(JSON.stringify(await previews(server))).not.toContain('\u200c');
+    expect(unjoined('Flour תה ירוק')).toBe('Flour תה ירוק');
   });
 
   it('W27.3: several sheets are paged; the focus stays when a button ends its way', async () => {
@@ -212,6 +225,30 @@ describe('PDF and test print (W27.4)', () => {
     expect(screen.getByText('The PDF is open in a new tab.')).toBeInTheDocument();
   });
 
+  it('W27.4: the tab is opened by the click itself, before anything is waited for', async () => {
+    const { open } = fakeTab();
+    const hold = holdAnswers('PUT', `${ENTRIES_PATH}/11`);
+    const { user } = await renderPrint({ listed: { 1: 2 }, before: hold.before });
+    button('Test print (frames only)').click();
+    expect(open).toHaveBeenCalledTimes(1);
+    await screen.findByText('The PDF is open in a new tab.');
+    await replace(user, copiesOf('Milk'), '7{Enter}'); // is still being saved
+    button('Create PDF').click();
+    expect(open).toHaveBeenCalledTimes(2);
+    hold.open();
+    await question();
+  });
+
+  it('W27.4: the PDF may take longer than other requests', async () => {
+    fakeTab();
+    const { user } = await renderPrint({ listed: LISTED });
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    onTestFinished(() => timers.mockRestore());
+    await user.click(button('Create PDF'));
+    await question();
+    expect(timers.mock.calls.map(([, delay]) => delay)).toContain(120_000);
+  });
+
   it('W27.4: a browser that opens no tab: the page offers a link', async () => {
     fakeTab(true);
     const { user } = await renderPrint({ listed: LISTED });
@@ -228,6 +265,108 @@ describe('PDF and test print (W27.4)', () => {
     await user.click(button('Create PDF'));
     await question();
     expect(await sent(pdfs(server)[0])).toMatchObject({ items: [{ productId: 1, copies: 7 }] });
+  });
+
+  const NOT_SAVED = /^No PDF was created, because a change made just before was not saved\./;
+  /** What must be true after a click whose change was not saved. */
+  async function expectNoPdf({ open, tab }: ReturnType<typeof fakeTab>, server: Parameters<typeof pdfs>[0],
+    focused?: string) {
+    const alert = (await screen.findByText(NOT_SAVED)).closest('[role=alert]') as HTMLElement;
+    await vi.waitFor(() => expect(focused === undefined ? alert.parentElement : button(focused)).toHaveFocus());
+    expect(tab.close).toHaveBeenCalledTimes(open.mock.calls.length);
+    await settle();
+    expect(pdfs(server)).toHaveLength(0);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  }
+
+  it('W27.4, W27.6: a number refused after the click: no PDF, no question; the next click prints what the list shows',
+    async () => {
+      const tab = fakeTab();
+      const { user, server, state } = await renderPrint({ listed: { 1: 2 } });
+      Object.assign(state.entries[0]!, { copies: 7, version: 1 });
+      await replace(user, copiesOf('Milk'), '5');
+      await user.click(button('Create PDF'));
+      await expectNoPdf(tab, server);
+      expect(copiesOf('Milk')).toHaveValue('7');
+      expect(screen.getByText(/^The entry “Milk” was not changed/)).toBeInTheDocument();
+      await user.click(button('Create PDF'));
+      await question();
+      expect(await sent(pdfs(server)[0])).toMatchObject({ items: [{ productId: 1, copies: 7 }] });
+    });
+
+  it.each([['fails', () => problem(500, 'INTERNAL_ERROR')],
+    ['is cut off', () => Promise.reject(new TypeError('Failed to fetch'))]])(
+    'W27.4, W27.6: a number whose save %s after the click: no PDF, no question', async (_how, answer) => {
+      const tab = fakeTab();
+      const { user, server } = await renderPrint({ listed: { 1: 2 } });
+      server.on('PUT', `${ENTRIES_PATH}/11`, answer);
+      await replace(user, copiesOf('Milk'), '5');
+      await user.click(button('Create PDF'));
+      await expectNoPdf(tab, server);
+      expect(copiesOf('Milk')).toHaveValue('2');
+    });
+
+  it('W27.4: a number refused while the mouse button is still down: no PDF', async () => {
+    const tab = fakeTab();
+    const { user, server, state } = await renderPrint({ listed: { 1: 2 } });
+    Object.assign(state.entries[0]!, { copies: 7, version: 1 });
+    await replace(user, copiesOf('Milk'), '5');
+    await user.pointer({ keys: '[MouseLeft>]', target: button('Create PDF') });
+    await screen.findByText(/^The entry “Milk” was not changed/);
+    await settle();
+    await user.pointer({ keys: '[/MouseLeft]', target: button('Create PDF') });
+    await expectNoPdf(tab, server);
+    expect(tab.open).not.toHaveBeenCalled();
+  });
+
+  it('W27.4: a number refused between Tab and Enter: said first, printed the second time', async () => {
+    const tab = fakeTab();
+    const { user, server, state } = await renderPrint({ listed: { 1: 2 } });
+    Object.assign(state.entries[0]!, { copies: 7, version: 1 });
+    await replace(user, copiesOf('Milk'), '5');
+    button('Create PDF').focus();
+    await screen.findByText(/^The entry “Milk” was not changed/);
+    await settle();
+    await user.keyboard('{Enter}');
+    await expectNoPdf(tab, server);
+    button('Create PDF').focus();
+    await user.keyboard('{Enter}');
+    await question();
+  });
+
+  /** Changes the text of the milk to "New" and holds the answer. */
+  async function savingText() {
+    const tab = fakeTab();
+    const hold = holdAnswers('PATCH', PRODUCTS_PATH);
+    const app = await renderPrint({ listed: LISTED, before: hold.before });
+    await app.user.click(button('Change the label text of Milk'));
+    await replace(app.user, await screen.findByRole('textbox', { name: 'Label text of Milk' }), 'New');
+    await app.user.click(button('Save'));
+    return { ...app, tab, hold };
+  }
+
+  it('W27.4: "Create PDF" waits for a label text that is being saved', async () => {
+    const { user, server, tab, hold, state } = await savingText();
+    await user.click(button('Create PDF'));
+    expect(tab.open).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(pdfs(server)).toHaveLength(0);
+    hold.open();
+    await question();
+    expect(pdfs(server)).toHaveLength(1);
+    expect(state.products.products[0]?.labelText).toBe('New');
+  });
+
+  it.each([
+    // the way out of the conflict has the focus
+    ['changed', 'Use the current one', (state: LabelsState) => Object.assign(state.products.products[0]!, { version: 5 })],
+    ['deleted', undefined, (state: LabelsState) => state.products.products.splice(0, 1)],
+  ])('W27.4: a label text refused after the click, because the product was %s: no PDF, no question', async (_how, focused, change) => {
+    const { user, server, tab, hold, state } = await savingText();
+    change(state);
+    await user.click(button('Create PDF'));
+    hold.open();
+    await expectNoPdf(tab, server, focused);
   });
 
   it('W27.4, D42: an unsaved label text is not printed: no tab, and the page names the product', async () => {
@@ -334,13 +473,17 @@ describe('emptying the list (W27.6)', () => {
     expect(server.requestsTo('DELETE', PRINT_LIST_PATH)).toHaveLength(0);
   });
 
-  async function emptyWithConflicts(conflicts: number) {
+  async function emptyWithConflicts(conflicts: number, meanwhile: (state: LabelsState) => void = () => undefined) {
     const app = await renderPrint({ listed: LISTED });
     const answer = app.server.handlerFor('DELETE', PRINT_LIST_PATH);
     let left = conflicts;
     app.server.on('DELETE', PRINT_LIST_PATH, (request) => {
       left -= 1;
-      return left >= 0 ? problem(409, 'CONCURRENT_MODIFICATION') : answer(request);
+      if (left < 0) {
+        return answer(request);
+      }
+      meanwhile(app.state);
+      return problem(409, 'CONCURRENT_MODIFICATION');
     });
     await app.user.click(button('Empty list'));
     const dialog = await screen.findByRole('alertdialog', { name: 'Empty the print list?' });
@@ -354,6 +497,15 @@ describe('emptying the list (W27.6)', () => {
     await screen.findByText('There are no entries yet.');
     expect(server.requestsTo('DELETE', PRINT_LIST_PATH)).toHaveLength(2);
     expect(screen.queryByText(/was not emptied/)).toBeNull();
+  });
+
+  it('W27.6, D42: what was added during the conflict is not emptied unseen', async () => {
+    const { server, state } = await emptyWithConflicts(1,
+      ({ entries }) => entries.push({ id: 50, version: 0, productId: 5, copies: 9 }));
+    expect(await screen.findByText(/^The print list was not emptied: it was changed elsewhere/)).toBeInTheDocument();
+    expect(server.requestsTo('DELETE', PRINT_LIST_PATH)).toHaveLength(1);
+    await vi.waitFor(() => expect(listRows().map(([name]) => name)).toEqual(['Milk', 'Cheese', 'Salt']));
+    expect(state.entries).toHaveLength(3);
   });
 
   it('W27.6, D42: a second conflict is said', async () => {

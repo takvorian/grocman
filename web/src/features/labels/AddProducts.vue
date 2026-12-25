@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { isApiError, type ProductResponse } from '@/api';
 import { keepingFocus } from '@/shared/composables/focusReturn';
+import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { contentOf, isInput, putBack, scannerInput, type InputContent } from '@/shared/composables/scannerInput';
 import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
@@ -10,6 +11,7 @@ import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
 import { findScanned } from './labelsApi';
 import { reasonOf, type PrintList } from './printList';
 import { SEARCH_SIZE, searchProducts } from './productsToAdd';
+import { takesKeys } from './scanPlace';
 
 /**
  * W27.1, FM-QR-2: puts products on the print list: the field takes a name, a barcode or the code of a label. A code adds
@@ -30,55 +32,90 @@ const UNKNOWN_BARCODE = 'BARCODE_NOT_FOUND';
 
 const text = ref('');
 const busy = ref(false);
-/** What the last code or button did; a failure stays until it is closed, or a quick next scan would hide it. */
+/** What the last code or button did. */
 const added = shallowRef<StoredText>();
-const failure = shallowRef<{ code: string; reason: StoredText }>();
+/** A code, or the name of a product, that was not added; `typed`: into the field, where the next one replaces it. */
+interface Failure {
+  code: string;
+  reason: StoredText;
+  typed: boolean;
+}
+/** As many as the page names; the others are counted. */
+const SHOWN_FAILURES = 5;
+/** The newest first. They stay until they are closed or the code is added, or a quick next scan would hide them. */
+const failures = shallowRef<readonly Failure[]>([]);
+const shownFailures = computed(() => failures.value.slice(0, SHOWN_FAILURES));
+const furtherFailures = computed(() => failures.value.length - shownFailures.value.length);
+
+function forget(code: string): void {
+  failures.value = failures.value.filter((failure) => failure.code !== code);
+}
+function failed(failure: Failure): void {
+  forget(failure.code);
+  failures.value = [failure, ...failures.value];
+}
+/** Nobody knows whether it was added; the error itself goes on to the global handler. */
+function lost(code: string, typed: boolean, error: unknown): void {
+  if (isAnswerLost(error)) {
+    failed({ code, typed, reason: { key: textKey('web.labels.add.lost') } });
+  }
+}
 const results = shallowRef<{ name: string; products: ProductResponse[]; total: number }>();
 
-async function add(product: { id: number; name: string }): Promise<void> {
+/** Whether it was added. `code`: what the user scanned, typed or chose. */
+async function add(product: { id: number; name: string }, code: string, typed: boolean): Promise<boolean> {
   const result = await props.list.add([{ productId: product.id, copies: 1 }]);
-  if (result.done) {
-    const copies = props.list.entries.value.find((entry) => entry.product.id === product.id)?.copies ?? 1;
-    added.value = { key: textKey('web.labels.add.added'), args: [product.name, { number: copies }] };
-  } else {
-    failure.value = { code: product.name, reason: reasonOf(result.error, result.language, [product.name]) };
+  if (!result.done) {
+    failed({ code, typed, reason: reasonOf(result.error, result.language, [product.name]) });
+    return false;
+  }
+  forget(code);
+  const copies = props.list.entries.value.find((entry) => entry.product.id === product.id)?.copies ?? 1;
+  added.value = { key: textKey('web.labels.add.added'), args: [product.name, { number: copies }] };
+  return true;
+}
+
+async function addFound(product: ProductResponse): Promise<void> {
+  try {
+    await add(product, product.name, false);
+  } catch (error) {
+    lost(product.name, false, error);
+    throw error;
   }
 }
 
-/** Adds the product of a code. False when it is none that is known, and might be a name. */
-async function addByCode(code: string, mayBeName: boolean): Promise<boolean> {
+/** Adds the product of a code. `unknown`: a typed text that is no code anyone knows, and might be a name. */
+async function addByCode(code: string, typed: boolean): Promise<'added' | 'failed' | 'unknown'> {
   const language = locale.value;
   try {
     const product = await findScanned(code);
-    if (product === undefined) {
-      failure.value = { code, reason: { key: textKey('web.labels.add.otherLabel') } };
-    } else {
-      await add(product);
+    if (product !== undefined) {
+      return await add(product, code, typed) ? 'added' : 'failed';
     }
-    return true;
+    failed({ code, typed, reason: { key: textKey('web.labels.add.otherLabel') } });
   } catch (error) {
     if (!isApiError(error) || (error.status !== NOT_FOUND && error.status !== BAD_REQUEST)) {
+      lost(code, typed, error);
       throw error;
     }
-    if (mayBeName && (error.status === BAD_REQUEST || error.code === UNKNOWN_BARCODE)) {
-      return false;
+    if (typed && (error.status === BAD_REQUEST || error.code === UNKNOWN_BARCODE)) {
+      return 'unknown';
     }
-    failure.value = { code, reason: { text: error.fieldErrors[0]?.message ?? error.detail, language } };
-    return true;
+    failed({ code, typed, reason: { text: error.fieldErrors[0]?.message ?? error.detail, language } });
   }
+  return 'failed';
 }
 
 async function lookUp(typed: string): Promise<void> {
   results.value = undefined;
-  failure.value = undefined;
   added.value = undefined;
-  if (await addByCode(typed, true)) {
-    if (failure.value === undefined && text.value.trim() === typed) {
-      text.value = '';
-    }
-    return;
+  failures.value = failures.value.filter((failure) => !failure.typed);
+  const outcome = await addByCode(typed, true);
+  if (outcome === 'unknown') {
+    results.value = { name: typed, ...await searchProducts(typed) };
+  } else if (outcome === 'added' && text.value.trim() === typed) {
+    text.value = '';
   }
-  results.value = { name: typed, ...await searchProducts(typed) };
 }
 
 function submit(): void {
@@ -120,7 +157,7 @@ const noticeScan = scannerInput<InputContent | undefined>({
 /** Before the field or button with the focus gets the key: the Enter of a scan must not press or save anything. */
 function keyPressed(event: KeyboardEvent): void {
   const { target } = event;
-  if (target !== document.body && !(target instanceof Node && props.page?.contains(target) === true)) {
+  if (!takesKeys(props.page, target)) {
     return;
   }
   const kind = noticeScan(event);
@@ -145,8 +182,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true))
         <slot />
       </div>
     </form>
-    <UiMessage v-if="failure !== undefined" :dismiss-label="t('web.list.dismiss')" @dismiss="failure = undefined">
-      {{ t('web.labels.add.failed', [failure.code, messages.text(failure.reason, TRY_AGAIN)]) }}
+    <UiMessage v-if="failures.length > 0" politeness="polite" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="failures = []">
+      <span class="add-products__failures" role="list">
+        <span v-for="failure in shownFailures" :key="failure.code" role="listitem">
+          {{ t('web.labels.add.failed', [failure.code, messages.text(failure.reason, TRY_AGAIN)]) }}
+        </span>
+        <span v-if="furtherFailures > 0" role="listitem">
+          {{ t('web.labels.add.furtherFailed', [format.number(furtherFailures)]) }}
+        </span>
+      </span>
     </UiMessage>
     <p class="add-products__added" role="status">{{ added === undefined ? '' : messages.text(added) }}</p>
     <div v-if="results !== undefined" class="add-products__results" role="group"
@@ -165,7 +210,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true))
             </small>
           </span>
           <UiButton variant="quiet" icon="add" :label="t('web.labels.add.one')"
-            :aria-label="t('web.labels.add.oneOf', [product.name])" @click="add(product)" />
+            :aria-label="t('web.labels.add.oneOf', [product.name])" @click="addFound(product)" />
         </li>
       </ul>
       <UiButton variant="quiet" icon="close" :label="t('web.labels.add.closeResults')" @click="closeResults" />
@@ -197,6 +242,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true))
   flex-wrap: wrap;
   gap: var(--app-space-2);
   padding-top: 1.5rem;
+}
+
+.add-products__failures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  overflow-wrap: anywhere;
 }
 
 .add-products__added {

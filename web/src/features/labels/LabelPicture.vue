@@ -5,6 +5,7 @@ import { useText } from '@/shared/i18n';
 import type { LabelFormat, LabelPreview } from './labelsApi';
 import type { Place } from './places';
 import { pictureBox } from './qrPicture';
+import { unjoined } from './unjoined';
 
 /**
  * W27.3: one label as it is printed, drawn in millimetres: the code, and the lines of the text where the server placed
@@ -38,7 +39,7 @@ const wordSize = computed(() => Math.min(props.format.labelWidth / WORD_SHARE.wi
       <text v-for="(line, index) in place.label.lines" :key="index" class="label-picture__line"
         :x="startOf(line)" :y="line.baseline" :font-size="fontSize"
         :textLength="line.width > 0 ? line.width : undefined" lengthAdjust="spacingAndGlyphs"
-        :dir="directionOf(line)" :direction="directionOf(line)">{{ line.text }}</text>
+        :dir="directionOf(line)" :direction="directionOf(line)">{{ unjoined(line.text) }}</text>
     </template>
     <text v-else-if="place.state === 'skipped'" class="label-picture__used" :x="format.labelWidth / 2"
       :y="format.labelHeight / 2" :font-size="wordSize" text-anchor="middle" dominant-baseline="middle">{{

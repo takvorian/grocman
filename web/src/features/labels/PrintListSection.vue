@@ -42,10 +42,18 @@ const table = useListView({
   rowKey: ({ id }) => id,
   compact: true,
   rowActions: (entry) => [{ kind: 'action', id: 'remove', label: t('web.labels.list.remove'), icon: 'delete',
-    select: () => void props.list.remove(entry.id) }],
+    select: () => void remove(entry) }],
   load: async (query) => pageLocally(await props.list.rows(), query, {
     columns, matches: ({ product }, search) => containsText(product.name, search) }, locale.value),
 });
+/** Q-UX-1: the button of the row goes with the row, so the focus returns once the table no longer has it. */
+function remove({ id }: PrintListEntry): Promise<void> {
+  return keepingFocus(async () => {
+    if ((await props.list.remove(id)).done) {
+      await table.reload();
+    }
+  });
+}
 watch(props.list.entries, () => {
   if (table.status.value !== 'starting') {
     void table.reload();

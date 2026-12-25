@@ -92,8 +92,9 @@ function obstacle(): StoredText | undefined {
   if (unsaved.length > 0) {
     return { key: textKey('web.labels.pdf.unsavedTexts'), args: [unsaved.join(', ')] };
   }
-  if (list.invalid.size > 0) {
-    return { key: textKey('web.labels.pdf.invalidCopies'), args: [[...list.invalid.values()].join(', ')] };
+  const unsavedCopies = list.unsavedCopies();
+  if (unsavedCopies.length > 0) {
+    return { key: textKey('web.labels.pdf.invalidCopies'), args: [unsavedCopies.join(', ')] };
   }
   if (list.entries.value.length === 0) {
     return { key: textKey('web.labels.pdf.nothing') };
@@ -101,18 +102,45 @@ function obstacle(): StoredText | undefined {
   return choice.start.value === undefined ? { key: textKey('web.labels.pdf.noFormat') } : undefined;
 }
 
-/** What was missing may be there now; a refusal of the server stays until it is closed. */
+/**
+ * The message goes when what was missing is there or something else is missing; a refusal of the server stays until it
+ * is closed.
+ */
 let missing: StoredText | undefined;
-watch(() => [texts.unsaved().length, list.invalid.size, list.entries.value.length, choice.start.value], () => {
-  if (missing !== undefined && file.refusal.value === missing) {
+watch(() => [texts.unsaved().length, list.unsavedCopies().length, list.entries.value.length, choice.start.value], () => {
+  if (missing !== undefined && file.refusal.value === missing
+    && JSON.stringify(obstacle()) !== JSON.stringify(missing)) {
     file.dismiss();
   }
 });
 
+const failures = (): number => list.failures.value + texts.failures.value;
+/**
+ * The changes that had failed when the user pressed the button, or the last key before it. One that fails later was
+ * still being saved then: the answer may come before the click is over, and the user has not seen it.
+ */
+let knownFailures = 0;
+/** Keys that press the button. */
+const PRESSING_KEYS: readonly string[] = ['Enter', ' '];
+function noticeInput(event: Event): void {
+  if (!(event instanceof KeyboardEvent && PRESSING_KEYS.includes(event.key))) {
+    knownFailures = failures();
+  }
+}
+
+/** Why there is no PDF now; a change that failed under the user's hands counts once. */
+function hindrance(): StoredText | undefined {
+  const isFailed = failures() !== knownFailures;
+  knownFailures = failures();
+  missing = isFailed ? undefined : obstacle();
+  return isFailed ? { key: textKey('web.labels.pdf.changeFailed') } : missing;
+}
+
 async function readPdf(): Promise<Blob> {
-  await list.settling(); // a number that was just typed
-  const reason = obstacle();
-  missing = reason;
+  // a label text or a number that is being saved
+  await texts.editing.settled();
+  await list.settling();
+  const reason = hindrance();
   const { format: { value: chosen }, start: { value: startPosition } } = choice;
   if (reason !== undefined || chosen === undefined || startPosition === undefined) {
     throw new NotReady(reason ?? { key: textKey('web.labels.pdf.noFormat') });
@@ -124,9 +152,9 @@ async function readPdf(): Promise<Blob> {
 
 /** W27.4, W27.6 */
 async function createPdf(): Promise<void> {
-  missing = list.settling() === undefined ? obstacle() : undefined;
-  if (missing !== undefined) {
-    file.refuse(missing);
+  const reason = list.settling() === undefined && !texts.isSaving() ? hindrance() : undefined;
+  if (reason !== undefined) {
+    file.refuse(reason);
     return;
   }
   if (await file.open(t('web.labels.pdf.creating'), readPdf) && await confirm({
@@ -145,7 +173,7 @@ function testPrint(): void {
 </script>
 
 <template>
-  <div ref="page" class="labels">
+  <div ref="page" class="labels" @pointerdown.capture="noticeInput" @keydown.capture="noticeInput">
     <UiPageHeader :title="t('web.labels.title')">
       <template #actions>
         <UiButton variant="secondary" :label="t('web.labels.testPrint')" :busy="file.busy.value"

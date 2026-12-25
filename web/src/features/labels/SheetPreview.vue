@@ -199,7 +199,7 @@ function choose(position: number): void {
   aspect-ratio: var(--sheet-ratio);
   margin-inline: auto;
   overflow: hidden;
-  background: #fff;
+  background: var(--app-paper);
   border: 1px solid var(--app-border-strong);
   color: #1d1d24;
 }
@@ -213,10 +213,10 @@ function choose(position: number): void {
   display: block;
   margin: 0;
   padding: 0;
-  background: #fff;
+  background: var(--app-paper);
   border: 0;
   border-radius: 0;
-  outline: 1px dashed #c4c4ce;
+  outline: 1px dashed var(--app-paper-line);
   outline-offset: -1px;
 }
 
@@ -225,7 +225,7 @@ button.sheet-preview__place {
 }
 
 .sheet-preview__place--label {
-  outline: 1px solid #c4c4ce;
+  outline: 1px solid var(--app-paper-line);
 }
 
 .sheet-preview__place--border {

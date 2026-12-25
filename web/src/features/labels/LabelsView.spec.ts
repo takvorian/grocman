@@ -1,17 +1,21 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
-import { problemResponse } from '@/test/fakeServer';
+import { jsonResponse, problemResponse } from '@/test/fakeServer';
 import {
   button, copiesOf, listRows, placeNames, READER, renderPrint, scan, search, searchField,
 } from '@/test/labels/labelPages';
-import { ENTRIES_PATH, PRINT_LIST_PATH } from '@/test/labels/labelsServer';
+import { ENTRIES_PATH, PRINT_LIST_PATH, SCAN_PATH } from '@/test/labels/labelsServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { chooseAction, holdAnswers, lastQuery, plain, replace, sent } from '@/test/pageActions';
+import { reportRejectionsToWindow } from '@/test/rejections';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
 const LISTED = { 1: 2, 3: 1 };
 const list = () => within(screen.getByRole('region', { name: /^Print list · products/ }));
+/** The codes that were not added, with their reasons. */
+const failures = () => screen.getAllByRole('listitem').map(({ textContent }) => plain(textContent))
+  .filter((text) => /^(?:Further codes|[^ ]+: )/.test(text));
 const heading = () => plain(screen.getByRole('heading', { name: /^Print list/ }).textContent);
 const editText = async (user: Awaited<ReturnType<typeof renderPrint>>['user'], name: string, text: string) => {
   await user.click(button(`Change the label text of ${name}`));
@@ -92,27 +96,92 @@ describe('the print list (W27.1)', () => {
 
   it.each([
     ['grocman:p:99', 'grocman:p:99: This label is not known here.'],
-    ['grocman:l:1', 'grocman:l:1: This label does not belong to a product.'],
+    ['grocman:l:1', 'grocman:l:1: This label is not known here.'],
+    ['GRCY:p:1', 'GRCY:p:1: This label is not known here.'],
   ])('W27.1, FM-QR-7: the unknown label %s is said', async (code, message) => {
     const { user } = await renderPrint();
     await search(user, code);
-    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    await vi.waitFor(() => expect(failures()).toEqual([message]));
+    expect(searchField()).toHaveValue(code);
     expect(listRows().flat()).toEqual(['There are no entries yet.']);
+  });
+
+  it('W27.1, FM-QR-8: a code that will stand for something else than a product is said, too', async () => {
+    const { user, server } = await renderPrint();
+    server.on('GET', SCAN_PATH, () => jsonResponse({})); // as the contract allows for later kinds of labels
+    await scan(user, 'grocman:s:7');
+    await vi.waitFor(() => expect(failures()).toEqual(['grocman:s:7: This label does not belong to a product.']));
+  });
+
+  it('W27.1: a text that can be no barcode is a name', async () => {
+    const { user } = await renderPrint();
+    await search(user, 'a/b;c');
+    expect(await screen.findByText('No product and no code found for “a/b;c”.')).toBeInTheDocument();
   });
 
   it('W27.1: a scanned barcode nobody knows is said, and stays until it is closed', async () => {
     const { user } = await renderPrint();
     await scan(user, '4009999999991');
-    const message = await screen.findByRole('alert');
-    expect(message).toHaveTextContent(/^4009999999991: /);
+    await vi.waitFor(() => expect(failures()).toEqual([expect.stringMatching(/^4009999999991: /)]));
+    const message = screen.getByText(/^4009999999991: /).closest('[role=status]') as HTMLElement; // polite
     await user.click(within(message).getByRole('button', { name: /close/i }));
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(failures()).toEqual([]);
+  });
+
+  it('W27.1: several scans that fail are all said, the newest first, and counted beyond five', async () => {
+    const { user, state } = await renderPrint();
+    const codes = ['40090001', '40090002', '40090003', '40090004', '40090005', '40090006', '40090007'];
+    const shown = () => failures().map((text) => text.replace(/(\d{8}): .*/, '$1'));
+    for (const [index, code] of codes.entries()) {
+      await scan(user, code);
+      await vi.waitFor(() => expect(shown()[0]).toBe(code));
+      expect(shown()).toHaveLength(Math.min(index + 1, 6));
+    }
+    expect(shown()).toEqual([...codes.slice(2).reverse(), 'Further codes that were not added: 2']);
+    await scan(user, '4001234567893'); // one that is known hides none of them
+    await screen.findByText('Added: Milk. Labels: 1.');
+    expect(shown()).toHaveLength(6);
+    await scan(user, codes[4]!); // again: named once
+    await vi.waitFor(() => expect(shown()[0]).toBe(codes[4]));
+    expect(shown().filter((code) => code === codes[4])).toHaveLength(1);
+    state.products.barcodes.push({ id: 90, version: 0, productId: 2, barcode: codes[4]! });
+    await scan(user, codes[4]!); // known by now
+    await screen.findByText('Added: Flour. Labels: 1.');
+    expect(shown()).not.toContain(codes[4]);
+  });
+
+  it('W27.1: a typed code that fails is replaced by the next typed one, a scanned one stays', async () => {
+    const { user } = await renderPrint();
+    await scan(user, 'grocman:p:98');
+    await vi.waitFor(() => expect(failures()).toHaveLength(1));
+    await search(user, 'grocman:p:99');
+    await vi.waitFor(() => expect(failures()).toHaveLength(2));
+    await search(user, 'grocman:p:97');
+    await vi.waitFor(() => expect(failures().map((text) => text.split(': ')[0])).toEqual(['grocman:p:97', 'grocman:p:98']));
+  });
+
+  it('W27.1, W00.7: a scan whose answer is lost is named, too', async () => {
+    reportRejectionsToWindow();
+    const { user, server } = await renderPrint();
+    server.on('POST', ENTRIES_PATH, () => problem(500, 'INTERNAL_ERROR'));
+    await scan(user, '4001234567893');
+    await vi.waitFor(() => expect(failures())
+      .toEqual(['4001234567893: The server did not answer. Please check on the list whether it was added.']));
+  });
+
+  it('W27.1, W04.4: the next scan may follow at once, also into a field', async () => {
+    const { user } = await renderPrint({ listed: LISTED });
+    await user.click(copiesOf('Cheese'));
+    await scan(user, '4001234567893', 'grocman:p:2', 'MILK-2');
+    await screen.findByText('Added: Milk. Labels: 4.');
+    await vi.waitFor(() => expect(heading()).toBe('Print list · products: 3 · labels: 6'));
+    expect(copiesOf('Cheese')).toHaveValue('1');
   });
 
   it('W27.1, FM-QR-4: more than 500 labels of a product are refused with its name', async () => {
     const { user } = await renderPrint({ listed: { 1: 500 } });
     await search(user, 'grocman:p:1');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Milk: Milk: The value must be at most 500.');
+    await vi.waitFor(() => expect(failures()).toEqual(['grocman:p:1: Milk: The value must be at most 500.']));
   });
 
   it('W27.1: the number is saved when the field is left or with Enter, Escape takes it back', async () => {
@@ -128,6 +197,18 @@ describe('the print list (W27.1)', () => {
     await user.tab();
     await settle();
     expect(server.requestsTo('PUT', `${ENTRIES_PATH}/11`)).toHaveLength(2);
+  });
+
+  it('W27.1: Enter and then Tab save the number once', async () => {
+    const hold = holdAnswers('PUT', `${ENTRIES_PATH}/11`);
+    const { user, server } = await renderPrint({ listed: LISTED, before: hold.before });
+    await replace(user, copiesOf('Milk'), '5{Enter}');
+    await user.tab();
+    hold.open();
+    await vi.waitFor(() => expect(heading()).toBe('Print list · products: 2 · labels: 6'));
+    await settle();
+    expect(server.requestsTo('PUT', `${ENTRIES_PATH}/11`)).toHaveLength(1);
+    expect(copiesOf('Milk')).toHaveValue('5');
   });
 
   it('W27.1: a number out of range stays at its field and is not sent', async () => {
@@ -176,6 +257,17 @@ describe('the print list (W27.1)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each([['Milk', LISTED], ['Milk', { 1: 2 }], ['Cheese', LISTED]])(
+    'W27.1, Q-UX-1: after "%s" was removed, the focus is on the print list', async (name, listed) => {
+      const { user } = await renderPrint({ listed });
+      const rows = listRows().length;
+      await chooseAction(user, list().getByRole('table'), name, 'Remove from the list');
+      await vi.waitFor(() => expect(listRows().map(([first]) => first)).not.toContain(name));
+      expect(Object.keys(listed)).toHaveLength(rows);
+      await vi.waitFor(() => expect(screen.getByRole('region', { name: /^Print list · products/ }))
+        .toContainElement(document.activeElement as HTMLElement));
+    });
+
   it('W27.1: quick changes run one after the other, each with the version the one before left', async () => {
     const hold = holdAnswers('PUT', `${ENTRIES_PATH}/11`);
     const { user, server, state } = await renderPrint({ listed: LISTED, before: hold.before });
@@ -196,7 +288,49 @@ describe('the print list (W27.1)', () => {
     await vi.waitFor(() => expect(listRows().map(([name]) => name)).toEqual(['Milk', 'Cheese', 'Salt']));
   });
 
-  it('W27.1, W00.7: a lost answer reads the list again and is said once', async () => {
+  it.each([['refused by a failure of the server', () => problem(500, 'INTERNAL_ERROR')],
+    ['cut off', () => Promise.reject(new TypeError('Failed to fetch'))]])(
+    'W27.1, W00.7: a number whose save was %s: the field shows the saved one, and the page says so', async (_how, answer) => {
+      const { user, server } = await renderPrint({ listed: LISTED });
+      server.on('PUT', `${ENTRIES_PATH}/11`, answer);
+      const reads = server.requestsTo('GET', PRINT_LIST_PATH).length;
+      await replace(user, copiesOf('Milk'), '5{Enter}');
+      expect(await list().findByRole('alert')).toHaveTextContent(/^The number of labels for “Milk” was not changed: /);
+      await vi.waitFor(() => expect(copiesOf('Milk')).toHaveValue('2'));
+      expect(server.requestsTo('GET', PRINT_LIST_PATH)).toHaveLength(reads + 1);
+    });
+
+  it('W27.1, W00.7: when the list cannot be read either, the page says that it does not know', async () => {
+    const { user, server } = await renderPrint({ listed: LISTED });
+    server.on('PUT', `${ENTRIES_PATH}/11`, () => problem(503, 'INTERNAL_ERROR'));
+    server.on('GET', PRINT_LIST_PATH, () => problem(503, 'INTERNAL_ERROR'));
+    await replace(user, copiesOf('Milk'), '5{Enter}');
+    expect(await list().findByRole('alert')).toHaveTextContent(/^The number of labels for “Milk” may not have been changed/);
+    await vi.waitFor(() => expect(copiesOf('Milk')).toHaveValue('2'));
+  });
+
+  it('W27.1, W00.7: a lost answer after which the entry is gone', async () => {
+    const { user, server, state } = await renderPrint({ listed: LISTED });
+    server.on('PUT', `${ENTRIES_PATH}/11`, () => {
+      state.entries.splice(0, 1);
+      return problem(503, 'INTERNAL_ERROR');
+    });
+    await replace(user, copiesOf('Milk'), '5{Enter}');
+    expect(await list().findByRole('alert')).toHaveTextContent(/^“Milk” is no longer on the print list/);
+  });
+
+  it('W27.1: why a change failed is not hidden by the next one that waited for it', async () => {
+    const hold = holdAnswers('PUT', `${ENTRIES_PATH}/11`);
+    const { user, state } = await renderPrint({ listed: LISTED, before: hold.before });
+    Object.assign(state.entries[0]!, { copies: 7, version: 1 });
+    await replace(user, copiesOf('Milk'), '5{Enter}');
+    await replace(user, copiesOf('Cheese'), '4{Enter}');
+    hold.open();
+    await vi.waitFor(() => expect(heading()).toBe('Print list · products: 2 · labels: 11'));
+    expect(list().getByRole('alert')).toHaveTextContent(/^The entry “Milk” was not changed/);
+  });
+
+  it('W27.1, W00.7: a lost answer reads the list again; a number that was saved all the same is not called lost', async () => {
     const { user, server, state } = await renderPrint({ listed: LISTED });
     server.on('PUT', `${ENTRIES_PATH}/11`, () => {
       state.entries[0]!.copies = 5;
@@ -206,6 +340,8 @@ describe('the print list (W27.1)', () => {
     await replace(user, copiesOf('Milk'), '5{Enter}');
     await vi.waitFor(() => expect(server.requestsTo('GET', PRINT_LIST_PATH)).toHaveLength(reads + 1));
     await vi.waitFor(() => expect(heading()).toBe('Print list · products: 2 · labels: 6'));
+    expect(copiesOf('Milk')).toHaveValue('5');
+    expect(list().queryByRole('alert')).toBeNull();
   });
 
   it('W27.1: an inactive product can be printed and is marked', async () => {
@@ -346,6 +482,44 @@ describe('"add by …" (W27.1, FM-QR-4)', () => {
       await user.click(dialog.getByRole('button', { name: 'Add' }));
       await dialog.findByText('Matching products: 0');
       expect(server.requestsTo('POST', ENTRIES_PATH)).toHaveLength(0);
+    });
+
+  it.each(['Product group', 'Only without barcode', 'Labels per product', 'New since', 'Close dialog'])(
+    'W27.1, W04.4: a scan while the focus is on "%s" adds nothing, changes nothing and is said', async (name) => {
+      const { user, dialog, server } = await openDialog();
+      await user.click(dialog.getByRole('checkbox', { name: 'Only without barcode' }));
+      await dialog.findByText('Matching products: 4');
+      const target = name === 'Close dialog' ? dialog.getByRole('button', { name })
+        : dialog.getByLabelText(new RegExp(`^${name}`), { selector: 'input, select' });
+      target.focus();
+      const before = (target as HTMLInputElement).value;
+      const reads = server.requests.length;
+      await scan(user, 'ABC 12345');
+      const message = await dialog.findByText(/^The scanned code “ABC 12345” was not used\. Scanning works again once/);
+      expect(message.closest('[role=status]')).not.toBeNull();
+      await settle();
+      expect((target as HTMLInputElement).value).toBe(before);
+      expect(dialog.getByRole('checkbox', { name: 'Only without barcode' })).toBeChecked();
+      expect(server.requests).toHaveLength(reads); // neither looked up nor added
+      await user.click(within(message.closest('[role=status]') as HTMLElement).getByRole('button', { name: /close/i }));
+      expect(dialog.queryByText(/^The scanned code/)).toBeNull();
+    });
+
+  it('W27.1, W04.4: Enter in a field does not add, only the button does; with the focus on nothing no scan is taken',
+    async () => {
+      const { user, dialog, server } = await openDialog();
+      await user.click(dialog.getByRole('checkbox', { name: 'Only without barcode' }));
+      await dialog.findByText('Matching products: 4');
+      await replace(user, dialog.getByRole('textbox', { name: /^Labels per product/ }), '3{Enter}');
+      (document.activeElement as HTMLElement).blur();
+      await scan(user, '4001234567893');
+      await dialog.findByText(/^The scanned code “4001234567893” was not used/);
+      await settle();
+      expect(server.requestsTo('POST', ENTRIES_PATH)).toHaveLength(0);
+      expect(server.requestsTo('GET', SCAN_PATH)).toHaveLength(0);
+      dialog.getByRole('button', { name: 'Add' }).focus();
+      await user.keyboard('{Enter}');
+      await screen.findByText('Products added: 4. Already on the list: 0.');
     });
 
   it('W27.1: nothing chosen adds nothing', async () => {

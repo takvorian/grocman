@@ -62,12 +62,13 @@ const SCANNER_GAP_MS = 5;
 const PERSON_GAP_MS = 200;
 /** How long no key came before a scan. */
 const PAUSE_MS = 1000;
+const PAUSE_BETWEEN_SCANS_MS = 300;
 /** Later than any key a test presses otherwise. */
-let keyTime = 1e9;
+let keyTime = 1e13;
 
 /** A hand scanner and a person differ in the time their keys carry, not in the time the test takes. */
-async function withKeysEvery(gap: number, press: () => Promise<void>): Promise<void> {
-  keyTime += PAUSE_MS;
+async function withKeysEvery(gap: number, press: () => Promise<void>, pause = PAUSE_MS): Promise<void> {
+  keyTime += pause;
   const time = vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => (keyTime += gap));
   try {
     await press();
@@ -82,9 +83,12 @@ export async function search(user: User, text: string): Promise<void> {
   await withKeysEvery(PERSON_GAP_MS, () => user.type(searchField(), `${text}{Enter}`));
 }
 
-/** Keys as a hand scanner sends them: much faster than anyone types. */
-export function scan(user: User, code: string): Promise<void> {
-  return withKeysEvery(SCANNER_GAP_MS, () => user.keyboard(`${code}{Enter}`));
+/** Keys as a hand scanner sends them: much faster than anyone types. Several codes follow each other quickly. */
+export async function scan(user: User, first: string, ...next: string[]): Promise<void> {
+  await withKeysEvery(SCANNER_GAP_MS, () => user.keyboard(`${first}{Enter}`));
+  for (const code of next) {
+    await withKeysEvery(SCANNER_GAP_MS, () => user.keyboard(`${code}{Enter}`), PAUSE_BETWEEN_SCANS_MS);
+  }
 }
 
 export interface OpenedTab {

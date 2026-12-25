@@ -1,6 +1,6 @@
 import { computed, reactive, readonly, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import { ErrorCode, ifMatch, isApiError, type ApiError, type LabelItemRequest } from '@/api';
-import { isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
+import { isAnswerLost, isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import type { StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import {
@@ -32,8 +32,12 @@ export interface PrintList {
   /** Why the last change of the list did not happen. */
   readonly message: Readonly<ShallowRef<StoredText | undefined>>;
   dismiss(): void;
-  /** The names of the products whose number of labels, as typed, cannot be saved; by the id of the entry. */
-  readonly invalid: Map<number, string>;
+  /** The numbers of labels as typed, by the id of the entry; none for an entry whose field shows the saved number. */
+  readonly drafts: Map<number, string>;
+  /** The names of the products whose field shows another number than the one that is saved. */
+  unsavedCopies(): string[];
+  /** How many changes were refused or lost their answer so far. */
+  readonly failures: Readonly<Ref<number>>;
   /** The entries, read first if they were not yet; throws the `ApiError` when that fails. */
   rows(): Promise<readonly PrintListEntry[]>;
   /** Reads the list again: it may have been changed in another tab. */
@@ -58,7 +62,8 @@ function isSame(left: readonly PrintListEntry[], right: readonly PrintListEntry[
  * W27.1, W27.6: the print list of the user as the server has it. Everything that reads or changes it runs one after the
  * other, in the order it was asked for, so that quick scans and numbers never overtake each other and each change sends
  * the version its predecessor left. A change refused because the list was changed elsewhere (409, 404) reads the list
- * again and says so; nothing is overwritten.
+ * again and says so; nothing is overwritten. After a lost answer (network, timeout, 5xx) it is read again too, before the
+ * next change, and the error goes on to the global handler.
  */
 export function usePrintList(): PrintList {
   const { locale } = useText();
@@ -66,6 +71,8 @@ export function usePrintList(): PrintList {
   const loaded = ref(false);
   const message = shallowRef<StoredText>();
   const running = ref(0);
+  const failures = ref(0);
+  const drafts = reactive(new Map<number, string>());
   let last: Promise<unknown> = Promise.resolve();
 
   function inTurn<T>(action: () => Promise<T>): Promise<T> {
@@ -82,29 +89,43 @@ export function usePrintList(): PrintList {
     loaded.value = true;
   }
 
-  /** The list is out of date; if it cannot be read either, the change is what the user hears about. */
-  async function readAgain(): Promise<void> {
+  /** The list is out of date; if it cannot be read either (false), the change is what the user hears about. */
+  async function readAgain(): Promise<boolean> {
     try {
       await readNow();
+      return true;
     } catch (error) {
       if (!isApiError(error)) {
         throw error;
       }
+      return false;
     }
+  }
+
+  /** The shared rule for a lost answer, but before the next change; whether the list is up to date. */
+  async function readAfterLostAnswer(error: unknown): Promise<boolean> {
+    let reading: Promise<boolean> | undefined;
+    readAgainAfterLostAnswer(error, () => (reading = readAgain()));
+    return await reading ?? false;
   }
 
   const read = (): Promise<void> => inTurn(readNow);
 
-  function change(send: () => Promise<void>): Promise<ChangeResult> {
+  /** `lost`: says what a lost answer means; `isRead`: the list could be read afterwards. */
+  function change(send: () => Promise<void>, lost?: (isRead: boolean) => void): Promise<ChangeResult> {
+    message.value = undefined; // not when its turn comes: that would hide why the change before it failed
     return inTurn(async (): Promise<ChangeResult> => {
-      message.value = undefined;
       const language = locale.value;
       try {
         await send();
         return { done: true };
       } catch (error) {
+        failures.value += 1;
         if (!isRefusal(error)) {
-          readAgainAfterLostAnswer(error, read);
+          const isRead = await readAfterLostAnswer(error);
+          if (isAnswerLost(error)) {
+            lost?.(isRead);
+          }
           throw error;
         }
         await readAgain();
@@ -127,18 +148,46 @@ export function usePrintList(): PrintList {
     return result;
   }
 
-  async function clearNow(): Promise<boolean> {
+  /** Says whether the number was saved after all; the field shows the one of the list. */
+  function explainLostCopies(entryId: number, copies: number, name: string, isRead: boolean): void {
+    const saved = find(entryId)?.copies;
+    if (!isRead) {
+      message.value = { key: textKey('web.labels.list.copiesUnknown'), args: [name] };
+    } else if (saved === undefined) {
+      message.value = { key: textKey('web.labels.list.gone'), args: [name] };
+    } else if (saved !== copies) {
+      message.value = { key: textKey('web.labels.list.copiesNotSaved'), args: [name] };
+    }
+  }
+
+  /** False when products were being added at the same moment. */
+  async function clearOnce(): Promise<boolean> {
+    try {
+      await clearPrintList();
+      entries.value = [];
+      return true;
+    } catch (error) {
+      if (!isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
+        throw error;
+      }
+      return false;
+    }
+  }
+
+  /** Each attempt empties only a list that is still `expected`: a conflict means that someone is changing it. */
+  async function clearUnchanged(expected: readonly PrintListEntry[]): Promise<boolean> {
     for (let attempt = 1; attempt <= CLEAR_ATTEMPTS; attempt += 1) {
-      try {
-        await clearPrintList();
-        entries.value = [];
+      await readNow();
+      if (!isSame(entries.value, expected)) {
+        message.value = { key: textKey('web.labels.list.changedBeforeClear') };
+        return false;
+      }
+      if (await clearOnce()) {
         return true;
-      } catch (error) {
-        if (!isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
-          throw error;
-        }
       }
     }
+    message.value = { key: textKey('web.labels.list.clearConflict') };
+    await readAgain();
     return false;
   }
 
@@ -150,7 +199,10 @@ export function usePrintList(): PrintList {
     dismiss() {
       message.value = undefined;
     },
-    invalid: reactive(new Map<number, string>()),
+    drafts,
+    unsavedCopies: () => entries.value.filter(({ id, copies }) => drafts.has(id) && Number(drafts.get(id)) !== copies)
+      .map(({ product }) => product.name),
+    failures: readonly(failures),
     async rows() {
       if (!loaded.value) {
         await inTurn(async () => {
@@ -174,33 +226,30 @@ export function usePrintList(): PrintList {
           const saved = await changeCopies(entry, copies);
           entries.value = entries.value.map((other) => (other.id === entryId ? saved : other));
         }
-      }), name);
+      }, (isRead) => explainLostCopies(entryId, copies, name, isRead)), name);
     },
     async remove(entryId) {
       const name = find(entryId)?.product.name ?? '';
-      const result = await change(async () => {
+      return explain(await change(async () => {
         const entry = find(entryId);
-        if (entry !== undefined) {
+        if (entry === undefined) {
+          return;
+        }
+        try {
           await removeEntry(entryId, ifMatch(entry.version));
           entries.value = entries.value.filter(({ id }) => id !== entryId);
+        } catch (error) {
+          if (!isApiError(error, ErrorCode.NOT_FOUND)) {
+            throw error;
+          }
+          await readAgain(); // removed elsewhere already: that is what the user wanted
         }
-      });
-      // removed elsewhere already: that is what the user wanted
-      return !result.done && isApiError(result.error, ErrorCode.NOT_FOUND) ? { done: true } : explain(result, name);
+      }), name);
     },
     async clear(expected) {
       let cleared = false;
       const result = await change(async () => {
-        await readNow();
-        if (!isSame(entries.value, expected)) {
-          message.value = { key: textKey('web.labels.list.changedBeforeClear') };
-          return;
-        }
-        cleared = await clearNow();
-        if (!cleared) {
-          message.value = { key: textKey('web.labels.list.clearConflict') };
-          await readAgain();
-        }
+        cleared = await clearUnchanged(expected);
       });
       if (!result.done) {
         message.value = { text: result.error.detail, language: result.language };

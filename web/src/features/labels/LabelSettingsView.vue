@@ -2,13 +2,14 @@
 import { computed, onMounted } from 'vue';
 import { usePreferencesStore } from '@/app/stores/preferences';
 import { useSessionStore } from '@/app/stores/session';
-import { enumKey, useText } from '@/shared/i18n';
+import { enumKey, textKey, useText } from '@/shared/i18n';
 import { ReferenceFailure, useReferenceList } from '@/shared/record';
 import { settingFieldId, SettingEntriesForm, useSettingEntries } from '@/shared/settings';
 import { UiMessage, UiPageHeader, type ChoiceOption } from '@/shared/ui';
 import LabelFormatsSection from './LabelFormatsSection.vue';
 import { DEFAULT_FORMAT_SETTING, loadAllFormats } from './labelsApi';
 import { LabelsRoute } from './routeNames';
+import ScanGuard from './ScanGuard.vue';
 import { SETTING_TEXTS } from './settingTexts';
 
 /**
@@ -51,6 +52,7 @@ const isReady = computed(() => !settings.loading.value && formats.records.value 
     {{ t('web.labels.default.notReadable', [t(enumKey('Permission', 'MASTERDATA_READ'))]) }}
   </UiMessage>
   <div v-else class="label-settings">
+    <ScanGuard :text="textKey('web.labels.scan.elsewhere')" />
     <ReferenceFailure :list="formats" :text="t('web.labels.default.failed')"
       :next-field="settingFieldId(DEFAULT_FORMAT_SETTING)" />
     <SettingEntriesForm v-if="isReady" :settings="settings" :legend="t('web.labels.default.legend')" />
