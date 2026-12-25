@@ -58,7 +58,7 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     const links = navigation().getAllByRole('link').map((link) => link.textContent.trim());
     // Settings: registered by the settings feature (W23), opened with USER_ADMIN; the others have no feature yet.
     expect(links).toEqual(['Start', 'Stock', 'Products', 'Units', 'Locations & containers', 'Actions & states', 'Stores',
-      'Product groups', 'Keys', 'Settings']);
+      'Product groups', 'Keys', 'Labels', 'Settings']);
     expect(navigation().getByText('Master data')).toBeInTheDocument();
     expect(navigation().queryByText('Recipes')).not.toBeInTheDocument();
   });
