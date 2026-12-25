@@ -6,6 +6,7 @@ import { useFormat } from '@/shared/format';
 import { enumKey, useText } from '@/shared/i18n';
 import { LOOKUP_FIELDS } from '@/shared/i18n/dynamicKeys';
 import { FieldErrors, UiButton, UiSelectField, UiTextField, type FieldMessage } from '@/shared/ui';
+import { standingErrors } from './duplicates';
 import type { PathInput, ServiceForm } from './serviceForm';
 import type { BarcodeService } from './servicesApi';
 
@@ -19,9 +20,9 @@ const format = useFormat();
 const paths = props.form.rows<PathInput>('paths');
 const errorsId = computed(() => `${props.id}-errors`);
 const fields = computed(() => LOOKUP_FIELDS.map((value) => ({ value, label: t(enumKey('LookupField', value)) })));
+const chosen = computed(() => props.form.values.paths.map(({ lookupField }) => lookupField));
 /** The field a new row starts with; none once every field has its path. */
-const unused = computed(() => LOOKUP_FIELDS.find((field) =>
-  !props.form.values.paths.some(({ lookupField }) => lookupField === field)));
+const unused = computed(() => LOOKUP_FIELDS.find((field) => !chosen.value.includes(field)));
 
 const EXAMPLES = ['$.product.name', '$.items[0].title'];
 
@@ -55,7 +56,8 @@ function choose(index: number, field: string): void {
       :aria-label="t('web.barcodeSettings.paths.row', [format.number(index + 1)])">
       <div class="service-rows__fields">
         <UiSelectField v-bind="form.bind(`paths[${index}].lookupField`)" :label="t('web.barcodeSettings.paths.field')"
-          :options="fields" @update:model-value="choose(index, $event)" />
+          :options="fields" :errors="standingErrors(form.errorsOf(`paths[${index}].lookupField`), chosen, index)"
+          @update:model-value="choose(index, $event)" />
         <UiTextField v-bind="form.bind(`paths[${index}].path`)" :label="t('web.barcodeSettings.paths.path')"
           autocomplete="off" autocapitalize="off" :spellcheck="false" required />
       </div>

@@ -2,7 +2,8 @@
 import { computed, useId } from 'vue';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
-import { readableAnswer } from './rawAnswer';
+import { SHORTEST_HIDDEN } from './limits';
+import { partsOf, readableAnswer } from './rawAnswer';
 import type { BarcodeService, ServiceTest } from './servicesApi';
 import { outcomeText, suggestionLines, valueLines } from './testResult';
 
@@ -28,7 +29,8 @@ const values = computed(() => (test.value === undefined ? [] : valueLines(props.
 const suggestion = computed(() => (test.value?.suggestion === undefined ? []
   : suggestionLines(test.value.suggestion, t, format)));
 const raw = computed(() => test.value?.raw);
-const rawText = computed(() => (raw.value === undefined ? '' : readableAnswer(raw.value)));
+const readable = computed(() => readableAnswer(raw.value?.body ?? ''));
+const parts = computed(() => partsOf(readable.value.text));
 const status = computed(() => {
   if (props.running) {
     return t('web.barcodeSettings.test.running');
@@ -67,11 +69,13 @@ const status = computed(() => {
       <p v-if="raw === undefined" class="test-result__note">{{ t('web.barcodeSettings.test.rawNone') }}</p>
       <template v-else>
         <p class="test-result__note">
-          {{ t('web.barcodeSettings.test.rawStatus', [String(raw.status), HIDDEN]) }}
+          {{ t('web.barcodeSettings.test.rawStatus', [String(raw.status), HIDDEN, format.number(SHORTEST_HIDDEN)]) }}
           <template v-if="raw.truncated">{{ t('web.barcodeSettings.test.rawTruncated') }}</template>
+          <template v-if="readable.asSent">{{ t('web.barcodeSettings.test.rawAsSent') }}</template>
         </p>
-        <p v-if="rawText.trim() === ''" class="test-result__note">{{ t('web.barcodeSettings.test.rawEmpty') }}</p>
-        <pre v-else class="test-result__raw" tabindex="0" role="region" :aria-labelledby="`${id}-raw`">{{ rawText }}</pre>
+        <p v-if="readable.text.trim() === ''" class="test-result__note">{{ t('web.barcodeSettings.test.rawEmpty') }}</p>
+        <pre v-else class="test-result__raw" tabindex="0" role="region" :aria-labelledby="`${id}-raw`"><span
+          v-for="(part, index) in parts" :key="index" class="test-result__part">{{ part }}</span></pre>
       </template>
     </section>
   </div>
@@ -163,5 +167,9 @@ const status = computed(() => {
   background: var(--app-background);
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius);
+}
+
+.test-result__part {
+  display: block;
 }
 </style>

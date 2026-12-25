@@ -11,3 +11,5 @@ export const MOST_HEADERS = 10;
 export const MIN_TIMEOUT_SECONDS = 1;
 export const MAX_TIMEOUT_SECONDS = 10;
 export const DEFAULT_TIMEOUT_SECONDS = 3;
+/** Shorter keys and header values are not hidden in the raw answer of a test (backend `SecretMask`). */
+export const SHORTEST_HIDDEN = 4;

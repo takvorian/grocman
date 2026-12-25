@@ -16,6 +16,7 @@ const PATH = '/settings/barcode';
 const ADMINISTRATOR: Permission[] = ['SETTINGS_ADMIN'];
 const OWN_PATH = `${SERVICES_PATH}/3`;
 const BARCODE = '4006381333931';
+const HIDDEN_NOTE = 'The key and header values are shown as ***, except values of fewer than 4 characters.';
 
 interface PageOptions extends AppOptions {
   state?: ServicesState;
@@ -90,7 +91,7 @@ describe('barcode services (W23.3)', () => {
     const { server, state, user } = await renderPage();
     await chooseAction(user, row(OWN.name), OWN.name, 'Deactivate');
     await within(row(OWN.name)).findByText('inactive');
-    expect(await lastSent(server)).toEqual({ name: OWN.name, active: false, timeoutSeconds: 5, version: 0,
+    expect(await lastSent(server)).toEqual({ name: OWN.name, active: false, timeoutSeconds: 5, version: 7,
       address: 'https://api.example.org/items/{barcode}?key={key}',
       headers: [{ name: 'X-Token' }, { name: 'Accept-Language' }],
       paths: [{ lookupField: 'NAME', path: '$.name' }, { lookupField: 'BRAND', path: '$.brand' }] });
@@ -100,7 +101,20 @@ describe('barcode services (W23.3)', () => {
     await chooseAction(user, row('Open Beauty Facts'), 'Open Beauty Facts', 'Activate');
     await waitFor(() => expect(within(row('Open Beauty Facts')).queryByText('inactive')).toBeNull());
     expect(await lastSent(server, 'PUT', `${SERVICES_PATH}/2`)).toEqual({ name: 'Open Beauty Facts', active: true,
-      timeoutSeconds: 3, contact: 'me@example.org', version: 0 });
+      timeoutSeconds: 3, contact: 'me@example.org', version: 2 });
+  });
+
+  it('W23.3, FM-BC-4: the page says that no service is active, as long as that is so', async () => {
+    const { user } = await renderPage();
+    const NONE = /^No service is active at the moment: the lookup finds only products GrocMan already knows/;
+    await chooseAction(user, row(OWN.name), OWN.name, 'Deactivate');
+    await within(row(OWN.name)).findByText('inactive');
+    expect(screen.queryByText(NONE)).toBeNull();
+    await chooseAction(user, row('Open Food Facts'), 'Open Food Facts', 'Deactivate');
+    expect(await screen.findByText(NONE)).toBeVisible();
+    await waitFor(() => expect(within(row('Open Food Facts')).getByRole('button', { name: /^Actions for/ })).toBeEnabled());
+    await chooseAction(user, row('Open Food Facts'), 'Open Food Facts', 'Activate');
+    await waitFor(() => expect(screen.queryByText(NONE)).toBeNull());
   });
 
   it('W23.3, Q-UX-1: the order is changed with the keyboard and sent whole, with versions', async () => {
@@ -109,9 +123,17 @@ describe('barcode services (W23.3)', () => {
     await user.keyboard(' {ArrowUp}{ArrowUp} ');
     await sentTo(server, 'PUT', SERVICES_ORDER_PATH);
     expect(await lastSent(server, 'PUT', SERVICES_ORDER_PATH)).toEqual({ providers: [
-      { id: 3, version: 0 }, { id: 1, version: 0 }, { id: 2, version: 0 }] });
+      { id: 3, version: 7 }, { id: 1, version: 4 }, { id: 2, version: 2 }] });
     await waitFor(() => expect(names()).toEqual(['Village shop', 'Open Food Facts', 'Open Beauty Facts']));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Move “Village shop” down' }))
+      .not.toHaveAttribute('aria-disabled'));
     expect(screen.getByRole('button', { name: 'Move “Village shop”' })).toHaveFocus();
+    // the next move sends the versions the first one made
+    await user.keyboard(' {ArrowDown} ');
+    await sentTo(server, 'PUT', SERVICES_ORDER_PATH, 2);
+    expect(await lastSent(server, 'PUT', SERVICES_ORDER_PATH)).toEqual({ providers: [
+      { id: 1, version: 5 }, { id: 3, version: 8 }, { id: 2, version: 3 }] });
+    await waitFor(() => expect(names()).toEqual(['Open Food Facts', 'Village shop', 'Open Beauty Facts']));
   });
 
   it('W23.3: after a new order the open form saves with the new version and keeps its input', async () => {
@@ -122,7 +144,7 @@ describe('barcode services (W23.3)', () => {
     await settle();
     await save(user);
     await screen.findByRole('heading', { name: 'Service “Corner shop”' });
-    expect(await lastSent(server)).toMatchObject({ name: 'Corner shop', version: 1 });
+    expect(await lastSent(server)).toMatchObject({ name: 'Corner shop', version: 8 });
     expect(state.services[2]).toMatchObject({ name: 'Corner shop', sortOrder: 2 });
   });
 
@@ -162,7 +184,7 @@ describe('barcode services (W23.3)', () => {
     await save(user, 'Open Food Facts');
     await sentTo(server, 'PUT', `${SERVICES_PATH}/1`);
     expect(await lastSent(server, 'PUT', `${SERVICES_PATH}/1`)).toEqual({ name: 'Open Food Facts', active: true,
-      timeoutSeconds: 7, contact: 'house@example.org', version: 0 });
+      timeoutSeconds: 7, contact: 'house@example.org', version: 4 });
   });
 
   it('W23.3: a value of a shipped service that the server calls fixed is named in the message of the form', async () => {
@@ -185,7 +207,7 @@ describe('barcode services (W23.3)', () => {
     await save(user, 'Open Food Facts');
     await waitFor(() => expect(within(row('Open Food Facts')).queryByText('credentials missing')).toBeNull());
     expect(await lastSent(server, 'PUT', `${SERVICES_PATH}/1`)).toEqual({ name: 'Open Food Facts', active: true,
-      timeoutSeconds: 3, key: 'user-4711', version: 0 });
+      timeoutSeconds: 3, key: 'user-4711', version: 4 });
     expect(key().getByText('Stored')).toBeVisible();
     expect(everythingOnPage()).not.toContain('user-4711');
   });
@@ -195,7 +217,7 @@ describe('barcode services (W23.3)', () => {
     await chooseAction(user, row(OWN.name), OWN.name, 'Delete');
     await answerDeletion(user, OWN.name);
     await waitFor(() => expect(names()).toEqual(['Open Food Facts', 'Open Beauty Facts']));
-    expect(server.requestsTo('DELETE', OWN_PATH)[0]?.headers.get('If-Match')).toBe('"0"');
+    expect(server.requestsTo('DELETE', OWN_PATH)[0]?.headers.get('If-Match')).toBe('"7"');
     expect(router.currentRoute.value.query).toEqual({});
     await settle();
     expect(document.body).not.toHaveFocus();
@@ -306,7 +328,9 @@ describe('own services (W23.3, FM-BC-6)', () => {
     expect(header(1).getByLabelText('Header value')).toHaveAccessibleDescription(/required/);
     expect(dialog.getByRole('group', { name: 'Request headers' })).toHaveFocus();
     await user.click(dialog.getByRole('button', { name: 'Remove path 1' }));
-    expect(path(1).getByRole('combobox', { name: 'Field' })).toBeInvalid();
+    expect(path(1).getByRole('textbox', { name: 'JSON path' })).toHaveValue('$.n');
+    expect(path(1).getByRole('textbox', { name: 'JSON path' })).toBeValid();
+    expect(path(1).getByRole('combobox', { name: 'Field' })).toBeValid(); // the other path for the name is gone
 
     await user.clear(address);
     await user.paste('https://{barcode}.example.com/{key}');
@@ -328,6 +352,27 @@ describe('own services (W23.3, FM-BC-6)', () => {
     await save(user);
     await sentTo(server, 'PUT', OWN_PATH);
     expect(await lastSent(server)).toMatchObject({ paths: [{ lookupField: 'NAME', path: '$.brand' }] });
+  });
+
+  it('FM-BC-6: "more than once" goes with its reason, whichever of the equal rows is removed or changed', async () => {
+    const { user } = await renderPage({ service: OWN });
+    const repeated = /The list contains the same value more than once\./;
+    const name = (number: number) => header(number).getByRole('textbox', { name: 'Header name' });
+    const field = (number: number) => path(number).getByRole('combobox', { name: 'Field' });
+    await replace(user, name(2), 'x-token');
+    await user.selectOptions(field(2), 'Name');
+    await save(user);
+    await waitFor(() => expect(name(2)).toHaveAccessibleDescription(repeated));
+    expect(field(2)).toHaveAccessibleDescription(repeated);
+    await replace(user, name(1), 'X-Other');
+    expect(name(2)).toBeValid();
+    await replace(user, name(1), 'X-Token');
+    expect(name(2)).toHaveAccessibleDescription(repeated);
+    await user.click(panel().getByRole('button', { name: 'Remove request header 1' }));
+    expect(name(1)).toHaveValue('x-token');
+    expect(name(1)).toBeValid();
+    await user.click(panel().getByRole('button', { name: 'Remove path 1' }));
+    expect(field(1)).toBeValid();
   });
 
   it('FM-BC-6: no more than ten headers, and no more paths than there are fields', async () => {
@@ -463,6 +508,48 @@ describe('credentials (W23.4, Q-SEC-9)', () => {
     await waitFor(() => expect(state.services[2]?.headers[0]).toMatchObject({ name: 'X-Other', value: 'fresh' }));
   });
 
+  it('W23.4: other capitals are the same header: its stored value is kept', async () => {
+    const { server, state, user } = await renderPage({ service: OWN });
+    await replace(user, header(1).getByRole('textbox', { name: 'Header name' }), 'x-TOKEN');
+    expect(headerValue(1).getByText('Stored')).toBeVisible();
+    await save(user);
+    await sentTo(server, 'PUT', OWN_PATH);
+    expect((await lastSent(server)).headers).toEqual([{ name: 'x-TOKEN' }, { name: 'Accept-Language' }]);
+    await waitFor(() => expect(state.services[2]?.headers[0]).toMatchObject({ name: 'x-TOKEN', value: 'stored-token' }));
+  });
+
+  it('W23.4: a header that gets the name of a removed one takes over its stored value, as the page says', async () => {
+    const { state, user } = await renderPage({ service: OWN });
+    const headers = within(panel().getByRole('group', { name: 'Request headers' }));
+    expect(headers.getByText(/A stored value belongs to the name of its header: a new name needs the value again, /))
+      .toBeVisible();
+    await user.click(panel().getByRole('button', { name: 'Remove request header 1' }));
+    await replace(user, header(1).getByRole('textbox', { name: 'Header name' }), 'X-Token');
+    expect(headerValue(1).getByText('Stored')).toBeVisible();
+    await save(user);
+    await waitFor(() => expect(state.services[2]?.headers).toMatchObject([{ name: 'X-Token', value: 'stored-token' }]));
+  });
+
+  it('W23.4: a key or header value of 4,096 characters is sent, a longer one is refused at its field', async () => {
+    const { server, state, user } = await renderPage({ service: OWN });
+    const tooLong = /At most 4,?096 characters are allowed\.$/;
+    await user.click(key().getByRole('button', { name: 'Change' }));
+    await user.paste('k'.repeat(4097));
+    await user.click(headerValue(1).getByRole('button', { name: 'Change' }));
+    await user.paste('t'.repeat(4097));
+    await save(user);
+    expect(key().getByLabelText('New value for “Key”')).toHaveAccessibleDescription(tooLong);
+    expect(headerValue(1).getByLabelText('New value for “Header value”')).toHaveAccessibleDescription(tooLong);
+    expect(server.requestsTo('PUT', OWN_PATH)).toHaveLength(0);
+    await user.clear(key().getByLabelText('New value for “Key”'));
+    await user.paste('k'.repeat(4096));
+    await user.clear(headerValue(1).getByLabelText('New value for “Header value”'));
+    await user.paste('t'.repeat(4096));
+    await save(user);
+    await waitFor(() => expect(state.services[2]).toMatchObject({ key: { value: 'k'.repeat(4096) },
+      headers: [{ value: 't'.repeat(4096) }, {}] }));
+  });
+
   it('W23.4, D41 (n): credentials that no longer decrypt are said so; the service can still be changed', async () => {
     const state = household();
     state.services[2]!.key!.readable = false;
@@ -536,7 +623,7 @@ describe('test with a barcode (W23.3, FM-BC-6)', () => {
     const raw = dialog.getAllByRole('region', { name: 'Raw answer' }).at(-1) as HTMLElement;
     expect(raw.textContent).toBe('{\n  "name": "Oat drink",\n  "token": "***",\n  "kcal": 46.50\n}');
     expect(raw).toHaveAttribute('tabindex', '0');
-    expect(dialog.getByText('HTTP status 200. Credentials are shown as ***.')).toBeVisible();
+    expect(dialog.getByText(`HTTP status 200. ${HIDDEN_NOTE}`)).toBeVisible();
   });
 
   it.each<[string, ProviderTestResponse, string, string]>([
@@ -550,7 +637,7 @@ describe('test with a barcode (W23.3, FM-BC-6)', () => {
       'Failed – Too many requests, try again later', 'The service sent no answer.'],
     ['a long answer', { result: 'FAILED', failure: 'NOT_READABLE', values: [],
       raw: { status: 200, body: '<html>', truncated: true } }, 'Failed – The answer cannot be read',
-    'HTTP status 200. Credentials are shown as ***. The answer is very long; only its beginning is shown.'],
+    `HTTP status 200. ${HIDDEN_NOTE} The answer is very long; only its beginning is shown, as it was sent.`],
   ])('W23.3: %s is said in one sentence', async (_name, answer, outcome, raw) => {
     const { user } = await renderPage({ state: answering(() => answer) });
     const dialog = await openTest(user, 'Open Food Facts');
@@ -611,14 +698,86 @@ describe('test with a barcode (W23.3, FM-BC-6)', () => {
     expect((await openTest(user, 'Open Food Facts')).queryByText(UNSAVED)).toBeNull();
   });
 
-  it('W23.3: a service someone else deleted is said in the dialog, and the list is read again', async () => {
-    const { state, user } = await renderPage();
-    const dialog = await openTest(user, OWN.name);
+  it.each(['the menu of its row', 'the button of its panel'])(
+    'W23.3, Q-UX-1: a service someone else deleted is said in the dialog; opened from %s, the focus goes to the list',
+    async (opener) => {
+      const { state, user } = await renderPage({ service: OWN });
+      if (opener === 'the menu of its row') {
+        await openTest(user, OWN.name);
+      } else {
+        await user.click(panel().getByRole('button', { name: 'Test with barcode' }));
+      }
+      const dialog = within(await screen.findByRole('dialog'));
+      state.services.splice(2, 1);
+      await user.keyboard(`${BARCODE}{Enter}`);
+      expect(await dialog.findByText('This service no longer exists: someone else deleted it.')).toBeVisible();
+      await waitFor(() => expect(screen.queryByRole('link', { name: OWN.name, hidden: true })).toBeNull());
+      await user.click(dialog.getByRole('button', { name: 'Close dialog' }));
+      await settle();
+      expect(names()).toEqual(['Open Food Facts', 'Open Beauty Facts']);
+      expect(screen.getByRole('group', { name: 'Services in the order they are asked' })).toHaveFocus();
+    });
+
+  it('W23.3, Q-UX-1: closed before the page has read again, the focus does not go to a control about to vanish', async () => {
+    const { server, state, user } = await renderPage({ service: OWN });
+    await user.click(panel().getByRole('button', { name: 'Test with barcode' }));
+    const dialog = within(await screen.findByRole('dialog'));
     state.services.splice(2, 1);
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.on('GET', OWN_PATH, async () => {
+      await held;
+      return problem(404, 'NOT_FOUND');
+    });
     await user.keyboard(`${BARCODE}{Enter}`);
-    expect(await dialog.findByText('This service no longer exists: someone else deleted it.')).toBeVisible();
+    await dialog.findByText('This service no longer exists: someone else deleted it.');
     await user.click(dialog.getByRole('button', { name: 'Close dialog' }));
-    await waitFor(() => expect(names()).toEqual(['Open Food Facts', 'Open Beauty Facts']));
+    expect(panel().getByRole('button', { name: 'Test with barcode' })).toBeEnabled(); // still there
+    answer();
+    expect(await screen.findByText('This service no longer exists.')).toBeVisible();
+    await settle();
+    expect(screen.getByRole('group', { name: 'Services in the order they are asked' })).toHaveFocus();
+  });
+
+  it('W23.3, Q-UX-1: after an ordinary test the focus returns to the control that opened it', async () => {
+    const { user } = await renderPage();
+    const dialog = await openTest(user, OWN.name);
+    await user.click(dialog.getByRole('button', { name: 'Close dialog' }));
+    await settle();
+    expect(within(row(OWN.name)).getByRole('button', { name: /^Actions for/ })).toHaveFocus();
+  });
+
+  it('W23.3: the previous result goes when the next test is refused or fails', async () => {
+    const { server, user } = await renderPage({ state: answering(() => FOUND) });
+    const dialog = await openTest(user, OWN.name);
+    const next = async (code: string) => {
+      await replace(user, dialog.getByRole('textbox', { name: 'Barcode' }), code);
+      await start(user, dialog);
+    };
+    await next(BARCODE);
+    await dialog.findByRole('region', { name: 'Values read' });
+    await next('123');
+    await waitFor(() => expect(dialog.queryByRole('region', { name: 'Values read' })).toBeNull());
+    expect(dialog.getByRole('status')).toHaveTextContent('');
+    await next(BARCODE);
+    await dialog.findByRole('region', { name: 'Values read' });
+    server.on('POST', `${OWN_PATH}/test`, () => problemResponse(503, 'UNAVAILABLE', ''));
+    await start(user, dialog);
+    await waitFor(() => expect(dialog.queryByRole('region', { name: 'Values read' })).toBeNull());
+  });
+
+  it('W23.3: a deeply nested answer is shown as sent, with a word on it', async () => {
+    const body = '['.repeat(9000) + ']'.repeat(9000);
+    const { user } = await renderPage({ state: answering(() => ({ result: 'NOT_FOUND', values: [],
+      raw: { status: 200, body, truncated: false } })) });
+    const dialog = await openTest(user, OWN.name);
+    await user.keyboard(`${BARCODE}{Enter}`);
+    expect(await dialog.findByText(/It is nested too deeply or too long to be indented/)).toBeVisible();
+    const raw = dialog.getAllByRole('region', { name: 'Raw answer' }).at(-1) as HTMLElement;
+    expect(raw.textContent).toBe(body);
+    expect(raw.childElementCount).toBe(9); // short parts, which the browser lays out quickly
   });
 
   it('W23.3: a failure of GrocMan itself is no result of the service', async () => {

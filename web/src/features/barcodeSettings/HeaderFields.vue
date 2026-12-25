@@ -7,6 +7,7 @@ import { useText } from '@/shared/i18n';
 import { UiButton, UiTextField } from '@/shared/ui';
 import CredentialField from './CredentialField.vue';
 import { headerState, KEEP, type CredentialInput } from './credentials';
+import { standingErrors } from './duplicates';
 import { MOST_HEADERS } from './limits';
 import type { HeaderInput, ServiceForm } from './serviceForm';
 import type { BarcodeService } from './servicesApi';
@@ -20,6 +21,8 @@ const { t } = useText();
 const format = useFormat();
 const headers = props.form.rows<HeaderInput>('headers');
 const full = computed(() => props.form.values.headers.length >= MOST_HEADERS);
+/** The server takes upper and lower case for the same name. */
+const names = computed(() => props.form.values.headers.map(({ name }) => name.trim().toLowerCase()));
 
 async function add(): Promise<void> {
   headers.add({ name: '', value: KEEP });
@@ -36,7 +39,8 @@ async function add(): Promise<void> {
       :aria-label="t('web.barcodeSettings.headers.row', [format.number(index + 1)])">
       <div class="service-rows__fields">
         <UiTextField v-bind="form.bind(`headers[${index}].name`)" :label="t('web.barcodeSettings.headers.name')"
-          autocomplete="off" autocapitalize="off" :spellcheck="false" required />
+          :errors="standingErrors(form.errorsOf(`headers[${index}].name`), names, index)" autocomplete="off"
+          autocapitalize="off" :spellcheck="false" required />
         <CredentialField v-bind="form.bind<CredentialInput>(`headers[${index}].value`)"
           :label="t('web.barcodeSettings.headers.value')" :state="headerState(service, header.name)" />
       </div>
