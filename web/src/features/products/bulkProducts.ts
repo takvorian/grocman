@@ -154,9 +154,8 @@ export function useBulkProducts(choices: BulkChoices, filterChoices: ProductFilt
     pageSizes: PAGE_SIZES,
     filters: useProductFilters(filterChoices),
     load: (query, signal) => {
-      const { sort, ...paging } = pageParams(query);
-      asked = { sort, ...productFilterParams(query) };
-      return call(api.listProducts({ query: { ...paging, ...asked }, signal, headers: listHeaders(query) }));
+      asked = { sort: query.sort, ...productFilterParams(query) };
+      return call(api.listProducts({ query: { ...pageParams(query), ...asked }, signal, headers: listHeaders(query) }));
     },
   });
   return { columns, list, exportQuery: () => asked };

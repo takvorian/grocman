@@ -207,7 +207,7 @@ export function installProductFile(server: FakeServer, path: string, state: Prod
       case 'unit': case 'group': case 'containerType': case 'location': case 'store': case 'product':
         return nameOf(value);
       default:
-        return String(value as string | boolean);
+        return `${value as string | boolean}`;
     }
   }
 
