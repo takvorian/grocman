@@ -114,11 +114,10 @@ public class PrintListService {
         entries.flush();
     }
 
-    /** Empties the list. */
+    /** Empties the list; also when it is empty already or is changed or emptied elsewhere at the same moment. */
     @Transactional
     public void clear() {
-        entries.deleteAll(entries.findByUserIdOrderById(userId()));
-        entries.flush();
+        entries.deleteByUserId(userId());
     }
 
     private List<PrintListEntry> save(List<PrintListEntry> list) {

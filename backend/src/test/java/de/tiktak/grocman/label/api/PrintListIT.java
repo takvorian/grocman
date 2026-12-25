@@ -4,6 +4,7 @@ import static de.tiktak.grocman.label.api.LabelTestClient.LABELS;
 import static de.tiktak.grocman.label.api.LabelTestClient.body;
 import static de.tiktak.grocman.label.api.LabelTestClient.id;
 import static de.tiktak.grocman.label.api.LabelTestClient.item;
+import static de.tiktak.grocman.label.api.LabelTestClient.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
@@ -22,6 +23,7 @@ import de.tiktak.grocman.testsupport.TestUsers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -157,7 +159,7 @@ class PrintListIT {
         api.expect(add(item(product, 499)), 200);
         api.expectViolations(add(item(product, 1), item(product, 1), body("productId", 0, "copies", 1)),
                 "items[1].copies:MAX", "items[2].productId:UNKNOWN_ID");
-        api.expectViolations(add(), "items:NOT_EMPTY");
+        api.expectViolations(add(), "items:SIZE");
         api.expectViolations(add(item(product, 0)), "items[0].copies:MIN");
         assertThat(list(user).get("totalLabels").asInt()).isEqualTo(499);
         api.expect(add(item(product, 1)), 200);
@@ -185,9 +187,16 @@ class PrintListIT {
     void parallelAdditions_areAddedOrRefused() throws Exception {
         JsonNode product = api.product();
 
-        List<Integer> statuses = ParallelRequests.run(PARALLEL_REQUESTS, () -> add(item(product, 1)).getStatus());
+        List<MockHttpServletResponse> answers = ParallelRequests.run(PARALLEL_REQUESTS,
+                () -> add(item(product, 1)));
 
-        assertThat(statuses).isSubsetOf(200, 409).contains(200);
+        List<Integer> statuses = answers.stream().map(MockHttpServletResponse::getStatus).toList();
+        assertThat(statuses).contains(200);
+        for (MockHttpServletResponse answer : answers) {
+            if (answer.getStatus() != 200) {
+                api.expectProblem(answer, 409, ErrorCodes.CONCURRENT_MODIFICATION);
+            }
+        }
         JsonNode list = list(user);
         assertThat(list.get("entries")).hasSize(1);
         assertThat(list.get("totalLabels").asLong()).isEqualTo(statuses.stream().filter(status -> status == 200)
@@ -202,16 +211,50 @@ class PrintListIT {
 
         HeldTransactions.readCommitted(transactions).race(
                 () -> products.delete(id(product), product.get("version").asLong()),
-                () -> assertConflict(product));
+                () -> run(() -> api.expectProblem(add(item(product, 1)), 409, ErrorCodes.CONCURRENT_MODIFICATION)));
 
         api.expectViolations(add(item(product, 1)), "items[0].productId:UNKNOWN_ID");
     }
 
-    private void assertConflict(JsonNode product) {
-        try {
-            api.expectProblem(add(item(product, 1)), 409, ErrorCodes.CONCURRENT_MODIFICATION);
-        } catch (Exception failed) {
-            throw new AssertionError(failed);
-        }
+    @Test // W27.6: a product added between check and saving in another tab: only the constraint notices
+    void sameProductAddedMeanwhile_isAConcurrentModification() throws Exception {
+        JsonNode product = api.product();
+
+        race(() -> api.expect(add(item(product, 1)), 200),
+                () -> api.expectProblem(add(item(product, 1)), 409, ErrorCodes.CONCURRENT_MODIFICATION));
+
+        assertThat(list(user).get("totalLabels").asInt()).isEqualTo(1);
+    }
+
+    @Test // W27.6: emptying wins over a change of an entry that is saved at the same moment
+    void clearing_duringAChangeOfAnEntry() throws Exception {
+        JsonNode entry = api.expect(add(item(api.product(), 1), item(api.product(), 1)), 200).get("entries").get(0);
+        String path = ENTRIES + "/" + id(entry);
+
+        race(() -> api.expect(api.put(path, body("copies", 5, "version", 0), user), 200), this::assertCleared);
+
+        assertThat(list(user).get("entries")).isEmpty();
+        api.expectProblem(api.put(path, body("copies", 6, "version", 1), user), 404, ErrorCodes.NOT_FOUND);
+    }
+
+    @Test // W27.6: emptied in two tabs at once, and once more: every answer is 204
+    void clearing_twice() throws Exception {
+        api.expect(add(item(api.product(), 1), item(api.product(), 1)), 200);
+
+        race(this::assertCleared, this::assertCleared);
+        assertCleared();
+
+        api.expect(add(item(api.product(), 1), item(api.product(), 1)), 200);
+        assertThat(ParallelRequests.run(PARALLEL_REQUESTS, () -> api.delete(LIST, user).getStatus()))
+                .containsOnly(204);
+        assertThat(list(user).get("entries")).isEmpty();
+    }
+
+    private void assertCleared() throws Exception {
+        assertThat(api.delete(LIST, user).getStatus()).isEqualTo(204);
+    }
+
+    private void race(ThrowingCallable first, ThrowingCallable second) throws Exception {
+        HeldTransactions.defaultIsolation(transactions).race(() -> run(first), () -> run(second));
     }
 }

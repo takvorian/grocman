@@ -88,8 +88,8 @@ public class PrintListController {
     @RequiresPermission(Permission.MASTERDATA_READ)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(operationId = "clearPrintList", summary = "Empty the own print list",
-            description = "Needs no version: the list as a whole has none. 409 CONCURRENT_MODIFICATION when an entry "
-                    + "is changed at the same moment.")
+            description = "Needs no version: the list as a whole has none. Also 204 when the list is empty already, "
+                    + "or when it is emptied or an entry is changed at the same moment.")
     public void clear() {
         printList.clear();
     }
