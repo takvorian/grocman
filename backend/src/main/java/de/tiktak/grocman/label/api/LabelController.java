@@ -44,7 +44,8 @@ public class LabelController {
                     + "most 500 items, 500 copies of each and " + LabelPrintService.MAX_LABELS + " labels in all. "
                     + "400 VALIDATION_FAILED: UNKNOWN_ID or REFERENCE_INACTIVE on formatId, UNKNOWN_ID on "
                     + "items[i].productId (inactive products are printed), MAX on startPosition beyond the sheet, "
-                    + "TOO_MANY_LABELS on items.")
+                    + "TOO_MANY_LABELS on items; without preview LABEL_TEXT_UNSAVED on "
+                    + "items[i].labelText.")
     @ApiResponse(responseCode = "200", content = {
             @Content(mediaType = MediaType.APPLICATION_PDF_VALUE, schema = @Schema(type = "string",
                     format = "binary")),
@@ -54,7 +55,7 @@ public class LabelController {
             @Parameter(description = "true: answers the occupancy of the sheets as JSON instead of the PDF.")
             @RequestParam(defaultValue = "false") boolean preview) {
         int start = request.startPosition() == null ? FIRST_POSITION : request.startPosition();
-        List<PrintItem> items = mapper.toItems(request.items());
+        List<PrintItem> items = mapper.toPrintItems(request.items());
         return preview
                 ? ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
                         .body(mapper.toResponse(prints.plan(request.formatId(), start, items)))

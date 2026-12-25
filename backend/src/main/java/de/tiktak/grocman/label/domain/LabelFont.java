@@ -27,12 +27,14 @@ public class LabelFont {
     /** Printed for a character the font does not have (emoji, Chinese …), so that it is not lost silently. */
     private static final int REPLACEMENT = 0xFFFD;
     private static final int MISSING_GLYPH = 0;
+    private static final int ELLIPSIS = '…';
     private static final Pattern SPACES = Pattern.compile("\\p{Zs}+");
 
     private final byte[] file;
     private final TrueTypeFont metrics;
     private final CmapLookup glyphs;
     private final double unitsPerEm;
+    private final double widestAdvance;
 
     LabelFont() {
         try (InputStream resource = LabelFont.class.getResourceAsStream(RESOURCE)) {
@@ -40,6 +42,7 @@ public class LabelFont {
             metrics = parse();
             glyphs = metrics.getUnicodeCmapLookup();
             unitsPerEm = metrics.getUnitsPerEm();
+            widestAdvance = metrics.getHorizontalHeader().getAdvanceWidthMax();
             metrics.getHorizontalMetrics(); // read now: measuring later only reads arrays, from any thread
         } catch (IOException unreadable) {
             throw new UncheckedIOException(unreadable);
@@ -58,6 +61,15 @@ public class LabelFont {
     double width(String text, double fontSize) {
         long units = text.codePoints().mapToLong(character -> advance(glyphs.getGlyphId(character))).sum();
         return units / unitsPerEm * fontSize * LabelGeometry.MM_PER_POINT;
+    }
+
+    /**
+     * The least width in millimetres a line of text needs so that every printable character fits it, followed by "…"
+     * when the text is cut: the widest advance the font states for any of its characters plus the ellipsis.
+     */
+    double narrowestLine(double fontSize) {
+        return (widestAdvance + advance(glyphs.getGlyphId(ELLIPSIS))) / unitsPerEm * fontSize
+                * LabelGeometry.MM_PER_POINT;
     }
 
     private int advance(int glyph) {

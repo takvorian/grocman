@@ -5,8 +5,10 @@ import static de.tiktak.grocman.label.api.LabelTestClient.READER;
 import static de.tiktak.grocman.label.api.LabelTestClient.WRITER;
 import static de.tiktak.grocman.label.api.LabelTestClient.format;
 import static de.tiktak.grocman.label.api.LabelTestClient.id;
+import static de.tiktak.grocman.label.api.LabelTestClient.run;
 import static de.tiktak.grocman.label.api.LabelTestClient.with;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.label.domain.LabelFormatService;
@@ -15,6 +17,7 @@ import de.tiktak.grocman.label.domain.PrintedSheets;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.setting.domain.SettingsService;
+import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.ParallelRequests;
 import de.tiktak.grocman.testsupport.TestUsers;
@@ -28,7 +31,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,6 +56,9 @@ class LabelFormatsIT {
 
     @Autowired
     private SettingsService settings;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     private LabelTestClient api;
 
@@ -132,8 +141,28 @@ class LabelFormatsIT {
     @Test // W27.5: the same name twice at once: one is created, the others are told
     void sameNameAtTheSameTime_isCreatedOnce() throws Exception {
         Map<String, Object> request = format();
-        List<Integer> statuses = ParallelRequests.run(4, () -> api.post(FORMATS, request, WRITER).getStatus());
-        assertThat(statuses).containsOnly(201, 409).containsOnlyOnce(201);
+        List<MockHttpServletResponse> answers = ParallelRequests.run(4, () -> api.post(FORMATS, request, WRITER));
+        assertThat(answers).extracting(MockHttpServletResponse::getStatus).containsOnlyOnce(201);
+        for (MockHttpServletResponse answer : answers) {
+            if (answer.getStatus() != 201) {
+                assertNameNotUnique(answer);
+            }
+        }
+    }
+
+    @Test // W27.5: a name taken between check and saving: only the constraint notices, the answer names the field too
+    void nameTakenMeanwhile_isNotUnique() throws Exception {
+        Map<String, Object> request = format();
+
+        HeldTransactions.defaultIsolation(transactions).race(
+                () -> run(() -> api.expect(api.post(FORMATS, request, WRITER), 201)),
+                () -> run(() -> assertNameNotUnique(api.post(FORMATS, request, WRITER))));
+    }
+
+    private void assertNameNotUnique(MockHttpServletResponse answer) throws Exception {
+        JsonNode problem = api.expect(answer, 409);
+        assertThat(problem.get("code").asString()).isEqualTo(ErrorCodes.NAME_NOT_UNIQUE);
+        assertThat(problem.get("errors").get(0).get("field").asString()).isEqualTo("name");
     }
 
     @Test // FM-QR-5, FM-QR-6, W27.5: limits of the single values
@@ -145,6 +174,8 @@ class LabelFormatsIT {
                 3.9, "pageWidth", 601, "marginTop", -0.1, "labelHeight", 0, "gapVertical", 0.00001), WRITER),
                 "textLines:MIN", "columns:MIN", "rows:MAX", "fontSize:DECIMAL_MIN", "pageWidth:DECIMAL_MAX",
                 "marginTop:POSITIVE_OR_ZERO", "labelHeight:POSITIVE", "gapVertical:AMOUNT");
+        api.expectViolations(api.post(FORMATS, with(format(), "columns", 1, "gapHorizontal", 99_999_999_999L),
+                WRITER), "gapHorizontal:MAX");
         api.expectViolations(api.post(FORMATS, with(format(), "name", " "), WRITER), "name:REQUIRED");
         api.expectViolations(api.post(FORMATS, with(format(), "layout", "BESIDE"), WRITER), "layout:INVALID");
     }
@@ -161,8 +192,35 @@ class LabelFormatsIT {
                 WRITER), "labelWidth:LABEL_TOO_NARROW");
     }
 
-    @Test // W27.2, W27.5: the choice of a print shows active formats only; names sort by their comparison key
-    void list_isFilteredAndSorted() throws Exception {
+    @Test // W27.5: numbers in messages have the decimal separator of the message's language
+    void messages_writeNumbersInTheirLanguage() throws Exception {
+        String body = json.writeValueAsString(with(format(), "labelWidth", 70.25));
+        for (Map.Entry<String, String> expected : Map.of("de", "Die Spalten brauchen 210,75 mm",
+                "en", "The columns need 210.75 mm").entrySet()) {
+            mvc.perform(MockMvcRequestBuilders.post(FORMATS).with(WRITER).contentType(MediaType.APPLICATION_JSON)
+                            .content(body).header(HttpHeaders.ACCEPT_LANGUAGE, expected.getKey()))
+                    .andExpect(MockMvcResultMatchers.jsonPath("$.errors[0].message")
+                            .value(startsWith(expected.getValue())));
+        }
+    }
+
+    @Test // W27.5, D11: ignoring case and accents, where the names themselves would sort Ab, aC, äa
+    void names_sortByTheirComparisonKey() throws Exception {
+        String prefix = LabelTestClient.unique("Sorted") + " ";
+        for (String name : List.of("aC", "Ab", "äa", "Zz", "äd")) {
+            api.createFormat("name", prefix + name, "active", false);
+        }
+
+        List<String> names = new ArrayList<>();
+        api.expect(api.get(FORMATS + "?active=false&size=200&sort=name,asc", READER), 200).get("content")
+                .forEach(entry -> names.add(entry.get("name").asString()));
+
+        assertThat(names).filteredOn(name -> name.startsWith(prefix)).extracting(name ->
+                name.substring(prefix.length())).containsExactly("äa", "Ab", "aC", "äd", "Zz");
+    }
+
+    @Test // W27.2, W27.5: the choice of a print shows active formats only
+    void list_isFiltered() throws Exception {
         long inactive = id(api.createFormat("active", false));
 
         JsonNode found = api.expect(api.get(FORMATS + "?active=false&size=200&sort=name,asc", READER), 200)

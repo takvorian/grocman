@@ -39,11 +39,19 @@ class LabelTextTest {
         assertThat(wrap("Bio Vollkornspaghetti", 3)).containsExactly("Bio", "Vollkornsp", "aghetti");
     }
 
-    @Test // FM-QR-3: a character made of two code units is never torn apart, and a line never stays empty
+    @Test // FM-QR-3: a character made of two code units is never torn apart
     void surrogatePairs_stayWhole() {
         String wide = "\uD835\uDC00".repeat(8);
         assertThat(LabelText.wrap(wide, 2, line -> line.length() <= 5)).containsExactly("\uD835\uDC00".repeat(2),
                 "\uD835\uDC00".repeat(2) + "…");
-        assertThat(LabelText.wrap("ab", 3, line -> false)).containsExactly("a", "b");
+    }
+
+    @Test // FM-QR-3: no line is wider than allowed: where not even one character fits, the text ends
+    void characterWiderThanTheLine_endsTheText() {
+        assertThat(LabelText.wrap("abcW def", 3, line -> !line.contains("W") && line.length() <= 3))
+                .containsExactly("abc", "…");
+        assertThat(LabelText.wrap("W", 1, line -> !line.contains("W"))).containsExactly("…");
+        assertThat(LabelText.wrap("ab", 3, line -> false)).isEmpty();
+        assertThat(LabelText.wrap("ab", 1, line -> false)).isEmpty();
     }
 }

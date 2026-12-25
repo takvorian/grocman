@@ -301,6 +301,8 @@ public final class ErrorCodes {
     public static final String FIELD_TOO_MANY_LABELS = "TOO_MANY_LABELS";
     /** Field: the print list holds at most {0} products (W27.6). */
     public static final String FIELD_PRINT_LIST_FULL = "PRINT_LIST_FULL";
+    /** Field: a label text that is not saved can only be previewed, not printed (W04.8). */
+    public static final String FIELD_LABEL_TEXT_UNSAVED = "LABEL_TEXT_UNSAVED";
 
     private ErrorCodes() {
     }

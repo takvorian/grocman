@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -136,5 +137,16 @@ final class LabelTestClient {
 
     static long id(JsonNode record) {
         return record.get("id").asLong();
+    }
+
+    /** A step of a race, which must not throw checked exceptions. */
+    static void run(ThrowingCallable step) {
+        try {
+            step.call();
+        } catch (RuntimeException | Error failed) {
+            throw failed;
+        } catch (Throwable failed) {
+            throw new AssertionError(failed);
+        }
     }
 }

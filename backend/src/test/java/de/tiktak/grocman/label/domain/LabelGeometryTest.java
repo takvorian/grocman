@@ -19,12 +19,20 @@ class LabelGeometryTest {
     private static final Offset<Double> EXACT = within(1e-9);
     private static final LabelSpec A4_24 = TestFormats.A4_24;
 
+    private static final LabelFont FONT = new LabelFont();
+
     private static List<FieldViolation> violations(LabelSpec spec) {
-        return new LabelGeometry(spec).violations();
+        return new LabelGeometry(spec).violations(FONT);
     }
 
-    private static void assertRefused(LabelSpec spec, String field, String code, Object... args) {
-        assertThat(violations(spec)).singleElement().isEqualTo(new FieldViolation(field, code, args));
+    private static void assertRefused(LabelSpec spec, String field, String code, String... args) {
+        assertThat(violations(spec)).singleElement().satisfies(refused -> {
+            assertThat(refused.field()).isEqualTo(field);
+            assertThat(refused.code()).isEqualTo(code);
+            assertThat(refused.args()).as("numbers, so that the message has the separator of its language")
+                    .allMatch(BigDecimal.class::isInstance).extracting(arg -> ((BigDecimal) arg).toPlainString())
+                    .containsExactly(args);
+        });
     }
 
     @ParameterizedTest // FM-QR-5, FM-QR-6: every shipped format passes the check of the format maintenance
@@ -115,5 +123,44 @@ class LabelGeometryTest {
         assertThat(new LabelGeometry(ShippedLabelFormat.A4_63_5_X_38_1.spec()).textWidth()).isCloseTo(59.5, EXACT);
         LabelSpec beside = TestFormats.content(A4_24, "12", 1, "7", LabelLayout.TEXT_BESIDE, false);
         assertThat(new LabelGeometry(beside).codeX()).isCloseTo(4, EXACT);
+    }
+
+    /** Labels of 18 × 60 mm, 11 beside each other, with a code of 12 mm and one line of text. */
+    private static LabelSpec narrowLabels(String fontSize) {
+        LabelSpec labels = TestFormats.label(TestFormats.grid(TestFormats.margins(A4_24, "0.5", "6"), 11, 4), "18",
+                "60", "0", "0");
+        return TestFormats.content(labels, "12", 1, fontSize, LabelLayout.TEXT_BELOW, false);
+    }
+
+    @Test // W27.5, FM-QR-3: the widest character of the font plus "…" needs 0.912 mm per point; 14 mm are free here
+    void fontTooLargeForTheLabelWidth_isRefused() {
+        assertThat(violations(narrowLabels("15.3"))).isEmpty();
+        assertRefused(narrowLabels("15.4"), "labelWidth", ErrorCodes.FIELD_LABEL_TOO_NARROW, "18.06", "18");
+        assertRefused(narrowLabels("72"), "labelWidth", ErrorCodes.FIELD_LABEL_TOO_NARROW, "69.70", "18");
+    }
+
+    @Test // W27.5, FM-QR-3: the same beside the code, where 38.19 mm are free
+    void fontTooLargeBesideTheCode_isRefused() {
+        assertThat(violations(TestFormats.content(A4_24, "20", 1, "41.8", LabelLayout.TEXT_BESIDE, false))).isEmpty();
+        assertRefused(TestFormats.content(A4_24, "20", 1, "41.9", LabelLayout.TEXT_BESIDE, false), "labelWidth",
+                ErrorCodes.FIELD_LABEL_TOO_NARROW, "70.05", "70");
+    }
+
+    @Test // FM-QR-4: the smaller of the two side margins counts, whichever side it is on
+    void smallestSideMargin_keepsContentPrintable() {
+        LabelSpec narrow = TestFormats.label(A4_24, "60", "37", "0", "0");
+        assertThat(new LabelGeometry(TestFormats.margins(narrow, "0.5", "29")).textWidth()).isCloseTo(54, EXACT);
+        assertThat(new LabelGeometry(TestFormats.margins(narrow, "0.5", "1")).textWidth()).isCloseTo(54, EXACT);
+        assertThat(new LabelGeometry(TestFormats.margins(narrow, "0.5", "15")).textWidth()).isCloseTo(56, EXACT);
+    }
+
+    @Test // W27.5: a gap wider than the sheet is refused even when a single column or row makes it meaningless
+    void gapsBeyondTheSheet_areRefused() {
+        LabelSpec single = TestFormats.grid(A4_24, 1, 1);
+        assertThat(violations(TestFormats.label(single, "70", "37", "210", "297"))).isEmpty();
+        assertRefused(TestFormats.label(single, "70", "37", "210.0001", "0"), "gapHorizontal", ErrorCodes.FIELD_MAX,
+                "210");
+        assertRefused(TestFormats.label(single, "70", "37", "0", "99999999999.9999"), "gapVertical",
+                ErrorCodes.FIELD_MAX, "297");
     }
 }

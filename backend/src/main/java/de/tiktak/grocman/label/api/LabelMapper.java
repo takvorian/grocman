@@ -21,6 +21,10 @@ public class LabelMapper {
         return items.stream().map(item -> new PrintItem(item.productId(), item.copies())).toList();
     }
 
+    public List<PrintItem> toPrintItems(List<LabelPrintItemRequest> items) {
+        return items.stream().map(item -> new PrintItem(item.productId(), item.copies(), item.labelText())).toList();
+    }
+
     public LabelPreviewResponse toResponse(LabelPrint print) {
         return new LabelPreviewResponse(print.totalLabels(), millimetres(print.codeX()), millimetres(print.codeY()),
                 print.spec().qrSize(), print.sheets().stream().map(LabelMapper::toResponse).toList());
@@ -45,8 +49,8 @@ public class LabelMapper {
     }
 
     private static LabelLineResponse toResponse(LabelLine line) {
-        return new LabelLineResponse(line.text(), millimetres(line.x()), millimetres(line.baseline()),
-                millimetres(line.width()));
+        return new LabelLineResponse(line.text(), line.rightToLeft(), millimetres(line.x()),
+                millimetres(line.baseline()), millimetres(line.width()));
     }
 
     private static BigDecimal millimetres(double value) {

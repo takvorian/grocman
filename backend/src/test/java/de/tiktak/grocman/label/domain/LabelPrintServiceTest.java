@@ -20,11 +20,13 @@ import java.awt.Color;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.stream.Collectors;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -112,7 +114,7 @@ class LabelPrintServiceTest {
                 }
                 for (LabelLine line : labels.get(index).lines()) {
                     PrintedSheets.Text printed = page.texts().get(text++);
-                    assertThat(printed.text()).isEqualTo(line.text());
+                    assertThat(printed.text()).isEqualTo(line.printed());
                     assertThat(printed.x()).isCloseTo(x + line.x(), TOLERANCE);
                     assertThat(printed.baseline()).isCloseTo(y + line.baseline(), TOLERANCE);
                     assertThat(printed.width()).isCloseTo(line.width(), within(0.05));
@@ -262,5 +264,108 @@ class LabelPrintServiceTest {
         assertRefused(1, most, new FieldViolation("formatId", ErrorCodes.FIELD_REFERENCE_INACTIVE));
         when(formats.findById(FORMAT)).thenReturn(Optional.empty());
         assertRefused(1, most, new FieldViolation("formatId", ErrorCodes.FIELD_UNKNOWN_ID));
+    }
+
+    @Test // FM-QR-3: Hebrew runs from the right on paper; wrapped, cut and previewed in reading order
+    void rightToLeftText_isPrintedInVisualOrder() throws IOException {
+        add(PEAS, "שלום עולם", null);
+        add(MUESLI, "חלב טרי 500 (מהדרין) " + "עם הרבה מאוד מילים נוספות ".repeat(5), null);
+        use(TestFormats.A4_24);
+        List<PrintItem> items = List.of(item(PEAS, 1), item(MUESLI, 1));
+
+        LabelPrint plan = prints.plan(FORMAT, 1, items);
+        List<PrintedSheets.Page> pages = PrintedSheets.read(prints.print(FORMAT, 1, items));
+
+        assertPrinted(plan, pages);
+        assertThat(pages.getFirst().texts().getFirst().text()).isEqualTo("םלוע םולש");
+        List<LabelLine> cut = plan.sheets().getFirst().labels().getLast().lines();
+        assertThat(cut).hasSize(2).allMatch(LabelLine::rightToLeft);
+        assertThat(cut.getFirst().text()).startsWith("חלב טרי 500 (מהדרין)");
+        assertThat(cut.getFirst().printed()).endsWith("(ןירדהמ) 500 ירט בלח");
+        assertThat(cut.getLast().text()).endsWith("…");
+        assertThat(cut.getLast().printed()).startsWith("…");
+        assertThat(plan.sheets().getFirst().labels().getFirst().lines().getFirst().text()).isEqualTo("שלום עולם");
+    }
+
+    @Test // FM-QR-3, W27.5: 72 pt on a label of 18 mm: refused when saved, and even then nothing beside the label
+    void hugeFont_neverLeavesTheLabel() {
+        LabelSpec labels = TestFormats.label(TestFormats.grid(TestFormats.margins(TestFormats.A4_24, "0.5", "6"), 11,
+                4), "18", "60", "0", "0");
+        LabelSpec huge = TestFormats.content(labels, "12", 1, "72", LabelLayout.TEXT_BELOW, false);
+        assertThat(new LabelGeometry(huge).violations(font)).extracting(FieldViolation::code)
+                .containsExactly(ErrorCodes.FIELD_LABEL_TOO_NARROW);
+        add(LENTILS, "Weizenmehl", null);
+        use(huge);
+
+        assertLinesInside(prints.plan(FORMAT, 1, List.of(item(LENTILS, 1))));
+    }
+
+    @Test // FM-QR-3, W27.5: no line is wider than its area, in the shipped and in 2,000 random formats, valid or not
+    void lines_stayInTheirArea() {
+        add(LENTILS, "W", null);
+        add(MUESLI, "‱‱‱‱ WWWWWWWWWWWWWW Früchtemüsli חלב טרי ᙶᙶᙶ Ǆ 😴😴 mit Äpfeln", null);
+        List<PrintItem> items = List.of(item(LENTILS, 1), item(MUESLI, 1), item(PEAS, 1));
+        for (ShippedLabelFormat shipped : ShippedLabelFormat.values()) {
+            use(shipped.spec());
+            assertLinesInside(prints.plan(FORMAT, 1, items));
+        }
+        Random random = new Random(20_261_225);
+        int valid = 0;
+        for (int run = 0; run < 2000; run++) {
+            LabelSpec spec = randomFormat(random);
+            use(spec);
+            LabelPrint plan = prints.plan(FORMAT, 1, items);
+            assertLinesInside(plan);
+            if (new LabelGeometry(spec).violations(font).isEmpty()) {
+                valid++;
+                assertThat(plan.sheets()).flatExtracting(LabelSheet::labels)
+                        .allSatisfy(label -> assertThat(label.lines()).as("%s", spec).isNotEmpty());
+                assertThat(plan.sheets().getFirst().labels().getFirst().lines()).as("%s", spec)
+                        .extracting(LabelLine::text).containsExactly("W");
+            }
+        }
+        assertThat(valid).as("random formats that pass the check").isGreaterThan(200);
+    }
+
+    private static LabelSpec randomFormat(Random random) {
+        LabelSpec grid = TestFormats.grid(TestFormats.A4_24, 1 + random.nextInt(3), 1 + random.nextInt(4));
+        LabelSpec labels = TestFormats.label(grid, tenths(random, 180, 700), tenths(random, 180, 700), "0", "0");
+        return TestFormats.content(labels, tenths(random, 120, 250), 1 + random.nextInt(3), tenths(random, 40, 400),
+                random.nextBoolean() ? LabelLayout.TEXT_BELOW : LabelLayout.TEXT_BESIDE, false);
+    }
+
+    private static String tenths(Random random, int from, int to) {
+        return BigDecimal.valueOf(random.nextInt(from, to), 1).toPlainString();
+    }
+
+    private static void assertLinesInside(LabelPrint plan) {
+        LabelSpec spec = plan.spec();
+        double textWidth = new LabelGeometry(spec).textWidth();
+        double left = spec.layout() == LabelLayout.TEXT_BESIDE ? plan.codeX() + spec.qrSize().doubleValue() : 0;
+        double right = spec.labelWidth().doubleValue();
+        assertThat(plan.sheets()).flatExtracting(LabelSheet::labels).flatExtracting(LabelSheet.PlacedLabel::lines)
+                .allSatisfy(line -> {
+                    assertThat(line.width()).as("%s: %s", spec, line).isLessThanOrEqualTo(textWidth);
+                    assertThat(line.x()).as("%s: %s", spec, line).isGreaterThan(left);
+                    assertThat(line.x() + line.width()).as("%s: %s", spec, line).isLessThan(right);
+                });
+    }
+
+    @Test // W04.8, FM-QR-3: a text not saved yet is previewed cut as it would be printed; blank shows the name
+    void unsavedLabelText_isPreviewedOnly() {
+        use(TestFormats.A4_24);
+        List<PrintItem> items = List.of(new PrintItem(PEAS, 1, " Hummus "), new PrintItem(PEAS, 1, " "),
+                item(PEAS, 1));
+
+        assertThat(prints.plan(FORMAT, 1, items).sheets().getFirst().labels())
+                .extracting(label -> label.lines().getFirst().text())
+                .containsExactly("Hummus", "Kichererbsen, getrocknet", "Kichererbsen getr.");
+        assertThatThrownBy(() -> prints.print(FORMAT, 1, items)).isInstanceOfSatisfying(ValidationException.class,
+                refused -> assertThat(refused.getViolations()).containsExactly(
+                        new FieldViolation("items[0].labelText", ErrorCodes.FIELD_LABEL_TEXT_UNSAVED),
+                        new FieldViolation("items[1].labelText", ErrorCodes.FIELD_LABEL_TEXT_UNSAVED)));
+        assertRefused(1, List.of(new PrintItem(PEAS, 1, "a\nb"), new PrintItem(PEAS, 1, "x".repeat(101))),
+                new FieldViolation("items[0].labelText", ErrorCodes.FIELD_TEXT_NOT_SINGLE_LINE),
+                new FieldViolation("items[1].labelText", ErrorCodes.FIELD_TEXT_TOO_LONG, 100));
     }
 }

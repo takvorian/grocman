@@ -31,9 +31,11 @@ public class LabelFormatService {
     private static final Map<String, String> SORT_ALIASES = Map.of(NAME_FIELD, "normalizedName");
 
     private final LabelFormatRepository formats;
+    private final LabelFont font;
 
-    LabelFormatService(LabelFormatRepository formats) {
+    LabelFormatService(LabelFormatRepository formats, LabelFont font) {
         this.formats = formats;
+        this.font = font;
     }
 
     /** One page of formats. */
@@ -94,7 +96,7 @@ public class LabelFormatService {
 
     private void check(LabelFormatDraft draft, @Nullable Long ownId) {
         UniqueNames.requireValidName(NAME_FIELD, draft.name(), NamedRecord.NAME_MAX_LENGTH);
-        List<FieldViolation> violations = new LabelGeometry(draft.spec()).violations();
+        List<FieldViolation> violations = new LabelGeometry(draft.spec()).violations(font);
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }

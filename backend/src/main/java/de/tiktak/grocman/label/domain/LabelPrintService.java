@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
 
 /**
@@ -45,7 +46,8 @@ public class LabelPrintService {
      *
      * @param startPosition place of the first label on the first sheet, from 1
      * @throws ValidationException 400 {@code UNKNOWN_ID} or {@code REFERENCE_INACTIVE} on the format,
-     *     {@code UNKNOWN_ID} on a product, {@code MAX} on a start position beyond the sheet, {@code TOO_MANY_LABELS}
+     *     {@code UNKNOWN_ID} on a product, {@code MAX} on a start position beyond the sheet, {@code TOO_MANY_LABELS},
+     *     and what a product refuses as label text on an unsaved one
      */
     public LabelPrint plan(long formatId, int startPosition, List<PrintItem> items) {
         LabelSpec spec = printableFormat(formatId).getSpec();
@@ -54,11 +56,22 @@ public class LabelPrintService {
         requireValid(spec, startPosition, items, labels, total);
         LabelGeometry geometry = new LabelGeometry(spec);
         return new LabelPrint(spec, geometry.codeX(), geometry.codeY(), total,
-                sheets(spec, startPosition, items, linesByProduct(geometry, spec, labels)));
+                sheets(spec, startPosition, items, linesOfItems(geometry, spec, items, labels)));
     }
 
-    /** The PDF of {@link #plan}. */
+    /**
+     * The PDF of {@link #plan}. It prints stored label texts only: a label on the shelf says what the product says.
+     *
+     * @throws ValidationException 400 as for {@link #plan}, and {@code LABEL_TEXT_UNSAVED} on an item with a text
+     */
     public byte[] print(long formatId, int startPosition, List<PrintItem> items) {
+        List<FieldViolation> unsaved = IntStream.range(0, items.size())
+                .filter(index -> items.get(index).unsavedLabelText() != null)
+                .mapToObj(index -> new FieldViolation(labelTextField(index), ErrorCodes.FIELD_LABEL_TEXT_UNSAVED))
+                .toList();
+        if (!unsaved.isEmpty()) {
+            throw new ValidationException(unsaved);
+        }
         return pdf.labels(plan(formatId, startPosition, items));
     }
 
@@ -85,6 +98,12 @@ public class LabelPrintService {
     private static void requireValid(LabelSpec spec, int startPosition, List<PrintItem> items,
             Map<Long, ProductLabel> labels, int total) {
         List<FieldViolation> violations = new ArrayList<>(UnknownProducts.violations(items, labels));
+        for (int index = 0; index < items.size(); index++) {
+            String text = items.get(index).unsavedLabelText();
+            if (text != null) {
+                ProductLabel.violation(labelTextField(index), text).ifPresent(violations::add);
+            }
+        }
         if (startPosition > spec.labelsPerSheet()) {
             violations.add(new FieldViolation(START_FIELD, ErrorCodes.FIELD_MAX, spec.labelsPerSheet()));
         }
@@ -96,28 +115,45 @@ public class LabelPrintService {
         }
     }
 
-    private Map<Long, List<LabelLine>> linesByProduct(LabelGeometry geometry, LabelSpec spec,
+    private static String labelTextField(int index) {
+        return ITEMS_FIELD + "[" + index + "].labelText";
+    }
+
+    /** The lines of each item, in the order of the items; equal texts are wrapped once. */
+    private List<List<LabelLine>> linesOfItems(LabelGeometry geometry, LabelSpec spec, List<PrintItem> items,
             Map<Long, ProductLabel> labels) {
+        Map<String, List<LabelLine>> linesByText = new HashMap<>();
+        return items.stream().map(item -> {
+            ProductLabel stored = labels.get(item.productId());
+            ProductLabel label = item.unsavedLabelText() == null ? stored
+                    : stored.withLabelText(item.unsavedLabelText());
+            return linesByText.computeIfAbsent(label.printedText(), text -> lines(geometry, spec, text));
+        }).toList();
+    }
+
+    private List<LabelLine> lines(LabelGeometry geometry, LabelSpec spec, String labelText) {
+        String text = font.printable(labelText);
+        boolean rightToLeft = VisualOrder.isRightToLeft(text);
         double fontSize = spec.fontSize().doubleValue();
-        Map<Long, List<LabelLine>> lines = new HashMap<>();
-        labels.forEach((id, label) -> lines.put(id, geometry.place(LabelText.wrap(font.printable(label.printedText()),
-                spec.textLines(), line -> font.width(line, fontSize) <= geometry.textWidth()), font)));
-        return lines;
+        List<String> lines = LabelText.wrap(text, spec.textLines(), line ->
+                font.width(VisualOrder.of(line, rightToLeft), fontSize) <= geometry.textWidth());
+        return geometry.place(lines, rightToLeft, font);
     }
 
     private static List<LabelSheet> sheets(LabelSpec spec, int startPosition, List<PrintItem> items,
-            Map<Long, List<LabelLine>> lines) {
-        List<Long> labels = items.stream()
-                .flatMap(item -> Collections.nCopies(item.copies(), item.productId()).stream()).toList();
+            List<List<LabelLine>> lines) {
+        List<Integer> labels = IntStream.range(0, items.size()).boxed()
+                .flatMap(index -> Collections.nCopies(items.get(index).copies(), index).stream()).toList();
         List<LabelSheet> sheets = new ArrayList<>();
         int skipped = startPosition - 1;
         int printed = 0;
         while (printed < labels.size()) {
             int count = Math.min(spec.labelsPerSheet() - skipped, labels.size() - printed);
             List<LabelSheet.PlacedLabel> placed = new ArrayList<>();
-            for (int index = 0; index < count; index++) {
-                long productId = labels.get(printed + index);
-                placed.add(new LabelSheet.PlacedLabel(skipped + index + 1, productId, lines.get(productId)));
+            for (int offset = 0; offset < count; offset++) {
+                int item = labels.get(printed + offset);
+                placed.add(new LabelSheet.PlacedLabel(skipped + offset + 1, items.get(item).productId(),
+                        lines.get(item)));
             }
             sheets.add(new LabelSheet(sheets.size() + 1, skipped, placed, spec.labelsPerSheet() - skipped - count));
             printed += count;

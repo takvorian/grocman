@@ -8,7 +8,9 @@ import java.util.function.Predicate;
 
 /**
  * Wraps the text of a label to the lines of its format and cuts the rest with "…" (FM-QR-3). A line breaks at a space;
- * a word that is longer than a line is broken where the line ends.
+ * a word that is longer than a line is broken where the line ends. No line is ever wider than allowed: where not even
+ * the next character fits, the text ends, with "…" if that fits. The check of a format ({@link LabelGeometry}) leaves
+ * enough room for every single character.
  */
 final class LabelText {
 
@@ -27,10 +29,12 @@ final class LabelText {
         String rest = text;
         while (!rest.isEmpty()) {
             if (lines.size() == maxLines - 1) {
-                lines.add(fits.test(rest) ? rest : cut(rest, fits));
-                return lines;
+                return withEnd(lines, rest, fits);
             }
             String line = firstLine(rest, fits);
+            if (line.isEmpty()) {
+                return withEnd(lines, rest, fits);
+            }
             lines.add(line.strip());
             rest = rest.substring(line.length()).strip();
         }
@@ -49,15 +53,21 @@ final class LabelText {
         return space > 0 ? longest.substring(0, space) : longest;
     }
 
-    private static String cut(String text, Predicate<String> fits) {
-        return longestStart(text, start -> fits.test(start.strip() + ELLIPSIS)).strip() + ELLIPSIS;
+    /** Adds the last line: the rest of the text, cut if need be. */
+    private static List<String> withEnd(List<String> lines, String rest, Predicate<String> fits) {
+        String end = fits.test(rest) ? rest
+                : longestStart(rest, start -> fits.test(start.strip() + ELLIPSIS)).strip() + ELLIPSIS;
+        if (fits.test(end)) {
+            lines.add(end);
+        }
+        return lines;
     }
 
-    /** The longest beginning of {@code text} that fits, at least one character, never half of a combined one. */
+    /** The longest beginning of {@code text} that fits, maybe empty, never half of a combined character. */
     private static String longestStart(String text, Predicate<String> fits) {
         BreakIterator characters = BreakIterator.getCharacterInstance(Locale.ROOT);
         characters.setText(text);
-        int end = characters.next();
+        int end = 0;
         for (int next = characters.next(); next != BreakIterator.DONE && fits.test(text.substring(0, next));
                 next = characters.next()) {
             end = next;

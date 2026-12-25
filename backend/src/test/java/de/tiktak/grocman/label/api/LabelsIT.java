@@ -6,6 +6,7 @@ import static de.tiktak.grocman.label.api.LabelTestClient.READER;
 import static de.tiktak.grocman.label.api.LabelTestClient.body;
 import static de.tiktak.grocman.label.api.LabelTestClient.id;
 import static de.tiktak.grocman.label.api.LabelTestClient.item;
+import static de.tiktak.grocman.label.api.LabelTestClient.with;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
@@ -130,7 +131,7 @@ class LabelsIT {
         JsonNode product = api.product();
         api.expectViolations(api.post(LABELS, print(format, 0, item(product, 0), item(product, 501)), READER),
                 "startPosition:MIN", "items[0].copies:MIN", "items[1].copies:MAX");
-        api.expectViolations(api.post(LABELS, print(format, 1), READER), "items:NOT_EMPTY");
+        api.expectViolations(api.post(LABELS, print(format, 1), READER), "items:SIZE");
         api.expectViolations(api.post(LABELS, body("formatId", id(format), "items",
                 Collections.nCopies(501, item(product, 1))), READER), "items:SIZE");
         api.expectViolations(api.post(LABELS, print(format, 1, item(product, 500), item(product, 500),
@@ -168,5 +169,37 @@ class LabelsIT {
         assertThat(api.get(PRODUCTS + "/1/qr-code", other).getStatus()).isEqualTo(403);
         assertThat(api.get("/api/v1/scan?code=1", other).getStatus()).isEqualTo(403);
         assertThat(api.get(LABELS + "/print-list", other).getStatus()).isEqualTo(403);
+    }
+
+    @Test // W04.8: the product page previews a label text before it is saved; a real print refuses it
+    void unsavedLabelText_isPreviewed() throws Exception {
+        JsonNode product = api.product("labelText", "Stored");
+        JsonNode format = api.createFormat();
+        Map<String, Object> request = print(format, 1, with(item(product, 1), "labelText", "Not saved yet"));
+
+        JsonNode line = api.expect(api.post(PREVIEW, request, READER), 200).get("sheets").get(0).get("labels").get(0)
+                .get("lines").get(0);
+
+        assertThat(line.get("text").asString()).isEqualTo("Not saved yet");
+        assertThat(line.get("rightToLeft").asBoolean()).isFalse();
+        api.expectViolations(api.post(LABELS, request, READER), "items[0].labelText:LABEL_TEXT_UNSAVED");
+        api.expectViolations(api.post(PREVIEW, print(format, 1, with(item(product, 1), "labelText", "a\tb"),
+                with(item(product, 1), "labelText", "x".repeat(101))), READER),
+                "items[0].labelText:TEXT_NOT_SINGLE_LINE", "items[1].labelText:TEXT_TOO_LONG");
+        assertThat(api.expect(api.get(PRODUCTS + "/" + id(product), READER), 200).get("labelText").asString())
+                .isEqualTo("Stored");
+    }
+
+    @Test // FM-QR-3: the preview has the text in reading order and names the direction; the PDF has it as on paper
+    void rightToLeftText_isPreviewedInReadingOrder() throws Exception {
+        Map<String, Object> request = print(api.createFormat(), 1, item(api.product("labelText", "חלב 500"), 1));
+
+        JsonNode line = api.expect(api.post(PREVIEW, request, READER), 200).get("sheets").get(0).get("labels").get(0)
+                .get("lines").get(0);
+
+        assertThat(line.get("text").asString()).isEqualTo("חלב 500");
+        assertThat(line.get("rightToLeft").asBoolean()).isTrue();
+        assertThat(PrintedSheets.read(api.post(LABELS, request, READER).getContentAsByteArray()).getFirst().texts()
+                .getFirst().text()).isEqualTo("500 בלח");
     }
 }

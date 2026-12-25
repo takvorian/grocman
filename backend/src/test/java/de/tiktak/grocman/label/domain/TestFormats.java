@@ -29,4 +29,10 @@ final class TestFormats {
                 s.labelWidth(), s.labelHeight(), s.gapHorizontal(), s.gapVertical(), new BigDecimal(qrSize),
                 textLines, new BigDecimal(fontSize), layout, showBorder);
     }
+
+    static LabelSpec margins(LabelSpec s, String marginTop, String marginLeft) {
+        return new LabelSpec(s.pageWidth(), s.pageHeight(), new BigDecimal(marginTop), new BigDecimal(marginLeft),
+                s.columns(), s.rows(), s.labelWidth(), s.labelHeight(), s.gapHorizontal(), s.gapVertical(),
+                s.qrSize(), s.textLines(), s.fontSize(), s.layout(), s.showBorder());
+    }
 }

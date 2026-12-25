@@ -136,7 +136,7 @@ class LabelPdf {
                 content.beginText();
                 content.setFont(font, spec.fontSize().floatValue());
                 content.newLineAtOffset(points(labelX + line.x()), fromBottom(labelY + line.baseline()));
-                content.showText(line.text());
+                content.showText(line.printed());
                 content.endText();
             }
         }
