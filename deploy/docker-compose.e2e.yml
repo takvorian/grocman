@@ -1,0 +1,57 @@
+# GrocMan - stack of the end-to-end tests (Q-QA-5): the application image and a MariaDB, nothing else. Used by
+# scripts/e2e.sh, which starts it, runs the tests of e2e/ and removes it. Every start is a fresh installation: the
+# database lives in memory. The image is never built or pulled here; GROCMAN_E2E_IMAGE names it (default grocman:local).
+#
+# Project, containers, network and port are its own, so it runs beside the test stack (docker-compose.dev.yml).
+# The credentials below are throw-away values of these tests, used nowhere else; e2e/support/stack.ts knows the
+# administrator's. Never use this file in production.
+
+name: grocman-e2e
+
+services:
+  app:
+    image: ${GROCMAN_E2E_IMAGE:-grocman:local}
+    pull_policy: never
+    container_name: grocman-e2e-app
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${GROCMAN_E2E_HTTP_PORT:-18090}:8080"
+    environment:
+      GROCMAN_DB_URL: jdbc:mariadb://db:3306/grocman
+      GROCMAN_DB_USER: grocman
+      GROCMAN_DB_PASSWORD: grocman-e2e
+      GROCMAN_ADMIN_USERNAME: admin
+      GROCMAN_ADMIN_PASSWORD: e2e-initial-password
+      GROCMAN_INSTALL_LANGUAGE: en
+      GROCMAN_FORWARD_HEADERS_STRATEGY: none
+      GROCMAN_SECRET_KEY: grocman-e2e-secret-key-not-for-production
+    mem_limit: 1g
+    networks:
+      - grocman-e2e
+
+  db:
+    image: mariadb:12.3
+    container_name: grocman-e2e-db
+    environment:
+      MARIADB_DATABASE: grocman
+      MARIADB_USER: grocman
+      MARIADB_PASSWORD: grocman-e2e
+      MARIADB_ROOT_PASSWORD: root-e2e
+    # Measured after 30 tests: 170 MiB in the tmpfs, 320 MiB in all. What lies in the tmpfs counts towards the memory limit.
+    tmpfs:
+      - /var/lib/mysql:size=1g
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    networks:
+      - grocman-e2e
+
+networks:
+  grocman-e2e:
+    name: grocman-e2e
