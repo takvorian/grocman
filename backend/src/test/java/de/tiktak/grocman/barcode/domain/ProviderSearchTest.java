@@ -2,10 +2,12 @@ package de.tiktak.grocman.barcode.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,14 +15,23 @@ import de.tiktak.grocman.barcode.domain.LookupOutcome.Found;
 import de.tiktak.grocman.masterdata.domain.ScannedCode;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.CannotAcquireLockException;
 
-/** FM-BC-3: what the search does when the cache fails. */
+/** FM-BC-3: what the search does when the cache fails, and searches for one barcode at the same time. */
 class ProviderSearchTest {
 
     private static final ServiceProduct PRODUCT = new ServiceProduct("Rice", null, null, List.of(), null, null, null);
+
+    private static final ServiceProduct OTHER = new ServiceProduct("Oats", null, null, List.of(), null, null, null);
 
     private final ProviderRegistry registry = mock(ProviderRegistry.class);
     private final ProviderCalls calls = mock(ProviderCalls.class);
@@ -28,13 +39,19 @@ class ProviderSearchTest {
     private final ProviderSearch search = new ProviderSearch(registry, calls, cache);
     private final ScannedCode code = ScannedCode.of("code", BarcodeFixtures.ANY);
 
+    private final BarcodeLookupProvider provider = mock(BarcodeLookupProvider.class);
+    private final CountDownLatch asked = new CountDownLatch(1);
+    private final CountDownLatch answered = new CountDownLatch(1);
+
+    private ReadyProvider service(long version) {
+        return new ReadyProvider(1, version, "Service", provider,
+                new ProviderAccess("ua", Duration.ofSeconds(1), null), false, "");
+    }
+
     @BeforeEach
     void aServiceThatKnowsTheProduct() {
-        BarcodeLookupProvider provider = mock(BarcodeLookupProvider.class);
         when(provider.family()).thenReturn("service");
-        ReadyProvider ready = new ReadyProvider(1, 7, "Service", provider,
-                new ProviderAccess("ua", Duration.ofSeconds(1), null), false, "");
-        when(registry.active()).thenReturn(List.of(ready));
+        when(registry.active()).thenReturn(List.of(service(7)));
         when(calls.ask(any(), any())).thenReturn(ProviderAnswer.of(new Found(PRODUCT), null));
     }
 
@@ -54,5 +71,56 @@ class ProviderSearchTest {
 
         assertThatThrownBy(() -> search.search(code, false)).hasMessage("no database");
         assertThat(search.search(code, false).hit()).isPresent();
+    }
+
+    /** The first request waits for {@link #answered}, then it fails or answers; later ones answer at once. */
+    private void theFirstRequestWaits(Throwable failure) {
+        when(calls.ask(any(), any())).thenAnswer(call -> {
+            asked.countDown();
+            answered.await();
+            if (failure != null) {
+                throw failure;
+            }
+            return ProviderAnswer.of(new Found(PRODUCT), null);
+        }).thenReturn(ProviderAnswer.of(new Found(OTHER), null));
+    }
+
+    static Stream<Throwable> failures() {
+        return Stream.of(new CannotAcquireLockException("lock"), new StackOverflowError("defect"));
+    }
+
+    @ParameterizedTest // FM-BC-3: who waits for the search of another request gets its error, not a wrapped one (409)
+    @MethodSource("failures")
+    void aWaitingCaller_getsTheFailureItself(Throwable failure) throws Exception {
+        theFirstRequestWaits(failure);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<SearchResult> first = executor.submit(() -> search.search(code, false));
+            asked.await();
+            Future<SearchResult> waiting = executor.submit(() -> search.search(code, false));
+            await().until(() -> FakeWeb.waitingFor(search) == 1);
+            answered.countDown();
+
+            assertThatThrownBy(first::get).hasCause(failure);
+            assertThatThrownBy(waiting::get).hasCause(failure);
+        }
+        verify(calls, times(1)).ask(any(), any());
+    }
+
+    @Test // FM-BC-3: a search begun with other settings is no answer for one that starts after their change
+    void afterAChangeOfTheSettings_noRunningSearchIsJoined() throws Exception {
+        theFirstRequestWaits(null);
+        when(registry.active()).thenReturn(List.of(service(7))).thenReturn(List.of(service(8)));
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<SearchResult> before = executor.submit(() -> search.search(code, false));
+            asked.await();
+            Future<SearchResult> after = executor.submit(() -> search.search(code, false));
+            await().until(() -> after.isDone() || FakeWeb.waitingFor(search) == 1);
+            boolean joined = !after.isDone();
+            answered.countDown();
+
+            assertThat(joined).isFalse();
+            assertThat(after.get().hit().orElseThrow().product()).isEqualTo(OTHER);
+            assertThat(before.get().hit().orElseThrow().product()).isEqualTo(PRODUCT);
+        }
     }
 }

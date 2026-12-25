@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import org.slf4j.Logger;
@@ -23,7 +24,8 @@ import org.springframework.stereotype.Service;
 /**
  * Asks the active services one after the other until one knows the barcode (FM-BC-3). A family of services is searched
  * as one (D34 (c)): its cached answer counts whichever member gave it, "not found" ends it, and an answer that names
- * another member leads directly there. Simultaneous searches for one barcode are one search. Never call it inside a transaction.
+ * another member leads directly there. Simultaneous searches for one barcode with the same settings are one search.
+ * Never call it inside a transaction.
  */
 @Service
 public class ProviderSearch {
@@ -36,7 +38,11 @@ public class ProviderSearch {
     private final Map<Question, CompletableFuture<SearchResult>> running = new ConcurrentHashMap<>();
 
     /** What makes two searches the same. */
-    private record Question(String barcodeKey, boolean refresh) {
+    private record Question(String barcodeKey, boolean refresh, List<Settings> active) {
+    }
+
+    /** A state of the settings of a service. */
+    private record Settings(long providerId, long version) {
     }
 
     ProviderSearch(ProviderRegistry registry, ProviderCalls calls, LookupCache cache) {
@@ -50,14 +56,16 @@ public class ProviderSearch {
      * @param refresh ask even if there is a cached answer (D34 (d), "search again")
      */
     SearchResult search(ScannedCode code, boolean refresh) {
-        Question question = new Question(code.key(), refresh);
+        List<ReadyProvider> active = registry.active();
+        Question question = new Question(code.key(), refresh,
+                active.stream().map(provider -> new Settings(provider.id(), provider.version())).toList());
         CompletableFuture<SearchResult> own = new CompletableFuture<>();
         CompletableFuture<SearchResult> other = running.putIfAbsent(question, own);
         if (other != null) {
-            return other.join(); // every request counts for the limit of the service
+            return resultOf(other); // every request counts for the limit of the service
         }
         try {
-            own.complete(new Search(code, registry.active(), refresh ? Map.of() : cache.find(code.key())).run());
+            own.complete(new Search(code, active, refresh ? Map.of() : cache.find(code.key())).run());
         } catch (RuntimeException | Error failed) { // whatever it is, the others must not wait for ever
             own.completeExceptionally(failed);
             throw failed;
@@ -65,6 +73,19 @@ public class ProviderSearch {
             running.remove(question);
         }
         return own.join();
+    }
+
+    /** Waits for the search of another request; its failure is thrown as if this one had failed itself. */
+    private static SearchResult resultOf(CompletableFuture<SearchResult> other) {
+        try {
+            return other.join();
+        } catch (CompletionException failed) {
+            switch (failed.getCause()) {
+                case RuntimeException cause -> throw cause;
+                case Error cause -> throw cause;
+                case null, default -> throw failed;
+            }
+        }
     }
 
     private final class Search {

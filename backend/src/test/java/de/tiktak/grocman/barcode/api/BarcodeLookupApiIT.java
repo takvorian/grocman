@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.barcode.domain.BarcodeFixtures;
 import de.tiktak.grocman.barcode.domain.FakeWeb;
+import de.tiktak.grocman.barcode.domain.ProviderSearch;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.ParallelRequests;
@@ -48,6 +49,9 @@ class BarcodeLookupApiIT {
 
     @Autowired
     private UnitService units;
+
+    @Autowired
+    private ProviderSearch search;
 
     @Autowired
     private FakeWeb web;
@@ -101,7 +105,7 @@ class BarcodeLookupApiIT {
         JsonNode suggestion = answer.get("suggestion");
         assertThat(suggestion.get("name").asString()).isEqualTo(name);
         assertThat(suggestion.get("brand").asString()).isEqualTo("Ritter Sport");
-        assertThat(suggestion.get("contentText").asString()).isEqualTo("100 g");
+        assertThat(suggestion.get("contentText").asString()).isEqualTo("100g");
         assertThat(suggestion.get("content").get("amount").decimalValue()).isEqualByComparingTo("100");
         assertThat(suggestion.get("content").get("unit").get("abbreviation").asString()).isEqualTo("g");
         assertThat(suggestion.get("category").asString()).isEqualTo(group.get("name").asString());
@@ -305,6 +309,7 @@ class BarcodeLookupApiIT {
     void parallelLookups_allGetTheAnswerOfOneRequest() throws Exception {
         String barcode = newBarcode();
         web.answer(FakeWeb.FOOD, 200, BarcodeFixtures.read("off-found-100g"));
+        web.holdRequestsUntil(() -> FakeWeb.waitingFor(search) == 5 || web.requests().size() > 1);
 
         assertThat(ParallelRequests.run(6, () -> api.lookUp(barcode).get("status").asString()))
                 .containsOnly("FOUND");

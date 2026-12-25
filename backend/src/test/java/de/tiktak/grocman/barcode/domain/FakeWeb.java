@@ -13,10 +13,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -42,8 +45,8 @@ public class FakeWeb implements WebRequests, AutoCloseable {
     private final HttpWebRequests client = new HttpWebRequests((address, scope) -> address.isLoopbackAddress());
     private final Map<String, Answer> answers = new ConcurrentHashMap<>();
     private final List<WebCall> requests = new CopyOnWriteArrayList<>();
-
     private final List<Headers> received = new CopyOnWriteArrayList<>();
+    private volatile BooleanSupplier released = () -> true;
 
     private record Answer(int status, byte[] body, Map<String, String> headers) {
     }
@@ -64,6 +67,7 @@ public class FakeWeb implements WebRequests, AutoCloseable {
         answers.clear();
         requests.clear();
         received.clear();
+        released = () -> true;
         ((Map<?, ?>) ReflectionTestUtils.getField(budget, "families")).clear();
         cache.deleteAll();
         providers.findAll().stream().filter(provider -> !provider.isShipped()).forEach(providers::delete);
@@ -87,6 +91,21 @@ public class FakeWeb implements WebRequests, AutoCloseable {
         answers.put(host, new Answer(200, body, Map.of()));
     }
 
+    /**
+     * Holds every request from now on until the condition is true: the application has sent it and waits. The hold is
+     * outside the time limit of the request.
+     */
+    public void holdRequestsUntil(BooleanSupplier condition) {
+        released = condition;
+    }
+
+    /** How many callers wait for a search that another one runs. */
+    public static int waitingFor(ProviderSearch search) {
+        Map<?, ?> running = (Map<?, ?>) ReflectionTestUtils.getField(search, "running");
+        return running.values().stream().mapToInt(result -> ((CompletableFuture<?>) result).getNumberOfDependents())
+                .sum();
+    }
+
     /** All requests since {@link #reset}, as the application sent them. */
     public List<WebCall> requests() {
         return List.copyOf(requests);
@@ -104,6 +123,12 @@ public class FakeWeb implements WebRequests, AutoCloseable {
     @Override
     public WebAnswer get(WebCall request) throws WebFailure {
         requests.add(request);
+        while (!released.getAsBoolean()) {
+            LockSupport.parkNanos(1_000_000);
+            if (Thread.interrupted()) {
+                throw new IllegalStateException("The test ended before the request was released");
+            }
+        }
         URI original = request.address();
         Map<String, String> headers = new HashMap<>(request.headers());
         headers.put(ORIGINAL_HOST, original.getHost());
