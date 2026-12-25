@@ -244,6 +244,7 @@ W06.6 (Massenpflege der Bestandssätze), W08.4 „bestehende Bestandssätze mit�
 | M1-W5 | Massenpflege der Lebensmittel mit CSV | W06.1 bis W06.5 | offen | | | nach B4 |
 | M1-W6 | QR-Etiketten drucken, Etikettenformate | W27 | offen | | | nach B6 |
 | M1-W7 | Preisverlauf am Lebensmittel | W04.9 | offen | | | nach B7; Skizze für W04.9 fehlt noch |
+| M1-E1 | Ende-zu-Ende-Tests (Playwright) gegen einen eigenen Compose-Stack: Gerüst (`e2e/`, `deploy/docker-compose.e2e.yml`, `scripts/e2e.sh`, CI-Job) und die ersten Abläufe Anmeldung, Sprachwechsel, Lebensmittel mit Barcode anlegen | Q-QA-5 (Teil), W00, W04.1, W04.2, W04.4 | in Arbeit | `m1-e1-e2e` | 25.12.2026 | neu geschnitten am 25.12. (bisher Planungsrest „ab M1“); Basis `623298b`; eigener Stack `grocman-e2e-app`/`grocman-e2e-db` ohne Volumes auf Port 18090, fasst den Teststack des Eigentümers nicht an; Texte in den Tests nur über Textschlüssel; die übrigen Abläufe aus Q-QA-5 (Einkauf, Verbrauch, Rezept, Inventur) kommen mit ihren Meilensteinen dazu; CI-Job erst nach dem Push prüfbar |
 | M1-R | Meilenstein-Review | „Fertig, wenn" M1 | offen | | | |
 
 ## 5. Wartet auf Praxistest
