@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import de.tiktak.grocman.masterdata.domain.PriceHistoryService;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -53,6 +54,9 @@ class StatementCountsIT {
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private PriceHistoryService priceHistories;
 
     private MasterDataClient api;
     private ProductFixtures fixtures;
@@ -204,6 +208,49 @@ class StatementCountsIT {
         }
 
         assertSameForFewAndMany("/api/v1/product-transitions?q=" + marker);
+    }
+
+    /** Prices in stores and for packages of their own, in the stock unit of today and in an earlier one. */
+    private JsonNode pricedProduct(int prices) throws Exception {
+        PriceApi priceApi = new PriceApi(api, fixtures);
+        JsonNode product = product();
+        for (int index = 0; index < prices; index++) {
+            JsonNode barcode = api.create(PRODUCTS + "/" + id(product) + "/barcodes",
+                    body("barcode", "S-" + UUID.randomUUID()));
+            priceApi.create(product, "storeId", id(fixtures.store()), "productBarcodeId", id(barcode));
+            if (index == 0) {
+                api.expect(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(product, "stockUnitId",
+                        fixtures.unit(ShippedUnit.KILOGRAM)), WRITER), 200);
+            }
+        }
+        return product;
+    }
+
+    private long statementsOfHistory(int prices, String parameters) throws Exception {
+        String path = PriceApi.path(pricedProduct(prices)) + "?from=2000-01-01" + parameters;
+        return statementsOf(() -> assertThat(PriceApi.prices(api.getJson(path))).hasSize(prices)
+                .doesNotContain("-"));
+    }
+
+    @Test // FM-PR-6: 2 and 12 prices, per stock unit and per another unit
+    void priceHistory_needsNoStatementPerPrice() throws Exception {
+        for (String unit : List.of("", "&unit=" + fixtures.unit(ShippedUnit.GRAM))) {
+            assertThat(statementsOfHistory(MANY, unit)).isEqualTo(statementsOfHistory(FEW, unit));
+        }
+    }
+
+    @Test // FM-PR-5: the last prices of 2 and of 12 products
+    void lastPrices_needNoStatementPerProduct() throws Exception {
+        List<Long> products = new ArrayList<>();
+        for (int index = 0; index < MANY; index++) {
+            products.add(id(pricedProduct(FEW)));
+        }
+
+        assertThat(statementsOfLastPrices(products)).isEqualTo(statementsOfLastPrices(products.subList(0, FEW)));
+    }
+
+    private long statementsOfLastPrices(List<Long> products) throws Exception {
+        return statementsOf(() -> assertThat(priceHistories.lastPrices(products, null)).hasSize(products.size()));
     }
 
     private long state() throws Exception {
