@@ -10,7 +10,7 @@ import { ProductsRoute } from './routeNames';
 
 /**
  * W05.5: what happened beside the product being entered: the one saved before it, what that one still lacks, and
- * barcodes scanned meanwhile. It stays in view, for a scan can be made anywhere on the page.
+ * barcodes scanned meanwhile. These stay in view, for a scan can be made anywhere on the page.
  */
 const props = defineProps<{
   /** The product saved last, or the one the last barcode was added to. */
@@ -32,8 +32,8 @@ const repeat = (part: MissingPart): Promise<void> => keepingFocus(() => props.fo
 </script>
 
 <template>
-  <div class="creation-notices">
-    <UiMessage v-if="scans.waiting.value.length > 0" tone="info">
+  <div v-if="scans.waiting.value.length > 0" class="creation-notices creation-notices--waiting">
+    <UiMessage tone="info">
       <span class="creation-notices__row">
         <span>{{ scans.isReplaceable.value || called ? t('web.lookup.waiting.ready', [scans.waiting.value.join(', ')])
           : t('web.lookup.waiting.entering', [scans.waiting.value.join(', ')]) }}</span>
@@ -45,6 +45,8 @@ const repeat = (part: MissingPart): Promise<void> => keepingFocus(() => props.fo
           @click="keepingFocus(() => scans.forget())" />
       </span>
     </UiMessage>
+  </div>
+  <div v-if="done !== undefined || followUps.missing.value.length > 0" class="creation-notices">
     <UiMessage v-for="part in followUps.missing.value" :key="`${part.product.id}-${part.part}`"
       :dismiss-label="t('web.list.dismiss')" @dismiss="followUps.dismiss(part)">
       <span class="creation-notices__row">
@@ -71,17 +73,16 @@ const repeat = (part: MissingPart): Promise<void> => keepingFocus(() => props.fo
 
 <style scoped>
 .creation-notices {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: var(--app-space-2);
-  background: var(--app-background); /* the tint of a message is translucent */
 }
 
-.creation-notices:empty {
-  display: none;
+.creation-notices--waiting {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--app-background); /* the tint of a message is translucent */
 }
 
 .creation-notices__row {

@@ -56,7 +56,7 @@ export const UNKNOWN = article('400000000009');
 export const chocolate = (): ProductSuggestionResponse => ({
   name: 'Milk chocolate', brand: 'Example Brand', contentText: '100 g', content: { amount: 100, unit: GRAMS },
   category: 'Chocolates', productGroup: { id: 2, name: 'Bread' },
-  nutrition: { reference: { amount: 100, unit: GRAMS }, energyKcal: 535, fat: 30, saturatedFat: 18, carbohydrates: 58,
+  nutrition: { reference: { amount: 100, unit: GRAMS }, statedReference: 'PER_100_G', energyKcal: 535, fat: 30, saturatedFat: 18, carbohydrates: 58,
     sugar: 57, protein: 6.5, salt: 0.3 },
   pictureAddress: 'https://images.example.org/chocolate.jpg',
   source: { service: SERVICE, productAddress: `https://food.example.org/product/${CHOCOLATE}`,

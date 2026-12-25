@@ -187,6 +187,9 @@ function codeChanged(): void {
   if (lookup.running.value !== undefined && lookup.running.value !== code.value) {
     lookup.cancel();
   }
+  if (lookup.failure.value !== undefined) {
+    lookup.clear();
+  }
 }
 const codeField = computed(() => {
   const { errors, 'onUpdate:modelValue': update, ...binding } = form.bind(PACKAGE.barcode);
@@ -394,7 +397,7 @@ defineExpose({
             <UiButton :label="t('web.lookup.search')" :disabled="form.busy.value" @click="search()" />
           </div>
         </div>
-        <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value"
+        <LookupResult :lookup="lookup" :code="code" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value"
           @again="search(true)" @cancel="cancelSearch" @attach="attach" @use="use" />
         <RecordMessage :changes="changes" />
       </ProductSection>
@@ -429,6 +432,11 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
+}
+
+/* a control that gets the focus stays clear of the barcodes that wait at the top (CreationNotices) */
+.product-creation :deep(:is(input, select, textarea, button, a)) {
+  scroll-margin-block: 10rem;
 }
 
 .product-creation__search {

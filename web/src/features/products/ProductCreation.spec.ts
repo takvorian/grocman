@@ -62,6 +62,8 @@ describe('step 1: the barcode (W05.1)', () => {
     await searchFor(user, CHOCOLATE);
     await valued(name, 'Milk chocolate');
     expect(name()).toHaveAccessibleDescription('✓ From the barcode search');
+    expect(name()).toHaveClass('ui-field-prefilled');
+    expect(screen.queryByText(/The service states/)).toBeNull(); // per 100 g, as filled in
     expect(text('Description')).toHaveValue('Example Brand');
     expect(choice('Product group')).toHaveDisplayValue('Bread');
     expect(choice('Product group')).toHaveAccessibleDescription('✓ From the barcode search');
@@ -104,6 +106,13 @@ describe('step 1: the barcode (W05.1)', () => {
     await searchFor(user, CHOCOLATE);
     await valued(() => text('Description'), 'Example Brand');
     expect(name()).toHaveValue('My chocolate');
+  });
+
+  it('W05.1: the result goes from the page when another barcode is typed', async () => {
+    const { user } = await openWithChocolate();
+    await user.type(code(), '9');
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Product page at Open Food Facts' })).toBeNull());
+    expect(name()).toHaveValue('Milk chocolate');
   });
 
   it('W05.1: another barcode replaces what the first one filled in', async () => {

@@ -126,7 +126,7 @@ export function useMarkedFields(form: () => Pick<Form<object, unknown>, 'bind'>)
     bind(path, hint) {
       const mark = marks.of(path);
       const hints = [mark.hint, hint].filter((text) => text !== undefined);
-      return { ...form().bind(path), ...mark, ...(hints.length === 0 ? {} : { hint: hints.join(' ') }) };
+      return { ...form().bind(path), ...mark, ...(hints.length === 0 ? {} : { hint: hints.join(' · ') }) };
     },
     isRevealed: (path) => marks.isRevealed(path),
   };

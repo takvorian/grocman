@@ -30,12 +30,18 @@ const open = ref(false);
 
 const reference = computed(() => (props.found === undefined ? ''
   : format.amount(props.found.reference.amount, props.found.reference.unit.abbreviation, AMOUNT.fractionDigits)));
+/** The kind of unit the service means, if it is not the one the values are filled in for. */
+const differs = computed(() => {
+  const { statedReference, reference: { unit } = {} } = props.found ?? {};
+  const kind = props.choices.lists.units.records.value?.find(({ id: own }) => own === unit?.id)?.kind;
+  return (statedReference === 'PER_100_G' && kind === 'VOLUME') || (statedReference === 'PER_100_ML' && kind === 'WEIGHT');
+});
 </script>
 
 <template>
   <ProductSection :title="t('web.products.nutrition.title')">
     <p v-if="found !== undefined" class="creation-nutrition__found">{{ t('web.lookup.nutrition.found', [reference]) }}</p>
-    <UiMessage v-if="found?.statedReference !== undefined" tone="info" politeness="polite">
+    <UiMessage v-if="differs && found?.statedReference !== undefined" tone="info" politeness="polite">
       {{ t('web.lookup.nutrition.otherReference', [t(enumKey('StatedReference', found.statedReference)), reference]) }}
     </UiMessage>
     <div>
