@@ -388,6 +388,18 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `NutritionService.ofAmounts` takes the `ConversionContext` of the same product (another one is an
   `IllegalArgumentException`), converts unrounded and reports an amount it cannot compute as a `NutritionGap`, not as an
   error.
+- Several products at once (FM-P-7, W06.4, W06.5): `PATCH /products` (`ProductBulkService`) and the CSV import
+  (`ProductImportService`) both go through `ProductBatch`, the rules of a single save (`ProductRules`) judged by what
+  all rows make of the products together, all or nothing, at most 500 products per `PATCH` and 2,000 rows per CSV file;
+  products and the parents chosen are locked in the order of their ids (`ProductRules.lock`), references are found
+  together (`ProductReferenceFinder`: a fixed number of statements however many rows). Never write a second way to
+  change many products. Errors are staged (JSON types, each value by itself, then ids, versions, names, references and
+  rules between fields); nutrition problems are warnings that refuse nothing (`NutritionCheck`). CSV (`ProductCsv`,
+  `ProductColumn`, `ProductCellReader`): the export is the format of the import; a row names its product by id or name
+  (`ProductImportMatcher`), a parent as it is called after the import; an absent column leaves its field, an empty cell
+  clears it; a product or parent renamed or deleted while the import waited for its lock is `CONCURRENT_MODIFICATION` at
+  its cell. State transitions (FM-ST-1) are maintained per product by `ProductTransitionService`, which locks the
+  product row and runs in `READ_COMMITTED`.
 - Labels (`label`, FM-QR): `LabelCodes` alone decides what the code of a label is (`grocman:p:<id>`; `grcy:p:<number>`
   for labels printed by Grocy, found through the one bean of `label.domain.GrocyProductNumbers` that the import module
   declares) and reads it like a barcode; `ScanService` resolves any scanned text, label or barcode. `LabelGeometry` is
