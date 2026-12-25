@@ -19,6 +19,8 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.ConversionScope.BARCODE');
     expect(allDynamicKeys()).toContain('common.enum.LocationType.FREEZER');
     expect(allDynamicKeys()).toContain('common.enum.ActionIcon.MARINATE');
-    expect(allDynamicKeys()).toHaveLength(17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20);
+    expect(allDynamicKeys()).toContain('common.enum.PriceSource.MANUAL');
+    expect(allDynamicKeys()).toContain('common.enum.PriceHistoryPeriod.ALL');
+    expect(allDynamicKeys()).toHaveLength(17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 4 + 3);
   });
 });

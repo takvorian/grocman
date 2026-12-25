@@ -1,6 +1,7 @@
 import {
   PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type KeyTypeResponse,
-  type LocationResponse, type PermissionAreaResponse, type PermissionEntryResponse, type TextResponse, type UnitResponse,
+  type LocationResponse, type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse,
+  type TextResponse, type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -69,6 +70,13 @@ type MissingActionIcon = Exclude<ActionResponse['icon'], (typeof ACTION_ICONS)[n
 const everyActionIconListed: [MissingActionIcon] extends [never] ? true : never = true;
 void everyActionIconListed;
 
+/** FM-PR-1, W04.9: where a price comes from, in the order of the contract; the type check fails when it changes. */
+export const PRICE_SOURCES = ['PURCHASE', 'RECEIPT', 'MANUAL', 'IMPORT'] as const satisfies
+  readonly ProductPriceResponse['source'][];
+type MissingPriceSource = Exclude<ProductPriceResponse['source'], (typeof PRICE_SOURCES)[number]>;
+const everyPriceSourceListed: [MissingPriceSource] extends [never] ? true : never = true;
+void everyPriceSourceListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -89,6 +97,9 @@ export const DECLARED_ENUMS = {
   ConversionScope: CONVERSION_SCOPES,
   LocationType: LOCATION_TYPES,
   ActionIcon: ACTION_ICONS,
+  PriceSource: PRICE_SOURCES,
+  /** `shopping.priceHistoryPeriod`. */
+  PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;
