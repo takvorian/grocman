@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/vue';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { settle } from '@/test/app';
+import { appeared, pageHas } from '@/test/events';
 import { problemResponse } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { holdAnswers, plain, sent } from '@/test/pageActions';
@@ -12,7 +13,7 @@ const FULL_SET = { en: 'All fields', de: 'Alle Felder' };
 
 async function renderBulk(options: ProductPageOptions & { all?: boolean } = {}) {
   const app = await renderProducts('/products/bulk', options);
-  await screen.findByRole('rowheader', { name: 'Milk' });
+  await pageHas(() => screen.queryByRole('rowheader', { name: 'Milk' }) ?? undefined);
   if (options.all !== false) {
     const german = options.german === true;
     await app.user.selectOptions(screen.getByLabelText(german ? 'Spaltenauswahl' : 'Column set'),
@@ -46,16 +47,17 @@ function cell(row: string, column: string): HTMLElement {
 const shown = (row: string, column: string) => plain(cell(row, column).textContent).trim();
 const described = (element: Element) => document.getElementById(element.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
 const count = () => screen.getByText(/^Changed cells: /).textContent.trim();
+const question = async () => await appeared('[role="alertdialog"]') as HTMLElement;
 const problems = () => screen.getByRole('region', { name: /Nothing was saved|Es wurde nichts gespeichert/ });
 
 describe('bulk editing of products (W06, FM-P-7)', () => {
   it('W06.1: reached from the list of products by those who may change them; a reader sees no table', async () => {
     const { user, router } = await renderProducts('/products');
-    await user.click(await screen.findByRole('button', { name: 'Edit many' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Edit many products' })).toBeVisible();
+    await user.click(await pageHas(() => screen.queryByRole('button', { name: 'Edit many' }) ?? undefined));
+    expect(await pageHas(() => screen.queryByRole('heading', { level: 1, name: 'Edit many products' }) ?? undefined)).toBeVisible();
     expect(router.currentRoute.value.path).toBe('/products/bulk');
     await user.click(button('Back to the products'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
+    expect(await pageHas(() => screen.queryByRole('heading', { level: 1, name: 'Products' }) ?? undefined)).toBeVisible();
   });
 
   it('W06.1: without the permission to change, neither the way nor the page', async () => {
@@ -79,6 +81,8 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(heads()).toHaveLength(11);
     await user.selectOptions(screen.getByLabelText('Column set'), 'All fields');
     expect(heads()).toHaveLength(41);
+    expect(screen.getByLabelText('Column set')).toHaveDisplayValue('All fields');
+    expect(screen.queryByRole('button', { name: 'Save as set' })).toBeNull();
     expect([shown('Milk', 'Product group'), shown('Milk', 'Stock unit'), shown('Milk', 'Fat (g)'), shown('Milk', 'Track stock')])
       .toEqual(['Frozen', 'Millilitre', '3.5', 'Yes']);
   });
@@ -191,7 +195,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     await enter('Cheese', 'Parent product', 'Milk');
     await enter('Flour', 'Name', 'MILK');
     await user.type(screen.getByLabelText('Search name'), 'gouda');
-    await vi.waitFor(() => expect(screen.queryByRole('rowheader', { name: 'Cheese' })).toBeNull());
+    await pageHas(() => screen.queryByRole('rowheader', { name: 'Cheese' }) === null || undefined);
     await save();
     expect(stored('Cheese').parentProductId).toBeUndefined();
     const [first] = within(problems()).getAllByRole('button');
@@ -244,7 +248,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
       return new Response('', { status: 502 });
     });
     await user.click(button('Save'));
-    await vi.waitFor(() => expect(count()).toBe('Changed cells: 0, products: 0'));
+    await pageHas(() => count() === 'Changed cells: 0, products: 0' || undefined);
     expect(shown('Milk', 'Tare (g)')).toBe('5');
     expect(stored('Milk').version).toBe(1);
   });
@@ -266,10 +270,10 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     const { enter, user, router } = await renderBulk();
     await enter('Milk', 'Tare (g)', '5');
     await user.click(button('Discard changes'));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     expect(count()).toBe('Changed cells: 1, products: 1');
     await user.click(button('Back to the products'));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     expect(router.currentRoute.value.path).toBe('/products/bulk');
     await user.click(button('Show changed only'));
     expect(screen.queryByRole('rowheader', { name: 'Flour' })).toBeNull();
@@ -277,7 +281,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(shown('Milk', 'Tare (g)')).toBe('');
     await user.keyboard('5{Enter}');
     await user.click(button('Discard changes'));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await user.click(within(await question()).getByRole('button', { name: 'Discard changes' }));
     await settle();
     expect(count()).toBe('Changed cells: 0, products: 0');
     expect(screen.getByRole('rowheader', { name: 'Flour' })).toBeVisible();
@@ -295,7 +299,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(screen.queryByRole('textbox', { name: 'Tare (g), Flour' })).toBeNull();
     await user.click(button('Back to the products'));
     held.open();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
+    expect(await pageHas(() => screen.queryByRole('heading', { level: 1, name: 'Products' }) ?? undefined)).toBeVisible();
     expect(router.currentRoute.value.path).toBe('/products');
   });
 
@@ -322,11 +326,11 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     await selectAll();
     expect(count()).toBe('Changed cells: 502, products: 502');
     await user.click(button('Save'));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     expect(patches()).toHaveLength(0);
     await user.click(button('Save'));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save the first part' }));
-    expect(await screen.findByText('Products with changes that are still open: 2')).toBeVisible();
+    await user.click(within(await question()).getByRole('button', { name: 'Save the first part' }));
+    expect(await pageHas(() => screen.queryByText('Products with changes that are still open: 2') ?? undefined)).toBeVisible();
     expect((await sent(patches()[0]) as { products: unknown[] }).products).toHaveLength(500);
   }, 60_000);
 
@@ -348,9 +352,9 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
       const answer = server.handlerFor('GET', STORES_PATH);
       server.on('GET', STORES_PATH, (request) => (broken ? problemResponse(500, 'INTERNAL_ERROR', 'Broken') : answer(request)));
     } });
-    expect(await screen.findByText('The choices for “Default store” could not be loaded.')).toBeVisible();
+    expect(await pageHas(() => screen.queryByText('The choices for “Default store” could not be loaded.') ?? undefined)).toBeVisible();
     broken = false;
     await user.click(button('Try again'));
-    await vi.waitFor(() => expect(screen.queryByText(/could not be loaded/)).toBeNull());
+    await pageHas(() => screen.queryByText(/could not be loaded/) === null || undefined);
   });
 });

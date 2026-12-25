@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, useId } from 'vue';
+import { computed, nextTick, onScopeDispose, useId } from 'vue';
 import { useRouter } from 'vue-router';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { confirmDiscard, trackUnsavedChanges, useStoredMessages } from '@/shared/form';
@@ -28,6 +28,7 @@ const format = useFormat();
 const router = useRouter();
 const messages = useStoredMessages();
 const problemsId = useId();
+const savedId = useId();
 const TABLE_ID = 'products-bulk';
 const FIRST_NUTRIENT = 'nutrition.energyKcal';
 
@@ -74,6 +75,8 @@ function save(): Promise<void> {
   return keepingFocus(async () => {
     grid.say(undefined);
     await saving.save();
+    await nextTick();
+    document.getElementById(savedId)?.scrollIntoView?.({ block: 'nearest' }); // it can stand above what is on screen
   }, () => (refusal.value === undefined ? undefined : problemsId));
 }
 
@@ -99,6 +102,20 @@ function discard(): Promise<void> {
   <div class="product-bulk">
     <ReferenceFailure :list="failed.failure" :text="t('web.products.choice.failed', [failed.failedLabels.value])"
       :next-field="TABLE_ID" />
+    <div class="product-bulk__bar" role="group" :aria-label="t('web.products.bulk.changes')" tabindex="-1" data-focus-home>
+      <span class="product-bulk__count" role="status">
+        {{ t('web.products.bulk.count', [format.number(changedCells), format.number(changedProducts)]) }}
+      </span>
+      <UiButton variant="secondary" icon="undo" :label="t('web.products.bulk.undo')"
+        :disabled="!edits.canUndo.value || saving.busy.value" @click="grid.undo()" />
+      <UiButton variant="secondary" :label="t('web.products.bulk.changedOnly')"
+        :disabled="changedCells === 0 || grid.changedOnly.value"
+        @click="keepingFocus(() => grid.showChangedOnly(true))" />
+      <UiButton variant="secondary" :label="t('web.form.discard')" :disabled="changedCells === 0 || saving.busy.value"
+        @click="discard" />
+      <UiButton icon="check" :label="t('web.form.save')" :busy="saving.busy.value" :disabled="changedCells === 0 && grid.editing.value === undefined"
+        @click="save" />
+    </div>
     <GridProblems v-if="refusal !== undefined" :grid="grid" :heading-id="problemsId">
       <p class="product-bulk__line">{{ t('web.products.bulk.notSaved') }}</p>
       <p v-for="(reason, index) in refusal.reasons" :key="index" class="product-bulk__line">
@@ -106,7 +123,7 @@ function discard(): Promise<void> {
       </p>
       <p v-if="refusal.stepwise" class="product-bulk__line product-bulk__hint">{{ t('web.products.bulk.stepwise') }}</p>
     </GridProblems>
-    <UiMessage v-if="success !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
+    <UiMessage v-if="success !== undefined" :id="savedId" class="product-bulk__saved" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="saving.outcome.value = undefined">
       <p class="product-bulk__line">{{ t('web.products.bulk.saved', [format.number(success.products)]) }}</p>
       <p v-if="success.left > 0" class="product-bulk__line">
@@ -123,20 +140,6 @@ function discard(): Promise<void> {
         </ul>
       </template>
     </UiMessage>
-    <div class="product-bulk__bar" role="group" :aria-label="t('web.products.bulk.changes')" tabindex="-1" data-focus-home>
-      <span class="product-bulk__count" role="status">
-        {{ t('web.products.bulk.count', [format.number(changedCells), format.number(changedProducts)]) }}
-      </span>
-      <UiButton variant="secondary" icon="undo" :label="t('web.products.bulk.undo')"
-        :disabled="!edits.canUndo.value || saving.busy.value" @click="grid.undo()" />
-      <UiButton variant="secondary" :label="t('web.products.bulk.changedOnly')"
-        :disabled="changedCells === 0 || grid.changedOnly.value"
-        @click="keepingFocus(() => grid.showChangedOnly(true))" />
-      <UiButton variant="secondary" :label="t('web.form.discard')" :disabled="changedCells === 0 || saving.busy.value"
-        @click="discard" />
-      <UiButton icon="check" :label="t('web.form.save')" :busy="saving.busy.value" :disabled="changedCells === 0 && grid.editing.value === undefined"
-        @click="save" />
-    </div>
     <EditableTable :id="TABLE_ID" :grid="grid">
       <template #tools><ColumnSets :list="list" :sets="COLUMN_SETS" /></template>
       <template #above><SetFieldBar :grid="grid" /></template>
@@ -149,9 +152,25 @@ function discard(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
+
+  --grid-covered: 6.5rem;
+
+  /* a message that unfolds above the table is scrolled to; keeping the table in place would push it behind the bar */
+  overflow-anchor: none;
 }
 
+/* What takes the focus, or is scrolled to, never hides behind the bar. */
+.product-bulk :deep(:is(.product-bulk__saved, .grid-problems__heading, .grid-problems button, .grid__toolbar *, .set-field *)) {
+  scroll-margin-block-start: var(--grid-covered);
+}
+
+/* Above the messages, which come and go, and in view while the page scrolls: "Save" never moves under the mouse. */
 .product-bulk__bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding-block: var(--app-space-2);
+  background: var(--app-background);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
