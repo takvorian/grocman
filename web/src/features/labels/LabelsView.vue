@@ -101,13 +101,18 @@ function obstacle(): StoredText | undefined {
   return choice.start.value === undefined ? { key: textKey('web.labels.pdf.noFormat') } : undefined;
 }
 
-/** What was missing may be there now. */
-watch(() => [texts.unsaved().length, list.invalid.size, list.entries.value.length, choice.start.value],
-  () => file.dismiss());
+/** What was missing may be there now; a refusal of the server stays until it is closed. */
+let missing: StoredText | undefined;
+watch(() => [texts.unsaved().length, list.invalid.size, list.entries.value.length, choice.start.value], () => {
+  if (missing !== undefined && file.refusal.value === missing) {
+    file.dismiss();
+  }
+});
 
 async function readPdf(): Promise<Blob> {
   await list.settling(); // a number that was just typed
   const reason = obstacle();
+  missing = reason;
   const { format: { value: chosen }, start: { value: startPosition } } = choice;
   if (reason !== undefined || chosen === undefined || startPosition === undefined) {
     throw new NotReady(reason ?? { key: textKey('web.labels.pdf.noFormat') });
@@ -119,9 +124,9 @@ async function readPdf(): Promise<Blob> {
 
 /** W27.4, W27.6 */
 async function createPdf(): Promise<void> {
-  const reason = list.settling() === undefined ? obstacle() : undefined;
-  if (reason !== undefined) {
-    file.refuse(reason);
+  missing = list.settling() === undefined ? obstacle() : undefined;
+  if (missing !== undefined) {
+    file.refuse(missing);
     return;
   }
   if (await file.open(t('web.labels.pdf.creating'), readPdf) && await confirm({

@@ -35,7 +35,8 @@ export const NO_CRITERIA: Criteria = { productGroupId: '', locationId: '', keyId
   createdSince: '' };
 
 export function isEmpty(criteria: Criteria): boolean {
-  return Object.values(criteria).every((value) => value === '' || value === false);
+  // the values of a form have more properties than these
+  return Object.keys(NO_CRITERIA).every((key) => ['', false].includes(criteria[key as keyof Criteria]));
 }
 
 /** The active products of the criteria: their number, and as many of them as `size`. */
