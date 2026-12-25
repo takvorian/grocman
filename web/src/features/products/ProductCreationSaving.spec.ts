@@ -221,6 +221,24 @@ describe('after "save & next" (W05.5)', () => {
     expect(text('Description')).toHaveValue('');
   });
 
+  it('W05.5: an answer of the search that comes while the save runs fills in nothing', async () => {
+    const answers = holdAnswers('GET', `${LOOKUP_PATH}/${CHOCOLATE}`);
+    const saves = holdAnswers('POST', PRODUCTS_PATH);
+    const { user, server } = await open({ before: (fake) => {
+      answers.before(fake);
+      saves.before(fake);
+    } });
+    await searchFor(user, CHOCOLATE);
+    await user.type(name(), 'Mine');
+    await user.click(button('Save & next'));
+    await waitFor(() => expect(created(server)).toHaveLength(1));
+    answers.open();
+    await settle();
+    expect(text('Description')).toHaveValue('');
+    saves.open();
+    await pageShows('“Mine” has been created.');
+  });
+
   it('W05.5, D34: no origin is recorded when nothing of the service is left', async () => {
     const { user, lookup, server, router } = await openWithChocolate();
     await replace(user, name(), 'Mine');
@@ -248,11 +266,11 @@ describe('after "save & next" (W05.5)', () => {
     await user.click(button('Save & next'));
     await pageShows('has been created, but without the picture');
     await user.click(button('Try again'));
-    await waitFor(() => expect(document.activeElement).toHaveTextContent('but without the picture'));
+    await focused(() => screen.getByText(/but without the picture/).closest<HTMLElement>('[tabindex]')!);
     lookup.pictureProblems.clear();
     await user.click(button('Try again'));
     await pageShows('“Milk chocolate” has its picture now.');
-    await waitFor(() => expect(document.activeElement).toHaveTextContent('“Milk chocolate” has its picture now.'));
+    await focused(() => screen.getByText('“Milk chocolate” has its picture now.'));
   });
 
   it('W05.5: "try again" does not ask for a picture that is already there', async () => {

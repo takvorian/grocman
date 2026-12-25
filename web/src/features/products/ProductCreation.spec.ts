@@ -509,6 +509,18 @@ describe('a hand scanner in every step (W05.1, W05.5)', () => {
     expect(name()).toHaveValue('Milk chocolate');
   });
 
+  it('W00.7: nor does it replace the barcode the question is about', async () => {
+    const { user, server } = await open();
+    await user.type(code(), CHOCOLATE);
+    await user.click(button('Cancel'));
+    await screen.findByRole('alertdialog');
+    await scan(user, JUICE);
+    await user.keyboard('{Escape}');
+    await pageShows(`Scanned: ${JUICE}.`);
+    expect(code()).toHaveValue(CHOCOLATE);
+    expect(lookupsOf(server, JUICE)).toHaveLength(0);
+  });
+
   it('W04.4: Enter typed in a field does not save', async () => {
     const { user, server } = await open();
     await user.type(name(), 'Rice{Enter}');
