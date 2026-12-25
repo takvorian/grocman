@@ -34,6 +34,9 @@ dependencies {
     // labels (FM-QR): PDF and QR code, both Apache-2.0
     implementation(libs.pdfbox)
     implementation(libs.zxing.core)
+    // outbound requests (module barcode): the JDK's client cannot check the address a name resolves to before it
+    // connects, this one takes a resolver of its own
+    implementation("org.apache.httpcomponents.client5:httpclient5")
     // compiled against in one place only (file.persistence.MariaDbBinaryUploads reads the URL with the driver's own
     // parser, ArchitectureTest), shipped like the other drivers
     compileOnly("org.mariadb.jdbc:mariadb-java-client")

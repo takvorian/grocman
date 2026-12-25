@@ -152,23 +152,23 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Liquibase: master `db/changelog/db.changelog-master.yaml` includes one file per change,
   `db/changelog/<module>/<nnn>-<name>.yaml`; changeSet id `<module>-<nnn>-<n>`, author `grocman`. Abstract types only.
   A changeSet that has been merged to `main` is never edited; add a new one.
-- API: base `/api/v1`, JSON camelCase. DTOs are records named `…Request` / `…Response`; entities never leave the
-  service layer boundary of the API. Mappers are hand-written classes named `…Mapper`.
-  Lists return `{ content, page, size, totalElements }`. References are `{ id, name }`.
-  The success status is declared with `@ResponseStatus` (default 200); a `ResponseEntity` builds the same one
-  (`ArchitectureTest`), and the description documents exactly it (`OpenApiContractTest`; 206 added for `Resource`
-  bodies, other answers such as 304 with `@ApiResponse`).
-  JSON values must have their JSON type: no string ↔ number ↔ boolean coercion, empty strings and arrays never become
-  `null`, no array unwrapping, enums only by exact name, dates only as `YYYY-MM-DD`, instants only as ISO-8601
-  strings; anything else is 400 `INVALID` on the field. A property name twice in one
-  JSON object of a request body is 400 `MALFORMED_REQUEST`. A response never contains a `null` property: an optional
-  property is absent. `null` appears only in PATCH requests, to clear a value (the API `JsonMapper` omits `null`
-  properties and `null` map values). In the OpenAPI description every record component is `required` unless annotated with JSpecify's
-  `@Nullable` (`RequiredRecordComponentsConverter`); mark optional fields accordingly.
-  External JSON (barcode services, imports) is read with `common.json.ExternalJson` (Jackson's default coercions,
-  unknown properties ignored), never with the injected API `JsonMapper`; never declare a second `JsonMapper` bean.
-  Outbound clients start from `ExternalJson.restClientBuilder()`: Spring Boot's `RestClient.Builder` and its client
-  message converters use the strict API mapper.
+- API: base `/api/v1`, JSON camelCase. DTOs are records named `…Request` / `…Response`; entities never leave the service
+  layer boundary of the API. Mappers are hand-written classes named `…Mapper`. Lists return `{ content, page, size,
+  totalElements }`. References are `{ id, name }`. The success status is declared with `@ResponseStatus` (default 200);
+  a `ResponseEntity` builds the same one (`ArchitectureTest`), and the description documents exactly it
+  (`OpenApiContractTest`; 206 added for `Resource` bodies, other answers such as 304 with `@ApiResponse`). JSON values
+  must have their JSON type: no string ↔ number ↔ boolean coercion, empty strings and arrays never become `null`, no
+  array unwrapping, enums only by exact name, dates only as `YYYY-MM-DD`, instants only as ISO-8601 strings; anything
+  else is 400 `INVALID` on the field. A property name twice in one JSON object of a request body is 400
+  `MALFORMED_REQUEST`. A response never contains a `null` property: an optional property is absent. `null` appears only
+  in PATCH requests, to clear a value (the API `JsonMapper` omits `null` properties and `null` map values). In the
+  OpenAPI description every record component is `required` unless annotated with JSpecify's `@Nullable`
+  (`RequiredRecordComponentsConverter`); mark optional fields accordingly. External JSON (barcode services, imports) is
+  read with `common.json.ExternalJson` (Jackson's default coercions, unknown properties ignored), never with the
+  injected API `JsonMapper`; never declare a second `JsonMapper` bean. Outbound clients start from
+  `ExternalJson.restClientBuilder()`: Spring Boot's `RestClient.Builder` and its client message converters use the
+  strict API mapper. Requests to addresses a third party or a user chose (barcode services, their pictures) go only
+  through `barcode.domain.WebRequests` (see the barcode lookup below), never through a `RestClient`.
 - Errors: RFC 9457 problem details with a stable `code`, `detail` in the language of `Accept-Language`, and for
   validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and arguments
   (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException` 400); codes are
@@ -414,11 +414,34 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`ShippedLabelFormat`) are created once (marker `ShippedDataSet.LABEL_FORMATS` in `shipped_data`) and are ordinary
   formats afterwards: changeable, deletable, never looked up by code. The setting `LabelSettings.DEFAULT_FORMAT` holds
   the id of a format, 0 = none.
+- Barcode lookup (`barcode`, FM-BC, FM-P-5, FM-P-9): a built-in service is one Spring component implementing
+  `BarcodeLookupProvider`; its row in `barcode_provider` (active, order, time limit, key) is created at the next start
+  (`BarcodeProvidersBootstrap`), shipped services are deactivated, never deleted or renamed; services configured by the
+  administrator (address with the barcode placeholder, headers, one `JsonPath` per `LookupField`) are rows only
+  (`ProviderRegistry` brings both together). `WebRequests` (`HttpWebRequests`, Apache HttpClient 5) is the only way to
+  other servers: `http`/`https` only, the address checked by `AddressRules` on what the name resolves to when the
+  connection opens (`NetworkScope.PUBLIC` for every address a third party chose, `HOME_NETWORK` only for a service an
+  administrator configured), no redirects, cookies, proxy or repetition, one time limit and one size limit per request;
+  never call it inside a transaction, and tests replace it by a server of their own, never a real service. The contact
+  in the User-Agent is `ProviderRegistry.PROJECT_ADDRESS` unless the administrator names another (D34). Keys and all
+  header values are encrypted per service and place (`ProviderSecrets`), never returned (`…Stored` flags only) and never
+  logged; `SecretMask` hides them in everything that leaves the server (test answer, messages, log), and a result field
+  that holds one is dropped; one that no longer decrypts counts as not set. What a service sent is cleaned by
+  `ServiceTexts` (anybody can edit these databases); the content of a package is read only by `ContentText`: the whole
+  text must be understood, an ambiguous number or any other word gives no amount, never a guessed one (the conversion of
+  the package is made from it). The services of one family share a `RequestBudget` in memory. `BarcodeLookupService`
+  looks among the own products first, changes nothing but the cache and runs outside any transaction; picture and origin
+  of the data are taken over by `LookupTakeoverService` from what the service itself said (cache, or asked again), never
+  from an address a client sent; the origin (D34 b) is recorded by `LookupSourceService` and goes along when a product
+  is copied.
 - The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong.
-- `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
-  `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
-  regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
-  `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
+- `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in `web/`
+  and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code; regenerate it
+  with the Gradle task documented below. Web and app clients are generated from this file. A property whose type is an
+  enum (or a list of enums) must not be named like a word the Kotlin generator escapes (`field`, `value`, `data`,
+  `object`, …: `OpenApiContractTest.NO_NAMES_FOR_ENUMS`), or the app's client does not compile; a package that changes
+  the contract also compiles the app's client (`./gradlew --no-build-cache clean :app:compileDebugKotlin` in `android/`,
+  JDK 21). `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
 - Tests: unit tests `*Test`; integration tests `*IT` are annotated `@IntegrationTest` (`testsupport`) and run
   against H2, MariaDB and PostgreSQL (Testcontainers). They share one database per JVM: use unique values.
   Every endpoint needs a user. Module tests use the cheap variant

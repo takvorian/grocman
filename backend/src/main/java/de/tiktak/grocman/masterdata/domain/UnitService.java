@@ -112,6 +112,12 @@ public class UnitService {
         return found;
     }
 
+    /** The unit with this abbreviation, ignoring case and accents, also when inactive. */
+    @Transactional(readOnly = true)
+    public Optional<UnitSummary> findByAbbreviation(String abbreviation) {
+        return units.findByNormalizedAbbreviation(UniqueNames.comparisonKey(abbreviation)).map(UnitSummary::of);
+    }
+
     /**
      * Creates a unit (W07.1).
      *

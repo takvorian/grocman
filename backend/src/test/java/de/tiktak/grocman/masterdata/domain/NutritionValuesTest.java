@@ -57,4 +57,14 @@ class NutritionValuesTest {
         assertThat(values("90", "95", "90", null, null, null, null).warnings(null))
                 .containsExactly(NutritionWarning.SATURATED_FAT_EXCEEDS_FAT);
     }
+
+    @ParameterizedTest // FM-NU-3, D34 (e): a label that names only kJ; calculated back it names the same kJ
+    @CsvSource({"180, 43.0", "649, 155.1", "0, 0.0"})
+    void kilojoules_becomeKilocalories(BigDecimal kilojoules, BigDecimal kilocalories) {
+        BigDecimal converted = NutritionValues.kcalOfKj(kilojoules);
+
+        assertThat(converted).isEqualTo(kilocalories);
+        assertThat(new NutritionValues(converted, null, null, null, null, null, null, null).energyKj())
+                .isEqualByComparingTo(kilojoules);
+    }
 }
