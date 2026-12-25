@@ -63,7 +63,30 @@ Wird mit Meilenstein M1 geschrieben.
 
 ### W05 Lebensmittel – Neuanlage mit Barcode-Suche
 
-Wird mit Meilenstein M1 geschrieben.
+„Neues Lebensmittel“ in der Liste der Lebensmittel öffnet eine Seite für alles. Sie beginnt im Feld „Barcode“, das ein
+Handscanner oder die Tastatur füllt.
+
+- **Barcode.** Ein Scan sucht sofort; nach dem Tippen drücken Sie die Eingabetaste oder „Suchen“. Zuerst kommen Ihre
+  eigenen Lebensmittel: Gehört der Barcode zu einem davon, führt die Seite dorthin und legt kein zweites an. Sonst werden
+  die aktiven Barcode-Dienste gefragt, und die Seite sagt, was jeder geantwortet hat. Die Suche lässt sich jederzeit
+  abbrechen. Sie füllt nur Felder aus, die Sie nicht selbst ausgefüllt haben; jedes davon ist mit „Aus der
+  Barcode-Suche“ gekennzeichnet und änderbar. Heißt eines Ihrer Lebensmittel ähnlich, kann der Barcode stattdessen dort
+  ergänzt werden.
+- **Ohne Barcode.** Lassen Sie das Feld leer und machen Sie mit dem Namen weiter.
+- **Stammdaten.** Die Seite zeigt die wichtigsten Felder, „Alle Felder anzeigen“ die übrigen. Lagerorte und Haltbarkeit
+  kommen vom zuletzt angelegten Lebensmittel derselben Gruppe, sonst aus den Einstellungen. Ihre Eingabe geht immer vor,
+  dann die Suche, dann das letzte Lebensmittel, dann die Einstellungen. Gefundene Nährwerte sind eingeklappt; bitte
+  vergleichen Sie sie mit der Packung.
+- **Packungsgröße und Bild.** Menge und Einheit sagen, was in der Packung mit diesem Barcode ist. Zusammen mit der
+  Einkaufseinheit werden sie zu einer Umrechnung nur für diesen Barcode; die Seite zeigt sie vor dem Speichern. Das Bild
+  des Dienstes wird beim Speichern auf Ihren eigenen Server kopiert. Bis dahin sehen Sie es nur auf der Seite des
+  Dienstes.
+- **Speichern.** „Speichern“ öffnet das neue Lebensmittel. „Speichern & weiteres“ (Strg + Eingabe) leert die Seite für
+  den nächsten Barcode. Die Eingabetaste in einem Feld speichert nie.
+
+Ein Barcode, der gescannt wird, während Sie noch ein Lebensmittel eingeben, geht nicht verloren: Er steht oben und wird
+nach „Speichern & weiteres“ gesucht. Können Bild oder Herkunft der Daten nicht übernommen werden, ist das Lebensmittel
+trotzdem gespeichert, und die Seite sagt, was fehlt.
 
 ### W06 Lebensmittel – Massenpflege
 
