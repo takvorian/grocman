@@ -6851,7 +6851,7 @@
         "x-sortable-fields" : [ "name", "active", "id" ]
       },
       "post" : {
-        "description" : "To copy a format, send its values with another name. Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label); 409 NAME_NOT_UNIQUE.",
+        "description" : "To copy a format, send its values with another name. Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label; the width needed for text grows with fontSize, so that the widest character and an ellipsis fit a line), MAX on gapHorizontal or gapVertical (wider or higher than the sheet, also with a single column or row); 409 NAME_NOT_UNIQUE.",
         "operationId" : "createLabelFormat",
         "requestBody" : {
           "content" : {
@@ -6996,7 +6996,7 @@
         "x-required-permission" : "MASTERDATA_READ"
       },
       "put" : {
-        "description" : "Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label); 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
+        "description" : "Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label; the width needed for text grows with fontSize, so that the widest character and an ellipsis fit a line), MAX on gapHorizontal or gapVertical (wider or higher than the sheet, also with a single column or row); 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.",
         "operationId" : "updateLabelFormat",
         "parameters" : [ {
           "in" : "path",
@@ -7171,7 +7171,7 @@
     },
     "/api/v1/labels/print-list" : {
       "delete" : {
-        "description" : "Needs no version: the list as a whole has none. Also 204 when the list is empty already, or when it is emptied or an entry is changed at the same moment.",
+        "description" : "Needs no version: the list as a whole has none. Also 204 when the list is empty already, or when it is emptied or an entry is changed or removed at the same moment. 409 CONCURRENT_MODIFICATION only when products are added at the very same moment: repeat the request.",
         "operationId" : "clearPrintList",
         "responses" : {
           "204" : {
