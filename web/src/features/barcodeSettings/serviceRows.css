@@ -1,0 +1,39 @@
+/* The rows of headers and paths of an own service: a frame each, its fields beside each other where they fit. */
+.service-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--app-space-3);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+}
+
+.service-rows__title {
+  padding: 0 var(--app-space-1);
+  font-weight: 600;
+}
+
+.service-rows__hint {
+  margin: 0;
+  color: var(--app-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.service-rows__row {
+  display: flex;
+  gap: var(--app-space-2);
+  align-items: flex-start;
+  padding-bottom: var(--app-space-3);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.service-rows__fields {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--app-space-2) var(--app-space-3);
+  min-width: 0;
+}
