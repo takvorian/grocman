@@ -1,0 +1,94 @@
+<script setup lang="ts" generic="Row">
+import { computed } from 'vue';
+import { useFormat } from '@/shared/format';
+import { useText } from '@/shared/i18n';
+import type { CellEditorProps } from './cellEditor';
+import { inputText } from './cellText';
+import ChoiceEditor from './ChoiceEditor.vue';
+import ChoicesEditor from './ChoicesEditor.vue';
+import { isInvalidInput, type GridColumn, type GridValue } from './columns';
+import { SELECT_COLUMN, type EditableTable, type EditMove } from './editableTable';
+import TextEditor from './TextEditor.vue';
+
+/**
+ * One row of an editable table. It is drawn again only when something of it changes: its state, the active or edited
+ * cell in it, its selection, the columns; so a key press costs one or two rows, however many the table has.
+ */
+const props = defineProps<{
+  grid: EditableTable<Row>;
+  row: Row;
+  columns: readonly GridColumn<Row>[];
+  /** The column of the active cell, if it is in this row. */
+  active?: number | undefined;
+  /** The column being edited, if it is in this row. */
+  editing?: string | undefined;
+  typed?: string | undefined;
+  selected: boolean;
+  locked: boolean;
+  /** The element that describes the active cell (its messages). */
+  describedBy: string;
+}>();
+const { t } = useText();
+/** The first column names the row for screen readers. */
+const NAMING_ROLE = 'rowheader';
+const CELL_ROLE = 'gridcell';
+const format = useFormat();
+const state = computed(() => props.grid.edits.stateOf(props.row));
+const name = computed(() => props.grid.nameOf(props.row));
+
+function shown(column: GridColumn<Row>, value: GridValue): string {
+  return column.type === 'decimal' && typeof value === 'string' && value !== ''
+    ? format.number(value as `${number}`, column.fractionDigits)
+    : inputText(column, value, props.grid.language.value, state.value.row);
+}
+
+const cells = computed(() => props.columns.map((column) => {
+  const value = state.value.valueOf(column.key);
+  const { changes, errors, blocks, conflicts } = state.value;
+  const invalid = errors.has(column.key);
+  return {
+    column, key: column.key, text: shown(column, value), invalid,
+    classes: ['grid__cell', {
+      'grid__cell--end': column.type === 'decimal' && !isInvalidInput(value),
+      'grid__cell--off': value === false,
+      'grid__cell--changed': changes.has(column.key),
+      'grid__cell--error': invalid,
+      'grid__cell--conflict': conflicts.has(column.key),
+      'grid__cell--blocked': blocks.has(column.key),
+    }],
+    readonly: blocks.has(column.key) || state.value.gone || props.locked,
+  };
+}));
+
+const EDITORS = { text: TextEditor, decimal: TextEditor, boolean: TextEditor, choice: ChoiceEditor, choices: ChoicesEditor };
+
+function editorProps(column: GridColumn<Row>): CellEditorProps<Row> {
+  return { id: `${props.describedBy}-editor`, label: t('web.grid.cell', [t(column.label), name.value]), column,
+    state: state.value, language: props.grid.language.value, typed: props.typed };
+}
+
+function commit(value: GridValue, move: EditMove): void {
+  props.grid.commit(value, move);
+}
+</script>
+
+<template>
+  <tr role="row" :aria-selected="selected ? 'true' : 'false'"
+    :class="{ 'grid__row--selected': selected, 'grid__row--gone': state.gone }">
+    <td role="gridcell" class="grid__cell grid__cell--select">
+      <input data-cell-control type="checkbox" :checked="selected" :tabindex="active === SELECT_COLUMN ? 0 : -1"
+        :aria-label="t('web.grid.selectRow', [name])">
+    </td>
+    <component :is="index === 0 ? 'th' : 'td'" v-for="(cell, index) in cells" :key="cell.key"
+      :role="index === 0 ? NAMING_ROLE : CELL_ROLE" :scope="index === 0 ? 'row' : undefined"
+      :class="[cell.classes, { 'grid__cell--editing': editing === cell.key }]"
+      :tabindex="active === index + 1 ? 0 : -1"
+      :aria-invalid="cell.invalid ? 'true' : undefined"
+      :aria-readonly="cell.readonly || undefined"
+      :aria-describedby="active === index + 1 ? describedBy : undefined">
+      <component :is="EDITORS[cell.column.type]" v-if="editing === cell.key" v-bind="editorProps(cell.column)"
+        @commit="commit" @cancel="grid.cancelEditing()" />
+      <span v-else class="grid__text" :title="cell.text">{{ cell.text }}</span>
+    </component>
+  </tr>
+</template>

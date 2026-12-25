@@ -1,0 +1,358 @@
+import { fireEvent, screen, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { FEATURES } from '@/app/features/registry';
+import { renderApp, settle, type AppOptions } from '@/test/app';
+import { demoFeature } from '@/test/demo/demoFeature';
+import { demoRow, demoRows, demoTable, type DemoRow } from '@/test/demo/demoGrid';
+import { installDemoServer } from '@/test/demo/demoServer';
+import { testUser } from '@/test/fakeServer';
+import { LAYER } from '@/shared/ui';
+import { flushViewSaves } from '../viewMemory';
+
+const VIEW = 'demo.grid';
+
+async function renderGrid(rows: readonly DemoRow[] = [1, 2, 3, 4, 5, 6, 7].map((id) => demoRow(id)), options: AppOptions = {}) {
+  demoRows.value = rows;
+  const app = await renderApp('/demo/grid', { user: testUser(), features: [...FEATURES, demoFeature], ...options,
+    before: (server) => {
+      installDemoServer(server, []);
+      options.before?.(server);
+    } });
+  await screen.findByRole('rowheader', { name: rows[0]?.name ?? '' });
+  return { ...app, user: userEvent.setup({ delay: null }) };
+}
+
+const grid = () => screen.getByRole('grid');
+const row = (name: string) => screen.getByRole('rowheader', { name }).closest('tr') as HTMLElement;
+/** Columns: 0 = check box, 1 = name, 2 = quantity, 3 = category, 4 = tags, 5 = active. */
+const cell = (name: string, column: number) => (row(name) as HTMLTableRowElement).cells[column] as HTMLElement;
+const [QUANTITY, CATEGORY, TAGS, ACTIVE] = [2, 3, 4, 5];
+const described = (element: Element) => document.getElementById(element.getAttribute('aria-describedby') ?? '')
+  ?.textContent.replace(/\s+/g, ' ').trim();
+const note = () => screen.getAllByRole('status').map(({ textContent }) => textContent.trim());
+
+/** What Ctrl+V does in a browser. */
+async function paste(text: string): Promise<void> {
+  await fireEvent.paste(document.activeElement as Element, { clipboardData: { getData: () => text } });
+}
+
+describe('the editable table (W06)', () => {
+  it('W06.2: a grid with one cell in the Tab order; arrows, Home, End and Page keys move the focus', async () => {
+    const { user } = await renderGrid();
+    expect(grid()).toHaveAttribute('aria-multiselectable', 'true');
+    expect(grid().querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    await user.click(cell('Item 1', QUANTITY));
+    expect(cell('Item 1', QUANTITY)).toHaveFocus();
+    await user.keyboard('{ArrowDown}{ArrowRight}');
+    expect(cell('Item 2', CATEGORY)).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(cell('Item 2', 1)).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(cell('Item 2', ACTIVE)).toHaveFocus();
+    await user.keyboard('{PageDown}');
+    expect(cell('Item 5', ACTIVE)).toHaveFocus();
+    await user.keyboard('{Control>}{Home}{/Control}');
+    expect(cell('Item 1', 1)).toHaveFocus();
+    await user.keyboard('{Control>}{End}{/Control}{PageUp}{Control>}{ArrowLeft}{/Control}{ArrowLeft}');
+    expect(screen.getByRole('checkbox', { name: 'Select Item 1' })).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByRole('checkbox', { name: 'Select all rows' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('button', { name: 'Name' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await settle();
+    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'ascending');
+    expect(grid().querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it('W06.2: typing replaces, F2 amends, Enter goes down, Tab to the next cell, Escape drops the input', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', QUANTITY));
+    await user.keyboard('25{Enter}');
+    expect(cell('Item 1', QUANTITY)).toHaveTextContent('25');
+    expect(cell('Item 2', QUANTITY)).toHaveFocus();
+    await user.keyboard('{F2}');
+    expect(screen.getByRole('textbox', { name: 'Quantity, Item 2' })).toHaveValue('2');
+    await user.keyboard('5{Tab}');
+    expect(cell('Item 2', QUANTITY)).toHaveTextContent('25');
+    expect(cell('Item 2', CATEGORY)).toHaveFocus();
+    await user.keyboard('{Shift>}{Tab}{/Shift}9{Escape}');
+    expect(cell('Item 2', QUANTITY)).toHaveTextContent('25');
+    expect(cell('Item 2', QUANTITY)).toHaveFocus();
+    await user.keyboard('7{Shift>}{Enter}{/Shift}');
+    expect(cell('Item 1', QUANTITY)).toHaveFocus();
+    await user.keyboard('{Enter}{Shift>}{Enter}{/Shift}{Delete}');
+    expect(cell('Item 1', QUANTITY)).toHaveTextContent('');
+    expect(demoTable.edits?.changeCount.value).toBe(2);
+  });
+
+  it('W06.2: a click goes to a cell, a second one edits it; leaving the editor keeps the input', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', 1));
+    expect(screen.queryByRole('textbox', { name: 'Name, Item 1' })).toBeNull();
+    await user.click(cell('Item 1', 1));
+    await user.type(screen.getByRole('textbox', { name: 'Name, Item 1' }), ' b');
+    await user.click(cell('Item 3', QUANTITY));
+    expect(cell('Item 3', QUANTITY)).toHaveFocus();
+    expect(row('Item 1 b')).toBeInTheDocument();
+    await user.click(cell('Item 3', ACTIVE));
+    await user.click(cell('Item 3', ACTIVE));
+    expect(cell('Item 3', ACTIVE)).toHaveTextContent('No');
+  });
+
+  it('Q-UX-1, W06.2: Tab leaves the table after Escape and behind the last cell, never caught inside', async () => {
+    const { user } = await renderGrid([demoRow(1)]);
+    await user.click(cell('Item 1', QUANTITY));
+    await user.keyboard('{Escape}{Tab}');
+    expect(grid()).not.toContainElement(document.activeElement as HTMLElement);
+    await user.click(cell('Item 1', ACTIVE));
+    await user.keyboard('{Tab}');
+    expect(grid()).not.toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('W06.1: a choice narrows while typing, takes the marked option, and keeps a text no option has as an error', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', CATEGORY));
+    await user.keyboard('d');
+    const field = screen.getByRole('combobox', { name: 'Category, Item 1' });
+    const options = within(screen.getByRole('listbox')).getAllByRole('option');
+    expect(options.map(({ textContent }) => textContent)).toEqual(['Bread', 'Drinks', 'Dairy']);
+    expect(field).toHaveAttribute('aria-activedescendant', options[0]?.id);
+    expect(Number(screen.getByRole('listbox').style.zIndex)).toBe(LAYER.popups);
+    await user.keyboard('a{Enter}');
+    expect(cell('Item 1', CATEGORY)).toHaveTextContent('Dairy');
+    await user.keyboard('{F2}{ArrowDown}{Enter}');
+    expect(cell('Item 2', CATEGORY)).toHaveTextContent('Drinks');
+    await user.keyboard('Fish');
+    expect(screen.getByText('No matching entry')).toBeVisible();
+    await user.keyboard('{Enter}{ArrowUp}');
+    expect(cell('Item 3', CATEGORY)).toHaveAttribute('aria-invalid', 'true');
+    expect(described(cell('Item 3', CATEGORY))).toContain('“Fish” is not among the choices.');
+    await user.keyboard('{F2}{Enter}{ArrowUp}'); // opened and left: nothing changes
+    expect(cell('Item 3', CATEGORY)).toHaveTextContent('Fish');
+    await user.keyboard('{F2}');
+    await user.click(screen.getByRole('option', { name: 'Bread' }));
+    expect(cell('Item 3', CATEGORY)).toHaveFocus();
+    expect(demoTable.edits?.stateOf(demoRow(3)).changes.size).toBe(0);
+    await user.keyboard('{Delete}');
+    expect(cell('Item 3', CATEGORY)).toHaveTextContent('');
+  });
+
+  it('W06.1, FM-K-4: several choices by Space; a letter finds an option', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', TAGS));
+    await user.keyboard(' ');
+    const list = screen.getByRole('listbox', { name: 'Categories, Item 1' });
+    expect(list).toHaveFocus();
+    await user.keyboard(' o {Tab}');
+    expect(cell('Item 1', TAGS)).toHaveTextContent('Vegan, Organic');
+    await user.click(cell('Item 1', TAGS));
+    await user.keyboard('{F2}{End}{Home}{ArrowDown}{ArrowUp}');
+    await user.click(screen.getByRole('option', { name: 'Vegan' }));
+    await user.keyboard('{Enter}');
+    expect(cell('Item 1', TAGS)).toHaveTextContent('Organic');
+    expect(cell('Item 2', TAGS)).toHaveFocus();
+  });
+
+  it('W06.2: Space switches yes and no; Ctrl+Z takes back and goes to the cell', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', ACTIVE));
+    await user.keyboard(' x');
+    expect(cell('Item 1', ACTIVE)).toHaveTextContent('No');
+    expect(described(cell('Item 1', ACTIVE))).toContain('Changed, before: Yes');
+    await user.keyboard('{ArrowDown}{ArrowDown}{Control>}z{/Control}');
+    expect(cell('Item 1', ACTIVE)).toHaveTextContent('Yes');
+    expect(cell('Item 1', ACTIVE)).toHaveFocus();
+    expect(note()).toContain('Undone cells: 1');
+  });
+
+  it('W06.1, D35: a cell another one blocks is read-only, says why, and Tab passes it', async () => {
+    const { user } = await renderGrid([demoRow(1, { active: false, quantity: '' }), demoRow(2)]);
+    await user.click(cell('Item 1', 1));
+    await user.keyboard('{Tab}');
+    expect(cell('Item 1', CATEGORY)).toHaveFocus();
+    await user.keyboard('{ArrowLeft}5');
+    expect(screen.queryByRole('textbox', { name: 'Quantity, Item 1' })).toBeNull();
+    expect(cell('Item 1', QUANTITY)).toHaveAttribute('aria-readonly', 'true');
+    expect(described(cell('Item 1', QUANTITY))).toBe('Active');
+  });
+
+  it('W06.2: a text of several lines breaks with Alt+Enter; its column was hidden', async () => {
+    const { user } = await renderGrid();
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Note' }));
+    await user.click(cell('Item 1', 6));
+    await user.keyboard('a{Alt>}{Enter}{/Alt}b{Enter}');
+    expect(demoTable.edits?.stateOf(demoRow(1)).valueOf('note')).toBe('a\nb');
+  });
+
+  it('W06.2: a range is pasted from the active cell on as one step; what does not fit is counted', async () => {
+    const { user } = await renderGrid([demoRow(1), demoRow(2, { active: false, quantity: '' })],
+      { user: testUser({ language: 'de' }), storedLanguage: 'de' });
+    await user.click(cell('Item 1', QUANTITY));
+    await paste('1.234,5\tdrinks\tVegan; Organic\tnein\tzu viel\r\n7\tBread\r\n8\r\n');
+    expect(cell('Item 1', CATEGORY)).toHaveTextContent('Drinks');
+    expect(cell('Item 1', TAGS)).toHaveTextContent('Vegan, Organic');
+    expect(cell('Item 1', ACTIVE)).toHaveTextContent('Nein');
+    expect(cell('Item 2', QUANTITY)).toHaveTextContent('');
+    expect(note()).toContain('Eingefügte Zellen: 4; außerhalb der Tabelle: 2; nicht änderbar: 2');
+    await user.keyboard('{Control>}z{/Control}');
+    expect(demoTable.edits?.changeCount.value).toBe(0);
+  });
+
+  it('W06.2: Ctrl+C copies the cell as it is edited', async () => {
+    const { user } = await renderGrid([demoRow(1, { quantity: '1234.5' })]);
+    await user.click(cell('Item 1', QUANTITY));
+    const setData = vi.fn();
+    await fireEvent.copy(cell('Item 1', QUANTITY), { clipboardData: { setData } });
+    expect(setData).toHaveBeenCalledWith('text/plain', '1234.5');
+    await user.keyboard('{ArrowUp}');
+    await fireEvent.copy(document.activeElement as Element, { clipboardData: { setData } });
+    expect(setData).toHaveBeenCalledTimes(1);
+  });
+
+  it('W06.3: rows are selected one by one, as a range, by Shift+Space or all; leaving the page drops them', async () => {
+    const { user } = await renderGrid();
+    const selected = () => screen.getAllByRole('row', { selected: true }).map((entry) =>
+      within(entry).getByRole('rowheader').textContent.trim());
+    await user.click(screen.getByRole('checkbox', { name: 'Select Item 1' }));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Item 3' }));
+    await user.keyboard('{/Shift}');
+    expect(selected()).toEqual(['Item 1', 'Item 2', 'Item 3']);
+    await user.click(cell('Item 2', QUANTITY));
+    await user.keyboard('{Shift>} {/Shift}');
+    expect(selected()).toEqual(['Item 1', 'Item 3']);
+    await user.click(screen.getByRole('checkbox', { name: 'Select all rows' }));
+    expect(selected()).toHaveLength(5);
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await settle();
+    expect(screen.queryAllByRole('row', { selected: true })).toEqual([]);
+  });
+
+  it('W06.3: a field is set for the selection as one step; a row that cannot take it is counted', async () => {
+    const { user } = await renderGrid();
+    const bar = within(screen.getByRole('form', { name: 'Set a field for the selection' }));
+    const set = async (field: string, action: () => Promise<void>) => {
+      await user.selectOptions(bar.getByLabelText('Field'), field);
+      await action();
+      await user.click(bar.getByRole('button', { name: 'Apply to selection' }));
+    };
+    expect(bar.getByRole('button', { name: 'Apply to selection' })).toBeDisabled();
+    expect(within(bar.getByLabelText('Field')).queryByRole('option', { name: 'Name' })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Select all rows' }));
+    await set('Category', () => user.selectOptions(bar.getByLabelText('New value'), 'Drinks'));
+    expect(note()).toContain('“Category” set in rows: 4; not possible in: 1');
+    expect(cell('Item 3', CATEGORY)).toHaveTextContent('Bread');
+    await set('Active', () => user.selectOptions(bar.getByLabelText('New value'), 'No'));
+    await set('Quantity', () => user.type(bar.getByLabelText('New value'), '3'));
+    expect(note()).toContain('“Quantity” set in rows: 0; not possible in: 5');
+    await set('Note', () => user.type(bar.getByLabelText('New value'), 'x'));
+    expect(demoTable.edits?.stateOf(demoRow(2)).valueOf('note')).toBe('x');
+    expect(demoTable.edits?.canUndo.value).toBe(true);
+  });
+
+  it('W06.3, FM-K-4: tags are added to and removed from those a row has, or replace them', async () => {
+    const { user } = await renderGrid([demoRow(1, { tags: ['7'] }), demoRow(2, { tags: ['8'] })]);
+    const bar = within(screen.getByRole('form', { name: 'Set a field for the selection' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all rows' }));
+    await user.selectOptions(bar.getByLabelText('Field'), 'Categories');
+    const apply = () => user.click(bar.getByRole('button', { name: 'Apply to selection' }));
+    await user.click(bar.getByText('0 chosen'));
+    await user.click(bar.getByLabelText('Organic'));
+    await apply();
+    expect([cell('Item 1', TAGS), cell('Item 2', TAGS)].map(({ textContent }) => textContent.trim()))
+      .toEqual(['Vegan, Organic', 'Organic']);
+    await user.selectOptions(bar.getByLabelText('Action'), 'Remove');
+    await apply();
+    expect(cell('Item 1', TAGS)).toHaveTextContent('Vegan');
+    expect(cell('Item 2', TAGS)).toHaveTextContent('');
+    await user.selectOptions(bar.getByLabelText('Action'), 'Replace');
+    await apply();
+    expect(cell('Item 1', TAGS)).toHaveTextContent('Organic');
+  });
+
+  it('W06.4: changes survive paging; the list of problems leads to a cell off the page and in a hidden column', async () => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', QUANTITY));
+    await paste('-1');
+    demoTable.edits?.set([{ row: demoRow(1), column: 'note', value: 'x' }]);
+    demoTable.edits?.answered([{ row: 1, column: 'note', message: { code: 'X', text: 'Not this note', language: 'en' } }]);
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await settle();
+    expect(screen.queryByRole('rowheader', { name: 'Item 1' })).toBeNull();
+    expect(screen.getByText('Cells to check: 2')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Item 1, Note: Not this note' }));
+    expect(cell('Item 1', 6)).toHaveFocus();
+    expect(described(cell('Item 1', 6))).toMatch(/^Not this note.*Changed, before: empty$/);
+    expect(screen.getByText('Only the rows with open changes are shown.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Name' }), 'not sorted here').toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getByRole('rowheader', { name: 'Item 6' })).toBeVisible();
+  });
+
+  it('W06.4: another user\'s value can be taken over, the changes of a deleted row dropped', async () => {
+    const { user } = await renderGrid();
+    demoTable.edits?.set([{ row: demoRow(1), column: 'quantity', value: '5' }, { row: demoRow(2), column: 'quantity', value: '6' }]);
+    demoTable.edits?.rebase([demoRow(1, { version: 2, quantity: '8' })]);
+    demoTable.edits?.markGone([2]);
+    await settle();
+    expect(screen.getByRole('button', { name: 'Item 1, Quantity: Someone else has changed this value to: 8' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /^Item 2: Someone else has deleted/ }));
+    expect(cell('Item 2', 1)).toHaveFocus();
+    expect(described(cell('Item 2', 1))).toBe('Someone else has deleted this entry.');
+    await user.click(screen.getByRole('button', { name: 'Take the other value: Item 1, Quantity' }));
+    expect(cell('Item 1', QUANTITY)).toHaveTextContent('8');
+    await user.click(screen.getByRole('button', { name: 'Drop its changes' }));
+    expect(demoTable.edits?.changeCount.value).toBe(0);
+  });
+
+  it('W06.1, Q-UX-2: a set of columns is shown, named, remembered and deleted', async () => {
+    const { user, server } = await renderGrid();
+    const sets = () => screen.getByLabelText('Column set');
+    const heads = () => within(grid()).getAllByRole('columnheader').slice(1).map(({ textContent }) => textContent.trim());
+    await user.selectOptions(sets(), 'Edit item');
+    expect(heads()).toEqual(['Name', 'Quantity']);
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Note' }));
+    await user.click(screen.getByRole('button', { name: 'Save as set' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.type(dialog.getByRole('textbox'), 'edit ITEM');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(dialog.getByText('There is already a set with this name.')).toBeVisible();
+    await user.clear(dialog.getByRole('textbox'));
+    await user.type(dialog.getByRole('textbox'), 'Mine');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(sets()).getByRole('option', { name: 'Mine', selected: true })).toBeInTheDocument();
+    await flushViewSaves();
+    expect(server.views.get(VIEW)?.content).toMatchObject({ columnSets: [{ name: 'Mine', columns: ['name', 'quantity', 'note'] }] });
+    await user.click(screen.getByRole('button', { name: 'Delete set' }));
+    await settle();
+    expect(within(sets()).queryByRole('option', { name: 'Mine' })).toBeNull();
+    expect(document.body).not.toHaveFocus();
+    await flushViewSaves();
+    expect(server.views.get(VIEW)?.content).not.toHaveProperty('columnSets');
+  });
+
+  it('W06.1, Q-UX-2: a remembered set is offered again without columns that are gone; one that finds no room is refused', async () => {
+    const large = Array.from({ length: 70 }, (_, index) => ({ name: `${index} ${'x'.repeat(30)}`, columns: ['name', 'gone'] }));
+    const { user } = await renderGrid(undefined, { before: (server) => {
+      server.views.set(VIEW, { version: 1, content: { columnSets: [...large, { name: 'Bad' }, 7] } });
+    } });
+    expect(screen.queryByRole('option', { name: 'Bad' })).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Column set'), `0 ${'x'.repeat(30)}`);
+    expect(within(grid()).getAllByRole('columnheader')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Note' }));
+    await user.click(screen.getByRole('button', { name: 'Save as set' }));
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'y'.repeat(40));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('There is no room for another set. Please delete one first.')).toBeVisible();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

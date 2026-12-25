@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { serverFieldMessage } from '@/shared/form';
+import { DEMO_COLUMNS, DEMO_RULES, demoRow, type DemoRow } from '@/test/demo/demoGrid';
+import type { GridValue } from './columns';
+import { useGridEdits } from './edits';
+
+const ROW = demoRow(1);
+
+function table() {
+  const edits = useGridEdits<DemoRow>({ columns: DEMO_COLUMNS, rowKey: ({ id }) => id,
+    versionOf: ({ version }) => version, rules: () => DEMO_RULES, valuesOf: () => undefined });
+  return { edits, set: (column: string, value: GridValue, row = ROW) => edits.set([{ row, column, value }]),
+    changes: (row = ROW) => Object.fromEntries(edits.stateOf(row).changes) };
+}
+
+describe('the open changes of an editable table (W06.2, W06.4)', () => {
+  it('W06.4: a cell is changed while its value differs from the loaded one', () => {
+    const { edits, set, changes } = table();
+    set('quantity', '5');
+    set('tags', ['7', '8']);
+    expect(changes()).toEqual({ quantity: '5', tags: ['7', '8'] });
+    expect(edits.changeCount.value).toBe(2);
+    set('quantity', '1');
+    set('tags', []);
+    expect(edits.changed.value).toEqual([]);
+  });
+
+  it('W06.2: undo takes back one step after another, a pasted range as one', () => {
+    const { edits, set, changes } = table();
+    const other = demoRow(2);
+    set('quantity', '5');
+    edits.set([{ row: ROW, column: 'quantity', value: '6' }, { row: other, column: 'name', value: 'New' }]);
+    set('quantity', '6'); // no change, no step
+    expect(edits.undo()).toEqual([{ row: 1, column: 'quantity' }, { row: 2, column: 'name' }]);
+    expect([changes(), changes(other)]).toEqual([{ quantity: '5' }, {}]);
+    edits.undo();
+    expect([changes(), edits.canUndo.value, edits.undo()]).toEqual([{}, false, []]);
+  });
+
+  it('W06.1, D35: a value another cell rules out is emptied with it and comes back with it', () => {
+    const { edits, set, changes } = table();
+    set('quantity', '5');
+    set('active', false);
+    expect(changes()).toEqual({ quantity: '', active: false });
+    expect(edits.stateOf(ROW).blocks.has('quantity')).toBe(true);
+    expect(set('quantity', '7')).toEqual({ blocked: 1 });
+    set('active', true);
+    expect(changes()).toEqual({ quantity: '5' });
+    // both at once: judged with all changes made
+    const inactive = demoRow(2, { active: false, quantity: '' });
+    expect(edits.set([{ row: inactive, column: 'quantity', value: '3' }, { row: inactive, column: 'active', value: true }]))
+      .toEqual({ blocked: 0 });
+  });
+
+  it('W06.4: rules and unreadable input mark a cell; a message of the server goes when the cell changes', () => {
+    const { edits, set } = table();
+    const codes = () => Object.fromEntries([...edits.stateOf(ROW).errors].map(([key, found]) => [key,
+      found.map(({ code }) => code)]));
+    edits.set([{ row: ROW, column: 'quantity', value: { invalid: 'x' } }, { row: ROW, column: 'name', value: '' },
+      { row: ROW, column: 'category', value: { invalid: 'Fish' } }, { row: ROW, column: 'active', value: { invalid: 'y' } }]);
+    expect(codes()).toEqual({ quantity: ['NOT_A_NUMBER'], name: ['REQUIRED'], category: ['UNKNOWN_CHOICE'],
+      active: ['NOT_A_BOOLEAN'] });
+    expect(edits.stateOf(ROW).invalid).toBe(true);
+    edits.undo();
+    set('quantity', '5');
+    const message = serverFieldMessage({ field: 'x', code: 'TAKEN', message: 'Taken' }, 'en');
+    edits.answered([{ row: 1, column: 'quantity', message }, { row: 1, column: 'quantity', message }]);
+    expect([codes(), edits.stateOf(ROW).invalid]).toEqual([{ quantity: ['TAKEN', 'TAKEN'] }, false]);
+    set('quantity', '6');
+    expect(codes()).toEqual({});
+    edits.answered([{ row: 1, column: 'quantity', message }]);
+    edits.answered([]);
+    expect(codes()).toEqual({});
+  });
+
+  it('W06.4: saved rows are the new state, also under the rows the list still holds; others stay open', () => {
+    const { edits, set, changes } = table();
+    const other = demoRow(2);
+    set('quantity', '5');
+    set('name', 'New', other);
+    edits.accept([{ ...ROW, version: 1, quantity: '5' }]);
+    expect(changes()).toEqual({});
+    expect(edits.stateOf(ROW).valueOf('quantity')).toBe('5');
+    expect(edits.rowOf(1)?.version).toBe(1);
+    expect(edits.undo()).toEqual([{ row: 2, column: 'name' }]);
+    set('quantity', '8');
+    expect(edits.changed.value[0]?.row.version).toBe(1);
+  });
+
+  it('W06.4: on a newer state the input stays, the rest follows, and a cell both changed is a conflict', () => {
+    const { edits, set, changes } = table();
+    set('quantity', '5');
+    set('note', 'mine');
+    const theirs = { ...ROW, version: 3, quantity: '9', name: 'Theirs' };
+    expect(edits.rebase([theirs])).toEqual([{ row: 1, column: 'name' }]);
+    const state = edits.stateOf(ROW);
+    expect([changes(), [...state.conflicts], state.row.version, state.valueOf('name')])
+      .toEqual([{ quantity: '5', note: 'mine' }, ['quantity'], 3, 'Theirs']);
+    set('quantity', '9');
+    expect(edits.stateOf(ROW).conflicts.size).toBe(0);
+    expect(edits.rebase([ROW])).toEqual([]); // older than what is known
+  });
+
+  it('W06.4: a deleted row keeps its changes until they are dropped; discard drops everything', () => {
+    const { edits, set } = table();
+    set('quantity', '5');
+    edits.markGone([1, 99]);
+    expect(edits.stateOf(ROW).gone).toBe(true);
+    edits.drop(1);
+    expect([edits.changeCount.value, edits.canUndo.value]).toEqual([0, false]);
+    set('quantity', '5');
+    edits.discard();
+    expect([edits.changeCount.value, edits.canUndo.value]).toEqual([0, false]);
+  });
+});

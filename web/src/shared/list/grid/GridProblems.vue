@@ -1,0 +1,133 @@
+<script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
+import { computed, useId } from 'vue';
+import { useStoredMessages, type StoredFieldMessage } from '@/shared/form';
+import { useFormat } from '@/shared/format';
+import { useText } from '@/shared/i18n';
+import { UiButton } from '@/shared/ui';
+import type { FilterDefinitions } from '../filters';
+import { inputText } from './cellText';
+import type { GridColumn } from './columns';
+import type { EditableTable } from './editableTable';
+import type { RowState } from './edits';
+
+/**
+ * W06.4: every cell that keeps the changes from being saved, also in rows and columns that are not on the page; each
+ * entry leads to its cell. A value someone else has changed can be taken over here, and the changes of a row that no
+ * longer exists can be dropped. The slot says what happened; `headingId` takes the focus.
+ */
+const props = defineProps<{ grid: EditableTable<Row, F, S>; headingId: string }>();
+defineSlots<{ default: () => unknown }>();
+const { t } = useText();
+const format = useFormat();
+const messages = useStoredMessages();
+const id = useId();
+/** More are not read one by one; correcting some brings up the next. */
+const SHOWN = 50;
+
+interface Problem {
+  key: string;
+  text: string;
+  state: RowState<Row>;
+  row: number;
+  /** Absent: the whole row. */
+  column?: GridColumn<Row, S> | undefined;
+  conflict?: boolean;
+}
+
+function errorText(errors: readonly StoredFieldMessage[]): string {
+  return messages.fieldMessages(errors).map(({ message }) => message).join(' ');
+}
+
+function problemsOf(state: RowState<Row>): Problem[] {
+  const row = props.grid.keyOf(state.row);
+  const name = props.grid.nameOf(state.row);
+  if (state.gone) {
+    return [{ key: String(row), row, state, text: t('web.grid.problem.gone', [name]) }];
+  }
+  return props.grid.allColumns.flatMap((column): Problem[] => {
+    const errors = state.errors.get(column.key);
+    const at = [name, t(column.label)];
+    const entry = { key: `${row}-${column.key}`, row, state, column };
+    if (errors !== undefined) {
+      return [{ ...entry, text: t('web.grid.problem.cell', [...at, errorText(errors)]) }];
+    }
+    const theirs = inputText(column, column.read(state.row), props.grid.language.value, state.row);
+    return state.conflicts.has(column.key) ? [{ ...entry, conflict: true,
+      text: t('web.grid.problem.cell', [...at, t('web.grid.conflict', [theirs || t('web.grid.empty')])]) }] : [];
+  });
+}
+
+const problems = computed(() => props.grid.edits.changed.value.flatMap(problemsOf));
+
+function open({ row, column }: Problem): void {
+  void props.grid.goTo({ row, column: (column ?? props.grid.allColumns[0])?.key ?? '' });
+}
+
+/** The entry goes with its button: the focus stays in the list. */
+function takeTheirs({ state, column }: Problem): void {
+  if (column !== undefined) {
+    props.grid.edits.set([{ row: state.row, column: column.key, value: column.read(state.row) }]);
+  }
+  document.getElementById(props.headingId)?.focus();
+}
+
+function drop({ row }: Problem): void {
+  props.grid.edits.drop(row);
+  document.getElementById(props.headingId)?.focus();
+}
+</script>
+
+<template>
+  <section class="grid-problems" :aria-labelledby="headingId">
+    <div :id="headingId" class="grid-problems__heading" tabindex="-1"><slot /></div>
+    <p v-if="problems.length > 0" :id="`${id}-count`" class="grid-problems__count">
+      {{ t('web.grid.problem.count', [format.number(problems.length)]) }}
+    </p>
+    <ul v-if="problems.length > 0" class="grid-problems__list" :aria-labelledby="`${id}-count`">
+      <li v-for="problem in problems.slice(0, SHOWN)" :key="problem.key">
+        <button type="button" class="grid-problems__link" @click="open(problem)">{{ problem.text }}</button>
+        <UiButton v-if="problem.conflict" variant="quiet" :label="t('web.grid.problem.take')"
+          :aria-label="t('web.grid.problem.takeAt', [grid.nameOf(problem.state.row), problem.column === undefined ? '' : t(problem.column.label)])"
+          @click="takeTheirs(problem)" />
+        <UiButton v-if="problem.state.gone" variant="quiet" :label="t('web.grid.problem.drop')"
+          @click="drop(problem)" />
+      </li>
+      <li v-if="problems.length > SHOWN">{{ t('web.grid.problem.more', [format.number(problems.length - SHOWN)]) }}</li>
+    </ul>
+  </section>
+</template>
+
+<style scoped>
+.grid-problems {
+  padding: var(--app-space-3) var(--app-space-4);
+  background: var(--app-surface);
+  border: 2px solid var(--app-error);
+  border-radius: var(--app-radius);
+}
+
+.grid-problems__heading {
+  font-weight: 650;
+}
+
+.grid-problems__count {
+  margin: var(--app-space-2) 0 0;
+}
+
+.grid-problems__list {
+  max-height: 14rem;
+  padding-inline-start: var(--app-space-4);
+  margin: 0;
+  overflow-y: auto;
+}
+
+.grid-problems__link {
+  padding: var(--app-space-1) 0;
+  font: inherit;
+  color: var(--app-link);
+  text-align: start;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+</style>
