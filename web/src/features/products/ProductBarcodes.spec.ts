@@ -252,6 +252,20 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
     expect(changesSent(server)).toHaveLength(0);
   });
 
+  it.each(['Barcode', 'Amount', 'Note'])(
+    'W04.4, FM-P-4: a scan 300 ms after another into "%s" replaces its code, nothing stays in the field', async (name) => {
+      const { user, server, field, contents } = await openFilled();
+      field(name).focus();
+      await user.keyboard('40000002{Enter}');
+      await settle();
+      field(name).focus();
+      pause(300);
+      await user.keyboard(`${CODE}{Enter}`);
+      await settle();
+      expect(contents()).toEqual([CODE, ...FILLED.slice(1)]);
+      expect(changesSent(server)).toHaveLength(0);
+    });
+
   it('W04.4, FM-P-4: a scan replaces a code typed by hand and not looked up', async () => {
     const { user, server, code, contents } = await openFilled();
     keysEvery(PERSON);

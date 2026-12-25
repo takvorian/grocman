@@ -62,6 +62,30 @@ describe('a hand scanner (W04.4, FM-P-4)', () => {
     expect(scanned).toHaveBeenCalledExactlyOnceWith('40000002', expect.any(Number));
   });
 
+  it('W04.4, W27.1: right after a whole scan the next one may follow, also behind a second Enter', () => {
+    const { send, scanned, wait } = listen();
+    send([...'40000001', 'Enter']);
+    wait(20);
+    send([...'40000002', 'Enter', 'Enter']);
+    wait(290);
+    expect(send([...'40000003', 'Enter']).at(-1)).toBe('scanned');
+    expect(scanned.mock.calls.map(([code]) => code)).toEqual(['40000001', '40000002', '40000003']);
+  });
+
+  it('W04.4, W27.1: right after a scan, what a person types and a scan that stalls are none', () => {
+    const { send, scanned, wait } = listen();
+    send([...'40000001', 'Enter']);
+    send([...'500', 'Enter'], 120); // typed by hand
+    send([...'40000002', 'Enter']);
+    wait(1000);
+    send([...'40000003', 'Enter']);
+    wait(100);
+    send([...'4000']);
+    wait(200);
+    expect(send([...'0004567', 'Enter']).at(-1)).toBe('following');
+    expect(scanned.mock.calls.map(([code]) => code)).toEqual(['40000001', '40000003']);
+  });
+
   it('W04.4: typing by hand, few characters, a held key, shortcuts and a changed focus are none', () => {
     const { send, scanned, wait } = listen();
     const other = new EventTarget();

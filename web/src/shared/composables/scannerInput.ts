@@ -2,7 +2,8 @@
 const MAX_GAP_MS = 50;
 /**
  * No key came for this long before a scan. A shorter pause is one inside a scan that stalled: what follows is the rest
- * of a code, never a code.
+ * of a code, never a code. Only right after the Enter of a whole scan nothing is left to come: there the next scan may
+ * follow at once.
  */
 const QUIET_BEFORE_MS = 500;
 /** Shorter than any code of a package: so few keys can be pressed at once by accident. */
@@ -54,13 +55,15 @@ export function putBack({ element, text }: InputContent): void {
  * W04.4, FM-P-4: tells a hand scanner from typing: it sends the characters faster than anyone types, then Enter. Give
  * it every `keydown`; at the Enter of a scan it calls `scanned` with the code and the state before the scan. It takes
  * the whole scan or nothing: one that stalled is not recognised, and what arrived stays where it was typed. Used by the
- * dialog of a barcode and the print list of the labels (W27.1).
+ * dialog of a barcode, the print list of the labels (W27.1) and their dialogs, which take no scan (`ScanGuard`).
  */
 export function scannerInput<S>({ before, scanned, isBlocked }: ScannerOptions<S>): (event: KeyboardEvent) => ScannerKey {
   let burst: { code: string; target: EventTarget | null; before: S } | undefined;
   let lastKey = Number.NEGATIVE_INFINITY;
   let lastCharacter: { time: number; target: EventTarget | null } | undefined;
   let wasBlocked = false;
+  /** Nothing but Enter came since the Enter of a scan (some scanners send two). */
+  let isScanOver = false;
 
   return (event) => {
     if (MODIFIERS.includes(event.key)) {
@@ -69,6 +72,8 @@ export function scannerInput<S>({ before, scanned, isBlocked }: ScannerOptions<S
     const { key, target, timeStamp: time } = event;
     const pause = time - lastKey;
     lastKey = time;
+    const mayBegin = pause > QUIET_BEFORE_MS || isScanOver;
+    isScanOver &&= key === 'Enter';
     wasBlocked = isBlocked() || (wasBlocked && pause <= MAX_GAP_MS);
     const running = !wasBlocked && !event.repeat && pause <= MAX_GAP_MS && burst?.target === target ? burst : undefined;
     burst = undefined;
@@ -80,6 +85,7 @@ export function scannerInput<S>({ before, scanned, isBlocked }: ScannerOptions<S
       if (running === undefined || running.code.length < MIN_LENGTH) {
         return kind;
       }
+      isScanOver = true;
       scanned(running.code, running.before);
       return 'scanned';
     }
@@ -90,7 +96,7 @@ export function scannerInput<S>({ before, scanned, isBlocked }: ScannerOptions<S
     lastCharacter = { time, target };
     if (running !== undefined) {
       burst = { ...running, code: running.code + key };
-    } else if (pause > QUIET_BEFORE_MS) {
+    } else if (mayBegin) {
       burst = { code: key, target, before: before(target) };
     }
     return kind;
