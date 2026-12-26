@@ -46,6 +46,17 @@ describe('licences of the dependencies (D10)', () => {
       expect(problemsOf(lockOf(name, version, 'MIT'))).toEqual([]);
     });
 
+  it.each([
+    ['a renamed package', 'node_modules/harmless', '@primeui/themes', '1.0.0', '@primeui/themes@1.0.0: proprietary PrimeUI package (D10)'],
+    ['a renamed PrimeVue', 'node_modules/harmless', 'primevue', '5.0.0', 'primevue@5.0.0: PrimeVue 5 or later is proprietary (D10)'],
+    ['a package below another', 'node_modules/vue/node_modules/@primeui/themes', undefined, '1.0.0',
+      '@primeui/themes@1.0.0: proprietary PrimeUI package (D10)'],
+    ['a renamed package below another', 'node_modules/vue/node_modules/harmless', '@primeui/themes', '1.0.0',
+      '@primeui/themes@1.0.0: proprietary PrimeUI package (D10)'],
+  ])('D10: %s is refused under its own name', (_what, path, name, version, problem) => {
+    expect(problemsOf({ packages: { [path]: { name, version, license: 'MIT' } } })).toEqual([problem]);
+  });
+
   it('D10: the check runs however its folder was reached, also through a link', () => {
     const folder = mkdtempSync(join(tmpdir(), 'grocman-licences-'));
     onTestFinished(() => rmSync(folder, { recursive: true }));
