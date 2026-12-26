@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { settle } from '@/test/app';
 import { arrivalAt, pageHas } from '@/test/events';
 import { problem } from '@/test/masterData/masterDataServer';
-import { holdAnswers, plain, replace, sent } from '@/test/pageActions';
+import { expectBusyWithFocus, holdAnswers, plain, replace, sent } from '@/test/pageActions';
 import {
   code, created, focused, handScanner, lookupsOf, MILK, name, open, openWithChocolate, pageShows, searchFor, valued,
 } from '@/test/products/creationPage';
@@ -181,11 +181,16 @@ describe('step 1: the barcode (W05.1)', () => {
   });
 
   it('W05.1, FM-P-5: the barcode can be added to a similar product instead of creating one', async () => {
-    const { user, state, server } = await open({ arrange: (_state, _server, { known }) => {
+    const held = holdAnswers('POST', `${PRODUCTS_PATH}/1/barcodes`);
+    const { user, state, server } = await open({ before: held.before, arrange: (_state, _server, { known }) => {
       known.set(CHOCOLATE, { ...chocolate(), name: 'Whole Milk' });
     } });
     await searchFor(user, CHOCOLATE);
     await user.click(await screen.findByRole('button', { name: 'Add the barcode to “Milk”' }));
+    await waitFor(() => expect(server.requestsTo('POST', `${PRODUCTS_PATH}/1/barcodes`)).toHaveLength(1));
+    await settle();
+    expectBusyWithFocus(button('Add the barcode to “Milk”')); // Q-UX-1
+    held.open();
     await pageShows(`The barcode ${CHOCOLATE} now belongs to “Milk”.`);
     expect(state.barcodes.at(-1)).toMatchObject({ productId: 1, barcode: CHOCOLATE, amount: 100, unitId: 1 });
     expect(created(server)).toHaveLength(0);

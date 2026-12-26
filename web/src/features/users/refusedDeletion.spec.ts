@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, settle } from '@/test/app';
 import { onPage, pageBecomes, routeIs, titleShown } from '@/test/events';
 import { problemResponse, testUser } from '@/test/fakeServer';
-import { sent } from '@/test/pageActions';
+import { expectBusyWithFocus, expectReady, sent } from '@/test/pageActions';
 import { reportRejectionsToWindow } from '@/test/rejections';
 import { defaultState, installUsersServer, type UsersState } from '@/test/usersServer';
 
@@ -96,6 +96,20 @@ describe.each([['W24.1: a user', USER_PAGE], ['W24.3: a role', ROLE_PAGE]])(
       expect(await screen.findByRole('button', { name: 'Reload' })).toBeInTheDocument();
       expect(await sent(app.server.requestsTo(page.save, page.api)[0])).toMatchObject({ version: 0 });
       expect(app.field).toHaveValue(`${page.shown} typed`);
+    });
+
+    it(`Q-UX-1, ${name}: while the deletion runs its button is busy and has the focus`, async () => {
+      let refuse: () => void = () => undefined;
+      const app = await open(page, () => new Promise((resolve) => {
+        refuse = () => resolve(problemResponse(409, 'IN_USE', 'It cannot be deleted.'));
+      }));
+      await app.confirmDeletion();
+      await vi.waitFor(() => expect(app.server.requestsTo('DELETE', page.api)).toHaveLength(1));
+      await settle();
+      expectBusyWithFocus(screen.getByRole('button', { name: 'Delete' }));
+      refuse();
+      await screen.findByText('It cannot be deleted.');
+      await vi.waitFor(() => expectReady(screen.getByRole('button', { name: 'Delete' })));
     });
 
     it.each([[409, 'IN_USE'], [422, 'NOT_DELETABLE']])(

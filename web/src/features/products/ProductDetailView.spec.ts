@@ -4,7 +4,7 @@ import { defineComponent, h } from 'vue';
 import { settle } from '@/test/app';
 import { arrivalAt, pageBecomes, titleShown } from '@/test/events';
 import { switchLanguage } from '@/test/languageSwitch';
-import { answerDeletion, expectReady, holdAnswers, lastQuery, plain, replace, sent } from '@/test/pageActions';
+import { answerDeletion, expectBusyWithFocus, expectReady, holdAnswers, lastQuery, plain, replace, sent } from '@/test/pageActions';
 import {
   button, check, choice, expectFocusOnPage, optionsOf, READER, renderProduct, renderProducts, section, text, WRITER,
 } from '@/test/products/productPages';
@@ -546,6 +546,29 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     expect(await sent(server.requestsTo('PUT', path)[0])).toEqual({ ...sentOf(stew), active: false });
   });
 
+  it('Q-UX-1, W04.7: while the product is deactivated its button is busy and has the focus; other actions only block it', async () => {
+    const held = holdAnswers('PUT', `${PRODUCTS_PATH}/1`);
+    const { user, server, path, stored } = await edit(1, 'Milk', { before: held.before });
+    await user.type(text('Description'), ' 1 l');
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', path)).toHaveLength(1));
+    expect(button('Deactivate')).toBeDisabled();
+    expect(button('Deactivate')).not.toHaveAttribute('aria-busy');
+    held.open();
+    await vi.waitFor(() => expectReady(button('Deactivate')));
+    const again = holdAnswers('PUT', path);
+    again.before(server);
+    await user.click(button('Deactivate'));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', path)).toHaveLength(2));
+    await settle();
+    expectBusyWithFocus(button('Deactivate'));
+    await user.click(button('Deactivate'));
+    again.open();
+    await vi.waitFor(() => expect(stored().active).toBe(false));
+    expect(server.requestsTo('PUT', path)).toHaveLength(2);
+    await expectFocusOnPage();
+  });
+
   it('W04.7, W00.7: someone else changed the product under a form with input: the refusal says so, the next try succeeds',
     async () => {
       const { user, stored } = await edit(1, 'Milk');
@@ -607,7 +630,7 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     await user.click(button('Deactivate'));
     await vi.waitFor(() => expect(held).toBe(1));
     Object.assign(stored(), { name: 'Milk B', version: 5 });
-    await vi.waitFor(() => expect(button('Deactivate')).toBeEnabled());
+    await vi.waitFor(() => expectReady(button('Deactivate')));
     await user.click(button('Deactivate'));
     await titleShown('Milk B');
     release();

@@ -64,7 +64,7 @@ const earlier = shallowRef<Earlier>();
 /** Set by a save that found such a product. */
 let hasFoundEarlier = false;
 /** Set when a save starts: what follows it. */
-let opensProduct = true;
+const opensProduct = ref(true);
 let takeover: Takeover | undefined;
 
 const unknownOwner: Validator = (value) => (lookup.answer.value?.product !== undefined
@@ -250,7 +250,7 @@ async function save(values: CreationForm): Promise<Product> {
     hasFoundEarlier = true;
     throw ApiError.aborted(); // the notice says it, not the form
   }
-  if (opensProduct && created.takeover !== undefined) {
+  if (opensProduct.value && created.takeover !== undefined) {
     const missing = await followUps.run(created.product, created.takeover, false);
     if (!followUps.isInterrupted()) { // else they are kept for the user; the next one must not read them
       missing.forEach(noticeMissing);
@@ -283,7 +283,7 @@ async function submit(stays: boolean): Promise<void> {
     return;
   }
   lookup.cancel();
-  opensProduct = !stays;
+  opensProduct.value = !stays;
   takeover = plannedTakeover();
   hasFoundEarlier = false;
   const planned = takeover;
@@ -330,15 +330,19 @@ function leaveWith({ id, name }: RecordRef): void {
 
 /** FM-P-5: the barcode belongs to a product there is already. */
 const changes = useRecordChanges({ refresh: () => Promise.resolve() });
+const attaching = ref<number>();
 async function attach(product: RecordRef): Promise<void> {
   if (given.isEdited(PACKAGE.barcode) && !await confirmDiscard()) {
     return;
   }
   const attached = code.value;
   let isAttached = false;
+  attaching.value = product.id;
   await changes.run(async () => {
     await createBarcode(product.id, { barcode: attached, ...contentBody(form.values.barcodes[0]) });
     isAttached = true;
+  }).finally(() => {
+    attaching.value = undefined;
   });
   if (!isAttached) {
     return;
@@ -410,7 +414,7 @@ defineExpose({
             <UiButton :label="t('web.lookup.search')" :disabled="form.busy.value" @click="search()" />
           </div>
         </div>
-        <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value"
+        <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value" :attaching="attaching"
           @again="search(true)" @cancel="cancelSearch" @attach="attach" @use="use" />
         <RecordMessage :changes="changes" />
       </ProductSection>
@@ -432,9 +436,10 @@ defineExpose({
     <div :class="['product-creation__actions', DIALOG_ACTIONS_CLASS]">
       <span class="product-creation__note">{{ called ? t('web.lookup.saveKey') : t('web.lookup.nextKey') }}</span>
       <UiButton variant="secondary" :label="t('web.form.cancel')" @click="emit('cancel')" />
-      <UiButton v-if="!called" variant="secondary" :label="t('web.lookup.saveNext')" :busy="form.busy.value"
-        :aria-keyshortcuts="SAVE_KEYS" @click="submit(true)" />
-      <UiButton type="submit" :label="t('web.form.save')" :busy="form.busy.value" />
+      <UiButton v-if="!called" variant="secondary" :label="t('web.lookup.saveNext')"
+        :busy="form.busy.value && !opensProduct" :blocked="form.busy.value" :aria-keyshortcuts="SAVE_KEYS" @click="submit(true)" />
+      <UiButton type="submit" :label="t('web.form.save')" :busy="form.busy.value && opensProduct"
+        :blocked="form.busy.value" />
     </div>
     <UiLiveRegion :announcer="announcer" />
   </form>

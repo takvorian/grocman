@@ -4,7 +4,7 @@ import { settle } from '@/test/app';
 import { appeared, arrivalAt, pageBecomes } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
-import { holdAnswers, replace, sent } from '@/test/pageActions';
+import { expectBusyWithFocus, holdAnswers, replace, sent } from '@/test/pageActions';
 import {
   code, created, focused, handScanner, name, open, openWithChocolate, pageShows, searchFor, valued,
 } from '@/test/products/creationPage';
@@ -297,11 +297,28 @@ describe('after "save & next" (W05.5)', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(created(server)).toHaveLength(1));
     await settle();
-    expect(button('Save & next')).toHaveFocus();
+    expectBusyWithFocus(button('Save & next'));
+    expect(button('Save')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Save')).not.toHaveAttribute('aria-busy');
     await user.click(button('Save & next'));
+    await user.click(button('Save'));
     held.open();
     await pageShows('“Milk chocolate” has been created');
     expect(created(server)).toHaveLength(1);
+  });
+
+  it('Q-UX-1, W05.5: "Save & next" by its keys while the focus is on "Save": it stays there, only the other one is busy', async () => {
+    const held = holdAnswers('POST', PRODUCTS_PATH);
+    const { user, server } = await openWithChocolate({ before: held.before });
+    button('Save').focus();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(created(server)).toHaveLength(1));
+    await settle();
+    expect(button('Save')).toHaveFocus();
+    expect(button('Save')).not.toHaveAttribute('aria-busy');
+    expect(button('Save & next')).toHaveAttribute('aria-busy', 'true');
+    held.open();
+    await pageShows('“Milk chocolate” has been created');
   });
 
   it('W05.5, W00.7: the emptied form shows no message, wherever the focus was', async () => {

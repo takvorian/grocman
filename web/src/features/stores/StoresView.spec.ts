@@ -7,7 +7,7 @@ import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { testUser, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import {
-  answerDeletion, chooseAction, expectReady, holdAnswers, lastQuery, plain, replace, rowsOf, sent, type User,
+  answerDeletion, chooseAction, expectBusyWithFocus, expectReady, holdAnswers, lastQuery, plain, replace, rowsOf, sent, type User,
 } from '@/test/pageActions';
 import { reportRejectionsToWindow } from '@/test/rejections';
 import {
@@ -320,7 +320,7 @@ describe('the logo of a store (W10.1, FM-L-2)', () => {
     await user.upload(await input('Upload a logo'), picture());
     await user.upload(await input('Replace the logo'), picture('photo.jpg', 'JPEG', 'image/jpeg'));
     await vi.waitFor(() => expect(logoOf('Market')).toHaveAttribute('src', '/api/v1/files/101'));
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Remove logo' })).toBeEnabled());
+    await vi.waitFor(() => expectReady(screen.getByRole('button', { name: 'Remove logo' })));
     await user.click(screen.getByRole('button', { name: 'Remove logo' }));
     let question = await screen.findByRole('alertdialog', { name: 'Remove the logo?' });
     await user.click(within(question).getByRole('button', { name: 'Cancel' }));
@@ -641,7 +641,8 @@ describe('the order of the product groups for a store (W10.3, FM-L-3)', () => {
   });
 
   it('W10.3: "back to the default order" asks first, then deletes the own order; the focus stays on the page', async () => {
-    const { user, server, state } = await renderPage();
+    const held = holdAnswers('DELETE', GROUP_ORDER_PATH);
+    const { user, server, state } = await renderPage('/stores', { before: held.before });
     await chooseSource(user, 'ALDI');
     await screen.findByText(OWN);
     await user.click(reset()!);
@@ -653,6 +654,10 @@ describe('the order of the product groups for a store (W10.3, FM-L-3)', () => {
     await user.click(reset()!);
     question = await screen.findByRole('alertdialog', { name: 'Back to the default order?' });
     await user.click(within(question).getByRole('button', { name: 'Back to the default order' }));
+    await vi.waitFor(() => expect(server.requestsTo('DELETE', GROUP_ORDER_PATH)).toHaveLength(1));
+    await settle();
+    expectBusyWithFocus(reset()!);
+    held.open();
     expect(await screen.findByText(FOLLOWS)).toBeInTheDocument();
     expect(state.orders[1]).toBeUndefined();
     expect(new URL(server.requestsTo('DELETE', GROUP_ORDER_PATH)[0]!.url).searchParams.get('storeId')).toBe('1');

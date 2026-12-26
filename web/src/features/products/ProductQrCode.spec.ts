@@ -6,7 +6,7 @@ import { ENTRIES_PATH, PRINT_PATH } from '@/test/labels/labelsServer';
 import { renderQrCode } from '@/test/labels/productLabels';
 import { switchLanguage } from '@/test/languageSwitch';
 import { problem } from '@/test/masterData/masterDataServer';
-import { holdAnswers, replace } from '@/test/pageActions';
+import { expectReady, holdAnswers, replace } from '@/test/pageActions';
 import { button, expectFocusOnPage, READER, text } from '@/test/products/productPages';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
@@ -442,12 +442,12 @@ describe('"print label" (W04.8, W27)', () => {
   it('D42 (s): with an unsaved label text it waits and says why; after saving or cancelling it is possible', async () => {
     const { user, labels } = await renderQrCode(1, 'Milk');
     await user.click(button(EDIT));
-    expect(button('Print label')).toBeEnabled();
+    expectReady(button('Print label'));
     await replace(user, text(FIELD), 'Fresh milk');
     expect(button('Print label')).toBeDisabled();
     expect(part().getByText(UNSAVED)).toBeInTheDocument();
     await user.click(button('Cancel'));
-    expect(button('Print label')).toBeEnabled();
+    expectReady(button('Print label'));
     expect(part().queryByText(UNSAVED)).toBeNull();
     expect(labels.entries).toHaveLength(0);
   });
@@ -554,7 +554,7 @@ describe('"print label" (W04.8, W27)', () => {
     const { user, server } = await renderQrCode(1, 'Milk');
     await switchLanguage(server, user, 'Deutsch');
     expect(screen.getByRole('img', { name: 'QR-Code von „Milk“' })).toBeInTheDocument();
-    expect(button('Etikett drucken')).toBeEnabled();
+    expectReady(button('Etikett drucken'));
     await pageBecomes(() => expect(screen.getByText(/^Auf einem Etikett des Formats/)).toBeInTheDocument());
   });
 

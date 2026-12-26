@@ -67,6 +67,13 @@ export function expectReady(button: HTMLElement): void {
   expect(button).not.toHaveAttribute('aria-disabled');
 }
 
+/** A button whose own action runs: it says so, takes no press and keeps the focus (Q-UX-1). */
+export function expectBusyWithFocus(button: HTMLElement): void {
+  expect(button).toHaveAttribute('aria-busy', 'true');
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+  expect(button).toHaveFocus();
+}
+
 export async function answerDeletion(user: User, name: string): Promise<void> {
   const question = await onPage(() => screen.queryByRole('alertdialog', { name: (title) => plain(title) === `Delete “${name}”?` }));
   await user.click(within(question).getByRole('button', { name: 'Delete' }));

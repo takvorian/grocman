@@ -187,7 +187,8 @@ const page: ProductPage = {
         <UiButton variant="secondary" :label="t('web.products.copy.action')"
           @click="router.push({ name: ProductsRoute.COPY, params: { id: product.id } })" />
         <UiButton v-if="retire !== undefined" :variant="retire.id === 'delete' ? 'danger' : 'secondary'"
-          :icon="retire.icon" :label="retire.label" :disabled="panel.busy.value" @click="retire.select()" />
+          :icon="retire.icon" :label="retire.label" :busy="actions.running.value" :disabled="panel.busy.value"
+          @click="retire.select()" />
       </template>
     </UiPageHeader>
     <PartsLeft />

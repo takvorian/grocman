@@ -6,7 +6,7 @@ import { downloadBlob } from '@/shared/list/csv';
 import { settle } from '@/test/app';
 import { pageHas } from '@/test/events';
 import { problemResponse } from '@/test/fakeServer';
-import { holdAnswers } from '@/test/pageActions';
+import { expectReady, holdAnswers } from '@/test/pageActions';
 import {
   checkFile, chooseFile, dialog, gridCell, importRows, rowsShown, said, shownIn,
 } from '@/test/products/bulkPages';
@@ -81,7 +81,7 @@ describe('the CSV file of products: export (W06.5)', () => {
     expect(button('Export CSV')).toBeDisabled();
     held.open();
     await shown;
-    expect(button('Export CSV')).toBeEnabled();
+    expectReady(button('Export CSV'));
   });
 
   it('W06.5: number and file belong to the rows the table shows, also when a later search got no answer', async () => {

@@ -7,7 +7,7 @@ import { onPage, pageBecomes } from '@/test/events';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import { jsonResponse, testUser, type FakeServer } from '@/test/fakeServer';
-import { expectReady } from '@/test/pageActions';
+import { expectBusyWithFocus, expectReady } from '@/test/pageActions';
 
 /** A data set that breaks every naive CSV writer. */
 function trickyItems(): DemoItem[] {
@@ -158,8 +158,10 @@ describe('CSV export (W00.6)', () => {
     await user.click(screen.getByRole('button', { name: 'Export CSV' }));
     expect(await screen.findByText('Exporting: 500 of 900 entries')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Export CSV' })).toHaveAttribute('value', '500');
+    expectBusyWithFocus(screen.getByRole('button', { name: 'Export CSV' }));
     await user.click(screen.getByRole('button', { name: 'Cancel export' }));
     await vi.waitFor(() => expect(screen.queryByText(/Exporting/)).toBeNull());
+    expectReady(screen.getByRole('button', { name: 'Export CSV' }));
     release?.();
     expect(downloads).toEqual([]);
     expect(server.requestsTo('GET', DEMO_PATH).at(-1)?.signal.aborted).toBe(true);

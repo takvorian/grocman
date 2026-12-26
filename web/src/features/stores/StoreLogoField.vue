@@ -40,7 +40,8 @@ const upload = usePictureUpload<Store>({
           :errors="upload.errors.value" @update:model-value="upload.choose" />
         <span class="logo-field__status" role="status">{{ upload.uploading.value ? t('web.stores.logo.uploading') : '' }}</span>
         <UiButton v-if="store.logoFileId !== undefined" variant="secondary" icon="delete"
-          :label="t('web.stores.logo.remove')" :disabled="panel.busy.value" @click="upload.remove(store.name)" />
+          :label="t('web.stores.logo.remove')" :busy="upload.removing.value" :disabled="panel.busy.value"
+          @click="upload.remove(store.name)" />
       </div>
     </div>
   </div>
