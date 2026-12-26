@@ -19,7 +19,10 @@ final class MailHosts {
     private MailHosts() {
     }
 
-    /** A host name, an IPv4 or an IPv6 address; neither port nor protocol. Other letters than ASCII only as {@code xn--…}. */
+    /**
+     * A host name, an IPv4 or an IPv6 address; neither port nor protocol. Other letters than ASCII only as
+     * {@code xn--…}.
+     */
     static boolean isValid(String host) {
         try {
             if (host.contains(IPV6_SEPARATOR)) {

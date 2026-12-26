@@ -315,7 +315,8 @@ class SmtpClientTest {
         for (Path file : List.of(withKey, empty, noCertificate, broken, directory, directory.resolve("missing.pem"))) {
             assertThatThrownBy(() -> SmtpCertificates.socketFactory(file.toString())).as(file.toString())
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE").hasMessageContaining("no private key")
+                    .hasMessageContaining("GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE")
+                    .hasMessageContaining("no private key")
                     .hasMessageContaining(file.toString());
         }
     }

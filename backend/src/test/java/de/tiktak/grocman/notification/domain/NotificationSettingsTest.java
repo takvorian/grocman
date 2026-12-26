@@ -47,8 +47,8 @@ class NotificationSettingsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "mailpit", "smtp.example.org", "smtp.example.org.", "mail_relay",
-        "xn--mller-kva.example.org", LONG_LABEL + ".example.org", " mail.example.org\t", "0x7f.example.org", "192.168.1.5", "::1",
-        "fd00::12", "::ffff:192.168.1.5"})
+        "xn--mller-kva.example.org", LONG_LABEL + ".example.org", " mail.example.org\t", "0x7f.example.org",
+        "192.168.1.5", "::1", "fd00::12", "::ffff:192.168.1.5"})
     void hosts(String host) {
         assertThat(new NotificationSettings(new SmtpEnvironment(host, null, null, null)).smtpHost().defaultValue())
                 .isEqualTo(host.strip());

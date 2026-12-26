@@ -7,8 +7,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param address the address of the user; {@code null} when there is none to send to
  * @param mayHaveArrived whether the mail server may have accepted the mail: always when it is sent, and when the
- *     connection broke off or the time was up after the whole mail had been handed over, but before the server answered.
- *     Sending such a mail again can deliver it twice. {@code false}: it has certainly not arrived
+ *     connection broke off or the time was up after the whole mail had been handed over, but before the server
+ *     answered. Sending such a mail again can deliver it twice. {@code false}: it has certainly not arrived
  */
 public record MailResult(MailStatus status, @Nullable String address, boolean mayHaveArrived) {
 

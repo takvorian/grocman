@@ -62,9 +62,11 @@ public class NotificationSettings {
     /** @throws IllegalStateException when a variable of the environment is not valid; it stops the start */
     public NotificationSettings(SmtpEnvironment defaults) {
         smtpHost = fromEnvironment("GROCMAN_SMTP_HOST must be the name or the IP address of the mail server, without "
-                + "port and protocol; other letters than a to z only in the ASCII form (xn--...)", () -> SettingDefinition.global("notifications.smtpHost",
-                SettingCodecs.text(Limits.HOST, orEmpty(MailHosts::isValid), ErrorCodes.FIELD_HOST_NAME_INVALID),
-                defaults.host()));
+                + "port and protocol; other letters than a to z only in the ASCII form (xn--...)",
+                () -> SettingDefinition.global("notifications.smtpHost",
+                        SettingCodecs.text(Limits.HOST, orEmpty(MailHosts::isValid),
+                                ErrorCodes.FIELD_HOST_NAME_INVALID),
+                        defaults.host()));
         smtpPort = fromEnvironment("GROCMAN_SMTP_PORT must be a number from 1 to " + Limits.HIGHEST_PORT,
                 () -> SettingDefinition.global("notifications.smtpPort",
                         SettingCodecs.integer(1, Limits.HIGHEST_PORT), defaults.port().longValue()));
