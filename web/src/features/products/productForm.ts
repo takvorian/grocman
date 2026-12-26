@@ -40,8 +40,8 @@ export const REFERENCE_FIELDS = [
 export type ReferenceField = (typeof REFERENCE_FIELDS)[number];
 
 /**
- * W04.2: the values of a product as its form edits them. `kind` and `labelText` (W04.8) have no field on the page: they
- * are kept, because saving replaces every property.
+ * W04.2: the values of a product as its form edits them. `kind` and `labelText` have no field in it (the label text
+ * is edited in the tab "QR code", W04.8): they are kept, because saving replaces every property.
  */
 export interface ProductForm extends Record<Exclude<ReferenceField, 'nutrition.refUnitId'> | DueDays, string> {
   name: string;

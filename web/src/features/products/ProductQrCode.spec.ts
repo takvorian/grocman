@@ -156,6 +156,32 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     expect(server.requestsTo('PATCH', PRODUCTS_PATH)).toHaveLength(0);
   });
 
+  it('W04.8: the preview follows a label text someone else changed as soon as the page has read it', async () => {
+    const { user, stored } = await renderQrCode(1, 'Milk');
+    Object.assign(stored(), { labelText: 'Theirs', version: stored().version + 1 });
+    await user.click(button('Deactivate')); // refused: the page reads the product again
+    await wordsAre(/: Theirs$/);
+  });
+
+  it('W04.8: a label text saved while the master data are being saved waits for them: neither gets a conflict', async () => {
+    const path = `${PRODUCTS_PATH}/1`;
+    const held = holdAnswers('PUT', path);
+    const { user, server, stored } = await renderQrCode(1, 'Milk', { labels: (_labels, server_) => held.before(server_) });
+    await user.click(screen.getByRole('tab', { name: 'Master data' }));
+    await vi.waitFor(() => expect(text('Description')).toBeInTheDocument());
+    await user.type(text('Description'), ' of the farm');
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', path)).toHaveLength(1));
+    await user.click(screen.getByRole('tab', { name: 'QR code' }));
+    await change(user, 'Fresh milk');
+    await user.click(button('Save'));
+    await settle();
+    expect(server.requestsTo('PATCH', PRODUCTS_PATH)).toHaveLength(0);
+    held.open();
+    await vi.waitFor(() => expect(button(EDIT)).toHaveFocus());
+    expect(stored()).toMatchObject({ labelText: 'Fresh milk', description: 'Whole milk of the farm' });
+  });
+
   it('W04.8: a text being typed survives a change of the tab, and leaving the page asks', async () => {
     const { user, router } = await renderQrCode(1, 'Milk');
     await change(user, 'Half a te');
@@ -190,6 +216,7 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     state.products.splice(0, 1);
     await user.click(button('Save'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    await vi.waitFor(() => expect(document.title).toBe('Not found – GrocMan')); // W00.2: not the name it had
   });
 });
 

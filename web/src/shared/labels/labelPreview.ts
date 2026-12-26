@@ -11,8 +11,6 @@ export interface PreviewJob {
   format: LabelFormat;
   start: number;
   items: PrintItem[];
-  /** What the server prints but the items do not name (the saved text of a product): a change is read, too. */
-  saved?: readonly unknown[];
 }
 
 export interface PreviewAnswer extends PreviewJob {
@@ -54,7 +52,7 @@ export function useLabelPreview(job: () => PreviewJob | undefined,
   }
 
   const known = (current: PreviewJob | undefined): string => JSON.stringify([current?.format, current?.start,
-    current?.saved, current?.items.map(({ productId, copies }) => [productId, copies])]);
+    current?.items.map(({ productId, copies }) => [productId, copies])]);
   const typed = (current: PreviewJob | undefined): string => JSON.stringify(current?.items
     .map(({ labelText }) => labelText));
   watch(() => [known(job()), typed(job())] as const, ([facts], previous) => {

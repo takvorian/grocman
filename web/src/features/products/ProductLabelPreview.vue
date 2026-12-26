@@ -25,9 +25,9 @@ const format = computed(() => (formats.records.value === undefined || defaultId.
   : firstFormat(formats.records.value, defaultId.value.value)));
 
 function job(): PreviewJob | undefined {
-  const { id, name, labelText } = props.product;
-  // without a draft the server prints what is saved: `saved` only makes the preview follow it
-  return format.value === undefined ? undefined : { format: format.value, start: 1, saved: [name, labelText],
+  // without a draft the server prints what is saved; a product read again is a new one, so the preview follows it
+  const { id } = props.product;
+  return format.value === undefined ? undefined : { format: format.value, start: 1,
     items: [{ productId: id, copies: 1, ...(props.draft === undefined ? {} : { labelText: props.draft }) }] };
 }
 const preview = useLabelPreview(job, (error) => {

@@ -10,7 +10,11 @@ import type { LabelledProduct } from './labels';
  * W27.1, W04.8: the label text of a product, edited in place and saved at the product. Without one the label shows the
  * name. Enter does not save, because a hand scanner sends it (W04.4); Ctrl+Enter does, Escape gives up.
  */
-const props = defineProps<{ product: LabelledProduct; editing: InlineEditing<LabelledProduct, LabelledProduct>; canWrite: boolean }>();
+const props = defineProps<{
+  product: LabelledProduct;
+  editing: InlineEditing<LabelledProduct, LabelledProduct>;
+  canWrite: boolean;
+}>();
 const { t } = useText();
 const messages = useStoredMessages();
 
