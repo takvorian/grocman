@@ -346,6 +346,94 @@ export type ConversionUpdateRequest = {
     version?: number;
 };
 
+export type DivisionPreviewLineResponse = {
+    parts: Array<DivisionPreviewPartResponse>;
+    product: Ref;
+    /**
+     * What stays in the entry. Absent: the only part is the whole entry.
+     */
+    rest?: DivisionPreviewPartResponse;
+    /**
+     * Absent: fresh.
+     */
+    state?: StockStateRef;
+    stockEntryId: number;
+};
+
+export type DivisionPreviewPartResponse = {
+    chillFrom?: string;
+    containerType?: Ref;
+    /**
+     * The one given, else the proposal.
+     */
+    dueDate?: string;
+    /**
+     * The present one.
+     */
+    dueDateOld?: string;
+    /**
+     * It gets into a freezer (FM-BK-12).
+     */
+    freezing: boolean;
+    frozenOn?: string;
+    location: Ref;
+    /**
+     * Where it is now.
+     */
+    locationFrom: Ref;
+    /**
+     * It becomes an entry of its own; false: it is the entry itself.
+     */
+    newEntry: boolean;
+    /**
+     * It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.
+     */
+    notFreezable: boolean;
+    opened: boolean;
+    openedOn?: string;
+    stockAmount: StockAmountResponse;
+    tareWeight?: number;
+    /**
+     * It comes out of a freezer (FM-BK-12).
+     */
+    thawing: boolean;
+    /**
+     * What it is worth, rounded once to 4 places.
+     */
+    value?: number;
+};
+
+export type DivisionPreviewResponse = {
+    /**
+     * The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key.
+     */
+    key?: BookingKeyRef;
+    /**
+     * The booking is refused without a key.
+     */
+    keyRequired: boolean;
+    /**
+     * One per entry of the request, in their order.
+     */
+    lines: Array<DivisionPreviewLineResponse>;
+    occurredAt: string;
+};
+
+export type DivisionResponse = {
+    /**
+     * The entries as they are now, in the order of the rows: per entry of the request first the entry itself, then the ones made from its parts (entryCreated in the row). Empty in a preview.
+     */
+    entries: Array<StockEntryResponse>;
+    /**
+     * Only with preview=true.
+     */
+    preview?: DivisionPreviewResponse;
+    /**
+     * Absent in a preview.
+     */
+    transaction?: StockTransactionResponse;
+};
+
 /**
  * One invalid field of a VALIDATION_FAILED problem, or the field that caused a conflict.
  */
@@ -846,6 +934,44 @@ export type NutritionResponse = {
 export type NutritionWarningResponse = {
     code: 'SATURATED_FAT_EXCEEDS_FAT' | 'SUGAR_EXCEEDS_CARBOHYDRATES' | 'SUM_EXCEEDS_REFERENCE';
     field: string;
+};
+
+export type OpeningRequest = {
+    /**
+     * Together with unit; both absent: everything there is, which changes the entry itself instead of making a new one.
+     */
+    amount?: number;
+    /**
+     * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
+     */
+    confirmNotFreezable?: boolean;
+    /**
+     * Proposal: the earlier of the present due date and the day of the booking + dueDaysAfterOpen; where it is moved into or out of a freezer, as for a transfer.
+     */
+    dueDate?: string;
+    keyId?: number;
+    /**
+     * Where the opened part goes; absent: as move says. INVALID together with move=false.
+     */
+    locationId?: number;
+    /**
+     * false: it stays where it is. true: it goes to the consume location of the product (REQUIRED on locationId when it has none that is active). Absent: true if the product is moved when opened (moveOnOpen) and has such a location.
+     */
+    move?: boolean;
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    stockEntryId: number;
+    /**
+     * Id (digits only) or abbreviation; every unit that converts for the product.
+     */
+    unit?: string;
+    /**
+     * Absent or true: due date and location that are left out get the proposals the preview shows. false: they stay as they are, for a form that has shown the proposals already.
+     */
+    useDefaults?: boolean;
 };
 
 export type PageResponseAccessTokenResponse = {
@@ -1628,11 +1754,15 @@ export type PurchaseLineRequest = {
      */
     chillFrom?: string;
     /**
+     * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
+     */
+    confirmNotFreezable?: boolean;
+    /**
      * Proposal: the container type of the product.
      */
     containerTypeId?: number;
     /**
-     * Proposal: purchase date + defaultDueDays. NEVER_EXPIRES for a product without due date.
+     * Proposal: purchase date + defaultDueDays; opened, at most purchase date + dueDaysAfterOpen; in a freezer the day of the booking + dueDaysAfterFreezing instead. NEVER_EXPIRES for a product without due date.
      */
     dueDate?: string;
     /**
@@ -1641,7 +1771,7 @@ export type PurchaseLineRequest = {
     locationId?: number;
     note?: string;
     /**
-     * Absent: false. Opened on the day of the booking.
+     * Absent: false. Opened on the purchase date, without one on the day of the booking.
      */
     opened?: boolean;
     /**
@@ -1673,12 +1803,18 @@ export type PurchasePreviewLineResponse = {
     chillFrom?: string;
     containerType?: Ref;
     dueDate?: string;
+    frozenOn?: string;
     /**
      * Absent: the booking needs one.
      */
     location?: Ref;
+    /**
+     * It gets into a freezer although the product is not freezable: the booking needs confirmNotFreezable.
+     */
+    notFreezable: boolean;
     note?: string;
     opened: boolean;
+    openedOn?: string;
     price?: number;
     /**
      * Price of one stock unit, rounded for display.
@@ -1883,6 +2019,90 @@ export type SettingResponse = {
 
 export type SettingsUpdateRequest = {
     settings: Array<SettingChangeRequest>;
+};
+
+export type SplitContainerRequest = {
+    /**
+     * Absent: none.
+     */
+    containerTypeId?: number;
+    /**
+     * In grams. Absent: the tare of the container type.
+     */
+    tareWeight?: number;
+};
+
+export type SplitPartRequest = {
+    amount: number;
+    /**
+     * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
+     */
+    confirmNotFreezable?: boolean;
+    /**
+     * Absent: container type and tare of the entry. An empty object: in no container.
+     */
+    container?: SplitContainerRequest;
+    /**
+     * Proposal: as for a transfer when it gets into or out of a freezer; otherwise that of the entry.
+     */
+    dueDate?: string;
+    /**
+     * Absent: it stays where it is.
+     */
+    locationId?: number;
+    /**
+     * Absent: as the entry is. true: opened on the day of the booking, unless it was open already; the due date stays, only an opening (POST /stock/openings) shortens it.
+     */
+    opened?: boolean;
+    /**
+     * Id (digits only) or abbreviation; every unit that converts for the product.
+     */
+    unit: string;
+};
+
+export type SplitRequest = {
+    keyId?: number;
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    /**
+     * The parts taken out: each becomes an entry of its own. What they leave stays in the entry and has no amount here, so nothing gets lost by rounding; something has to stay (SPLIT_NOTHING_LEFT).
+     */
+    parts: Array<SplitPartRequest>;
+    /**
+     * What changes about the rest; absent: nothing.
+     */
+    rest?: SplitRestRequest;
+    stockEntryId: number;
+    /**
+     * Absent or true: a due date that is left out gets the proposal the preview shows. false: it stays as it is, for a form that has shown the proposals already.
+     */
+    useDefaults?: boolean;
+};
+
+export type SplitRestRequest = {
+    /**
+     * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
+     */
+    confirmNotFreezable?: boolean;
+    /**
+     * Absent: container type and tare of the entry. An empty object: in no container.
+     */
+    container?: SplitContainerRequest;
+    /**
+     * Proposal: as for a transfer when it gets into or out of a freezer; otherwise that of the entry.
+     */
+    dueDate?: string;
+    /**
+     * Absent: it stays where it is.
+     */
+    locationId?: number;
+    /**
+     * Absent: as the entry is. true: opened on the day of the booking, unless it was open already; the due date stays, only an opening (POST /stock/openings) shortens it.
+     */
+    opened?: boolean;
 };
 
 export type StateCreateRequest = {
@@ -2261,6 +2481,44 @@ export type TokenSignInResponse = {
     accessToken: AccessTokenResponse;
     token: string;
     user: MeResponse;
+};
+
+export type TransferLineRequest = {
+    /**
+     * Together with unit; both absent: everything there is, which changes the entry itself instead of making a new one.
+     */
+    amount?: number;
+    /**
+     * true: the product goes into a freezer although it is not freezable. Without it such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. Ignored where nothing gets into a freezer.
+     */
+    confirmNotFreezable?: boolean;
+    /**
+     * Proposal: into a freezer the day of the booking + dueDaysAfterFreezing, out of one + dueDaysAfterThawing; otherwise, and without these days, unchanged.
+     */
+    dueDate?: string;
+    /**
+     * An active location other than that of the entry (SAME_LOCATION).
+     */
+    locationId: number;
+    stockEntryId: number;
+    /**
+     * Id (digits only) or abbreviation; every unit that converts for the product.
+     */
+    unit?: string;
+};
+
+export type TransferRequest = {
+    keyId?: number;
+    lines: Array<TransferLineRequest>;
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    /**
+     * Absent or true: a due date that is left out gets the proposal the preview shows. false: it stays as it is, for a form that has shown the proposals already.
+     */
+    useDefaults?: boolean;
 };
 
 export type TransitionCopyRequest = {
@@ -6893,6 +7151,46 @@ export type ReverseStockTransactionResponses = {
 
 export type ReverseStockTransactionResponse = ReverseStockTransactionResponses[keyof ReverseStockTransactionResponses];
 
+export type BookOpeningData = {
+    body: OpeningRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/openings';
+};
+
+export type BookOpeningErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookOpeningError = BookOpeningErrors[keyof BookOpeningErrors];
+
+export type BookOpeningResponses = {
+    /**
+     * OK
+     */
+    200: DivisionResponse;
+};
+
+export type BookOpeningResponse = BookOpeningResponses[keyof BookOpeningResponses];
+
 export type BookPurchaseData = {
     body: PurchaseRequest;
     headers?: {
@@ -6932,6 +7230,86 @@ export type BookPurchaseResponses = {
 };
 
 export type BookPurchaseResponse = BookPurchaseResponses[keyof BookPurchaseResponses];
+
+export type BookSplitData = {
+    body: SplitRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/splits';
+};
+
+export type BookSplitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookSplitError = BookSplitErrors[keyof BookSplitErrors];
+
+export type BookSplitResponses = {
+    /**
+     * OK
+     */
+    200: DivisionResponse;
+};
+
+export type BookSplitResponse = BookSplitResponses[keyof BookSplitResponses];
+
+export type BookTransferData = {
+    body: TransferRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/transfers';
+};
+
+export type BookTransferErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookTransferError = BookTransferErrors[keyof BookTransferErrors];
+
+export type BookTransferResponses = {
+    /**
+     * OK
+     */
+    200: DivisionResponse;
+};
+
+export type BookTransferResponse = BookTransferResponses[keyof BookTransferResponses];
 
 export type ListStoresData = {
     body?: never;
