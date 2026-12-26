@@ -1,0 +1,157 @@
+package de.tiktak.grocman.stock.domain;
+
+import de.tiktak.grocman.common.domain.ReadCommitted;
+import de.tiktak.grocman.common.domain.TimePrecision;
+import de.tiktak.grocman.common.error.BusinessRuleException;
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.masterdata.domain.RecordReferences;
+import de.tiktak.grocman.masterdata.domain.ReferenceDeletions;
+import de.tiktak.grocman.security.domain.CurrentUser;
+import de.tiktak.grocman.stock.persistence.StockBookingRepository;
+import de.tiktak.grocman.stock.persistence.StockEntryRepository;
+import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The booking core: the only writer of stock entries, transactions and booking rows (FM-S-2, FM-BK-2;
+ * {@code StockWritersTest}). A booking type is a service of its own with one {@code READ_COMMITTED} transaction:
+ *
+ * <ol>
+ *   <li>lock: {@link #lock} for bookings on existing entries, {@link RecordReferences#lockProducts} for one that only
+ *       creates entries. Products come first, then entries, both in the order of their ids. Nothing the booking
+ *       decides on is read before.</li>
+ *   <li>decide: check the request and work out one {@link EntryChange} per entry.</li>
+ *   <li>{@link #book}: writes the transaction, the entries and one row per change.</li>
+ * </ol>
+ *
+ * A row holds the content of its entry before and after ({@link EntryContent}), so {@link ReversalService} undoes every
+ * booking type without knowing it.
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+class StockLedger {
+
+    /** The foreign keys to records that are not locked and may be deleted while the booking runs. */
+    static final List<String> REFERENCE_FOREIGN_KEYS = List.of("fk_stock_entry_state", "fk_stock_entry_location",
+            "fk_stock_entry_store", "fk_stock_entry_container_type", "fk_stock_transaction_key",
+            "fk_stock_booking_unit", "fk_stock_booking_entered_unit", "fk_stock_booking_state_from",
+            "fk_stock_booking_state_to", "fk_stock_booking_location_from", "fk_stock_booking_location_to",
+            "fk_stock_booking_container_type_old", "fk_stock_booking_container_type_new");
+
+    private final StockEntryRepository entries;
+    private final StockTransactionRepository transactions;
+    private final StockBookingRepository bookings;
+    private final RecordReferences references;
+    private final CurrentUser currentUser;
+    private final EntityManager entityManager;
+    private final Clock clock;
+
+    StockLedger(StockEntryRepository entries, StockTransactionRepository transactions, StockBookingRepository bookings,
+            RecordReferences references, CurrentUser currentUser, EntityManager entityManager, Clock clock) {
+        this.entries = entries;
+        this.transactions = transactions;
+        this.bookings = bookings;
+        this.references = references;
+        this.currentUser = currentUser;
+        this.entityManager = entityManager;
+        this.clock = clock;
+    }
+
+    /**
+     * Locks the entries and their products until the end of the transaction and reads them as they are then.
+     *
+     * @return in the order of their ids; entries that do not exist are missing
+     */
+    List<StockEntry> lock(Collection<Long> entryIds) {
+        ReadCommitted.require("Booking stock (FM-BK-1)");
+        if (entryIds.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> ids = Set.copyOf(entryIds);
+        references.lockProducts(entries.findProductIds(ids));
+        return entries.findLockedByIdIn(ids);
+    }
+
+    /**
+     * Books one user action (FM-BK-1). The caller answers for the content of the changes; the ledger refuses what must
+     * never happen to stock.
+     *
+     * @param changes at least one, at most one per entry
+     * @throws BusinessRuleException 422 {@code STOCK_ENTRY_CLOSED}, {@code STOCK_AMOUNT_EXCEEDED}
+     * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION} when a record the
+     *     booking refers to was deleted meanwhile
+     * @throws IllegalStateException when a changed entry was not locked
+     */
+    BookedTransaction book(TransactionDraft draft, List<EntryChange> changes) {
+        ReadCommitted.require("Booking stock (FM-BK-1)");
+        if (changes.isEmpty()) {
+            throw new IllegalArgumentException("A transaction has at least one row");
+        }
+        changes.forEach(change -> requireAllowed(change, draft.reverses() != null));
+        return ReferenceDeletions.translate(() -> write(draft, changes), REFERENCE_FOREIGN_KEYS);
+    }
+
+    private void requireAllowed(EntryChange change, boolean reversal) {
+        switch (change) {
+            case EntryChange.Create create -> requireNotNegative(create.entry().content());
+            case EntryChange.Change changed -> {
+                if (entityManager.getLockMode(changed.entry()) != LockModeType.PESSIMISTIC_WRITE) {
+                    throw new IllegalStateException("A booking locks the entries it changes with lock()");
+                }
+                if (changed.entry().isClosed() && !reversal) {
+                    throw new BusinessRuleException(ErrorCodes.STOCK_ENTRY_CLOSED);
+                }
+                requireNotNegative(changed.after());
+            }
+        }
+    }
+
+    private static void requireNotNegative(EntryContent content) {
+        if (content.amount().signum() < 0) {
+            throw new BusinessRuleException(ErrorCodes.STOCK_AMOUNT_EXCEEDED);
+        }
+    }
+
+    private BookedTransaction write(TransactionDraft draft, List<EntryChange> changes) {
+        Instant now = TimePrecision.toStored(clock.instant());
+        StockTransaction transaction = transactions.save(new StockTransaction(draft,
+                currentUser.currentUserId().orElse(null)));
+        List<StockBooking> rows = bookings.saveAll(changes.stream()
+                .map(change -> row(transaction, change, now)).toList());
+        if (draft.reverses() != null) {
+            draft.reverses().markReversedBy(transaction);
+            transactions.save(draft.reverses());
+        }
+        bookings.flush();
+        return new BookedTransaction(transaction, rows);
+    }
+
+    private StockBooking row(StockTransaction transaction, EntryChange change, Instant now) {
+        return switch (change) {
+            case EntryChange.Create create -> {
+                StockEntry entry = entries.save(new StockEntry(create.entry()));
+                EntryContent origin = create.origin();
+                yield new StockBooking(transaction, entry, true,
+                        origin == null ? null : origin.withAmount(BigDecimal.ZERO), entry.getContent(),
+                        create.entered());
+            }
+            case EntryChange.Change changed -> {
+                StockEntry entry = changed.entry();
+                EntryContent before = entry.getContent();
+                entry.apply(changed.after(), now);
+                entries.save(entry);
+                yield new StockBooking(transaction, entry, false, before, changed.after(), changed.entered());
+            }
+        };
+    }
+}

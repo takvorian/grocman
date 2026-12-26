@@ -1,0 +1,204 @@
+package de.tiktak.grocman.stock.domain;
+
+import de.tiktak.grocman.common.domain.TimePrecision;
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.masterdata.domain.ContainerType;
+import de.tiktak.grocman.masterdata.domain.ConversionContexts;
+import de.tiktak.grocman.masterdata.domain.ConversionQuery;
+import de.tiktak.grocman.masterdata.domain.InstallationCalendar;
+import de.tiktak.grocman.masterdata.domain.Location;
+import de.tiktak.grocman.masterdata.domain.Product;
+import de.tiktak.grocman.masterdata.domain.ProductBarcode;
+import de.tiktak.grocman.masterdata.domain.RecordReferences;
+import de.tiktak.grocman.masterdata.domain.Resolution;
+import de.tiktak.grocman.masterdata.domain.ShelfLife;
+import de.tiktak.grocman.masterdata.domain.Unit;
+import de.tiktak.grocman.masterdata.domain.UnitConversionResolver;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/**
+ * Turns the lines of a purchase into what is booked: checks them, fills in the proposals of the product (FM-BK-7,
+ * FM-CH-1, FM-CT-2) and converts the amounts (FM-U-5). The preview shows the same plan, so it never promises anything
+ * else than the booking does. The number of queries does not depend on the number of lines.
+ *
+ * <p>Places for later rules: a purchase straight into a freezer (FM-BK-12) changes the dates in {@link #dates}; a price
+ * proposal (FM-PR-5) belongs where {@link #plan} takes over the price.
+ */
+@Component
+class PurchasePlanner {
+
+    private final RecordReferences references;
+    private final EnteredUnits units;
+    private final UnitConversionResolver resolver;
+    private final InstallationCalendar calendar;
+
+    PurchasePlanner(RecordReferences references, EnteredUnits units, UnitConversionResolver resolver,
+            InstallationCalendar calendar) {
+        this.references = references;
+        this.units = units;
+        this.resolver = resolver;
+        this.calendar = calendar;
+    }
+
+    /**
+     * @param products those of the lines that exist, by id; locked when the plan is booked
+     * @param booking whether the plan is booked: then nothing may be missing
+     * @param violations what the caller has found so far; all violations are reported together
+     * @throws ValidationException 400 with every violated rule
+     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code CONVERSION_NOT_FOUND},
+     *     {@code CONVERSION_OUT_OF_RANGE}
+     */
+    List<PlannedPurchaseLine> plan(PurchaseDraft draft, Map<Long, Product> products, Instant occurredAt,
+            boolean booking, List<FieldViolation> violations) {
+        List<PurchaseDraft.Line> lines = draft.lines();
+        references.preload(products.values(), new RecordReferences.Ids(
+                ids(lines, PurchaseDraft.Line::locationId), ids(lines, PurchaseDraft.Line::storeId),
+                ids(lines, PurchaseDraft.Line::containerTypeId), ids(lines, PurchaseDraft.Line::productBarcodeId)));
+        LocalDate day = calendar.dayOf(occurredAt);
+        List<PlannedPurchaseLine> planned = new ArrayList<>();
+        for (int index = 0; index < lines.size(); index++) {
+            PurchaseDraft.Line line = lines.get(index);
+            String path = "lines[" + index + "].";
+            Product product = products.get(line.productId());
+            if (isPurchasable(product, path, violations)) {
+                planned.add(plan(line, product, path, new Rules(day, draft.useDefaults(), booking), violations));
+            }
+        }
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+        return converted(planned);
+    }
+
+    /** @param day the day of the booking for the household */
+    private record Rules(LocalDate day, boolean useDefaults, boolean booking) {
+
+        <T> @Nullable T orDefault(@Nullable T given, @Nullable T proposal) {
+            return given == null && useDefaults ? proposal : given;
+        }
+    }
+
+    private static Set<Long> ids(Collection<PurchaseDraft.Line> lines,
+            Function<PurchaseDraft.Line, @Nullable Long> id) {
+        return lines.stream().map(id).filter(Objects::nonNull).collect(Collectors.toSet());
+    }
+
+    private static boolean isPurchasable(@Nullable Product product, String path, List<FieldViolation> violations) {
+        String refusal = null;
+        if (product == null) {
+            refusal = ErrorCodes.FIELD_UNKNOWN_ID;
+        } else if (!product.isActive()) {
+            refusal = ErrorCodes.FIELD_REFERENCE_INACTIVE;
+        } else if (!product.getBehaviour().stockTracked()) {
+            refusal = ErrorCodes.FIELD_PRODUCT_NOT_STOCK_TRACKED; // FM-P-3
+        }
+        if (refusal != null) {
+            violations.add(new FieldViolation(path + "productId", refusal));
+        }
+        return refusal == null;
+    }
+
+    private PlannedPurchaseLine plan(PurchaseDraft.Line line, Product product, String path, Rules rules,
+            List<FieldViolation> violations) {
+        ProductBarcode barcode = references.barcode(path + "productBarcodeId", line.productBarcodeId(), product,
+                violations);
+        Unit unit = line.unit() == null ? rules.orDefault(null, usualUnit(product))
+                : units.find(path + "unit", line.unit(), product, violations);
+        Location location = references.location(path + "locationId", line.locationId(), violations);
+        Location usual = product.getDefaultLocation();
+        Location chosen = line.locationId() != null ? location
+                : rules.orDefault(null, usual != null && usual.isActive() ? usual : null);
+        if (rules.booking()) {
+            require(path + "amount", line.amount(), violations);
+            require(path + "unit", line.unit() == null ? unit : line.unit(), violations);
+            require(path + "locationId", line.locationId() == null ? chosen : line.locationId(), violations);
+        }
+        Dates dates = dates(line, product.getShelfLife(), path, rules, violations);
+        Container container = container(line, product, path, rules, violations);
+        return new PlannedPurchaseLine(product, barcode, line.amount(), unit, null, chosen, dates.dueDate(),
+                dates.chillFrom(), dates.purchasedOn(), line.price(),
+                references.store(path + "storeId", line.storeId(), violations), line.opened() ? rules.day() : null,
+                container.type(), container.tareWeight(), line.note());
+    }
+
+    private static void require(String field, @Nullable Object value, List<FieldViolation> violations) {
+        if (value == null) {
+            violations.add(new FieldViolation(field, ErrorCodes.FIELD_REQUIRED));
+        }
+    }
+
+    private static Unit usualUnit(Product product) {
+        return product.getPurchaseUnit() == null ? product.getStockUnit() : product.getPurchaseUnit();
+    }
+
+    private record Dates(@Nullable LocalDate purchasedOn, @Nullable LocalDate dueDate,
+            @Nullable LocalDate chillFrom) {
+    }
+
+    private Dates dates(PurchaseDraft.Line line, ShelfLife shelfLife, String path, Rules rules,
+            List<FieldViolation> violations) {
+        LocalDate purchasedOn = rules.orDefault(line.purchasedOn(), rules.day());
+        if (line.purchasedOn() != null && line.purchasedOn().isAfter(calendar.today())) {
+            violations.add(new FieldViolation(path + "purchasedOn", ErrorCodes.FIELD_DATE_IN_FUTURE));
+        }
+        if (line.dueDate() != null && shelfLife.neverExpires()) {
+            violations.add(new FieldViolation(path + "dueDate", ErrorCodes.FIELD_NEVER_EXPIRES)); // D35
+        }
+        LocalDate dueDate = rules.orDefault(line.dueDate(),
+                shelfLife.defaultDueDays() == null || shelfLife.neverExpires() || purchasedOn == null ? null
+                        : purchasedOn.plusDays(shelfLife.defaultDueDays()));
+        LocalDate chillFrom = rules.orDefault(line.chillFrom(),
+                ChillDates.chillFrom(shelfLife, dueDate, purchasedOn));
+        return new Dates(purchasedOn, dueDate, storable(chillFrom));
+    }
+
+    /** A due date at the very edge of the calendar has no day to chill from. */
+    private static @Nullable LocalDate storable(@Nullable LocalDate date) {
+        return date == null || TimePrecision.isStorable(date) ? date : null;
+    }
+
+    private record Container(@Nullable ContainerType type, @Nullable BigDecimal tareWeight) {
+    }
+
+    /** FM-CT-2: the container type of the product, else its tare, else empty; a tare that is given wins. */
+    private Container container(PurchaseDraft.Line line, Product product, String path, Rules rules,
+            List<FieldViolation> violations) {
+        ContainerType given = references.containerType(path + "containerTypeId", line.containerTypeId(), null,
+                violations);
+        ContainerType usual = product.getDefaultContainerType();
+        ContainerType type = rules.orDefault(given, usual != null && usual.isActive() ? usual : null);
+        BigDecimal proposal = type == null ? product.getAmounts().tareWeight() : type.getTareWeight();
+        return new Container(type, rules.orDefault(line.tareWeight(), proposal));
+    }
+
+    /** FM-U-5: the amounts in the stock units, all with one reading of the conversions. */
+    private List<PlannedPurchaseLine> converted(List<PlannedPurchaseLine> lines) {
+        List<PlannedPurchaseLine> complete = lines.stream().filter(PlannedPurchaseLine::isConvertible).toList();
+        if (complete.isEmpty()) {
+            return lines;
+        }
+        List<Resolution> resolutions = resolver.tryResolveEach(complete.stream()
+                .map(line -> new ConversionQuery(line.amount(), line.unit().getId(),
+                        line.product().getStockUnit().getId())).toList(),
+                complete.stream().map(line -> ConversionContexts.withBarcode(line.product(),
+                        line.barcode() == null ? null : line.barcode().getId())).toList());
+        Iterator<Resolution> next = resolutions.iterator();
+        return lines.stream().map(line -> !line.isConvertible() ? line : line.withStockAmount(
+                UnitConversionResolver.require(next.next(), line.product()::getName).result())).toList();
+    }
+}

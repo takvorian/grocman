@@ -1,0 +1,624 @@
+# Stock entries and their bookings (FM-S, FM-BK).
+databaseChangeLog:
+  - changeSet:
+      id: stock-001-1
+      author: grocman
+      comment: Stock entries (FM-S-1)
+      changes:
+        - createSequence:
+            sequenceName: stock_entry_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: stock_entry
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_stock_entry_product
+                    references: product(id)
+              # No state: fresh (FM-ST-2).
+              - column:
+                  name: state_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_entry_state
+                    references: state(id)
+              # In the stock unit of the product (FM-U-5); 0 exactly when closed_at is set (FM-S-2).
+              - column:
+                  name: amount
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: location_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_stock_entry_location
+                    references: location(id)
+              # No date: never expires (D35).
+              - column:
+                  name: due_date
+                  type: DATE
+              - column:
+                  name: chill_from
+                  type: DATE
+              - column:
+                  name: purchased_on
+                  type: DATE
+              # A step of the calculation of values, never shown as it is: with 16 decimal places the price of every
+              # amount that fits DECIMAL(15,4) comes back exactly when it is multiplied by that amount again.
+              - column:
+                  name: price_per_unit
+                  type: DECIMAL(30,16)
+              - column:
+                  name: store_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_entry_store
+                    references: store(id)
+              # Information only: emptied when the barcode is deleted (FM-P-4).
+              - column:
+                  name: product_barcode_id
+                  type: BIGINT
+              - column:
+                  name: opened
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: opened_on
+                  type: DATE
+              - column:
+                  name: frozen_on
+                  type: DATE
+              - column:
+                  name: container_type_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_entry_container_type
+                    references: container_type(id)
+              # In grams.
+              - column:
+                  name: tare_weight
+                  type: DECIMAL(15,4)
+              - column:
+                  name: note
+                  type: VARCHAR(500)
+              - column:
+                  name: closed_at
+                  type: DATETIME(6)
+              - column:
+                  name: external_ref
+                  type: VARCHAR(100)
+        - addForeignKeyConstraint:
+            constraintName: fk_stock_entry_product_barcode
+            baseTableName: stock_entry
+            baseColumnNames: product_barcode_id
+            referencedTableName: product_barcode
+            referencedColumnNames: id
+            onDelete: SET NULL
+        - createIndex:
+            indexName: ix_stock_entry_product
+            tableName: stock_entry
+            columns:
+              - column:
+                  name: product_id
+              - column:
+                  name: closed_at
+        - createIndex:
+            indexName: ix_stock_entry_location
+            tableName: stock_entry
+            columns:
+              - column:
+                  name: location_id
+              - column:
+                  name: closed_at
+        - createIndex:
+            indexName: ix_stock_entry_state
+            tableName: stock_entry
+            columns:
+              - column:
+                  name: state_id
+              - column:
+                  name: closed_at
+        - createIndex:
+            indexName: ix_stock_entry_store
+            tableName: stock_entry
+            columns:
+              - column:
+                  name: store_id
+        - createIndex:
+            indexName: ix_stock_entry_product_barcode
+            tableName: stock_entry
+            columns:
+              - column:
+                  name: product_barcode_id
+        - createIndex:
+            indexName: ix_stock_entry_container_type
+            tableName: stock_entry
+            columns:
+              - column:
+                  name: container_type_id
+        - createIndex:
+            indexName: ix_stock_entry_due_date
+            tableName: stock_entry
+            columns:
+              - column:
+                  name: closed_at
+              - column:
+                  name: due_date
+  - changeSet:
+      id: stock-001-2
+      author: grocman
+      comment: Transactions (FM-BK-1)
+      changes:
+        - createSequence:
+            sequenceName: stock_transaction_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: stock_transaction
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: booking_type
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: key_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_transaction_key
+                    references: booking_key(id)
+              - column:
+                  name: occurred_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              # No foreign key: a transaction outlives its user. Empty: the system.
+              - column:
+                  name: user_id
+                  type: BIGINT
+              - column:
+                  name: source
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: note
+                  type: VARCHAR(500)
+              - column:
+                  name: reference_type
+                  type: VARCHAR(30)
+              - column:
+                  name: reference_id
+                  type: BIGINT
+              - column:
+                  name: reverses_transaction_id
+                  type: BIGINT
+              # The only column written after the insert (FM-BK-2, FM-BK-3).
+              - column:
+                  name: reversed_by_transaction_id
+                  type: BIGINT
+        - addForeignKeyConstraint:
+            constraintName: fk_stock_transaction_reverses
+            baseTableName: stock_transaction
+            baseColumnNames: reverses_transaction_id
+            referencedTableName: stock_transaction
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            constraintName: fk_stock_transaction_reversed_by
+            baseTableName: stock_transaction
+            baseColumnNames: reversed_by_transaction_id
+            referencedTableName: stock_transaction
+            referencedColumnNames: id
+        - addUniqueConstraint:
+            constraintName: uk_stock_transaction_reverses
+            tableName: stock_transaction
+            columnNames: reverses_transaction_id
+        - createIndex:
+            indexName: ix_stock_transaction_occurred_at
+            tableName: stock_transaction
+            columns:
+              - column:
+                  name: occurred_at
+        - createIndex:
+            indexName: ix_stock_transaction_key
+            tableName: stock_transaction
+            columns:
+              - column:
+                  name: key_id
+        - createIndex:
+            indexName: ix_stock_transaction_reversed_by
+            tableName: stock_transaction
+            columns:
+              - column:
+                  name: reversed_by_transaction_id
+        - createIndex:
+            indexName: ix_stock_transaction_reference
+            tableName: stock_transaction
+            columns:
+              - column:
+                  name: reference_type
+              - column:
+                  name: reference_id
+  - changeSet:
+      id: stock-001-3
+      author: grocman
+      comment: Booking rows with the entry before and after (FM-BK-2, FM-BK-3)
+      changes:
+        - createSequence:
+            sequenceName: stock_booking_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: transaction_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_stock_booking_transaction
+                    references: stock_transaction(id)
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_stock_booking_product
+                    references: product(id)
+              - column:
+                  name: stock_entry_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_stock_booking_stock_entry
+                    references: stock_entry(id)
+              # The row created the entry: a reversal closes it. The old values are then those of the entry it was taken from with
+              # the amount 0, or empty when it came from outside.
+              - column:
+                  name: entry_created
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # With its sign: amount_new - amount_old.
+              - column:
+                  name: amount
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              # The stock unit of the product when the row was booked.
+              - column:
+                  name: unit_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_stock_booking_unit
+                    references: unit(id)
+              # As the user entered it (FM-U-5).
+              - column:
+                  name: entered_amount
+                  type: DECIMAL(15,4)
+              - column:
+                  name: entered_unit_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_entered_unit
+                    references: unit(id)
+              - column:
+                  name: amount_old
+                  type: DECIMAL(15,4)
+              - column:
+                  name: state_from_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_state_from
+                    references: state(id)
+              - column:
+                  name: location_from_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_location_from
+                    references: location(id)
+              - column:
+                  name: due_date_old
+                  type: DATE
+              - column:
+                  name: chill_from_old
+                  type: DATE
+              - column:
+                  name: purchased_on_old
+                  type: DATE
+              - column:
+                  name: price_per_unit_old
+                  type: DECIMAL(30,16)
+              - column:
+                  name: opened_old
+                  type: BOOLEAN
+              - column:
+                  name: opened_on_old
+                  type: DATE
+              - column:
+                  name: frozen_on_old
+                  type: DATE
+              - column:
+                  name: container_type_old_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_container_type_old
+                    references: container_type(id)
+              - column:
+                  name: tare_weight_old
+                  type: DECIMAL(15,4)
+              - column:
+                  name: amount_new
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: state_to_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_state_to
+                    references: state(id)
+              - column:
+                  name: location_to_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_stock_booking_location_to
+                    references: location(id)
+              - column:
+                  name: due_date_new
+                  type: DATE
+              - column:
+                  name: chill_from_new
+                  type: DATE
+              - column:
+                  name: purchased_on_new
+                  type: DATE
+              - column:
+                  name: price_per_unit_new
+                  type: DECIMAL(30,16)
+              - column:
+                  name: opened_new
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: opened_on_new
+                  type: DATE
+              - column:
+                  name: frozen_on_new
+                  type: DATE
+              - column:
+                  name: container_type_new_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_container_type_new
+                    references: container_type(id)
+              - column:
+                  name: tare_weight_new
+                  type: DECIMAL(15,4)
+        - addUniqueConstraint:
+            constraintName: uk_stock_booking_transaction_entry
+            tableName: stock_booking
+            columnNames: transaction_id, stock_entry_id
+        - createIndex:
+            indexName: ix_stock_booking_product
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: product_id
+        - createIndex:
+            indexName: ix_stock_booking_stock_entry
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: stock_entry_id
+        - createIndex:
+            indexName: ix_stock_booking_unit
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: unit_id
+        - createIndex:
+            indexName: ix_stock_booking_entered_unit
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: entered_unit_id
+        - createIndex:
+            indexName: ix_stock_booking_state_from
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: state_from_id
+        - createIndex:
+            indexName: ix_stock_booking_state_to
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: state_to_id
+        - createIndex:
+            indexName: ix_stock_booking_location_from
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: location_from_id
+        - createIndex:
+            indexName: ix_stock_booking_location_to
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: location_to_id
+        - createIndex:
+            indexName: ix_stock_booking_container_type_old
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: container_type_old_id
+        - createIndex:
+            indexName: ix_stock_booking_container_type_new
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: container_type_new_id
+  - changeSet:
+      id: stock-001-4
+      author: grocman
+      comment: Answers of booking requests by Idempotency-Key (FM-BK-6)
+      changes:
+        - createSequence:
+            sequenceName: idempotency_record_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: idempotency_record
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # No foreign key: technical records, deleted after BookingRequests.RETENTION.
+              - column:
+                  name: user_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: request_key
+                  type: VARCHAR(36)
+                  constraints:
+                    nullable: false
+              # SHA-256 of the operation and the request.
+              - column:
+                  name: fingerprint
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              # The JSON of the first answer; set in the transaction that booked.
+              - column:
+                  name: answer
+                  type: LONGBLOB
+        - addUniqueConstraint:
+            constraintName: uk_idempotency_record_user_key
+            tableName: idempotency_record
+            columnNames: user_id, request_key
+        - createIndex:
+            indexName: ix_idempotency_record_created_at
+            tableName: idempotency_record
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: created_at

@@ -1,0 +1,76 @@
+package de.tiktak.grocman.stock.domain;
+
+import de.tiktak.grocman.common.domain.TimePrecision;
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.key.domain.BookingKeyService;
+import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.key.domain.BookingTypeService;
+import de.tiktak.grocman.key.domain.BookingTypeSetup;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/** Checks what every booking type has in common: its key (FM-BK-4) and its time (FM-BK-5). */
+@Component
+class BookingHeads {
+
+    static final String KEY_FIELD = "keyId";
+    static final String OCCURRED_AT_FIELD = "occurredAt";
+
+    private final BookingTypeService bookingTypes;
+    private final BookingKeyService keys;
+    private final Clock clock;
+
+    BookingHeads(BookingTypeService bookingTypes, BookingKeyService keys, Clock clock) {
+        this.bookingTypes = bookingTypes;
+        this.keys = keys;
+        this.clock = clock;
+    }
+
+    /** The transaction to book; only usable when nothing was added to {@code violations}. */
+    TransactionDraft check(BookingType type, BookingHead head, List<FieldViolation> violations) {
+        checkKey(type, head.keyId(), violations);
+        return new TransactionDraft(type, head.keyId(), occurredAt(head, violations), head.source(), head.note(),
+                null, null);
+    }
+
+    /** FM-BK-5: now unless the request names a time, which must not lie in the future. */
+    Instant occurredAt(BookingHead head, List<FieldViolation> violations) {
+        Instant now = TimePrecision.toStored(clock.instant());
+        if (head.occurredAt() == null) {
+            return now;
+        }
+        if (head.occurredAt().isAfter(now)) {
+            violations.add(new FieldViolation(OCCURRED_AT_FIELD, ErrorCodes.FIELD_DATE_IN_FUTURE));
+        }
+        return head.occurredAt();
+    }
+
+    /** FM-BK-4: what a preview proposes: the key asked for, else the default key. */
+    Optional<Long> proposedKey(BookingType type, BookingHead head) {
+        return head.keyId() != null ? Optional.of(head.keyId())
+                : bookingTypes.setup(type).defaultKey().map(BookingTypeSetup.KeyChoice::id);
+    }
+
+    /** A key that is given must be an active one of the booking type's key type; a required one must be given. */
+    void checkKey(BookingType type, @Nullable Long keyId, List<FieldViolation> violations) {
+        BookingTypeSetup setup = bookingTypes.setup(type);
+        if (keyId == null) {
+            if (setup.required()) {
+                violations.add(new FieldViolation(KEY_FIELD, ErrorCodes.FIELD_REQUIRED));
+            }
+        } else if (setup.keys().stream().noneMatch(key -> key.id() == keyId)) {
+            violations.add(new FieldViolation(KEY_FIELD, isInactiveKeyOf(setup, keyId)
+                    ? ErrorCodes.FIELD_REFERENCE_INACTIVE : ErrorCodes.FIELD_UNKNOWN_ID));
+        }
+    }
+
+    private boolean isInactiveKeyOf(BookingTypeSetup setup, long keyId) {
+        return setup.keyType() != null && keys.findTags(List.of(keyId)).stream()
+                .anyMatch(key -> key.keyType().id() == setup.keyType().id());
+    }
+}
