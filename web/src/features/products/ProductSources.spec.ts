@@ -31,6 +31,32 @@ describe('where the data of a product come from (D34 (b), FM-P-5)', () => {
     expect(within(picture!).getByRole('link', { name: /CC BY-SA 3\.0/ })).toBeInTheDocument();
   });
 
+  it('D34 (b): an address that is no web address is shown as text, whatever the server answers', async () => {
+    await renderProduct(1, 'Milk', { arrange: (_state, server, lookup) => {
+      lookup.sources.push({ productId: 1, code: CHOCOLATE });
+      const path = `${PRODUCTS_PATH}/1/lookup-sources`;
+      const answer = server.handlerFor('GET', path);
+      server.on('GET', path, async (request) => new Response(
+        (await (await answer(request)).text()).replace(/"https:[^"]+"/g, '"javascript:alert(1)"'),
+        { headers: { 'Content-Type': 'application/json' } }));
+    } });
+    const shown = within(await block());
+    expect(shown.getByText(/ODbL 1\.0/)).toBeInTheDocument();
+    expect(shown.queryByRole('link')).toBeNull();
+  });
+
+  it('D34 (b), FM-P-9: a change of the product is read again: a picture taken away takes its origin with it', async () => {
+    const { user, lookup } = await renderProduct(1, 'Milk', { arrange: (_state, _server, state) => {
+      state.sources.push({ productId: 1, code: CHOCOLATE });
+      state.pictures.push({ productId: 1, code: CHOCOLATE });
+    } });
+    expect(within(await block()).getAllByRole('listitem')).toHaveLength(2);
+    lookup.pictures.splice(0);
+    await user.type(await screen.findByRole('textbox', { name: 'Description' }), ' of the farm');
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: TITLE })).getAllByRole('listitem')).toHaveLength(1));
+  });
+
   it('D34 (b): nothing is shown for a product without any', async () => {
     const { server } = await renderProduct(1, 'Milk');
     await vi.waitFor(() => expect(server.requestsTo('GET', `${PRODUCTS_PATH}/1/lookup-sources`)).toHaveLength(1));
@@ -93,14 +119,15 @@ describe('the origin of a copy (W04.7, D34 (b))', () => {
     expect(state.products.at(-1)?.name).toBe('Milk (copy)');
     fails = false;
     await user.click(button('Try again'));
-    await vi.waitFor(() => expect(lookup.sources).toHaveLength(2));
+    expect(await screen.findByText('The origin of the data of “Milk (copy)” is recorded now.')).toBeInTheDocument();
+    expect(lookup.sources).toHaveLength(2);
     await vi.waitFor(() => expect(screen.queryByText(missing)).toBeNull());
     expect(await block()).toHaveTextContent('Open Food Facts'); // shown without reloading the page
     await expectFocusOnPage();
   });
 
-  it('W04.7: an original deleted meanwhile has nothing to give; the copy stays and it is said', async () => {
-    const { state } = await copy({ arrange: (state_, server) => {
+  it('W04.7: an original deleted meanwhile has nothing to give: said with the reason, without "try again"', async () => {
+    const { state, user } = await copy({ arrange: (state_, server) => {
       const create = server.handlerFor('POST', PRODUCTS_PATH);
       server.on('POST', PRODUCTS_PATH, async (request) => {
         const answer = await create(request);
@@ -108,7 +135,32 @@ describe('the origin of a copy (W04.7, D34 (b))', () => {
         return answer;
       });
     } });
-    expect(await screen.findByText(missing)).toBeInTheDocument();
+    await screen.findByRole('heading', { level: 1, name: 'Milk (copy)' });
+    expect(await screen.findByText(/recorded: The original no longer exists, so its origin can no longer be taken over\.$/))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(state.products.at(-1)?.name).toBe('Milk (copy)');
+    await user.click(button('Close message'));
+    await vi.waitFor(() => expect(screen.queryByText(missing)).toBeNull());
+    await expectFocusOnPage();
   });
+
+  it('W04.7, W05.5: tried again for an original without an origin, the notice goes and nothing is said to be recorded',
+    async () => {
+      let fails = true;
+      const { user, server } = await copy({ arrange: (_state, server_, lookup) => {
+        lookup.sources.splice(0);
+        const answer = server_.handlerFor('PUT', `${PRODUCTS_PATH}/100/lookup-source`);
+        server_.on('PUT', SOURCE, (request) => (fails ? problem(409, 'CONCURRENT_MODIFICATION') : answer(request)));
+      } });
+      await screen.findByRole('heading', { level: 1, name: 'Milk (copy)' });
+      expect(await screen.findByText(missing)).toBeInTheDocument();
+      fails = false;
+      await user.click(button('Try again'));
+      await vi.waitFor(() => expect(screen.queryByText(missing)).toBeNull());
+      await settle();
+      expect(server.requestsTo('PUT', `${PRODUCTS_PATH}/100/lookup-source`)).toHaveLength(2);
+      expect(screen.queryByText(/is recorded now/)).toBeNull();
+      await expectFocusOnPage();
+    });
 });

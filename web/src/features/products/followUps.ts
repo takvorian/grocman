@@ -43,6 +43,11 @@ export const COMPLETED_TEXTS: Readonly<Record<Part, TextKey>> = {
 /** The service has no (usable) picture: the same answer would come again. */
 const FINAL_CODES: readonly string[] = ['LOOKUP_WITHOUT_PICTURE', 'LOOKUP_PICTURE_UNUSABLE', ErrorCode.NOT_FOUND];
 
+/** The product a copy was made of has been deleted: there is nothing left to take over. */
+const isOriginalGone = (error: ApiError): boolean =>
+  error.fieldErrors.some(({ field, code }) => field === 'fromProductId' && code === 'UNKNOWN_ID');
+const isFinal = (error: ApiError): boolean => FINAL_CODES.includes(error.code) || isOriginalGone(error);
+
 /** A part that was missing and is there now. */
 export type CompletedPart = Pick<MissingPart, 'product' | 'part'>;
 
@@ -110,10 +115,11 @@ export function useFollowUps({ handsOver }: { handsOver: () => boolean }): Follo
     if (error.detail === '') {
       return { key: textKey('web.lookup.missing.unreachable') };
     }
-    return { text: error.detail, language };
+    return isOriginalGone(error) ? { key: textKey('web.lookup.missing.originalGone') } : { text: error.detail, language };
   }
 
-  async function attempt(product: Product, origin: DataOrigin, part: Part): Promise<MissingPart | undefined> {
+  /** The part if it is missing still, else whether there is something now: a copy of a product without origin has none. */
+  async function attempt(product: Product, origin: DataOrigin, part: Part): Promise<MissingPart | boolean> {
     const language = locale.value;
     const failed = { product: { id: product.id, name: product.name }, origin, part };
     const signedOut: MissingPart = { ...failed, reason: { key: textKey('web.lookup.missing.signedOut') }, repeatable: true };
@@ -122,9 +128,11 @@ export function useFollowUps({ handsOver }: { handsOver: () => boolean }): Follo
     }
     active.value += 1;
     try {
-      await (part === 'source' ? recordLookupSource(product.id, origin)
-        : takeLookupPicture(product.id, origin.code ?? '', product.version));
-      return undefined;
+      if (part === 'source') {
+        return await recordLookupSource(product.id, origin);
+      }
+      await takeLookupPicture(product.id, origin.code ?? '', product.version);
+      return true;
     } catch (error) {
       if (!isApiError(error)) {
         throw error;
@@ -133,7 +141,7 @@ export function useFollowUps({ handsOver }: { handsOver: () => boolean }): Follo
         hasSessionEnded = true;
         return signedOut;
       }
-      return { ...failed, reason: reasonOf(error, language), repeatable: !FINAL_CODES.includes(error.code) };
+      return { ...failed, reason: reasonOf(error, language), repeatable: !isFinal(error) };
     } finally {
       active.value -= 1;
     }
@@ -172,7 +180,7 @@ export function useFollowUps({ handsOver }: { handsOver: () => boolean }): Follo
       completed.value = [];
       for (const part of parts) { // the source first: it is quick, and the picture needs the version nobody changes
         const result = await attempt(product, origin, part);
-        failed.push(...(result === undefined ? [] : [result]));
+        failed.push(...(typeof result === 'boolean' ? [] : [result]));
       }
       if (listed || isInterrupted()) {
         list(failed);
@@ -183,13 +191,13 @@ export function useFollowUps({ handsOver }: { handsOver: () => boolean }): Follo
       const { product: { id }, origin } = part;
       const product = await loadProduct(id);
       // the answer of the first attempt may have been lost, not the picture
-      const again = part.part === 'picture' && product.pictureFileId !== undefined ? undefined
+      const again = part.part === 'picture' && product.pictureFileId !== undefined ? true
         : await attempt(product, origin, part.part);
       dismiss(part);
-      if (again === undefined) {
-        completed.value = [...completed.value, part];
-      } else {
+      if (typeof again !== 'boolean') {
         listAgain(again);
+      } else if (again) {
+        completed.value = [...completed.value, part];
       }
     },
     dismiss,

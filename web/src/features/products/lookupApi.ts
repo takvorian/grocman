@@ -29,10 +29,15 @@ export function takeLookupPicture(id: number, code: string, version: number): Pr
 /** Where the data of a new product come from: the service that knows the barcode, or the product it is a copy of. */
 export type DataOrigin = { code: string; fromProductId?: undefined } | { fromProductId: number; code?: undefined };
 
-/** D34 (b): records the origin of the data; saying it again, or copying from a product without one, changes nothing. */
-export async function recordLookupSource(id: number, origin: DataOrigin): Promise<void> {
-  await call(api.recordLookupSource({ path: { id }, body: origin, headers: requestTimeout(LOOKUP_TIMEOUT_MS) }));
+/**
+ * D34 (b): records the origin of the data; saying it again, or copying from a product without one, changes nothing.
+ * Answers whether the product has an origin now.
+ */
+export async function recordLookupSource(id: number, origin: DataOrigin): Promise<boolean> {
+  const { content } = await call(api.recordLookupSource({ path: { id }, body: origin,
+    headers: requestTimeout(LOOKUP_TIMEOUT_MS) }));
   recorded.value += 1;
+  return content.length > 0;
 }
 
 /** Counts the origins recorded: a page that shows them reads them again, as the product keeps its version. */
