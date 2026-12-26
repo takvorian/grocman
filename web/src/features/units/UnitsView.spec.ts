@@ -130,8 +130,9 @@ describe('units (W07.1)', () => {
   it('W07.1: search, kind and active narrow the list on the server', async () => {
     const { user, server } = await renderUnits();
     await user.type(screen.getByRole('searchbox', { name: 'Search name or abbreviation' }), 'creme');
-    await vi.waitFor(() => expect(unitNames()).toEqual(['Crème pot']));
-    expect(lastQuery(server, UNITS_PATH)).toMatchObject({ q: 'creme' });
+    // on a busy machine a part of the word is searched first
+    await pageBecomes(() => expect(lastQuery(server, UNITS_PATH)).toMatchObject({ q: 'creme' }));
+    await pageBecomes(() => expect(unitNames()).toEqual(['Crème pot']));
     await user.click(screen.getByRole('button', { name: 'Reset filters' }));
     await vi.waitFor(() => expect(unitNames()).toHaveLength(7));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'Kitchen measure');

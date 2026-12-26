@@ -2,11 +2,11 @@ import { cleanup, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp, settle, type AppOptions } from '@/test/app';
-import { onPage, routeIs, titleShown } from '@/test/events';
+import { onPage, pageBecomes, routeIs, titleShown } from '@/test/events';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { DIALOG_ACTIONS_CLASS } from '@/shared/ui';
 import { switchLanguage } from '@/test/languageSwitch';
-import { expectReady } from '@/test/pageActions';
+import { expectReady, lastQuery } from '@/test/pageActions';
 import {
   ADMIN_ROLE_ID, ADMIN_USER_ID, defaultState, INVALID_USERNAME, installUsersServer, SHORT_PASSWORD, user as listedUser,
   type UsersState,
@@ -72,8 +72,9 @@ describe('users (W24.1)', () => {
   it('W24.1, W00.6: search and the filter "active" go to the server', async () => {
     const { server, user } = await renderUserList();
     await user.type(screen.getByRole('searchbox', { name: 'Search users' }), 'fam');
-    await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'admin' })).toBeNull());
-    expect(new URL(server.requestsTo('GET', '/api/v1/users').at(-1)?.url ?? '').searchParams.get('q')).toBe('fam');
+    // on a busy machine a part of the word is searched first
+    await pageBecomes(() => expect(lastQuery(server, '/api/v1/users')).toMatchObject({ q: 'fam' }));
+    await pageBecomes(() => expect(screen.queryByRole('link', { name: 'admin' })).toBeNull());
     expect(screen.getByRole('link', { name: 'family' })).toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'false');

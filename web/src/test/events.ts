@@ -50,9 +50,18 @@ export function pageHas<T>(read: () => T | undefined): Promise<T> {
   });
 }
 
-/** Resolves with what the query finds, once it finds it: `onPage(() => screen.queryByRole('link', { name: 'Milk' }))`. */
+/**
+ * Resolves with what the query finds, once it finds it: `onPage(() => screen.queryByRole('link', { name: 'Milk' }))`.
+ * Several matches are none yet, as for `findBy…`: what leaves the page can stand there with what takes its place.
+ */
 export function onPage<T>(find: () => T | null): Promise<T> {
-  return pageHas(() => find() ?? undefined);
+  return pageHas(() => {
+    try {
+      return find() ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
 }
 
 /** How often {@link pageBecomes} looks, in ms: what is typed into a field is no change of the document. */

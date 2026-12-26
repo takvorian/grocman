@@ -5,6 +5,7 @@ import { compileStyle } from 'vue/compiler-sfc';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
+import { chooseFrom } from '@/test/pageActions';
 import { flushViewSaves } from './viewMemory';
 import { LAYER } from '@/shared/ui';
 import { demoFeature } from '@/test/demo/demoFeature';
@@ -89,10 +90,9 @@ function columnHeads(): string[] {
   return screen.getAllByRole('columnheader').map((head) => head.textContent.trim()).filter((head) => head !== 'Actions');
 }
 
-/** Clicks the visible label of a menu item, as a user does. */
-async function chooseMenuItem(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
-  const item = await onPage(() => screen.queryByRole('menuitem', { name }));
-  await user.click(within(item).getByText(name));
+/** Chooses an entry of a row's menu, which has then left the page: the next menu can hold entries of the same names. */
+async function chooseRowAction(user: ReturnType<typeof userEvent.setup>, row: string, entry: string): Promise<void> {
+  await chooseFrom(user, screen.getByRole('button', { name: `Actions for ${row}` }), entry);
 }
 
 afterEach(() => {
@@ -598,8 +598,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await user.click(screen.getByRole('button', { name: 'Columns' }));
     expect(screen.queryByRole('checkbox', { name: 'Actions' })).toBeNull();
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
-    await chooseMenuItem(user, 'Edit item');
+    await chooseRowAction(user, 'Item 02', 'Edit item');
     await routeIs(router, (route) => expect(route.fullPath).toBe('/demo/2'));
   });
 
@@ -619,13 +618,11 @@ describe('list building block (W00.6, Q-UX-2)', () => {
 
   it('W00.7: delete asks with the name, sends If-Match with the version and reloads the list', async () => {
     const { user, server } = await renderDemo(manyItems(3));
-    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
-    await chooseMenuItem(user, 'Delete');
+    await chooseRowAction(user, 'Item 02', 'Delete');
     const question = await screen.findByRole('alertdialog', { name: 'Delete “Item 02”?' });
     await user.click(within(question).getByRole('button', { name: 'Cancel' }));
     expect(server.requestsTo('DELETE', `${DEMO_PATH}/2`)).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
-    await chooseMenuItem(user, 'Delete');
+    await chooseRowAction(user, 'Item 02', 'Delete');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() => expect(rowNames()).toEqual(['Item 01', 'Item 03']));
     expect(server.requestsTo('DELETE', `${DEMO_PATH}/2`)[0]?.headers.get('If-Match')).toBe('"0"');
@@ -636,8 +633,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     const { user, server } = await renderDemo(items);
     (items[0] as DemoItem).version = 5; // changed by someone else after the list was loaded
     const remove = async (name: string) => {
-      await user.click(screen.getByRole('button', { name: `Actions for ${name}` }));
-      await chooseMenuItem(user, 'Delete');
+      await chooseRowAction(user, name, 'Delete');
       await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     };
     await remove('Item 01');
