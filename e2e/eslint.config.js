@@ -5,10 +5,12 @@ import noWrittenText from './eslint/no-written-text.js';
 
 const NO_TIMER = 'Q-QA-5: never wait for a time; wait for what the user sees.';
 const TIMERS = ['setTimeout', 'setInterval'];
+const LONGEST_LINE = 120;
 
 export default tseslint.config(
   { ignores: ['node_modules/**', 'playwright-report/**', 'test-results/**', '.auth/**'] },
   js.configs.recommended,
+  { rules: { 'max-len': ['error', { code: LONGEST_LINE }] } },
   {
     files: ['**/*.ts'],
     extends: [tseslint.configs.strictTypeChecked, playwright.configs['flat/recommended']],
@@ -36,5 +38,8 @@ export default tseslint.config(
     files: ['tests/*.setup.ts'],
     rules: { 'playwright/no-conditional-in-test': 'off', 'playwright/no-conditional-expect': 'off' },
   },
-  { files: ['scripts/**/*.mjs', 'eslint/**/*.js'], languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } } },
+  {
+    files: ['scripts/**/*.mjs', 'eslint/**/*.js'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
+  },
 );
