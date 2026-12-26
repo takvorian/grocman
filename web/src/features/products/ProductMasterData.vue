@@ -7,9 +7,10 @@ import ProductFields from './ProductFields.vue';
 import type { ProductPage } from './productPage';
 import ProductPictureField from './ProductPictureField.vue';
 import type { Product } from './productsApi';
+import ProductSources from './ProductSources.vue';
 import { PURCHASE_UNIT_HASH } from './routeNames';
 
-/** W04.2: the tab "master data": the form with MASTERDATA_WRITE, else the values as text; the picture below it. */
+/** W04.2: the tab "master data": the form with MASTERDATA_WRITE, else the values as text; the picture and the origin of looked-up data below it. */
 const props = defineProps<{ product: Product; page: ProductPage }>();
 const { panel, choices } = props.page;
 const { form } = panel;
@@ -31,6 +32,7 @@ onMounted(() => props.page.arrived((route.hash === PURCHASE_UNIT_HASH
     </form>
     <ProductFacts v-else :product="product" />
     <ProductPictureField :product="product" :page="page" />
+    <ProductSources :product="product" />
   </div>
 </template>
 

@@ -7,6 +7,8 @@ import {
 import { useText } from '@/shared/i18n';
 import { PageNote } from '@/shared/record';
 import { UiPageHeader } from '@/shared/ui';
+import { useFollowUps } from './followUps';
+import PartNotices from './PartNotices.vue';
 import { useProductChoices, type ProductChoices } from './productChoices';
 import ProductFields from './ProductFields.vue';
 import { copyValues, NEW_PRODUCT, PRODUCT_LABELS, productBody, productRules, type ProductForm } from './productForm';
@@ -30,9 +32,20 @@ const form: Form<ProductForm, Product> = useForm<ProductForm, Product>({
   rules: productRules(() => choices),
   labels: PRODUCT_LABELS,
   unordered: ['keyIds'],
-  save: (values) => choices.saving(createProduct({ ...productBody(values), useDefaults: false })),
+  save,
 });
 const choices: ProductChoices = useProductChoices(() => form, () => undefined);
+
+/**
+ * D34 (b): where the data of the original come from is recorded for the copy, too. The copy stays whatever becomes of it:
+ * what failed is said on the page of the copy, and can be tried again there.
+ */
+const followUps = useFollowUps({ handsOver: () => true });
+async function save(values: ProductForm): Promise<Product> {
+  const created = await choices.saving(createProduct({ ...productBody(values), useDefaults: false }));
+  await followUps.run(created, { origin: { fromProductId: routed.id }, source: true, picture: false }, true);
+  return created;
+}
 
 async function loadSource(): Promise<void> {
   const loaded = await routed.load(() => loadProduct(routed.id));
@@ -52,7 +65,7 @@ function cancel(): void {
 
 async function submit(): Promise<void> {
   const created = await form.submit();
-  if (created !== undefined) {
+  if (created !== undefined && !followUps.isInterrupted()) { // else the way leads to the sign-in page
     await navigateAfterSave(form, router, { name: ProductsRoute.DETAIL, params: { id: created.id } });
   }
 }
@@ -62,6 +75,7 @@ async function submit(): Promise<void> {
   <RecordUnavailable v-if="routed.unavailable.value" :record="routed" :to="{ name: ProductsRoute.LIST }" />
   <template v-else>
     <UiPageHeader :title="title" />
+    <PartNotices :follow-ups="followUps" />
     <p v-if="source === undefined">{{ t('web.products.loading') }}</p>
     <form v-else class="product-copy" novalidate @submit.prevent="submit">
       <PageNote>{{ t('web.products.copy.note') }}</PageNote>
