@@ -9,6 +9,7 @@ import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.ShippedKey;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestUsers;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,13 +30,15 @@ class StockUsesIT {
     @Autowired
     private UnitService units;
     @Autowired
+    private TestUsers users;
+    @Autowired
     private BookingKeyService keys;
 
     private StockClient stock;
 
     @BeforeEach
     void setUp() {
-        stock = new StockClient(mvc, json, units);
+        stock = new StockClient(mvc, json, units, users);
     }
 
     @Test // FM-P-8, W08.1, W08.4: refused as in use, also once the entry is closed
@@ -77,7 +80,7 @@ class StockUsesIT {
         long before = uses(key);
 
         stock.expect(stock.post(StockClient.PURCHASES, body("keyId", key, "lines", List.of(body("productId",
-                id(stock.product()), "amount", 1, "unit", "g"))), newKey(), StockClient.STOCK_USER), 200);
+                id(stock.product()), "amount", 1, "unit", "g"))), newKey(), stock.user()), 200);
 
         assertThat(uses(key)).isEqualTo(before + 1);
     }

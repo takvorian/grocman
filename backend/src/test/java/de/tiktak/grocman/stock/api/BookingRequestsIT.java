@@ -2,7 +2,6 @@ package de.tiktak.grocman.stock.api;
 
 import static de.tiktak.grocman.stock.api.StockClient.ENTRIES;
 import static de.tiktak.grocman.stock.api.StockClient.PURCHASES;
-import static de.tiktak.grocman.stock.api.StockClient.STOCK_USER;
 import static de.tiktak.grocman.stock.api.StockClient.TRANSACTIONS;
 import static de.tiktak.grocman.stock.api.StockClient.body;
 import static de.tiktak.grocman.stock.api.StockClient.id;
@@ -46,17 +45,17 @@ class BookingRequestsIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        stock = new StockClient(mvc, json, units);
+        stock = new StockClient(mvc, json, units, users);
         product = stock.product();
         request = body("lines", List.of(body("productId", id(product), "amount", 250, "unit", "g", "price", 1.99)));
     }
 
     private MockHttpServletResponse send(Map<String, Object> body, String key) throws Exception {
-        return stock.post(PURCHASES, body, key, STOCK_USER).andReturn().getResponse();
+        return stock.post(PURCHASES, body, key, stock.user()).andReturn().getResponse();
     }
 
     private int entries() throws Exception {
-        return stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), STOCK_USER), 200)
+        return stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), stock.user()), 200)
                 .get("totalElements").asInt();
     }
 
@@ -69,7 +68,8 @@ class BookingRequestsIT {
 
         assertThat(first.getStatus()).isEqualTo(200);
         assertThat(second.getStatus()).isEqualTo(200);
-        assertThat(second.getContentAsString()).isEqualTo(first.getContentAsString());
+        assertThat(second.getContentAsByteArray()).isEqualTo(first.getContentAsByteArray());
+        assertThat(second.getContentType()).isEqualTo(first.getContentType());
         assertThat(entries()).isEqualTo(1);
     }
 
@@ -104,9 +104,9 @@ class BookingRequestsIT {
         JsonNode booked = json.readTree(send(request, key).getContentAsString());
         request.put("note", "changed");
 
-        stock.assertProblem(stock.post(PURCHASES, request, key, STOCK_USER), 409, "IDEMPOTENCY_KEY_REUSED");
+        stock.assertProblem(stock.post(PURCHASES, request, key, stock.user()), 409, "IDEMPOTENCY_KEY_REUSED");
         stock.assertProblem(stock.post(TRANSACTIONS + "/" + id(booked.get("transaction")) + "/reversal", body(), key,
-                STOCK_USER), 409, "IDEMPOTENCY_KEY_REUSED");
+                stock.user()), 409, "IDEMPOTENCY_KEY_REUSED");
         assertThat(entries()).isEqualTo(1);
     }
 
@@ -116,7 +116,8 @@ class BookingRequestsIT {
         Map<String, Object> wrong = body("lines", List.of(body("productId", id(product), "amount", 1, "unit",
                 "ml")));
 
-        stock.assertProblem(stock.post(PURCHASES, wrong, key, STOCK_USER), 422, "CONVERSION_NOT_FOUND");
+        stock.assertViolations(stock.post(PURCHASES, wrong, key, stock.user()),
+                "lines[0].unit:CONVERSION_NOT_FOUND");
         assertThat(entries()).isZero();
         assertThat(send(request, key).getStatus()).isEqualTo(200);
         assertThat(entries()).isEqualTo(1);
@@ -136,9 +137,9 @@ class BookingRequestsIT {
     void missingOrMalformedKey_isAFieldError() throws Exception {
         long transaction = id(json.readTree(send(request, newKey()).getContentAsString()).get("transaction"));
 
-        stock.assertViolations(stock.post(PURCHASES, request, null, STOCK_USER), "Idempotency-Key:REQUIRED");
-        stock.assertViolations(stock.post(PURCHASES, request, "1234", STOCK_USER), "Idempotency-Key:INVALID");
-        stock.assertViolations(stock.post(TRANSACTIONS + "/" + transaction + "/reversal", body(), null, STOCK_USER),
+        stock.assertViolations(stock.post(PURCHASES, request, null, stock.user()), "Idempotency-Key:REQUIRED");
+        stock.assertViolations(stock.post(PURCHASES, request, "1234", stock.user()), "Idempotency-Key:INVALID");
+        stock.assertViolations(stock.post(TRANSACTIONS + "/" + transaction + "/reversal", body(), null, stock.user()),
                 "Idempotency-Key:REQUIRED");
         assertThat(entries()).isEqualTo(1);
     }
@@ -149,9 +150,30 @@ class BookingRequestsIT {
         String path = TRANSACTIONS + "/" + transaction + "/reversal";
         String key = newKey();
 
-        JsonNode first = stock.expect(stock.post(path, body(), key, STOCK_USER), 200);
+        JsonNode first = stock.expect(stock.post(path, body(), key, stock.user()), 200);
 
-        assertThat(stock.expect(stock.post(path, body(), key, STOCK_USER), 200)).isEqualTo(first);
-        stock.assertProblem(stock.post(path, body(), newKey(), STOCK_USER), 409, "ALREADY_REVERSED");
+        assertThat(stock.expect(stock.post(path, body(), key, stock.user()), 200)).isEqualTo(first);
+        stock.assertProblem(stock.post(path, body(), newKey(), stock.user()), 409, "ALREADY_REVERSED");
+    }
+
+    @Test // FM-BK-3, FM-BK-6: the transaction in the path is part of the request, although the bodies are equal
+    void sameKeyForTheReversalOfAnotherTransaction_isRefused() throws Exception {
+        long first = id(json.readTree(send(request, newKey()).getContentAsString()).get("transaction"));
+        long second = id(json.readTree(send(request, newKey()).getContentAsString()).get("transaction"));
+        String key = newKey();
+        stock.expect(stock.post(TRANSACTIONS + "/" + first + "/reversal", body(), key, stock.user()), 200);
+
+        stock.assertProblem(stock.post(TRANSACTIONS + "/" + second + "/reversal", body(), key, stock.user()), 409,
+                "IDEMPOTENCY_KEY_REUSED");
+
+        assertThat(stock.transaction(second).has("reversedByTransactionId")).isFalse();
+    }
+
+    @Test // FM-BK-6: a user deleted while the request ran
+    void userWhoIsGone_booksNothing() throws Exception {
+        stock.assertProblem(stock.post(PURCHASES, request, newKey(),
+                TestUsers.withPermissions(Permission.STOCK_BOOK)), 409, "CONCURRENT_MODIFICATION");
+
+        assertThat(entries()).isZero();
     }
 }

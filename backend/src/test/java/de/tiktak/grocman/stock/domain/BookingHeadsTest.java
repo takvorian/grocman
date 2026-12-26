@@ -87,8 +87,8 @@ class BookingHeadsTest {
         assertThat(heads.proposedKey(BookingType.SPOIL, head(null, null))).isEmpty();
     }
 
-    @Test // FM-BK-5: now by default, in the precision that is stored; the past is fine, the future is not
-    void time_isNowOrInThePast() {
+    @Test // FM-BK-5: now by default, in the precision that is stored; the past is fine, a clock 5 minutes fast is now
+    void time_isNeverInTheFuture() {
         setup(REASONS, false);
         Instant past = Instant.parse("2020-01-01T00:00:00Z");
 
@@ -96,6 +96,10 @@ class BookingHeadsTest {
                 .isEqualTo(Instant.parse("2026-04-01T08:00:00.123456Z"));
         assertThat(heads.occurredAt(head(null, past), new ArrayList<>())).isEqualTo(past);
         assertThat(violations(head(null, past))).isEmpty();
-        assertThat(violations(head(null, NOW.plusMillis(1)))).containsExactly("occurredAt:DATE_IN_FUTURE");
+        Instant latest = Instant.parse("2026-04-01T08:05:00.123456Z");
+        assertThat(heads.occurredAt(head(null, latest), new ArrayList<>()))
+                .isEqualTo(Instant.parse("2026-04-01T08:00:00.123456Z"));
+        assertThat(violations(head(null, latest))).isEmpty();
+        assertThat(violations(head(null, latest.plusNanos(1000)))).containsExactly("occurredAt:DATE_IN_FUTURE");
     }
 }

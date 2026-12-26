@@ -7,16 +7,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.security.domain.AuthenticatedUser;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -32,9 +36,7 @@ public final class StockClient {
     public static final String ENTRIES = "/api/v1/stock-entries";
     public static final String TRANSACTIONS = "/api/v1/stock-transactions";
     public static final String PRODUCTS = "/api/v1/products";
-    public static final RequestPostProcessor STOCK_USER = TestUsers.withPermissions(Permission.STOCK_READ,
-            Permission.STOCK_BOOK, Permission.STOCK_REVERSE);
-    private static final RequestPostProcessor MASTER = TestUsers.withPermissions(Permission.MASTERDATA_READ,
+    public static final RequestPostProcessor MASTER = TestUsers.withPermissions(Permission.MASTERDATA_READ,
             Permission.MASTERDATA_WRITE, Permission.KEYS_WRITE);
     private static final String KEY_HEADER = "Idempotency-Key";
     private static final JsonMapper WITH_NULLS = JsonMapper.builder().build();
@@ -42,11 +44,27 @@ public final class StockClient {
     private final MockMvc mvc;
     private final JsonMapper json;
     private final UnitService units;
+    private final AuthenticatedUser user;
 
-    public StockClient(MockMvc mvc, JsonMapper json, UnitService units) {
+    public StockClient(MockMvc mvc, JsonMapper json, UnitService units, TestUsers users) {
         this.mvc = mvc;
         this.json = json;
         this.units = units;
+        this.user = users.existing(Permission.STOCK_READ, Permission.STOCK_BOOK, Permission.STOCK_REVERSE);
+    }
+
+    /** The user of this client; it exists, because the answers of bookings are stored with their user (FM-BK-6). */
+    public RequestPostProcessor user() {
+        return TestUsers.as(user);
+    }
+
+    public long userId() {
+        return user.id();
+    }
+
+    /** The same user with other permissions. */
+    public RequestPostProcessor userWith(Permission... permissions) {
+        return TestUsers.as(new AuthenticatedUser(user.id(), user.username(), Set.of(permissions), false));
     }
 
     public static String unique(String prefix) {
@@ -132,7 +150,7 @@ public final class StockClient {
     }
 
     public JsonNode purchaseLines(List<Map<String, Object>> lines) throws Exception {
-        return expect(post(PURCHASES, body("lines", lines), newKey(), STOCK_USER), 200);
+        return expect(post(PURCHASES, body("lines", lines), newKey(), user()), 200);
     }
 
     /** The entry a purchase of {@code amount} g creates. */
@@ -142,19 +160,19 @@ public final class StockClient {
     }
 
     public JsonNode preview(Map<String, Object> request) throws Exception {
-        return expect(post(PURCHASES + "?preview=true", request, null, STOCK_USER), 200);
+        return expect(post(PURCHASES + "?preview=true", request, null, user()), 200);
     }
 
     public ResultActions reverse(long transactionId) throws Exception {
-        return post(TRANSACTIONS + "/" + transactionId + "/reversal", body(), newKey(), STOCK_USER);
+        return post(TRANSACTIONS + "/" + transactionId + "/reversal", body(), newKey(), user());
     }
 
     public JsonNode entry(long id) throws Exception {
-        return expect(getAs(ENTRIES + "/" + id, STOCK_USER), 200);
+        return expect(getAs(ENTRIES + "/" + id, user()), 200);
     }
 
     public JsonNode transaction(long id) throws Exception {
-        return expect(getAs(TRANSACTIONS + "/" + id, STOCK_USER), 200);
+        return expect(getAs(TRANSACTIONS + "/" + id, user()), 200);
     }
 
     // --- master data ---------------------------------------------------------------------------------------------
@@ -220,5 +238,12 @@ public final class StockClient {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         return createMaster("/api/v1/units", "name", "Pack " + suffix, "namePlural", "Packs " + suffix,
                 "abbreviation", "p" + suffix, "kind", "PACKAGE", "decimals", 2, "active", true);
+    }
+
+    /** Imports a CSV file of products. */
+    public ResultActions importProducts(boolean dryRun, String... lines) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.multipart(PRODUCTS + "/import").file(new MockMultipartFile("file",
+                        "products.csv", "text/csv", String.join("\r\n", lines).getBytes(StandardCharsets.UTF_8)))
+                .param("dryRun", Boolean.toString(dryRun)).with(MASTER));
     }
 }

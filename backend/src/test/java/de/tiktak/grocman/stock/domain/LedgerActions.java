@@ -1,6 +1,7 @@
 package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.masterdata.domain.ContainerType;
 import de.tiktak.grocman.masterdata.domain.Location;
 import de.tiktak.grocman.masterdata.domain.State;
 import jakarta.persistence.EntityManager;
@@ -79,6 +80,37 @@ final class LedgerActions {
             return book(BookingType.OPEN, change(entry, new EntryContent(old.amount(), old.state(),
                     entityManager.getReference(Location.class, locationId), DAY.plusDays(3), DAY, old.purchasedOn(),
                     old.pricePerUnit(), true, DAY, DAY, null, null)));
+        });
+    }
+
+    /** FM-CT-2: the content goes into another container. */
+    long refill(long entryId, long containerTypeId, String tareWeight) {
+        return inTransaction(() -> {
+            StockEntry entry = lock(entryId);
+            return book(BookingType.INVENTORY, change(entry, entry.getContent().withContainer(
+                    entityManager.getReference(ContainerType.class, containerTypeId), new BigDecimal(tareWeight))));
+        });
+    }
+
+    /** Changes every field of {@link EntryContent}, more than any single booking type will. */
+    long changeEverything(long entryId, long stateId, long locationId, long containerTypeId) {
+        return inTransaction(() -> {
+            StockEntry entry = lock(entryId);
+            EntryContent old = entry.getContent();
+            return book(BookingType.INVENTORY, change(entry, new EntryContent(old.amount().add(BigDecimal.ONE),
+                    entityManager.getReference(State.class, stateId),
+                    entityManager.getReference(Location.class, locationId), DAY.plusDays(30), DAY.plusDays(20),
+                    DAY.minusDays(1), old.pricePerUnit().add(BigDecimal.ONE), !old.opened(), DAY, DAY.plusDays(1),
+                    entityManager.getReference(ContainerType.class, containerTypeId),
+                    old.tareWeight().add(BigDecimal.ONE))));
+        });
+    }
+
+    /** What no booking type may do: a new entry with this amount. */
+    long createWith(long originId, String amount) {
+        return inTransaction(() -> {
+            StockEntry origin = lock(originId);
+            return book(BookingType.SPLIT, create(origin, origin.getContent().withAmount(new BigDecimal(amount))));
         });
     }
 

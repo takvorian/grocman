@@ -1,7 +1,6 @@
 package de.tiktak.grocman.stock.api;
 
 import static de.tiktak.grocman.stock.api.StockClient.ENTRIES;
-import static de.tiktak.grocman.stock.api.StockClient.STOCK_USER;
 import static de.tiktak.grocman.stock.api.StockClient.TRANSACTIONS;
 import static de.tiktak.grocman.stock.api.StockClient.body;
 import static de.tiktak.grocman.stock.api.StockClient.decimal;
@@ -10,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestUsers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,17 +30,19 @@ class StockEntriesIT {
     private JsonMapper json;
     @Autowired
     private UnitService units;
+    @Autowired
+    private TestUsers users;
 
     private StockClient stock;
 
     @BeforeEach
     void setUp() {
-        stock = new StockClient(mvc, json, units);
+        stock = new StockClient(mvc, json, units, users);
     }
 
     private List<Long> listed(String query) throws Exception {
         List<Long> ids = new ArrayList<>();
-        stock.expect(stock.getAs(ENTRIES + "?" + query, STOCK_USER), 200).get("content")
+        stock.expect(stock.getAs(ENTRIES + "?" + query, stock.user()), 200).get("content")
                 .forEach(entry -> ids.add(id(entry)));
         return ids;
     }
@@ -72,24 +74,24 @@ class StockEntriesIT {
                 "createdAt", "closedAt")) {
             assertThat(listed(ofProduct + "&sort=" + field)).as(field).hasSize(3);
         }
-        stock.expect(stock.getAs(ENTRIES + "?sort=note", STOCK_USER), 400);
+        stock.expect(stock.getAs(ENTRIES + "?sort=note", stock.user()), 400);
     }
 
     @Test
     void unknownIds_areNotFound() throws Exception {
         long unknown = Long.MAX_VALUE;
 
-        stock.assertProblem(stock.getAs(ENTRIES + "/" + unknown, STOCK_USER), 404, "NOT_FOUND");
-        stock.assertProblem(stock.patchJson(ENTRIES + "/" + unknown, body("version", 0), STOCK_USER), 404,
+        stock.assertProblem(stock.getAs(ENTRIES + "/" + unknown, stock.user()), 404, "NOT_FOUND");
+        stock.assertProblem(stock.patchJson(ENTRIES + "/" + unknown, body("version", 0), stock.user()), 404,
                 "NOT_FOUND");
-        stock.assertProblem(stock.getAs(TRANSACTIONS + "/" + unknown, STOCK_USER), 404, "NOT_FOUND");
+        stock.assertProblem(stock.getAs(TRANSACTIONS + "/" + unknown, stock.user()), 404, "NOT_FOUND");
         stock.assertProblem(stock.reverse(unknown), 404, "NOT_FOUND");
     }
 
     private JsonNode patch(JsonNode entry, Object... changes) throws Exception {
         Map<String, Object> request = body(changes);
         request.put("version", entry.get("version"));
-        return stock.expect(stock.patchJson(ENTRIES + "/" + id(entry), request, STOCK_USER), 200);
+        return stock.expect(stock.patchJson(ENTRIES + "/" + id(entry), request, stock.user()), 200);
     }
 
     @Test // FM-S-2, FM-CT-2: a container type brings its tare, a tare sent along wins, null clears
@@ -103,6 +105,8 @@ class StockEntriesIT {
         assertThat(decimal(entry.get("tareWeight"))).isEqualByComparingTo("120");
         entry = patch(entry, "containerTypeId", id(stock.containerType(300)), "tareWeight", 301);
         assertThat(decimal(entry.get("tareWeight"))).isEqualByComparingTo("301");
+        entry = patch(entry, "containerTypeId", entry.at("/containerType/id"));
+        assertThat(decimal(entry.get("tareWeight"))).as("the same type again").isEqualByComparingTo("301");
         entry = patch(entry, "containerTypeId", null, "note", " ");
         assertThat(entry.has("note")).isFalse();
         assertThat(entry.has("containerType")).isFalse();
@@ -119,13 +123,13 @@ class StockEntriesIT {
         JsonNode entry = stock.entryOf(stock.product(), 500, 2);
         String path = ENTRIES + "/" + id(entry);
 
-        stock.assertViolations(stock.patchJson(path, body("version", 0, "amount", 1), STOCK_USER),
+        stock.assertViolations(stock.patchJson(path, body("version", 0, "amount", 1), stock.user()),
                 "amount:UNKNOWN_PROPERTY");
-        stock.assertViolations(stock.patchJson(path, body("note", "x"), STOCK_USER), "version:REQUIRED");
+        stock.assertViolations(stock.patchJson(path, body("note", "x"), stock.user()), "version:REQUIRED");
         stock.assertViolations(stock.patchJson(path, body("version", 0, "containerTypeId", Long.MAX_VALUE),
-                STOCK_USER), "containerTypeId:UNKNOWN_ID");
+                stock.user()), "containerTypeId:UNKNOWN_ID");
         patch(entry, "note", "first");
-        stock.assertProblem(stock.patchJson(path, body("version", 0, "note", "second"), STOCK_USER), 409,
+        stock.assertProblem(stock.patchJson(path, body("version", 0, "note", "second"), stock.user()), 409,
                 "CONCURRENT_MODIFICATION");
     }
 

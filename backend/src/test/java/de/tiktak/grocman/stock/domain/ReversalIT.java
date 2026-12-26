@@ -1,7 +1,6 @@
 package de.tiktak.grocman.stock.domain;
 
 import static de.tiktak.grocman.stock.api.StockClient.ENTRIES;
-import static de.tiktak.grocman.stock.api.StockClient.STOCK_USER;
 import static de.tiktak.grocman.stock.api.StockClient.TRANSACTIONS;
 import static de.tiktak.grocman.stock.api.StockClient.body;
 import static de.tiktak.grocman.stock.api.StockClient.decimal;
@@ -10,6 +9,7 @@ import static de.tiktak.grocman.stock.api.StockClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tiktak.grocman.common.domain.BaseEntity;
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.key.domain.BookingKeyService;
 import de.tiktak.grocman.key.domain.BookingType;
@@ -18,7 +18,10 @@ import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManager;
+import java.lang.reflect.RecordComponent;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -27,8 +30,10 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.util.ReflectionUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,7 +51,11 @@ class ReversalIT {
     @Autowired
     private UnitService units;
     @Autowired
+    private TestUsers users;
+    @Autowired
     private BookingKeyService keys;
+    @Autowired
+    private JdbcTemplate jdbc;
     @Autowired
     private StockLedger ledger;
     @Autowired
@@ -60,7 +69,7 @@ class ReversalIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        stock = new StockClient(mvc, json, units);
+        stock = new StockClient(mvc, json, units, users);
         actions = new LedgerActions(ledger, entityManager, transactionManager);
         product = stock.product();
     }
@@ -103,7 +112,7 @@ class ReversalIT {
         long reason = keys.findShipped(ShippedKey.REVERSAL_REASON_WRONG_ENTRY).orElseThrow().id();
 
         JsonNode answer = stock.expect(stock.post(TRANSACTIONS + "/" + transactionId + "/reversal",
-                body("keyId", reason, "note", "typo"), newKey(), STOCK_USER), 200);
+                body("keyId", reason, "note", "typo"), newKey(), stock.user()), 200);
 
         assertClosed(id(purchase.get("entries").get(0)));
         JsonNode reversal = answer.get("transaction");
@@ -195,7 +204,7 @@ class ReversalIT {
 
     private void changeContainer(long entryId, long containerTypeId) throws Exception {
         stock.expect(stock.patchJson(ENTRIES + "/" + entryId, body("version", stock.entry(entryId).get("version"),
-                "containerTypeId", containerTypeId), STOCK_USER), 200);
+                "containerTypeId", containerTypeId), stock.user()), 200);
     }
 
     @Test // FM-BK-3: blocked by the later transactions that still count, which the answer lists, oldest first
@@ -230,17 +239,75 @@ class ReversalIT {
         stock.assertProblem(stock.reverse(purchase), 409, "ALREADY_REVERSED");
         long other = id(stock.purchase("productId", id(product), "amount", 5, "unit", "g").get("transaction"));
         stock.assertViolations(stock.post(TRANSACTIONS + "/" + other + "/reversal", body("keyId", Long.MAX_VALUE),
-                newKey(), STOCK_USER), "keyId:UNKNOWN_ID");
+                newKey(), stock.user()), "keyId:UNKNOWN_ID");
     }
 
     @Test // FM-BK-3, FM-U-6: amounts of another stock unit cannot be put back
     void changedStockUnit_refusesTheReversal() throws Exception {
         long purchase = id(stock.purchase("productId", id(product), "amount", 5, "unit", "g").get("transaction"));
-        stock.patchMaster(StockClient.PRODUCTS, body("products", List.of(body("id", id(product), "version",
-                product.get("version"), "stockUnitId", stock.unit(ShippedUnit.KILOGRAM)))));
+        // The API refuses this change (FM-U-6); the reversal does not rely on it.
+        jdbc.update("update product set stock_unit_id = ? where id = ?", stock.unit(ShippedUnit.KILOGRAM),
+                id(product));
 
         assertThat(stock.assertProblem(stock.reverse(purchase), 422, "REVERSAL_UNIT_CHANGED").get("detail")
                 .asString()).contains(product.get("name").asString());
+    }
+
+    /** Every component of the content, references by their ids. */
+    private Map<String, Object> fields(long entryId) {
+        return actions.inTransaction(() -> {
+            EntryContent content = entityManager.find(StockEntry.class, entryId).getContent();
+            Map<String, Object> fields = new TreeMap<>();
+            for (RecordComponent component : EntryContent.class.getRecordComponents()) {
+                fields.put(component.getName(), comparable(ReflectionUtils.invokeMethod(component.getAccessor(),
+                        content)));
+            }
+            return fields;
+        });
+    }
+
+    private static Object comparable(Object value) {
+        return switch (value) {
+            case null -> "none";
+            case BaseEntity record -> record.getId();
+            case BigDecimal number -> number.stripTrailingZeros();
+            default -> value;
+        };
+    }
+
+    @Test // FM-BK-3, FM-S-1: every field there is; one added to EntryContent fails here until a booking changes it
+    void everyFieldOfTheContent_isRestored() throws Exception {
+        long entry = richEntry();
+        Map<String, Object> before = fields(entry);
+
+        long booking = actions.changeEverything(entry, id(stock.state()), id(stock.location()),
+                id(stock.containerType(90)));
+
+        assertThat(fields(entry)).hasSameSizeAs(before)
+                .allSatisfy((field, value) -> assertThat(value).as(field).isNotEqualTo(before.get(field)));
+        reverse(booking);
+        assertThat(fields(entry)).isEqualTo(before);
+    }
+
+    @Test // FM-BK-3, FM-CT-2: container type and tare belong together, also where the tares are equal
+    void containerTypeAndTare_areRestoredTogether() throws Exception {
+        long entry = richEntry(); // tare 80
+        Map<String, JsonNode> before = content(entry);
+        long booking = actions.refill(entry, id(stock.containerType(80)), "80");
+        stock.expect(stock.patchJson(ENTRIES + "/" + entry, body("version", stock.entry(entry).get("version"),
+                "tareWeight", 95), stock.user()), 200);
+
+        assertUndone(booking, Map.of(entry, before));
+    }
+
+    @Test // FM-S-2: an entry without an amount would stand there open; a defect of the booking type, no user error
+    void ledger_refusesANewEntryWithoutAmount() throws Exception {
+        long origin = richEntry();
+
+        for (String amount : List.of("0", "-1")) {
+            assertThatThrownBy(() -> actions.createWith(origin, amount)).as(amount)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test // FM-S-2: the ledger itself refuses what must never happen, whatever a booking type forgets

@@ -45,7 +45,7 @@ class StockAccessIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        stock = new StockClient(mvc, json, units);
+        stock = new StockClient(mvc, json, units, users);
         request = body("lines", List.of(body("productId", id(stock.product()), "amount", 1, "unit", "g")));
     }
 
@@ -78,18 +78,18 @@ class StockAccessIT {
     @Test // Q-SEC-5: one permission is enough; a transaction can be read with either of two
     void withThePermission_everyEndpointIsOpen() throws Exception {
         JsonNode booked = stock.expect(stock.post(PURCHASES, request, newKey(),
-                TestUsers.withPermissions(Permission.STOCK_BOOK)), 200);
+                stock.userWith(Permission.STOCK_BOOK)), 200);
         String entry = ENTRIES + "/" + id(booked.get("entries").get(0));
         String transaction = TRANSACTIONS + "/" + id(booked.get("transaction"));
 
-        stock.expect(stock.getAs(ENTRIES, TestUsers.withPermissions(Permission.STOCK_READ)), 200);
-        stock.expect(stock.getAs(entry, TestUsers.withPermissions(Permission.STOCK_READ)), 200);
-        stock.expect(stock.getAs(transaction, TestUsers.withPermissions(Permission.STOCK_READ)), 200);
-        stock.expect(stock.getAs(transaction, TestUsers.withPermissions(Permission.JOURNAL_READ)), 200);
+        stock.expect(stock.getAs(ENTRIES, stock.userWith(Permission.STOCK_READ)), 200);
+        stock.expect(stock.getAs(entry, stock.userWith(Permission.STOCK_READ)), 200);
+        stock.expect(stock.getAs(transaction, stock.userWith(Permission.STOCK_READ)), 200);
+        stock.expect(stock.getAs(transaction, stock.userWith(Permission.JOURNAL_READ)), 200);
         stock.expect(stock.patchJson(entry, body("version", 0, "note", "x"),
-                TestUsers.withPermissions(Permission.STOCK_BOOK)), 200);
+                stock.userWith(Permission.STOCK_BOOK)), 200);
         stock.expect(stock.post(transaction + "/reversal", body(), newKey(),
-                TestUsers.withPermissions(Permission.STOCK_REVERSE)), 200);
+                stock.userWith(Permission.STOCK_REVERSE)), 200);
     }
 
     @Test // FM-BK-1: a web session is WEB, whatever the client says; the user is named

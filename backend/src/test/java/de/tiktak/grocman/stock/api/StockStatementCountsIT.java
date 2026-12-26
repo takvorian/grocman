@@ -2,7 +2,6 @@ package de.tiktak.grocman.stock.api;
 
 import static de.tiktak.grocman.stock.api.StockClient.ENTRIES;
 import static de.tiktak.grocman.stock.api.StockClient.PURCHASES;
-import static de.tiktak.grocman.stock.api.StockClient.STOCK_USER;
 import static de.tiktak.grocman.stock.api.StockClient.body;
 import static de.tiktak.grocman.stock.api.StockClient.id;
 import static de.tiktak.grocman.stock.api.StockClient.newKey;
@@ -11,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,8 +31,11 @@ class StockStatementCountsIT {
 
     private static final int FEW = 2;
     private static final int MANY = 12;
-    /** A line of a purchase writes its entry and its booking row. */
-    private static final int WRITES_PER_LINE = 2;
+    /**
+     * Writes go to the database in batches, so more lines need no more statements, except at most one new block of ids
+     * for each of the two sequences whose number of ids depends on the lines.
+     */
+    private static final long NEW_BLOCKS = 2;
 
     @Autowired
     private MockMvc mvc;
@@ -41,6 +44,8 @@ class StockStatementCountsIT {
     @Autowired
     private UnitService units;
     @Autowired
+    private TestUsers users;
+    @Autowired
     private EntityManagerFactory entityManagerFactory;
 
     private StockClient stock;
@@ -48,7 +53,7 @@ class StockStatementCountsIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        stock = new StockClient(mvc, json, units);
+        stock = new StockClient(mvc, json, units, users);
         pack = stock.packageUnit();
     }
 
@@ -81,22 +86,52 @@ class StockStatementCountsIT {
         }
     }
 
-    private long statementsOfPurchase(int count, boolean preview) throws Exception {
-        Map<String, Object> request = body("lines", lines(count, 0));
-        return statementsOf(() -> stock.expect(stock.post(PURCHASES + "?preview=" + preview, request, newKey(),
-                STOCK_USER), 200));
+    private long statementsOfPurchase(List<Map<String, Object>> lines, boolean preview) {
+        return statementsOf(() -> stock.expect(stock.post(PURCHASES + "?preview=" + preview, body("lines", lines),
+                newKey(), stock.user()), 200));
+    }
+
+    private void assertNothingPerLine(StatementsFor statements) throws Exception {
+        statements.of(1); // the sequences are drawn in blocks: start with some left
+        long few = statements.of(FEW);
+        assertThat(statements.of(MANY)).isBetween(few - NEW_BLOCKS, few + NEW_BLOCKS);
+    }
+
+    private interface StatementsFor {
+
+        long of(int lines) throws Exception;
     }
 
     @Test // Q-NF-1, FM-BK-7
     void purchase_loadsNothingPerLine() throws Exception {
-        statementsOfPurchase(1, false); // the sequences are drawn in blocks: start with some left
-        long few = statementsOfPurchase(FEW, false);
-        long many = statementsOfPurchase(MANY, false);
+        assertNothingPerLine(count -> statementsOfPurchase(lines(count, 0), false));
+        assertThat(statementsOfPurchase(lines(MANY, 0), true)).isEqualTo(statementsOfPurchase(lines(FEW, 0), true));
+    }
 
-        // At most one new block for each of the two sequences whose number of ids depends on the lines.
-        assertThat(many - few).isBetween((long) (MANY - FEW) * WRITES_PER_LINE - 2,
-                (long) (MANY - FEW) * WRITES_PER_LINE + 2);
-        assertThat(statementsOfPurchase(MANY, true)).isEqualTo(statementsOfPurchase(FEW, true));
+    /** Every line names the unit of its product, a different one each, by its abbreviation. */
+    private List<Map<String, Object>> linesWithAbbreviations(int count) throws Exception {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            JsonNode unit = stock.packageUnit();
+            lines.add(body("productId", id(stock.product("stockUnitId", id(unit))), "amount", 1, "unit",
+                    unit.get("abbreviation")));
+        }
+        return lines;
+    }
+
+    @Test // Q-NF-1, FM-BK-7, API-C-9
+    void unitsByAbbreviation_areReadTogether() throws Exception {
+        assertNothingPerLine(count -> statementsOfPurchase(linesWithAbbreviations(count), false));
+        assertThat(statementsOfPurchase(linesWithAbbreviations(MANY), true))
+                .isEqualTo(statementsOfPurchase(linesWithAbbreviations(FEW), true));
+    }
+
+    @Test // Q-NF-1, FM-BK-3
+    void reversal_loadsNothingPerLine() throws Exception {
+        assertNothingPerLine(count -> {
+            long purchase = id(stock.purchaseLines(lines(count, 0)).get("transaction"));
+            return statementsOf(() -> stock.expect(stock.reverse(purchase), 200));
+        });
     }
 
     @Test // Q-NF-1, FM-U-8: products, second units and conversions of a page are read together
@@ -112,7 +147,7 @@ class StockStatementCountsIT {
 
     private long statementsOfList(String list, int size) {
         return statementsOf(() -> {
-            JsonNode page = stock.expect(stock.getAs(list + size, STOCK_USER), 200).get("content");
+            JsonNode page = stock.expect(stock.getAs(list + size, stock.user()), 200).get("content");
             assertThat(page).hasSize(size);
             page.forEach(entry -> assertThat(entry.get("stockAmount").has("second")).isTrue());
         });

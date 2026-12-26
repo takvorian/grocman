@@ -2,7 +2,6 @@ package de.tiktak.grocman.stock.api;
 
 import static de.tiktak.grocman.stock.api.StockClient.ENTRIES;
 import static de.tiktak.grocman.stock.api.StockClient.PURCHASES;
-import static de.tiktak.grocman.stock.api.StockClient.STOCK_USER;
 import static de.tiktak.grocman.stock.api.StockClient.body;
 import static de.tiktak.grocman.stock.api.StockClient.decimal;
 import static de.tiktak.grocman.stock.api.StockClient.id;
@@ -17,6 +16,7 @@ import de.tiktak.grocman.masterdata.domain.InstallationCalendar;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestUsers;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -42,6 +42,8 @@ class PurchasesIT {
     @Autowired
     private UnitService units;
     @Autowired
+    private TestUsers users;
+    @Autowired
     private BookingKeyService keys;
     @Autowired
     private BookingTypeService bookingTypes;
@@ -52,11 +54,11 @@ class PurchasesIT {
 
     @BeforeEach
     void setUp() {
-        stock = new StockClient(mvc, json, units);
+        stock = new StockClient(mvc, json, units, users);
     }
 
     private ResultActions send(Map<String, Object> request) throws Exception {
-        return stock.post(PURCHASES, request, newKey(), STOCK_USER);
+        return stock.post(PURCHASES, request, newKey(), stock.user());
     }
 
     private static Map<String, Object> request(Object... line) {
@@ -118,7 +120,7 @@ class PurchasesIT {
         assertThat(answer.get("entries")).hasSize(2);
         assertThat(id(answer.get("entries").get(0))).isNotEqualTo(id(answer.get("entries").get(1)));
         assertThat(answer.at("/transaction/rows")).hasSize(2);
-        assertThat(stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), STOCK_USER), 200)
+        assertThat(stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), stock.user()), 200)
                 .get("totalElements").asInt()).isEqualTo(2);
     }
 
@@ -224,17 +226,38 @@ class PurchasesIT {
         assertThat(stock.entryOf(stock.product(), 500, null).get("stockAmount").has("second")).isFalse();
     }
 
-    @Test // FM-BK-7, FM-U-4, FM-U-5: 422 instead of a rounded booking
-    void amountThatDoesNotConvert_isRefused() throws Exception {
-        long product = id(stock.product());
-
-        stock.assertProblem(send(request("productId", product, "amount", 1, "unit", "ml")), 422,
-                "CONVERSION_NOT_FOUND");
+    @Test // FM-BK-7, FM-U-4, FM-U-5: refused instead of booked rounded, every line that does not convert at once
+    void amountsThatDoNotConvert_areNamedPerLine() throws Exception {
+        JsonNode product = stock.product();
         long inKilograms = id(stock.product("stockUnitId", stock.unit(ShippedUnit.KILOGRAM)));
-        stock.assertProblem(send(request("productId", inKilograms, "amount", 0.01, "unit", "g")), 422,
-                "CONVERSION_OUT_OF_RANGE");
-        assertThat(stock.expect(stock.getAs(ENTRIES + "?productId=" + product, STOCK_USER), 200)
+        Map<String, Object> request = body("lines", List.of(
+                body("productId", id(product), "amount", 1, "unit", "g"),
+                body("productId", inKilograms, "amount", 0.01, "unit", "g"),
+                body("productId", id(product), "amount", 1, "unit", "ml"),
+                body("productId", inKilograms, "amount", 99999999999L, "unit", "kg"),
+                body("productId", Long.MAX_VALUE, "amount", 1, "unit", "g")));
+        String[] expected = {"lines[1].amount:CONVERSION_OUT_OF_RANGE", "lines[2].unit:CONVERSION_NOT_FOUND",
+            "lines[4].productId:UNKNOWN_ID"};
+
+        stock.assertViolations(send(request), expected);
+        stock.assertViolations(stock.post(PURCHASES + "?preview=true", request, null, stock.user()), expected);
+
+        JsonNode errors = stock.expect(send(request), 400).get("errors");
+        assertThat(errors).filteredOn(error -> error.get("code").asString().equals("CONVERSION_NOT_FOUND"))
+                .allSatisfy(error -> assertThat(error.get("message").asString())
+                        .contains(product.get("name").asString()));
+        assertThat(stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), stock.user()), 200)
                 .get("totalElements").asInt()).isZero();
+    }
+
+    @Test // FM-CH-1: a day before the first one that can be stored is no proposal
+    void chillDayBeforeTheCalendar_isLeftOut() throws Exception {
+        JsonNode product = stock.product("chillMode", "DAYS_BEFORE_DUE", "chillDays", 5);
+
+        assertThat(stock.purchase("productId", id(product), "amount", 1, "unit", "g", "dueDate", "1900-01-05")
+                .at("/entries/0").has("chillFrom")).isFalse();
+        assertThat(stock.purchase("productId", id(product), "amount", 1, "unit", "g", "dueDate", "1900-01-06")
+                .at("/entries/0/chillFrom").asString()).isEqualTo("1900-01-01");
     }
 
     @Test // FM-BK-7: every violated rule of every line at once, nothing booked
@@ -336,7 +359,7 @@ class PurchasesIT {
         assertThat(line.has("pricePerUnit")).isFalse();
         assertThat(line.at("/unit/abbreviation").asString()).isEqualTo("g");
         assertThat(line.get("dueDate").asString()).isEqualTo("2026-03-17");
-        assertThat(stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), STOCK_USER), 200)
+        assertThat(stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), stock.user()), 200)
                 .get("totalElements").asInt()).isZero();
     }
 }
