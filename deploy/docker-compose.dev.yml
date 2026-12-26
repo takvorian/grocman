@@ -41,9 +41,10 @@ services:
       GROCMAN_INSTALL_LANGUAGE: ${GROCMAN_INSTALL_LANGUAGE:-en}
       GROCMAN_FORWARD_HEADERS_STRATEGY: none
       GROCMAN_SECRET_KEY: grocman-dev-secret-key-not-for-production
-      # Used from milestone M2 (mail notifications): every mail goes to Mailpit.
+      # Defaults of the mail settings: every mail goes to Mailpit. The sender address is entered in the settings.
       GROCMAN_SMTP_HOST: mailpit
       GROCMAN_SMTP_PORT: "1025"
+      GROCMAN_SMTP_SECURITY: NONE
     mem_limit: 1g
     stop_grace_period: 40s
     networks:
