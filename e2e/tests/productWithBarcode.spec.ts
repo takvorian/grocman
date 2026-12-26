@@ -4,7 +4,9 @@ import { uniqueBarcode, uniqueMark } from '../support/unique';
 
 const WRITER = { permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE'] } as const;
 
-test('Q-QA-5 W04.2 W04.4: a new product gets a barcode with content and is found again', async ({ app, masterData, page, t, users }) => {
+test('Q-QA-5 W04.2 W04.4: a new product gets a barcode with content and is found again', async ({
+  app, masterData, page, t, users,
+}) => {
   await users.signedIn(WRITER);
   const [gram, pack, group, location, store] = await Promise.all([
     masterData.unit('Gram', 'WEIGHT'), masterData.unit('Pack', 'PACKAGE'), masterData.productGroup('Pulses'),
@@ -48,8 +50,8 @@ test('Q-QA-5 W04.2 W04.4: a new product gets a barcode with content and is found
       .getByRole('row').filter({ has: page.getByRole('rowheader', { name: barcode, exact: true }) });
     const content = `500 ${gram.abbreviation}`;
     await expect(row.getByRole('cell', { name: content, exact: true })).toBeVisible();
-    await expect(row.getByRole('cell', { name: t('web.units.conversions.equation', [`1 ${pack.name}`, content]), exact: true }))
-      .toBeVisible();
+    await expect(row.getByRole('cell', {
+      name: t('web.units.conversions.equation', [`1 ${pack.name}`, content]), exact: true })).toBeVisible();
     await expect(row.getByRole('cell', { name: store.name, exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: `${t('web.products.tab.barcodes')} (1)`, exact: true })).toBeVisible();
   });
@@ -85,7 +87,9 @@ test('Q-QA-5 W04.2 W04.4: a new product gets a barcode with content and is found
   expect(barcodes).toMatchObject([{ barcode, amount: 500, unit: { id: gram.id }, store: { id: store.id } }]);
 });
 
-test('Q-QA-5 W04.4: a barcode of another product is refused and names its owner', async ({ masterData, page, t, users }) => {
+test('Q-QA-5 W04.4: a barcode of another product is refused and names its owner', async ({
+  masterData, page, t, users,
+}) => {
   await users.signedIn(WRITER);
   const piece = await masterData.unit('Piece', 'COUNT');
   const mark = uniqueMark();
@@ -101,7 +105,8 @@ test('Q-QA-5 W04.4: a barcode of another product is refused and names its owner'
   await code.fill(barcode);
   await dialog.getByRole('button', { name: t('web.form.save'), exact: true }).click();
 
-  await expect(dialog.getByRole('link', { name: t('web.products.barcodes.toOwner', [owner.name]), exact: true })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: t('web.products.barcodes.toOwner', [owner.name]), exact: true }))
+    .toBeVisible();
   await expect(dialog.getByText(t('server.validation.BARCODE_NOT_UNIQUE'), { exact: true })).toBeVisible();
   await expect(code).toHaveAttribute('aria-invalid', 'true');
 });

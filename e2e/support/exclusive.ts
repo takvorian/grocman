@@ -31,9 +31,11 @@ async function take(): Promise<boolean> {
  */
 export async function withProductGroupsAlone<T>(action: () => Promise<T>): Promise<T> {
   if (holding.getStore() === true) {
-    throw new Error('withProductGroupsAlone inside itself (also through masterData.productGroup) would wait for its own end');
+    throw new Error('withProductGroupsAlone inside itself (also through masterData.productGroup) '
+      + 'would wait for its own end');
   }
-  await expect.poll(take, { message: 'another test is done with the product groups', timeout: LONGEST_WAIT_MILLISECONDS }).toBe(true);
+  await expect.poll(take, {
+    message: 'another test is done with the product groups', timeout: LONGEST_WAIT_MILLISECONDS }).toBe(true);
   try {
     return await holding.run(true, action);
   } finally {

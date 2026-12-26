@@ -6,7 +6,8 @@ import { uniqueBarcode, uniqueName } from '../support/unique';
 
 const WRITER = { permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE'] } as const;
 
-test('Q-QA-5 FM-U-3 D40 W04.3 W04.4: the barcode comes before the product, and the product before the global conversion', async ({ app, masterData, page, t, users }) => {
+test('Q-QA-5 FM-U-3 D40 W04.3 W04.4: the barcode comes before the product and the product before the global conversion',
+  async ({ app, masterData, page, t, users }) => {
   await users.signedIn(WRITER);
   const [gram, bag] = await Promise.all([masterData.shippedUnit('GRAM'), masterData.unit('Bag', 'PACKAGE')]);
   const [ofAll, ofProduct, ofBarcode] = [1000, 750, 500];
@@ -20,10 +21,13 @@ test('Q-QA-5 FM-U-3 D40 W04.3 W04.4: the barcode comes before the product, and t
   /** What two bags hold, and by which conversion. */
   async function expectTwoBags(content: number, level: string): Promise<void> {
     await expect(conversionTest.getByText(
-      t('web.units.conversions.equation', [`2 ${bag.abbreviation}`, grams(2 * content)]), { exact: true })).toBeVisible();
+      t('web.units.conversions.equation', [`2 ${bag.abbreviation}`, grams(2 * content)]), { exact: true }))
+      .toBeVisible();
     await expect(conversionTest.getByRole('list', { name: t('web.products.conversionTest.path'), exact: true })
-      .getByRole('listitem')).toHaveText([t('web.products.conversionTest.multiply', [bag.name, gram.name, numberIn('en', content),
-      t('web.units.conversions.equation', [`1 ${bag.name}`, grams(content)]), t(`common.enum.ResolutionLevel.${level}`)])]);
+      .getByRole('listitem')).toHaveText([t('web.products.conversionTest.multiply', [
+      bag.name, gram.name, numberIn('en', content),
+      t('web.units.conversions.equation', [`1 ${bag.name}`, grams(content)]),
+      t(`common.enum.ResolutionLevel.${level}`)])]);
   }
 
   await test.step('without anything of its own the product converts globally', async () => {
@@ -70,10 +74,13 @@ test('Q-QA-5 FM-U-3 D40 W04.3 W04.4: the barcode comes before the product, and t
   });
 });
 
-test('Q-QA-5 FM-PR-6 FM-U-3 W04.9: prices of different packages compare per kilogram and per package', async ({ app, masterData, page, t, users }) => {
+test('Q-QA-5 FM-PR-6 FM-U-3 W04.9: prices of different packages compare per kilogram and per package', async ({
+  app, masterData, page, t, users,
+}) => {
   await users.signedIn(WRITER);
   const [gram, kilogram, bag, shop, market] = await Promise.all([masterData.shippedUnit('GRAM'),
-    masterData.shippedUnit('KILOGRAM'), masterData.unit('Bag', 'PACKAGE'), masterData.store('Corner shop'), masterData.store('Market')]);
+    masterData.shippedUnit('KILOGRAM'), masterData.unit('Bag', 'PACKAGE'),
+    masterData.store('Corner shop'), masterData.store('Market')]);
   const product = await masterData.product(uniqueName('Flour'), gram, { purchaseUnitId: bag.id });
   await masterData.conversionOf(product, bag, 750, gram);
   const barcode = uniqueBarcode();
@@ -97,7 +104,8 @@ test('Q-QA-5 FM-PR-6 FM-U-3 W04.9: prices of different packages compare per kilo
 
   /** The same price of both packages, told in the unit chosen. */
   async function expectPricesPer(unit: Unit, ofProduct: number, ofBarcode: number): Promise<void> {
-    await expect(table.getByRole('columnheader', { name: t('web.products.prices.priceIn', [unit.name]), exact: true })).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: t('web.products.prices.priceIn', [unit.name]), exact: true }))
+      .toBeVisible();
     for (const [store, price] of [[shop, ofProduct], [market, ofBarcode]] as const) {
       await expect(rowOf(store).getByRole('cell', { name: priceIn('en', price), exact: true })).toBeVisible();
     }
@@ -115,7 +123,8 @@ test('Q-QA-5 FM-PR-6 FM-U-3 W04.9: prices of different packages compare per kilo
   });
 
   await test.step('per package both are told for the bag of the product (D44 d)', async () => {
-    await app.field('web.products.prices.per').selectOption({ label: t('web.products.prices.purchaseUnit', [bag.name]) });
+    await app.field('web.products.prices.per')
+      .selectOption({ label: t('web.products.prices.purchaseUnit', [bag.name]) });
     await expectPricesPer(bag, 3, 4.5);
   });
 });
