@@ -257,6 +257,30 @@ describe('users (W24.1)', () => {
     expect(router.currentRoute.value.name).toBe('home');
   });
 
+  it('W24.1, W00.7: a new user given up after a lost answer is listed: the server may have created it', async () => {
+    const { user } = await renderUsers('/settings/users', { before: (server) => {
+      const create = server.handlerFor('POST', '/api/v1/users');
+      server.on('POST', '/api/v1/users', async (request) => {
+        await create(request);
+        throw new TypeError('connection lost');
+      });
+    } });
+    await screen.findByRole('link', { name: 'admin' });
+    await user.click(screen.getByRole('button', { name: 'New user' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New user' }));
+    await user.type(dialog.getByLabelText('User name'), 'robot');
+    await user.type(dialog.getByLabelText('Display name'), 'Robot');
+    await user.click(dialog.getByRole('checkbox', { name: 'Household' }));
+    await user.click(dialog.getByRole('button', { name: 'Create user' }));
+    await dialog.findByText(/cannot be reached/);
+    expect(screen.queryByRole('link', { name: 'robot', hidden: true })).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByRole('link', { name: 'robot' })).toBeInTheDocument();
+    await settle();
+    expect(document.body).not.toHaveFocus();
+  });
+
   it('W00.7: closing the create dialog with input asks first', async () => {
     const { user } = await renderUserList();
     await user.click(screen.getByRole('button', { name: 'New user' }));

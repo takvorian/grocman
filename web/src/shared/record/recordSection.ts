@@ -1,7 +1,28 @@
-import { readonly, ref, type Ref } from 'vue';
+import {
+  getCurrentInstance, inject, provide, readonly, ref, type ComponentInternalInstance, type InjectionKey, type Ref,
+} from 'vue';
 import type { LeaveRequests } from '@/shared/form';
 import type { ChosenRecord } from './chosenRecord';
 import { useRecordChanges, type RecordChanges } from './recordChanges';
+
+const REFRESH: InjectionKey<() => Promise<void>> = Symbol('refresh of the record section');
+
+/** The components that have their section. */
+const owners = new WeakSet<ComponentInternalInstance>();
+
+/** A second section would take over the create dialog of the first, which would then read the wrong list again. */
+function requireOnlySection(): void {
+  const owner = getCurrentInstance();
+  if (owner === null || owners.has(owner)) {
+    throw new Error('useRecordSection: one per component; a page with two lists has a component for each');
+  }
+  owners.add(owner);
+}
+
+/** For the create dialog in the component of a section: reads its records again. */
+export function useSectionRefresh(): (() => Promise<void>) | undefined {
+  return inject(REFRESH, undefined);
+}
 
 export interface RecordSectionOptions<R> {
   chosen: ChosenRecord<R>;
@@ -41,10 +62,11 @@ export interface RecordSection<R> {
 
 /**
  * W07.1, W08.1: the state a list, its panel, its order and its create dialog share. The page keeps its columns, its
- * template and its actions; a page with two lists calls this twice.
+ * template and its actions; a page with two lists has a component with its own section for each.
  */
 export function useRecordSection<R extends { id: number }>({ chosen, reload }: RecordSectionOptions<R>):
   RecordSection<R> {
+  requireOnlySection();
   const revision = ref(0);
   const creating = ref(false);
   const changes = useRecordChanges({ refresh });
@@ -65,6 +87,7 @@ export function useRecordSection<R extends { id: number }>({ chosen, reload }: R
     revision.value += 1;
     return readTable();
   }
+  provide(REFRESH, refresh);
 
   return {
     revision: readonly(revision),

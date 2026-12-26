@@ -19,6 +19,7 @@ export { default as UiDateField } from './UiDateField.vue';
 export { default as UiDecimalField } from './UiDecimalField.vue';
 export { default as UiDialog } from './UiDialog.vue';
 export { default as UiDrawer } from './UiDrawer.vue';
+export { default as UiExternalLink } from './UiExternalLink.vue';
 export { default as UiFileField } from './UiFileField.vue';
 export { default as UiIcon } from './UiIcon.vue';
 export { default as UiIconChoice, type IconOption } from './UiIconChoice.vue';

@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useText } from '@/shared/i18n';
 import { RecordPanel, useRecordPanel, type RecordPanelProps, type RecordPanelState } from '@/shared/record';
-import { UiButton } from '@/shared/ui';
+import { UiButton, UiExternalLink } from '@/shared/ui';
 import ServiceFields from './ServiceFields.vue';
 import {
   changedServiceBody, isShipped, NEW_SERVICE, SERVICE_LABELS, SERVICE_RULES, serviceValues, type ServiceForm,
@@ -50,7 +50,7 @@ const licencesOf = ({ dataLicence, pictureLicence }: BarcodeService) => [
           <template v-for="{ label, licence } in licencesOf(panel.record.value)" :key="label">
             <template v-if="licence !== undefined">
               <dt>{{ label }}</dt>
-              <dd><a :href="licence.address" target="_blank" rel="noopener noreferrer">{{ licence.name }}</a></dd>
+              <dd><UiExternalLink :address="licence.address">{{ licence.name }}</UiExternalLink></dd>
             </template>
           </template>
         </dl>

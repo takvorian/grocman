@@ -1,10 +1,11 @@
-import { computed, type ComputedRef } from 'vue';
 import { enumKey, textKey, useText, type TextKey } from '@/shared/i18n';
 import { PRODUCT_KINDS } from '@/shared/i18n/dynamicKeys';
 import { booleanFilter, choiceFilter, type FilterValues } from '@/shared/list';
-import { useReferenceList, type ReferenceList } from '@/shared/record';
+import { useCombinedFailure, useReferenceList, type CombinedFailure, type ReferenceList } from '@/shared/record';
 import type { ChoiceOption } from '@/shared/ui';
 import { loadLocations, loadParentProducts, loadProductGroups, loadStores, loadTags } from './productsApi';
+
+export { useCombinedFailure };
 
 type Named = { id: number; name: string; active: boolean };
 type FilterName = 'group' | 'tag' | 'location' | 'store' | 'parent';
@@ -14,28 +15,6 @@ type FilterLists = Record<FilterName, ReferenceList<Named>>;
 export interface ProductFilterChoices extends CombinedFailure {
   /** The records of a filter; inactive ones too, as products may still have them. */
   options(filter: FilterName): readonly ChoiceOption[];
-}
-
-export interface CombinedFailure {
-  /** The lists that could not be loaded, for one `<ReferenceFailure>`: "try again" loads only those. */
-  readonly failure: Pick<ReferenceList<unknown>, 'failed' | 'loading' | 'load'>;
-  /** The labels of those lists. */
-  readonly failedLabels: ComputedRef<string>;
-}
-
-export function useCombinedFailure(lists: readonly { label: TextKey; list: ReferenceList<unknown> }[]): CombinedFailure {
-  const { t } = useText();
-  const failed = computed(() => lists.filter(({ list }) => list.failed.value));
-  return {
-    failure: {
-      failed: computed(() => failed.value.length > 0),
-      loading: computed(() => failed.value.some(({ list }) => list.loading.value)),
-      load: async () => {
-        await Promise.all(failed.value.map(({ list }) => list.load()));
-      },
-    },
-    failedLabels: computed(() => failed.value.map(({ label }) => t(label)).join(', ')),
-  };
 }
 
 const LABELS: Readonly<Record<FilterName, TextKey>> = {

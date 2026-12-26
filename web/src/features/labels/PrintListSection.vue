@@ -11,7 +11,7 @@ import { UiBadge, UiButton, UiMessage } from '@/shared/ui';
 import AddByDialog from './AddByDialog.vue';
 import AddProducts from './AddProducts.vue';
 import CopiesCell from './CopiesCell.vue';
-import LabelTextCell from './LabelTextCell.vue';
+import { LabelTextCell } from '@/shared/labels';
 import type { LabelTexts } from './labelTexts';
 import type { PrintListEntry } from './labelsApi';
 import type { PrintList } from './printList';

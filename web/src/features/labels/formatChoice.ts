@@ -1,8 +1,8 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { useReading } from '@/shared/composables/useReading';
 import { useReferenceList, type ReferenceList } from '@/shared/record';
+import { firstFormat, placesPerSheet } from '@/shared/labels';
 import { loadAllFormats, loadDefaultFormatId, type LabelFormat } from './labelsApi';
-import { placesPerSheet } from './places';
 
 /** The id of the field of the format. */
 export const FORMAT_FIELD = 'labels-format';
@@ -43,8 +43,7 @@ export function useFormatChoice(): FormatChoice {
   watch(isReady, (ready) => {
     if (ready && !isChosen) {
       isChosen = true;
-      const chosen = offered.value.find(({ id }) => id === defaultId.value.value) ?? offered.value[0];
-      formatId.value = String(chosen?.id ?? '');
+      formatId.value = String(firstFormat(offered.value, defaultId.value.value)?.id ?? '');
     }
   }, { immediate: true });
 

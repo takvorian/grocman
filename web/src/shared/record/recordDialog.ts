@@ -1,7 +1,7 @@
 import { onScopeDispose, readonly, ref, shallowRef, type Ref, type ShallowRef } from 'vue';
 import { ErrorCode, isApiError } from '@/api';
 import { isAnswerLost, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
-import { useForm, type Form, type FormRules } from '@/shared/form';
+import { useForm, type Form, type FormOptions, type FormRules } from '@/shared/form';
 
 /** What the dialog tells the page: `changed`: the list shows an outdated state; `gone`: someone else deleted the record. */
 export interface RecordDialogEvents<R> {
@@ -18,6 +18,9 @@ export interface RecordDialogOptions<R, V extends object> {
   record: R | undefined;
   initial: V;
   rules: FormRules;
+  /** The labels of fields the dialog may hide (`useForm`). */
+  labels?: FormOptions<V, R>['labels'];
+  unordered?: FormOptions<V, R>['unordered'];
   values(record: R): V;
   load(id: number, signal: AbortSignal): Promise<R>;
   create(values: V): Promise<R>;
@@ -67,6 +70,8 @@ export function useRecordDialog<R extends { id: number; version: number }, V ext
     id: options.id,
     initial: options.initial,
     rules: options.rules,
+    labels: options.labels,
+    unordered: options.unordered,
     save: (values, { version }) => {
       const current = record.value;
       return noticingFailure(() => (current === undefined ? options.create(values)

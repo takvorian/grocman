@@ -1,8 +1,9 @@
 import {
   PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
-  type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type NutritionWarningResponse,
+  type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse,
+  type NutritionWarningResponse,
   type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse, type ProductResponse,
-  type ProviderPathResponse, type ProviderTestResponse, type SuggestedNutritionResponse, type TextResponse,
+  type ProviderPathResponse, type ProviderTestResponse, type SuggestedNutritionResponse, type TextResponse, type TransitionResponse,
   type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
@@ -152,6 +153,19 @@ type MissingPriceSource = Exclude<ProductPriceResponse['source'], (typeof PRICE_
 const everyPriceSourceListed: [MissingPriceSource] extends [never] ? true : never = true;
 void everyPriceSourceListed;
 
+/** FM-ST-4: how a state change sets the due date; the type check fails when the contract gains or loses one. */
+export const TRANSITION_DUE_MODES = ['KEEP', 'REPLACE', 'EARLIEST'] as const satisfies
+  readonly TransitionResponse['dueMode'][];
+type MissingDueMode = Exclude<TransitionResponse['dueMode'], (typeof TRANSITION_DUE_MODES)[number]>;
+const everyDueModeListed: [MissingDueMode] extends [never] ? true : never = true;
+void everyDueModeListed;
+
+/** D34 (b): what was taken over from a service; the type check fails when the contract gains or loses one. */
+const LOOKUP_PARTS = ['DATA', 'PICTURE'] as const satisfies readonly LookupSourceResponse['part'][];
+type MissingLookupPart = Exclude<LookupSourceResponse['part'], (typeof LOOKUP_PARTS)[number]>;
+const everyLookupPartListed: [MissingLookupPart] extends [never] ? true : never = true;
+void everyLookupPartListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -183,6 +197,8 @@ export const DECLARED_ENUMS = {
   StatedReference: STATED_REFERENCES,
   LabelLayout: LABEL_LAYOUTS,
   PriceSource: PRICE_SOURCES,
+  TransitionDueMode: TRANSITION_DUE_MODES,
+  LookupPart: LOOKUP_PARTS,
   /** `shopping.priceHistoryPeriod`. */
   PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],
 } as const satisfies Record<string, readonly string[]>;

@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { productQrCodeUrl } from '@/api';
 import { useText } from '@/shared/i18n';
-import type { LabelFormat, LabelPreview } from './labelsApi';
+import type { LabelFormat, LabelPreview } from './labels';
 import type { Place } from './places';
 import { pictureBox } from './qrPicture';
 import { unjoined } from './unjoined';

@@ -9,7 +9,9 @@ import { switchLanguage } from '@/test/languageSwitch';
 import {
   answerDeletion, chooseAction, closeMenu, lastQuery, openMenu, plain, replace, rowsOf, sent, type User,
 } from '@/test/pageActions';
+import { household as products, installProductsServer } from '@/test/products/productsServer';
 import { ACTIONS_PATH, household, installStatesServer, STATES_PATH, type StatesState } from '@/test/states/statesServer';
+import { installTransitionsServer } from '@/test/states/transitionsServer';
 
 const READER: Permission[] = ['MASTERDATA_READ'];
 const WRITER: Permission[] = ['MASTERDATA_READ', 'MASTERDATA_WRITE'];
@@ -26,6 +28,7 @@ async function renderPage(path = '/states', options: PageOptions = {}) {
     ...options, user: options.user ?? withPermissions(...(options.permissions ?? WRITER)),
     before: (server) => {
       installStatesServer(server, state);
+      installTransitionsServer(server, state, installProductsServer(server, products()), []);
       options.before?.(server);
     },
   });

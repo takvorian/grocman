@@ -505,7 +505,7 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
     await vi.waitFor(() => expect(rows()).toHaveLength(1));
     expect(state.locations.units.conversions.some(({ scope }) => scope === 'BARCODE')).toBe(false);
     await vi.waitFor(() => expect(screen.getAllByRole('tab').map((tab) => plain(tab.textContent))).toEqual(
-      ['Master data', 'Units & conversions (0)', 'Barcodes (1)', 'Prices']));
+      ['Master data', 'Units & conversions (0)', 'Barcodes (1)', 'State changes (0)', 'Prices', 'QR code']));
     await expectFocusOnPage();
   });
 

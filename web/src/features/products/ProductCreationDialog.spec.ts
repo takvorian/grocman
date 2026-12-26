@@ -105,7 +105,7 @@ describe('the creation called by another page (W05.6)', () => {
     };
     /** The dialog names what the end of a session has left of "Milk". */
     async function openWithMissing(before?: ProductPageOptions['before']) {
-      keepParts(withPermissions(...WRITER).id, [{ product: { id: 1, name: 'Milk' }, code: CHOCOLATE, part: 'source',
+      keepParts(withPermissions(...WRITER).id, [{ product: { id: 1, name: 'Milk' }, origin: { code: CHOCOLATE }, part: 'source',
         reason: { key: textKey('web.lookup.missing.signedOut') }, repeatable: true }]);
       const app = await openPlain({ before, arrange: ({ barcodes }) => {
         barcodes.push({ id: 90, version: 0, productId: 1, barcode: CHOCOLATE });

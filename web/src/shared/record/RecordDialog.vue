@@ -5,7 +5,12 @@ import { UiDialog } from '@/shared/ui';
 import type { RecordDialogState } from './recordDialog';
 
 /** W07.2, W04.4: the dialog of `useRecordDialog` around the fields of its form (default slot). */
-const props = defineProps<{ dialog: RecordDialogState<R, V>; title: string }>();
+const props = withDefaults(defineProps<{
+  dialog: RecordDialogState<R, V>;
+  title: string;
+  /** In place of "Save". */
+  saveLabel?: string;
+}>(), { saveLabel: undefined });
 const emit = defineEmits<{
   /** A key pressed anywhere in the dialog, before its target gets it. */
   key: [event: KeyboardEvent];
@@ -28,7 +33,7 @@ function refuseWhileSaving(event: Event): void {
       @submit.prevent="dialog.submit()">
       <slot />
       <FormStatus :form="dialog.form" />
-      <FormActions :form="dialog.form" @cancel="dialog.close()" />
+      <FormActions :form="dialog.form" :save-label="saveLabel" @cancel="dialog.close()" />
     </form>
   </UiDialog>
 </template>

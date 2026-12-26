@@ -1,5 +1,5 @@
 import type {
-  BarcodeCreateRequest, LookupAttemptResponse, LookupResponse, ProductResponse, ProductSuggestionResponse, UnitRef,
+  BarcodeCreateRequest, LookupAttemptResponse, LookupResponse, LookupSourceResponse, ProductResponse, ProductSuggestionResponse, UnitRef,
 } from '@/api';
 import { comparisonKey } from '@/shared/list';
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
@@ -27,9 +27,13 @@ export interface LookupState {
   pictureProblems: Map<string, PictureProblem>;
   /** The origins recorded: product and barcode. */
   sources: { productId: number; code: string }[];
+  /** The same for the pictures. */
+  pictures: { productId: number; code: string }[];
 }
 
 const SERVICE = 'Open Food Facts';
+/** 5 March in the time zone of the installation. */
+const TAKEN_AT = '2026-03-04T23:30:00Z';
 export const GRAMS: UnitRef = { id: 1, name: 'Gram', namePlural: 'Grams', abbreviation: 'g', decimals: 0 };
 export const MILLILITRES: UnitRef = { id: 3, name: 'Millilitre', namePlural: 'Millilitres', abbreviation: 'ml', decimals: 0 };
 
@@ -81,7 +85,7 @@ function similar(products: readonly StoredProduct[], name: string): { id: number
 export function installLookupServer(server: FakeServer, state: ProductsState): LookupState {
   const lookup: LookupState = {
     known: new Map([[CHOCOLATE, chocolate()], [JUICE, juice()]]), attempts: new Map(), noService: false,
-    pictureProblems: new Map(), sources: [],
+    pictureProblems: new Map(), sources: [], pictures: [],
   };
   const barcodeWith = (code: string) => state.barcodes.find(({ barcode }) => barcodeKey(barcode) === barcodeKey(code));
   const LOOKUP = new RegExp(`^${LOOKUP_PATH}/([^/]+)$`);
@@ -143,16 +147,48 @@ export function installLookupServer(server: FakeServer, state: ProductsState): L
     }
     state.nextId += 1;
     replaceProperties(product, { pictureFileId: state.nextId });
+    lookup.pictures = [...lookup.pictures.filter(({ productId }) => productId !== product.id), { productId: product.id, code }];
     return jsonResponse({ version: product.version, pictureFileId: product.pictureFileId });
   });
   server.on('PUT', TAKEOVER('source'), async (request, match) => {
-    const { code } = await request.json() as { code: string };
-    const product = takeover(match, code);
+    const { code, fromProductId } = await request.json() as { code?: string; fromProductId?: number };
+    if (code === undefined && fromProductId === undefined) {
+      return invalid({ field: 'code', code: 'REQUIRED' });
+    }
+    const product = code === undefined ? copied(match, fromProductId) : takeover(match, code);
     if (product instanceof Response) {
       return product;
     }
-    lookup.sources = [...lookup.sources.filter(({ productId }) => productId !== product.id), { productId: product.id, code }];
-    return jsonResponse({ content: [], page: 0, size: 1, totalElements: 1 });
+    const origin = code ?? lookup.sources.find(({ productId }) => productId === fromProductId)?.code;
+    if (origin !== undefined) {
+      lookup.sources = [...lookup.sources.filter(({ productId }) => productId !== product.id),
+        { productId: product.id, code: origin }];
+    }
+    return sourcesOf(product.id);
+  });
+
+  /** `LookupSourceService.copyData`: both products exist. */
+  function copied(match: RegExpExecArray, fromProductId: number | undefined): StoredProduct | Response {
+    const find = (wanted: number | undefined) => state.products.find(({ id }) => id === wanted);
+    return find(Number(match[1])) === undefined ? problem(404, 'NOT_FOUND')
+      : find(fromProductId) === undefined ? invalid({ field: 'fromProductId', code: 'UNKNOWN_ID' })
+        : find(Number(match[1])) as StoredProduct;
+  }
+  /** What the service said, the data first. */
+  function sourcesOf(id: number): Response {
+    const entry = (part: LookupSourceResponse['part']) => ({ productId, code }: { productId: number; code: string }) => {
+      const source = lookup.known.get(code)?.source;
+      const licence = part === 'DATA' ? source?.dataLicence : source?.pictureLicence;
+      return productId !== id || source === undefined ? [] : [{ barcode: code, part, service: source.service,
+        takenAt: TAKEN_AT, ...(source.productAddress === undefined ? {} : { productAddress: source.productAddress }),
+        ...(licence === undefined ? {} : { licence }) }];
+    };
+    const content: LookupSourceResponse[] = [...lookup.sources.flatMap(entry('DATA')), ...lookup.pictures.flatMap(entry('PICTURE'))];
+    return jsonResponse({ content, page: 0, size: Math.max(1, content.length), totalElements: content.length });
+  }
+  server.on('GET', new RegExp(`^${PRODUCTS_PATH}/(\\d+)/lookup-sources$`), (_request, match) => {
+    const id = Number(match[1]);
+    return state.products.some((product) => product.id === id) ? sourcesOf(id) : problem(404, 'NOT_FOUND');
   });
   installCreationWithBarcodes(server, state);
   return lookup;

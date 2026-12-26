@@ -5,7 +5,7 @@ import { useText } from '@/shared/i18n';
 import { ReferenceFailure, SectionHead } from '@/shared/record';
 import { UiDecimalField, UiSelectField } from '@/shared/ui';
 import { FORMAT_FIELD, type FormatChoice } from './formatChoice';
-import { placesPerSheet } from './places';
+import { placesPerSheet } from '@/shared/labels';
 import { LabelsRoute } from './routeNames';
 import { useFormatText } from './useFormatText';
 

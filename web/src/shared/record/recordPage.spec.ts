@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { effectScope, nextTick } from 'vue';
 import { ApiError } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
-import { renderApp, settle } from '@/test/app';
+import { renderApp, settle, withSetup } from '@/test/app';
 import { DEMO_TEXTS } from '@/test/demo/demoServer';
 import { testUser } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { recordDemoFeature, resetThings, things, type Place, type Thing } from '@/test/record/recordDemo';
 import ListAndPanel from './ListAndPanel.vue';
-import type { useRecordSection } from './recordSection';
+import { useRecordSection } from './recordSection';
 import { useReferenceList } from './referenceList';
 
 async function renderRecords(path = '/records') {
@@ -540,6 +540,36 @@ describe('the dialog of a new record (W07.1, W08.1)', () => {
     dialog = within(await screen.findByRole('dialog', { name: 'New item' }));
     expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('');
   });
+
+  it('W07.1, W00.7: given up after a lost answer, the records are read again, once: it may have been created', async () => {
+    const { user } = await renderRecords();
+    const create = things.create;
+    things.create = async (values) => {
+      await create(values);
+      throw ApiError.network();
+    };
+    const giveUp = async () => {
+      await user.click(within(screen.getByRole('dialog', { name: 'New item' })).getByRole('button', { name: 'Cancel' }));
+      await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await settle();
+    };
+    await user.click(screen.getByRole('button', { name: 'New item' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New item' }));
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Nine');
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    await dialog.findByText(/cannot be reached/);
+    const loadAll = vi.spyOn(things, 'loadAll');
+    await giveUp();
+    expect(order()).toContain('Nine');
+    const reads = loadAll.mock.calls.length;
+    expect(document.body).not.toHaveFocus();
+    // the next one given up without a request leads to no reading
+    await user.click(screen.getByRole('button', { name: 'New item' }));
+    await user.type(within(await screen.findByRole('dialog', { name: 'New item' })).getByRole('textbox', { name: 'Name' }), 'x');
+    await giveUp();
+    expect(loadAll).toHaveBeenCalledTimes(reads);
+  });
 });
 
 describe('the order of all records (W08.1, W10.3)', () => {
@@ -649,6 +679,15 @@ describe('the order of all records (W08.1, W10.3)', () => {
     type Saved = ReturnType<typeof useRecordSection<Thing>>['orderSaved'];
     expectTypeOf<readonly Place[]>().not.toExtend<Parameters<Saved>[0]>();
     expectTypeOf<readonly Thing[]>().toExtend<Parameters<Saved>[0]>();
+  });
+
+  it('W07.1, W00.7: a second section in one component is refused: its create dialog would read the wrong list', () => {
+    const chosen = { showCreated: vi.fn(), takeOwnChanges: vi.fn() } as unknown as
+      Parameters<typeof useRecordSection<Thing>>[0]['chosen'];
+    const section = () => useRecordSection<Thing>({ chosen, reload: () => Promise.resolve() });
+    withSetup(section);
+    withSetup(section); // each in a component of its own
+    expect(() => withSetup(() => [section(), section()])).toThrow('useRecordSection: one per component');
   });
 
   it('W08.1: without records the list says so', async () => {

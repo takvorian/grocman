@@ -156,6 +156,19 @@ describe('barcode services (W23.3)', () => {
     await waitFor(() => expect(names()).toEqual(['Open Food Facts', 'Open Beauty Facts', 'Village shop']));
   });
 
+  it('D34 (b): the address of a licence that is no web address is not linked', async () => {
+    await renderPage({ service: { id: 1, name: 'Open Food Facts' }, before: (server) => {
+      const read = server.handlerFor('GET', `${SERVICES_PATH}/1`);
+      server.on('GET', `${SERVICES_PATH}/1`, async (request) => {
+        const service = await (await read(request)).json() as object;
+        return Response.json({ ...service, dataLicence: { name: 'ODbL 1.0', address: 'javascript:alert(1)' } });
+      });
+    } });
+    const shipped = panel('Open Food Facts');
+    expect(shipped.getByText('ODbL 1.0')).toBeInTheDocument();
+    expect(shipped.getAllByRole('link').map((link) => link.textContent)).toEqual(['CC BY-SA 3.0']);
+  });
+
   it('W23.3, D41 (d): a shipped service shows its fixed parts as text and is never offered for deletion', async () => {
     const { server, user } = await renderPage({ service: { id: 1, name: 'Open Food Facts' } });
     const shipped = panel('Open Food Facts');

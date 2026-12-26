@@ -1,7 +1,6 @@
 import { isApiError, type ActionCreateRequest } from '@/api';
 import { maxLength, required, type FormRules } from '@/shared/form';
 import { textKey } from '@/shared/i18n';
-import type { IconName } from '@/shared/ui';
 import { NAME_MAX_LENGTH } from './limits';
 import type { OfferedState } from './offeredStates';
 import type { Action, ActionIcon } from './statesApi';
@@ -16,14 +15,6 @@ export interface ActionForm {
 }
 
 export const NEW_ACTION: ActionForm = { name: '', icon: 'OTHER', defaultStateId: '', active: true };
-
-/** The picture of every symbol the contract offers. */
-export const ACTION_ICON_NAMES: Readonly<Record<ActionIcon, IconName>> = {
-  COOK: 'actionCook', BAKE: 'actionBake', FRY: 'actionFry', GRILL: 'actionGrill', STEAM: 'actionSteam',
-  BLANCH: 'actionBlanch', FREEZE: 'actionFreeze', THAW: 'actionThaw', SOAK: 'actionSoak', CUT: 'actionCut',
-  PEEL: 'actionPeel', GRATE: 'actionGrate', MIX: 'actionMix', PORTION: 'actionPortion', MARINATE: 'actionMarinate',
-  PICKLE: 'actionPickle', FERMENT: 'actionFerment', DRY: 'actionDry', OPEN: 'actionOpen', OTHER: 'actionOther',
-};
 
 /** `offered`: the states on offer now; one chosen before it was deactivated or deleted is refused. */
 export function actionRules(offered: () => readonly OfferedState[]): FormRules {
