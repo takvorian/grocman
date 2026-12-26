@@ -4,7 +4,7 @@ import { render } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, type Component } from 'vue';
-import { style as kitButtonStyle } from '@openuxkit/styles/button';
+import ButtonStyle from 'openvue/button/style';
 import { appeared } from '@/test/events';
 import AppLogo from './AppLogo.vue';
 import FieldErrors from './FieldErrors.vue';
@@ -113,8 +113,9 @@ describe('wrappers of the UI kit (D10, N9)', () => {
 
   it('W00.7: a button that takes no press keeps its colours when it is hovered over or pressed, in every variant', () => {
     const ownStyle = readFileSync(resolve(process.cwd(), 'src/shared/ui/UiButton.vue'), 'utf8');
+    const { style: kitStyle } = ButtonStyle as unknown as { style: string }; // its types name the classes only
     // the rules of the variants of UiButton: primary, secondary, danger and quiet (text)
-    const rules = [...String(kitButtonStyle).matchAll(/\n\s*(\.p-button(?:-secondary|-danger|-text)?):not\(:disabled\):(?:hover|active)\s*\{([^}]*)\}/g)];
+    const rules = [...kitStyle.matchAll(/\n\s*(\.p-button(?:-secondary|-danger|-text)?):not\(:disabled\):(?:hover|active)\s*\{([^}]*)\}/g)];
     expect(rules).toHaveLength(8);
     const tokens = rules.flatMap(([, , body = '']) => [...body.matchAll(/dt\('([^']*)'\)/g)].map(([, token = '']) => token))
       .filter((token) => /\.(?:hover|active)\./.test(token));
