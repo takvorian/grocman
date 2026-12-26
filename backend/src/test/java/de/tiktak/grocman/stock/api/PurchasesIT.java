@@ -251,6 +251,21 @@ class PurchasesIT {
                 .get("totalElements").asInt()).isZero();
     }
 
+    @Test // FM-BK-7: what else is wrong with a line does not hide that its amount does not convert
+    void amountThatDoesNotConvert_isNamedBesideOtherViolations() throws Exception {
+        JsonNode homeless = stock.product("defaultLocationId", null);
+        long inKilograms = id(stock.product("stockUnitId", stock.unit(ShippedUnit.KILOGRAM)));
+        JsonNode foreignBarcode = stock.barcode(stock.product("purchaseUnitId", id(stock.packageUnit())), 100);
+
+        stock.assertViolations(send(body("lines", List.of(
+                body("productId", id(homeless), "amount", 1, "unit", "ml"),
+                body("productId", inKilograms, "amount", 0.01, "unit", "g", "storeId", Long.MAX_VALUE),
+                body("productId", id(homeless), "amount", 1, "unit", "ml", "productBarcodeId", id(foreignBarcode))))),
+                "lines[0].locationId:REQUIRED", "lines[0].unit:CONVERSION_NOT_FOUND",
+                "lines[1].storeId:UNKNOWN_ID", "lines[1].amount:CONVERSION_OUT_OF_RANGE",
+                "lines[2].locationId:REQUIRED", "lines[2].productBarcodeId:BARCODE_NOT_OF_PRODUCT");
+    }
+
     @Test // FM-CH-1: a day before the first one that can be stored is no proposal
     void chillDayBeforeTheCalendar_isLeftOut() throws Exception {
         JsonNode product = stock.product("chillMode", "DAYS_BEFORE_DUE", "chillDays", 5);

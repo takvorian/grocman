@@ -45,6 +45,12 @@ import org.springframework.stereotype.Component;
 @Component
 class PurchasePlanner {
 
+    private static final String AMOUNT_FIELD = "amount";
+    private static final String UNIT_FIELD = "unit";
+    private static final String BARCODE_FIELD = "productBarcodeId";
+    /** What a conversion is made from, besides the product; the names of {@link PurchaseDraft.Line}. */
+    private static final Set<String> CONVERTED_FIELDS = Set.of(AMOUNT_FIELD, UNIT_FIELD, BARCODE_FIELD);
+
     private final RecordReferences references;
     private final UnitService units;
     private final UnitConversionResolver resolver;
@@ -82,8 +88,8 @@ class PurchasePlanner {
             if (isPurchasable(product, path, violations)) {
                 List<FieldViolation> found = new ArrayList<>();
                 PlannedPurchaseLine next = plan(line, product, path, rules, found);
-                if (found.isEmpty()) {
-                    planned.add(new LineAt(path, next)); // an amount is only converted when everything else is right
+                if (found.stream().noneMatch(violation -> concernsConversion(violation, path))) {
+                    planned.add(new LineAt(path, next)); // whatever else is wrong with the line
                 }
                 violations.addAll(found);
             }
@@ -93,6 +99,10 @@ class PurchasePlanner {
             throw new ValidationException(violations);
         }
         return converted;
+    }
+
+    private static boolean concernsConversion(FieldViolation violation, String path) {
+        return CONVERTED_FIELDS.contains(violation.field().substring(path.length()));
     }
 
     /** @param path what stands before the names of its fields, e.g. {@code lines[2].} */
@@ -132,17 +142,17 @@ class PurchasePlanner {
 
     private PlannedPurchaseLine plan(PurchaseDraft.Line line, Product product, String path, Rules rules,
             List<FieldViolation> violations) {
-        ProductBarcode barcode = references.barcode(path + "productBarcodeId", line.productBarcodeId(), product,
+        ProductBarcode barcode = references.barcode(path + BARCODE_FIELD, line.productBarcodeId(), product,
                 violations);
         Unit unit = line.unit() == null ? rules.orDefault(null, usualUnit(product))
-                : EnteredUnits.find(rules.named(), path + "unit", line.unit(), product, violations);
+                : EnteredUnits.find(rules.named(), path + UNIT_FIELD, line.unit(), product, violations);
         Location location = references.location(path + "locationId", line.locationId(), violations);
         Location usual = product.getDefaultLocation();
         Location chosen = line.locationId() != null ? location
                 : rules.orDefault(null, usual != null && usual.isActive() ? usual : null);
         if (rules.booking()) {
-            require(path + "amount", line.amount(), violations);
-            require(path + "unit", line.unit() == null ? unit : line.unit(), violations);
+            require(path + AMOUNT_FIELD, line.amount(), violations);
+            require(path + UNIT_FIELD, line.unit() == null ? unit : line.unit(), violations);
             require(path + "locationId", line.locationId() == null ? chosen : line.locationId(), violations);
         }
         Dates dates = dates(line, product.getShelfLife(), path, rules, violations);
