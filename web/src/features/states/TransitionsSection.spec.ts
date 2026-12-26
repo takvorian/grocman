@@ -222,7 +222,7 @@ describe('creating and editing state changes (W09.2)', () => {
     await user.selectOptions(field(dialog, 'Product'), 'Milk');
     await user.selectOptions(field(dialog, 'Action'), 'Cook');
     await user.click(dialog.getByRole('button', { name: 'Create' }));
-    await vi.waitFor(() => expect(field(dialog, 'Action')).toHaveAccessibleDescription(/already has a transition/));
+    await vi.waitFor(() => expect(field(dialog, 'Action')).toHaveAccessibleDescription(/already has a state change/));
     expect(field(dialog, 'Action')).toHaveFocus();
   });
 
@@ -233,7 +233,7 @@ describe('creating and editing state changes (W09.2)', () => {
       await user.selectOptions(field(dialog, 'Product'), 'Milk');
       await user.selectOptions(field(dialog, 'Action'), 'Cook');
       await user.click(dialog.getByRole('button', { name: 'Create' }));
-      await vi.waitFor(() => expect(field(dialog, 'Action')).toHaveAccessibleDescription(/already has a transition/));
+      await vi.waitFor(() => expect(field(dialog, 'Action')).toHaveAccessibleDescription(/already has a state change/));
       await user.selectOptions(field(dialog, name), value);
       expect(field(dialog, 'Action')).toHaveAccessibleDescription('');
       expect(field(dialog, 'Action')).not.toHaveAttribute('aria-invalid', 'true');

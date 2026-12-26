@@ -107,7 +107,7 @@ describe('the tab "state changes" of a product (W04.5)', () => {
     await user.selectOptions(dialog.getByRole('combobox', { name: 'Action' }), 'Cook');
     await user.click(dialog.getByRole('button', { name: 'Save' }));
     const action = dialog.getByRole('combobox', { name: 'Action' });
-    await vi.waitFor(() => expect(action).toHaveAccessibleDescription(/already has a transition/));
+    await vi.waitFor(() => expect(action).toHaveAccessibleDescription(/already has a state change/));
     expect(action).toHaveFocus();
   });
 
