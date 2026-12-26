@@ -1159,8 +1159,10 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     const { user, router } = await renderBulk();
     await router.push('/products');
     await router.push('/products/bulk');
+    // The list of products left behind names 'Milk' too: wait for what only the bulk page has.
+    const columnSet = await pageHas(() => screen.queryByLabelText('Column set') ?? undefined);
     await pageHas(() => screen.queryByRole('rowheader', { name: 'Milk' }) ?? undefined);
-    await user.selectOptions(screen.getByLabelText('Column set'), FULL_SET.en);
+    await user.selectOptions(columnSet, FULL_SET.en);
     await user.click(cell('Milk', 'Tare (g)'));
     await user.keyboard('5');
     router.back();
