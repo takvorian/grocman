@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { Api } from '../support/api';
 import type { App } from '../support/app';
@@ -150,5 +151,52 @@ test('Q-QA-5 W06.4 FM-P-7: a value another user has saved meanwhile is not overw
     await expect(page.getByText(t('web.products.bulk.saved', [1]), { exact: true })).toBeVisible();
     expect(await administrator.get(`/products/${flour.id}`)).toMatchObject({ labelText: theirs });
     expect(await administrator.get(`/products/${sugar.id}`)).toMatchObject({ labelText: ofSugar });
+  });
+});
+
+test('Q-QA-5 W06.5 FM-P-7: the table is exported, changed as a file and imported again', async ({ app, masterData, page, t, users }) => {
+  await users.signedIn(WRITER);
+  const mark = uniqueMark();
+  const pack = await masterData.unit('Pack', 'PACKAGE');
+  const [before, after, ofSugar] = [uniqueName('Before'), uniqueName('After'), uniqueName('Sugar')];
+  const flour = await masterData.product(`A flour ${mark}`, pack, { labelText: before });
+  const sugar = await masterData.product(`B sugar ${mark}`, pack, { labelText: ofSugar });
+  const yeast = await masterData.product(`C yeast ${mark}`, pack);
+  const grid = await openTable(page, app, mark);
+
+  const exported = await test.step('export the three products', async () => {
+    await app.button('web.products.bulk.export.open').click();
+    const dialog = app.dialog('web.products.bulk.export.title');
+    await expect(dialog.getByText(t('web.products.bulk.export.found', [3]), { exact: true })).toBeVisible();
+    const download = page.waitForEvent('download');
+    await app.button('web.products.bulk.export.download', dialog).click();
+    const text = await readFile(await (await download).path(), 'utf-8');
+    for (const { name } of [flour, sugar, yeast]) {
+      expect(text).toContain(name);
+    }
+    return text;
+  });
+
+  await test.step('the preview says what the changed file would do, and nothing is stored yet', async () => {
+    await app.button('web.products.bulk.import.open').click();
+    const dialog = app.dialog('web.products.bulk.import.title');
+    await dialog.getByLabel(t('web.products.bulk.import.file'), { exact: true }).setInputFiles({ name: `${mark}.csv`,
+      mimeType: 'text/csv', buffer: Buffer.from(exported.replace(before, after)) });
+    await app.button('web.products.bulk.import.check', dialog).click();
+    await expect(dialog.getByText(t('web.products.bulk.import.counts', [0, 1, 2, 0]), { exact: true })).toBeVisible();
+    await expect(dialog.getByText(t('web.products.bulk.import.changedValue', [t('web.products.labelText'), before, after]),
+      { exact: true })).toBeVisible();
+    expect(await new Api(page.request).get(`/products/${flour.id}`)).toMatchObject({ labelText: before });
+  });
+
+  await test.step('the import stores the change, and the table shows it', async () => {
+    const dialog = app.dialog('web.products.bulk.import.title');
+    await app.button('web.products.bulk.import.start', dialog).click();
+    await expect(dialog.getByText(t('web.products.bulk.import.done'), { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: t('web.dialog.close'), exact: true }).last().click();
+    await expect(dialog).toBeHidden();
+    await expect(await cellOf(app, grid, flour, 'web.products.labelText')).toHaveText(after);
+    await expect(await cellOf(app, grid, sugar, 'web.products.labelText')).toHaveText(ofSugar);
+    expect(await new Api(page.request).get(`/products/${flour.id}`)).toMatchObject({ labelText: after });
   });
 });
