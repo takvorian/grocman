@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
+import { flushViewSaves } from '@/shared/list';
 import { appeared } from '@/test/events';
 import { answerDeletion, chooseAction, lastQuery, plain, replace, rowsOf, sent } from '@/test/pageActions';
 import {
@@ -43,6 +44,21 @@ describe('the tab "state changes" of a product (W04.5)', () => {
     expect(lastQuery(server, TRANSITIONS_PATH)).toMatchObject({ productId: '1' });
     await vi.waitFor(() => expect(tabName()).toBe('State changes (2)'));
     expect(screen.getByRole('link', { name: 'To the actions and states' })).toHaveAttribute('href', '/states');
+  });
+
+  it('W04.5, Q-UX-2: a filter is not remembered, so the tab of another product opens with all; the sorting is', async () => {
+    const { user, server, router } = await renderTab();
+    await user.click(within(table()).getByRole('button', { name: /^To state/ }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Action' }), 'Thaw');
+    await vi.waitFor(() => expect(rowsOf(table())).toHaveLength(1));
+    await flushViewSaves();
+    await router.push('/products/3?tab=transitions');
+    await screen.findByRole('heading', { level: 1, name: 'Cheese' });
+    await appeared('.product-transitions table');
+    await vi.waitFor(() => expect(lastQuery(server, TRANSITIONS_PATH)).toMatchObject({ productId: '3', sort: 'toState,asc' }));
+    expect(lastQuery(server, TRANSITIONS_PATH)).not.toHaveProperty('actionId');
+    expect(screen.getByRole('combobox', { name: 'Action' })).toHaveValue('');
+    await vi.waitFor(() => expect(rowsOf(table())).toHaveLength(1));
   });
 
   it('W04.5, W00.2: the tab opened with a click; its focus stays on the tab', async () => {

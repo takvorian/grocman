@@ -75,6 +75,7 @@ const filters: { product?: ChoiceFilter; action: ChoiceFilter; state: ChoiceFilt
 
 const list = useListView({
   viewKey: props.viewKey,
+  rememberFilters: !ofOneProduct, // or the next product would open with a part of its state changes
   title: textKey('web.states.transition.title'),
   search: ofOneProduct ? undefined : textKey('web.states.transition.search'),
   columns,

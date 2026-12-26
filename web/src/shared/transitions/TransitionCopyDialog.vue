@@ -198,6 +198,8 @@ const { failure } = useCombinedFailure([
   { label: TRANSITION_LABELS.productId, list: products }, { label: TRANSITION_LABELS.toStateId, list: opened },
   { label: TRANSITION_LABELS.actionId, list: taken },
 ]);
+const failureText = computed(() => (opened.failed.value ? t('web.states.transition.copy.sourceFailed')
+  : t('web.states.transition.copy.failed')));
 const isLoading = computed(() => products.records.value === undefined || taken.value.value === undefined);
 </script>
 
@@ -218,7 +220,7 @@ const isLoading = computed(() => products.records.value === undefined || taken.v
         <dd>{{ format.number(source.yieldFactor, FACTOR_FRACTION_DIGITS) }}</dd>
       </dl>
     </template>
-    <ReferenceFailure :list="failure" :text="t('web.states.transition.copy.failed')" :next-field="searchId" />
+    <ReferenceFailure :list="failure" :text="failureText" :next-field="searchId" />
     <p v-if="takenNames.length > 0" class="transition-copy__note">
       {{ t('web.states.transition.copy.taken', [format.number(takenNames.length), text.names(takenNames)]) }}
     </p>

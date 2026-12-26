@@ -563,12 +563,28 @@ describe('the same state change for further products (W09.3)', () => {
     await chooseAction(user, table(), COOK_MILK, 'Also for …');
     const dialog = within(await screen.findByRole('dialog', { name: 'Copy the state change to other products' }));
     await dialog.findByRole('button', { name: 'Try again' });
+    expect(dialog.getByText('The state change to copy could not be loaded.')).toBeInTheDocument();
+    expect(dialog.queryByText('The products to choose from could not be loaded.')).toBeNull();
     expect(dialog.queryAllByRole('checkbox')).toHaveLength(0);
     fails = false;
     await user.click(dialog.getByRole('button', { name: 'Try again' }));
     expect(await dialog.findByRole('checkbox', { name: 'Flour' })).toBeInTheDocument();
     expect(values(dialog)).toHaveLength(3);
     await focusStays();
+  });
+
+  it('W09.3, W00.7: products that could not be read are said as such, beside the state change', async () => {
+    let fails = false;
+    const { user } = await renderPage('/states', { before: (server) => {
+      const answer = server.handlerFor('GET', '/api/v1/products');
+      server.on('GET', '/api/v1/products', (request) => (fails ? new Response('', { status: 503 }) : answer(request)));
+    } });
+    fails = true;
+    await chooseAction(user, table(), COOK_MILK, 'Also for …');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Copy the state change to other products' }));
+    expect(await dialog.findByText('The products to choose from could not be loaded.')).toBeInTheDocument();
+    await vi.waitFor(() => expect(values(dialog)).toHaveLength(3));
+    expect(dialog.queryByText('The state change to copy could not be loaded.')).toBeNull();
   });
 
   it('W09.3: only products with one for the same state before count as having it', async () => {
