@@ -14,6 +14,7 @@
   "dependencies": {
     "@openvue/openicons": "1.4.0",
     "@openvue/themes": "1.2.0",
+    "@zxing/library": "0.23.0",
     "openvue": "1.2.0",
     "pinia": "4.1.1",
     "uqr": "0.1.3",

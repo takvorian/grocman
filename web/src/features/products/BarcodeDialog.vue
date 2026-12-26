@@ -6,9 +6,10 @@ import { decimal, maxLength, required } from '@/shared/form';
 import { fromApiNumber, installationCurrency, toApiNumber } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { RecordDialog, ReferenceFailure, useRecordDialog, useReferenceList } from '@/shared/record';
+import { CameraScan } from '@/shared/scan';
 import { UiDecimalField, UiMessage, UiSelectField, UiTextArea, UiTextField } from '@/shared/ui';
 import { loadAllUnits } from '@/shared/units';
-import { barcodeOf, isBarcode, validBarcode } from './barcodeCodes';
+import { barcodeCheck, barcodeOf, isBarcode, validBarcode } from './barcodeCodes';
 import { amountRules, contentComplete, useContentPair } from './barcodeContent';
 import {
   BARCODE_NOT_UNIQUE, createBarcode, findBarcode, loadBarcode, updateBarcode, type Barcode, type BarcodeOwner,
@@ -28,7 +29,7 @@ import { ProductsRoute, ProductTabName } from './routeNames';
 const props = defineProps<{ product: Product; barcode?: Barcode | undefined }>();
 const emit = defineEmits<{ close: []; saved: []; changed: []; gone: [] }>();
 defineSlots<{
-  /** The place beside the code for the camera and the search at other services (FM-BC). */
+  /** The place beside the code for the search at other services (FM-BC). */
   codeActions?: () => unknown;
 }>();
 const { t } = useText();
@@ -158,6 +159,12 @@ async function codeEntered(): Promise<void> {
   codeInput()?.select();
 }
 
+/** A whole scan, of a hand scanner or the camera. */
+function takeScan(scan: string): void {
+  form.set('barcode', scan);
+  void codeEntered();
+}
+
 const noticeScan = scannerInput<InputContent | undefined>({
   isBlocked: () => form.busy.value,
   before: (target) => (target === codeInput() ? undefined : contentOf(target)),
@@ -165,8 +172,7 @@ const noticeScan = scannerInput<InputContent | undefined>({
     if (before !== undefined) {
       putBack(before);
     }
-    form.set('barcode', scan);
-    void codeEntered();
+    takeScan(scan);
   },
 });
 
@@ -207,6 +213,7 @@ const contentHint = computed(() => (props.product.purchaseUnit === undefined ? t
         <UiTextField v-bind="codeField" :label="t('web.products.barcodes.code')" autocomplete="off"
           autocapitalize="off" :spellcheck="false" :hint="t('web.products.barcodes.codeHint')" required />
       </div>
+      <CameraScan class="barcode-dialog__camera" :check="barcodeCheck" :disabled="form.busy.value" @read="takeScan" />
       <slot name="codeActions" />
     </div>
     <UiMessage v-if="owner !== undefined">
@@ -248,6 +255,11 @@ const contentHint = computed(() => (props.product.purchaseUnit === undefined ? t
 
 .barcode-dialog__field {
   flex: 1 1 14rem;
+}
+
+/* beside the input, below the line of its label */
+.barcode-dialog__camera {
+  padding-top: 1.5rem;
 }
 
 .barcode-dialog__content {

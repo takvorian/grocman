@@ -8,6 +8,7 @@ import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { reasonOf } from '@/shared/labels';
+import { anyCode, CameraScan } from '@/shared/scan';
 import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
 import { findScanned } from './labelsApi';
 import type { PrintList } from './printList';
@@ -144,6 +145,9 @@ function closeResults(): void {
   });
 }
 
+/** A whole scan, of a hand scanner or the camera. */
+const takeScan = (code: string): void => void addByCode(code, false);
+
 const noticeScan = scannerInput<InputContent | undefined>({
   isBlocked: () => false,
   before: contentOf,
@@ -151,7 +155,7 @@ const noticeScan = scannerInput<InputContent | undefined>({
     if (before !== undefined) {
       putBack(before);
     }
-    void addByCode(code, false);
+    takeScan(code);
   },
 });
 
@@ -175,6 +179,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true))
       </div>
       <div class="add-products__buttons">
         <UiButton type="submit" variant="secondary" :label="t('web.labels.add.submit')" :busy="busy" />
+        <CameraScan :check="anyCode" @read="takeScan" />
         <slot />
       </div>
     </form>
@@ -229,7 +234,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true))
 }
 
 .add-products__field {
-  flex: 1 1 16rem;
+  flex: 1 1 13rem;
 }
 
 /* In line with the input below its label. */

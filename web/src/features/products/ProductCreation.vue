@@ -7,9 +7,10 @@ import type { ProductCreationStart } from '@/shared/composables/productCreation'
 import { confirmDiscard, FormStatus, useForm, type Form, type LeaveRequests, type Validator } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import { RecordMessage, ReferenceFailure, useRecordChanges } from '@/shared/record';
+import { CameraScan } from '@/shared/scan';
 import { DIALOG_ACTIONS_CLASS, PREFILLED_FIELD_CLASS, UiButton, UiLiveRegion, UiTextField, useAnnouncer } from '@/shared/ui';
 import { useBarcodeBound } from './barcodeBound';
-import { barcodeOf, isBarcode, isSameBarcode } from './barcodeCodes';
+import { barcodeCheck, barcodeOf, isBarcode, isSameBarcode } from './barcodeCodes';
 import { useContentPair } from './barcodeContent';
 import { useBarcodeLookup } from './barcodeLookup';
 import { BARCODE_NOT_UNIQUE, createBarcode } from './barcodesApi';
@@ -411,7 +412,8 @@ defineExpose({
               autocomplete="off" autocapitalize="off" :spellcheck="false" />
           </div>
           <div class="product-creation__search-button">
-            <UiButton :label="t('web.lookup.search')" :disabled="form.busy.value" @click="search()" />
+            <UiButton :label="t('web.lookup.search')" :blocked="form.busy.value" @click="search()" />
+            <CameraScan :check="barcodeCheck" :blocked="form.busy.value" @read="scans.scannedIntoCode" />
           </div>
         </div>
         <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value" :attaching="attaching"
@@ -470,6 +472,9 @@ defineExpose({
 
 /* beside the input, below the line of its label */
 .product-creation__search-button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
   padding-top: 1.5rem;
 }
 

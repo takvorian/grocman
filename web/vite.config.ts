@@ -43,11 +43,13 @@ export default defineConfig({
     environment: 'jsdom',
     globals: false,
     setupFiles: ['src/test/setup.ts'],
-    include: ['src/**/*.spec.ts', 'eslint/**/*.spec.ts', 'tools/**/*.spec.ts'],
+    include: ['src/**/*.spec.ts', 'eslint/**/*.spec.ts', 'tools/**/*.spec.ts', 'scripts/**/*.spec.mjs'],
     // CLAUDE.md: tests run in Europe/Berlin to catch time-zone dependencies.
     env: { TZ: 'Europe/Berlin' },
     // The machine is shared with other builds: the first render of a file (and ESLint's start) can take seconds.
     testTimeout: 30_000,
+    // Its modules name each other without file extension, which only the bundler understands.
+    server: { deps: { inline: ['@zxing/library'] } },
     restoreMocks: true,
     unstubGlobals: true,
     coverage: {

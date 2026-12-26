@@ -57,6 +57,32 @@ Wird mit Meilenstein M8 geschrieben.
 
 ## Stammdaten
 
+### Scannen mit der Kamera
+
+„Mit Kamera scannen“ liest einen Code mit der Kamera Ihres Geräts. Die Schaltfläche steht neben dem Barcode-Feld, wenn
+Sie einem Lebensmittel einen Barcode hinzufügen oder ein neues Lebensmittel anlegen, und neben der Suche auf der Seite
+der Etiketten. Drücken Sie sie, erlauben Sie die Kamera, falls Ihr Browser fragt, und halten Sie den Code so davor, dass
+er ganz im Bild ist. Er wird von selbst gelesen, das Fenster schließt sich, und die Seite macht genauso weiter wie nach
+einem Scan mit dem Handscanner.
+
+- **Codes:** EAN-13, EAN-8, UPC-A, Code 128, ITF-14 und QR-Codes. Ein Code, der an der Stelle nicht passt, etwa Ihr
+  eigenes Etikett, wo ein Barcode verlangt ist, wird genannt, und die Kamera läuft weiter. Den kurzen UPC-E liest die
+  Kamera nicht; tippen Sie seine Nummer ein oder nehmen Sie einen Handscanner.
+- **Mehrere Kameras:** Zuerst wird die verwendet, die von Ihnen weg zeigt; eine andere wählen Sie unter dem Bild.
+- **Mit der Packung vergleichen:** Die Kamera ist darauf ausgelegt, lieber nichts zu lesen als einen falschen Code. Ein
+  beschädigter, zerkratzter oder teilweise verdeckter Code kann trotzdem falsch gelesen werden; vergleichen Sie daher das
+  Gelesene mit der Packung.
+- **Nicht gelesen?** Halten Sie den Code gerade, nicht schräg, und so nah, dass er einen guten Teil des Bildes füllt; die
+  hellen Flächen links und rechts der Striche müssen zu sehen sein. Codes mit niedrigen Strichen und kleine ITF-Codes
+  müssen noch näher heran; Codes mit sehr niedrigen Strichen werden unter Umständen gar nicht gelesen. Codes auf
+  zerknitterten Verpackungen werden oft nicht gelesen; es hilft, die Tüte glatt zu streichen. Von den ITF-Codes auf
+  Umkartons zählen nur solche mit 14 Ziffern und richtiger Prüfziffer.
+- **Wieder aus:** Die Kamera ist nur an, solange das Fenster offen ist. Sie hält an, solange sein Reiter verborgen ist,
+  und startet wieder, wenn Sie zurückkehren. Das Bild verlässt Ihren Browser nie.
+- **Keine Schaltfläche?** Browser erlauben die Kamera nur auf Seiten, die über HTTPS oder auf demselben Rechner über
+  `localhost` geöffnet wurden. Was Ihr Administrator tun kann, steht im Betriebshandbuch. Gibt es kein Bild, sagt das
+  Fenster, warum und was hilft.
+
 ### W04 Lebensmittel – Detail
 
 Die Seite eines Lebensmittels zeigt seinen Namen, seine Kennzeichen und in Reitern alles, was dazugehört. Die Zahl an
@@ -172,7 +198,7 @@ lassen sich die Preise ansehen.
 ### W05 Lebensmittel – Neuanlage mit Barcode-Suche
 
 „Neues Lebensmittel“ in der Liste der Lebensmittel öffnet eine Seite für alles. Sie beginnt im Feld „Barcode“, das ein
-Handscanner oder die Tastatur füllt.
+Handscanner, die Tastatur oder die Kamera füllt.
 
 - **Barcode.** Ein Scan sucht sofort; nach dem Tippen drücken Sie die Eingabetaste oder „Suchen“. Zuerst kommen Ihre
   eigenen Lebensmittel: Gehört der Barcode zu einem davon, führt die Seite dorthin und legt kein zweites an. Sonst
@@ -366,8 +392,9 @@ Ein Etikett trägt einen QR-Code, der für das Lebensmittel steht, und einen kur
 der Code das Lebensmittel. „Stammdaten“ → „Etiketten“ sammelt, was gedruckt werden soll:
 
 1. Füllen Sie die Druckliste: nach dem Namen suchen, einen Barcode oder den Code eines Etiketts eingeben (ein
-   Handscanner funktioniert überall auf der Seite) oder „Hinzufügen nach …“ für alles aus einer Produktgruppe, einem
-   Lagerort oder mit einem Kennzeichen, alles ohne Barcode oder alles, was seit einem Datum neu ist.
+   Handscanner funktioniert überall auf der Seite, die Kamera über ihre Schaltfläche) oder „Hinzufügen nach …“ für alles
+   aus einer Produktgruppe, einem Lagerort oder mit einem Kennzeichen, alles ohne Barcode oder alles, was seit einem
+   Datum neu ist.
 2. Prüfen Sie Kurztext und Anzahl der Etiketten. Der Kurztext wird am Lebensmittel gespeichert; ohne ihn wird der Name
    gedruckt. Zum Ändern ist das Recht „Stammdaten bearbeiten“ nötig.
 3. Wählen Sie das Format. Ist der Bogen angebrochen, klicken Sie in der Vorschau auf sein erstes freies Etikett.

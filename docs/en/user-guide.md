@@ -57,6 +57,29 @@ To be written with milestone M8.
 
 ## Master data
 
+### Scanning with the camera
+
+"Scan with camera" reads a code with the camera of your device. The button stands beside the barcode field when you add
+a barcode to a food or create a new food, and beside the search on the page of the labels. Press it, allow the camera if
+your browser asks, and hold the code in front of it so that all of it is in the picture. The code is read by itself, the
+window closes, and the page goes on exactly as after a scan with a hand scanner.
+
+- **Codes:** EAN-13, EAN-8, UPC-A, Code 128, ITF-14 and QR codes. A code that does not fit the place, such as your own
+  label where a barcode is asked for, is named, and the camera goes on. The short UPC-E is not read by the camera; type
+  its number or use a hand scanner.
+- **Several cameras:** the one facing away from you is used first; choose another one below the picture.
+- **Compare with the package:** the camera is built to read nothing rather than a wrong code. A damaged, scratched or
+  partly covered code can still be misread, so compare what was read with the package.
+- **Not read?** Hold the code straight, not at a slant, so close that it fills a good part of the picture, with the light
+  areas on both sides of the bars in view. Codes with low bars and small ITF codes must be held closer still; codes
+  with very low bars may not be read at all. Codes on crinkled packaging are often not read; smoothing the bag helps. Of
+  the ITF codes on outer packages only those with 14 digits and a right check digit count.
+- **Off again:** the camera is on only while the window is open. It stops while its tab is hidden and starts again when
+  you return. The picture never leaves your browser.
+- **No button?** Browsers allow the camera only on pages opened through HTTPS or on the same machine through
+  `localhost`. The operations guide says what your administrator can do. If there is no picture, the window says why and
+  what helps.
+
 ### W04 Food – detail
 
 The page of a food shows its name, its tags and, in tabs, everything that belongs to it. The number beside a tab says
@@ -158,7 +181,7 @@ prices can be viewed.
 ### W05 Food – new with barcode lookup
 
 "New product" in the list of products opens one page for everything. It starts in the field "Barcode", where a hand
-scanner or the keyboard enters it.
+scanner, the keyboard or the camera enters it.
 
 - **Barcode.** A scan searches at once; after typing, press Enter or "Search". Your own products come first: if the
   barcode belongs to one of them, the page leads there and creates no second one. Otherwise the active barcode services
@@ -334,8 +357,8 @@ A label carries a QR code that stands for the food, and a short text. Scanned on
 "Master data" → "Labels" collects what is to be printed:
 
 1. Fill the print list: search by name, enter a barcode or the code of a label (a hand scanner works anywhere on the
-   page), or use "Add by …" for everything of a product group, a storage location or a tag, everything without a barcode
-   or everything new since a date.
+   page, the camera through its button), or use "Add by …" for everything of a product group, a storage location or a
+   tag, everything without a barcode or everything new since a date.
 2. Check the label text and the number of labels. The label text is saved with the food; without one, the name is
    printed. Changing it needs the permission "Edit master data".
 3. Choose the format. If the sheet was used in part, click its first free label in the preview.
