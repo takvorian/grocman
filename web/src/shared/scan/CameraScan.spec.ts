@@ -188,6 +188,17 @@ describe('the camera is off, every track (W04.4)', () => {
     expect(camera.isOff()).toBe(true);
   });
 
+  it('W04.4: as soon as a code counts, before anyone hears of it', async () => {
+    const camera = installFakeCamera();
+    camera.sees([MILK]);
+    renderScan(); // the texts
+    const isOff = vi.fn(() => camera.isOff());
+    render(CameraScanDialog, { props: { check: anyCode, onRead: isOff }, global: { plugins } });
+    await patiently(() => expect(isOff.mock.results).toEqual([{ type: 'return', value: true }]));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(camera.detect).toHaveBeenCalledTimes(2); // nor does it go on reading
+  });
+
   it('W04.4: a hidden tab that comes back does not ask again for a camera that was refused', async () => {
     const { camera } = await open({}, (device) => device.refuses('NotAllowedError'));
     camera.hideTab(true);
