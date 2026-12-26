@@ -1,10 +1,10 @@
 import { screen, within } from '@testing-library/vue';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { settle } from '@/test/app';
 import { removed } from '@/test/events';
 import { button, copiesOf, renderPrint } from '@/test/labels/labelPages';
 import type { User } from '@/test/pageActions';
-import { installFakeCamera, type FakeCamera } from '@/test/scan/fakeCamera';
+import { type FakeCamera, installFakeCamera, patiently } from '@/test/scan/fakeCamera';
 
 const cameraDialog = () => screen.findByRole('dialog', { name: 'Scan with the camera' });
 
@@ -21,7 +21,7 @@ describe('the camera on the page of the labels (W27.1, FM-QR-2)', () => {
     const { user } = await renderPrint({ listed: { 1: 2 } });
     await scanWith(user, camera, '4001234567893');
     await screen.findByText('Added: Milk. Labels: 3.');
-    await vi.waitFor(() => expect(copiesOf('Milk')).toHaveValue('3'));
+    await patiently(() => expect(copiesOf('Milk')).toHaveValue('3'));
     expect(button('Scan with camera')).toHaveFocus(); // ready for the next one
     await scanWith(user, camera, 'grocman:p:1');
     await screen.findByText('Added: Milk. Labels: 4.');

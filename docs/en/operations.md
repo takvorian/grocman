@@ -151,6 +151,15 @@ GrocMan itself speaks plain HTTP. For access from outside the home network put a
 of it (e.g. `https://grocman.example.org`) and set `GROCMAN_FORWARD_HEADERS_STRATEGY=native`, so that the app
 takes the original address and protocol from the `X-Forwarded-*` headers. Without a proxy keep `none`.
 
+### Camera of the web UI
+
+The web UI reads barcodes and labels with the camera of the device. Browsers allow a camera only on pages opened through
+HTTPS or on the same machine through `http://localhost`. Over plain HTTP, the usual case in a home network, the button
+"Scan with camera" is therefore missing; typing and hand scanners work everywhere. To use the camera, put a reverse
+proxy with a certificate the device trusts in front of GrocMan (see above) and open the web UI through its address. The
+proxy must not forbid the camera with a header `Permissions-Policy`. The picture stays in the browser: nothing of it is
+stored or sent to a server. The Android app will scan with its own scanner and does not depend on this.
+
 ### Barcode lookup
 
 When a new product is created from a barcode, the server asks barcode services one after the other for name, brand,

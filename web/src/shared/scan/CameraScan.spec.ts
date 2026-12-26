@@ -8,7 +8,7 @@ import { settle } from '@/test/app';
 import { removed } from '@/test/events';
 import { plain, type User } from '@/test/pageActions';
 import { simulateKeys } from '@/test/products/scannerKeys';
-import { installFakeCamera, type FakeCamera, type FakeCameraOptions } from '@/test/scan/fakeCamera';
+import { type FakeCamera, type FakeCameraOptions, installFakeCamera, patiently } from '@/test/scan/fakeCamera';
 import { shippedTexts } from '@/test/shippedTexts';
 import { anyCode, CameraScan, type CodeCheck } from '.';
 import CameraScanDialog from './CameraScanDialog.vue';
@@ -42,15 +42,15 @@ async function open(options: FakeCameraOptions = {}, arrange: (camera: FakeCamer
   await settle();
   return { ...app, camera };
 }
-const live = () => vi.waitFor(() => expect(inDialog().getByRole('status')).toHaveTextContent(/^Hold the code/));
+const live = () => patiently(() => expect(inDialog().getByRole('status')).toHaveTextContent(/^Hold the code/));
 const readTimes = (camera: FakeCamera, count: number) =>
-  vi.waitFor(() => expect(camera.detect.mock.calls.length).toBeGreaterThanOrEqual(count), { timeout: 5000 });
+  patiently(() => expect(camera.detect.mock.calls.length).toBeGreaterThanOrEqual(count));
 
 async function expectClosed(user: User, camera: FakeCamera): Promise<void> {
   expect(user).toBeDefined();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(camera.isOff()).toBe(true);
-  await vi.waitFor(() => expect(openButton()).toHaveFocus());
+  await patiently(() => expect(openButton()).toHaveFocus());
 }
 
 describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
@@ -66,7 +66,7 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     expect(read.mock.calls).toEqual([[MILK]]);
     expect(atHandover).toEqual({ off: true, dialog: null, focused: true });
     await expectClosed(user, camera);
-    await vi.waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(`Code read: ${MILK}`));
+    await patiently(() => expect(screen.getByRole('status')).toHaveTextContent(`Code read: ${MILK}`));
     expect(camera.detect).toHaveBeenCalledTimes(2);
   });
 
@@ -75,7 +75,7 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     await readTimes(camera, 7);
     expect(read).not.toHaveBeenCalled();
     camera.sees([JUICE]);
-    await vi.waitFor(() => expect(read).toHaveBeenCalledWith(JUICE), { timeout: 3000 });
+    await patiently(() => expect(read).toHaveBeenCalledWith(JUICE));
   });
 
   it('W04.4: readings leave the device time: at least 200 ms between two, twice as long as a slow one took', async () => {
@@ -111,14 +111,14 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     expect(read).not.toHaveBeenCalled();
     expect(camera.isOff()).toBe(false);
     camera.sees(['grocman:p:7']);
-    await vi.waitFor(() => expect(read).toHaveBeenCalledWith('grocman:p:7'), { timeout: 3000 });
+    await patiently(() => expect(read).toHaveBeenCalledWith('grocman:p:7'));
   });
 
   it('FM-QR-2: of two codes in the picture the one that counts wins; a long address is shortened', async () => {
     const { read, camera } = await open({}, (device) => device.sees([`https://${'a'.repeat(80)}`]));
     await inDialog().findByText(`Read, but not used: https://${'a'.repeat(56)}…. This is neither a barcode nor the code of a label.`);
     camera.sees([ADDRESS, MILK]);
-    await vi.waitFor(() => expect(read).toHaveBeenCalledWith(MILK), { timeout: 3000 });
+    await patiently(() => expect(read).toHaveBeenCalledWith(MILK));
   });
 
   it('W04.4: a code of nothing but white space is none', async () => {
@@ -183,7 +183,7 @@ describe('the camera is off, every track (W04.4)', () => {
     expect(camera.requests).toHaveLength(1);
     camera.sees([MILK]);
     camera.hideTab(false);
-    await vi.waitFor(() => expect(read).toHaveBeenCalledWith(MILK), { timeout: 3000 });
+    await patiently(() => expect(read).toHaveBeenCalledWith(MILK));
     expect(camera.requests).toHaveLength(2);
     expect(camera.isOff()).toBe(true);
   });
@@ -267,7 +267,7 @@ describe('no picture (W04.4)', () => {
     expect(inDialog().queryByRole('alert')).toBeNull();
     expect(dialog()).toContainElement(document.activeElement as HTMLElement); // the button has gone
     camera.sees([MILK]);
-    await vi.waitFor(() => expect(read).toHaveBeenCalledWith(MILK), { timeout: 3000 });
+    await patiently(() => expect(read).toHaveBeenCalledWith(MILK));
   });
 
   it('W04.4: a browser that says nothing about the permission: the text for one that does not ask again', async () => {
@@ -311,7 +311,7 @@ describe('no picture (W04.4)', () => {
     expect(inDialog().getByRole('status')).toHaveTextContent(/^The camera is starting/);
     const now = performance.now();
     vi.spyOn(performance, 'now').mockReturnValue(now + PICTURE_LIMIT_MS + 1000);
-    await vi.waitFor(() => expect(inDialog().getByRole('alert')).toHaveTextContent(/it delivers no picture/));
+    await patiently(() => expect(inDialog().getByRole('alert')).toHaveTextContent(/it delivers no picture/));
     expect(camera.isOff()).toBe(true);
     expect(camera.detect).not.toHaveBeenCalled();
   });
@@ -329,7 +329,7 @@ describe('no picture (W04.4)', () => {
       throw new Error('not loaded');
     });
     const { camera } = await open({ formats: null });
-    await vi.waitFor(() => expect(inDialog().getByRole('alert')).toHaveTextContent(/that reads the codes could not be loaded/));
+    await patiently(() => expect(inDialog().getByRole('alert')).toHaveTextContent(/that reads the codes could not be loaded/));
     expect(camera.isOff()).toBe(true);
   });
 });
@@ -345,14 +345,14 @@ describe('the decoder (W04.4)', () => {
   ])('W04.4: the library reads when the browser %s', async (_what, formats) => {
     byLibrary();
     const { read, camera } = await open({ formats });
-    await vi.waitFor(() => expect(read).toHaveBeenCalledWith(MILK), { timeout: 3000 });
+    await patiently(() => expect(read).toHaveBeenCalledWith(MILK));
     expect(camera.detect).not.toHaveBeenCalled();
   });
 
   it('W04.4: the library takes over from a decoder of the browser that fails', async () => {
     byLibrary();
     const { read, camera } = await open({}, (device) => device.detect.mockRejectedValue(new Error('no service')));
-    await vi.waitFor(() => expect(read).toHaveBeenCalledWith(MILK), { timeout: 3000 });
+    await patiently(() => expect(read).toHaveBeenCalledWith(MILK));
     expect(camera.detect).toHaveBeenCalledTimes(1);
   });
 
@@ -360,7 +360,7 @@ describe('the decoder (W04.4)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(libraryDecoder, 'createLibraryDecoder').mockReturnValue({ read: () => Promise.reject(new Error('defect')) });
     const { camera } = await open({ formats: null });
-    await vi.waitFor(() => expect(inDialog().getByRole('alert')).toHaveTextContent(/^The camera could not be started/));
+    await patiently(() => expect(inDialog().getByRole('alert')).toHaveTextContent(/^The camera could not be started/));
     expect(camera.isOff()).toBe(true);
   });
 
@@ -370,7 +370,7 @@ describe('the decoder (W04.4)', () => {
     await readTimes(camera, 3);
     expect(read).not.toHaveBeenCalled();
     camera.detect.mockImplementation(() => Promise.resolve([{ rawValue: '10012345678902', format: 'itf' }]));
-    await vi.waitFor(() => expect(read).toHaveBeenCalledWith('10012345678902'), { timeout: 3000 });
+    await patiently(() => expect(read).toHaveBeenCalledWith('10012345678902'));
   });
 
   it('W04.4: a reason with a key of its own is drawn in the dialog', async () => {

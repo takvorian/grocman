@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { barsPicture, code128, ean13, ean8, itf, qrPicture, sideways, upcE, upsideDown } from '@/test/scan/drawnCodes';
+import { barsPicture, code128, ean13, ean8, itf, outOfFocus, qrPicture, sideways, upcE, upsideDown } from '@/test/scan/drawnCodes';
 import { createLibraryDecoder, createPictureReader, toGrey, type GreyPicture } from './libraryDecoder';
 import { upcAOf } from './upcEReader';
 
@@ -47,6 +47,17 @@ describe('codes read by the library (W04.4, FM-P-4, FM-QR-2)', () => {
   it('FM-QR-2: the QR code of a label, however it is turned', () => {
     const picture = qrPicture(LABEL);
     expect([picture, sideways(picture), upsideDown(picture)].map(read)).toEqual([[LABEL], [LABEL], [LABEL]]);
+  });
+
+  it('W04.4: a picture as cameras deliver it: out of focus, with grain, on a table of another shade', () => {
+    expect(read(outOfFocus(barsPicture(ean13(EAN_13)), 2, 25))).toEqual([EAN_13]);
+    expect(read(outOfFocus(qrPicture(LABEL), 3, 25))).toEqual([LABEL]);
+  });
+
+  it('FM-QR-2: a barcode and a QR code in one picture are both read', () => {
+    const [bars, label] = [barsPicture(ean13(EAN_13)), qrPicture(LABEL)];
+    const data = new Uint8ClampedArray([...bars.data, ...label.data]);
+    expect(read({ data, width: bars.width, height: 2 * bars.height })).toEqual([EAN_13, LABEL]);
   });
 
   it('W04.4: a picture without a code, one with a wrong check digit and a part of an ITF code give nothing', () => {

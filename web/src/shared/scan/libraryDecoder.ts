@@ -1,4 +1,5 @@
 import BinaryBitmap from '@zxing/library/es2015/core/BinaryBitmap';
+import type BitArray from '@zxing/library/es2015/core/common/BitArray';
 import HybridBinarizer from '@zxing/library/es2015/core/common/HybridBinarizer';
 import DecodeHintType from '@zxing/library/es2015/core/DecodeHintType';
 import Code128Reader from '@zxing/library/es2015/core/oned/Code128Reader';
@@ -44,8 +45,32 @@ function turned({ data, width, height }: GreyPicture): GreyPicture {
   return { data: result, width: height, height: width };
 }
 
-const bitmapOf = ({ data, width, height }: GreyPicture): BinaryBitmap =>
-  new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(data, width, height)));
+/** Half as wide and high, each pixel the mean of four: less noise, and a blurred code has sharper edges. */
+function halved({ data, width, height }: GreyPicture): GreyPicture {
+  const [columns, rows] = [Math.floor(width / 2), Math.floor(height / 2)];
+  const result = new Uint8ClampedArray(columns * rows);
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      const at = 2 * (y * width + x);
+      result[y * columns + x] = ((data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + width] ?? 0) + (data[at + width + 1] ?? 0)) >> 2;
+    }
+  }
+  return { data: result, width: columns, height: rows };
+}
+
+/**
+ * Black and white by the surroundings of each pixel, for the rows of bars as well. The library judges a row as a whole:
+ * with a background of another shade beside the code, or a blurred picture, it then finds hardly anything.
+ */
+class LocalBitmap extends BinaryBitmap {
+  constructor({ data, width, height }: GreyPicture) {
+    super(new HybridBinarizer(new RGBLuminanceSource(data, width, height)));
+  }
+
+  override getBlackRow(y: number, row: BitArray): BitArray {
+    return this.getBlackMatrix().getRow(y, row);
+  }
+}
 
 /**
  * FM-P-4, FM-QR-2: the codes in a picture: EAN-13, EAN-8, UPC-A, UPC-E, Code 128 and ITF-14, upright or on their side, and
@@ -77,9 +102,14 @@ export function createPictureReader(): (picture: GreyPicture) => string[] {
   }
 
   return (picture) => {
-    const upright = bitmapOf(picture);
-    return [barsIn(upright) ?? barsIn(bitmapOf(turned(picture))), textOf(qrReader, upright)]
-      .filter((text) => text !== undefined);
+    let bars: string | undefined;
+    let qrCode: string | undefined;
+    for (const size of [halved(picture), picture]) {
+      const upright = new LocalBitmap(size);
+      bars ??= barsIn(upright) ?? barsIn(new LocalBitmap(turned(size)));
+      qrCode ??= textOf(qrReader, upright);
+    }
+    return [bars, qrCode].filter((text) => text !== undefined);
   };
 }
 

@@ -233,7 +233,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', keyPressed, true))
 }
 
 .add-products__field {
-  flex: 1 1 16rem;
+  flex: 1 1 13rem;
 }
 
 /* In line with the input below its label. */

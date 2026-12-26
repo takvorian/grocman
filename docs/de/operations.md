@@ -159,6 +159,16 @@ davorsetzen (z. B. `https://grocman.example.org`) und `GROCMAN_FORWARD_HEADERS_S
 die ursprüngliche Adresse und das Protokoll aus den `X-Forwarded-*`-Kopfzeilen übernimmt. Ohne Proxy bleibt es bei
 `none`.
 
+### Kamera der Web-Oberfläche
+
+Die Web-Oberfläche liest Barcodes und Etiketten mit der Kamera des Geräts. Browser erlauben eine Kamera nur auf Seiten,
+die über HTTPS oder auf demselben Rechner über `http://localhost` geöffnet wurden. Über einfaches HTTP, den üblichen Fall
+im Heimnetz, fehlt deshalb die Schaltfläche „Mit Kamera scannen“; Tippen und Handscanner funktionieren überall. Um die
+Kamera zu verwenden, setzen Sie einen Reverse Proxy mit einem Zertifikat, dem das Gerät vertraut, vor GrocMan (siehe
+oben) und öffnen Sie die Web-Oberfläche über dessen Adresse. Der Proxy darf die Kamera nicht mit einem Header
+`Permissions-Policy` verbieten. Das Bild bleibt im Browser: Nichts davon wird gespeichert oder an einen Server gesendet.
+Die Android-App wird mit einem eigenen Scanner scannen und hängt nicht davon ab.
+
 ### Barcode-Suche
 
 Wird ein neues Produkt über einen Barcode angelegt, fragt der Server nacheinander Barcode-Dienste nach Name, Marke,

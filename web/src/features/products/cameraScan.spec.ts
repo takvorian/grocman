@@ -6,7 +6,7 @@ import { plain, replace, type User } from '@/test/pageActions';
 import { code, focused, lookupsOf, name, open, pageShows, valued } from '@/test/products/creationPage';
 import { CHOCOLATE } from '@/test/products/lookupServer';
 import { button, renderProduct, type ProductPageOptions } from '@/test/products/productPages';
-import { installFakeCamera, type FakeCamera } from '@/test/scan/fakeCamera';
+import { type FakeCamera, installFakeCamera, patiently } from '@/test/scan/fakeCamera';
 
 const MILK = '4001234567893';
 const NEW = '4099887766558';
@@ -86,7 +86,7 @@ describe('the camera on the page that creates a product (W05.1)', () => {
     const { user, server } = await open();
     await replace(user, name(), 'My chocolate');
     await scanWith(user, camera, CHOCOLATE);
-    await vi.waitFor(() => expect(lookupsOf(server, CHOCOLATE)).toHaveLength(1));
+    await patiently(() => expect(lookupsOf(server, CHOCOLATE)).toHaveLength(1));
     expect(code()).toHaveValue(CHOCOLATE);
     expect(name()).toHaveValue('My chocolate');
   });
@@ -139,7 +139,7 @@ describe('the camera on the page that creates a product (W05.1)', () => {
     const app = await open();
     await app.user.click(button('Scan with camera'));
     const dialog = await cameraDialog();
-    await vi.waitFor(() => expect(camera.detect).toHaveBeenCalled());
+    await patiently(() => expect(camera.detect).toHaveBeenCalled());
     expect(camera.isOff()).toBe(false);
     await leave(app);
     await settle();

@@ -97,3 +97,20 @@ export function sideways({ data, width, height }: GreyPicture): GreyPicture {
 /** Half a turn: upside down. */
 export const upsideDown = ({ data, width, height }: GreyPicture): GreyPicture =>
   ({ data: new Uint8ClampedArray(data).reverse(), width, height });
+
+/** As a camera sees it out of focus, on a table of another shade: `blur` pixels to each side, grain of `noise` shades. */
+export function outOfFocus({ data, width, height }: GreyPicture, blur: number, noise: number): GreyPicture {
+  const margin = 40;
+  const result = new Uint8ClampedArray(data.length);
+  data.forEach((_value, index) => {
+    const [x, y] = [index % width, Math.floor(index / width)];
+    const isTable = x < margin || x >= width - margin || y < margin || y >= height - margin;
+    let sum = 0;
+    for (let from = -blur; from <= blur; from += 1) {
+      sum += data[index + from] ?? LIGHT;
+    }
+    const grain = ((index * 7919) % 101) / 100 - 0.5; // the same in every run
+    result[index] = (isTable ? (DARK + LIGHT) / 2 : sum / (2 * blur + 1)) + grain * noise;
+  });
+  return { data: result, width, height };
+}

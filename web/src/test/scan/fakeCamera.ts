@@ -1,4 +1,10 @@
+import { configure } from '@testing-library/vue';
 import { onTestFinished, vi, type Mock } from 'vitest';
+
+/** Two readings take their time on a busy machine; only the time limit of the test ends the wait. */
+const PATIENCE_MS = 30_000;
+configure({ asyncUtilTimeout: PATIENCE_MS });
+export const patiently = <T>(expected: () => T | Promise<T>): Promise<T> => vi.waitFor(expected, { timeout: PATIENCE_MS });
 
 /** Test support only (W04.4): a device with cameras and a browser that reads codes; what is in the picture is said by the test. */
 export const NEEDED_FORMATS = ['ean_13', 'ean_8', 'upc_e', 'code_128', 'itf', 'qr_code'];
