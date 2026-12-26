@@ -12,8 +12,6 @@ const A4 = { width: 595.28, height: 841.89 };
 const POINT_TOLERANCE = 0.1;
 /** Everything the application places: exact, but for the rounding of the preview to 0.001 mm. */
 const PLACE_TOLERANCE = 0.05;
-/** The application centres the ink of a text, a PDF only tells its width with the free space beside the letters. */
-const TEXT_CENTRE_TOLERANCE = 0.15;
 
 interface LabelFormat {
   id: number;
@@ -42,12 +40,31 @@ interface ExpectedLabel {
   text: string;
 }
 
-/** The file as the browser gets it, and the address the new tab shows (W27.4). */
+/** The file as the server sends it, which is also the one behind the address the new tab shows (W27.4). */
 async function createdPdf(page: Page, create: () => Promise<void>): Promise<{ address: string; pages: PdfPage[] }> {
   const answer = page.waitForResponse((response) => response.headers()['content-type']?.startsWith(PDF_TYPE) === true);
   const address = page.waitForEvent('popup').then(addressShownIn);
   await create();
-  return { address: await address, pages: await readPdf(await (await answer).body()) };
+  const file = await (await answer).body();
+  const shown = await address;
+  expect(shown).toMatch(/^blob:/);
+  expect((await contentBehind(page, shown)).equals(file), 'the new tab shows the PDF of the server').toBe(true);
+  return { address: shown, pages: await readPdf(file) };
+}
+
+/**
+ * What stands behind a `blob:` address. Every page of the application's origin can read it, but the application forbids
+ * its own pages to fetch one (Content-Security-Policy), so an empty page at the same origin does, answered by the test.
+ */
+async function contentBehind(page: Page, address: string): Promise<Buffer> {
+  const reader = await page.context().newPage();
+  try {
+    await reader.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+    await reader.goto('/');
+    return Buffer.from(await reader.evaluate(async (url) => [...await (await fetch(url)).bytes()], address));
+  } finally {
+    await reader.close();
+  }
 }
 
 /** A browser without a viewer for PDFs, as the headless one, saves what its tab is told to show. */
@@ -58,8 +75,8 @@ function addressShownIn(tab: Page): Promise<string> {
   ]).catch(() => tab.url());
 }
 
-function expectAt(actual: number, expected: number, what: string, tolerance = PLACE_TOLERANCE): void {
-  expect(Math.abs(actual - expected), `${what}: ${actual} mm, expected ${expected} mm`).toBeLessThan(tolerance);
+function expectAt(actual: number, expected: number, what: string): void {
+  expect(Math.abs(actual - expected), `${what}: ${actual} mm, expected ${expected} mm`).toBeLessThan(PLACE_TOLERANCE);
 }
 
 /**
@@ -75,7 +92,7 @@ function expectLabels({ texts, shapes: codes }: PdfPage, labels: readonly Expect
     const labelTop = format.marginTop + Math.floor((position - 1) / format.columns) * (format.labelHeight + format.gapVertical);
     const labelCentre = labelLeft + format.labelWidth / 2;
     const [text, code] = [texts[index], codes[index]] as [PdfPage['texts'][number], PdfPage['shapes'][number]];
-    expectAt(text.left + text.width / 2, labelCentre, `label ${position}, centre of the text`, TEXT_CENTRE_TOLERANCE);
+    expectAt(text.left + text.width / 2, labelCentre, `label ${position}, centre of the text`);
     expectAt(text.baseline, labelTop + baseline, `label ${position}, baseline of the text`);
     expectAt(code.width, format.qrSize, `label ${position}, width of the code`);
     expectAt(code.height, format.qrSize, `label ${position}, height of the code`);
@@ -147,7 +164,6 @@ test('Q-QA-5 W27.1 W27.4 FM-QR-3 FM-QR-5 FM-QR-6: a sheet of labels becomes a PD
 
   await test.step('the PDF has the size of the sheet, and every label its place (W27.4, FM-QR-3)', async () => {
     const { address, pages } = await createPdf();
-    expect(address).toMatch(/^blob:/);
     await expect(page.getByRole('link', { name: t('web.labels.pdf.link') })).toHaveAttribute('href', address);
     expect(pages).toHaveLength(2);
     for (const { width, height } of pages) {
