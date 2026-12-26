@@ -6,6 +6,9 @@ export const BASE_URL = process.env.GROCMAN_E2E_URL ?? 'http://127.0.0.1:18090';
 /** The browser asks for English, so pages are English until a user with another language signs in. */
 export const BROWSER_LOCALE = 'en-GB';
 
+/** GROCMAN_INSTALL_LANGUAGE of the Compose file: the language in which shipped units and label formats are named. */
+export const INSTALLATION_LANGUAGE = 'en';
+
 /**
  * The bootstrap administrator: `initialPassword` is the throw-away value of the Compose file, `password` the one the
  * set-up chooses in the forced password change.
