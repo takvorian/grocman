@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,8 +96,29 @@ public class UnitConversionResolver {
     @Transactional(readOnly = true)
     public List<Resolution> tryResolveAll(List<ConversionQuery> queries, ConversionContext context) {
         UnitConverter converter = UnitConverter.over(candidates(context));
-        List<ConversionOutcome> outcomes = queries.stream()
-                .map(query -> converter.convert(query.amount(), query.fromUnitId(), query.toUnitId())).toList();
+        return resolutions(queries, queries.stream().map(query -> converted(query, converter)).toList());
+    }
+
+    /**
+     * Like {@link #tryResolveAll}, for amounts that each have a context of their own, e.g. the stock entries of many
+     * products: one query per scope and one for the units, however many amounts.
+     *
+     * @param contexts one per query
+     * @return one resolution per query, in the order of the queries
+     * @throws ValidationException as for {@link #tryResolveAll}
+     */
+    @Transactional(readOnly = true)
+    public List<Resolution> tryResolveEach(List<ConversionQuery> queries, List<ConversionContext> contexts) {
+        Map<ConversionContext, UnitConverter> converters = converters(contexts);
+        return resolutions(queries, IntStream.range(0, queries.size())
+                .mapToObj(index -> converted(queries.get(index), converters.get(contexts.get(index)))).toList());
+    }
+
+    private static ConversionOutcome converted(ConversionQuery query, UnitConverter converter) {
+        return converter.convert(query.amount(), query.fromUnitId(), query.toUnitId());
+    }
+
+    private List<Resolution> resolutions(List<ConversionQuery> queries, List<ConversionOutcome> outcomes) {
         Map<Long, UnitSummary> summaries = summaries(unitIds(queries), outcomes);
         requireFound(queries, summaries);
         List<Resolution> resolutions = new ArrayList<>();

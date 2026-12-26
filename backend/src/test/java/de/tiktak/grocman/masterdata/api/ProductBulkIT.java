@@ -15,6 +15,8 @@ import de.tiktak.grocman.masterdata.domain.ProductBulkService;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
+import jakarta.persistence.EntityManagerFactory;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +47,9 @@ class ProductBulkIT {
 
     @Autowired
     private UnitService units;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private MasterDataClient api;
     private ProductFixtures fixtures;
@@ -235,6 +241,30 @@ class ProductBulkIT {
         fixtures.assertConflict(patch(row(other, "name", taken), row(stale, "description", "again")),
                 ErrorCodes.CONCURRENT_MODIFICATION, "products[0].name:NAME_NOT_UNIQUE",
                 "products[1].version:CONCURRENT_MODIFICATION");
+    }
+
+    @Test // W06.4, Q-NF-2: more products than one JDBC batch holds, a stale one in the middle: nothing is written
+    void staleProductAmongManyBatches_changesNothing() throws Exception {
+        int count = 2 * entityManagerFactory.unwrap(SessionFactoryImplementor.class).getSessionFactoryOptions()
+                .getJdbcBatchSize() + 2;
+        String marker = unique("Batch");
+        List<JsonNode> products = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            products.add(fixtures.createProduct("name", marker + " " + index, "description", "before"));
+        }
+        int middle = count / 2;
+        api.expect(patch(row(products.get(middle), "description", "by somebody else")), 200);
+
+        fixtures.assertConflict(patch(products.stream().map(product -> row(product, "description",
+                        unique("after"))).toArray()), ErrorCodes.CONCURRENT_MODIFICATION,
+                "products[" + middle + "].version:CONCURRENT_MODIFICATION");
+
+        for (int index = 0; index < count; index++) {
+            JsonNode stored = read(products.get(index));
+            assertThat(stored.get("description").asString())
+                    .isEqualTo(index == middle ? "by somebody else" : "before");
+            assertThat(stored.get(VERSION).asLong()).isEqualTo(index == middle ? 1 : 0);
+        }
     }
 
     @Test // W06.4: two rows with the same name collide; one that keeps its name is not to blame

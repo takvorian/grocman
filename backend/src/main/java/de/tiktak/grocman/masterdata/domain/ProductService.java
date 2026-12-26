@@ -131,6 +131,7 @@ public class ProductService {
      * @throws ValidationException 400 with every violated rule
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} (also when a record the product refers to was
      *     deleted meanwhile), {@code NAME_NOT_UNIQUE}
+     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_UNIT_IN_USE} (FM-U-6)
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductView update(long id, long version, ProductDraft draft) {
@@ -223,7 +224,7 @@ public class ProductService {
         NamedRecords.requireValidUniqueName(products, draft.name(), current == null ? null : current.getId());
         ProductReferences found = rules.check(draft, current, violations);
         if (!violations.isEmpty()) {
-            throw new ValidationException(violations);
+            throw ProductRules.refusal(violations);
         }
         return found;
     }

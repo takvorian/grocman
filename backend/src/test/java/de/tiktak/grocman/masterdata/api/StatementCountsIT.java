@@ -41,8 +41,8 @@ class StatementCountsIT {
     private static final String CONVERSIONS = "/api/v1/unit-conversions";
     private static final int FEW = 2;
     private static final int MANY = 12;
-    /** What a bulk change needs besides one update per product, however many there are. */
-    private static final int BULK_STATEMENTS = 19;
+    /** What a bulk change needs, however many products; one writes all of them, two count the uses in the stock. */
+    private static final int BULK_STATEMENTS = 22;
 
     /** The latest days, the last price of each, these prices, and the conversions per scope. */
     private static final int LAST_PRICE_STATEMENTS = 6;
@@ -158,18 +158,24 @@ class StatementCountsIT {
         return products;
     }
 
-    private long statementsOfBulkChange(int count) throws Exception {
+    private long statementsOfBulkChange(int count, String field, Object value) throws Exception {
         List<Map<String, Object>> rows = products(count, unique("Bulk")).stream().map(product -> body("id",
-                id(product), "version", 0, "minStockAmount", 3)).toList();
+                id(product), "version", 0, field, value)).toList();
         return statementsOf(() -> api.expect(api.patchJson(PRODUCTS, body("products", rows), WRITER), 200));
     }
 
-    @Test // FM-P-7: only the update of the product itself is a statement per row
+    @Test // FM-P-7: the updates go to the database together
     void bulkChange_loadsNothingPerRow() throws Exception {
-        long few = statementsOfBulkChange(FEW);
+        assertThat(statementsOfBulkChange(FEW, "minStockAmount", 3)).isEqualTo(BULK_STATEMENTS);
+        assertThat(statementsOfBulkChange(MANY, "minStockAmount", 3)).isEqualTo(BULK_STATEMENTS);
+    }
 
-        assertThat(statementsOfBulkChange(MANY)).isEqualTo(few + MANY - FEW);
-        assertThat(few).isEqualTo(BULK_STATEMENTS + FEW);
+    @Test // FM-U-6, FM-P-7: whether the products have stock is asked once for all of them
+    void bulkChangeOfTheStockUnit_countsTheStockOnce() throws Exception {
+        long kilogram = fixtures.unit(ShippedUnit.KILOGRAM);
+
+        assertThat(statementsOfBulkChange(MANY, "stockUnitId", kilogram))
+                .isEqualTo(statementsOfBulkChange(FEW, "stockUnitId", kilogram));
     }
 
     private long statementsOfImport(int count, boolean dryRun) throws Exception {
@@ -180,10 +186,10 @@ class StatementCountsIT {
         return statementsOf(() -> api.expect(csv.importLines(dryRun, file), 200));
     }
 
-    @Test // W06.5: the preview needs the same number of statements for any number of rows, the import one more per row
+    @Test // W06.5: the preview needs the same number of statements for any number of rows, and so does the import
     void csvImport_loadsNothingPerRow() throws Exception {
         assertThat(statementsOfImport(MANY, true)).isEqualTo(statementsOfImport(FEW, true));
-        assertThat(statementsOfImport(MANY, false)).isEqualTo(statementsOfImport(FEW, false) + MANY - FEW);
+        assertThat(statementsOfImport(MANY, false)).isEqualTo(statementsOfImport(FEW, false));
     }
 
     @Test // W06.5: the export of 2 and of 12 products

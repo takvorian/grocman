@@ -1,0 +1,32 @@
+package de.tiktak.grocman.stock.domain;
+
+import de.tiktak.grocman.key.domain.KeyTag;
+import de.tiktak.grocman.masterdata.domain.RecordRef;
+import de.tiktak.grocman.masterdata.domain.UnitSummary;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A purchase as it would be booked (FM-BK-7).
+ *
+ * @param key the key asked for, else the default key (FM-BK-4)
+ * @param keyRequired the booking is refused without a key
+ */
+public record PurchasePreview(Instant occurredAt, @Nullable KeyTag key, boolean keyRequired, List<Line> lines) {
+
+    /**
+     * A line with its proposals.
+     *
+     * @param stockAmount in the stock unit; {@code null} as long as no amount is given
+     * @param location {@code null}: none given and none to propose, the booking needs one
+     */
+    public record Line(RecordRef product, @Nullable Long productBarcodeId, @Nullable BigDecimal amount,
+            @Nullable UnitSummary unit, @Nullable StockAmount stockAmount, @Nullable RecordRef location,
+            @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
+            @Nullable BigDecimal price, @Nullable BigDecimal pricePerUnit, @Nullable RecordRef store, boolean opened,
+            @Nullable RecordRef containerType, @Nullable BigDecimal tareWeight, @Nullable String note) {
+    }
+}

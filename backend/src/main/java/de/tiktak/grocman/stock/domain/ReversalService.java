@@ -1,0 +1,96 @@
+package de.tiktak.grocman.stock.domain;
+
+import de.tiktak.grocman.common.domain.UniqueViolations;
+import de.tiktak.grocman.common.error.BusinessRuleException;
+import de.tiktak.grocman.common.error.ConflictException;
+import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
+import de.tiktak.grocman.common.error.NotFoundException;
+import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.stock.persistence.StockBookingRepository;
+import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Reverses a transaction (FM-BK-3) with a counter-transaction that puts every entry back as its row says it was. It
+ * works on the rows alone, so it is the same for every booking type: a changed entry gets its content before the
+ * booking (a closed one is open again), a created one is closed with the amount 0.
+ */
+@Service
+public class ReversalService {
+
+    /** The unique constraint behind "at most once". */
+    static final String ONCE_CONSTRAINT = "uk_stock_transaction_reverses";
+
+    private final StockLedger ledger;
+    private final StockTransactionRepository transactions;
+    private final StockBookingRepository bookings;
+    private final BookingHeads heads;
+    private final StockViews views;
+
+    ReversalService(StockLedger ledger, StockTransactionRepository transactions, StockBookingRepository bookings,
+            BookingHeads heads, StockViews views) {
+        this.ledger = ledger;
+        this.transactions = transactions;
+        this.bookings = bookings;
+        this.heads = heads;
+        this.views = views;
+    }
+
+    /**
+     * @throws NotFoundException 404 when there is no such transaction
+     * @throws ValidationException 400 for the key (FM-BK-4)
+     * @throws ConflictException 409 {@code ALREADY_REVERSED}, {@code CONCURRENT_MODIFICATION}
+     * @throws BusinessRuleException 422 {@code REVERSAL_NOT_REVERSIBLE}, {@code REVERSAL_UNIT_CHANGED},
+     *     {@code REVERSAL_BLOCKED}
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public BookingView reverse(long transactionId, BookingHead head) {
+        Set<Long> entryIds = bookings.findEntryIds(transactionId);
+        ledger.lock(entryIds);
+        StockTransaction original = transactions.findById(transactionId)
+                .orElseThrow(() -> new NotFoundException(ErrorCodes.NOT_FOUND));
+        List<FieldViolation> violations = new ArrayList<>();
+        TransactionDraft reversal = heads.check(BookingType.REVERSAL, head, violations).reversing(original);
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+        List<StockBooking> rows = bookings.findByTransaction(transactionId);
+        requireReversible(original, rows, entryIds);
+        return views.booking(UniqueViolations.translate(
+                () -> ledger.book(reversal, rows.stream().map(ReversalService::undone).toList()),
+                ONCE_CONSTRAINT, () -> new ConflictException(ErrorCodes.ALREADY_REVERSED)));
+    }
+
+    private void requireReversible(StockTransaction original, List<StockBooking> rows, Set<Long> entryIds) {
+        if (original.getBookingType() == BookingType.REVERSAL) {
+            throw new BusinessRuleException(ErrorCodes.REVERSAL_NOT_REVERSIBLE);
+        }
+        if (original.getReversedByTransactionId() != null) {
+            throw new ConflictException(ErrorCodes.ALREADY_REVERSED);
+        }
+        List<StockTransaction> later = transactions.findBlocking(original.getId(), entryIds, BookingType.REVERSAL);
+        if (!later.isEmpty()) {
+            throw new ReversalBlockedException(later);
+        }
+        rows.stream().filter(row -> !row.getUnit().equals(row.getProduct().getStockUnit())).findFirst()
+                .ifPresent(row -> {
+                    throw new BusinessRuleException(ErrorCodes.REVERSAL_UNIT_CHANGED, row.getProduct().getName());
+                });
+    }
+
+    private static EntryChange undone(StockBooking row) {
+        StockEntry entry = row.getStockEntry();
+        EntryContent now = entry.getContent();
+        EntryContent restored = row.isEntryCreated() ? now.withAmount(BigDecimal.ZERO)
+                : now.restored(row.getBefore(), row.getAfter());
+        return new EntryChange.Change(entry, restored, null);
+    }
+}

@@ -50,6 +50,8 @@ public class ProductBulkService {
      * @throws de.tiktak.grocman.common.error.ConflictException 409 when there are only conflicts:
      *     {@code CONCURRENT_MODIFICATION} on {@code version}, {@code NAME_NOT_UNIQUE} on {@code name}; without fields
      *     when a record was deleted or a name taken since the check
+     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code STOCK_UNIT_IN_USE} on
+     *     {@code products[i].stockUnitId} when nothing else is wrong (FM-U-6)
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<ProductView> change(List<ProductChange> changes) {
