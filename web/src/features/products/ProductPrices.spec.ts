@@ -224,6 +224,19 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     expect(markers()).toBe(4);
   });
 
+  it('W04.9: a period that becomes invalid while prices are read waits for nothing', async () => {
+    const held = holdAnswers('GET', PATH, ({ url }) => url.includes('to='));
+    const { user } = await open({ arrange: (_state, server) => held.before(server) });
+    await shown(4);
+    await user.click(screen.getByRole('radio', { name: 'From … to' }));
+    await fireEvent.update(screen.getByLabelText('Last day'), '2025-01-01');
+    await settle();
+    expect(screen.queryByText('Loading the prices')).not.toBeInTheDocument();
+    held.open();
+    await settle();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+
   it('W04.9: one store alone has figures of its own, and its line looks as before', async () => {
     const { server, user } = await open();
     await perKilogram(user);
@@ -613,6 +626,16 @@ describe('the unit prices are shown in when the page opens (W04.9, FM-PR-6)', ()
     expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)');
   });
 
+  it('a unit chosen while there was no price yet stays when small ones come', async () => {
+    const { user } = await open({ prices: [price(105, '2024-03-01', 4, 1000)] });
+    await screen.findByText(/There are no prices in this period/);
+    await user.selectOptions(choice('Prices per'), 'Kilogram');
+    await user.selectOptions(choice('Prices per'), 'Gram (stock unit)');
+    await user.click(screen.getByRole('radio', { name: 'Everything' }));
+    await figureIs('Last price', '€0.004');
+    expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)');
+  });
+
   it('it is decided once: prices that become small later change no unit', async () => {
     const { user, prices, server } = await open({ prices: [price(101, '2026-01-10', 200, 1000), price(102, '2026-02-10', 1, 1000)] });
     await figureIs('Highest price', '€0.20');
@@ -741,7 +764,8 @@ describe('recording and changing prices (W04.9, FM-PR-3, FM-PR-4)', () => {
     if (action === 'Delete') {
       await answerDeletion(user, ENTRY_103);
     }
-    expect(await screen.findByText(/A cooked dish has no prices/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(document.querySelector('.product-prices')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Record price' })).not.toBeInTheDocument();
     await expectFocusOnPage();
   });
 
