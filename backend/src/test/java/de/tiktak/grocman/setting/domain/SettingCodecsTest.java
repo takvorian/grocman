@@ -16,6 +16,7 @@ import java.util.Currency;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -46,6 +47,37 @@ class SettingCodecsTest {
     @ValueSource(ints = {0, SettingCodecs.TEXT_MAX_LENGTH + 1})
     void text_lengthMustFitTheColumn(int maxLength) {
         assertThatThrownBy(() -> SettingCodecs.text(maxLength)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void textWithAPattern_keepsTheRulesOfTexts() {
+        SettingCodec<String> letters = SettingCodecs.text(5, Pattern.compile("[a-z]*"), ErrorCodes.FIELD_EMAIL);
+
+        assertThat(letters.type()).isEqualTo(SettingType.TEXT);
+        assertThat(letters.canonicalize("abc")).isEqualTo("abc");
+        assertThat(letters.parse("")).isEmpty();
+        assertInvalid(letters, "ab1", ErrorCodes.FIELD_EMAIL);
+        assertInvalid(letters, "abc\n", ErrorCodes.FIELD_EMAIL);
+        assertInvalid(letters, "abcdef", ErrorCodes.FIELD_TEXT_TOO_LONG, 5);
+        assertThatThrownBy(() -> letters.parse("1")).isInstanceOf(InvalidSettingValueException.class);
+    }
+
+    @Test // FM-N-2: the users marked as recipients
+    void ids_areASortedListOfNumbers() {
+        SettingCodec<Set<Long>> ids = SettingCodecs.ids();
+
+        assertThat(ids.type()).isEqualTo(SettingType.TEXT);
+        assertThat(ids.canonicalize("17, 3,17")).isEqualTo("3,17");
+        assertThat(ids.canonicalize("")).isEmpty();
+        assertThat(ids.parse("3,17")).containsExactlyInAnyOrder(3L, 17L);
+        assertThat(ids.parse("")).isEmpty();
+        assertThat(ids.toApi("3,17")).isEqualTo("3,17");
+        assertThat(ids.canonicalize("999999999999999999")).isEqualTo("999999999999999999");
+        for (String invalid : List.of("0", "-1", "a", "3,", ",3", "3,,4", "3;4", "1234567890123456789")) {
+            assertInvalid(ids, invalid, ErrorCodes.FIELD_ID_LIST_INVALID);
+        }
+        assertInvalid(ids, "1,".repeat(501), ErrorCodes.FIELD_TEXT_TOO_LONG, SettingCodecs.TEXT_MAX_LENGTH);
+        assertInvalid(ids, BigInteger.ONE, ErrorCodes.FIELD_INVALID);
     }
 
     @Test

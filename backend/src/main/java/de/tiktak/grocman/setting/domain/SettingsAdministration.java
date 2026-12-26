@@ -154,10 +154,47 @@ public class SettingsAdministration {
         if (!conflicts.isEmpty()) {
             throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, conflicts);
         }
+        requireBoundSecretsEnteredAgain(newValues, rows, owner);
         List<NewValue> written = newValues.stream()
                 .filter(newValue -> write(newValue, rows.get(newValue.definition().key()), owner)).toList();
         SettingRows.flush(repository, conflicts(written, newValue -> true));
         settings.reloadAfterCommit();
+    }
+
+    /** Q-SEC-9: refuses to lead a stored secret to another server ({@link SettingDefinition#sentTo}). */
+    private void requireBoundSecretsEnteredAgain(List<NewValue> newValues, Map<String, Setting> rows, long owner) {
+        List<SettingDefinition<?>> kept = registry.ofScope(SettingScope.GLOBAL).stream()
+                .filter(definition -> !definition.destinationKeys().isEmpty())
+                .filter(definition -> newValues.stream().noneMatch(newValue -> newValue.definition() == definition))
+                .toList();
+        if (owner != Setting.GLOBAL_OWNER || kept.isEmpty()) {
+            return;
+        }
+        Map<String, Setting> secretRows = rows(owner, kept);
+        Set<String> bound = kept.stream()
+                .filter(secret -> storedValue(secret, secretRows.get(secret.key())).isPresent())
+                .flatMap(secret -> secret.destinationKeys().stream()).collect(Collectors.toSet());
+        List<FieldViolation> violations = newValues.stream()
+                .filter(newValue -> bound.contains(newValue.definition().key()))
+                .filter(newValue -> changesEffectiveValue(newValue, rows.get(newValue.definition().key())))
+                .map(newValue -> new FieldViolation(field(newValue.index(), VALUE_FIELD),
+                        ErrorCodes.FIELD_STORED_SECRET_BOUND))
+                .toList();
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+    }
+
+    private boolean changesEffectiveValue(NewValue newValue, @Nullable Setting row) {
+        String byDefault = newValue.definition().defaultCanonical();
+        String current = storedValue(newValue.definition(), row).orElse(byDefault);
+        return !Objects.equals(current, newValue.canonical() == null ? byDefault : newValue.canonical());
+    }
+
+    /** The stored value if there is one that still fits its definition. */
+    private Optional<String> storedValue(SettingDefinition<?> definition, @Nullable Setting row) {
+        return Optional.ofNullable(row).map(Setting::getSettingValue)
+                .filter(value -> settings.isUsable(definition, value));
     }
 
     /** The entries {@code affected} selects, as conflicts of their version. */
@@ -233,13 +270,12 @@ public class SettingsAdministration {
 
     private SettingState state(SettingDefinition<?> definition, @Nullable Setting row, boolean changeable) {
         SettingCodec<?> codec = definition.codec();
-        String storedValue = row == null ? null : row.getSettingValue();
-        boolean stored = storedValue != null && settings.isUsable(definition, storedValue);
-        Object value = stored && !definition.isSecret() ? codec.toApi(storedValue) : null;
+        Optional<String> storedValue = storedValue(definition, row);
+        Object value = definition.isSecret() ? null : storedValue.map(codec::toApi).orElse(null);
         String defaultCanonical = definition.defaultCanonical();
         return new SettingState(definition.key(), definition.type(), value,
                 defaultCanonical == null ? null : codec.toApi(defaultCanonical), codec.allowedValues(),
-                codec.enumName(), definition.isSecret(), stored, row == null ? null : row.getVersion(), changeable);
+                codec.enumName(), definition.isSecret(), storedValue.isPresent(), row == null ? null : row.getVersion(), changeable);
     }
 
     private static String field(int index, String name) {

@@ -374,6 +374,34 @@ public final class ErrorCodes {
     /** Field: a period ends before it begins. */
     public static final String FIELD_PERIOD_REVERSED = "PERIOD_REVERSED";
 
+    // --- mail and its settings (M2-B7a: FM-N-4, W23.2, Q-SEC-9) ----------------------------------------------------
+    /** 422: no mail server or no sender address is set (W23.2). */
+    public static final String MAIL_NOT_CONFIGURED = "MAIL_NOT_CONFIGURED";
+    /** 422: the signed-in user has no e-mail address to send the test mail to. */
+    public static final String MAIL_ADDRESS_MISSING = "MAIL_ADDRESS_MISSING";
+    /** 422: no connection to the mail server. */
+    public static final String MAIL_SERVER_UNREACHABLE = "MAIL_SERVER_UNREACHABLE";
+    /** 422: no encrypted connection: not offered by the mail server, or its certificate is not trusted. */
+    public static final String MAIL_ENCRYPTION_FAILED = "MAIL_ENCRYPTION_FAILED";
+    /** 422: the mail server refused user name or password, or requires them. */
+    public static final String MAIL_AUTHENTICATION_FAILED = "MAIL_AUTHENTICATION_FAILED";
+    /** 422: the mail server refused the sender address. */
+    public static final String MAIL_SENDER_REFUSED = "MAIL_SENDER_REFUSED";
+    /** 422: the mail server refused the address of the recipient, or no mail can be sent to it. */
+    public static final String MAIL_RECIPIENT_REFUSED = "MAIL_RECIPIENT_REFUSED";
+    /** 422: the mail server did not finish in time; the mail may have been sent nevertheless. */
+    public static final String MAIL_TIMEOUT = "MAIL_TIMEOUT";
+    /** 422: the mail server refused the mail for another reason, or the connection broke off. */
+    public static final String MAIL_NOT_SENT = "MAIL_NOT_SENT";
+    /** Field: neither the name of a server nor its IP address. */
+    public static final String FIELD_HOST_NAME_INVALID = "HOST_NAME_INVALID";
+    /** Field: not an e-mail address (same text as {@code @Email}). */
+    public static final String FIELD_EMAIL = "EMAIL";
+    /** Field: not a list of record numbers such as {@code 3,17}. */
+    public static final String FIELD_ID_LIST_INVALID = "ID_LIST_INVALID";
+    /** Field: the change would lead a stored secret to another server; it must be entered again or deleted with it. */
+    public static final String FIELD_STORED_SECRET_BOUND = "STORED_SECRET_BOUND";
+
     private ErrorCodes() {
     }
 

@@ -32,6 +32,22 @@ public final class SettingCodecs {
     }
 
     /**
+     * Like {@link #text(int)}, but the whole text must match {@code pattern}, else the field error {@code errorCode}
+     * ({@code common.error.ErrorCodes.FIELD_…}, without arguments).
+     */
+    public static SettingCodec<String> text(int maxLength, Pattern pattern, String errorCode) {
+        return new PatternCodec(maxLength, pattern, errorCode);
+    }
+
+    /**
+     * Any number of record ids, a text such as {@code 3,17} (clients that know the records show a choice of them, the
+     * others the text). Settings know no records: whoever reads the ids ignores those that name none any more.
+     */
+    public static SettingCodec<Set<Long>> ids() {
+        return new IdsCodec();
+    }
+
+    /**
      * Text of at most {@code maxLength} (at most {@link #SECRET_MAX_LENGTH}) characters that is stored encrypted and
      * never returned (Q-SEC-9); see {@link SettingDefinition#secret}.
      */
@@ -87,7 +103,7 @@ public final class SettingCodecs {
         return new CurrencyCodec();
     }
 
-    private static final class TextCodec extends SettingCodec<String> {
+    private static class TextCodec extends SettingCodec<String> {
 
         private final int maxLength;
 
@@ -120,6 +136,60 @@ public final class SettingCodecs {
                 throw new InvalidSettingValueException(ErrorCodes.FIELD_TEXT_TOO_LONG, maxLength);
             }
             return text;
+        }
+    }
+
+    private static final class PatternCodec extends TextCodec {
+
+        private final Pattern pattern;
+        private final String errorCode;
+
+        PatternCodec(int maxLength, Pattern pattern, String errorCode) {
+            super(SettingType.TEXT, maxLength);
+            this.pattern = pattern;
+            this.errorCode = errorCode;
+        }
+
+        @Override
+        String canonicalize(Object apiValue) {
+            String text = super.canonicalize(apiValue);
+            if (!pattern.matcher(text).matches()) {
+                throw new InvalidSettingValueException(errorCode);
+            }
+            return text;
+        }
+    }
+
+    private static final class IdsCodec extends SettingCodec<Set<Long>> {
+
+        private static final String SEPARATOR = ",";
+        /** At most 18 digits, so that every number fits. */
+        private static final Pattern IDS = Pattern.compile("([1-9]\\d{0,17}(,[1-9]\\d{0,17})*)?");
+        private static final Pattern BLANKS = Pattern.compile(" ");
+        private static final TextCodec TEXT = new TextCodec(SettingType.TEXT, TEXT_MAX_LENGTH);
+
+        IdsCodec() {
+            super(SettingType.TEXT);
+        }
+
+        @Override
+        Set<Long> parse(String canonical) {
+            String ids = BLANKS.matcher(TEXT.canonicalize(canonical)).replaceAll("");
+            if (!IDS.matcher(ids).matches()) {
+                throw new InvalidSettingValueException(ErrorCodes.FIELD_ID_LIST_INVALID);
+            }
+            return ids.isEmpty() ? Set.of()
+                    : Arrays.stream(ids.split(SEPARATOR)).map(Long::valueOf).collect(Collectors.toUnmodifiableSet());
+        }
+
+        @Override
+        String format(Set<Long> value) {
+            return value.stream().sorted().map(String::valueOf).collect(Collectors.joining(SEPARATOR));
+        }
+
+        @Override
+        String canonicalize(Object apiValue) {
+            return format(parse(requireText(apiValue)));
         }
     }
 

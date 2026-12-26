@@ -79,6 +79,22 @@ class SettingDefinitionTest {
                 .isInstanceOf(NullPointerException.class);
     }
 
+    @Test // a default may come from the environment
+    void default_mustFitTheRules() {
+        assertThatThrownBy(() -> SettingDefinition.global("a.b", SettingCodecs.integer(1, 9), 10L))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("a.b").hasMessageContaining("MAX");
+    }
+
+    @Test // Q-SEC-9: a secret names the settings that say where it is sent
+    void sentTo_isForSecretsOnly() {
+        SettingDefinition<Boolean> host = SettingDefinition.global("mail.host", SettingCodecs.bool(), true);
+
+        assertThat(SettingDefinition.secret("mail.password", 9).destinationKeys()).isEmpty();
+        assertThat(SettingDefinition.secret("mail.password", 9).sentTo(host).destinationKeys())
+                .containsExactly("mail.host");
+        assertThatThrownBy(() -> host.sentTo(host)).isInstanceOf(IllegalStateException.class);
+    }
+
     @Test
     void registry_findsByKeyAndScopeInKeyOrder() {
         SettingRegistry registry = new SettingRegistry(List.of(GeneralSettings.WEEK_START, GeneralSettings.TIME_ZONE,
