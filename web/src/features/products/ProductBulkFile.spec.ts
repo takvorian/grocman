@@ -213,6 +213,20 @@ describe('the CSV file of products: import (W06.5)', () => {
     await expectFocusOnPage();
   });
 
+  it('W06.5: the bytes read for the check are the ones sent, never the file on the disk, which may change', async () => {
+    const { user, stored, start } = await renderBulk();
+    await enableUploads();
+    await user.click(button('Import CSV'));
+    await dialog();
+    await chooseFile(user, [HEAD, ['Milk', '3']]);
+    const chosen = (document.getElementById('bulk-import-file') as HTMLInputElement).files?.[0] as File;
+    const read = vi.spyOn(chosen, 'arrayBuffer').mockResolvedValue(new TextEncoder().encode('name,tareWeight\nMilk,4').buffer);
+    await user.click(button('Check file'));
+    await vi.waitFor(() => expect(said()).not.toBe(''));
+    await start();
+    expect([stored('Milk').tareWeight, read.mock.calls.length]).toEqual([4, 1]);
+  });
+
   it('W06.5: with open changes no file is taken: they stay, and the dialog says what to do', async () => {
     const { user, imports } = await renderBulk();
     await user.click(gridCell('Milk', 'Description'));
