@@ -45,6 +45,7 @@ services:
       GROCMAN_SMTP_HOST: mailpit
       GROCMAN_SMTP_PORT: "1025"
       GROCMAN_SMTP_SECURITY: NONE
+      GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE: ""
     mem_limit: 1g
     stop_grace_period: 40s
     networks:
