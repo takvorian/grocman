@@ -5,8 +5,11 @@
  * composed with a value (`Lentils ${mark}`) is data of the test's own and accepted.
  * The arguments that a helper of support/app.ts puts into the text of its key are part of the accessible name as well,
  * but often what the test itself has typed or created: refused is only one written out there, nothing but literals.
- * Such data comes from where the test made it, in a constant or a property. Not seen: what arrives through a
- * parameter, a loop, a property of an object, the result of a function or another file.
+ * Such data comes from where the test made it, in a constant or a property. The array of the arguments is also found
+ * behind a constant of the same file and in a condition.
+ * Not seen, so reviews reject it: what arrives through a parameter, a loop, a property of an object, the result of a
+ * function or another file; among the arguments of a key also a written fallback (`[name ?? 'Kilogram']`), a constant
+ * that holds the text (`[label]`, which may as well be what the test has typed) and every argument of `t(key, […])`.
  */
 const FIRST_ARGUMENT = new Set([
   'getByText', 'getByLabel', 'getByTitle', 'getByPlaceholder', 'getByAltText', 'selectOption',
@@ -62,10 +65,17 @@ function hasLetters(node) {
   return node.type === 'TemplateLiteral' && node.quasis.some(({ value }) => LETTER.test(value.raw));
 }
 
+/** What `'Lentils '.concat(mark)` adds: a value makes it data of the test's own, as in a template. */
+function concatenatedTo(node) {
+  return node.type === 'CallExpression' && node.callee.type === 'MemberExpression'
+    && nameOf(node.callee.property, node.callee.computed) === 'concat' ? node.arguments : [];
+}
+
 /** Whether nothing but literals makes up the expression. */
 function isConstant(expression) {
   const node = bare(expression);
-  return node.type === 'Literal' || (partsOf(node)?.every(isConstant) ?? false);
+  return node.type === 'Literal'
+    || ((partsOf(node)?.every(isConstant) ?? false) && concatenatedTo(node).every(isConstant));
 }
 
 export default {
@@ -113,6 +123,13 @@ export default {
       if (node.type === 'ArrayExpression') {
         partsOf(node).filter((element) => isConstant(element) && isWritten(element))
           .forEach((element) => { context.report({ node: element, messageId: 'argument' }); });
+      } else if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
+        partsOf(node).forEach(checkKeyArguments);
+      } else if (node.type === 'Identifier') {
+        const value = constantBehind(node);
+        if (value !== undefined) {
+          checkKeyArguments(value);
+        }
       }
     }
 
