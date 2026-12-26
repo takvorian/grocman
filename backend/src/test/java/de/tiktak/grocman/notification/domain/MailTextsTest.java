@@ -12,6 +12,9 @@ import jakarta.mail.internet.InternetAddress;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.Date;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -82,19 +85,25 @@ class MailTextsTest {
 
     @Test // FM-N-4, Q-NF-5: which day it is depends on a time zone only the caller knows
     void pointInTime_isNoArgument() {
-        assertThatThrownBy(() -> MailText.of("line", 1, Instant.EPOCH)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("line");
+        ZonedDateTime time = Instant.EPOCH.atZone(ZoneOffset.UTC);
+        for (Object argument : List.of(time.toInstant(), time, time.toOffsetDateTime(), time.toLocalDateTime(),
+                time.toLocalTime(), Date.from(time.toInstant()))) {
+            assertThatThrownBy(() -> MailText.of("line", 1, argument)).as(argument.getClass().getName())
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("line");
+        }
+        assertThat(MailText.of("line", time.toLocalDate()).args()).containsExactly(time.toLocalDate());
     }
 
     @Test // FM-N-4: what the later package decides on
     void temporaryFailures() {
-        assertThat(MailStatus.values()).filteredOn(status -> new MailResult(status, null).isTemporary())
+        assertThat(MailStatus.values()).filteredOn(status -> new MailResult(status, null, false).isTemporary())
                 .containsExactly(MailStatus.SERVER_UNREACHABLE, MailStatus.TEMPORARILY_REFUSED, MailStatus.TIMEOUT);
     }
 
     @ParameterizedTest // FM-N-4: refused here, before anything else could come of it
     @ValueSource(strings = {"nobody", "@example.org", "jörg@example.org", "a b@example.org", "a@", "a@exa mple.org",
-        "a@example.org\r\nRCPT TO:<eve@example.org>", "a,b@example.org", "a..b@example.org", "a@b..example.org", "<a@example.org>", "a@-.example.org"})
+        "a@example.org\r\nRCPT TO:<eve@example.org>", "a,b@example.org", "a..b@example.org", "a@b..example.org",
+        "<a@example.org>", "a@-.example.org"})
     void address_nothingCanBeSentTo(String email) {
         assertThatThrownBy(() -> MailMessage.address(email, "A")).isInstanceOf(AddressException.class);
     }

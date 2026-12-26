@@ -19,6 +19,10 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 /** FM-SET: the environment gives the defaults of the mail server; a wrong one stops the start. */
 class NotificationSettingsTest {
 
+    /** As long as a part of a name may be. */
+    private static final String LONG_LABEL =
+            "a12345678ba12345678ba12345678ba12345678ba12345678ba12345678bc12";
+
     @Test // FM-SET: the variables of the Compose files, as the container passes them
     void environment_givesTheDefaults() {
         withEnvironment(Map.of("GROCMAN_SMTP_HOST", "mailpit", "GROCMAN_SMTP_PORT", "1025", "GROCMAN_SMTP_SECURITY",
@@ -42,7 +46,8 @@ class NotificationSettingsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "mailpit", "smtp.example.org", "smtp.example.org.", "mail_relay", "xn--mller-kva.example.org", " mail.example.org\t", "192.168.1.5", "::1",
+    @ValueSource(strings = {"", "mailpit", "smtp.example.org", "smtp.example.org.", "mail_relay",
+        "xn--mller-kva.example.org", LONG_LABEL + ".example.org", " mail.example.org\t", "0x7f.example.org", "192.168.1.5", "::1",
         "fd00::12", "::ffff:192.168.1.5"})
     void hosts(String host) {
         assertThat(new NotificationSettings(new SmtpEnvironment(host, null, null, null)).smtpHost().defaultValue())
@@ -51,11 +56,13 @@ class NotificationSettingsTest {
 
     @ParameterizedTest // FM-SET
     @ValueSource(strings = {"smtp.example.org:587", "smtp://x", "a b", "-x", "a/b", "[::1]", "smtp\nx", "a..b", ".a",
-        "a-.b", ":::", "1::2::3", "fe80::1%1", "999.1.1.1", "1.2.3", "user:Smtp-S3cret-0815@smtp.example.org"})
+        "a-.b", ":::", "1::2::3", "fe80::1%1", "999.1.1.1", "1.2.3", "0x7f000001", "127.0.0.0x1",
+        "smtp.müller.example.org", LONG_LABEL + "x.example.org", "user:Smtp-S3cret-0815@smtp.example.org"})
     void noHosts_stopTheStart(String host) {
         assertThatThrownBy(() -> new NotificationSettings(new SmtpEnvironment(host, null, null, null)))
                 .isInstanceOf(IllegalStateException.class).hasMessage("GROCMAN_SMTP_HOST must be the name or the "
-                        + "IP address of the mail server, without port and protocol")
+                        + "IP address of the mail server, without port and protocol; other letters than a to z "
+                        + "only in the ASCII form (xn--...)")
                 .hasStackTraceContaining("HOST_NAME_INVALID")
                 .satisfies(failure -> assertThat(Throwables.getStackTrace(failure)).doesNotContain("S3cret"));
     }

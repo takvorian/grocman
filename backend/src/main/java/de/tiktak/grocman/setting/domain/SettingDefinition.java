@@ -108,8 +108,8 @@ public final class SettingDefinition<T> {
      * Q-SEC-9: a stored secret goes only to the server it was entered for. While it is stored, the settings that name
      * the server change only together with the secret (entered again or deleted), else 400
      * {@code STORED_SECRET_BOUND} on them. Otherwise whoever may change the address, but never sees the secret, could
-     * have it sent to a server of their own. A change of these settings also raises the version of the secret (its row is
-     * created if there is none), so that a secret entered for the server of before is answered with 409.
+     * have it sent to a server of their own. A change of these settings also raises the version of the secret (its row
+     * is created if there is none), so that a secret entered for the server of before is answered with 409.
      */
     public SettingDefinition<T> sentTo(SettingDefinition<?>... destinations) {
         if (!isSecret()) {

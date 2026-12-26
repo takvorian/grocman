@@ -63,8 +63,8 @@ final class SmtpCertificates {
     }
 
     private static IllegalStateException unusable(String file, String reason) {
-        return new IllegalStateException(VARIABLE + " must name a readable PEM file with at least one certificate: "
-                + file + " (" + reason + ")");
+        return new IllegalStateException(VARIABLE + " must name a readable PEM file with at least one certificate and nothing "
+                + "but certificates, no private key: " + file + " (" + reason + ")");
     }
 
     /** The certificates of the JVM and those of the file. */

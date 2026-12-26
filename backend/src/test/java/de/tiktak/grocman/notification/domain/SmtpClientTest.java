@@ -79,7 +79,8 @@ class SmtpClientTest {
 
     @Test // FM-N-4, Q-SEC-9: user name and password are sent only once the connection is encrypted
     void startTls_signsInAfterTheEncryptionBegan() throws Exception {
-        server = new SmtpTestServer(certificate.context(), false).reply("EHLO", "250-hello\r\n250-STARTTLS\r\n250 AUTH PLAIN");
+        server = new SmtpTestServer(certificate.context(), false)
+                .reply("EHLO", "250-hello\r\n250-STARTTLS\r\n250 AUTH PLAIN");
 
         assertThat(send(account("localhost", SmtpSecurity.STARTTLS, USERNAME))).isEqualTo(MailStatus.SENT);
 
@@ -112,7 +113,7 @@ class SmtpClientTest {
         server = new SmtpTestServer(certificate.context(), fromTheStart).reply("EHLO", "250-hello\r\n250 STARTTLS");
 
         try (SmtpClient client = new SmtpClient((SSLSocketFactory) SSLSocketFactory.getDefault(), LONG, LONG)) {
-            assertThat(client.send(account("localhost", security, USERNAME), message()))
+            assertThat(client.send(account("localhost", security, USERNAME), message()).status())
                     .isEqualTo(MailStatus.ENCRYPTION_FAILED);
         }
     }
@@ -147,7 +148,7 @@ class SmtpClientTest {
                 "GrocMan");
 
         try (SmtpClient client = client(LONG)) {
-            assertThat(client.send(account, message())).isEqualTo(MailStatus.SERVER_UNREACHABLE);
+            assertThat(client.send(account, message()).status()).isEqualTo(MailStatus.SERVER_UNREACHABLE);
         }
     }
 
@@ -266,7 +267,7 @@ class SmtpClientTest {
                 .thenThrow(new IllegalStateException(PASSWORD, new IllegalArgumentException(USERNAME)));
 
         try (SmtpClient client = new SmtpClient(defective, LONG, LONG)) {
-            assertThat(client.send(account("localhost", SmtpSecurity.TLS, USERNAME), message()))
+            assertThat(client.send(account("localhost", SmtpSecurity.TLS, USERNAME), message()).status())
                     .isEqualTo(MailStatus.NOT_SENT);
         }
 
@@ -308,10 +309,13 @@ class SmtpClientTest {
         Path broken = Files.writeString(directory.resolve("broken.pem"),
                 certificate.pem() + certificate.pem().replaceFirst("M", "x"));
 
-        for (Path file : List.of(empty, noCertificate, broken, directory, directory.resolve("missing.pem"))) {
+        Path withKey = Files.writeString(directory.resolve("key.pem"), certificate.pem()
+                + "-----BEGIN PRIVATE KEY-----\nMAA=\n-----END PRIVATE KEY-----\n");
+
+        for (Path file : List.of(withKey, empty, noCertificate, broken, directory, directory.resolve("missing.pem"))) {
             assertThatThrownBy(() -> SmtpCertificates.socketFactory(file.toString())).as(file.toString())
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE")
+                    .hasMessageContaining("GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE").hasMessageContaining("no private key")
                     .hasMessageContaining(file.toString());
         }
     }
@@ -322,7 +326,7 @@ class SmtpClientTest {
 
     private MailStatus send(SmtpClient client, String host, SmtpSecurity security) throws MessagingException {
         try (client) {
-            return client.send(account(host, security, USERNAME), message());
+            return client.send(account(host, security, USERNAME), message()).status();
         }
     }
 
@@ -339,7 +343,7 @@ class SmtpClientTest {
         server = new SmtpTestServer(null, false).reply(command, SmtpTestServer.SILENCE);
 
         try (SmtpClient client = client(SHORT)) {
-            assertThat(client.send(account("localhost", SmtpSecurity.NONE, USERNAME), message()))
+            assertThat(client.send(account("localhost", SmtpSecurity.NONE, USERNAME), message()).status())
                     .isEqualTo(MailStatus.TIMEOUT);
             assertThat(server.clientLeft(LONG.toSeconds())).as("connection closed").isTrue();
         }
@@ -350,8 +354,23 @@ class SmtpClientTest {
         server = new SmtpTestServer(null, false).reply("EHLO", SmtpTestServer.ENDLESS);
 
         try (SmtpClient client = client(SHORT)) {
-            assertThat(client.send(account("localhost", SmtpSecurity.NONE, null), message()))
+            assertThat(client.send(account("localhost", SmtpSecurity.NONE, null), message()).status())
                     .isEqualTo(MailStatus.TIMEOUT);
+        }
+    }
+
+    @ParameterizedTest // FM-N-4: only once the end of the mail is sent may it have arrived without an answer
+    @CsvSource({
+        "MAIL, hang up, SERVER_UNREACHABLE, false", "DATA, hang up, SERVER_UNREACHABLE, false",
+        "., hang up, SERVER_UNREACHABLE, true",
+        "RCPT, silence, TIMEOUT, false", "DATA, silence, TIMEOUT, false", "., silence, TIMEOUT, true",
+        "., 451 later, TEMPORARILY_REFUSED, false", "., 554 spam, NOT_SENT, false", "., 250 accepted, SENT, true"})
+    void mayHaveArrived(String command, String reply, MailStatus status, boolean expected) throws Exception {
+        server = new SmtpTestServer(null, false).reply(command, reply);
+
+        try (SmtpClient client = client(SHORT)) {
+            assertThat(client.send(account("localhost", SmtpSecurity.NONE, null), message()))
+                    .isEqualTo(new SmtpClient.Delivery(status, expected));
         }
     }
 
@@ -381,7 +400,7 @@ class SmtpClientTest {
 
     private MailStatus send(MailAccount account) throws MessagingException {
         try (SmtpClient client = client(LONG)) {
-            return client.send(account, message());
+            return client.send(account, message()).status();
         }
     }
 

@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLParameters;
@@ -52,8 +53,8 @@ class SmtpClient implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(SmtpClient.class);
     /**
-     * The loggers of {@code java.util.logging} the library writes to (it names those of a transport after the package of
-     * its class). A filter decides after the level and drops the record before any handler, the bridge to the
+     * The loggers of {@code java.util.logging} the library writes to (it names those of a transport after the package
+     * of its class). A filter decides after the level and drops the record before any handler, the bridge to the
      * application's log included. Kept here, because the JVM forgets a logger nobody holds, and its filter with it.
      */
     private static final List<java.util.logging.Logger> SILENCED = silenced(Transport.class.getPackageName(),
@@ -91,14 +92,20 @@ class SmtpClient implements AutoCloseable {
     }
 
     /** Sends the mail to its recipients; never throws because of the server. */
-    MailStatus send(MailAccount account, MimeMessage message) {
+    Delivery send(MailAccount account, MimeMessage message) {
+        AtomicBoolean handedOver = new AtomicBoolean();
+        Outcome outcome = send(account, message, handedOver);
+        if (outcome.status() != MailStatus.SENT) {
+            LOG.warn("Mail not sent: {} (last reply code {}, {})", outcome.status(), outcome.replyCode(),
+                    outcome.exceptionName());
+        }
+        // read only now: the connection is closed, so nothing can be handed over any more
+        return new Delivery(outcome.status(), handedOver.get());
+    }
+
+    private Outcome send(MailAccount account, MimeMessage message, AtomicBoolean handedOver) {
         try (Socket socket = new Socket()) {
-            Outcome outcome = result(executor.submit(() -> deliver(account, message, socket)));
-            if (outcome.status() != MailStatus.SENT) {
-                LOG.warn("Mail not sent: {} (last reply code {}, {})", outcome.status(), outcome.replyCode(),
-                        outcome.exceptionName());
-            }
-            return outcome.status();
+            return result(executor.submit(() -> deliver(account, message, socket, handedOver)));
         } catch (IOException notClosed) {
             throw new IllegalStateException("Closing the connection to the mail server failed", notClosed);
         }
@@ -118,7 +125,8 @@ class SmtpClient implements AutoCloseable {
         }
     }
 
-    private Outcome deliver(MailAccount account, MimeMessage message, Socket socket) throws MessagingException {
+    private Outcome deliver(MailAccount account, MimeMessage message, Socket socket, AtomicBoolean handedOver)
+            throws MessagingException {
         try {
             InetAddress address = InetAddress.getByName(account.host());
             // keeps the name as it was entered: an address would otherwise be looked up to check the certificate
@@ -127,7 +135,7 @@ class SmtpClient implements AutoCloseable {
         } catch (IOException noConnection) {
             return Outcome.failed(MailStatus.SERVER_UNREACHABLE, 0, noConnection);
         }
-        SMTPTransport transport = new Transport(session(account));
+        SMTPTransport transport = new Transport(session(account), handedOver);
         transport.setLocalHost(addressLiteral(socket.getLocalAddress()));
         try {
             transport.connect(account.security() == SmtpSecurity.TLS ? encrypted(socket, account) : socket);
@@ -251,11 +259,40 @@ class SmtpClient implements AutoCloseable {
         executor.shutdownNow();
     }
 
-    /** Tells a refused STARTTLS from other refusals: the library reports both with the same exception. */
+    /** @param mayHaveArrived see {@link MailResult} */
+    record Delivery(MailStatus status, boolean mayHaveArrived) {
+
+        /** Nothing has left this machine. */
+        static Delivery none(MailStatus status) {
+            return new Delivery(status, false);
+        }
+    }
+
+    /**
+     * Tells a refused STARTTLS from other refusals, which the library reports with the same exception, and notes when
+     * the whole mail has been handed over without a refusal.
+     */
     private static final class Transport extends SMTPTransport {
 
-        Transport(Session session) {
+        private final AtomicBoolean handedOver;
+
+        Transport(Session session, AtomicBoolean handedOver) {
             super(session, null);
+            this.handedOver = handedOver;
+        }
+
+        /** Sends the line that ends the mail and waits for the answer to the mail. */
+        @Override
+        protected void finishData() throws IOException, MessagingException {
+            handedOver.set(true);
+            try {
+                super.finishData();
+            } catch (MessagingException failure) {
+                if (getLastReturnCode() >= TEMPORARY) {
+                    handedOver.set(false); // the server has answered that it does not take the mail
+                }
+                throw failure;
+            }
         }
 
         @Override

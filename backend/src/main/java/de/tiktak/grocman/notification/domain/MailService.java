@@ -52,22 +52,22 @@ public class MailService {
         }
         Optional<UserContact> user = users.find(userId).filter(UserContact::active);
         if (user.isEmpty()) {
-            return new MailResult(MailStatus.USER_INACTIVE, null);
+            return new MailResult(MailStatus.USER_INACTIVE, null, false);
         }
         if (user.get().email() == null) {
-            return new MailResult(MailStatus.ADDRESS_MISSING, null);
+            return new MailResult(MailStatus.ADDRESS_MISSING, null, false);
         }
-        MailStatus status = account().map(account -> send(account, user.get(), content))
-                .orElse(MailStatus.NOT_CONFIGURED);
-        return new MailResult(status, user.get().email());
+        SmtpClient.Delivery delivery = account().map(account -> send(account, user.get(), content))
+                .orElse(SmtpClient.Delivery.none(MailStatus.NOT_CONFIGURED));
+        return new MailResult(delivery.status(), user.get().email(), delivery.mayHaveArrived());
     }
 
-    private MailStatus send(MailAccount account, UserContact user, MailContent content) {
+    private SmtpClient.Delivery send(MailAccount account, UserContact user, MailContent content) {
         InternetAddress recipient;
         try {
             recipient = MailMessage.address(user.email(), user.displayName());
         } catch (AddressException noAddress) {
-            return MailStatus.RECIPIENT_REFUSED;
+            return SmtpClient.Delivery.none(MailStatus.RECIPIENT_REFUSED);
         }
         return client.send(account, message(account, recipient, texts.language(user), content));
     }

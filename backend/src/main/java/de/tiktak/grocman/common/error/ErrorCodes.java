@@ -389,12 +389,13 @@ public final class ErrorCodes {
     public static final String MAIL_SENDER_REFUSED = "MAIL_SENDER_REFUSED";
     /** 422: the mail server refused the address of the recipient, or no mail can be sent to it. */
     public static final String MAIL_RECIPIENT_REFUSED = "MAIL_RECIPIENT_REFUSED";
-    /** 422: the mail server did not finish in time; the mail may have been sent nevertheless. */
+    /** 422: the mail server refused the mail for now (reply 4xx); trying again later can help. */
     public static final String MAIL_TEMPORARILY_REFUSED = "MAIL_TEMPORARILY_REFUSED";
+    /** 422: the mail server did not finish in time; the mail may have been sent nevertheless. */
     public static final String MAIL_TIMEOUT = "MAIL_TIMEOUT";
-    /** 422: the mail server refused the mail for another reason, or the connection broke off. */
+    /** 422: the mail server refused the mail for another reason. */
     public static final String MAIL_NOT_SENT = "MAIL_NOT_SENT";
-    /** Field: neither the name of a server nor its IP address. */
+    /** Field: neither the name of a server in ASCII nor its IP address. */
     public static final String FIELD_HOST_NAME_INVALID = "HOST_NAME_INVALID";
     /** Field: not an e-mail address (same text as {@code @Email}). */
     public static final String FIELD_EMAIL = "EMAIL";

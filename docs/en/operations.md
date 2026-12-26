@@ -234,7 +234,7 @@ have the prefix `notifications.` in the REST resource `/api/v1/settings` and nee
   with the one shown on the mail server itself. With a private authority take the authority's certificate instead. Mount
   the file read-only into the container `grocman-app` (commented example in `deploy/docker-compose.yml`) and set
   `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` to its path in the container, such as `/app/mail-server.pem`. It may hold several
-  certificates one after the other. They are trusted in addition to the public ones and only for the mail server; the
+  certificates one after the other, but certificates only, no private key. They are trusted in addition to the public ones and only for the mail server; the
   name is still checked. The file is read at the start: restart GrocMan after changing it.
 - **Sign-in:** user name (`smtpUsername`) and password (`smtpPassword`); without user name GrocMan does not sign in. The
   password is stored encrypted with `GROCMAN_SECRET_KEY` and never shown. It belongs to its server: if you change server,

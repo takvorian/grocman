@@ -126,7 +126,7 @@ class MailDeliveryIT {
         assertThat(mails.send(user, new MailContent(MailText.of("ascii"), List.of(List.of(MailText.of(longAscii)))))
                 .isSent()).isTrue();
 
-        assertThat(result).isEqualTo(new MailResult(MailStatus.SENT, "ann@example.org"));
+        assertThat(result).isEqualTo(new MailResult(MailStatus.SENT, "ann@example.org", true));
         MimeMessage received = mailbox.getReceivedMessages()[0];
         assertThat(received.getSubject()).isEqualTo("Grüße: 3 × läuft ab");
         assertThat(text(received)).isEqualTo(longLine + "\r\n.\r\n\r\nGröße");
@@ -161,9 +161,10 @@ class MailDeliveryIT {
         long unusableAddress = data.createUser("Umlaut", "jörg@example.org", null);
         MailContent content = new MailContent(MailText.of("x"), List.of(List.of(MailText.of("y"))));
 
-        assertThat(mails.send(inactive, content)).isEqualTo(new MailResult(MailStatus.USER_INACTIVE, null));
+        assertThat(mails.send(inactive, content)).isEqualTo(new MailResult(MailStatus.USER_INACTIVE, null, false));
         assertThat(mails.send(Long.MAX_VALUE, content).status()).isEqualTo(MailStatus.USER_INACTIVE);
-        assertThat(mails.send(withoutAddress, content)).isEqualTo(new MailResult(MailStatus.ADDRESS_MISSING, null));
+        assertThat(mails.send(withoutAddress, content))
+                .isEqualTo(new MailResult(MailStatus.ADDRESS_MISSING, null, false));
         assertThat(mails.send(unusableAddress, content).status()).isEqualTo(MailStatus.RECIPIENT_REFUSED);
         assertThat(mailbox.getReceivedMessages()).isEmpty();
 

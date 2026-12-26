@@ -1,6 +1,9 @@
 package de.tiktak.grocman.notification.domain;
 
-/** The events users are told about (FM-N, table {@code notification}); labels {@code common.enum.NotificationType.…}. */
+/**
+ * The events users are told about (FM-N, table {@code notification}); labels
+ * {@code common.enum.NotificationType.…}.
+ */
 public enum NotificationType {
     /** Stock should go to a cooled location now (FM-CH). */
     TO_CHILL,

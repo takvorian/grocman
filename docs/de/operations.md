@@ -250,7 +250,7 @@ haben den Vorsatz `notifications.` in der REST-Ressource `/api/v1/settings` und 
   mit dem, den der Mailserver selbst anzeigt. Bei einer privaten Zertifizierungsstelle nimm stattdessen deren Zertifikat.
   Binde die Datei nur lesbar in den Container `grocman-app` ein (auskommentiertes Beispiel in `deploy/docker-compose.yml`)
   und setze `GROCMAN_SMTP_TRUSTED_CERTIFICATES_FILE` auf ihren Pfad im Container, etwa `/app/mail-server.pem`. Sie darf
-  mehrere Zertifikate hintereinander enthalten. Ihnen wird zusätzlich zu den öffentlichen vertraut und nur für den
+  mehrere Zertifikate hintereinander enthalten, aber nur Zertifikate, keinen privaten Schlüssel. Ihnen wird zusätzlich zu den öffentlichen vertraut und nur für den
   Mailserver; der Name wird weiterhin geprüft. Die Datei wird beim Start gelesen: Starte GrocMan nach einer Änderung neu.
 - **Anmeldung:** Benutzername (`smtpUsername`) und Passwort (`smtpPassword`); ohne Benutzernamen meldet sich GrocMan nicht
   an. Das Passwort wird mit `GROCMAN_SECRET_KEY` verschlüsselt gespeichert und nie angezeigt. Es gehört zu seinem Server:

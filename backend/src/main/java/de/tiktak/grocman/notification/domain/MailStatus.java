@@ -35,7 +35,7 @@ public enum MailStatus {
         this.temporary = temporary;
     }
 
-    /** Whether trying again later can help, without anybody changing anything. */
+    /** See {@link MailResult#isTemporary}: also a mistyped host, so whoever tries again must limit it. */
     public boolean isTemporary() {
         return temporary;
     }

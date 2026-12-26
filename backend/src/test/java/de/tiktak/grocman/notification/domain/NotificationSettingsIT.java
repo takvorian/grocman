@@ -128,7 +128,8 @@ class NotificationSettingsIT {
         data.change(mailServer(SMTP_PORT, true)).andExpect(status().isOk());
 
         for (Map<String, Object> change : List.<Map<String, Object>>of(Map.of(HOST, "evil.example.org"),
-                Map.of(PORT, SMTP_PORT + 1), withPassword(HOST, "evil.example.org", NotificationTestData.NO_VALUE), Map.of(SECURITY, "TLS"), Collections.singletonMap(HOST, null))) {
+                Map.of(PORT, SMTP_PORT + 1), withPassword(HOST, "evil.example.org", NotificationTestData.NO_VALUE),
+                Map.of(SECURITY, "TLS"), Collections.singletonMap(HOST, null))) {
             data.change(change).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("settings[0].value"))
                     .andExpect(jsonPath("$.errors[0].code").value("STORED_SECRET_BOUND"));
