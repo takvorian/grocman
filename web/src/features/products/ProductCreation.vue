@@ -111,6 +111,10 @@ provideFieldMarks({
 const filled = computed(() => takenOverParts(form.values, (path) => given.originOf(path) === 'lookup')
   .map((label) => t(label)).join(', '));
 
+const changes = useRecordChanges({ refresh: () => Promise.resolve() });
+/** The product is being saved, or its barcode is being added to another one: afterwards the page may be emptied. */
+const isSaving = computed(() => form.busy.value || changes.busy.value);
+
 const codeInput = (): HTMLInputElement | null =>
   document.getElementById(form.idOf(PACKAGE.barcode)) as HTMLInputElement | null;
 
@@ -139,7 +143,7 @@ function announceResult({ status, code: found, product, suggestion: article }: L
 
 /** W05.1: searches for the barcode in the field; what the user has entered by then or meanwhile stays, and what was found stays found. */
 async function search(refresh = false): Promise<void> {
-  if (form.busy.value) {
+  if (isSaving.value) {
     return;
   }
   const wanted = code.value;
@@ -210,7 +214,7 @@ const scans = useCreationScans({
   root,
   codeInput,
   code: () => code.value,
-  isSaving: () => form.busy.value || changes.busy.value,
+  isSaving: () => isSaving.value,
   hasInput: () => lookup.running.value !== undefined || given.hasInput('barcode'),
   take(scanned) {
     setCode(scanned);
@@ -280,7 +284,7 @@ function plannedTakeover(): Takeover | undefined {
 
 /** W05.5: `stays`: "save & next". */
 async function submit(stays: boolean): Promise<void> {
-  if (form.busy.value || changes.busy.value) {
+  if (isSaving.value) {
     return;
   }
   lookup.cancel();
@@ -330,7 +334,6 @@ function leaveWith({ id, name }: RecordRef): void {
 }
 
 /** FM-P-5: the barcode belongs to a product there is already. */
-const changes = useRecordChanges({ refresh: () => Promise.resolve() });
 const attaching = ref<number>();
 async function attach(product: RecordRef): Promise<void> {
   if (given.isEdited(PACKAGE.barcode) && !await confirmDiscard()) {
@@ -401,7 +404,7 @@ defineExpose({
   <form ref="root" class="product-creation" novalidate @submit.prevent="submit(false)"
     @beforeinput.capture="refuseWhileSaving">
     <CreationNotices :done="done" :earlier="earlier?.product" :follow-ups="followUps" :scans="scans" :called="called"
-      :busy="form.busy.value || changes.busy.value"
+      :busy="isSaving"
       @dismiss="done = undefined" @discard="goOn" @use="use" />
     <ReferenceFailure :list="settings" :text="t('web.products.defaultsFailed')" :next-field="form.idOf('name')" />
     <div ref="barcodeSection">
@@ -412,11 +415,11 @@ defineExpose({
               autocomplete="off" autocapitalize="off" :spellcheck="false" />
           </div>
           <div class="product-creation__search-button">
-            <UiButton :label="t('web.lookup.search')" :blocked="form.busy.value" @click="search()" />
-            <CameraScan :check="barcodeCheck" :blocked="form.busy.value" @read="scans.scannedIntoCode" />
+            <UiButton :label="t('web.lookup.search')" :blocked="isSaving" @click="search()" />
+            <CameraScan :check="barcodeCheck" :blocked="isSaving" @read="scans.scannedIntoCode" />
           </div>
         </div>
-        <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value" :attaching="attaching"
+        <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="isSaving" :attaching="attaching"
           @again="search(true)" @cancel="cancelSearch" @attach="attach" @use="use" />
         <RecordMessage :changes="changes" />
       </ProductSection>

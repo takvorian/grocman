@@ -7,7 +7,7 @@ import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { expectBusyWithFocus, expectReady, holdAnswers, replace, sent } from '@/test/pageActions';
 import {
-  code, created, focused, handScanner, lookupsOf, name, open, openWithChocolate, pageShows, searchFor, valued,
+  code, created, focused, handScanner, lookupsOf, MILK, name, open, openWithChocolate, pageShows, searchFor, valued,
 } from '@/test/products/creationPage';
 import { chocolate, CHOCOLATE, JUICE, LOOKUP_PATH } from '@/test/products/lookupServer';
 import { button, check, choice, renderProducts, text, WRITER } from '@/test/products/productPages';
@@ -447,9 +447,10 @@ describe('after "save & next" (W05.5)', () => {
     });
 
     /** The creation as a dialog above another page, with a product ready to be saved. */
-    async function openCalled(entered: { name: string }, before: (server: FakeServer) => void) {
-      const app = await renderProducts('/products', { before, arrange: (_state, server) => {
+    async function openCalled(entered: { name?: string }, before: (server: FakeServer) => void) {
+      const app = await renderProducts('/products', { before, arrange: (_state, server, { known }) => {
         server.settings.push(...defaultSettings(1, 1));
+        known.set(CHOCOLATE, { ...chocolate(), name: 'Whole Milk' });
       } });
       const answered = vi.fn();
       void createProductInDialog(entered).then(answered);
@@ -490,6 +491,35 @@ describe('after "save & next" (W05.5)', () => {
       expect(name()).toHaveValue('Pearl barley');
       answers.open();
       await waitFor(() => expect(page.answered).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pearl barley' })));
+    });
+
+    it.each(['its button', 'Enter'])('W05.1, W05.6, FM-P-5: while a barcode is being added to a product, no other is searched '
+      + 'for (%s), so none hands its product over', async (how) => {
+      const path = `${PRODUCTS_PATH}/1/barcodes`;
+      const answers = holdAnswers('POST', path);
+      const { user, server, answered } = await openCalled({}, answers.before);
+      await searchFor(user, CHOCOLATE);
+      await user.click(await screen.findByRole('button', { name: 'Add the barcode to “Milk”' }));
+      await waitFor(() => expect(server.requestsTo('POST', path)).toHaveLength(1));
+      await replace(user, code(), MILK);
+      if (how === 'Enter') {
+        await user.keyboard('{Enter}');
+      } else {
+        await user.click(button('Search'));
+        expect(button('Search')).toHaveFocus();
+        expect(button('Search')).toHaveAttribute('aria-disabled', 'true');
+      }
+      await settle();
+      const use = screen.queryByRole('button', { name: 'Use “Milk”' });
+      if (use !== null) {
+        await user.click(use);
+        await settle();
+      }
+      expect(answered).not.toHaveBeenCalled();
+      expect(lookupsOf(server, MILK)).toHaveLength(0);
+      answers.open();
+      await waitFor(() => expect(answered).toHaveBeenCalledTimes(1));
+      expect(answered).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
     });
 
     it('W05.1, Q-UX-1: "Stop searching" goes with its search; the field of the barcode has the focus then', async () => {

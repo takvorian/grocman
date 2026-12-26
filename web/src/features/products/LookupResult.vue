@@ -65,7 +65,8 @@ function attemptText({ service, result, failure }: LookupAttemptResponse): strin
   <div v-else-if="answer !== undefined" class="lookup-result">
     <p v-if="answer.product !== undefined" class="lookup-result__row">
       <span>{{ t('web.products.barcodes.taken', [answer.product.name]) }}</span>
-      <UiButton v-if="called" :label="t('web.lookup.use', [answer.product.name])" @click="emit('use', answer.product)" />
+      <UiButton v-if="called" :label="t('web.lookup.use', [answer.product.name])" :blocked="busy"
+        @click="emit('use', answer.product)" />
       <RouterLink v-else :to="{ name: ProductsRoute.DETAIL, params: { id: answer.product.id },
         query: { tab: ProductTabName.BARCODES } }">
         {{ t('web.products.barcodes.toOwner', [answer.product.name]) }}
