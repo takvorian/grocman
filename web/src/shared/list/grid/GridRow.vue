@@ -23,6 +23,8 @@ const props = defineProps<{
   /** The column being edited, if it is in this row. */
   editing?: string | undefined;
   typed?: string | undefined;
+  /** Where the row stands, while a cell of it is edited: what the editor unfolds follows it. */
+  place?: number | undefined;
   selected: boolean;
   locked: boolean;
   /** The element that describes the active cell (its messages). */
@@ -68,7 +70,7 @@ const EDITORS = { text: TextEditor, decimal: TextEditor, boolean: TextEditor, ch
 
 function editorProps(column: GridColumn<Row>): CellEditorProps<Row> {
   return { id: `${props.describedBy}-editor`, label: t('web.grid.cell', [t(column.label), name.value]), column,
-    state: state.value, language: props.grid.language.value, typed: props.typed };
+    state: state.value, language: props.grid.language.value, typed: props.typed, place: props.place };
 }
 
 function commit(value: GridValue, move: EditMove): void {

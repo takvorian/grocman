@@ -1,3 +1,4 @@
+import { shallowRef, type ShallowRef } from 'vue';
 import { api, call } from '@/api';
 import { enumKey, textKey, useText, type TextKey } from '@/shared/i18n';
 import { CHILL_MODES, DUE_TYPES, PRODUCT_KINDS } from '@/shared/i18n/dynamicKeys';
@@ -6,6 +7,7 @@ import {
   asListColumns, gridColumns, type CellBlock, type GridOption, type GridValue, type ReadCell,
 } from '@/shared/list/grid';
 import type { BulkChoices } from './bulkChoices';
+import type { ExportedList } from './bulkTransfer';
 import { AMOUNT } from './limits';
 import { DUE_DAYS, NUTRIENTS, productValues, type ProductForm, type ReferenceField } from './productForm';
 import { productFilterParams, useProductFilters, type ProductFilterChoices } from './productFilters';
@@ -141,6 +143,8 @@ const PAGE_SIZES = [50, 100, 250, 500];
 
 export function useBulkProducts(choices: BulkChoices, filterChoices: ProductFilterChoices) {
   const columns = useBulkColumns(choices);
+  /** W06.5: search, filters and order of the rows shown, as the endpoint takes them, and how many products they find. */
+  const answered = shallowRef<ExportedList>();
   const list = useListView({
     viewKey: 'products.bulk',
     title: textKey('web.products.bulk.title'),
@@ -150,8 +154,14 @@ export function useBulkProducts(choices: BulkChoices, filterChoices: ProductFilt
     defaultSort: { field: 'name', direction: 'asc' },
     pageSizes: PAGE_SIZES,
     filters: useProductFilters(filterChoices),
-    load: (query, signal) => call(api.listProducts({
-      query: { ...pageParams(query), ...productFilterParams(query) }, signal, headers: listHeaders(query) })),
+    load: async (query, signal) => {
+      const asked = { sort: query.sort, ...productFilterParams(query) };
+      const page = await call(api.listProducts({ query: { ...pageParams(query), ...asked }, signal, headers: listHeaders(query) }));
+      if (!signal.aborted) {
+        answered.value = { query: asked, found: page.totalElements };
+      }
+      return page;
+    },
   });
-  return { columns, list };
+  return { columns, list, exported: answered as Readonly<ShallowRef<ExportedList | undefined>> };
 }

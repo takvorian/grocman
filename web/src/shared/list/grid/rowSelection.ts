@@ -22,6 +22,7 @@ export function useRowSelection(shown: () => readonly number[]): RowSelection {
     if (kept.length < ids.value.size) {
       ids.value = new Set(kept);
     }
+    anchor = now.find((id) => id === anchor);
   });
 
   return {

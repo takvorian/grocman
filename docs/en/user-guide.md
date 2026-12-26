@@ -222,7 +222,17 @@ your changes on top. Every value of others that saving would replace is listed w
 or save again. The list also names values that a change of yours empties, for example days that someone else has
 entered while you set "Never expires" to "Yes"; to keep those, take back your own change. A cell stays listed until it
 shows the value of the other user or is saved, even if you undo a step or enter something else. As long as there are
-such cells, "Save" asks first and says how many they are.
+such cells, "Save" asks first and says how many they are. What counts is the value the cell showed when you began
+your entry: a value you had already seen, or taken over, is replaced without a question. That also holds if the table
+reads the product again while you are typing. An entry that others have saved as well is done: it is no open change any
+more, and does not come back if they change the value again. If a save gets no answer and a cell does not have your
+value afterwards, nobody can tell why: the list says that the answer was lost and what the value is now, and "Save" asks
+in this case as well.
+
+The table can also be read again while you are in it, for example after a search. The cell you are in, an entry you are
+typing and the selected rows stay with their products, wherever these stand then. If the product is no longer on the
+page, no cell is chosen until you go to one, and an entry you had not confirmed is not taken over; the line above the
+table says what it was.
 
 The other way round, a value of someone else can rule out an entry of yours, for example days that you have entered
 while they set "Never expires" to "Yes". Such an entry is not sent. It is listed with what you had entered and the
@@ -231,6 +241,31 @@ is an open change again.
 
 The changes to a product that was deleted meanwhile can only
 be dropped. If the current state cannot be read, the page says so and offers "Try again"; your changes stay.
+
+**Export as CSV.** "Export CSV" downloads the products that the search and the filters of the table find, on all pages
+and in the order of the table, at most 2,000. The file has every field, whichever columns are shown. It has only what
+is saved; the dialog says so if there are open changes. In English the cells are separated by commas and numbers have
+a decimal point, in German by semicolons with a decimal comma. Both files can be imported in either language.
+
+**Import from CSV.** Save or discard open changes first; the import does not start before that, and nothing is lost.
+
+1. "Import CSV", choose the file (at most 10 MiB and 2,000 products), "Check file". Nothing is changed yet.
+2. The preview says how many products would be new, changed or unchanged and how many rows are refused. It names every
+   changed field with its old and new value. Refused rows come first, with the cell and the reason. "Show rows" shows
+   one kind of rows alone. Hints on implausible nutrition values refuse nothing.
+3. "Import" takes the whole file or nothing: as long as one row is refused, nothing can be imported. Correct the file,
+   save it and choose it again in the same dialog, also under the same name; "Check file" then reads the new content.
+
+A row changes the product with its number in the column `id`, or without a number the one with its name; otherwise it
+creates a product. A column missing from the file leaves its field unchanged, an empty cell clears it. If somebody
+changes products between the preview and "Import", the page shows the new preview first and imports nothing until you
+press "Import" again. If the answer of the server gets lost, the page reads the products again and says what it knows.
+"Cancel" ends a running check. A running import cannot be cancelled: leaving the page waits for it, and the next page
+says how it ended.
+
+**Print labels.** "Print labels" puts one label for each selected product on your print list and opens the page for
+printing. Products that are already on the list get one more. Labels show only what is saved: with open changes, the
+page asks and saves all of them first. If one of the products cannot be added, it is named and none is added.
 
 **Leaving.** "Discard changes", leaving the page, signing out and closing the tab ask first while changes are open
 or entries that were ruled out are still listed.

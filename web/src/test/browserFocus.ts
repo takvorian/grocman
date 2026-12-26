@@ -14,3 +14,25 @@ export function dropFocusOfDisabledElements(): void {
     }
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ['disabled'] });
 }
+
+/**
+ * Browsers take the focus from an element that is moved or removed, and tell it so (`blur`, `focusout`) while it is
+ * still in its place; jsdom says nothing. Until the returned function is called, moving a row does it as browsers do.
+ */
+export function dropFocusOfMovedElements(): () => void {
+  const { insertBefore, removeChild } = Node.prototype;
+  const drop = (node: Node): void => {
+    if (node.isConnected && node.contains(document.activeElement)) {
+      (document.activeElement as HTMLElement).blur();
+    }
+  };
+  Node.prototype.insertBefore = function <T extends Node>(this: Node, node: T, before: Node | null): T {
+    drop(node);
+    return insertBefore.call(this, node, before) as T;
+  };
+  Node.prototype.removeChild = function <T extends Node>(this: Node, node: T): T {
+    drop(node);
+    return removeChild.call(this, node) as T;
+  };
+  return () => Object.assign(Node.prototype, { insertBefore, removeChild });
+}
