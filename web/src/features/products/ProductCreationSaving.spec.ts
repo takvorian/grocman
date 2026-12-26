@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
 import { settle } from '@/test/app';
-import { appeared, arrivalAt } from '@/test/events';
+import { appeared, arrivalAt, pageBecomes } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { holdAnswers, replace, sent } from '@/test/pageActions';
@@ -16,7 +16,7 @@ const SOURCE = `${PRODUCTS_PATH}/100/lookup-source`;
 const PICTURE = `${PRODUCTS_PATH}/100/lookup-picture`;
 const scan = handScanner();
 const status = () => document.getElementById('product-status');
-const unreachable = () => waitFor(() => expect(status()).toHaveTextContent('The server cannot be reached.'));
+const unreachable = () => pageBecomes(() => expect(status()).toHaveTextContent('The server cannot be reached.'));
 const namesIn = ({ products }: ProductsState) => products.slice(6).map((product) => product.name);
 
 /**
@@ -290,6 +290,20 @@ describe('a save whose answer is lost (W05.5)', () => {
 });
 
 describe('after "save & next" (W05.5)', () => {
+  it('Q-UX-1, W05.5: while "Save & next" runs it keeps the focus and takes no second press', async () => {
+    const held = holdAnswers('POST', PRODUCTS_PATH);
+    const { user, server } = await openWithChocolate({ before: held.before });
+    button('Save & next').focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(created(server)).toHaveLength(1));
+    await settle();
+    expect(button('Save & next')).toHaveFocus();
+    await user.click(button('Save & next'));
+    held.open();
+    await pageShows('“Milk chocolate” has been created');
+    expect(created(server)).toHaveLength(1);
+  });
+
   it('W05.5, W00.7: the emptied form shows no message, wherever the focus was', async () => {
     const { user } = await openWithChocolate();
     await user.click(name());

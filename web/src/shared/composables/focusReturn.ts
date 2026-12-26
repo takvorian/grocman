@@ -1,4 +1,4 @@
-import { nextTick } from 'vue';
+import { nextTick, watch } from 'vue';
 
 /** An element that takes the focus when the control an action started from is gone (`tabindex` needed). */
 const HOME = '[data-focus-home]';
@@ -38,6 +38,19 @@ export function rememberFocus(returnTo: HTMLElement | null = null): () => Promis
       target()?.focus({ preventScroll: true }); // does nothing on an element that is gone or disabled
     }
   };
+}
+
+/**
+ * Q-UX-1: a control that is disabled by something else than its own action (an answer without the selected row) while
+ * it may have the focus. The focus then goes where `rememberFocus` leads; if the user is elsewhere nothing happens.
+ * Call it in setup.
+ */
+export function returnFocusWhenDisabled(control: () => Element | null | undefined, disabled: () => boolean): void {
+  watch(disabled, (now) => {
+    if (now && document.activeElement !== null && control()?.contains(document.activeElement) === true) {
+      void rememberFocus()();
+    }
+  });
 }
 
 /**

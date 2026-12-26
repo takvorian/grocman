@@ -1,7 +1,7 @@
 import { render } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import type { Component } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
+import { defineComponent, h, type Component } from 'vue';
 import { appeared } from '@/test/events';
 import AppLogo from './AppLogo.vue';
 import FieldErrors from './FieldErrors.vue';
@@ -68,6 +68,26 @@ describe('wrappers of the UI kit (D10, N9)', () => {
     expect(passed).toHaveAttribute('aria-description', 'passed');
     expect(document.body.querySelector('[title="stray"], [severity], [unstyled]')).toBeNull();
     unmount();
+  });
+
+  it('Q-UX-1, W00.7: a busy button keeps the focus, takes no press and submits nothing, not even by Enter in a field', async () => {
+    const [presses, submits] = [vi.fn(), vi.fn((event: Event) => event.preventDefault())];
+    const Page = defineComponent({ props: { busy: Boolean }, setup: (props) => () => h('form', { onSubmit: submits }, [
+      h('input', { 'aria-label': 'f' }), h(UiButton, { label: 'b', type: 'submit', busy: props.busy, disabled: props.busy, onClick: presses })]) });
+    const page = render(Page, { props: { busy: false }, global: KIT });
+    const button = page.getByRole('button', { name: 'b' });
+    await userEvent.click(button);
+    expect([presses.mock.calls.length, submits.mock.calls.length]).toEqual([1, 1]);
+    await page.rerender({ busy: true });
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.keyboard('{Enter} ');
+    await userEvent.click(button);
+    await userEvent.type(page.getByRole('textbox'), '{Enter}');
+    expect([presses.mock.calls.length, submits.mock.calls.length]).toEqual([1, 1]);
+    await page.rerender({ busy: false });
+    expect(button).not.toHaveAttribute('aria-disabled');
+    page.unmount();
   });
 
   it('W00.7, W25.1: a check box reads its hint (why it cannot be changed) and its errors with it', () => {

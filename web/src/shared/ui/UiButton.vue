@@ -14,6 +14,9 @@ export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
 /**
  * A button (D10). Without `label` it shows only its icon and needs an `aria-label`; other attributes (`aria-*`) go to
  * the button element.
+ * `busy`: the action it started is running. It takes no press then but stays in the Tab order and keeps the focus
+ * (Q-UX-1): a disabled element loses it to the page, where neither Escape nor Tab reach the dialog any more. So it is
+ * `aria-disabled`, also where `disabled` applies as well.
  */
 const props = withDefaults(defineProps<{
   label?: string;
@@ -33,6 +36,15 @@ const SEVERITIES: Record<ButtonVariant, string | undefined> = {
 const severity = computed(() => SEVERITIES[props.variant]);
 defineOptions({ inheritAttrs: false });
 const passed = usePassedAttributes();
+
+/** Enter in a field presses the submit button of its form: while it is busy that submits nothing either. */
+function press(event: MouseEvent): void {
+  if (props.busy) {
+    event.preventDefault();
+  } else {
+    emit('click', event);
+  }
+}
 </script>
 
 <template>
@@ -41,14 +53,22 @@ const passed = usePassedAttributes();
     :type="props.type"
     :label="props.label"
     :loading="props.busy"
-    :disabled="props.disabled || props.busy"
+    :disabled="props.disabled && !props.busy"
+    :aria-disabled="props.busy || undefined"
     :fluid="props.fullWidth"
     :severity="severity"
     :text="props.variant === 'quiet'"
-    @click="emit('click', $event)"
+    @click="press"
   >
     <template v-if="props.icon !== undefined && !props.busy" #icon>
       <UiIcon :name="props.icon" />
     </template>
   </Button>
 </template>
+
+<style scoped>
+.ui-button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+</style>

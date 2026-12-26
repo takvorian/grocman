@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import type userEvent from '@testing-library/user-event';
-import { attributeSet, removed } from './events';
+import { expect } from 'vitest';
+import { attributeSet, onPage, removed } from './events';
 import type { FakeServer } from './fakeServer';
 
 /** Test support only: what the tests of list pages do and read again and again. */
@@ -60,8 +61,14 @@ export async function chooseAction(user: User, within_: HTMLElement, name: strin
     name: (accessibleName) => plain(accessibleName) === `Actions for ${name}` }), action);
 }
 
+/** A button that can be pressed: neither disabled nor busy with its action (`aria-disabled`, it keeps the focus). */
+export function expectReady(button: HTMLElement): void {
+  expect(button).toBeEnabled();
+  expect(button).not.toHaveAttribute('aria-disabled');
+}
+
 export async function answerDeletion(user: User, name: string): Promise<void> {
-  const question = await screen.findByRole('alertdialog', { name: (title) => plain(title) === `Delete “${name}”?` });
+  const question = await onPage(() => screen.queryByRole('alertdialog', { name: (title) => plain(title) === `Delete “${name}”?` }));
   await user.click(within(question).getByRole('button', { name: 'Delete' }));
 }
 

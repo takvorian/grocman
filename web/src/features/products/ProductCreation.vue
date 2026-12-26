@@ -432,7 +432,7 @@ defineExpose({
     <div :class="['product-creation__actions', DIALOG_ACTIONS_CLASS]">
       <span class="product-creation__note">{{ called ? t('web.lookup.saveKey') : t('web.lookup.nextKey') }}</span>
       <UiButton variant="secondary" :label="t('web.form.cancel')" @click="emit('cancel')" />
-      <UiButton v-if="!called" variant="secondary" :label="t('web.lookup.saveNext')" :disabled="form.busy.value"
+      <UiButton v-if="!called" variant="secondary" :label="t('web.lookup.saveNext')" :busy="form.busy.value"
         :aria-keyshortcuts="SAVE_KEYS" @click="submit(true)" />
       <UiButton type="submit" :label="t('web.form.save')" :busy="form.busy.value" />
     </div>

@@ -6,7 +6,7 @@ import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle } from '@/test/app';
 import { appeared, pageHas } from '@/test/events';
 import { problemResponse, withPermissions } from '@/test/fakeServer';
-import { holdAnswers } from '@/test/pageActions';
+import { expectReady, holdAnswers } from '@/test/pageActions';
 import { ENTRIES_PATH, household, installLabelsServer, type LabelsState } from '@/test/labels/labelsServer';
 import { gridCell, question, rowsShown, shownIn } from '@/test/products/bulkPages';
 import { button, expectFocusOnPage } from '@/test/products/productPages';
@@ -52,6 +52,21 @@ describe('labels of the selected products (W06.3, W27)', () => {
     expect(router.currentRoute.value.name).toBe('labels');
     expect(listedNow()).toEqual([[1, 3], [6, 1]]);
     await expectFocusOnPage();
+  });
+
+  it('Q-UX-1, W06.3: when the selected product leaves the table, the focus of the button stays beside it', async () => {
+    const { user, select, server } = await renderBulk();
+    await select('Milk');
+    const held = holdAnswers('GET', PRODUCTS_PATH);
+    held.before(server);
+    await user.type(screen.getByRole('searchbox'), 'Flour');
+    await pageHas(() => screen.getByRole('grid').getAttribute('aria-busy') === 'true' || undefined);
+    button('Print labels').focus();
+    held.open();
+    await pageHas(() => screen.queryByRole('rowheader', { name: 'Milk' }) === null || undefined);
+    await settle();
+    expect(button('Print labels')).toBeDisabled();
+    expect(screen.getByRole('group', { name: 'Print labels' })).toHaveFocus();
   });
 
   it('W06.3, D42: open changes are saved first, once the user agrees: a label never shows an unsaved text', async () => {
@@ -165,7 +180,7 @@ describe('labels of the selected products (W06.3, W27)', () => {
     await user.click(within(await question()).getByRole('button', { name: 'Save and go on' }));
     await settle();
     expect([server.requestsTo('POST', ENTRIES_PATH), router.currentRoute.value.path]).toEqual([[], '/products/bulk']);
-    expect(button('Print labels')).toBeEnabled();
+    expectReady(button('Print labels'));
   });
 
   it('W06.3, W06.4: the products read again after a refusal never replace what an open editor was opened on', async () => {
