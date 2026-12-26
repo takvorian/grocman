@@ -48,6 +48,11 @@ export interface RowState<Row> {
    */
   readonly conflicts: ReadonlySet<string>;
   /**
+   * Those of `conflicts` that are one only because a save got no answer: whether anybody else has saved the value of
+   * `row`, or the user did with that save, is not known.
+   */
+  readonly doubts: ReadonlySet<string>;
+  /**
    * Input a value of someone else rules out: it would be possible in the state it was made against, but not in `row`.
    * It is no change and is not sent; it is kept to be named, until it is dismissed or possible again.
    */
@@ -69,6 +74,9 @@ export interface GridEditsOptions<Row> {
   valuesOf(read: ReadCell): unknown;
 }
 
+/** What saves without an answer have sent for the cells of a row. */
+type SentValues = ReadonlyMap<string, readonly GridValue[]>;
+
 /** What was entered in a cell. */
 interface Entry<Row> {
   value: GridValue;
@@ -81,10 +89,14 @@ interface Entry<Row> {
   known?: Row;
   /**
    * A save of this input got no answer, and the row read since holds another value: nobody knows whether someone else
-   * has replaced it on purpose, so saving it again asks, whatever the value is.
+   * has replaced it on purpose, so saving it again asks, whatever the value is. What was sent for the cells of the row:
+   * such a value may be the user's own.
    */
-  unsure?: true;
+  unsure?: SentValues;
 }
+
+/** `seen`: it was there when the input was made; `unknown`: a save without an answer may have left or brought it. */
+type ValueOrigin = 'seen' | 'others' | 'unknown';
 
 /** The input of one row; replaced as a whole, so that only this row is computed and drawn again. */
 interface RowInput<Row> {
@@ -111,6 +123,8 @@ export interface GridEdits<Row> {
   readonly lostCount: ComputedRef<number>;
   /** The cells in which saving replaces or empties a value of someone else. */
   readonly conflictCount: ComputedRef<number>;
+  /** Those of them of which nobody knows who saved the value, because a save got no answer. */
+  readonly doubtCount: ComputedRef<number>;
   readonly canUndo: ComputedRef<boolean>;
   /** What was entered in a column, by row, also where another cell blocks it: for rules between the rows. */
   entered(column: string): ReadonlyMap<number, { row: Row; value: GridValue }>;
@@ -184,7 +198,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   const states = new Map<number, ComputedRef<RowState<Row> | undefined>>();
   const steps = shallowRef<readonly Step<Row>[]>([]);
   /** The cells that were sent without an answer, by row, until a newer state of the row is read. */
-  const sent = new Map<number, ReadonlySet<string>>();
+  const sent = new Map<number, SentValues>();
 
   function blocksOf(read: ReadCell, row: Row): Map<string, CellBlock> {
     return new Map(columns.flatMap(({ key, blocked }) => {
@@ -215,7 +229,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   function untouched(row: Row): RowState<Row> {
     const valueOf: ReadCell = (key) => columnOf.get(key)?.read(row) ?? '';
     return { row, valueOf, changes: NO_CHANGES, blocks: blocksOf(valueOf, row), errors: NO_INPUT.answers, invalid: false,
-      conflicts: NO_CONFLICTS, lost: NO_LOSS, brokenBy: NOT_BROKEN, gone: false };
+      conflicts: NO_CONFLICTS, doubts: NO_CONFLICTS, lost: NO_LOSS, brokenBy: NOT_BROKEN, gone: false };
   }
 
   function isEmpty(key: string, value: GridValue): boolean {
@@ -301,12 +315,26 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     const broken = errorsOf(input.row, valueOf, raw, blocks);
     const wrong = new Map([...broken,
       ...[...refused].map(([key, { reason }]) => [key, [{ code: 'BLOCKED', key: reason }]] as const)]);
-    const isForeign = (column: GridColumn<Row>): boolean => sourcesOf(input, column, blocks.has(column.key) && !kept.has(column.key))
-      .some(({ origin, known, unsure }) => unsure === true || !sameValue(column.read(input.row), column.read(known ?? origin)));
+    const sources = new Map([...changes.keys()].map((key) => [key, columnOf.get(key)] as const).flatMap(([key, column]) =>
+      (column === undefined ? [] : [[key, sourcesOf(input, column, blocks.has(key) && !kept.has(key))
+        .map((source) => originOfValue(source, column, input.row))] as const])));
+    const cellsWith = (isIt: (origins: readonly ValueOrigin[]) => boolean): ReadonlySet<string> =>
+      new Set([...sources].filter(([, origins]) => isIt(origins)).map(([key]) => key));
     return { row: input.row, valueOf, changes, blocks, errors: new Map([...input.answers, ...wrong]),
       invalid: wrong.size > 0, lost, gone: input.gone,
       brokenBy: brokenByOthers(input, columns.filter(({ key }) => broken.has(key))),
-      conflicts: new Set(columns.filter((column) => changes.has(column.key) && isForeign(column)).map(({ key }) => key)) };
+      conflicts: cellsWith((origins) => origins.some((origin) => origin !== 'seen')),
+      doubts: cellsWith((origins) => origins.includes('unknown') && !origins.includes('others')) };
+  }
+
+  /** Who saved the value a cell has in the newest state, as far as the user who made this input can know. */
+  function originOfValue({ origin, known, unsure }: Entry<Row>, column: GridColumn<Row>, row: Row): ValueOrigin {
+    const value = column.read(row);
+    if (unsure === undefined) {
+      return sameValue(value, column.read(known ?? origin)) ? 'seen' : 'others';
+    }
+    return [column.read(known ?? origin), ...unsure.get(column.key) ?? []].some((own) => sameValue(value, own)) ? 'unknown'
+      : 'others';
   }
 
   /** `undefined` without input. */
@@ -535,6 +563,10 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     return agreed.size > 0 && columnOf.get(key)?.blocked?.(rawOf({ row: origin, entries: rest }), origin) !== undefined;
   }
 
+  function allSent(before: SentValues | undefined, now: SentValues): SentValues {
+    return new Map([...before ?? [], ...[...now].map(([key, values]) => [key, [...before?.get(key) ?? [], ...values]] as const)]);
+  }
+
   /** What was sent without an answer and is not what the row holds now; the same for what an undo brings back. */
   function doubted(id: number, entries: ReadonlyMap<string, Entry<Row>>): ReadonlyMap<string, Entry<Row>> {
     const columnsSent = sent.get(id);
@@ -542,7 +574,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
       return entries;
     }
     sent.delete(id);
-    const doubt = (key: string, entry: Entry<Row>): Entry<Row> => (columnsSent.has(key) ? { ...entry, unsure: true } : entry);
+    const doubt = (key: string, entry: Entry<Row>): Entry<Row> => (columnsSent.has(key)
+      ? { ...entry, unsure: allSent(entry.unsure, columnsSent) } : entry);
     steps.value = steps.value.map((step) => step.map((cell) => (cell.row !== id || cell.before === undefined ? cell
       : { ...cell, before: doubt(cell.column, cell.before) })));
     return new Map([...entries].map(([key, entry]) => [key, doubt(key, entry)]));
@@ -572,6 +605,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     withInput,
     lostCount: computed(() => withInput.value.reduce((count, { lost }) => count + lost.size, 0)),
     conflictCount: computed(() => changed.value.reduce((count, { conflicts }) => count + conflicts.size, 0)),
+    doubtCount: computed(() => changed.value.reduce((count, { doubts }) => count + doubts.size, 0)),
     changeCount: computed(() => changed.value.reduce((count, { changes }) => count + changes.size, 0)),
     canUndo: computed(() => steps.value.length > 0),
     entered,
@@ -606,7 +640,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
       named.forEach((input) => inputs.set(rowKey(input.row), input));
     },
     rebase: (rows) => rows.flatMap(rebaseRow),
-    unanswered: (rows) => rows.forEach(({ row, changes }) => sent.set(rowKey(row), new Set(changes.keys()))),
+    unanswered: (rows) => rows.forEach(({ row, changes }) => sent.set(rowKey(row),
+      allSent(sent.get(rowKey(row)), new Map([...changes].map(([key, value]) => [key, [value]]))))),
     markGone(rows) {
       rows.forEach((id) => {
         const input = inputs.get(id);

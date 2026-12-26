@@ -35,7 +35,7 @@ const lines = computed(() => {
   return {
     shown: [
       ...messages.fieldMessages(state.errors.get(key) ?? []).map(({ message }) => message),
-      ...(state.conflicts.has(key) ? [t('web.grid.conflict', [loaded])] : []),
+      ...(state.conflicts.has(key) ? [state.doubts.has(key) ? t('web.grid.unsure', [loaded]) : t('web.grid.conflict', [loaded])] : []),
       ...lostText(state, column),
       ...(state.gone ? [t('web.grid.gone')] : []),
       ...(block === undefined ? [] : [t(block.reason)]),

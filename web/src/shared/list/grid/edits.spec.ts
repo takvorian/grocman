@@ -354,9 +354,37 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     edits.undo();
     edits.undo();
     expect(conflicts(), 'also for an older value').toEqual(['quantity']);
+    expect([...edits.stateOf(ROW).doubts]).toEqual(['quantity']);
     set('quantity', '1'); // theirs is taken: what follows is made against it
     set('quantity', '7');
     expect(conflicts()).toEqual([]);
+  });
+
+  it('W06.4: only a value the user has neither seen nor sent is said to be of someone else', () => {
+    const { edits, set } = table();
+    const state = () => [[...edits.stateOf(ROW).conflicts], [...edits.stateOf(ROW).doubts]];
+    const read = (version: number, quantity: string) => edits.rebase([{ ...ROW, version, quantity }]);
+    set('quantity', '20');
+    edits.unanswered(edits.changed.value);
+    set('quantity', '30');
+    edits.unanswered(edits.changed.value);
+    set('quantity', '40');
+    read(1, '20');
+    expect([state(), edits.doubtCount.value], 'the first save did arrive').toEqual([[['quantity'], ['quantity']], 1]);
+    read(2, '1');
+    expect(state(), 'as it was before').toEqual([['quantity'], ['quantity']]);
+    read(3, '50');
+    expect([state(), edits.doubtCount.value], 'nobody here entered that').toEqual([[['quantity'], []], 0]);
+  });
+
+  it('W06.4, D35: a cell emptied by an input without an answer: its own value is not said to be of someone else', () => {
+    const { edits, set } = table();
+    set('active', false);
+    edits.unanswered(edits.changed.value);
+    edits.rebase([{ ...ROW, version: 1, note: 'theirs' }]);
+    expect([...edits.stateOf(ROW).doubts].sort()).toEqual(['active', 'quantity']);
+    edits.rebase([{ ...ROW, version: 2, quantity: '9' }]);
+    expect([[...edits.stateOf(ROW).conflicts].sort(), [...edits.stateOf(ROW).doubts]]).toEqual([['active', 'quantity'], ['active']]);
   });
 
   it('W06.4: an answered save leaves no doubt behind', () => {

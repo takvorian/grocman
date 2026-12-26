@@ -146,7 +146,9 @@ describe('labels of the selected products (W06.3, W27)', () => {
     await left;
     await settle();
     expect(router.currentRoute.value.path).toBe('/products');
-    expect(await pageHas(() => screen.queryByText(says, { exact: false }) ?? undefined)).toBeVisible();
+    const said = await pageHas(() => screen.queryByText(says, { exact: false }) ?? undefined);
+    expect(said).toBeVisible();
+    expect(said.closest('[role="alert"], [role="status"]')).toHaveAttribute('role', answers === 'added' ? 'status' : 'alert');
     expect(listedNow()).toEqual(listed);
   });
 

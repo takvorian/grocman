@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { ErrorCode, isApiError, type ApiError, type ProductImportResponse } from '@/api';
-import { showPageNotice } from '@/shared/composables/pageNotices';
+import { showPageNotice, type NoticeKind } from '@/shared/composables/pageNotices';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import {
   leaveRequestCount, serverFieldMessage, trackUnsavedChanges, TRY_AGAIN, useDialogRequest, useStoredMessages, type StoredFieldMessage,
@@ -69,11 +69,11 @@ const close = (): void => (importing.busy.value ? importing.close() : checking.c
 
 type Ending = 'done' | 'differing' | 'nothing' | 'unknown';
 /** How an import ended, for a page the user has left. */
-const LEFT: Record<Ending, TextKey> = {
-  done: textKey('web.products.bulk.import.left.done'),
-  differing: textKey('web.products.bulk.import.left.differing'),
-  nothing: textKey('web.products.bulk.import.left.nothing'),
-  unknown: textKey('web.products.bulk.import.left.unknown'),
+const LEFT: Record<Ending, { key: TextKey; kind: NoticeKind }> = {
+  done: { key: textKey('web.products.bulk.import.left.done'), kind: 'information' },
+  differing: { key: textKey('web.products.bulk.import.left.differing'), kind: 'information' },
+  nothing: { key: textKey('web.products.bulk.import.left.nothing'), kind: 'failure' },
+  unknown: { key: textKey('web.products.bulk.import.left.unknown'), kind: 'failure' },
 };
 const ending = ref<Ending>('nothing');
 let running: Promise<unknown> | undefined;
@@ -242,7 +242,8 @@ async function start(): Promise<void> {
   }
   if (leaveRequestCount() !== leaveRequests) {
     const differing = result.value?.differing.size ?? 0;
-    showPageNotice({ key: LEFT[ending.value], args: differing === 0 ? [] : [{ number: differing }] });
+    const { key, kind } = LEFT[ending.value];
+    showPageNotice({ key, args: differing === 0 ? [] : [{ number: differing }] }, kind);
   }
 }
 </script>

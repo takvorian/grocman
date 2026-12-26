@@ -21,8 +21,7 @@ export function useGridKeys<Row, F extends FilterDefinitions, S extends string>(
   (event: KeyboardEvent) => void {
   let leaving = false;
 
-  function movedBy(event: KeyboardEvent): CellPosition | undefined {
-    const { row, column } = grid.active.value;
+  function movedBy(event: KeyboardEvent, { row, column }: CellPosition): CellPosition | undefined {
     const wide = event.ctrlKey || event.metaKey;
     const places: Partial<Record<string, CellPosition>> = {
       ArrowUp: { row: wide ? 0 : row - 1, column },
@@ -65,21 +64,21 @@ export function useGridKeys<Row, F extends FilterDefinitions, S extends string>(
     return true;
   }
 
-  function handle(event: KeyboardEvent): boolean {
-    const { row, column } = grid.active.value;
+  function handle(event: KeyboardEvent, place: CellPosition): boolean {
+    const { row, column } = place;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.shiftKey && !event.altKey) {
       void grid.undo();
       return true;
     }
     if (event.key === 'Tab') {
       const target = leaving || row === HEADER_ROW ? undefined
-        : grid.editableBeside(grid.active.value, event.shiftKey ? -1 : 1);
+        : grid.editableBeside(place, event.shiftKey ? -1 : 1);
       if (target !== undefined) {
         void grid.activate(target);
       }
       return target !== undefined;
     }
-    const target = event.altKey ? undefined : movedBy(event);
+    const target = event.altKey ? undefined : movedBy(event, place);
     if (target !== undefined) {
       void grid.activate(target);
       return true;
@@ -99,7 +98,8 @@ export function useGridKeys<Row, F extends FilterDefinitions, S extends string>(
   }
 
   return (event) => {
-    const used = handle(event);
+    const place = grid.chosen.value;
+    const used = place !== undefined && handle(event, place);
     if (event.key !== 'Shift') {
       leaving = event.key === 'Escape';
     }

@@ -2,7 +2,7 @@ import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef 
 import {
   api, call, ErrorCode, isApiError, requestTimeout, type ApiError, type ProductPatchRequest,
 } from '@/api';
-import { confirm } from '@/shared/composables/confirmation';
+import { confirm, type ConfirmationRequest } from '@/shared/composables/confirmation';
 import { isAnswerLost, isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import { serverFieldMessage, type StoredFieldMessage, type StoredText } from '@/shared/form';
 import { toApiNumber } from '@/shared/format';
@@ -212,14 +212,26 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
     }
   }
 
+  /** Whose values are at stake: those of others, and those of which nobody knows since a save got no answer. */
+  function overwriteQuestion(overwritten: number, unsure: number, all: number): Pick<ConfirmationRequest, 'title' | 'message' | 'args'> {
+    const title = overwritten === unsure ? textKey('web.products.bulk.overwrite.unsureTitle') : textKey('web.products.bulk.overwrite.title');
+    const theirs = { number: overwritten - unsure };
+    const steps = [{ number: edits.conflictCount.value }, { number: MAX_PRODUCTS }, { number: all }];
+    if (all > MAX_PRODUCTS) {
+      return unsure === 0 ? { title, message: textKey('web.products.bulk.overwrite.messageFirst'), args: [theirs, ...steps] }
+        : { title, message: textKey('web.products.bulk.overwrite.unsureFirst'), args: [theirs, ...steps, { number: unsure }] };
+    }
+    return unsure === 0 ? { title, message: textKey('web.products.bulk.overwrite.message'), args: [theirs] }
+      : theirs.number === 0 ? { title, message: textKey('web.products.bulk.overwrite.unsure'), args: [{ number: unsure }] }
+        : { title, message: textKey('web.products.bulk.overwrite.both'), args: [theirs, { number: unsure }] };
+  }
+
   /** What the user must know before a save that goes through: whose values it overwrites, and how much it saves. */
   async function mayStart(states: readonly RowState<Product>[], all: number): Promise<boolean> {
     const overwritten = states.reduce((sum, { conflicts }) => sum + conflicts.size, 0);
+    const unsure = states.reduce((sum, { doubts }) => sum + doubts.size, 0);
     return (overwritten === 0 || await confirm({
-      title: textKey('web.products.bulk.overwrite.title'),
-      ...(all <= MAX_PRODUCTS ? { message: textKey('web.products.bulk.overwrite.message'), args: [{ number: overwritten }] }
-        : { message: textKey('web.products.bulk.overwrite.messageFirst'),
-          args: [{ number: overwritten }, { number: edits.conflictCount.value }, { number: MAX_PRODUCTS }, { number: all }] }),
+      ...overwriteQuestion(overwritten, unsure, all),
       confirm: textKey('web.products.bulk.overwrite.confirm'),
       cancel: textKey('web.form.keepEditing'), destructive: true,
     })) && (all <= MAX_PRODUCTS || await confirm({

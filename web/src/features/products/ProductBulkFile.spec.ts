@@ -493,21 +493,28 @@ describe('the CSV file of products: import (W06.5)', () => {
   });
 
   it.each([
-    { ends: 'imported', says: 'The CSV file of products was imported.', stores: 3 },
-    { ends: 'different', says: 'The CSV file of products was not imported. Please check the file again to see why.', stores: 30 },
-    { ends: 'refused', says: 'The CSV file of products was not imported. Please check the file again to see why.', stores: undefined },
-    { ends: 'lost', says: 'it is not known whether the CSV file of products was imported', stores: undefined },
-    { ends: 'raced', says: 'Rows that were imported differently from the preview: 1', stores: 3 },
-  ])('W06.5, W00.7: leaving waits from the press of "Import" on, also during the second check; the next page says how it ended ($ends)', async ({ ends, says, stores }) => {
+    { ends: 'imported', says: 'The CSV file of products was imported.', stores: 3, role: 'status' },
+    { ends: 'different', says: 'The CSV file of products was not imported. Please check the file again to see why.', stores: 30, role: 'alert' },
+    { ends: 'refused', says: 'The CSV file of products was not imported. Please check the file again to see why.', stores: undefined, role: 'alert' },
+    { ends: 'lost', says: 'it is not known whether the CSV file of products was imported', stores: undefined, role: 'alert' },
+    { ends: 'lost, refused now', says: 'it is not known whether the CSV file of products was imported', stores: undefined, role: 'alert' },
+    { ends: 'lost, but imported', says: 'The CSV file of products was imported.', stores: 3, role: 'status' },
+    { ends: 'raced', says: 'Rows that were imported differently from the preview: 1', stores: 3, role: 'status' },
+  ])('W06.5, W00.7: leaving waits from the press of "Import" on, also during the second check; the next page says how it ended ($ends)', async ({ ends, says, stores, role }) => {
     const { user, server, router, stored } = await renderBulk();
-    await checkFile(user, [HEAD, ['Milk', '3']]);
+    const milk = stored('Milk');
+    await checkFile(user, [['id', 'tareWeight'], [String(milk.id), '3']]);
     const answer = server.handlerFor('POST', IMPORT_PATH);
     server.on('POST', IMPORT_PATH, (request) => {
       if (new URL(request.url).searchParams.get('dryRun') !== 'true') {
         if (ends === 'refused') {
           return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed');
         }
-        if (ends === 'lost') {
+        if (ends === 'lost, but imported') {
+          return Promise.resolve(answer(request)).then(() => new Response('', { status: 502 }));
+        }
+        if (ends.startsWith('lost')) {
+          milk.id = ends === 'lost' ? milk.id : 404; // deleted
           return new Response('', { status: 502 });
         }
         if (ends === 'raced') {
@@ -529,8 +536,10 @@ describe('the CSV file of products: import (W06.5)', () => {
     held.open();
     await left;
     expect(router.currentRoute.value.path).toBe('/products');
-    expect(await pageHas(() => screen.queryByText(says, { exact: false }) ?? undefined)).toBeVisible();
-    expect(stored('Milk').tareWeight).toBe(stores);
+    const said = await pageHas(() => screen.queryByText(says, { exact: false }) ?? undefined);
+    expect(said).toBeVisible();
+    expect(said.closest('[role="alert"], [role="status"]')).toHaveAttribute('role', role);
+    expect(milk.tareWeight).toBe(stores);
   });
 
   const nextPage = () => within(screen.getByRole('dialog')).getByRole('button', { name: 'Next page' });

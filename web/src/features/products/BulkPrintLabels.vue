@@ -142,7 +142,7 @@ function print(): Promise<void> {
       return;
     }
     if (added !== undefined && leaveRequested()) {
-      showPageNotice(noticeOf(products, refusal.value));
+      showPageNotice(noticeOf(products, refusal.value), added ? 'information' : 'failure');
     }
   }, () => (refusal.value === undefined ? undefined : MESSAGE_ID));
 }

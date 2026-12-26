@@ -1,11 +1,12 @@
 import { fireEvent, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { demoAnswers, demoRow, demoRows, demoTable, type DemoRow } from '@/test/demo/demoGrid';
 import { installDemoServer } from '@/test/demo/demoServer';
+import { dropFocusOfMovedElements } from '@/test/browserFocus';
 import { pageHas } from '@/test/events';
 import { testUser } from '@/test/fakeServer';
 import { LAYER } from '@/shared/ui';
@@ -59,7 +60,12 @@ async function copied(): Promise<string> {
   return setData.mock.calls[0]?.[1] as string;
 }
 
+let restoreMoving: () => void;
+beforeEach(() => {
+  restoreMoving = dropFocusOfMovedElements();
+});
 afterEach(() => {
+  restoreMoving();
   demoAnswers.gate = undefined;
 });
 
@@ -94,7 +100,9 @@ describe('the editable table (W06)', () => {
     expect(document.body).not.toHaveFocus();
   });
 
-  it('W06.2, W06.4: input is kept when a search, another order or another page takes its row away', async () => {
+  const notEntered = (what: string) => `Your entry was not taken over, because its row left the page while you were typing: ${what}`;
+
+  it('W06.2, W06.4: input nobody confirmed is said, not entered, when a search, another order or another page takes its row away', async () => {
     const { user } = await renderGrid();
     const kept = (id: number) => Object.fromEntries(demoTable.edits?.stateOf(demoRow(id)).changes ?? []);
 
@@ -105,12 +113,13 @@ describe('the editable table (W06)', () => {
     await pageHas(() => grid().getAttribute('aria-busy') === 'true' || undefined);
     await open();
     expect(screen.queryByRole('rowheader', { name: 'Item 1' })).toBeNull();
-    expect(kept(1)).toEqual({ quantity: '99' });
+    expect(kept(1)).toEqual({});
+    expect(note()).toContain(notEntered('Item 1, Quantity: 99'));
     expect(document.body).not.toHaveFocus();
     expect(grid()).not.toContainElement(document.activeElement as HTMLElement); // the next key changes no other row
     await user.clear(screen.getByRole('searchbox'));
     await pageHas(() => screen.queryByRole('rowheader', { name: 'Item 1' }) ?? undefined);
-    expect(cell('Item 1', QUANTITY)).toHaveTextContent('99');
+    expect(cell('Item 1', QUANTITY)).toHaveTextContent(/^1$/);
 
     await user.click(screen.getByRole('button', { name: 'Name' }));
     await settle();
@@ -120,7 +129,8 @@ describe('the editable table (W06)', () => {
     await user.keyboard('Dairy');
     await open();
     expect(screen.queryByRole('rowheader', { name: 'Item 2' })).toBeNull();
-    expect(kept(2)).toEqual({ category: '3' });
+    expect(kept(2)).toEqual({});
+    expect(note()).toContain(notEntered('Item 2, Category: Dairy'));
     expect(document.body).not.toHaveFocus();
 
     open = holdList();
@@ -129,9 +139,167 @@ describe('the editable table (W06)', () => {
     await user.keyboard('da');
     await open();
     expect(screen.queryByRole('rowheader', { name: 'Item 6' })).toBeNull();
-    expect(kept(6), 'half a name is shown as an error').toEqual({ category: { invalid: 'da' } });
+    expect(kept(6), 'half a name').toEqual({});
+    expect(note()).toContain(notEntered('Item 6, Category: da'));
     expect(document.body).not.toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Item 6, Category: “da” is not among the choices.' })).toBeVisible();
+  });
+
+  /** What is open, by row. */
+  const open = () => Object.fromEntries((demoTable.edits?.changed.value ?? []).map((state) => [state.row.name, Object.fromEntries(state.changes)]));
+
+  /** The table shows what the search finds, and an answer with more or fewer rows is on its way. */
+  async function searching(user: ReturnType<typeof userEvent.setup>, from: string, to: string): Promise<() => Promise<void>> {
+    const search = screen.getByRole('searchbox');
+    if (from !== '') {
+      await user.type(search, from);
+      await pageHas(() => screen.queryAllByRole('rowheader').every(({ textContent }) => textContent.includes(from)) || undefined);
+    }
+    const answer = holdList();
+    await user.clear(search);
+    if (to !== '') {
+      await user.type(search, to);
+    }
+    await pageHas(() => grid().getAttribute('aria-busy') === 'true' || undefined);
+    return answer;
+  }
+
+  it.each([
+    { action: 'typing', act: (user: ReturnType<typeof userEvent.setup>) => user.keyboard('40{Enter}'), makes: { quantity: '40' } },
+    { action: 'Delete', act: (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Delete}'), makes: { quantity: '' } },
+    { action: 'a paste', act: () => paste('40\tDairy'), makes: { quantity: '40', category: '3' } },
+  ])('W06.1, W06.4: rows that arrive above the cell with the focus leave it with its row: $action', async ({ act, makes }) => {
+    const { user } = await renderGrid();
+    const answer = await searching(user, 'Item 3', '');
+    await user.click(cell('Item 3', QUANTITY));
+    await answer();
+    expect(row('Item 3').previousElementSibling).toBe(row('Item 2'));
+    expect(cell('Item 3', QUANTITY)).toHaveFocus();
+    expect(cell('Item 3', QUANTITY)).toHaveAttribute('tabindex', '0');
+    await act(user);
+    expect(open()).toEqual({ 'Item 3': makes });
+  });
+
+  it('W06.2: after rows arrived above, the arrow keys go on from the row, and an undo leads to its own', async () => {
+    const { user } = await renderGrid();
+    const answer = await searching(user, 'Item 3', '');
+    await user.click(cell('Item 3', QUANTITY));
+    await user.keyboard('40{Enter}');
+    await answer();
+    await user.keyboard('{ArrowUp}');
+    expect(cell('Item 2', QUANTITY)).toHaveFocus();
+    await user.keyboard('{Control>}z{/Control}');
+    expect(cell('Item 3', QUANTITY)).toHaveFocus();
+    expect(open()).toEqual({});
+  });
+
+  it('W06.3: rows that arrive between the selected ones are not selected with them; a range begins at the row chosen last', async () => {
+    const { user } = await renderGrid([demoRow(1, { name: 'A 1' }), demoRow(2), demoRow(3), demoRow(4, { name: 'A 4' }), demoRow(5)]);
+    const answer = await searching(user, 'A ', '');
+    await user.click(screen.getByRole('checkbox', { name: 'Select A 1' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select A 4' }));
+    await answer();
+    await user.selectOptions(screen.getByLabelText('Field'), 'Note');
+    await user.type(screen.getByLabelText('New value'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Apply to selection' }));
+    expect(open()).toEqual({ 'A 1': { note: 'x' }, 'A 4': { note: 'x' } });
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Item 2' }));
+    await user.keyboard('{/Shift}');
+    expect(screen.getByText('Selected on this page: 4')).toBeVisible();
+  });
+
+  it('W06.1, Q-UX-1: when the row of the active cell leaves the page, no other row takes the keys until one is chosen', async () => {
+    const { user } = await renderGrid();
+    const answer = await searching(user, '', 'Item 5');
+    await user.click(cell('Item 1', QUANTITY));
+    await answer();
+    expect(document.querySelector('[data-focus-home].grid__region')).toHaveFocus();
+    await user.keyboard('40{Enter}{Delete}{ArrowDown} ');
+    await paste('40');
+    expect(open()).toEqual({});
+    expect(screen.queryByRole('textbox', { name: /^Quantity, / })).toBeNull();
+    await user.tab();
+    expect(cell('Item 5', QUANTITY), 'the way back into the table').toHaveFocus();
+    await user.keyboard('40{Enter}');
+    expect(open()).toEqual({ 'Item 5': { quantity: '40' } });
+  });
+
+  it('W06.1: a row that comes back is not chosen again, nor does a range begin at it', async () => {
+    const { user } = await renderGrid();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Item 2' }));
+    await user.click(cell('Item 2', QUANTITY));
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await settle();
+    await user.click(screen.getByRole('button', { name: 'Previous page' }));
+    await settle();
+    await fireEvent.keyDown(grid(), { key: 'Delete' });
+    await fireEvent.paste(grid(), { clipboardData: { getData: () => '40' } });
+    expect(open()).toEqual({});
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Item 4' }));
+    await user.keyboard('{/Shift}');
+    expect(screen.getByText('Selected on this page: 1')).toBeVisible();
+  });
+
+  /** The last row comes first with the next answer. */
+  async function turning(user: ReturnType<typeof userEvent.setup>): Promise<() => Promise<void>> {
+    await user.click(screen.getByRole('button', { name: 'Name' }));
+    await settle();
+    const answer = holdList();
+    await user.click(screen.getByRole('button', { name: 'Name' }));
+    return answer;
+  }
+
+  it('Q-UX-1, W06.1: another order that arrives takes the focus along with its cell', async () => {
+    const { user } = await renderGrid([1, 2, 3, 4].map((id) => demoRow(id)));
+    const answer = await turning(user);
+    for (const name of ['Item 1', 'Item 2', 'Item 3', 'Item 4']) {
+      await user.click(cell(name, QUANTITY));
+    }
+    await user.click(cell('Item 1', QUANTITY));
+    await answer();
+    expect(row('Item 1').previousElementSibling).toBe(row('Item 2'));
+    expect(cell('Item 1', QUANTITY)).toHaveFocus();
+    await user.keyboard('{Delete}');
+    expect(open()).toEqual({ 'Item 1': { quantity: '' } });
+  });
+
+  it.each(['Item 1', 'Item 4'])('W06.2, Q-UX-1: an open editor moves with its row, with what was typed and the focus (%s)', async (name) => {
+    const { user } = await renderGrid([1, 2, 3, 4].map((id) => demoRow(id)));
+    const answer = await turning(user);
+    await user.click(cell(name, QUANTITY));
+    await user.keyboard('4');
+    await answer();
+    const editor = screen.getByRole('textbox', { name: `Quantity, ${name}` });
+    expect(editor).toHaveValue('4');
+    expect(editor).toHaveFocus();
+    expect(open(), 'half of it is no value').toEqual({});
+    await user.keyboard('0{Enter}');
+    expect(open()).toEqual({ [name]: { quantity: '40' } });
+  });
+
+  it('W06.1, Q-UX-1: an open list of choices moves with its row and stays beside its cell', async () => {
+    const { user } = await renderGrid([1, 2, 3, 4].map((id) => demoRow(id)));
+    const answer = await turning(user);
+    await user.click(cell('Item 1', TAGS));
+    await user.keyboard(' ');
+    vi.spyOn(cell('Item 1', TAGS), 'getBoundingClientRect').mockReturnValue({ ...new DOMRect(), bottom: 345, left: 7, right: 9, top: 300 });
+    await answer();
+    const list = screen.getByRole('listbox', { name: 'Categories, Item 1' });
+    expect(list).toHaveFocus();
+    expect(list.style.top).toBe('347px');
+    await user.keyboard(' {Enter}');
+    expect(open()).toEqual({ 'Item 1': { tags: ['7'] } });
+  });
+
+  it('W06.2: an editor left as it was opened says nothing when its row leaves the page', async () => {
+    const { user } = await renderGrid();
+    const answer = await searching(user, '', 'Item 5');
+    await user.click(cell('Item 1', QUANTITY));
+    await user.keyboard('{F2}');
+    await answer();
+    expect(note().join()).not.toContain('not taken over');
+    expect(document.body).not.toHaveFocus();
   });
 
   it('W06.2: every kind of cell is pasted as it was copied, and nothing beside it changes', async () => {

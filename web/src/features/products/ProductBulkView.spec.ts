@@ -725,7 +725,9 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     await save();
     await holding(held, user);
     await save();
-    expect(await question()).toHaveTextContent('saved in the meantime: 2'); // the tare, and the description sent without an answer
+    expect(await question()).toHaveTextContent('that someone else has saved in the meantime: 1. Cells in which it replaces or empties a value of which it is not known who saved it, because the answer to an earlier save was lost: 1');
+    expect(await question()).toHaveTextContent('Overwrite the changes of others?');
+    expect(screen.getByText(/^Cells of yours in which someone else has saved another value/)).toHaveTextContent('in the meantime: 1.');
     await answerQuestion(user, 'Keep editing');
     expect(stored('Milk').tareWeight).toBe(30);
   });
@@ -747,6 +749,42 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     await user.click(within(screen.getByRole('region', { name: /^Cells of yours/ })).getByRole('button', { name: /^Take the other value/ }));
     await settle();
     expect([shown('Milk', 'Tare (g)'), count()]).toEqual(['30', 'Changed cells: 0, products: 0']);
+  });
+
+  it.each([
+    { action: 'typing', act: (user: { keyboard: (keys: string) => Promise<void> }) => user.keyboard('40{Enter}'), stores: 40 },
+    { action: 'Delete', act: (user: { keyboard: (keys: string) => Promise<void> }) => user.keyboard('{Delete}'), stores: undefined },
+    { action: 'a paste', act: () => paste('40'), stores: 40 },
+  ])('W06.1, W06.4: input goes to the product that has the focus, though others arrived above it ($action)', async ({ act, stores }) => {
+    const { save, server, stored, user, patches } = await renderBulk({ arrange: ({ products }) => {
+      products.forEach((product) => Object.assign(product, { tareWeight: 10 }));
+    } });
+    await fireEvent.update(screen.getByLabelText('Search name'), 'Milk');
+    await pageHas(() => (screen.queryAllByRole('rowheader').length === 1 ? true : undefined));
+    const held = holdAnswers('GET', PRODUCTS_PATH);
+    held.before(server);
+    await fireEvent.update(screen.getByLabelText('Search name'), '');
+    await vi.waitFor(() => expect(server.requestsTo('GET', PRODUCTS_PATH).at(-1)?.url).not.toContain('q='));
+    await user.click(cell('Milk', 'Tare (g)'));
+    held.open();
+    await settle();
+    expect(screen.getAllByRole('rowheader').findIndex(({ textContent }) => textContent.trim() === 'Milk')).toBeGreaterThan(0);
+    await act(user);
+    await save();
+    expect((await sent(patches().at(-1)) as { products: { id: number }[] }).products.map(({ id }) => id)).toEqual([stored('Milk').id]);
+    expect(stored('Milk').tareWeight).toBe(stores);
+  });
+
+  it('Q-UX-1, W06.4: a table that cannot be read again keeps the focus, and says what was typed and not entered', async () => {
+    const { server, user } = await renderBulk();
+    await user.click(cell('Milk', 'Tare (g)'));
+    await user.keyboard('4');
+    server.on('GET', PRODUCTS_PATH, () => new Response('', { status: 503 }));
+    await fireEvent.update(screen.getByLabelText('Search name'), 'Milk');
+    expect(await pageHas(() => screen.queryByText(/^Your entry was not taken over/) ?? undefined)).toHaveTextContent('Milk, Tare (g): 4');
+    await settle();
+    expect(count()).toBe('Changed cells: 0, products: 0');
+    expect(document.body).not.toHaveFocus();
   });
 
   it('W06.4: an editor left as it was opened enters nothing, though the cell was changed by someone else meanwhile', async () => {
@@ -789,8 +827,15 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
       await save(); // refused: the version sent is an old one
     }
     expect(stored('Milk').version).toBe(2);
+    expect(screen.getByRole('button', { name: 'Milk, Tare (g): The answer to your save was lost. The value is now: 10' })).toBeVisible();
+    cell('Milk', 'Tare (g)').focus();
+    await settle();
+    expect(described(cell('Milk', 'Tare (g)'))).toContain('The answer to your save was lost. The value is now: 10');
+    expect(screen.getByText(/^Cells of yours whose save got no answer/)).toHaveTextContent('another value: 1.');
+    expect(screen.queryByText(/someone else has (changed this|saved another) value/i)).toBeNull();
     await save();
-    expect(await question()).toHaveTextContent('saved in the meantime: 1');
+    expect(await question()).toHaveTextContent('Replace the values that are saved now?');
+    expect(await question()).toHaveTextContent('it is not known who saved the values that are there now. Cells in which saving replaces or empties such a value: 1');
     await answerQuestion(user, 'Keep editing');
     expect(stored('Milk').tareWeight).toBe(10);
   });

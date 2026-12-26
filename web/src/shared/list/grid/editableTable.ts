@@ -4,26 +4,19 @@ import type { StoredFieldMessage, StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import type { FilterDefinitions } from '../filters';
 import type { ListView } from '../useListView';
-import { clipboardCells, clipboardText, copiedText, nameKeys, parseCell, type CellLanguage } from './cellText';
+import { HEADER_ROW, SELECT_COLUMN, useActiveCell, type CellPosition } from './activeCell';
+import { clipboardCells, clipboardText, copiedText, inputText, nameKeys, parseCell, type CellLanguage } from './cellText';
 import { emptyValue, sameValue, type ColumnOf, type GridColumn, type GridValue } from './columns';
 import type { CellChange, CellRef, GridEdits, RowState } from './edits';
 import { useRowSelection, type RowSelection } from './rowSelection';
 
-/** The place of a cell on the page: row `HEADER_ROW` holds the heads, column `SELECT_COLUMN` the check boxes. */
-export interface CellPosition {
-  row: number;
-  column: number;
-}
-export const HEADER_ROW = -1;
-export const SELECT_COLUMN = 0;
+export { HEADER_ROW, SELECT_COLUMN, type CellPosition } from './activeCell';
 
 /**
- * The cell being edited; `typed`: the character that started it, which replaces the value; `of`: its row, which may
- * leave the page before the input is kept (an answer to a search, another order, another page); `seen`: the state and
- * `shown` the value the cell showed before the editor covered it, whatever is read of the row meanwhile.
+ * The cell being edited; `typed`: the character that started it, which replaces the value; `seen`: the state and `shown`
+ * the value the cell showed before the editor covered it, whatever is read of the row meanwhile.
  */
 export interface CellEditing<Row = unknown> extends CellRef {
-  of: Row;
   seen: Row;
   shown: GridValue;
   typed?: string | undefined;
@@ -52,8 +45,12 @@ export interface EditableTable<Row, F extends FilterDefinitions = FilterDefiniti
   readonly columns: ComputedRef<readonly GridColumn<Row, S>[]>;
   readonly locked: ComputedRef<boolean>;
   readonly language: ComputedRef<CellLanguage>;
+  /** The rows can be shown: the list has answered, or only those with open changes are. */
+  readonly ready: ComputedRef<boolean>;
   /** The one cell the Tab key reaches (roving `tabindex`). */
   readonly active: Readonly<Ref<CellPosition>>;
+  /** The cell that takes the keys: the one the user chose, wherever it stands now, until it leaves the page. */
+  readonly chosen: Readonly<Ref<CellPosition | undefined>>;
   readonly editing: Readonly<ShallowRef<CellEditing<Row> | undefined>>;
   /** What the last action did beyond the cells one sees change (a paste, an undo). */
   readonly note: Readonly<ShallowRef<StoredText | undefined>>;
@@ -67,6 +64,8 @@ export interface EditableTable<Row, F extends FilterDefinitions = FilterDefiniti
   activate(position: CellPosition): Promise<void>;
   /** Marks the cell as the one Tab reaches, when the focus came to it by itself. */
   focused(position: CellPosition): void;
+  /** The rows were arranged anew and the focus went with them: back to the open editor, else to the chosen cell. */
+  refocus(): void;
   /** Brings a cell to the page, whatever filter, page or column choice hides it, and moves the focus to it. */
   goTo(cell: CellRef): Promise<void>;
   /** The nearest cell before or after that can be edited, across the ends of the rows. */
@@ -109,31 +108,47 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
   });
 
   const selection = useRowSelection(() => rows.value.map(rowKey));
-  const wanted = ref<CellPosition>({ row: 0, column: 1 });
-  const active = computed(() => inside(wanted.value));
+  const ready = computed(() => list.status.value === 'ready' || fixedRows.value !== undefined);
+  const rowKeys = computed(() => (ready.value ? rows.value.map(rowKey) : []));
+  const columnKeys = computed(() => columns.value.map(({ key }) => key));
+  const { chosen, tabStop, choose } = useActiveCell(() => rowKeys.value, () => columnKeys.value);
   const editing = shallowRef<CellEditing<Row>>();
 
-  function inside({ row, column }: CellPosition): CellPosition {
-    return { row: Math.max(HEADER_ROW, Math.min(row, rows.value.length - 1)),
-      column: Math.max(SELECT_COLUMN, Math.min(column, columns.value.length)) };
-  }
-
   function focused(position: CellPosition): void {
-    if (position.row !== active.value.row || position.column !== active.value.column) {
-      wanted.value = position;
+    if (position.row !== chosen.value?.row || position.column !== chosen.value.column) {
+      choose(position);
     }
   }
 
-  async function activate(position: CellPosition): Promise<void> {
-    wanted.value = inside(position);
-    await nextTick();
-    const { row, column } = active.value;
+  /** Gives the focus to the chosen cell, without scrolling; without one, to the table as a whole if it is lost. */
+  function focusChosen(): HTMLTableCellElement | undefined {
+    if (chosen.value === undefined) {
+      focusTable();
+      return undefined;
+    }
+    const { row, column } = chosen.value;
     const line = row === HEADER_ROW ? element.value?.tHead?.rows[0] : element.value?.tBodies[0]?.rows[row];
     const cell = line?.cells[column];
-    // the browser's own scrolling to the focus may leave a cell behind the columns that stay in place
     (cell?.querySelector<HTMLElement>('[data-cell-control]') ?? cell)?.focus({ preventScroll: true });
+    return cell;
+  }
+
+  async function activate(position: CellPosition): Promise<void> {
+    choose(position);
+    await nextTick();
+    const cell = focusChosen();
+    // the browser's own scrolling to the focus may leave a cell behind the columns that stay in place
     if (typeof cell?.scrollIntoView === 'function') { // jsdom has none
       cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+
+  function refocus(): void {
+    const editor = element.value?.querySelector<HTMLElement>('.grid__cell--editing :is(input, textarea, [tabindex="0"])');
+    if (editor) {
+      editor.focus({ preventScroll: true });
+    } else {
+      focusChosen();
     }
   }
 
@@ -141,11 +156,11 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
     return column === SELECT_COLUMN ? undefined : columns.value[column - 1];
   }
 
-  /** The active cell if it can be edited now. */
-  function editable(position: CellPosition = active.value):
+  /** The cell, by default the chosen one, if it can be edited now. */
+  function editable(position: CellPosition | undefined = chosen.value):
     { row: Row; column: GridColumn<Row, S>; state: RowState<Row> } | undefined {
-    const row = rows.value[position.row];
-    const column = columnAt(position);
+    const row = position === undefined ? undefined : rows.value[position.row];
+    const column = position === undefined ? undefined : columnAt(position);
     if (row === undefined || column === undefined || options.locked()) {
       return undefined;
     }
@@ -187,8 +202,22 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
   /** The editor is gone and took the focus with it: the table gets it, no cell, which would take the keys still typed. */
   async function keepFocus(): Promise<void> {
     await nextTick();
+    focusTable();
+  }
+
+  function focusTable(): void {
     if (isFocusLost()) {
       element.value?.closest<HTMLElement>('[data-focus-home]')?.focus({ preventScroll: true });
+    }
+  }
+
+  /** The row went while its editor was open: what was typed there was never confirmed, so it is said, not entered. */
+  function sayNotEntered({ seen, column: key }: CellEditing<Row>, value: GridValue): void {
+    const column = options.columns.find((candidate) => candidate.key === key);
+    if (column !== undefined) {
+      const state = edits.stateOf(seen);
+      note.value = { key: textKey('web.grid.notEntered'), args: [options.rowName(state), { key: column.label },
+        inputText(column, value, language.value, state.row) || { key: textKey('web.grid.empty') }] };
     }
   }
 
@@ -213,8 +242,8 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
   }
 
   function paste(text: string): void {
-    const start = active.value;
-    if (start.row === HEADER_ROW || start.column === SELECT_COLUMN || options.locked()) {
+    const start = chosen.value;
+    if (start === undefined || start.row === HEADER_ROW || start.column === SELECT_COLUMN || options.locked()) {
       return;
     }
     const keyOf = nameKeys();
@@ -278,7 +307,7 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
   }
 
   return {
-    list, edits, selection, rows, columns, language, active, editing, note, element,
+    list, edits, selection, rows, columns, ready, language, active: tabStop, chosen, editing, note, element,
     allColumns: options.columns,
     locked: computed(options.locked),
     changedOnly: computed(() => fixedRows.value !== undefined),
@@ -287,12 +316,13 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
     showChangedOnly,
     activate,
     focused,
+    refocus,
     goTo,
     editableBeside,
     startEditing(typed) {
       const cell = editable();
       if (cell !== undefined) {
-        editing.value = { row: rowKey(cell.row), column: cell.column.key, of: cell.row,
+        editing.value = { row: rowKey(cell.row), column: cell.column.key,
           seen: cell.state.row, shown: cell.state.valueOf(cell.column.key), typed };
       }
     },
@@ -302,20 +332,23 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
         return;
       }
       editing.value = undefined;
-      const row = rows.value.find((shown) => rowKey(shown) === cell.row) ?? cell.of;
-      if (!sameValue(value, cell.shown)) { // left as it was: nothing was entered, also if the row has another value now
+      const isEntered = !sameValue(value, cell.shown); // left as it was: nothing, also if the row has another value now
+      const row = rows.value[rowKeys.value.indexOf(cell.row)];
+      if (row !== undefined && isEntered) {
         change([{ row, column: cell.column, value, seen: cell.seen }]);
+      } else if (isEntered) {
+        sayNotEntered(cell, value);
       }
-      move(active.value, to);
+      move(tabStop.value, row === undefined ? 'none' : to);
     },
     cancelEditing() {
       editing.value = undefined;
-      void activate(active.value);
+      void activate(tabStop.value);
     },
     async endEditing() {
       if (editing.value !== undefined && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
-        await activate(active.value);
+        await activate(tabStop.value);
       }
     },
     toggleBoolean() {
@@ -344,8 +377,9 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
     },
     paste,
     copyText() {
-      const row = rows.value[active.value.row];
-      const column = columnAt(active.value);
+      const place = chosen.value;
+      const row = place === undefined ? undefined : rows.value[place.row];
+      const column = place === undefined ? undefined : columnAt(place);
       if (row === undefined || column === undefined) {
         return undefined;
       }

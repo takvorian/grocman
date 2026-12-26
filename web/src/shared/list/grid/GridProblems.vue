@@ -61,7 +61,8 @@ function problemsOf(state: RowState<Row>): Problem[] {
       ...lostText(state, column),
       ...(errors === undefined ? [] : [errorText(errors)]),
       ...((conflict || lost) && block !== undefined ? [t(block.reason)] : []),
-      ...(conflict ? [t('web.grid.conflict', [theirs || t('web.grid.empty')])] : []),
+      ...(conflict ? [state.doubts.has(column.key) ? t('web.grid.unsure', [theirs || t('web.grid.empty')])
+        : t('web.grid.conflict', [theirs || t('web.grid.empty')])] : []),
     ];
     return reasons.length === 0 ? [] : [{ key: `${row}-${column.key}`, row, state, column,
       takeable: conflict && block === undefined, lost,

@@ -155,7 +155,13 @@ such cells, "Save" asks first and says how many they are. What counts is the val
 your entry: a value you had already seen, or taken over, is replaced without a question. That also holds if the table
 reads the product again while you are typing. An entry that others have saved as well is done: it is no open change any
 more, and does not come back if they change the value again. If a save gets no answer and a cell does not have your
-value afterwards, nobody can tell why, so "Save" asks in this case as well.
+value afterwards, nobody can tell why: the list says that the answer was lost and what the value is now, and "Save" asks
+in this case as well.
+
+The table can also be read again while you are in it, for example after a search. The cell you are in, an entry you are
+typing and the selected rows stay with their products, wherever these stand then. If the product is no longer on the
+page, no cell is chosen until you go to one, and an entry you had not confirmed is not taken over; the line above the
+table says what it was.
 
 The other way round, a value of someone else can rule out an entry of yours, for example days that you have entered
 while they set "Never expires" to "Yes". Such an entry is not sent. It is listed with what you had entered and the
