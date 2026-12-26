@@ -23,4 +23,14 @@ describe('the edges of an EAN compared with its number (FM-P-4)', () => {
       expect(misfit(`${text.slice(0, -1)}${(Number(text.at(-1)) + 1) % 10}`)).toBeGreaterThan(0.6);
     }
   });
+
+  it('FM-P-4: a row with more or fewer edges than the number has does not fit at all', () => {
+    const [text, module] = ['40123455', 3];
+    const bars = ean8(text);
+    const misfit = (row: string): number =>
+      misfitOf(eanWidths(text), rowOf(row, module), (LIGHT_BEFORE - 1) * module, (LIGHT_BEFORE + bars.length + 1) * module, module);
+    expect(misfit(bars)).toBeLessThan(0.1);
+    expect(misfit(bars.replace('000', '010'))).toBe(Infinity);
+    expect(misfit(bars.replace('101', '111'))).toBe(Infinity);
+  });
 });

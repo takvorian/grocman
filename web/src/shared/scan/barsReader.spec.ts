@@ -50,19 +50,57 @@ describe('rather no barcode than a wrong one (W04.4, W05.1, W27.1, FM-P-4)', () 
     expect(readCodes(pictureOf(bars, view, new Chance(10)))).toEqual(['0W05995CO2K03K']);
   });
 
+  /** One bar begins `by` pixels too early, where that `part` of the code ends; a module is `pixels` wide. */
+  function withMovedEdge(bars: string, by: number, pixels: number, part = 1 / 4): string {
+    const large = [...bars].map((bar) => bar.repeat(pixels)).join('');
+    const edge = large.indexOf('01', large.length * part) + 1;
+    return `${large.slice(0, edge - by)}${'1'.repeat(by)}${large.slice(edge)}`;
+  }
+
   it.each([['EAN-13', EAN_13, ean13(EAN_13)], ['EAN-8', EAN_8, ean8(EAN_8)]])(
     'FM-P-4: %s counts only while every edge of its bars is near its place', (_format, code, bars) => {
-      const moved = (by: number, pixels: number): string => {
-        const large = [...bars].map((bar) => bar.repeat(pixels)).join('');
-        const edge = large.indexOf('01', large.length / 4) + 1;
-        return `${large.slice(0, edge - by)}${'1'.repeat(by)}${large.slice(edge)}`;
-      };
+      const moved = (by: number, pixels: number): string => withMovedEdge(bars, by, pixels);
       expect(readCodes(barsPicture(moved(2, 5), 160, 1))).toEqual([code]); // two fifths of a module
       expect(readCodes(barsPicture(moved(2, 4), 160, 1))).toEqual([]); // half a module
       const [damaged, intact] = [moved(2, 4), moved(0, 4)];
       expect(readCodes(stacked(barsPicture(damaged, 60, 1), barsPicture(intact, 160, 1)))).toEqual([code]);
       expect(readCodes(stacked(barsPicture(damaged, 160, 1), barsPicture(intact, 60, 1)))).toEqual([]); // most rows do not fit
     });
+
+  it('FM-P-4: an edge just beyond the limit is too far from its place', () => {
+    const beside = (by: number, pixels: number): GreyPicture =>
+      barsPicture(withMovedEdge(ean8(EAN_8), by, pixels, 1 / 2), 160, 1);
+    expect(readCodes(beside(2, 5))).toEqual([EAN_8]); // 0.40 of a module
+    expect(readCodes(beside(3, 7))).toEqual([]); // 0.43
+  });
+
+  it('FM-P-4: a code is damaged when half of its rows do not fit, not only when nearly all do not', () => {
+    const [damaged, intact] = [withMovedEdge(ean13(EAN_13), 2, 4), withMovedEdge(ean13(EAN_13), 0, 4)];
+    const shared = (heightDamaged: number, heightIntact: number): string[] =>
+      readCodes(stacked(barsPicture(damaged, heightDamaged, 1), barsPicture(intact, heightIntact, 1)));
+    expect(shared(100, 80)).toEqual([]);
+    expect(shared(80, 100)).toEqual([EAN_13]);
+  });
+
+  it('FM-P-4: a damaged EAN-13 is still the longer code: a shorter one that fits does not count beside it', () => {
+    const damaged = barsPicture(withMovedEdge(ean13(EAN_13), 2, 4), 40, 1);
+    expect(readCodes(stacked(damaged, barsPicture(ean8(EAN_8))))).toEqual([]);
+  });
+
+  it('FM-P-4: a speck in the wide gap of a large code disturbs its own row only, not those below', () => {
+    const [code, module, speck] = ['40012360', 15, 4];
+    const bars = ean8(code);
+    const picture = pictureOf(bars, { ...VIEW, width: 1280, x: 640, module, blur: 0, noise: 0 }, new Chance(1));
+    const middleOfGap = 640 + (bars.lastIndexOf('0000') + 2 - bars.length / 2) * module;
+    for (let y = 0; y <= speck; y += 1) {
+      picture.data.fill(0, y * picture.width + middleOfGap - speck / 2, y * picture.width + middleOfGap + speck / 2);
+    }
+    expect(readCodes(picture)).toEqual([code]);
+  });
+
+  it('FM-P-4: the shortest code, a Code 128 of two characters, is read', () => {
+    expect(readCodes(barsPicture(code128('AB')))).toEqual(['AB']);
+  });
 
   it('FM-P-4: a code stays damaged in the smaller picture, in which the scratches are less clear', () => {
     const [BLACK, WHITE] = [40, 215];
