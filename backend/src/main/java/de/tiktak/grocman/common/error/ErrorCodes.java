@@ -394,6 +394,15 @@ public final class ErrorCodes {
     public static final String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
     /** Field: no stock is kept of this product (FM-P-3). */
     public static final String FIELD_PRODUCT_NOT_STOCK_TRACKED = "PRODUCT_NOT_STOCK_TRACKED";
+    // M2-B3a: opening, transfer, split (STOCK_AMOUNT_EXCEEDED and STOCK_ENTRY_CLOSED name their fields there, too).
+    /** 422: the stock entry is open already (FM-BK-10). */
+    public static final String STOCK_ENTRY_OPENED = "STOCK_ENTRY_OPENED";
+    /** 422: the parts are the whole entry, nothing stays in it; what stays is not named as a part (FM-BK-13). */
+    public static final String SPLIT_NOTHING_LEFT = "SPLIT_NOTHING_LEFT";
+    /** Field: {0} is not meant for a freezer; the request has to confirm that it goes there (FM-BK-12). */
+    public static final String FIELD_NOT_FREEZABLE = "NOT_FREEZABLE";
+    /** Field: a transfer to the location where the stock already is (FM-BK-11). */
+    public static final String FIELD_SAME_LOCATION = "SAME_LOCATION";
 
     private ErrorCodes() {
     }

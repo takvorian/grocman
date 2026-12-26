@@ -49,7 +49,8 @@ public class PurchaseController {
                     + "location without a proposal; keyId when the key type requires one), UNKNOWN_ID, UNIT_UNKNOWN, "
                     + "REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, "
                     + "DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), "
-                    + "CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit). "
+                    + "CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit), "
+                    + "NOT_FREEZABLE on confirmNotFreezable. "
                     + "With preview=true the answer has only preview; amount, unit, location and key may then be "
                     + "missing." + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,

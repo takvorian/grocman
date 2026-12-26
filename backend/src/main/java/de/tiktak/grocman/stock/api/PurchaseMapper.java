@@ -28,7 +28,7 @@ public class PurchaseMapper {
         return new PurchaseDraft.Line(line.productId(), line.productBarcodeId(), line.amount(), line.unit(),
                 line.locationId(), line.dueDate(), line.chillFrom(), line.price(), line.storeId(),
                 line.purchasedOn(), Boolean.TRUE.equals(line.opened()), line.containerTypeId(), line.tareWeight(),
-                line.note());
+                line.note(), Boolean.TRUE.equals(line.confirmNotFreezable()));
     }
 
     public PurchaseResponse toResponse(BookingView booking) {
@@ -48,6 +48,7 @@ public class PurchaseMapper {
                 line.stockAmount() == null ? null : StockMapper.toResponse(line.stockAmount()),
                 StockMapper.toRef(line.location()), line.dueDate(), line.chillFrom(), line.purchasedOn(),
                 line.price(), line.pricePerUnit(), StockMapper.toRef(line.store()), line.opened(),
-                StockMapper.toRef(line.containerType()), line.tareWeight(), line.note());
+                StockMapper.toRef(line.containerType()), line.tareWeight(), line.note(), line.openedOn(),
+                line.frozenOn(), line.notFreezable());
     }
 }
