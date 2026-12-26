@@ -44,8 +44,12 @@ export class Api {
     await requireSuccess('PUT', path, await this.send('PUT', path, data));
   }
 
+  async patch(path: string, data: unknown): Promise<void> {
+    await requireSuccess('PATCH', path, await this.send('PATCH', path, data));
+  }
+
   /** The bare response of a changing request, for callers that expect a refusal. */
-  async send(method: 'POST' | 'PUT', path: string, data: unknown): Promise<APIResponse> {
+  async send(method: 'POST' | 'PUT' | 'PATCH', path: string, data: unknown): Promise<APIResponse> {
     return await this.request.fetch(API + path, { method, data, headers: { [CSRF_HEADER]: await this.csrfToken() } });
   }
 

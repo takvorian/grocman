@@ -3,6 +3,7 @@ import { BASE_URL, BROWSER_LOCALE } from './support/stack';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+const BROWSER = { ...devices['Desktop Chrome'], locale: BROWSER_LOCALE };
 const IS_CI = process.env.CI !== undefined;
 
 /**
@@ -30,7 +31,8 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
   projects: [
-    { name: 'setup', testMatch: '**/*.setup.ts', use: { ...devices['Desktop Chrome'], locale: BROWSER_LOCALE } },
-    { name: 'chromium', dependencies: ['setup'], use: { ...devices['Desktop Chrome'], locale: BROWSER_LOCALE } },
+    { name: 'administrator', testMatch: 'administrator.setup.ts', use: BROWSER },
+    { name: 'barcodeServices', testMatch: 'barcodeServices.setup.ts', dependencies: ['administrator'], use: BROWSER },
+    { name: 'chromium', dependencies: ['barcodeServices'], use: BROWSER },
   ],
 });
