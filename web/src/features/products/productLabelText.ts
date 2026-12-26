@@ -1,6 +1,5 @@
 import { watch } from 'vue';
 import { ApiError, ErrorCode, isApiError } from '@/api';
-import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { maxLength } from '@/shared/form';
 import { LABEL_TEXT_MAX_LENGTH, saveLabelText, type LabelledProduct } from '@/shared/labels';
 import { useInlineEditing, type InlineEditing } from '@/shared/list';
@@ -49,7 +48,7 @@ export function useProductLabelText({ changes, newest, read, saved, found, refre
     });
   }
 
-  /** What was sent, until its answer or a newer state of the product says what became of it. */
+  /** What was sent last, until a newer state of the product says what became of it. */
   let unanswered: { version: number; text: string } | undefined;
   /** The user need not save the text again to go on: the page reads the product after a lost answer. */
   watch(newest, (product) => {
@@ -77,9 +76,6 @@ export function useProductLabelText({ changes, newest, read, saved, found, refre
       },
       show: () => undefined,
     });
-    if (!isAnswerLost(refusal)) {
-      unanswered = undefined;
-    }
     if (answer !== undefined) {
       return answer;
     }

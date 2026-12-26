@@ -267,7 +267,7 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
   }
 
   /** The description has input, the label text was saved, its answer was lost. */
-  async function loseAnswer(afterwards: (stored: ReturnType<QrCodePage['stored']>) => unknown = () => undefined) {
+  async function loseAnswer(afterwards: (stored: ReturnType<QrCodePage['stored']>, server: QrCodePage['server']) => unknown = () => undefined) {
     const app = await renderQrCode(1, 'Milk');
     const { user, server } = app;
     await user.click(screen.getByRole('tab', { name: 'Master data' }));
@@ -277,7 +277,7 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     const save = server.handlerFor('PATCH', PRODUCTS_PATH);
     server.on('PATCH', PRODUCTS_PATH, async (request) => {
       await save(request);
-      afterwards(app.stored());
+      afterwards(app.stored(), server);
       throw new TypeError('connection lost');
     });
     await change(user, 'Fresh milk');
@@ -307,6 +307,41 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     await saveMasterData(app);
     await vi.waitFor(() => expect(app.stored()).toMatchObject({ description: 'Whole milk of the farm', labelText: 'Fresh milk' }));
     expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('W04.8, W00.7: noticed also when the page can read the product again only later', async () => {
+    let answer: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const app = await loseAnswer((_stored, server) => {
+      const read = server.handlerFor('GET', `${PRODUCTS_PATH}/1`);
+      server.on('GET', `${PRODUCTS_PATH}/1`, async (request) => {
+        await gate;
+        return read(request);
+      });
+    });
+    await settle();
+    answer();
+    await settle();
+    await saveMasterData(app);
+    await vi.waitFor(() => expect(app.stored()).toMatchObject({ description: 'Whole milk of the farm', labelText: 'Fresh milk' }));
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('W04.8, W00.7: noticed also when the server saved it only after the page had read the product again', async () => {
+    let saved = {};
+    const app = await loseAnswer((stored) => {
+      saved = { labelText: stored.labelText, version: stored.version };
+      Object.assign(stored, { labelText: 'Before', version: stored.version - 1 });
+    });
+    await settle();
+    Object.assign(app.stored(), saved);
+    await app.user.click(button('Deactivate')); // refused: the page reads the product again
+    await vi.waitFor(() => expect(app.server.requestsTo('PUT', `${PRODUCTS_PATH}/1`)).toHaveLength(1));
+    await settle();
+    await saveMasterData(app);
+    await vi.waitFor(() => expect(app.stored()).toMatchObject({ description: 'Whole milk of the farm', labelText: 'Fresh milk' }));
   });
 
   it('W04.8, W00.7: noticed by the page, too: what someone else changed besides is a conflict', async () => {

@@ -120,6 +120,18 @@ describe('the state changes on the page of the states (W09.2)', () => {
     expect([...server.views.keys()]).toEqual(['states.transitions']);
   });
 
+  it('W09.2, Q-UX-2: the filters are remembered: whoever comes back finds the same state changes', async () => {
+    const { user, router } = await renderPage();
+    await user.selectOptions(field(section(), 'Action'), 'Thaw');
+    await vi.waitFor(() => expect(rowsOf(table())).toHaveLength(1));
+    await flushViewSaves();
+    await router.push('/');
+    await vi.waitFor(() => expect(screen.queryByRole('table', { name: 'State changes' })).toBeNull());
+    await router.push('/states');
+    await vi.waitFor(() => expect(field(section(), 'Action')).toHaveDisplayValue('Thaw'));
+    await vi.waitFor(() => expect(rowsOf(table()).map(([, action]) => action)).toEqual(['Thaw']));
+  });
+
   it('W09.2, Q-I18N-3: in German, with the decimal comma', async () => {
     await renderPage('/states?transition=31', { german: true });
     expect(await screen.findByRole('heading', { name: 'Milk: Cook (frisch → cooked)' }))
