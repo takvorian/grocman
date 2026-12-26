@@ -11,10 +11,10 @@ import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitSpecifications;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,8 +38,6 @@ public class UnitService {
     private static final Map<String, String> SORT_ALIASES = Map.of(NAME_FIELD, "normalizedName", NAME_PLURAL_FIELD,
             "normalizedNamePlural", ABBREVIATION_FIELD, "normalizedAbbreviation");
 
-    /** A reference of only these digits is an id (API-C-9); an abbreviation may therefore never look like one. */
-    private static final Pattern ID_REFERENCE = Pattern.compile("[0-9]+");
 
     private final UnitRepository units;
     private final RecordUses usages;
@@ -95,21 +93,28 @@ public class UnitService {
      */
     @Transactional(readOnly = true)
     public List<UnitSummary> requireReferenced(List<UnitReference> references) {
+        ReferencedUnits named = findReferenced(references.stream().map(UnitReference::value).toList());
         List<UnitSummary> found = new ArrayList<>();
         List<FieldViolation> violations = new ArrayList<>();
         for (UnitReference reference : references) {
-            String value = UniqueNames.displayName(reference.value());
-            if (value.isEmpty()) {
-                violations.add(new FieldViolation(reference.field(), ErrorCodes.FIELD_REQUIRED));
-                continue;
+            Unit unit = named.find(reference, violations);
+            if (unit != null) {
+                found.add(UnitSummary.of(unit));
             }
-            referenced(value).map(UnitSummary::of).ifPresentOrElse(found::add,
-                    () -> violations.add(new FieldViolation(reference.field(), ErrorCodes.FIELD_UNIT_UNKNOWN)));
         }
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
         return found;
+    }
+
+    /**
+     * Reads the units that many entries of a request name (API-C-9), with one query for the ids and one for the
+     * abbreviations; {@link ReferencedUnits#find} then gives the unit of each entry or its violation.
+     */
+    @Transactional(readOnly = true)
+    public ReferencedUnits findReferenced(Collection<String> values) {
+        return ReferencedUnits.read(values, units);
     }
 
     /** The unit with this abbreviation, ignoring case and accents, also when inactive. */
@@ -183,22 +188,10 @@ public class UnitService {
         UniqueNames.requireValidName(NAME_FIELD, draft.name(), Unit.NAME_MAX_LENGTH);
         UniqueNames.requireValidFreeName(NAME_PLURAL_FIELD, draft.namePlural(), Unit.NAME_MAX_LENGTH);
         UniqueNames.requireValidName(ABBREVIATION_FIELD, draft.abbreviation(), Unit.ABBREVIATION_MAX_LENGTH);
-        if (ID_REFERENCE.matcher(UniqueNames.comparisonKey(draft.abbreviation())).matches()) {
+        if (ReferencedUnits.isId(UniqueNames.comparisonKey(draft.abbreviation()))) {
             throw new ValidationException(new FieldViolation(ABBREVIATION_FIELD,
                     ErrorCodes.FIELD_ABBREVIATION_NUMERIC));
         }
-    }
-
-    /** By id when the value consists only of digits, otherwise by the comparison key of the abbreviation. */
-    private Optional<Unit> referenced(String value) {
-        if (ID_REFERENCE.matcher(value).matches()) {
-            try {
-                return units.findById(Long.parseLong(value));
-            } catch (NumberFormatException tooLarge) {
-                return Optional.empty();
-            }
-        }
-        return units.findByNormalizedAbbreviation(UniqueNames.comparisonKey(value));
     }
 
     /** Saves; a race that only the database's unique constraints catch gets the code of the check before it. */

@@ -212,10 +212,11 @@ public final class ErrorCodes {
     /** 422: the conversion of a barcode follows from its content and is changed only there (FM-P-4). */
     public static final String BARCODE_CONVERSION_READ_ONLY = "BARCODE_CONVERSION_READ_ONLY";
     /**
-     * 422: no chain of conversions leads from unit {0} to unit {1} for product {2}, a dash without product (FM-U-4).
+     * 422, also field: no chain of conversions leads from unit {0} to unit {1} for product {2}, a dash without
+     * product (FM-U-4).
      */
     public static final String CONVERSION_NOT_FOUND = "CONVERSION_NOT_FOUND";
-    /** 422: the amount converted from unit {0} to unit {1} is too large or too small to be stored. */
+    /** 422, also field: the amount converted from unit {0} to unit {1} is too large or too small to be stored. */
     public static final String CONVERSION_OUT_OF_RANGE = "CONVERSION_OUT_OF_RANGE";
     /** 409: the container type is used by stock entries or products: deactivate it instead (FM-CT-1). */
     public static final String CONTAINER_TYPE_IN_USE = "CONTAINER_TYPE_IN_USE";
@@ -387,6 +388,8 @@ public final class ErrorCodes {
     public static final String ALREADY_REVERSED = "ALREADY_REVERSED";
     /** 422: the stock unit of {0} has changed since the booking, so its amounts cannot be restored (FM-BK-3). */
     public static final String REVERSAL_UNIT_CHANGED = "REVERSAL_UNIT_CHANGED";
+    /** 422, also field: the stock unit of a product with stock or bookings stays, their amounts are in it (FM-U-6). */
+    public static final String STOCK_UNIT_IN_USE = "STOCK_UNIT_IN_USE";
     /** 409: the {@code Idempotency-Key} was used for another request (FM-BK-6). */
     public static final String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
     /** Field: no stock is kept of this product (FM-P-3). */

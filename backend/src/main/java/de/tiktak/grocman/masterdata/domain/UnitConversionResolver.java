@@ -16,7 +16,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -59,20 +58,10 @@ public class UnitConversionResolver {
      */
     @Transactional(readOnly = true)
     public ConversionResult resolve(BigDecimal amount, long fromUnitId, long toUnitId, ConversionContext context) {
-        return require(tryResolve(amount, fromUnitId, toUnitId, context), () -> productName(context));
-    }
-
-    /**
-     * The result of a resolution, for a caller that resolved many amounts and cannot go on without this one.
-     *
-     * @param productName names the product in the message
-     * @throws BusinessRuleException 422 as for {@link #resolve}
-     */
-    public static ConversionResult require(Resolution resolution, Supplier<String> productName) {
-        return switch (resolution) {
+        return switch (tryResolve(amount, fromUnitId, toUnitId, context)) {
             case Resolution.Resolved resolved -> resolved.result();
             case Resolution.NoPath noPath -> throw new BusinessRuleException(ErrorCodes.CONVERSION_NOT_FOUND,
-                    noPath.fromUnit().name(), noPath.toUnit().name(), productName.get());
+                    noPath.fromUnit().name(), noPath.toUnit().name(), productName(context));
             case Resolution.OutOfRange outOfRange -> throw new BusinessRuleException(
                     ErrorCodes.CONVERSION_OUT_OF_RANGE, outOfRange.fromUnit().name(), outOfRange.toUnit().name());
         };

@@ -90,8 +90,8 @@ public class ProductTransferController {
             All rows are one transaction with the rules of patchProducts. With dryRun=true nothing is saved and the \
             answer is always 200 for a readable file, with the changes, the errors and the nutrition warnings \
             (FM-NU-4) of every row; warnings refuse nothing. Otherwise a file with any error is refused: errors names \
-            rows[i].<column>, i counting the products from 0, with the status 409 when there are only conflicts, else \
-            400. Codes besides those of patchProducts: CSV_NUMBER_FORMAT, VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, \
+            rows[i].<column>, i counting the products from 0, with the status 409 when there are only conflicts, 422 \
+            when there is only STOCK_UNIT_IN_USE, else 400. Codes besides those of patchProducts: CSV_NUMBER_FORMAT, VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, \
             NAME_AMBIGUOUS, TEXT_TOO_LONG; DUPLICATE on id or name for a product named twice. The import does not \
             notice that a product was changed since the file was exported: dryRun shows what would be overwritten.
 
