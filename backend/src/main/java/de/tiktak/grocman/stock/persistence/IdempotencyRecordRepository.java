@@ -15,9 +15,13 @@ public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRe
 
     Optional<IdempotencyRecord> findByUserIdAndRequestKey(long userId, String requestKey);
 
-    /** The records of all users from before {@code limit}, by ascending id. */
-    @Query("select r.id from IdempotencyRecord r where r.createdAt < :limit order by r.id")
-    List<Long> findIdsOlderThan(@Param("limit") Instant limit, Limit most);
+    /** The users who have records from before {@code limit}. */
+    @Query("select distinct r.userId from IdempotencyRecord r where r.createdAt < :limit order by r.userId")
+    List<Long> findUsersWithRecordsOlderThan(@Param("limit") Instant limit);
+
+    /** The records of a user from before {@code limit}, by ascending id. */
+    @Query("select r.id from IdempotencyRecord r where r.userId = :userId and r.createdAt < :limit order by r.id")
+    List<Long> findIdsOlderThan(@Param("userId") long userId, @Param("limit") Instant limit, Limit most);
 
     /** Removes one record, by its id only: a condition on anything else could make it wait for other records. */
     @Modifying

@@ -6,9 +6,14 @@ import static de.tiktak.grocman.stock.api.StockClient.id;
 import static de.tiktak.grocman.stock.api.StockClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
+import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.security.domain.UserAdministrationService;
+import de.tiktak.grocman.security.domain.UserDirectory;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.stock.persistence.IdempotencyRecordRepository;
 import de.tiktak.grocman.testsupport.HeldTransactions;
@@ -64,6 +69,8 @@ class BookingRequestRetentionIT {
     private IdempotencyCleanUp cleanUp;
     @Autowired
     private List<ScheduledTaskHolder> scheduledTasks;
+    @Autowired
+    private UserDirectory directory;
     @Autowired
     private UserAdministrationService administration;
     @Autowired
@@ -131,18 +138,63 @@ class BookingRequestRetentionIT {
         return ((Map<?, ?>) ((List<?>) request.get("lines")).get(line)).get("productId");
     }
 
-    @Test // FM-BK-6, Q-NF-2: clean-ups that run at once delete in one order and never wait crosswise
-    void cleanUpsAtOnce_waitForEachOther() throws Exception {
-        book(newKey());
-        book(newKey());
+    /** Two old answers; the first one has the smaller id and the smaller key, in whatever order a database goes. */
+    private List<Long> twoOldAnswers() throws Exception {
+        book("00000000-0000-4000-8000-000000000000");
+        book("ffffffff-ffff-4fff-bfff-ffffffffffff");
         clock.advance(BookingRequests.RETENTION.plusSeconds(1));
-        List<Long> old = keys.findIdsOlderThan(clock.instant().minus(BookingRequests.RETENTION), Limit.unlimited());
-        assertThat(old).hasSizeGreaterThanOrEqualTo(2).isSorted();
+        List<Long> old = oldAnswers();
+        assertThat(old).hasSize(2);
+        return old;
+    }
 
-        HeldTransactions.readCommitted(transactionManager).race(() -> {
-            keys.removeById(old.getFirst());
-            beforeCommit(() -> keys.removeById(old.getLast()));
-        }, cleanUp::run);
+    private List<Long> oldAnswers() {
+        return keys.findIdsOlderThan(stock.userId(), clock.instant().minus(BookingRequests.RETENTION),
+                Limit.unlimited());
+    }
+
+    /**
+     * A clean-up that is interrupted while it is under way: inside a held transaction it removes the last record at
+     * once and the first one only when somebody waits for it. Whoever removes them in the other order without waiting
+     * for the user meanwhile holds the first one and waits for the last: a deadlock.
+     */
+    private Runnable cleanUpUnderWay(long first) {
+        IdempotencyRecordRepository slow = mock(IdempotencyRecordRepository.class, delegatesTo(keys));
+        doAnswer(_ -> {
+            beforeCommit(() -> keys.removeById(first));
+            return null;
+        }).when(slow).removeById(first);
+        return new IdempotencyCleanUp(slow, directory, clock, transactionManager)::run;
+    }
+
+    @Test // FM-BK-6, Q-NF-2: clean-ups that run at once never wait crosswise
+    void cleanUpsAtOnce_waitForEachOther() throws Exception {
+        List<Long> old = twoOldAnswers();
+
+        HeldTransactions.readCommitted(transactionManager).race(cleanUpUnderWay(old.getFirst()), cleanUp::run);
+
+        assertThat(keys.findAllById(old)).isEmpty();
+    }
+
+    @Test // FM-BK-6, Q-NF-2: a clean-up never makes the deletion of a user fail
+    void deletionOfAUserDuringACleanUp_succeeds() throws Exception {
+        List<Long> old = twoOldAnswers();
+        long version = administration.get(stock.userId()).version();
+
+        HeldTransactions.readCommitted(transactionManager).race(cleanUpUnderWay(old.getFirst()),
+                () -> administration.delete(stock.userId(), version));
+
+        assertThat(keys.findAllById(old)).isEmpty();
+        assertThatThrownBy(() -> administration.get(stock.userId())).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test // FM-BK-6, Q-NF-2: a clean-up waits for the deletion of a user and finds nothing left to do
+    void cleanUpDuringTheDeletionOfAUser_removesNothingTwice() throws Exception {
+        List<Long> old = twoOldAnswers();
+        long version = administration.get(stock.userId()).version();
+
+        HeldTransactions.readCommitted(transactionManager).race(
+                () -> administration.delete(stock.userId(), version), cleanUp::run);
 
         assertThat(keys.findAllById(old)).isEmpty();
     }
@@ -165,8 +217,7 @@ class BookingRequestRetentionIT {
 
         assertThat(ParallelRequests.run(all)).containsOnly(200);
 
-        assertThat(keys.findIdsOlderThan(clock.instant().minus(BookingRequests.RETENTION), Limit.unlimited()))
-                .isEmpty();
+        assertThat(oldAnswers()).isEmpty();
     }
 
     private static void beforeCommit(Runnable action) {

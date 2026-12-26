@@ -1,8 +1,11 @@
 package de.tiktak.grocman.stock.domain;
 
+import de.tiktak.grocman.security.domain.UserDirectory;
 import de.tiktak.grocman.stock.persistence.IdempotencyRecordRepository;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Limit;
@@ -14,8 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Removes the answers of booking requests that are older than {@link BookingRequests#RETENTION}, whoever sent them
- * (FM-BK-6). It runs on its own, shortly after the start and then once a day, and not with a booking: no booking waits
- * for it or fails with it, and the records go even if nobody books any more.
+ * (FM-BK-6). It runs on its own, shortly after the start and then once a day, and not with a booking: no booking fails
+ * with it, and the records go even if nobody books any more.
  */
 @Component
 public class IdempotencyCleanUp {
@@ -27,11 +30,14 @@ public class IdempotencyCleanUp {
     static final int MOST_BATCHES = 100;
 
     private final IdempotencyRecordRepository records;
+    private final UserDirectory users;
     private final Clock clock;
     private final TransactionTemplate transactions;
 
-    IdempotencyCleanUp(IdempotencyRecordRepository records, Clock clock, PlatformTransactionManager manager) {
+    IdempotencyCleanUp(IdempotencyRecordRepository records, UserDirectory users, Clock clock,
+            PlatformTransactionManager manager) {
         this.records = records;
+        this.users = users;
         this.clock = clock;
         this.transactions = new TransactionTemplate(manager);
         this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -42,9 +48,14 @@ public class IdempotencyCleanUp {
             fixedDelayString = "${grocman.stock.clean-up.interval}")
     public void run() {
         try {
+            Instant limit = clock.instant().minus(BookingRequests.RETENTION);
             int batches = 0;
-            while (batches < MOST_BATCHES && removeBatch() == BATCH_SIZE) {
-                batches++;
+            for (long userId : records.findUsersWithRecordsOlderThan(limit)) {
+                int removed = BATCH_SIZE;
+                while (removed == BATCH_SIZE && batches < MOST_BATCHES) {
+                    removed = removeBatch(userId, limit);
+                    batches++;
+                }
             }
         } catch (RuntimeException failed) {
             LOG.warn("Old answers of booking requests could not be removed; the next run tries again", failed);
@@ -52,14 +63,19 @@ public class IdempotencyCleanUp {
     }
 
     /**
-     * Reads the ids without a lock and deletes them one by one in ascending order: a clean-up only locks records it
-     * deletes, never one a booking is writing, and two clean-ups wait for each other instead of running into a
-     * deadlock.
+     * Locks the user before the records, as the deletion of the user does: the two, and two clean-ups, wait for each
+     * other and never crosswise. Everything else that holds the user or one of these records waits for none of the
+     * others: a booking only writes a record of its own, which is not old. So nobody's request can fail because of a
+     * clean-up; it waits at most until one batch is removed.
      */
-    private int removeBatch() {
-        List<Long> old = records.findIdsOlderThan(clock.instant().minus(BookingRequests.RETENTION),
-                Limit.of(BATCH_SIZE));
-        transactions.executeWithoutResult(_ -> old.forEach(records::removeById));
-        return old.size();
+    private int removeBatch(long userId, Instant limit) {
+        return Objects.requireNonNull(transactions.execute(_ -> {
+            if (!users.lock(userId)) {
+                return 0; // the records went with the user
+            }
+            List<Long> old = records.findIdsOlderThan(userId, limit, Limit.of(BATCH_SIZE));
+            old.forEach(records::removeById);
+            return old.size();
+        }));
     }
 }
