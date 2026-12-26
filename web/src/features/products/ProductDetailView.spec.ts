@@ -529,7 +529,7 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     await answerDeletion(user, 'Flour');
     const alert = (await screen.findByText('The product is in use and cannot be deleted. Deactivate it instead.'))
       .closest('[role="alert"]') as HTMLElement;
-    await vi.waitFor(() => expect(within(alert).getByRole('button', { name: 'Deactivate' })).toBeEnabled());
+    await vi.waitFor(() => expectReady(within(alert).getByRole('button', { name: 'Deactivate' })));
     await user.click(within(alert).getByRole('button', { name: 'Deactivate' }));
     await vi.waitFor(() => expect(stored().active).toBe(false));
     await vi.waitFor(() => expect(screen.queryByText(/^The product is in use/)).toBeNull());

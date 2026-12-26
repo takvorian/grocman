@@ -247,7 +247,7 @@ describe('stores (W10.1)', () => {
       await chooseAction(user, table(), 'Market', 'Delete');
       await answerDeletion(user, 'Market');
       const deactivate = within(await alertOf(STORE_IN_USE)).getByRole('button', { name: 'Deactivate' });
-      await vi.waitFor(() => expect(deactivate).toBeEnabled());
+      await vi.waitFor(() => expectReady(deactivate));
       await switchLanguage(server, user, 'Deutsch');
       expect(await screen.findByText(/^Die Begründung des Servers liegt in dieser Sprache nicht vor/)).toBeInTheDocument();
       await switchLanguage(server, user, 'English');
@@ -543,7 +543,7 @@ describe('product groups (W10.2)', () => {
     await chooseAction(user, list, 'Household', 'Delete');
     await answerDeletion(user, 'Household');
     const deactivate = within(await alertOf(GROUP_IN_USE)).getByRole('button', { name: 'Deactivate' });
-    await vi.waitFor(() => expect(deactivate).toBeEnabled());
+    await vi.waitFor(() => expectReady(deactivate));
     await user.click(deactivate);
     await vi.waitFor(() => expect(other.active).toBe(false));
     await vi.waitFor(() => expect(screen.queryByText(GROUP_IN_USE)).toBeNull());

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, shallowRef, useId } from 'vue';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiMessage } from '@/shared/ui';
 import type { RecordChanges } from './recordChanges';
@@ -6,22 +8,42 @@ import type { RecordChanges } from './recordChanges';
 /**
  * W00.7, W08.3: why the last change of a listed record did not happen, once per list, above its table and its order.
  * With `actions` a deletion refused because the record is in use offers to deactivate it instead, once the list has
- * been read again.
+ * been read again. While that runs the message stays with its button, which has the focus (Q-UX-1).
  */
-defineProps<{
+const props = defineProps<{
   changes: Pick<RecordChanges, 'busy' | 'message' | 'dismiss'>;
   actions?: { readonly deactivateInstead: { readonly value: (() => Promise<void>) | undefined } };
 }>();
 const { t } = useText();
+const messageId = useId();
+/** The message whose offer the user has taken, until that is done: the change itself takes the message away at once. */
+const accepted = shallowRef<string>();
+const message = computed(() => props.changes.message.value ?? accepted.value);
+
+function dismiss(): void {
+  accepted.value = undefined;
+  props.changes.dismiss();
+}
+
+function deactivate(): Promise<void> {
+  return keepingFocus(async () => {
+    accepted.value = props.changes.message.value;
+    try {
+      await props.actions?.deactivateInstead.value?.();
+    } finally {
+      accepted.value = undefined;
+    }
+  }, () => (props.changes.message.value === undefined ? undefined : messageId));
+}
 </script>
 
 <template>
-  <UiMessage v-if="changes.message.value !== undefined" :dismiss-label="t('web.list.dismiss')"
-    @dismiss="changes.dismiss()">
-    <span class="record-message">
-      <span>{{ changes.message.value }}</span>
-      <UiButton v-if="actions?.deactivateInstead.value !== undefined" variant="secondary"
-        :label="t('web.record.deactivate')" :disabled="changes.busy.value" @click="actions.deactivateInstead.value()" />
+  <UiMessage v-if="message !== undefined" :dismiss-label="t('web.list.dismiss')" @dismiss="dismiss">
+    <span :id="messageId" class="record-message" tabindex="-1">
+      <span>{{ message }}</span>
+      <UiButton v-if="accepted !== undefined || actions?.deactivateInstead.value !== undefined" variant="secondary"
+        :label="t('web.record.deactivate')" :busy="accepted !== undefined" :blocked="changes.busy.value"
+        @click="deactivate" />
     </span>
   </UiMessage>
 </template>
