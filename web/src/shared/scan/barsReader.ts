@@ -48,7 +48,8 @@ const MIN_SPREAD = 1 / 8;
 const MIN_BARS = 31;
 /**
  * An edge may lie so many modules from its place. Measured: honest ones 0.06, 99 of 100 below 0.33; those of a digit that a
- * scratch made from 0.62, except where the scratch has exactly the width that the other digit needs.
+ * scratch made mostly from 0.62, but down to 0.37 in the smaller picture. A scratch that has exactly the width which another
+ * digit needs cannot be seen this way.
  */
 const MAX_MISFIT = 0.4;
 /** A row is judged in areas of so many pixels, */
