@@ -1,9 +1,10 @@
 import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import { renderApp } from '@/test/app';
+import { describe, expect, it, vi } from 'vitest';
+import { renderApp, settle } from '@/test/app';
 import { routeIs } from '@/test/events';
 import { problemResponse, testUser } from '@/test/fakeServer';
+import { expectBusyWithFocus, expectReady } from '@/test/pageActions';
 import { reportedMissingKeys } from '@/shared/i18n';
 
 const UNREACHABLE = 'The server cannot be reached.';
@@ -55,6 +56,37 @@ describe('start without a reachable server (F1)', () => {
     await routeIs(router, (route) => expect(route.fullPath).toBe('/does/not/exist?x=1'));
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'User menu of Alex' })).toBeInTheDocument();
+  });
+
+  it('F1, Q-UX-1: while "try again" runs the page stays and its button has the focus, also when it fails again', async () => {
+    const answers: ((response: Response) => void)[] = [];
+    let first = true;
+    const { server } = await renderApp('/', { user: testUser({ displayName: 'Alex' }), before: (fake) => {
+      fake.on('GET', '/api/v1/me', () => {
+        if (first) {
+          first = false;
+          return offline();
+        }
+        return new Promise((resolve) => answers.push(resolve));
+      });
+    } });
+    const retry = () => screen.getByRole('button', { name: 'Try again' });
+    const press = async (attempts: number) => {
+      await userEvent.setup().click(retry());
+      await vi.waitFor(() => expect(answers).toHaveLength(attempts));
+      await settle();
+      expect(screen.getByRole('heading', { name: UNREACHABLE })).toBeInTheDocument();
+      expectBusyWithFocus(retry());
+    };
+    await press(1);
+    answers[0]?.(htmlBadGateway());
+    await vi.waitFor(() => expectReady(retry()));
+    expect(retry()).toHaveFocus();
+    await press(2);
+    answers[1]?.(new Response(JSON.stringify(server.user), { headers: { 'Content-Type': 'application/json' } }));
+    expect(await screen.findByRole('button', { name: 'User menu of Alex' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: UNREACHABLE })).toBeNull();
+    await vi.waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
   it('F1: only 401 means "not signed in": the sign-in page with the server texts', async () => {

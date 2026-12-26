@@ -10,15 +10,23 @@ export const useStartupStore = defineStore('startup', () => {
   const failedTarget = ref<string | null>(null);
   const failed = computed(() => failedTarget.value !== null);
 
+  let failures = 0;
   function fail(target: string): void {
+    failures += 1;
     failedTarget.value = target;
   }
 
-  /** Tries the requested page again; the router's guard starts over. */
+  /**
+   * Tries the requested page again; the router's guard starts over. The failure stays shown until the page is there, or
+   * the button pressed would go with it and leave an empty page without the focus (Q-UX-1).
+   */
   async function retry(router: Router): Promise<void> {
     const target = failedTarget.value ?? '/';
-    failedTarget.value = null;
+    const before = failures;
     await router.replace(target);
+    if (failures === before) {
+      failedTarget.value = null;
+    }
   }
 
   return { failed, fail, retry };
