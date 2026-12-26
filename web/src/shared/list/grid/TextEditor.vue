@@ -18,7 +18,7 @@ const text = ref(props.typed ?? before);
 
 const editor = useCellEditor(field, () => (text.value === before ? loaded
   : parseCell(props.column, text.value, props.language)), emit);
-const { style, place } = usePopupPlace(() => field.value?.closest('td'));
+const { style, place } = usePopupPlace(() => field.value?.closest('td'), () => props.place);
 
 function breakLine(event: KeyboardEvent): void {
   const area = field.value;

@@ -14,6 +14,7 @@ import { refusedPicture } from '@/test/masterData/pictures';
 import { installNamedRecords, refusedName } from '@/test/masterData/recordsServer';
 import { household as shops, installStoresServer, type StoresState } from '@/test/stores/storesServer';
 import { installBulkChange } from './bulkChangeServer';
+import { installProductFile } from './importServer';
 import { contextOf, follow, pathBetween, storedAmount } from '@/test/units/resolution';
 import { installUnitsServer, type ConversionOwners, type StoredUnit } from '@/test/units/unitsServer';
 import {
@@ -357,6 +358,7 @@ export function installProductsServer(server: FakeServer, state: ProductsState):
     },
   });
   installPictures(server, state, response, nextId);
+  installProductFile(server, PRODUCTS_PATH, state, { defaults: DEFAULTS, violations, violationsAfterName, store: stored, warningsOf, nextId });
   installBulkChange(server, PRODUCTS_PATH, { products: () => state.products, violations, violationsAfterName, store: stored,
     changed: (id) => followProduct(barcodes, id), response });
   return state;

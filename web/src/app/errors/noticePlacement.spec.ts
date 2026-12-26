@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
 import { testUser } from '@/test/fakeServer';
 import { confirm } from '@/shared/composables/confirmation';
+import { clearPageNotices, showPageNotice } from '@/shared/composables/pageNotices';
 import { textKey } from '@/shared/i18n';
 import { LAYER, NOTICE_AREA_HEIGHT } from '@/shared/ui';
 
@@ -108,5 +109,16 @@ describe('placement of the notices (W00, H6)', () => {
     expect(document.documentElement.style.getPropertyValue(NOTICE_AREA_HEIGHT)).toBe('97px');
     app.view.unmount();
     expect(document.documentElement.style.getPropertyValue(NOTICE_AREA_HEIGHT)).toBe('');
+  });
+
+  it('W00.7: a notice that something went well looks different from a failure and does not interrupt; a failure is the default', async () => {
+    await renderApp('/', { user: testUser() });
+    showPageNotice({ key: textKey('web.products.bulk.import.left.done'), args: [] }, 'information');
+    showPageNotice({ key: textKey('web.products.bulk.import.left.nothing'), args: [] });
+    const good = (await screen.findByText('The CSV file of products was imported.')).closest('[role]');
+    const bad = screen.getByText(/^The CSV file of products was not imported/).closest('[role]');
+    expect([good?.getAttribute('role'), bad?.getAttribute('role')]).toEqual(['status', 'alert']);
+    expect(good?.className).not.toBe(bad?.className);
+    clearPageNotices();
   });
 });

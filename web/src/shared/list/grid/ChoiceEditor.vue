@@ -71,7 +71,7 @@ function chosen(ending: CellEnding): GridValue {
 }
 
 const editor = useCellEditor(field, chosen, emit);
-const { style } = usePopupPlace(() => field.value?.closest('td'));
+const { style } = usePopupPlace(() => field.value?.closest('td'), () => props.place);
 
 function onInput(event: Event): void {
   touched.value = true;

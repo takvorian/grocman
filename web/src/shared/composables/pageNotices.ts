@@ -13,8 +13,12 @@ export interface PageMessage {
   readonly server?: { readonly language: string; readonly foreign: TextKey };
 }
 
+/** What a notice is: a `failure` (or what must be looked at) is an alert, `information` that all went well is not. */
+export type NoticeKind = 'failure' | 'information';
+
 export interface PageNotice {
   readonly id: number;
+  readonly kind: NoticeKind;
   readonly message: PageMessage;
 }
 
@@ -25,8 +29,8 @@ let nextId = 1;
  * W00.7: says in the notice area, which is there on every page, what the page that started an action cannot say any
  * more, because the user left it before the answer. Everything else is said where it happened.
  */
-export function showPageNotice(message: PageMessage): void {
-  notices.value = [...notices.value, { id: nextId, message }];
+export function showPageNotice(message: PageMessage, kind: NoticeKind = 'failure'): void {
+  notices.value = [...notices.value, { id: nextId, kind, message }];
   nextId += 1;
 }
 

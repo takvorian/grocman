@@ -14,6 +14,8 @@ export interface CellEditorProps<Row> {
   language: CellLanguage;
   /** The character that opened the editor; it replaces the value. */
   typed?: string | undefined;
+  /** Where its row stands: another number, and what it unfolds must move. */
+  place?: number | undefined;
 }
 
 export interface CellEditorEvents {
@@ -34,13 +36,13 @@ function endingMove(event: KeyboardEvent): EditMove | undefined {
 
 /**
  * How the input is kept: `confirmed` by a key or a chosen option, `left` by going elsewhere, `interrupted` when the
- * editor was taken from the user (its row left the page or moved, the window lost the focus).
+ * editor was taken from the user (its row left the page, the window lost the focus).
  */
 export type CellEnding = 'confirmed' | 'left' | 'interrupted';
 
 /**
  * How the editing of a cell ends, once: Enter and Tab keep the value and move on, Escape drops it, and any other end
- * keeps it as well, so that no input is lost.
+ * keeps it as well, so that no input is lost; the table says what it cannot take because the row has left the page.
  */
 export function useCellEditor(field: Readonly<Ref<HTMLElement | null>>, value: (ending: CellEnding) => GridValue, emit: {
   (event: 'commit', value: GridValue, move: EditMove): void;

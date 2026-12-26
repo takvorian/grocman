@@ -2,8 +2,8 @@ import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef 
 import {
   api, call, ErrorCode, isApiError, requestTimeout, type ApiError, type ProductPatchRequest,
 } from '@/api';
-import { confirm } from '@/shared/composables/confirmation';
-import { isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
+import { confirm, type ConfirmationRequest } from '@/shared/composables/confirmation';
+import { isAnswerLost, isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import { serverFieldMessage, type StoredFieldMessage, type StoredText } from '@/shared/form';
 import { toApiNumber } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -30,6 +30,8 @@ export type SaveOutcome =
   | { kind: 'saved'; products: number; left: number; warnings: readonly SavedWarnings[] }
   /** Nothing was saved. `stepwise`: the server found it, and may find more once this is corrected. */
   | { kind: 'refused'; reasons: readonly StoredText[]; stepwise: boolean;
+    /** Someone else has changed products, and the table shows their state now. */
+    outdated?: true;
     /** Products someone else has changed whose current state could not be read. */
     unread?: readonly number[] };
 
@@ -154,7 +156,7 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
     const args = [{ number: ids.length }];
     try {
       await readAgain(ids);
-      return { kind: 'refused', stepwise: true,
+      return { kind: 'refused', stepwise: true, outdated: true,
         reasons: [{ key: textKey('web.products.bulk.conflict'), args }, ...others] };
     } catch (error) {
       if (!isApiError(error)) {
@@ -202,17 +204,35 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
         await refused(error, rows, language);
         return;
       }
+      if (isAnswerLost(error)) {
+        edits.unanswered(states);
+      }
       readAgainAfterLostAnswer(error, () => readAfterLostAnswer(rows.map(({ id }) => id)));
       throw error;
     }
   }
 
+  /** Whose values are at stake: those of others, and those of which nobody knows since a save got no answer. */
+  function overwriteQuestion(overwritten: number, unsure: number, all: number): Pick<ConfirmationRequest, 'title' | 'message' | 'args'> {
+    const title = overwritten === unsure ? textKey('web.products.bulk.overwrite.unsureTitle') : textKey('web.products.bulk.overwrite.title');
+    const theirs = { number: overwritten - unsure };
+    const steps = [{ number: edits.conflictCount.value }, { number: MAX_PRODUCTS }, { number: all }];
+    if (all > MAX_PRODUCTS) {
+      return unsure === 0 ? { title, message: textKey('web.products.bulk.overwrite.messageFirst'), args: [theirs, ...steps] }
+        : { title, message: textKey('web.products.bulk.overwrite.unsureFirst'), args: [theirs, ...steps, { number: unsure }] };
+    }
+    return unsure === 0 ? { title, message: textKey('web.products.bulk.overwrite.message'), args: [theirs] }
+      : theirs.number === 0 ? { title, message: textKey('web.products.bulk.overwrite.unsure'), args: [{ number: unsure }] }
+        : { title, message: textKey('web.products.bulk.overwrite.both'), args: [theirs, { number: unsure }] };
+  }
+
   /** What the user must know before a save that goes through: whose values it overwrites, and how much it saves. */
   async function mayStart(states: readonly RowState<Product>[], all: number): Promise<boolean> {
     const overwritten = states.reduce((sum, { conflicts }) => sum + conflicts.size, 0);
+    const unsure = states.reduce((sum, { doubts }) => sum + doubts.size, 0);
     return (overwritten === 0 || await confirm({
-      title: textKey('web.products.bulk.overwrite.title'), message: textKey('web.products.bulk.overwrite.message'),
-      args: [{ number: overwritten }], confirm: textKey('web.products.bulk.overwrite.confirm'),
+      ...overwriteQuestion(overwritten, unsure, all),
+      confirm: textKey('web.products.bulk.overwrite.confirm'),
       cancel: textKey('web.form.keepEditing'), destructive: true,
     })) && (all <= MAX_PRODUCTS || await confirm({
       title: textKey('web.products.bulk.tooMany.title'), message: textKey('web.products.bulk.tooMany.message'),

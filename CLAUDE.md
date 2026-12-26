@@ -624,6 +624,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   whatever wrote the cell (undo included); own input that such a value rules out is listed, never sent and never dropped
   silently. Copy and paste are exact inverses (multi-line texts and names with separators are quoted). Example
   `features/products/ProductBulkView.vue`, demo `src/test/demo/DemoGridView.vue`.
+- In the editable table the active cell, the selection and an open editor belong to their row and column by key
+  (`shared/list/grid/activeCell.ts`), never to a position: rows that arrive move no input to another record; when the
+  row leaves the page no cell is active, keys go nowhere until the user chooses one, and what was typed in an open
+  editor is named, not entered. The base of an input is the row state its cell showed when editing began, whatever was
+  read meanwhile; an input equal to the value read again is done; a cell whose save got no answer and that does not hold
+  the own value afterwards is a conflict with a wording of its own, which never claims that someone else changed it. The
+  bulk page of the products (W06.5, D48) exports and imports through the server (`features/products/bulkTransfer.ts`,
+  `callForFile`): the export asks for the query whose rows the table shows; the import reads the file once, checks it
+  with `dryRun`, repeats the check right before importing, is refused while the table has open changes, and from the
+  press of "Import" to its answer is one running save that leaving waits for. What a page the user has left reports goes
+  through `showPageNotice(message, kind)`: `failure` (the default, an alert) or `information` (polite) for a success.
 - Creating a product (W05, D45) is one page, `features/products/ProductCreation.vue` (route `products/new`, and as a
   dialog above any other page through `createProductInDialog({ name, barcode })` from
   `@/shared/composables/productCreation`: the caller keeps its state and gets the new product, an existing one the

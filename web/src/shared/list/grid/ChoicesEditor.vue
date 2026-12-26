@@ -27,7 +27,7 @@ if (props.typed !== undefined) {
 }
 
 const editor = useCellEditor(field, () => chosen.value ?? loaded, emit);
-const { style } = usePopupPlace(() => field.value?.closest('td'));
+const { style } = usePopupPlace(() => field.value?.closest('td'), () => props.place);
 
 function toggle(index: number): void {
   const id = options.value[index]?.value;
