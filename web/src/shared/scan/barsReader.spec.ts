@@ -42,6 +42,14 @@ describe('rather no barcode than a wrong one (W04.4, W05.1, W27.1, FM-P-4)', () 
     expect(readCodes(savedPicture(name))).toEqual([]);
   });
 
+  it('FM-P-4: a scratched Code 128 whose check character fits by chance is none: its characters are not equally wide', () => {
+    const scratch: Damage = (shade, across) => (across >= 0.34 && across <= 0.3605 ? 215 : shade);
+    const view = { width: 800, height: 200, x: 400, y: 100, angle: 0.03, module: 3.75, blur: 0, noise: 4 };
+    const bars = code128('0W05995CO2K03K'); // was read as 0W05lB5CO2K03K
+    expect(readCodes(pictureOf(bars, { ...view, damage: scratch }, new Chance(10)))).toEqual([]);
+    expect(readCodes(pictureOf(bars, view, new Chance(10)))).toEqual(['0W05995CO2K03K']);
+  });
+
   it.each([['EAN-13', EAN_13, ean13(EAN_13)], ['EAN-8', EAN_8, ean8(EAN_8)]])(
     'FM-P-4: %s counts only while every edge of its bars is near its place', (_format, code, bars) => {
       const pixels = 5; // per module

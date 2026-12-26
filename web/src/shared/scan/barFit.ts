@@ -1,4 +1,6 @@
+import type BitArray from '@zxing/library/es2015/core/common/BitArray';
 import AbstractUPCEANReader from '@zxing/library/es2015/core/oned/AbstractUPCEANReader';
+import Code128Reader from '@zxing/library/es2015/core/oned/Code128Reader';
 
 const L_PATTERNS = AbstractUPCEANReader.L_PATTERNS;
 const EAN_13_LENGTH = 13;
@@ -9,7 +11,7 @@ const [SIDE, MIDDLE] = [[1, 1, 1], [1, 1, 1, 1, 1]];
 const SMOOTH_DEGREE = 3;
 
 /** The widths of all bars and gaps an EAN-13 or EAN-8 must have, in modules. */
-function widthsOf(text: string): number[] {
+export function eanWidths(text: string): number[] {
   const isLong = text.length === EAN_13_LENGTH;
   const digits = [...(isLong ? text.slice(1) : text)].map(Number);
   const mirrored = isLong ? MIRRORED[Number(text[0])] ?? 0 : 0;
@@ -19,6 +21,31 @@ function widthsOf(text: string): number[] {
     return index < half && (mirrored >> (half - 1 - index)) % 2 === 1 ? pattern.reverse() : pattern;
   });
   return [SIDE, ...bars.slice(0, half), MIDDLE, ...bars.slice(half), SIDE].flat();
+}
+
+/** What the reader uses itself; its types keep it private. */
+const CODE_128 = Code128Reader as unknown as {
+  readonly CODE_PATTERNS: readonly ArrayLike<number>[];
+  decodeCode(row: BitArray, counters: Int32Array, from: number): number;
+};
+const CODE_128_STOP = 106;
+const EDGES_PER_CHARACTER = 6;
+
+/**
+ * The widths of all bars and gaps of a Code 128 whose first bar is the next from `from`, in modules: its characters are read
+ * once more, one after another, as the reader did it. The reader does not ask whether each is as wide as the
+ * others.
+ */
+export function code128Widths(row: BitArray, from: number): number[] {
+  const widths: number[] = [];
+  const counters = new Int32Array(EDGES_PER_CHARACTER);
+  let at = row.getNextSet(Math.max(0, Math.floor(from)));
+  for (let character = -1; character !== CODE_128_STOP;) {
+    character = CODE_128.decodeCode(row, counters, at); // throws when there is none
+    widths.push(...Array.from(CODE_128.CODE_PATTERNS[character] ?? []));
+    at += counters.reduce((sum, width) => sum + width, 0);
+  }
+  return widths;
 }
 
 /**
@@ -44,15 +71,15 @@ const without = (values: readonly number[], part: readonly number[]): number[] =
 };
 
 /**
- * FM-P-4: how far, in modules, an edge between `from` and `to` lies from where the code read there must have it; infinite if
- * their number is another. The library accepts bars that are far from fitting: a scratch over the whole height of a code
+ * FM-P-4: how far, in modules, an edge between `from` and `to` lies from where bars and gaps of these `widths` have it;
+ * infinite if their number is another. The library accepts bars that are far from fitting: a scratch over the whole height of a code
  * makes one digit into another, the same in every row. What a slanted view or a bottle does to the distances is smooth
  * along the code and taken off first (least squares).
  */
-export function misfitOf(text: string, depths: Float32Array, from: number, to: number, module: number): number {
+export function misfitOf(widths: readonly number[], depths: Float32Array, from: number, to: number, module: number): number {
   const edges = edgesIn(depths, from, to);
   const places = [0];
-  widthsOf(text).forEach((width, index) => places.push((places[index] ?? 0) + width));
+  widths.forEach((width, index) => places.push((places[index] ?? 0) + width));
   if (edges.length !== places.length) {
     return Infinity;
   }

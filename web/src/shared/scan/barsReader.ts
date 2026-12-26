@@ -6,7 +6,7 @@ import EAN13Reader from '@zxing/library/es2015/core/oned/EAN13Reader';
 import EAN8Reader from '@zxing/library/es2015/core/oned/EAN8Reader';
 import ITFReader from '@zxing/library/es2015/core/oned/ITFReader';
 import type OneDReader from '@zxing/library/es2015/core/oned/OneDReader';
-import { misfitOf } from './eanFit';
+import { code128Widths, eanWidths, misfitOf } from './barFit';
 import type { GreyPicture } from './greyPicture';
 import { ITF_LENGTH, isItf14 } from './itf14';
 
@@ -28,8 +28,8 @@ interface BarFormat {
   /** The light modules the standard demands before and after the code. */
   readonly quiet: readonly [number, number];
   readonly isValid?: (text: string) => boolean;
-  /** Whether the edges of the bars are compared with those the text must have. */
-  readonly isFitted?: boolean;
+  /** The widths of bars and gaps the code must have, to compare the row with them; it begins behind `from`. */
+  readonly widthsOf?: (text: string, row: BitArray, from: number) => readonly number[];
 }
 
 /** The rows read lie so many pixels apart: enough of them in a small code, not too many for a slow device. */
@@ -77,15 +77,16 @@ function barsBetween(row: BitArray, from: number, to: number): number {
 const HINTS = new Map<DecodeHintType, unknown>([[DecodeHintType.ALLOWED_LENGTHS, [ITF_LENGTH]]]);
 /** A UPC-A is an EAN-13 that begins with 0. The library asks for three light modules around an EAN-13 itself. */
 const FORMATS: readonly BarFormat[] = [
-  { reader: new EAN13Reader(), ends: [1.5, 1.5], modulesPerBar: 92 / 57, quiet: [3, 3], isFitted: true },
-  { reader: new EAN8Reader(), ends: [1.5, 1.5], modulesPerBar: 64 / 41, quiet: [7, 7], isFitted: true },
-  { reader: new Code128Reader(), ends: [5.5, 7.5], modulesPerBar: 11 / 6, quiet: [10, 10] },
+  { reader: new EAN13Reader(), ends: [1.5, 1.5], modulesPerBar: 92 / 57, quiet: [3, 3], widthsOf: eanWidths },
+  { reader: new EAN8Reader(), ends: [1.5, 1.5], modulesPerBar: 64 / 41, quiet: [7, 7], widthsOf: eanWidths },
+  { reader: new Code128Reader(), ends: [5.5, 7.5], modulesPerBar: 11 / 6, quiet: [10, 10],
+    widthsOf: (_text, row, from) => code128Widths(row, from) },
   { reader: new ITFReader(), ends: [4, 5], modulesPerBar: 18 / 10, quiet: [9, 9], // a frame around it may stand close
     isValid: isItf14 },
 ];
 
 /** What one reader finds in a row read from left to right, with the light around it that its format demands. */
-function readingOf({ reader, ends, modulesPerBar, quiet, isValid, isFitted }: BarFormat, row: BitArray, depths: Float32Array,
+function readingOf({ reader, ends, modulesPerBar, quiet, isValid, widthsOf }: BarFormat, row: BitArray, depths: Float32Array,
   rowNumber: number): RowReading | undefined {
   try {
     const result = reader.decodeRow(rowNumber, row, HINTS);
@@ -95,8 +96,9 @@ function readingOf({ reader, ends, modulesPerBar, quiet, isValid, isFitted }: Ba
     const [start, end] = [left - ends[0] * module, right + ends[1] * module];
     const isAlone = isLight(row, start - quiet[0] * module, start - QUIET_TOLERANCE * module)
       && isLight(row, end + QUIET_TOLERANCE * module, end + quiet[1] * module);
-    const fits = isFitted !== true || misfitOf(text, depths, start - module, end + module, module) <= MAX_MISFIT;
-    return isAlone && fits && (isValid?.(text) ?? true) ? { text, format: result.getBarcodeFormat(), row: rowNumber, width: end - start }
+    const fits = (): boolean => widthsOf === undefined
+      || misfitOf(widthsOf(text, row, start - module), depths, start - module, end + module, module) <= MAX_MISFIT;
+    return isAlone && fits() && (isValid?.(text) ?? true) ? { text, format: result.getBarcodeFormat(), row: rowNumber, width: end - start }
       : undefined;
   } catch { // how the library says that there is nothing
     return undefined;

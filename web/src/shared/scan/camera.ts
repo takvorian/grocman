@@ -51,7 +51,7 @@ const NOT_ALLOWED = 'NotAllowedError';
 
 /** Browsers offer a camera only to pages from https or localhost; elsewhere nothing of it is shown. */
 export function isCameraOffered(): boolean {
-  return window.isSecureContext;
+  return  window.isSecureContext;
 }
 
 /** What the browser says about the permission after a refusal; one that cannot say counts as "does not ask again". */
