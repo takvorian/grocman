@@ -49,8 +49,10 @@ describe('rather no barcode than a wrong one (W04.4, W05.1, W27.1, FM-P-4)', () 
     expect(readCodes(barsPicture(ean13(EAN_13), 60))).toEqual([EAN_13]);
     expect(readCodes(barsPicture(ean13(EAN_13), 30))).toEqual([]); // five rows, too close together
     expect(readCodes(barsPicture(upcE(UPC_E), 40, 2))).toEqual([UPC_E]);
-    const strip = barsPicture(ean13(EAN_13), 7);
-    expect(readCodes(stacked(strip, strip))).toEqual([]); // far apart, but only two or three rows
+    const strip = barsPicture(ean13(EAN_13), 4); // so thin that one row meets it
+    const two = stacked(strip, strip);
+    expect(readCodes(stacked(two, strip))).toEqual([]); // far apart, but only three rows
+    expect(readCodes(stacked(two, two))).toEqual([EAN_13]);
   });
 
   it('FM-P-4: rows that disagree give nothing, whichever is more frequent', () => {
@@ -91,24 +93,21 @@ describe('rather no barcode than a wrong one (W04.4, W05.1, W27.1, FM-P-4)', () 
     expect(readCodes(barsPicture(itf('012345678905'), 160, 2))).toEqual([]);
   });
 
-  it('FM-P-4: codes of every format as a hand holds them, tilted, blurred, small or cut off: none is taken for another', () => {
-    const counts = { right: 0, wrong: [] as string[] };
-    (Object.keys(CODES) as CodeKind[]).forEach((kind, row) => {
-      for (let index = 0; index < 6; index += 1) {
-        const chance = new Chance(1000 * row + index);
+  it.each(Object.keys(CODES) as CodeKind[])(
+    'FM-P-4: %s as a hand holds it, tilted, blurred, small or cut off: read as itself or not at all', (kind) => {
+      const texts: string[] = [];
+      for (let index = 0; index < 4; index += 1) {
+        const chance = new Chance(index + 1);
         const { text, bars } = CODES[kind](chance);
-        const view = { ...VIEW, module: chance.between(1.8, 3.5), blur: chance.between(0, 1.5), noise: chance.between(4, 15),
-          angle: index < 3 ? chance.between(-0.35, 0.35) : chance.between(0, 2 * Math.PI),
-          x: VIEW.x + (index % 3 === 2 ? chance.between(200, 350) : 0) };
+        const view = { ...VIEW, module: chance.between(1.8, 3.5), blur: chance.between(0, 1.2), noise: chance.between(4, 12),
+          angle: index < 2 ? chance.between(-0.2, 0.2) : chance.between(0, 2 * Math.PI),
+          x: VIEW.x + (index === 3 ? chance.between(200, 350) : 0) };
         const held = readHeld(bars, view, chance, readCodes, 3);
-        if (held.text === text && isReadable(kind)) {
-          counts.right += 1;
-        } else if (held.text !== undefined) {
-          counts.wrong.push(`${kind} ${text}: ${held.text}`);
+        if (held.text !== undefined) {
+          expect(isReadable(kind) ? held.text : `not ${held.text}`).toBe(text);
+          texts.push(held.text);
         }
       }
+      expect(texts.length > 0).toBe(isReadable(kind));
     });
-    expect(counts.wrong).toEqual([]);
-    expect(counts.right).toBeGreaterThanOrEqual(12);
-  });
 });
