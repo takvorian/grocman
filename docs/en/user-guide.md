@@ -59,10 +59,10 @@ To be written with milestone M8.
 
 ### W04 Food – detail
 
-The page of a food shows its name, its tags and, in tabs, everything that belongs to it. The number beside a tab says how
-many entries it has. "Copy" opens a new food with the same master data, without picture, barcodes, stock and label text;
-where data came from a barcode service, that is recorded for the copy too. If that fails, the page says so and offers to
-try again; it cannot be made up for once the original has been deleted.
+The page of a food shows its name, its tags and, in tabs, everything that belongs to it. The number beside a tab says
+how many entries it has. "Copy" opens a new food with the same master data, without picture, conversions, barcodes,
+state changes, prices, stock and label text; where data came from a barcode service, that is recorded for the copy too.
+If that fails, the page says so and offers to try again; it cannot be made up for once the original has been deleted.
 
 - **Master data.** All fields and the picture. If data or picture came from a barcode service, a small block at the end
   names the service, the day and the licence, with links to their pages.
@@ -103,7 +103,7 @@ the store, the last price and a note. A food can have several barcodes, for exam
 - **Adding one.** "Add barcode" opens the dialog. Type the barcode, or scan it with a hand scanner: it may be scanned
   wherever the focus is, and the next scan replaces it. When you press Enter or leave the field, and after every scan, the
   page looks whether one of your foods already has the barcode. Barcode services are not asked here; they are when you
-  create a food (W05). Enter never saves, only "Save" does.
+  create a food (W05). Enter in a field never saves.
 - **"This barcode belongs to …".** A barcode belongs to one food only. The dialog names the food that has it, and a link
   leads there. To move the barcode, delete it there first. Upper and lower case make no difference, and a
   barcode of 12 digits is the same one with one or two zeros in front. The code of a printed QR label is not a barcode

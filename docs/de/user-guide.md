@@ -61,9 +61,9 @@ Wird mit Meilenstein M8 geschrieben.
 
 Die Seite eines Lebensmittels zeigt seinen Namen, seine Kennzeichen und in Reitern alles, was dazugehört. Die Zahl an
 einem Reiter sagt, wie viele Einträge er hat. „Kopieren“ öffnet ein neues Lebensmittel mit denselben Stammdaten, ohne
-Bild, Barcodes, Bestand und Kurztext; stammen Daten von einem Barcode-Dienst, wird das auch für die Kopie festgehalten.
-Gelingt das nicht, sagt es die Seite und bietet einen neuen Versuch an; ist das Original gelöscht, lässt es sich nicht
-mehr nachholen.
+Bild, Umrechnungen, Barcodes, Zustandswechsel, Preise, Bestand und Kurztext; stammen Daten von einem Barcode-Dienst,
+wird das auch für die Kopie festgehalten. Gelingt das nicht, sagt es die Seite und bietet einen neuen Versuch an; ist
+das Original gelöscht, lässt es sich nicht mehr nachholen.
 
 - **Stammdaten.** Alle Felder und das Bild. Stammen Daten oder Bild von einem Barcode-Dienst, nennt ein kleiner Block am
   Ende den Dienst, den Tag und die Lizenz, mit Links zu deren Seiten.
@@ -110,7 +110,7 @@ haben, zum Beispiel für Packungen verschiedener Größe.
   Handscanner: Das geht, wo immer der Fokus steht, und der nächste Scan ersetzt ihn. Wenn Sie die Eingabetaste drücken
   oder das Feld verlassen und nach jedem Scan sieht die Seite nach, ob eines Ihrer Lebensmittel den Barcode schon hat.
   Barcode-Dienste werden hier nicht gefragt, sondern beim Anlegen eines Lebensmittels (W05). Die Eingabetaste speichert
-  nie, das tut nur „Speichern“.
+  in keinem Feld.
 - **„Dieser Barcode gehört zu …“.** Ein Barcode gehört nur zu einem Lebensmittel. Der Dialog nennt das Lebensmittel, das
   ihn hat, und ein Link führt dorthin. Soll der Barcode umziehen, löschen Sie ihn zuerst dort. Groß- und
   Kleinschreibung machen keinen Unterschied, und ein Barcode aus 12 Ziffern ist mit einer oder zwei Nullen davor
