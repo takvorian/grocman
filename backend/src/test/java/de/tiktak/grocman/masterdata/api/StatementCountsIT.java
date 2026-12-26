@@ -41,8 +41,8 @@ class StatementCountsIT {
     private static final String CONVERSIONS = "/api/v1/unit-conversions";
     private static final int FEW = 2;
     private static final int MANY = 12;
-    /** What a bulk change needs besides one update per product, however many there are. */
-    private static final int BULK_STATEMENTS = 19;
+    /** What a bulk change needs besides one update per product, however many; two of them count the uses in the stock. */
+    private static final int BULK_STATEMENTS = 21;
 
     /** The latest days, the last price of each, these prices, and the conversions per scope. */
     private static final int LAST_PRICE_STATEMENTS = 6;
