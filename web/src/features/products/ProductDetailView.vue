@@ -3,6 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
 import { isFocusLost } from '@/shared/composables/focusReturn';
+import { useRecordTitle } from '@/shared/composables/pageState';
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { RecordUnavailable } from '@/shared/form';
 import { useFormat } from '@/shared/format';
@@ -14,7 +15,9 @@ import { useProductEntries } from './productEntries';
 import {
   NEW_PRODUCT, PRODUCT_LABELS, productBody, productRules, productValues, type ProductForm,
 } from './productForm';
+import { useProductLabelText } from './productLabelText';
 import type { ProductPage } from './productPage';
+import PartsLeft from './PartsLeft.vue';
 import { deleteProduct, loadProduct, updateProduct, type Product } from './productsApi';
 import { PRODUCT_TABS } from './productTabs';
 import ProductTags from './ProductTags.vue';
@@ -88,6 +91,7 @@ const current = computed(() => (product.value !== undefined && newest.value !== 
   && newest.value.version > product.value.version ? newest.value : product.value));
 const choices: ProductChoices | undefined = canWrite ? useProductChoices(() => panel.form, () => product.value)
   : undefined;
+useRecordTitle(() => current.value?.name);
 /** W04.1: the numbers in the tabs; saving the product can change them, as its units decide on conversions (FM-P-4). */
 const entries = useProductEntries(routed.id);
 watch(() => current.value?.version, (version) => {
@@ -96,16 +100,23 @@ watch(() => current.value?.version, (version) => {
   }
 });
 
+/** The product was changed beside the form, which keeps its input. */
+function takeOwnChange(before: Product, saved: Product): void {
+  newest.value = saved;
+  panel.handle.takeOwnChange(before, saved);
+}
+const labelText = useProductLabelText({ changes, newest: () => current.value, read, saved: takeOwnChange, refresh });
+
 const actions = useRecordActions<Product>({
   chosen: {
     async dropDeleted() {
       panel.handle.discardInput();
+      labelText.discardAll();
       await router.push({ name: ProductsRoute.LIST });
     },
     takeOwnChanges([before], [saved]) {
       if (before !== undefined && saved !== undefined) {
-        newest.value = saved;
-        panel.handle.takeOwnChange(before, saved);
+        takeOwnChange(before, saved);
       }
     },
   },
@@ -142,7 +153,7 @@ watch(tab, (now) => {
   changedTab ||= now !== openedWith;
 }, { flush: 'sync' });
 const page: ProductPage = {
-  panel, canWrite, choices,
+  panel, canWrite, choices, labelText, refresh,
   entriesChanged: () => void entries.load(),
   arrived(target) {
     if (changedTab && isFocusLost()) {
@@ -163,6 +174,7 @@ const page: ProductPage = {
           :icon="retire.icon" :label="retire.label" :disabled="panel.busy.value" @click="retire.select()" />
       </template>
     </UiPageHeader>
+    <PartsLeft />
     <p v-if="product === undefined || current === undefined">{{ t('web.products.loading') }}</p>
     <div v-else class="product">
       <div v-if="!current.active || current.kind === 'DISH' || current.keys.length > 0" class="product__marks">

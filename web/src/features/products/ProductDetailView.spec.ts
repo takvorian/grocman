@@ -29,13 +29,14 @@ describe('the page of a product (W04.1)', () => {
   it('W04.1, W00.1: name, tags, the tabs with the number of their entries and the path to the page', async () => {
     await renderProduct(1, 'Milk');
     await vi.waitFor(() => expect(screen.getAllByRole('tab').map((tab) => plain(tab.textContent)))
-      .toEqual(['Master data', 'Units & conversions (1)', 'Barcodes (2)']));
+      .toEqual(['Master data', 'Units & conversions (1)', 'Barcodes (2)', 'State changes (0)', 'QR code']));
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Master data');
     expect(within(screen.getByRole('list', { name: 'Tags' })).getByText('Organic')).toHaveStyle({ backgroundColor: '#2E7D32' });
     const path = within(screen.getByRole('navigation', { name: 'Path' }));
     expect(path.getByText('Master data')).toBeInTheDocument();
     expect(path.getByText('Products')).toBeInTheDocument();
-    expect(path.getByText('Product')).toBeInTheDocument();
+    expect(path.getAllByRole('listitem').map((entry) => plain(entry.textContent)))
+      .toEqual(['Master data', 'Products', 'Milk']); // W00.2: the name in place of "Product"
     expect(screen.getByRole('link', { name: 'Products' })).toHaveClass('app-nav__link--active');
   });
 
@@ -650,5 +651,38 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     const arrived = arrivalAt(router, '/products/1/copy');
     await user.click(button('Copy'));
     await arrived;
+  });
+});
+
+describe('the name of the product in the path and in the document title (W00.1, W00.2)', () => {
+  const path = () => within(screen.getByRole('navigation', { name: /^(Path|Pfad)$/ })).getAllByRole('listitem')
+    .map((entry) => plain(entry.textContent));
+
+  it('W00.2, H5: it stands there, follows a saved new name and a language switch, and goes with the page', async () => {
+    const { user, server, router } = await edit(2, 'Flour');
+    expect(path().at(-1)).toBe('Flour');
+    expect(document.title).toBe('Flour – GrocMan');
+    await replace(user, text('Name'), 'Wheat flour');
+    expect(document.title).toBe('Flour – GrocMan'); // what is only typed does not count
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(document.title).toBe('Wheat flour – GrocMan'));
+    expect(path().at(-1)).toBe('Wheat flour');
+    await switchLanguage(server, user, 'Deutsch');
+    expect(path()).toEqual(['Stammdaten', 'Lebensmittel', 'Wheat flour']);
+    expect(document.title).toBe('Wheat flour – GrocMan');
+    const arrived = arrivalAt(router, '/products');
+    void router.push('/products');
+    await arrived;
+    await vi.waitFor(() => expect(document.title).toBe('Lebensmittel – GrocMan'));
+    expect(path().at(-1)).toBe('Lebensmittel');
+  });
+
+  it('W00.2, W00.7: from one product to the next; one that does not exist is "not found", never the last name', async () => {
+    const { router } = await renderProduct(1, 'Milk');
+    await router.push('/products/2');
+    await vi.waitFor(() => expect(document.title).toBe('Flour – GrocMan'));
+    await router.push('/products/999');
+    await vi.waitFor(() => expect(document.title).toBe('Not found – GrocMan'));
+    expect(path().at(-1)).not.toBe('Flour');
   });
 });
