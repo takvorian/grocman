@@ -9,6 +9,8 @@ import type { Product } from './productsApi';
 /** The product refused because it was deleted meanwhile. */
 const UNKNOWN_ID = 'UNKNOWN_ID';
 const CONFLICT_STATUS = 409;
+/** Said at the text, without a choice between two texts. */
+const NOT_SAVED = 'NOT_SAVED';
 
 export interface ProductLabelTextOptions {
   /** The changes beside the form of the page: a save waits for the others, and the form waits for it. */
@@ -18,6 +20,8 @@ export interface ProductLabelTextOptions {
   read: (id: number) => Promise<Product>;
   /** The product was saved: the form goes on with the new version and keeps its input. */
   saved: (before: Product, saved: Product) => void;
+  /** The text to save is that of the product already: an answer was lost. */
+  found: (product: Product) => void;
   /** The page reads the product again. */
   refresh: () => Promise<void>;
 }
@@ -30,7 +34,7 @@ const same = (one: string | undefined, other: string | undefined): boolean => (o
  * the newest version the page knows and changes nothing but the text: input in the form of the master data stays, and a
  * change someone else made there is not overwritten. If someone else changed the label text itself, the user chooses.
  */
-export function useProductLabelText({ changes, newest, read, saved, refresh }: ProductLabelTextOptions):
+export function useProductLabelText({ changes, newest, read, saved, found, refresh }: ProductLabelTextOptions):
   InlineEditing<LabelledProduct, LabelledProduct> {
   /** Another change of the product (the form is saved) has its answer, and with it the version to send. */
   function whenFree(): Promise<void> {
@@ -66,18 +70,35 @@ export function useProductLabelText({ changes, newest, read, saved, refresh }: P
     throw refusal ?? ApiError.aborted();
   }
 
+  /** Changes the text `product` was opened with; `before` is the newest state known, whatever else changed in it. */
+  async function sendOnTopOf(before: Product, product: LabelledProduct, text: string): Promise<Product> {
+    if (same(before.labelText, text.trim())) {
+      found(before); // an answer was lost, but the text had been saved
+      return before;
+    }
+    if (!same(before.labelText, product.labelText)) {
+      throw new ApiError(CONFLICT_STATUS, ErrorCode.CONCURRENT_MODIFICATION, '', []);
+    }
+    try {
+      return await sendNow(before, text);
+    } catch (error) {
+      if (!isApiError(error, ErrorCode.CONCURRENT_MODIFICATION)) {
+        throw error;
+      }
+      void refresh(); // the form without input follows, too
+      const now = await read(product.id);
+      if (now.version === before.version) { // the change itself could not be made, nobody made another one
+        throw new ApiError(error.status, NOT_SAVED, error.detail, []);
+      }
+      return sendOnTopOf(now, product, text);
+    }
+  }
+
   const editing = useInlineEditing<LabelledProduct, LabelledProduct>({
     rules: () => [maxLength(LABEL_TEXT_MAX_LENGTH)],
     async send(product, text) {
       await whenFree();
-      const before = newest();
-      if (before !== undefined && same(before.labelText, text.trim())) {
-        return before; // an answer was lost, but the text had been saved
-      }
-      if (before === undefined || !same(before.labelText, product.labelText)) {
-        throw new ApiError(CONFLICT_STATUS, ErrorCode.CONCURRENT_MODIFICATION, '', []);
-      }
-      return sendNow(before, text);
+      return sendOnTopOf(newest() ?? await read(product.id), product, text);
     },
     async current({ id }) {
       try {

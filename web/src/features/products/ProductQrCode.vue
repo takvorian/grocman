@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { routePermitted } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
 import { productQrCodeUrl } from '@/api';
+import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { showPageNotice } from '@/shared/composables/pageNotices';
 import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
@@ -25,6 +26,8 @@ const messages = useStoredMessages();
 const router = useRouter();
 const session = useSessionStore();
 const LABELS_ROUTE = 'labels';
+/** The product was deleted meanwhile. */
+const UNKNOWN_ID = 'UNKNOWN_ID';
 
 const headingId = useId();
 const head = useTemplateRef<{ heading: HTMLElement | null }>('head');
@@ -40,8 +43,10 @@ const canPrint = computed(() => router.hasRoute(LABELS_ROUTE)
   && routePermitted(router.resolve({ name: LABELS_ROUTE }), (permissions) => session.holdsAny(permissions)));
 const printing = useRecordChanges({ refresh: () => props.page.refresh() });
 const refusal = shallowRef<StoredText>();
-/** The label is on the list, but the user stayed on the page. */
-const isListed = ref(false);
+/** What is said with the way to the list: the label is there but the user stayed, or nobody knows whether it is there. */
+const outcome = ref<'listed' | 'unknown'>();
+const outcomeText = computed(() => (outcome.value === 'unknown' ? t('web.products.qrCode.unknown', [props.product.name])
+  : t('web.products.qrCode.listed', [props.product.name])));
 let isGone = false;
 onBeforeUnmount(() => {
   isGone = true;
@@ -54,7 +59,9 @@ async function addLabel(): Promise<boolean> {
     await addToPrintList([{ productId: id, copies: 1 }]);
     isAdded = true;
   }, {
-    messagesOf: (error, language) => [{ code: error.code, ...reasonOf(error, language, [name]) }],
+    // a product that is gone is said by the page, which reads it again
+    messagesOf: (error, language) => (error.fieldErrors.some(({ code }) => code === UNKNOWN_ID) ? []
+      : [{ code: error.code, ...reasonOf(error, language, [name]) }]),
     show: ([message]) => {
       refusal.value = message;
     },
@@ -62,10 +69,27 @@ async function addLabel(): Promise<boolean> {
   return isAdded;
 }
 
+/** After a lost answer another click could add a second label: the user looks at the list first. */
+function sayUnknown(name: string): void {
+  if (isGone) {
+    showPageNotice({ key: textKey('web.products.qrCode.unknown'), args: [name] });
+  } else {
+    outcome.value = 'unknown';
+  }
+}
+
 async function print(): Promise<void> {
   const { name } = props.product;
-  isListed.value = false;
-  if (!await addLabel()) {
+  outcome.value = undefined;
+  try {
+    if (!await addLabel()) {
+      return;
+    }
+  } catch (error) {
+    if (!isAnswerLost(error)) {
+      throw error;
+    }
+    sayUnknown(name);
     return;
   }
   if (isGone) { // the user has gone on meanwhile
@@ -73,7 +97,7 @@ async function print(): Promise<void> {
     return;
   }
   const isStaying = await router.push({ name: LABELS_ROUTE }) !== undefined;
-  isListed.value = isStaying && !isGone;
+  outcome.value = isStaying && !isGone ? 'listed' : undefined;
 }
 </script>
 
@@ -86,10 +110,11 @@ async function print(): Promise<void> {
     <UiMessage v-if="refusal !== undefined" :dismiss-label="t('web.list.dismiss')" @dismiss="refusal = undefined">
       {{ messages.text(refusal, TRY_AGAIN) }}
     </UiMessage>
-    <UiMessage v-if="isListed" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
-      @dismiss="isListed = false">
+    <UiMessage v-if="outcome !== undefined" :tone="outcome === 'listed' ? 'info' : undefined"
+      :politeness="outcome === 'listed' ? 'polite' : undefined" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="outcome = undefined">
       <span class="product-code__listed">
-        <span>{{ t('web.products.qrCode.listed', [product.name]) }}</span>
+        <span>{{ outcomeText }}</span>
         <RouterLink :to="{ name: LABELS_ROUTE }">{{ t('web.products.qrCode.toLabels') }}</RouterLink>
       </span>
     </UiMessage>

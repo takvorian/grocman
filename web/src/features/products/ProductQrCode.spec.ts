@@ -5,6 +5,7 @@ import { settle } from '@/test/app';
 import { ENTRIES_PATH, PRINT_PATH } from '@/test/labels/labelsServer';
 import { renderQrCode } from '@/test/labels/productLabels';
 import { switchLanguage } from '@/test/languageSwitch';
+import { problem } from '@/test/masterData/masterDataServer';
 import { holdAnswers, replace } from '@/test/pageActions';
 import { button, expectFocusOnPage, READER, text } from '@/test/products/productPages';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
@@ -119,15 +120,57 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     await user.click(screen.getByRole('tab', { name: 'QR code' }));
     await change(user, 'Fresh milk');
     await user.click(button('Save'));
-    await vi.waitFor(() => expect(button('Keep mine')).toBeInTheDocument());
-    await user.click(button('Keep mine'));
-    await user.click(button('Save'));
-    await vi.waitFor(() => expect(stored().labelText).toBe('Fresh milk'));
+    await vi.waitFor(() => expect(button(EDIT)).toHaveFocus()); // no question: nobody else changed the label text
+    expect(stored()).toMatchObject({ labelText: 'Fresh milk', description: 'Theirs' });
     await user.click(screen.getByRole('tab', { name: 'Master data' }));
     await vi.waitFor(() => expect(text('Description')).toHaveValue('Whole milk mine'));
     await user.click(button('Save'));
     expect(await screen.findByRole('button', { name: 'Reload' })).toBeInTheDocument();
     expect(stored().description).toBe('Theirs');
+  });
+
+  it('W04.8, W00.7: a form without input follows what someone else changed; its next change is no conflict', async () => {
+    const { user, stored } = await renderQrCode(1, 'Milk');
+    Object.assign(stored(), { name: 'Oat milk', version: stored().version + 1 });
+    await change(user, 'Fresh milk');
+    await user.click(button('Save'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Oat milk' })).toBeInTheDocument();
+    await vi.waitFor(() => expect(stored().labelText).toBe('Fresh milk'));
+    await user.click(screen.getByRole('tab', { name: 'Master data' }));
+    await vi.waitFor(() => expect(text('Name')).toHaveValue('Oat milk'));
+    await user.type(text('Description'), ' of the farm');
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(stored().description).toBe('Whole milk of the farm'));
+    expect(stored()).toMatchObject({ name: 'Oat milk', labelText: 'Fresh milk' });
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('W04.8, W00.7: "keep mine" after someone else changed text and name: the form without input has the name', async () => {
+    const { user, stored } = await renderQrCode(1, 'Milk');
+    await change(user, 'Mine');
+    Object.assign(stored(), { name: 'Oat milk', labelText: 'Theirs', version: stored().version + 1 });
+    await user.click(button('Save'));
+    await user.click(await screen.findByRole('button', { name: 'Keep mine' }));
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(stored().labelText).toBe('Mine'));
+    await user.click(screen.getByRole('tab', { name: 'Master data' }));
+    await vi.waitFor(() => expect(text('Name')).toHaveValue('Oat milk'));
+    await user.type(text('Description'), ' of the farm');
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(stored().description).toBe('Whole milk of the farm'));
+    expect(stored().labelText).toBe('Mine');
+  });
+
+  it('W04.8, W00.7: a write the server could not make, though nobody changed the product, is said at the text', async () => {
+    const { user, server, stored } = await renderQrCode(1, 'Milk');
+    server.on('PATCH', PRODUCTS_PATH, () => problem(409, 'CONCURRENT_MODIFICATION'));
+    await change(user, 'Fresh milk');
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(text(FIELD)).toHaveAttribute('aria-invalid', 'true'));
+    expect(text(FIELD)).toHaveValue('Fresh milk');
+    expect(screen.queryByRole('button', { name: 'Keep mine' })).toBeNull();
+    expect(server.requestsTo('PATCH', PRODUCTS_PATH)).toHaveLength(1);
+    expect(stored().labelText).not.toBe('Fresh milk');
   });
 
   it('W04.8: a label text someone else changed is shown; "use the current one" takes it, the focus stays on the page', async () => {
@@ -210,6 +253,71 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     expect(stored().labelText).toBe('Fresh milk');
   });
 
+  /** The label text is saved, its answer lost, while the master data have input; `meanwhile`, then it is saved again. */
+  async function saveAgainAfterLostAnswer(meanwhile: (app: Awaited<ReturnType<typeof renderQrCode>>) => Promise<unknown>) {
+    const app = await renderQrCode(1, 'Milk');
+    const { user, server } = app;
+    await user.click(screen.getByRole('tab', { name: 'Master data' }));
+    await vi.waitFor(() => expect(text('Description')).toBeInTheDocument());
+    await user.type(text('Description'), ' of the farm');
+    await user.click(screen.getByRole('tab', { name: 'QR code' }));
+    const save = server.handlerFor('PATCH', PRODUCTS_PATH);
+    server.on('PATCH', PRODUCTS_PATH, async (request) => {
+      await save(request);
+      throw new TypeError('connection lost');
+    });
+    await change(user, 'Fresh milk');
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(text(FIELD)).toHaveAttribute('aria-invalid', 'true'));
+    await meanwhile(app);
+    await settle();
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(button(EDIT)).toBeInTheDocument());
+    expect(server.requestsTo('PATCH', PRODUCTS_PATH)).toHaveLength(1);
+    await user.click(screen.getByRole('tab', { name: 'Master data' }));
+    await vi.waitFor(() => expect(text('Description')).toHaveValue('Whole milk of the farm'));
+    await user.click(button('Save'));
+    return app;
+  }
+
+  it('W04.8, W00.7: a text whose answer was lost is the user\'s own change, no conflict for the master data', async () => {
+    const { stored } = await saveAgainAfterLostAnswer(() => settle());
+    await vi.waitFor(() => expect(stored()).toMatchObject({ description: 'Whole milk of the farm', labelText: 'Fresh milk' }));
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('W04.8, W00.7: but if someone else changed more, the master data keep their version and get the conflict', async () => {
+    const { stored } = await saveAgainAfterLostAnswer(async (app) => {
+      Object.assign(app.stored(), { description: 'Theirs', version: app.stored().version + 1 });
+      await app.user.click(button('Deactivate')); // refused: the page reads the product again
+    });
+    expect(await screen.findByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    expect(stored().description).toBe('Theirs');
+  });
+
+  it('W04.8: a product deleted after the user chose "keep mine" shows "not found"', async () => {
+    const { user, state, stored } = await renderQrCode(1, 'Milk');
+    await change(user, 'Mine');
+    Object.assign(stored(), { labelText: 'Theirs', version: stored().version + 1 });
+    await user.click(button('Save'));
+    await user.click(await screen.findByRole('button', { name: 'Keep mine' }));
+    state.products.splice(0, 1);
+    await user.click(button('Save'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+  });
+
+  it('W04.8: a product deleted while the page looks for the other text shows "not found", too', async () => {
+    const { user, state, stored } = await renderQrCode(1, 'Milk');
+    await change(user, 'Mine');
+    Object.assign(stored(), { labelText: 'Theirs', version: stored().version + 1 });
+    await user.click(button('Deactivate')); // refused: the page knows the other text now
+    await wordsAre(/: Mine$/);
+    await settle();
+    state.products.splice(0, 1);
+    await user.click(button('Save'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+  });
+
   it('W04.8: a product deleted meanwhile shows "not found"', async () => {
     const { user, state } = await renderQrCode(1, 'Milk');
     await change(user, 'Fresh milk');
@@ -268,6 +376,47 @@ describe('"print label" (W04.8, W27)', () => {
     expect(await part().findByRole('alert')).toHaveTextContent(/500/);
     expect(router.currentRoute.value.path).toBe('/products/1');
     expect(labels.entries[0]?.copies).toBe(500);
+    await expectFocusOnPage();
+  });
+
+  it('W04.8, W00.7: after a lost answer nobody knows whether the label was added: said with the way to the list', async () => {
+    const { user, router, server, labels } = await renderQrCode(1, 'Milk');
+    const add = server.handlerFor('POST', ENTRIES_PATH);
+    server.on('POST', ENTRIES_PATH, async (request) => {
+      await add(request);
+      throw new TypeError('connection lost');
+    });
+    await user.click(button('Print label'));
+    const message = await part().findByRole('alert');
+    expect(message).toHaveTextContent(/not known whether a label for “Milk” was added.*print list before you add another/);
+    expect(within(message).getByRole('link', { name: 'To the print list' })).toHaveAttribute('href', '/labels');
+    await settle();
+    expect(screen.queryByText(/try again/i)).toBeNull(); // nothing else on the page invites to another click
+    expect(server.requestsTo('POST', ENTRIES_PATH)).toHaveLength(1);
+    expect(labels.entries).toHaveLength(1);
+    expect(router.currentRoute.value.path).toBe('/products/1');
+    await expectFocusOnPage();
+  });
+
+  it('W04.8, W00.7: whoever left the page before a lost answer is told, too', async () => {
+    const held = holdAnswers('POST', ENTRIES_PATH);
+    const { user, router } = await renderQrCode(1, 'Milk', { labels: (_labels, server) => {
+      server.on('POST', ENTRIES_PATH, () => new Response('', { status: 502 }));
+      held.before(server);
+    } });
+    await user.click(button('Print label'));
+    const arrived = arrivalAt(router, '/products');
+    void router.push('/products');
+    await arrived;
+    held.open();
+    expect(await screen.findByText(/not known whether a label for “Milk” was added/)).toBeInTheDocument();
+  });
+
+  it('W04.8, W00.7: a product deleted meanwhile shows "not found" instead of a refusal of the print list', async () => {
+    const { user, state } = await renderQrCode(1, 'Milk');
+    state.products.splice(0, 1);
+    await user.click(button('Print label'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
     await expectFocusOnPage();
   });
 

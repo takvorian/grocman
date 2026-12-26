@@ -61,7 +61,8 @@ To be written with milestone M8.
 
 The page of a food shows its name, its tags and, in tabs, everything that belongs to it. The number beside a tab says how
 many entries it has. "Copy" opens a new food with the same master data, without picture, barcodes, stock and label text;
-where data came from a barcode service, that is recorded for the copy too.
+where data came from a barcode service, that is recorded for the copy too. If that fails, the page says so and offers to
+try again; it cannot be made up for once the original has been deleted.
 
 - **Master data.** All fields and the picture. If data or picture came from a barcode service, a small block at the end
   names the service, the day and the licence, with links to their pages.
@@ -71,7 +72,8 @@ where data came from a barcode service, that is recorded for the copy too.
 - **QR code.** The code that stands for this food, the short text for its label and a preview on the default format. Click
   the pencil to change the text: the preview follows as you type and says when the text is shortened. Without a text the
   label shows the name. "Print label" puts one label on your print list and opens "Print QR labels" (W27). While a
-  changed text is not saved, the button is blocked, because a label always shows the saved text.
+  changed text is not saved, the button is blocked, because a label always shows the saved text. If the server's answer
+  does not arrive, the tab says that the label may or may not have been added: look at the print list first.
 
 The label text is saved on its own: what you have entered in the master data and not saved yet stays. If someone else has
 changed the label text meanwhile, you choose between their text and yours.
@@ -201,8 +203,11 @@ where the food goes, and how the amount changes.
 - **Find.** Search by food, and filter by food, action and state. The page remembers sorting and filters.
 - **Edit.** Click a state change to see and edit it beside the list. A food has only one state change for the same
   action and the same state before it; a second one is refused at the field.
-- **Also for …** copies a state change to several foods at once. Foods that already have one for this action and state are
-  named and cannot be chosen, so nothing is overwritten. Either all chosen foods get it or none.
+- **Also for …** copies a state change to several foods at once. The dialog shows the values it copies. If someone else
+  changes them before you confirm, nothing is copied: the dialog shows the current values, and you confirm again. The
+  search narrows the list, and "Select all shown" and "Deselect all shown" act on the foods it shows. Foods that already
+  have one for this action and state are named and cannot be chosen, so nothing is overwritten; with many of them, "Show
+  all that already have one" unfolds the complete list. Either all chosen foods get it or none.
 
 The same state changes are on the page of each food, in the tab "State changes". The lists of states and actions show how
 often each is used; one in use can be deactivated, but not deleted. Changing needs the permission "Edit master data".

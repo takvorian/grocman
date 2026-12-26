@@ -62,6 +62,8 @@ Wird mit Meilenstein M8 geschrieben.
 Die Seite eines Lebensmittels zeigt seinen Namen, seine Kennzeichen und in Reitern alles, was dazugehört. Die Zahl an
 einem Reiter sagt, wie viele Einträge er hat. „Kopieren“ öffnet ein neues Lebensmittel mit denselben Stammdaten, ohne
 Bild, Barcodes, Bestand und Kurztext; stammen Daten von einem Barcode-Dienst, wird das auch für die Kopie festgehalten.
+Gelingt das nicht, sagt es die Seite und bietet einen neuen Versuch an; ist das Original gelöscht, lässt es sich nicht
+mehr nachholen.
 
 - **Stammdaten.** Alle Felder und das Bild. Stammen Daten oder Bild von einem Barcode-Dienst, nennt ein kleiner Block am
   Ende den Dienst, den Tag und die Lizenz, mit Links zu deren Seiten.
@@ -72,7 +74,8 @@ Bild, Barcodes, Bestand und Kurztext; stammen Daten von einem Barcode-Dienst, wi
   Vorgabeformat. Klicken Sie auf den Stift, um den Text zu ändern: Die Vorschau folgt beim Tippen und sagt, wenn der Text
   gekürzt wird. Ohne Text zeigt das Etikett den Namen. „Etikett drucken“ setzt ein Etikett auf Ihre Druckliste und öffnet
   „QR-Etiketten drucken“ (W27). Solange ein geänderter Text nicht gespeichert ist, ist der Knopf gesperrt, denn ein
-  Etikett zeigt immer den gespeicherten Text.
+  Etikett zeigt immer den gespeicherten Text. Kommt die Antwort des Servers nicht an, sagt der Reiter, dass das Etikett
+  dazugekommen sein kann oder nicht: Sehen Sie dann zuerst auf der Druckliste nach.
 
 Der Kurztext wird für sich gespeichert: Was Sie in den Stammdaten eingegeben und noch nicht gespeichert haben, bleibt. Hat
 jemand anderes den Kurztext inzwischen geändert, wählen Sie zwischen dessen Text und Ihrem.
@@ -212,9 +215,12 @@ in welchen, das Fälligkeitsdatum danach, wohin das Lebensmittel kommt und wie s
 - **Bearbeiten.** Klicken Sie auf einen Zustandswechsel, um ihn neben der Liste anzusehen und zu bearbeiten. Ein
   Lebensmittel hat nur einen Zustandswechsel für dieselbe Aktion und denselben Zustand davor; ein zweiter wird am Feld
   abgelehnt.
-- **Auch für …** übernimmt einen Zustandswechsel für mehrere Lebensmittel auf einmal. Lebensmittel, die für diese Aktion
-  und diesen Zustand schon einen haben, werden genannt und sind nicht wählbar; überschrieben wird also nichts. Entweder
-  bekommen ihn alle gewählten oder keines.
+- **Auch für …** übernimmt einen Zustandswechsel für mehrere Lebensmittel auf einmal. Der Dialog zeigt die Werte, die er
+  übernimmt. Ändert sie jemand anderes, bevor Sie bestätigen, wird nichts übernommen: Der Dialog zeigt die aktuellen
+  Werte, und Sie bestätigen noch einmal. Die Suche grenzt die Liste ein; „Alle angezeigten auswählen“ und „Alle
+  angezeigten abwählen“ gelten für die Lebensmittel, die sie zeigt. Lebensmittel, die für diese Aktion und diesen Zustand
+  schon einen haben, werden genannt und sind nicht wählbar; überschrieben wird also nichts. Sind es viele, klappt „Alle
+  anzeigen, die schon einen haben“ die ganze Liste auf. Entweder bekommen ihn alle gewählten oder keines.
 
 Dieselben Zustandswechsel stehen auf der Seite jedes Lebensmittels im Reiter „Zustandswechsel“. Die Listen der Zustände und
 Aktionen zeigen, wie oft jeder Eintrag verwendet wird; ein verwendeter lässt sich deaktivieren, aber nicht löschen. Zum

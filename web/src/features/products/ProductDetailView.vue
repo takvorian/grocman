@@ -6,6 +6,7 @@ import { isFocusLost } from '@/shared/composables/focusReturn';
 import { useRecordTitle } from '@/shared/composables/pageState';
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { RecordUnavailable } from '@/shared/form';
+import { sameValues } from '@/shared/form/equality';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { RecordMessage, useRecordActions, useRecordChanges, useRecordPanel } from '@/shared/record';
@@ -32,6 +33,8 @@ const { t } = useText();
 const format = useFormat();
 const route = useRoute();
 const router = useRouter();
+/** The order of the tags is no change. */
+const UNORDERED: ReadonlySet<string> = new Set(['keyIds']);
 /** Fixed while the page is open: input is not thrown away because a permission changed; the server refuses it. */
 const canWrite = useSessionStore().holdsAny(['MASTERDATA_WRITE']);
 
@@ -70,7 +73,7 @@ const panel = useRecordPanel<Product, ProductForm>({
   initial: NEW_PRODUCT,
   rules: productRules(() => choices),
   labels: PRODUCT_LABELS,
-  unordered: ['keyIds'],
+  unordered: [...UNORDERED],
   load: read,
   save: (id, values, { version = 0 }) => {
     const saving = updateProduct(id, { ...productBody(values), version });
@@ -105,7 +108,19 @@ function takeOwnChange(before: Product, saved: Product): void {
   newest.value = saved;
   panel.handle.takeOwnChange(before, saved);
 }
-const labelText = useProductLabelText({ changes, newest: () => current.value, read, saved: takeOwnChange, refresh });
+/**
+ * The label text was saved, but its answer was lost. If that is all that differs from what the form was loaded with,
+ * the new version is the user's own, else the form keeps its version and saving it is answered with the conflict.
+ */
+function takeFoundLabelText(found: Product): void {
+  const loaded = product.value;
+  if (loaded !== undefined && sameValues(productValues({ ...found, labelText: loaded.labelText }), productValues(loaded),
+    UNORDERED)) {
+    takeOwnChange(loaded, found);
+  }
+}
+const labelText = useProductLabelText({ changes, newest: () => current.value, read, saved: takeOwnChange,
+  found: takeFoundLabelText, refresh });
 
 const actions = useRecordActions<Product>({
   chosen: {
