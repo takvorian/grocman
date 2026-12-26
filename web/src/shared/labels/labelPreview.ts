@@ -4,13 +4,15 @@ import { isRefusal } from '@/shared/composables/lostAnswer';
 import { useReading, type Reading } from '@/shared/composables/useReading';
 import { useText } from '@/shared/i18n';
 import { SEARCH_DELAY_MS } from '@/shared/list';
-import { loadPreview, type LabelFormat, type LabelPreview, type PrintItem } from './labelsApi';
+import { loadPreview, type LabelFormat, type LabelPreview, type PrintItem } from './labels';
 
 /** What the preview shows: `format` and `start` are those it was asked for. */
 export interface PreviewJob {
   format: LabelFormat;
   start: number;
   items: PrintItem[];
+  /** What the server prints but the items do not name (the saved text of a product): a change is read, too. */
+  saved?: readonly unknown[];
 }
 
 export interface PreviewAnswer extends PreviewJob {
@@ -52,7 +54,7 @@ export function useLabelPreview(job: () => PreviewJob | undefined,
   }
 
   const known = (current: PreviewJob | undefined): string => JSON.stringify([current?.format, current?.start,
-    current?.items.map(({ productId, copies }) => [productId, copies])]);
+    current?.saved, current?.items.map(({ productId, copies }) => [productId, copies])]);
   const typed = (current: PreviewJob | undefined): string => JSON.stringify(current?.items
     .map(({ labelText }) => labelText));
   watch(() => [known(job()), typed(job())] as const, ([facts], previous) => {

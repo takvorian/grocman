@@ -4,14 +4,13 @@ import { confirmDiscard, useStoredMessages } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import type { InlineEditing } from '@/shared/list';
 import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
-import type { PrintListEntry } from './labelsApi';
+import type { LabelledProduct } from './labels';
 
 /**
- * W27.1: the label text of a listed product, edited in place and saved at the product. Without one the label shows the
+ * W27.1, W04.8: the label text of a product, edited in place and saved at the product. Without one the label shows the
  * name. Enter does not save, because a hand scanner sends it (W04.4); Ctrl+Enter does, Escape gives up.
  */
-type Product = PrintListEntry['product'];
-const props = defineProps<{ product: Product; editing: InlineEditing<Product, Product>; canWrite: boolean }>();
+const props = defineProps<{ product: LabelledProduct; editing: InlineEditing<LabelledProduct, LabelledProduct>; canWrite: boolean }>();
 const { t } = useText();
 const messages = useStoredMessages();
 
@@ -69,7 +68,7 @@ async function keep(): Promise<void> {
   await focus('field');
 }
 
-function currentText(current: Product | undefined): string {
+function currentText(current: LabelledProduct | undefined): string {
   return current === undefined ? t('web.labels.text.conflictGone')
     : t('web.labels.text.conflict', [current.labelText ?? t('web.labels.text.none')]);
 }

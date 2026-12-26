@@ -7,9 +7,10 @@ import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from 
 import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
+import { reasonOf } from '@/shared/labels';
 import { UiButton, UiMessage, UiTextField } from '@/shared/ui';
 import { findScanned } from './labelsApi';
-import { reasonOf, type PrintList } from './printList';
+import type { PrintList } from './printList';
 import { SEARCH_SIZE, searchProducts } from './productsToAdd';
 import { takesKeys } from './scanPlace';
 
