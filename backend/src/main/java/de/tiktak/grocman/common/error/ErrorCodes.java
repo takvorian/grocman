@@ -362,6 +362,18 @@ public final class ErrorCodes {
     /** Field: the address leads to another server, so the stored secret must be entered again (Q-SEC-9). */
     public static final String FIELD_SECRET_REENTER = "SECRET_REENTER";
 
+    // M1-B7: prices.
+    /** 422: dishes have no prices (FM-PR-8). */
+    public static final String DISH_HAS_NO_PRICES = "DISH_HAS_NO_PRICES";
+    /** 422: only prices entered by hand can be changed or deleted; others can be excluded (FM-PR-3, FM-PR-4). */
+    public static final String PRICE_NOT_MANUAL = "PRICE_NOT_MANUAL";
+    /** Field: the price per stock unit is too small or too large to be stored (FM-PR-1). */
+    public static final String FIELD_PRICE_OUT_OF_RANGE = "PRICE_OUT_OF_RANGE";
+    /** Field: the day of an observation lies after today in the time zone of the installation. */
+    public static final String FIELD_DATE_IN_FUTURE = "DATE_IN_FUTURE";
+    /** Field: a period ends before it begins. */
+    public static final String FIELD_PERIOD_REVERSED = "PERIOD_REVERSED";
+
     private ErrorCodes() {
     }
 

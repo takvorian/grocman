@@ -21,7 +21,7 @@ export default defineFeature({
       meta: { permissions: WRITE, titleKey: textKey('web.products.bulk.title'), under: UNDER } },
     { path: 'products/:id(\\d+)', name: ProductsRoute.DETAIL, component: () => import('./ProductDetailView.vue'),
       meta: { titleKey: textKey('web.products.product'), under: UNDER } },
-    { path: 'products/:id(\\d+)/copy', name: ProductsRoute.COPY, component: () => import('./ProductNewView.vue'),
+    { path: 'products/:id(\\d+)/copy', name: ProductsRoute.COPY, component: () => import('./ProductCopyView.vue'),
       meta: { permissions: WRITE, titleKey: textKey('web.products.copy.title'), under: UNDER } },
   ],
 });

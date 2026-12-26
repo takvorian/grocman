@@ -67,7 +67,7 @@ export interface ProductChoices extends Availability {
   /** The abbreviation of the chosen stock unit, in which the amounts of the product are given. */
   readonly stockUnit: ComputedRef<string | undefined>;
   /** Runs a save; when the server refuses a record the form names, that list is older than the server's: read again. */
-  saving(request: Promise<Product>): Promise<Product>;
+  saving<T>(request: Promise<T>): Promise<T>;
 }
 
 /**
@@ -127,7 +127,7 @@ export function useProductChoices(form: () => Pick<Form<ProductForm, Product>, '
     }),
     isAvailable: (field, id) => !isRefused(offered[field].value, id),
     areTagsAvailable: (ids) => !ids.some((id) => isRefused(offeredTags.value, id)),
-    async saving(request) {
+    async saving<T>(request: Promise<T>) {
       try {
         return await request;
       } catch (error) {

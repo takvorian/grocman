@@ -2806,6 +2806,110 @@
         "required" : [ "lines", "position", "productId" ],
         "type" : "object"
       },
+      "PriceBarcodeRef" : {
+        "properties" : {
+          "barcode" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "barcode", "id" ],
+        "type" : "object"
+      },
+      "PriceHistoryEntryResponse" : {
+        "properties" : {
+          "entry" : {
+            "$ref" : "#/components/schemas/ProductPriceResponse"
+          },
+          "price" : {
+            "description" : "Price per unit of the history. Absent: the entry was recorded in an earlier stock unit without conversion into this unit, or the converted price is too small or too large to be shown. Show it apart with its own pricePerUnit and unit; it does not count.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "entry" ],
+        "type" : "object"
+      },
+      "PriceHistoryResponse" : {
+        "properties" : {
+          "entries" : {
+            "description" : "Oldest first, those of one day in the order they were recorded.",
+            "items" : {
+              "$ref" : "#/components/schemas/PriceHistoryEntryResponse"
+            },
+            "type" : "array"
+          },
+          "from" : {
+            "description" : "First day of the period; absent: no beginning.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "statistics" : {
+            "$ref" : "#/components/schemas/PriceStatisticsResponse",
+            "description" : "Absent when no entry counts."
+          },
+          "to" : {
+            "description" : "Last day of the period; absent: no end.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef",
+            "description" : "The unit the prices and key figures are for."
+          }
+        },
+        "required" : [ "entries", "unit" ],
+        "type" : "object"
+      },
+      "PriceStatisticsResponse" : {
+        "properties" : {
+          "change" : {
+            "description" : "Last price less the first one of the period, rounded once like the mean; 0 for a single entry.",
+            "type" : "number"
+          },
+          "changePercent" : {
+            "description" : "The change in percent of the first price, rounded to 2 decimal places; absent when the first price is 0.",
+            "type" : "number"
+          },
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "highest" : {
+            "type" : "number"
+          },
+          "last" : {
+            "type" : "number"
+          },
+          "lowest" : {
+            "type" : "number"
+          },
+          "mean" : {
+            "description" : "Unweighted mean of the prices before they are rounded, rounded to 4 decimal places itself.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "change", "count", "highest", "last", "lowest", "mean" ],
+        "type" : "object"
+      },
+      "PriceStoreRef" : {
+        "properties" : {
+          "color" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "color", "id", "name" ],
+        "type" : "object"
+      },
       "PrintListAddRequest" : {
         "properties" : {
           "items" : {
@@ -3442,6 +3546,159 @@
           }
         },
         "required" : [ "id", "version" ],
+        "type" : "object"
+      },
+      "ProductPriceCreateRequest" : {
+        "properties" : {
+          "date" : {
+            "description" : "The day the price was seen, not after today in the time zone of the installation.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "discounted" : {
+            "description" : "A special offer; absent: no.",
+            "type" : "boolean"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "packAmount" : {
+            "description" : "What the price is for, in packUnitId; 1 for a price per unit.",
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "packPrice" : {
+            "description" : "The price of packAmount in the currency of the installation, without deposit.",
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "packUnitId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productBarcodeId" : {
+            "description" : "Id of a barcode of the product, the package the price is for: its content counts when packUnitId is converted into the stock unit.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "storeId" : {
+            "description" : "Where; absent: unknown.",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "date", "packAmount", "packPrice", "packUnitId" ],
+        "type" : "object"
+      },
+      "ProductPricePatchRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "discounted" : {
+            "type" : "boolean"
+          },
+          "excluded" : {
+            "description" : "An outlier: shown, but it counts neither for key figures nor as last price. The only property that changes for every source.",
+            "type" : "boolean"
+          },
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : [ "string", "null" ]
+          },
+          "packAmount" : {
+            "exclusiveMinimum" : 0,
+            "type" : "number"
+          },
+          "packPrice" : {
+            "description" : "The price of packAmount in the currency of the installation, without deposit.",
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "packUnitId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productBarcodeId" : {
+            "description" : "Id of a barcode of the product, the package the price is for: its content counts when packUnitId is converted into the stock unit.",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "storeId" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ProductPriceResponse" : {
+        "properties" : {
+          "barcode" : {
+            "$ref" : "#/components/schemas/PriceBarcodeRef"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "discounted" : {
+            "description" : "A special offer.",
+            "type" : "boolean"
+          },
+          "excluded" : {
+            "description" : "An outlier that does not count.",
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "packAmount" : {
+            "type" : "number"
+          },
+          "packPrice" : {
+            "description" : "The price of packAmount in packUnit, as entered.",
+            "type" : "number"
+          },
+          "packUnit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          },
+          "pricePerUnit" : {
+            "description" : "Price per unit, rounded to 4 decimal places.",
+            "type" : "number"
+          },
+          "source" : {
+            "description" : "Only MANUAL entries can be changed and deleted; every entry can be excluded.",
+            "enum" : [ "PURCHASE", "RECEIPT", "MANUAL", "IMPORT" ],
+            "type" : "string"
+          },
+          "stockAmount" : {
+            "description" : "What packAmount is in unit, converted when the package was recorded; a conversion changed later does not change it. pricePerUnit is packPrice divided by it. It has up to 10 decimal places, more than an amount of the stock, because prices are calculated from it: one piece of a pack of six is 0.1666666667 packs.",
+            "type" : "number"
+          },
+          "store" : {
+            "$ref" : "#/components/schemas/PriceStoreRef"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef",
+            "description" : "The stock unit of the product when the price was recorded."
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "date", "discounted", "excluded", "id", "packAmount", "packPrice", "packUnit", "pricePerUnit", "source", "stockAmount", "unit", "version" ],
         "type" : "object"
       },
       "ProductResponse" : {
@@ -11298,7 +11555,7 @@
     },
     "/api/v1/products/{id}" : {
       "delete" : {
-        "description" : "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items (deactivate it instead), 409 CONCURRENT_MODIFICATION. Its state transitions (product-transitions) do not keep it: they are deleted with it.",
+        "description" : "409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items (deactivate it instead), 409 CONCURRENT_MODIFICATION. Its state transitions (product-transitions) and prices do not keep it: they are deleted with it.",
         "operationId" : "deleteProduct",
         "parameters" : [ {
           "in" : "path",
@@ -11346,7 +11603,7 @@
         }, {
           "bearerToken" : [ ]
         } ],
-        "summary" : "Delete a product that nothing uses, with its picture, barcodes, conversions and state transitions",
+        "summary" : "Delete a product that nothing uses, with its picture, barcodes, conversions, state transitions and prices",
         "tags" : [ "products" ],
         "x-access" : "permission",
         "x-required-permission" : "MASTERDATA_WRITE"
@@ -12220,6 +12477,328 @@
         } ],
         "summary" : "Replace every field of a barcode",
         "tags" : [ "barcodes" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      }
+    },
+    "/api/v1/products/{productId}/prices" : {
+      "get" : {
+        "description" : "Every entry of the period, not paged. Excluded entries are among them but do not count. Without from and to the setting shopping.priceHistoryPeriod counts back from today; with only one of them the other side is open (to = today: everything). A dish has no entries. 400 PERIOD_REVERSED on to, UNIT_UNKNOWN on unit; 422 CONVERSION_NOT_FOUND when the stock unit does not convert into unit.",
+        "operationId" : "getProductPriceHistory",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "First day, inclusive.",
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Last day, inclusive.",
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Only prices of this store.",
+          "in" : "query",
+          "name" : "storeId",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "The unit the prices are shown for, e.g. the purchase unit: its id (digits only) or its abbreviation; absent: the stock unit. The stock unit has to convert into it with the conversions of the product or the global ones, or it is the package of a barcode whose content does: a purchase unit whose content is only known at a barcode is refused with 422 CONVERSION_NOT_FOUND, since packages of several sizes would be ambiguous. Per package means the package of the product, also for an entry with a barcode of another size; only where the product does not know its package, a price per package of a barcode stays as it is.",
+          "in" : "query",
+          "name" : "unit",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PriceHistoryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The prices of a product with key figures",
+        "tags" : [ "prices" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      },
+      "post" : {
+        "description" : "The price per stock unit is packPrice divided by packAmount converted into the stock unit. 400 names every violated rule: DATE_IN_FUTURE on date, UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE (an inactive record chosen anew), BARCODE_NOT_OF_PRODUCT on productBarcodeId; then PRICE_OUT_OF_RANGE on packPrice (per stock unit too small or too large to be stored). 422 CONVERSION_NOT_FOUND (packUnitId does not convert into the stock unit), DISH_HAS_NO_PRICES. 409 CONCURRENT_MODIFICATION (also when the store or the unit was deleted meanwhile).",
+        "operationId" : "createProductPrice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductPriceCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductPriceResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Enter a price by hand (source MANUAL)",
+        "tags" : [ "prices" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      }
+    },
+    "/api/v1/products/{productId}/prices/{id}" : {
+      "delete" : {
+        "description" : "422 PRICE_NOT_MANUAL (exclude it instead), DISH_HAS_NO_PRICES; 409 CONCURRENT_MODIFICATION.",
+        "operationId" : "deleteProductPrice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The version read; alternatively as If-Match header.",
+          "in" : "query",
+          "name" : "version",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Delete a price entered by hand",
+        "tags" : [ "prices" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_WRITE"
+      },
+      "get" : {
+        "description" : "422 DISH_HAS_NO_PRICES.",
+        "operationId" : "getProductPrice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductPriceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "One price entry of a product",
+        "tags" : [ "prices" ],
+        "x-access" : "permission",
+        "x-required-permission" : "MASTERDATA_READ"
+      },
+      "patch" : {
+        "description" : "Absent = unchanged, null = cleared. excluded can be changed for every source; any other property only for MANUAL entries, otherwise 422 PRICE_NOT_MANUAL. Another packAmount, packUnitId or productBarcodeId converts the content of the package (stockAmount) anew, into the present stock unit; any other change, also of packPrice, keeps it and its unit. The price per stock unit is packPrice divided by packAmount converted into the stock unit. 400 names every violated rule: DATE_IN_FUTURE on date, UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE (an inactive record chosen anew), BARCODE_NOT_OF_PRODUCT on productBarcodeId; then PRICE_OUT_OF_RANGE on packPrice (per stock unit too small or too large to be stored). 422 CONVERSION_NOT_FOUND (packUnitId does not convert into the stock unit), DISH_HAS_NO_PRICES. 409 CONCURRENT_MODIFICATION (also when the store or the unit was deleted meanwhile).",
+        "operationId" : "patchProductPrice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductPricePatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductPriceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "csrfHeader" : [ ],
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Change a price entered by hand, or exclude any entry",
+        "tags" : [ "prices" ],
         "x-access" : "permission",
         "x-required-permission" : "MASTERDATA_WRITE"
       }

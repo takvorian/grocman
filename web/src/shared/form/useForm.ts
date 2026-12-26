@@ -395,7 +395,8 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
     if (error.code === ErrorCode.NETWORK || error.code === ErrorCode.TIMEOUT) {
       showMessage(textKey('web.form.unreachable'));
     } else if (error.fieldErrors.length === 0 || unshown.length > 0) {
-      const parts = error.fieldErrors.length === 0 ? [{ text: error.detail, language }]
+      const failure = error.detail === '' ? { key: textKey('web.form.failed') } : { text: error.detail, language };
+      const parts = error.fieldErrors.length === 0 ? [failure]
         : unshown.map((fieldError) => named(fieldError, language));
       formMessage.value = { parts, conflict: false };
     } else {

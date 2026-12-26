@@ -4,6 +4,7 @@ import { expect } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
+import { installLookupServer, type LookupState } from './lookupServer';
 import { household, installProductsServer, PRODUCTS_PATH, type ProductsState, type StoredProduct } from './productsServer';
 
 /** Test support only: the pages of the products in the whole application against the test server. */
@@ -14,22 +15,24 @@ export interface ProductPageOptions extends AppOptions {
   permissions?: Permission[];
   german?: boolean;
   /** Changes the records before the page reads them. */
-  arrange?: (state: ProductsState, server: FakeServer) => void;
+  arrange?: (state: ProductsState, server: FakeServer, lookup: LookupState) => void;
 }
 
 export async function renderProducts(path: string, options: ProductPageOptions = {}) {
   const state = household();
+  let lookup: LookupState | undefined;
   const user = withPermissions(...(options.permissions ?? WRITER));
   const app = await renderApp(path, {
     ...options, ...(options.german === true ? { storedLanguage: 'de' } : {}),
     user: options.german === true ? { ...user, language: 'de' } : user,
     before: (server) => {
       installProductsServer(server, state);
-      options.arrange?.(state, server);
+      lookup = installLookupServer(server, state);
+      options.arrange?.(state, server, lookup);
       options.before?.(server);
     },
   });
-  return { ...app, state, user: userEvent.setup({ delay: null }) };
+  return { ...app, state, lookup: lookup as unknown as LookupState, user: userEvent.setup({ delay: null }) };
 }
 
 export async function renderProduct(id: number, name: string, options: ProductPageOptions = {}) {

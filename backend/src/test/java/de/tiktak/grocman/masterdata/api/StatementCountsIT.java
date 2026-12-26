@@ -11,10 +11,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import de.tiktak.grocman.masterdata.domain.PriceHistoryService;
 import de.tiktak.grocman.masterdata.domain.ShippedUnit;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +44,11 @@ class StatementCountsIT {
     /** What a bulk change needs besides one update per product, however many there are. */
     private static final int BULK_STATEMENTS = 19;
 
+    /** The latest days, the last price of each, these prices, and the conversions per scope. */
+    private static final int LAST_PRICE_STATEMENTS = 6;
+    /** Every price of the products concerned, and their conversions. */
+    private static final int PASSING_OVER_STATEMENTS = 4;
+
     @Autowired
     private MockMvc mvc;
 
@@ -53,6 +60,9 @@ class StatementCountsIT {
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private PriceHistoryService priceHistories;
 
     private MasterDataClient api;
     private ProductFixtures fixtures;
@@ -204,6 +214,77 @@ class StatementCountsIT {
         }
 
         assertSameForFewAndMany("/api/v1/product-transitions?q=" + marker);
+    }
+
+    /** Prices in stores and for packages of their own, in the stock unit of today and in an earlier one. */
+    private JsonNode pricedProduct(int prices) throws Exception {
+        PriceApi priceApi = new PriceApi(api, fixtures);
+        JsonNode product = product();
+        for (int index = 0; index < prices; index++) {
+            JsonNode barcode = api.create(PRODUCTS + "/" + id(product) + "/barcodes",
+                    body("barcode", "S-" + UUID.randomUUID()));
+            priceApi.create(product, "storeId", id(fixtures.store()), "productBarcodeId", id(barcode));
+            if (index == 0) {
+                api.expect(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(product, "stockUnitId",
+                        fixtures.unit(ShippedUnit.KILOGRAM)), WRITER), 200);
+            }
+        }
+        return product;
+    }
+
+    private long statementsOfHistory(int prices, String parameters) throws Exception {
+        String path = PriceApi.path(pricedProduct(prices)) + "?from=2000-01-01" + parameters;
+        return statementsOf(() -> assertThat(PriceApi.prices(api.getJson(path))).hasSize(prices)
+                .doesNotContain("-"));
+    }
+
+    @Test // FM-PR-6: 2 and 12 prices, per stock unit and per another unit
+    void priceHistory_needsNoStatementPerPrice() throws Exception {
+        for (String unit : List.of("", "&unit=" + fixtures.unit(ShippedUnit.GRAM))) {
+            assertThat(statementsOfHistory(MANY, unit)).isEqualTo(statementsOfHistory(FEW, unit));
+        }
+    }
+
+    /** Products with a number of prices, the latest of which has no value in the stock unit of today. */
+    private List<Long> productsWithAVanishingPrice(int count, int prices) throws Exception {
+        PriceApi priceApi = new PriceApi(api, fixtures);
+        List<Long> products = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            JsonNode product = pricedProduct(prices);
+            priceApi.create(product, "date", "2025-01-01", "packPrice", new BigDecimal("0.0001"), "packAmount", 1,
+                    "packUnitId", fixtures.unit(ShippedUnit.KILOGRAM));
+            JsonNode current = api.getJson(PRODUCTS + "/" + id(product));
+            api.expect(api.putJson(PRODUCTS + "/" + id(product), fixtures.update(current, "stockUnitId",
+                    fixtures.unit(ShippedUnit.GRAM)), WRITER), 200);
+            products.add(id(product));
+        }
+        return products;
+    }
+
+    @Test // FM-PR-5: the last prices of 2 and of 12 products, and of products with 2 and with 12 prices
+    void lastPrices_needNoStatementPerProductOrPrice() throws Exception {
+        List<Long> products = new ArrayList<>();
+        for (int index = 0; index < MANY; index++) {
+            products.add(id(pricedProduct(FEW)));
+        }
+
+        long few = statementsOfLastPrices(products.subList(0, FEW));
+        assertThat(few).isEqualTo(LAST_PRICE_STATEMENTS);
+        assertThat(statementsOfLastPrices(products)).isEqualTo(few);
+        assertThat(statementsOfLastPrices(List.of(id(pricedProduct(MANY)), products.getFirst()))).isEqualTo(few);
+    }
+
+    @Test // FM-PR-5: passing over latest prices that cannot be shown reads the others at once, not one by one
+    void lastPrices_passingOver_needNoStatementPerProductOrPrice() throws Exception {
+        long few = statementsOfLastPrices(productsWithAVanishingPrice(FEW, FEW));
+
+        assertThat(few).isEqualTo(LAST_PRICE_STATEMENTS + PASSING_OVER_STATEMENTS);
+        assertThat(statementsOfLastPrices(productsWithAVanishingPrice(MANY, FEW))).isEqualTo(few);
+        assertThat(statementsOfLastPrices(productsWithAVanishingPrice(FEW, MANY))).isEqualTo(few);
+    }
+
+    private long statementsOfLastPrices(List<Long> products) throws Exception {
+        return statementsOf(() -> assertThat(priceHistories.lastPrices(products, null)).hasSize(products.size()));
     }
 
     private long state() throws Exception {

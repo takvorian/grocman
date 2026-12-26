@@ -1029,6 +1029,67 @@ export type PlacedLabelResponse = {
     productId: number;
 };
 
+export type PriceBarcodeRef = {
+    barcode: string;
+    id: number;
+};
+
+export type PriceHistoryEntryResponse = {
+    entry: ProductPriceResponse;
+    /**
+     * Price per unit of the history. Absent: the entry was recorded in an earlier stock unit without conversion into this unit, or the converted price is too small or too large to be shown. Show it apart with its own pricePerUnit and unit; it does not count.
+     */
+    price?: number;
+};
+
+export type PriceHistoryResponse = {
+    /**
+     * Oldest first, those of one day in the order they were recorded.
+     */
+    entries: Array<PriceHistoryEntryResponse>;
+    /**
+     * First day of the period; absent: no beginning.
+     */
+    from?: string;
+    /**
+     * Absent when no entry counts.
+     */
+    statistics?: PriceStatisticsResponse;
+    /**
+     * Last day of the period; absent: no end.
+     */
+    to?: string;
+    /**
+     * The unit the prices and key figures are for.
+     */
+    unit: UnitRef;
+};
+
+export type PriceStatisticsResponse = {
+    /**
+     * Last price less the first one of the period, rounded once like the mean; 0 for a single entry.
+     */
+    change: number;
+    /**
+     * The change in percent of the first price, rounded to 2 decimal places; absent when the first price is 0.
+     */
+    changePercent?: number;
+    count: number;
+    highest: number;
+    last: number;
+    lowest: number;
+    /**
+     * Unweighted mean of the prices before they are rounded, rounded to 4 decimal places itself.
+     */
+    mean: number;
+};
+
+export type PriceStoreRef = {
+    color: string;
+    id: number;
+    name: string;
+};
+
 export type PrintListAddRequest = {
     items: Array<LabelItemRequest>;
 };
@@ -1240,6 +1301,96 @@ export type ProductPatchRequest = {
     stockTracked?: boolean;
     stockUnitId?: number;
     tareWeight?: number | null;
+    version: number;
+};
+
+export type ProductPriceCreateRequest = {
+    /**
+     * The day the price was seen, not after today in the time zone of the installation.
+     */
+    date: string;
+    /**
+     * A special offer; absent: no.
+     */
+    discounted?: boolean;
+    note?: string;
+    /**
+     * What the price is for, in packUnitId; 1 for a price per unit.
+     */
+    packAmount: number;
+    /**
+     * The price of packAmount in the currency of the installation, without deposit.
+     */
+    packPrice: number;
+    packUnitId: number;
+    /**
+     * Id of a barcode of the product, the package the price is for: its content counts when packUnitId is converted into the stock unit.
+     */
+    productBarcodeId?: number;
+    /**
+     * Where; absent: unknown.
+     */
+    storeId?: number;
+};
+
+export type ProductPricePatchRequest = {
+    date?: string;
+    discounted?: boolean;
+    /**
+     * An outlier: shown, but it counts neither for key figures nor as last price. The only property that changes for every source.
+     */
+    excluded?: boolean;
+    note?: string | null;
+    packAmount?: number;
+    /**
+     * The price of packAmount in the currency of the installation, without deposit.
+     */
+    packPrice?: number;
+    packUnitId?: number;
+    /**
+     * Id of a barcode of the product, the package the price is for: its content counts when packUnitId is converted into the stock unit.
+     */
+    productBarcodeId?: number | null;
+    storeId?: number | null;
+    version?: number;
+};
+
+export type ProductPriceResponse = {
+    barcode?: PriceBarcodeRef;
+    date: string;
+    /**
+     * A special offer.
+     */
+    discounted: boolean;
+    /**
+     * An outlier that does not count.
+     */
+    excluded: boolean;
+    id: number;
+    note?: string;
+    packAmount: number;
+    /**
+     * The price of packAmount in packUnit, as entered.
+     */
+    packPrice: number;
+    packUnit: UnitRef;
+    /**
+     * Price per unit, rounded to 4 decimal places.
+     */
+    pricePerUnit: number;
+    /**
+     * Only MANUAL entries can be changed and deleted; every entry can be excluded.
+     */
+    source: 'PURCHASE' | 'RECEIPT' | 'MANUAL' | 'IMPORT';
+    /**
+     * What packAmount is in unit, converted when the package was recorded; a conversion changed later does not change it. pricePerUnit is packPrice divided by it. It has up to 10 decimal places, more than an amount of the stock, because prices are calculated from it: one piece of a pack of six is 0.1666666667 packs.
+     */
+    stockAmount: number;
+    store?: PriceStoreRef;
+    /**
+     * The stock unit of the product when the price was recorded.
+     */
+    unit: UnitRef;
     version: number;
 };
 
@@ -5686,6 +5837,172 @@ export type UpdateProductBarcodeResponses = {
 };
 
 export type UpdateProductBarcodeResponse = UpdateProductBarcodeResponses[keyof UpdateProductBarcodeResponses];
+
+export type GetProductPriceHistoryData = {
+    body?: never;
+    path: {
+        productId: number;
+    };
+    query?: {
+        /**
+         * First day, inclusive.
+         */
+        from?: string | null;
+        /**
+         * Last day, inclusive.
+         */
+        to?: string | null;
+        /**
+         * Only prices of this store.
+         */
+        storeId?: number | null;
+        /**
+         * The unit the prices are shown for, e.g. the purchase unit: its id (digits only) or its abbreviation; absent: the stock unit. The stock unit has to convert into it with the conversions of the product or the global ones, or it is the package of a barcode whose content does: a purchase unit whose content is only known at a barcode is refused with 422 CONVERSION_NOT_FOUND, since packages of several sizes would be ambiguous. Per package means the package of the product, also for an entry with a barcode of another size; only where the product does not know its package, a price per package of a barcode stays as it is.
+         */
+        unit?: string | null;
+    };
+    url: '/api/v1/products/{productId}/prices';
+};
+
+export type GetProductPriceHistoryErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductPriceHistoryError = GetProductPriceHistoryErrors[keyof GetProductPriceHistoryErrors];
+
+export type GetProductPriceHistoryResponses = {
+    /**
+     * OK
+     */
+    200: PriceHistoryResponse;
+};
+
+export type GetProductPriceHistoryResponse = GetProductPriceHistoryResponses[keyof GetProductPriceHistoryResponses];
+
+export type CreateProductPriceData = {
+    body: ProductPriceCreateRequest;
+    path: {
+        productId: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/prices';
+};
+
+export type CreateProductPriceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateProductPriceError = CreateProductPriceErrors[keyof CreateProductPriceErrors];
+
+export type CreateProductPriceResponses = {
+    /**
+     * Created
+     */
+    201: ProductPriceResponse;
+};
+
+export type CreateProductPriceResponse = CreateProductPriceResponses[keyof CreateProductPriceResponses];
+
+export type DeleteProductPriceData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{productId}/prices/{id}';
+};
+
+export type DeleteProductPriceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteProductPriceError = DeleteProductPriceErrors[keyof DeleteProductPriceErrors];
+
+export type DeleteProductPriceResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteProductPriceResponse = DeleteProductPriceResponses[keyof DeleteProductPriceResponses];
+
+export type GetProductPriceData = {
+    body?: never;
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/prices/{id}';
+};
+
+export type GetProductPriceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductPriceError = GetProductPriceErrors[keyof GetProductPriceErrors];
+
+export type GetProductPriceResponses = {
+    /**
+     * OK
+     */
+    200: ProductPriceResponse;
+};
+
+export type GetProductPriceResponse = GetProductPriceResponses[keyof GetProductPriceResponses];
+
+export type PatchProductPriceData = {
+    body: ProductPricePatchRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/prices/{id}';
+};
+
+export type PatchProductPriceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PatchProductPriceError = PatchProductPriceErrors[keyof PatchProductPriceErrors];
+
+export type PatchProductPriceResponses = {
+    /**
+     * OK
+     */
+    200: ProductPriceResponse;
+};
+
+export type PatchProductPriceResponse = PatchProductPriceResponses[keyof PatchProductPriceResponses];
 
 export type ListRolesData = {
     body?: never;

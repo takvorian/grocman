@@ -29,6 +29,10 @@ public interface UnitConversionRepository extends JpaRepository<UnitConversion, 
     @Query("select c from UnitConversion c where c.productBarcode.id in :barcodeIds")
     List<UnitConversion> findByBarcodeIds(@Param("barcodeIds") Collection<Long> barcodeIds);
 
+    /** The conversions of all barcodes of a product with their units. */
+    @EntityGraph(attributePaths = {"fromUnit", "toUnit"})
+    List<UnitConversion> findByProductBarcodeProductId(long productId);
+
     /** With the units, the product and the barcode with its product, so that a page needs no query per row. */
     @Override
     @EntityGraph(attributePaths = {"fromUnit", "toUnit", "product", "productBarcode", "productBarcode.product"})

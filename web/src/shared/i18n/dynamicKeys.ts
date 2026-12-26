@@ -1,8 +1,9 @@
 import {
   PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
   type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type NutritionWarningResponse,
-  type PermissionAreaResponse, type PermissionEntryResponse, type ProductResponse, type ProviderPathResponse,
-  type ProviderTestResponse, type SuggestedNutritionResponse, type TextResponse, type UnitResponse,
+  type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse, type ProductResponse,
+  type ProviderPathResponse, type ProviderTestResponse, type SuggestedNutritionResponse, type TextResponse,
+  type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -144,6 +145,13 @@ type MissingLabelLayout = Exclude<LabelFormatResponse['layout'], (typeof LABEL_L
 const everyLabelLayoutListed: [MissingLabelLayout] extends [never] ? true : never = true;
 void everyLabelLayoutListed;
 
+/** FM-PR-1, W04.9: where a price comes from, in the order of the contract; the type check fails when it changes. */
+export const PRICE_SOURCES = ['PURCHASE', 'RECEIPT', 'MANUAL', 'IMPORT'] as const satisfies
+  readonly ProductPriceResponse['source'][];
+type MissingPriceSource = Exclude<ProductPriceResponse['source'], (typeof PRICE_SOURCES)[number]>;
+const everyPriceSourceListed: [MissingPriceSource] extends [never] ? true : never = true;
+void everyPriceSourceListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -174,6 +182,9 @@ export const DECLARED_ENUMS = {
   LookupFailure: LOOKUP_FAILURES,
   StatedReference: STATED_REFERENCES,
   LabelLayout: LABEL_LAYOUTS,
+  PriceSource: PRICE_SOURCES,
+  /** `shopping.priceHistoryPeriod`. */
+  PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

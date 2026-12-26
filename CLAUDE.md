@@ -401,6 +401,17 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   clears it; a product or parent renamed or deleted while the import waited for its lock is `CONCURRENT_MODIFICATION` at
   its cell. State transitions (FM-ST-1) are maintained per product by `ProductTransitionService`, which locks the
   product row and runs in `READ_COMMITTED`.
+- Prices (`masterdata`, FM-PR, D44): an entry stores what was observed (price of a package, its amount and unit,
+  optionally its barcode, store, date) and, frozen when it is recorded, how much of the stock unit the package held
+  (`stock_amount`, `DECIMAL(21,10)`: a step of a calculation, no amount of the stock). Every price per unit comes from
+  `PriceConversions`: the price of the package divided by that content in exact arithmetic (`Quotient`,
+  `ExactConversion`), rounded once, half up, to 4 places; never calculate with a rounded price per unit, statistics
+  included. Read in another unit, a barcode says only what its own package holds: an entry recorded in the package unit
+  of its barcode becomes that content through the barcode's own conversion, everything else converts with the context of
+  the product only. A `PATCH` freezes the content anew only when amount, unit or barcode change. Only entries of source
+  `MANUAL` are changed or deleted (422 `PRICE_NOT_MANUAL`). Other modules read prices through
+  `PriceHistoryService.lastPrice(productId, storeId)` / `lastPrices(productIds, storeId)` and
+  `LastPrice.priceOf(amount)`, never the column `price_per_unit`.
 - Labels (`label`, FM-QR): `LabelCodes` alone decides what the code of a label is (`grocman:p:<id>`; `grcy:p:<number>`
   for labels printed by Grocy, found through the one bean of `label.domain.GrocyProductNumbers` that the import module
   declares) and reads it like a barcode; `ScanService` resolves any scanned text, label or barcode. `LabelGeometry` is
@@ -434,7 +445,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   of the data are taken over by `LookupTakeoverService` from what the service itself said (cache, or asked again), never
   from an address a client sent; the origin (D34 b) is recorded by `LookupSourceService` and goes along when a product
   is copied.
-- The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong.
+- The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong. They
+  keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
+  `testsupport.MutableClockConfiguration` (one shared context; set the time absolutely before every test) instead of a
+  nested configuration, which would be a context of its own.
 - `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in `web/`
   and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code; regenerate it
   with the Gradle task documented below. Web and app clients are generated from this file. A property whose type is an
@@ -610,6 +624,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   whatever wrote the cell (undo included); own input that such a value rules out is listed, never sent and never dropped
   silently. Copy and paste are exact inverses (multi-line texts and names with separators are quoted). Example
   `features/products/ProductBulkView.vue`, demo `src/test/demo/DemoGridView.vue`.
+- Creating a product (W05, D45) is one page, `features/products/ProductCreation.vue` (route `products/new`, and as a
+  dialog above any other page through `createProductInDialog({ name, barcode })` from
+  `@/shared/composables/productCreation`: the caller keeps its state and gets the new product, an existing one the
+  barcode belongs to, or `undefined`; never a route with a return address). What a barcode lookup gave belongs to its
+  barcode and goes with it (`barcodeBound.ts`: untouched values, marks, result, origin; content, nutrition values and
+  the choice of the picture also when corrected), and comes back exactly with the same barcode; a field is the user's
+  while it is not empty and differs from what the page put there last (`givenValues.ts`), never by an input event. After
+  a lost answer a product counts as created only if the server has it with every value sent (`creationRequest.ts`).
+  Picture and origin are requests after the product (`followUps.ts`): what is missing is named and can be tried again,
+  by the same user only. Scans go through `scannerInput`; Enter never saves.
 - How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({
   reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`,
   `record.run(…)` for other actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record

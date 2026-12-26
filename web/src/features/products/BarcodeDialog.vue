@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, shallowRef, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, shallowRef } from 'vue';
 import { isApiError, type BarcodeCreateRequest } from '@/api';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
-import { decimal, maxLength, positive, required, type Validator } from '@/shared/form';
+import { decimal, maxLength, required } from '@/shared/form';
 import { fromApiNumber, installationCurrency, toApiNumber } from '@/shared/format';
-import { textKey, useText } from '@/shared/i18n';
+import { useText } from '@/shared/i18n';
 import { RecordDialog, ReferenceFailure, useRecordDialog, useReferenceList } from '@/shared/record';
 import { UiDecimalField, UiMessage, UiSelectField, UiTextArea, UiTextField } from '@/shared/ui';
 import { loadAllUnits } from '@/shared/units';
 import { barcodeOf, isBarcode, validBarcode } from './barcodeCodes';
+import { amountRules, contentComplete, useContentPair } from './barcodeContent';
 import {
   BARCODE_NOT_UNIQUE, createBarcode, findBarcode, loadBarcode, updateBarcode, type Barcode, type BarcodeOwner,
 } from './barcodesApi';
@@ -44,11 +45,6 @@ interface BarcodeForm {
   note: string;
 }
 
-/** D40 (d): an amount without a unit, or a unit without an amount, says nothing. */
-const contentComplete = (other: 'amount' | 'unitId'): Validator => (value, { values }) =>
-  (value === '' && (values as BarcodeForm)[other] !== ''
-    ? { code: 'CONTENT_INCOMPLETE', key: textKey('web.products.barcodes.contentIncomplete') } : undefined);
-
 /** Every field: the server replaces the barcode as a whole, so what is left out here would be cleared. */
 function requestBody(values: BarcodeForm): BarcodeCreateRequest {
   return {
@@ -68,7 +64,7 @@ const dialog = useRecordDialog<Barcode, BarcodeForm>({
   initial: { barcode: '', amount: '', unitId: '', storeId: '', lastPrice: '', note: '' },
   rules: {
     barcode: [required(), validBarcode],
-    amount: [contentComplete('unitId'), decimal(AMOUNT), positive(textKey('web.products.amountPositive'))],
+    amount: amountRules('unitId'),
     unitId: [contentComplete('amount'), (...value) => unitChoice.available(...value)],
     storeId: [(...value) => storeChoice.available(...value)],
     lastPrice: [decimal({ ...PRICE, min: 0 })],
@@ -196,14 +192,7 @@ function keyPressed(event: KeyboardEvent): void {
   }
 }
 
-/** "Amount and unit" stands at the one that is missing, but clearing the other one mends it too. */
-watch(() => [form.values.amount, form.values.unitId], () => {
-  for (const [field, value] of [['amount', form.values.amount], ['unitId', form.values.unitId]] as const) {
-    if (value === '' && form.errorsOf(field).length > 0) {
-      form.set(field, value);
-    }
-  }
-});
+useContentPair(form, 'amount', 'unitId');
 
 const title = computed(() => (record.value === undefined ? t('web.products.barcodes.newTitle', [props.product.name])
   : t('web.products.barcodes.editTitle', [props.product.name])));

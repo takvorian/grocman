@@ -35,3 +35,5 @@ databaseChangeLog:
       file: db/changelog/masterdata/005-product-transitions.yaml
   - include:
       file: db/changelog/barcode/001-barcode-lookup.yaml
+  - include:
+      file: db/changelog/masterdata/006-prices.yaml

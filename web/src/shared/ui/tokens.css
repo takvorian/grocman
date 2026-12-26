@@ -36,6 +36,9 @@
   --app-nav-hover: #3a3044;
   --app-nav-active: #46384f;
   --app-nav-marker: #f3c623;
+  /* A field filled in from elsewhere (W05.1): green, always with a text that says so. */
+  --app-prefilled: #2e7d32;
+  --app-prefilled-background: #edf7ed;
 }
 
 :root.app-dark {
@@ -55,6 +58,8 @@
   --app-nav-text-muted: #ab9fb7;
   --app-nav-hover: #2a2231;
   --app-nav-active: #362c3e;
+  --app-prefilled: #81c784;
+  --app-prefilled-background: #1d2b1f;
 }
 
 *,

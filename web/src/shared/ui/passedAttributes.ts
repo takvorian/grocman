@@ -12,6 +12,8 @@ const PASSED_ATTRIBUTE = /^(class|id|lang|dir|aria-.+|data-.+)$/;
  */
 export function usePassedAttributes(): ComputedRef<Record<string, unknown>> {
   const attributes = useAttrs();
-  return computed(() => Object.fromEntries(Object.entries(attributes)
-    .filter(([name]) => PASSED_ATTRIBUTE.test(name))));
+  return computed(() => {
+    void attributes.class; // reading one is what follows later changes: without any at first, nothing else would be read
+    return Object.fromEntries(Object.entries(attributes).filter(([name]) => PASSED_ATTRIBUTE.test(name)));
+  });
 }

@@ -94,8 +94,8 @@ class SettingsIT {
         mvc.perform(get(SETTINGS).with(PLAIN_USER))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].key").value(contains("general.colorScheme", "general.currency",
-                        "general.timeZone", "general.weekStart", "labels.defaultFormatId", "stock.defaultLocationId",
-                        "stock.defaultUnitId")))
+                        "general.timeZone", "general.weekStart", "labels.defaultFormatId",
+                        "shopping.priceHistoryPeriod", "stock.defaultLocationId", "stock.defaultUnitId")))
                 .andExpect(jsonPath("$[2].type").value("TIME_ZONE"))
                 .andExpect(absent("$[2]", "value"))
                 .andExpect(jsonPath("$[2].defaultValue").value("Europe/Berlin"))

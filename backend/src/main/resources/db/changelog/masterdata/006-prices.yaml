@@ -1,0 +1,154 @@
+# Prices of products (FM-PR). The columns for the booking and the receipt line an entry comes from are added with their
+# tables.
+databaseChangeLog:
+  - changeSet:
+      id: masterdata-006-1
+      author: grocman
+      comment: Price entries (FM-PR-1)
+      changes:
+        - createSequence:
+            sequenceName: product_price_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: product_price
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_price_product
+                    references: product(id)
+              - column:
+                  name: price_date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: store_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_price_store
+                    references: store(id)
+              - column:
+                  name: price_per_unit
+                  type: DECIMAL(12,4)
+                  constraints:
+                    nullable: false
+              # The stock unit of the product when the price was recorded.
+              - column:
+                  name: unit_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_price_unit
+                    references: unit(id)
+              # What pack_amount of pack_unit_id cost, as entered.
+              - column:
+                  name: pack_price
+                  type: DECIMAL(12,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pack_amount
+                  type: DECIMAL(15,4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pack_unit_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_price_pack_unit
+                    references: unit(id)
+              # What pack_amount is in unit_id, converted when the package was recorded. No amount of the stock but a
+              # step of the calculation of prices, hence the decimal places: a piece of a pack of six is 0.1666666667.
+              - column:
+                  name: stock_amount
+                  type: DECIMAL(21,10)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: product_barcode_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_price_barcode
+                    references: product_barcode(id)
+              - column:
+                  name: discounted
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: excluded
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: note
+                  type: VARCHAR(500)
+        - createIndex:
+            indexName: ix_product_price_product_date
+            tableName: product_price
+            columns:
+              - column:
+                  name: product_id
+              - column:
+                  name: price_date
+        - createIndex:
+            indexName: ix_product_price_store
+            tableName: product_price
+            columns:
+              - column:
+                  name: store_id
+        - createIndex:
+            indexName: ix_product_price_unit
+            tableName: product_price
+            columns:
+              - column:
+                  name: unit_id
+        - createIndex:
+            indexName: ix_product_price_pack_unit
+            tableName: product_price
+            columns:
+              - column:
+                  name: pack_unit_id
+        - createIndex:
+            indexName: ix_product_price_barcode
+            tableName: product_price
+            columns:
+              - column:
+                  name: product_barcode_id
