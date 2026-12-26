@@ -118,7 +118,7 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     edits.undo();
     expect(conflicts(), 'back with the value').toEqual(['quantity']);
     edits.rebase([{ ...ROW, version: 4, quantity: '1' }]);
-    expect(conflicts(), 'they took theirs back').toEqual([]);
+    expect(conflicts(), 'they took theirs back after the user had gone on over it (D43 f)').toEqual(['quantity']);
     edits.rebase([{ ...ROW, version: 5, quantity: '9' }]);
     edits.accept([{ ...ROW, version: 6, quantity: '8', name: 'New' }]);
     set('quantity', '2');
@@ -176,7 +176,8 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     edits.undo();
     expect(edits.stateOf(ROW).changes.size, 'taken over: it follows them').toBe(0);
     edits.undo();
-    expect([edits.stateOf(ROW).valueOf('quantity'), conflicts()], '2 was entered over the 1 they have again').toEqual(['2', []]);
+    expect([edits.stateOf(ROW).valueOf('quantity'), conflicts()], '2 was entered over a 1, but this one they saved after the 3 (D43 f)')
+      .toEqual(['2', ['quantity']]);
   });
 
   it('W06.4: input that goes on keeps what it began against, and an input beside it has its own', () => {
@@ -187,7 +188,68 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     set('quantity', '4');
     expect([...edits.stateOf(ROW).conflicts], 'the 3 was seen').toEqual(['note']);
     edits.rebase([theirs(2, '3')]);
-    expect(edits.conflictCount.value, 'they took their note back').toBe(0);
+    expect([...edits.stateOf(ROW).conflicts], 'they took their note back after the user had seen it (D43 f)').toEqual(['note']);
+  });
+
+  describe('a value of someone else that is again what it was at first (D43 f, D48)', () => {
+    /** The user enters 5 over the 1; someone else saves 9, which the page shows as a conflict. */
+    function afterTheirNine() {
+      const page = table();
+      page.set('quantity', '5');
+      page.edits.rebase([theirs(1, '9')]);
+      return { ...page, conflicts: () => [...page.edits.stateOf(ROW).conflicts] };
+    }
+    type Page = ReturnType<typeof afterTheirNine>;
+
+    it.each<[string, (page: Page) => void, string]>([
+      ['keeps the input', () => undefined, '5'],
+      ['enters another value', ({ set }) => set('quantity', '7'), '7'],
+      ['enters another value and takes it back', ({ edits, set }) => {
+        set('quantity', '7');
+        edits.undo();
+      }, '5'],
+      ['takes theirs and takes that back', ({ edits, set }) => {
+        set('quantity', '9');
+        edits.undo();
+      }, '5'],
+    ])('W06.4, D43 f: it is a conflict after the user %s', (_reaction, react, value) => {
+      const page = afterTheirNine();
+      expect(page.conflicts()).toEqual(['quantity']);
+      react(page);
+      page.edits.rebase([theirs(2, '1')]);
+      expect([page.changes(), page.conflicts(), page.edits.conflictCount.value]).toEqual([{ quantity: value }, ['quantity'], 1]);
+      page.set('quantity', '1'); // taken: what follows is made against it
+      page.set('quantity', '6');
+      expect(page.conflicts()).toEqual([]);
+    });
+
+    it('W06.4, D43 f: also when the first input comes back over it only by an undo', () => {
+      const { edits, set, conflicts } = afterTheirNine();
+      set('quantity', '9');
+      edits.rebase([theirs(2, '1')]);
+      expect(edits.changeCount.value).toBe(0);
+      edits.undo();
+      expect([edits.stateOf(ROW).valueOf('quantity'), conflicts()]).toEqual(['5', ['quantity']]);
+    });
+
+    it('W06.4, D43 f, D35: also in a cell that a change of the user empties', () => {
+      const { edits, set } = table();
+      set('active', false);
+      edits.rebase([theirs(1, '9')]);
+      edits.rebase([theirs(2, '1')]);
+      expect([...edits.stateOf(ROW).conflicts]).toEqual(['quantity']);
+    });
+
+    it('W06.4, D43 f, D35: input that was ruled out while the row was saved starts from the state saved', () => {
+      const { edits, set, conflicts } = afterTheirNine();
+      const inactive = { ...ROW, version: 2, active: false, quantity: '' };
+      set('note', 'mine');
+      edits.rebase([inactive]);
+      const saved = { ...inactive, version: 3, note: 'mine' };
+      edits.accept([saved]);
+      edits.rebase([{ ...saved, version: 4, active: true }]);
+      expect([edits.stateOf(ROW).valueOf('quantity'), conflicts()], 'empty, as saved').toEqual(['5', []]);
+    });
   });
 
   it('W06.4, D35: what a change empties is compared with what the row showed when that change was made', () => {
@@ -426,6 +488,19 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect(state(), 'the first of two').toEqual([['quantity'], ['quantity']]);
     edits.rebase([{ ...ROW, version: 2, quantity: '50' }]);
     expect(state(), 'nobody here entered that').toEqual([['quantity'], []]);
+  });
+
+  it('W06.4, D48: a save without an answer is settled by the newest state read, with input and without', () => {
+    const { edits, set } = table();
+    set('quantity', '20');
+    edits.unanswered(edits.changed.value);
+    edits.rebase([{ ...ROW, version: 0 }]);
+    expect(edits.isUnanswered(1), 'the state it was sent for').toBe(true);
+    edits.discard();
+    edits.rebase([{ ...ROW, version: 0 }]);
+    expect(edits.isUnanswered(1), 'the same without input').toBe(true);
+    edits.rebase([{ ...ROW, version: 1, note: 'theirs' }]);
+    expect(edits.isUnanswered(1), 'a newer one without input').toBe(false);
   });
 
   it.each(['by the list', 'by the page'])('W06.4, D48: after discarding, a newer state read %s settles what was sent', (how) => {
