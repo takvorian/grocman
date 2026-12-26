@@ -58,6 +58,8 @@ public class ProductController {
             + "on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode "
             + "DAYS_BEFORE_DUE (neverExpires: such a product has no due date). "
             + "Implausible nutrition values are saved and reported in nutrition.warnings of the answer. "
+            + "422 STOCK_UNIT_IN_USE on stockUnitId: a product with stock or bookings keeps its stock unit (400 when "
+            + "other rules are violated as well). "
             + "409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted "
             + "meanwhile)";
     private static final String PICTURE_ERRORS = " 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, "
@@ -140,7 +142,8 @@ public class ProductController {
                     + "id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name "
                     + "(also for two products of the request), and the other codes of updateProduct. The status is 409 "
                     + "when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else "
-                    + "NAME_NOT_UNIQUE), otherwise 400. 409 CONCURRENT_MODIFICATION without errors: a record was "
+                    + "NAME_NOT_UNIQUE), 422 when there is only STOCK_UNIT_IN_USE, otherwise 400. 409 "
+                    + "CONCURRENT_MODIFICATION without errors: a record was "
                     + "deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of "
                     + "every product (FM-NU-4).")
     public ProductsResponse patch(@Valid @RequestBody ProductsPatchRequest request) {

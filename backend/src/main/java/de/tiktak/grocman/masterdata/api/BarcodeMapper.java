@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.api;
 
 import de.tiktak.grocman.common.api.Ref;
+import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.masterdata.domain.BarcodeDraft;
 import de.tiktak.grocman.masterdata.domain.BarcodeLookup;
 import de.tiktak.grocman.masterdata.domain.BarcodeView;

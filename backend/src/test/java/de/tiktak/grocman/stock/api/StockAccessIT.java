@@ -1,0 +1,123 @@
+package de.tiktak.grocman.stock.api;
+
+import static de.tiktak.grocman.stock.api.StockClient.ENTRIES;
+import static de.tiktak.grocman.stock.api.StockClient.PURCHASES;
+import static de.tiktak.grocman.stock.api.StockClient.TRANSACTIONS;
+import static de.tiktak.grocman.stock.api.StockClient.body;
+import static de.tiktak.grocman.stock.api.StockClient.id;
+import static de.tiktak.grocman.stock.api.StockClient.newKey;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.security.domain.Permission;
+import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.testsupport.TestSession;
+import de.tiktak.grocman.testsupport.TestToken;
+import de.tiktak.grocman.testsupport.TestUsers;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Who may read and book stock (Q-SEC-5), and what a booking remembers of the caller (FM-BK-1). */
+@IntegrationTest
+class StockAccessIT {
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private JsonMapper json;
+    @Autowired
+    private UnitService units;
+    @Autowired
+    private TestUsers users;
+
+    private StockClient stock;
+    private Map<String, Object> request;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        stock = new StockClient(mvc, json, units, users);
+        request = body("lines", List.of(body("productId", id(stock.product()), "amount", 1, "unit", "g")));
+    }
+
+    private static RequestPostProcessor allBut(Permission... missing) {
+        EnumSet<Permission> permissions = EnumSet.allOf(Permission.class);
+        permissions.removeAll(List.of(missing));
+        return TestUsers.withPermissions(permissions.toArray(Permission[]::new));
+    }
+
+    @Test // Q-SEC-5: every endpoint is closed without its permission, whatever else the user may do
+    void withoutThePermission_everyEndpointIsForbidden() throws Exception {
+        JsonNode booked = stock.purchase("productId", id(stock.product()), "amount", 1, "unit", "g");
+        String entry = ENTRIES + "/" + id(booked.get("entries").get(0));
+        String transaction = TRANSACTIONS + "/" + id(booked.get("transaction"));
+
+        stock.assertProblem(stock.post(PURCHASES, request, newKey(), allBut(Permission.STOCK_BOOK)), 403,
+                "FORBIDDEN");
+        stock.assertProblem(stock.post(PURCHASES + "?preview=true", request, null, allBut(Permission.STOCK_BOOK)),
+                403, "FORBIDDEN");
+        stock.assertProblem(stock.patchJson(entry, body("version", 0), allBut(Permission.STOCK_BOOK)), 403,
+                "FORBIDDEN");
+        stock.assertProblem(stock.post(transaction + "/reversal", body(), newKey(),
+                allBut(Permission.STOCK_REVERSE)), 403, "FORBIDDEN");
+        stock.assertProblem(stock.getAs(ENTRIES, allBut(Permission.STOCK_READ)), 403, "FORBIDDEN");
+        stock.assertProblem(stock.getAs(entry, allBut(Permission.STOCK_READ)), 403, "FORBIDDEN");
+        stock.assertProblem(stock.getAs(transaction, allBut(Permission.STOCK_READ, Permission.JOURNAL_READ)), 403,
+                "FORBIDDEN");
+    }
+
+    @Test // Q-SEC-5: one permission is enough; a transaction can be read with either of two
+    void withThePermission_everyEndpointIsOpen() throws Exception {
+        JsonNode booked = stock.expect(stock.post(PURCHASES, request, newKey(),
+                stock.userWith(Permission.STOCK_BOOK)), 200);
+        String entry = ENTRIES + "/" + id(booked.get("entries").get(0));
+        String transaction = TRANSACTIONS + "/" + id(booked.get("transaction"));
+
+        stock.expect(stock.getAs(ENTRIES, stock.userWith(Permission.STOCK_READ)), 200);
+        stock.expect(stock.getAs(entry, stock.userWith(Permission.STOCK_READ)), 200);
+        stock.expect(stock.getAs(transaction, stock.userWith(Permission.STOCK_READ)), 200);
+        stock.expect(stock.getAs(transaction, stock.userWith(Permission.JOURNAL_READ)), 200);
+        stock.expect(stock.patchJson(entry, body("version", 0, "note", "x"),
+                stock.userWith(Permission.STOCK_BOOK)), 200);
+        stock.expect(stock.post(transaction + "/reversal", body(), newKey(),
+                stock.userWith(Permission.STOCK_REVERSE)), 200);
+    }
+
+    @Test // FM-BK-1: a web session is WEB, whatever the client says; the user is named
+    void webSession_isTheSourceWeb() throws Exception {
+        TestSession session = users.loginWithPermissions(Permission.STOCK_BOOK);
+
+        JsonNode transaction = book(session, "ANDROID");
+
+        assertThat(transaction.get("source").asString()).isEqualTo("WEB");
+        assertThat(transaction.get("userId").asLong()).isEqualTo(session.userId());
+        assertThat(transaction.get("userName").asString()).isNotBlank();
+    }
+
+    @Test // FM-BK-1, Q-SEC-3: a token may book; it is API unless the app names itself, and nothing else is believed
+    void token_isTheSourceApiOrAndroid() throws Exception {
+        TestToken token = users.tokenWithPermissions(Permission.STOCK_BOOK);
+
+        assertThat(book(token, null).get("source").asString()).isEqualTo("API");
+        assertThat(book(token, "ANDROID").get("source").asString()).isEqualTo("ANDROID");
+        for (String claimed : List.of("WEB", "IMPORT", "SYSTEM", "android")) {
+            assertThat(book(token, claimed).get("source").asString()).as(claimed).isEqualTo("API");
+        }
+    }
+
+    private JsonNode book(RequestPostProcessor user, String client) throws Exception {
+        var purchase = post(PURCHASES).with(user).contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", newKey()).content(json.writeValueAsString(request));
+        return stock.expect(mvc.perform(client == null ? purchase : purchase.header("X-Grocman-Client", client)),
+                200).get("transaction");
+    }
+}

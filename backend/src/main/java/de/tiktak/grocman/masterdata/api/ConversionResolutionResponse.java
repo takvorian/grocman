@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.UnitRef;
 import java.math.BigDecimal;
 import java.util.List;
 

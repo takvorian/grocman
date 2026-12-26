@@ -9,7 +9,7 @@ package de.tiktak.grocman.masterdata.domain;
 public record UnitSummary(long id, String name, String namePlural, String abbreviation, int decimals,
         boolean active) {
 
-    static UnitSummary of(Unit unit) {
+    public static UnitSummary of(Unit unit) {
         return new UnitSummary(unit.getId(), unit.getName(), unit.getNamePlural(), unit.getAbbreviation(),
                 unit.getDecimals(), unit.isActive());
     }

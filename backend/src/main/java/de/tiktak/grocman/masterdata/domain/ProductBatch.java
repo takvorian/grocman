@@ -4,7 +4,6 @@ import de.tiktak.grocman.common.domain.UniqueViolations;
 import de.tiktak.grocman.common.error.ConflictException;
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.common.text.UniqueNames;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import java.util.ArrayList;
@@ -94,7 +93,8 @@ class ProductBatch {
         Map<Integer, Row> byIndex = rows.stream().collect(Collectors.toMap(Row::index, Function.identity()));
         List<ProductDraft> drafts = rows.stream().map(Row::draft).toList();
         references.preload(drafts);
-        ProductReferenceFinder.Shared shared = references.shared(drafts);
+        ProductRules.Shared shared = rules.shared(rows.stream()
+                .map(row -> new ProductRules.Subject(row.draft(), row.current())).toList());
         List<Checked> checked = new ArrayList<>();
         for (Row row : rows) {
             List<FieldViolation> found = new ArrayList<>();
@@ -122,12 +122,13 @@ class ProductBatch {
 
     /**
      * The answer to a batch that is not saved: 409 when nothing but conflicts was found (a version that is not the
-     * current one, a name that is taken), else 400; every violation is named in both.
+     * current one, a name that is taken), else that of
+     * {@link ProductRules#refusal}; every violation is named in all of them.
      */
     static RuntimeException refusal(List<FieldViolation> violations) {
         Set<String> codes = violations.stream().map(FieldViolation::code).collect(Collectors.toSet());
         if (!CONFLICTS.containsAll(codes)) {
-            return new ValidationException(violations);
+            return ProductRules.refusal(violations);
         }
         return ConflictException.onFields(codes.contains(ErrorCodes.CONCURRENT_MODIFICATION)
                 ? ErrorCodes.CONCURRENT_MODIFICATION : ErrorCodes.NAME_NOT_UNIQUE, violations);

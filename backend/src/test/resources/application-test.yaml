@@ -9,6 +9,10 @@ spring:
     # Production changelog plus test-only tables (src/test/resources/db/changelog/test).
     change-log: classpath:db/changelog/test-changelog-master.yaml
 grocman:
+  stock:
+    clean-up:
+      # Tests run it themselves: contexts with a clock of their own share the database.
+      first-delay: 24h
   admin:
     # Initial password of the bootstrap administrator "admin" in the shared test database (TestUsers).
     password: test-admin-password

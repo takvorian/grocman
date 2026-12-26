@@ -4,6 +4,7 @@ import de.tiktak.grocman.common.text.MessageNumbers;
 import de.tiktak.grocman.common.text.MessageResolver;
 import java.util.List;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -57,8 +58,10 @@ public class ProblemResponseFactory {
      */
     public ResponseEntity<ProblemResponse> problem(GrocmanException exception, String instance) {
         List<FieldViolation> violations = exception.getFieldViolations();
+        List<BlockingRecord> blockedBy = exception.getBlockedBy();
         return problem(exception.getStatus(), exception.getCode(), exception.getArgs(),
-                violations.isEmpty() ? null : fieldErrors(violations), instance, exception.getHeaders());
+                violations.isEmpty() ? null : fieldErrors(violations), blockedBy.isEmpty() ? null : blockedBy,
+                instance, exception.getHeaders());
     }
 
     /** The violations with their texts in the language of the request, also for an answer that is no problem. */
@@ -77,12 +80,18 @@ public class ProblemResponseFactory {
 
     public ResponseEntity<ProblemResponse> problem(HttpStatusCode status, String code, List<Object> args,
             List<ProblemResponse.FieldErrorResponse> errors, String instance, HttpHeaders extraHeaders) {
+        return problem(status, code, args, errors, null, instance, extraHeaders);
+    }
+
+    private ResponseEntity<ProblemResponse> problem(HttpStatusCode status, String code, List<Object> args,
+            @Nullable List<ProblemResponse.FieldErrorResponse> errors, @Nullable List<BlockingRecord> blockedBy,
+            String instance, HttpHeaders extraHeaders) {
         Locale locale = LocaleContextHolder.getLocale();
         String detail = messages.resolve(ERROR_KEY_PREFIX + code, locale, args.stream()
                 .map(arg -> MessageNumbers.localize(arg, locale)).toArray());
         String title = status instanceof HttpStatus known ? known.getReasonPhrase() : null;
         ProblemResponse body = new ProblemResponse(ProblemResponse.TYPE, title, status.value(), detail, instance, code,
-                errors);
+                errors, blockedBy);
         HttpHeaders headers = new HttpHeaders();
         headers.addAll(extraHeaders);
         headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
