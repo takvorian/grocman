@@ -2,7 +2,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onScopeDispose, readonl
 import { openConfirmation } from '@/shared/composables/confirmation';
 import { contentOf, putBack, scannerInput, wouldPress, type InputContent } from '@/shared/composables/scannerInput';
 import { trackUnsavedChanges, type ValidationMessage } from '@/shared/form';
-import { barcodeOf, isSameBarcode, validBarcode } from './barcodeCodes';
+import { barcodeCheck, barcodeOf, isSameBarcode } from './barcodeCodes';
 
 /** Keys that lead out of a select; every other one can change what it has chosen. */
 const KEYS_TO_LEAVE: readonly string[] = ['Tab', 'Escape'];
@@ -31,6 +31,8 @@ export interface RefusedScan {
 }
 
 export interface CreationScans {
+  /** A code read for the field of the barcode, by the camera: as if a hand scanner had typed it there. */
+  scannedIntoCode(code: string): void;
   /** The last scan, if it could not be taken; until the next one. */
   readonly refused: Readonly<ShallowRef<RefusedScan | undefined>>;
   dismissRefused(): void;
@@ -64,7 +66,7 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
       putBack(before);
     }
     const code = barcodeOf(text);
-    const reason = validBarcode(code, { values: {} });
+    const reason = barcodeCheck(code);
     refused.value = reason === undefined ? undefined : { code, reason };
     if (reason !== undefined) {
       return;
@@ -115,6 +117,7 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
   }
 
   return {
+    scannedIntoCode: (code) => scanned(code, contentOf(options.codeInput())),
     waiting: readonly(waiting),
     refused: readonly(refused),
     dismissRefused() {

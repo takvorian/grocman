@@ -48,6 +48,8 @@ export default defineConfig({
     env: { TZ: 'Europe/Berlin' },
     // The machine is shared with other builds: the first render of a file (and ESLint's start) can take seconds.
     testTimeout: 30_000,
+    // Its modules name each other without file extension, which only the bundler understands.
+    server: { deps: { inline: ['@zxing/library'] } },
     restoreMocks: true,
     unstubGlobals: true,
     coverage: {
