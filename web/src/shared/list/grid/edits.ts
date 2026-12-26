@@ -59,6 +59,8 @@ export interface RowState<Row> {
   readonly lost: ReadonlyMap<string, LostInput>;
   /** Cells the rules refuse because of what someone else has saved: the cells whose value in `row` leads to that. */
   readonly brokenBy: ReadonlyMap<string, readonly string[]>;
+  /** Cells whose value in `row` a save without an answer had sent: it may be the user's own, so nobody else is named. */
+  readonly mayBeOwn: ReadonlySet<string>;
   /** The row was deleted by someone else: its changes cannot be saved any more. */
   readonly gone: boolean;
 }
@@ -105,6 +107,8 @@ interface RowInput<Row> {
   entries: ReadonlyMap<string, Entry<Row>>;
   answers: ReadonlyMap<string, readonly StoredFieldMessage[]>;
   gone: boolean;
+  /** What saves without an answer had sent before `row` was read. */
+  sent: SentValues;
 }
 
 /** One undoable step: what was entered in the cells before, `undefined` = nothing. */
@@ -121,6 +125,8 @@ export interface GridEdits<Row> {
   readonly withInput: ComputedRef<readonly RowState<Row>[]>;
   readonly changeCount: ComputedRef<number>;
   readonly lostCount: ComputedRef<number>;
+  /** Those of them that only values rule out which may be the user's own, because a save got no answer. */
+  readonly lostDoubtCount: ComputedRef<number>;
   /** The cells in which saving replaces or empties a value of someone else. */
   readonly conflictCount: ComputedRef<number>;
   /** Those of them of which nobody knows who saved the value, because a save got no answer. */
@@ -157,6 +163,13 @@ export interface GridEdits<Row> {
   rebase(rows: readonly Row[]): readonly CellRef[];
   /** A save of these cells got no answer: until the rows are read in a newer state, nobody knows what became of it. */
   unanswered(rows: readonly RowState<Row>[]): void;
+  /** Whether a save of this row got no answer and no newer state of the row was read since. */
+  isUnanswered(row: number): boolean;
+  /**
+   * To be asked before `rebase`: whether everything that is new in this state of a row may come from saves of the user
+   * that got no answer. What else could have changed it is then not known.
+   */
+  mayBeOwnSave(row: Row): boolean;
   markGone(rows: readonly number[]): void;
   /** Shows the messages of the server at their cells, in place of those of its last answer. */
   answered(messages: readonly (CellRef & { message: StoredFieldMessage })[]): void;
@@ -168,8 +181,9 @@ export interface GridEdits<Row> {
  */
 const MAX_READINGS = 4;
 
+const NOTHING_SENT: SentValues = new Map<string, readonly GridValue[]>();
 const NO_INPUT = { entries: new Map<string, never>(), answers: new Map<string, readonly StoredFieldMessage[]>(),
-  gone: false };
+  gone: false, sent: NOTHING_SENT };
 const NO_CHANGES: ReadonlyMap<string, GridValue> = new Map<string, GridValue>();
 const NO_LOSS: ReadonlyMap<string, LostInput> = new Map<string, LostInput>();
 const NO_CONFLICTS: ReadonlySet<string> = new Set<string>();
@@ -229,7 +243,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   function untouched(row: Row): RowState<Row> {
     const valueOf: ReadCell = (key) => columnOf.get(key)?.read(row) ?? '';
     return { row, valueOf, changes: NO_CHANGES, blocks: blocksOf(valueOf, row), errors: NO_INPUT.answers, invalid: false,
-      conflicts: NO_CONFLICTS, doubts: NO_CONFLICTS, lost: NO_LOSS, brokenBy: NOT_BROKEN, gone: false };
+      conflicts: NO_CONFLICTS, doubts: NO_CONFLICTS, lost: NO_LOSS, brokenBy: NOT_BROKEN,
+      mayBeOwn: NO_CONFLICTS, gone: false };
   }
 
   function isEmpty(key: string, value: GridValue): boolean {
@@ -291,6 +306,10 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     }));
   }
 
+  function isSent(values: SentValues, { key, read }: GridColumn<Row>, row: Row): boolean {
+    return values.get(key)?.some((value) => sameValue(value, read(row))) === true;
+  }
+
   function judge(input: RowInput<Row>): RowState<Row> {
     const loaded = untouched(input.row);
     const raw = rawOf(input);
@@ -309,8 +328,9 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     const valueOf: ReadCell = (key) => values.get(key) ?? '';
     const changes = new Map([...values].filter(([key, value]) => !sameValue(value, loaded.valueOf(key))));
     const lost = lostOf(input, without(possible, new Set(kept.keys())));
+    const mayBeOwn = new Set(columns.filter((column) => isSent(input.sent, column, input.row)).map(({ key }) => key));
     if (changes.size === 0) {
-      return lost.size === 0 ? loaded : { ...loaded, lost, gone: input.gone };
+      return lost.size === 0 ? loaded : { ...loaded, lost, mayBeOwn, gone: input.gone };
     }
     const broken = errorsOf(input.row, valueOf, raw, blocks);
     const wrong = new Map([...broken,
@@ -321,7 +341,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     const cellsWith = (isIt: (origins: readonly ValueOrigin[]) => boolean): ReadonlySet<string> =>
       new Set([...sources].filter(([, origins]) => isIt(origins)).map(([key]) => key));
     return { row: input.row, valueOf, changes, blocks, errors: new Map([...input.answers, ...wrong]),
-      invalid: wrong.size > 0, lost, gone: input.gone,
+      invalid: wrong.size > 0, lost, mayBeOwn, gone: input.gone,
       brokenBy: brokenByOthers(input, columns.filter(({ key }) => broken.has(key))),
       conflicts: cellsWith((origins) => origins.some((origin) => origin !== 'seen')),
       doubts: cellsWith((origins) => origins.includes('unknown') && !origins.includes('others')) };
@@ -581,6 +601,24 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     return new Map([...entries].map(([key, entry]) => [key, doubt(key, entry)]));
   }
 
+  /** All that saves without an answer have sent for a row. */
+  function sentFor(id: number): SentValues {
+    return allSent(inputs.get(id)?.sent, sent.get(id) ?? NOTHING_SENT);
+  }
+
+  function mayBeOwnSave(row: Row): boolean {
+    const id = rowKey(row);
+    const input = inputs.get(id);
+    const unanswered = sentFor(id);
+    if (input === undefined || unanswered.size === 0) {
+      return false;
+    }
+    const seen = [input.row, ...[...input.entries.values()].filter(({ unsure }) => unsure !== undefined)
+      .map(({ origin, known }) => known ?? origin)];
+    return columns.every((column) => isSent(unanswered, column, row)
+      || seen.some((state) => sameValue(column.read(state), column.read(row))));
+  }
+
   function rebaseRow(row: Row): CellRef[] {
     const id = rowKey(row);
     newest.set(id, row);
@@ -590,7 +628,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     }
     const before = judge(input);
     const elsewhere = columns.filter(({ read }) => !sameValue(read(row), read(input.row)));
-    const next = { ...input, row, entries: doubted(id, withoutAgreed(input, before, row)) };
+    const next = { ...input, row, sent: sentFor(id), entries: doubted(id, withoutAgreed(input, before, row)) };
     const { changes, lost } = judge(next);
     // the server spoke of a value that the change of the user now empties, or of input that is ruled out
     const outdated = elsewhere.map(({ key }) => key).filter((key) => changes.has(key) && !before.changes.has(key));
@@ -604,6 +642,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     changed,
     withInput,
     lostCount: computed(() => withInput.value.reduce((count, { lost }) => count + lost.size, 0)),
+    lostDoubtCount: computed(() => withInput.value.reduce((count, { lost, mayBeOwn }) => count + [...lost.values()]
+      .filter(({ causes }) => causes.length > 0 && causes.every((cause) => mayBeOwn.has(cause))).length, 0)),
     conflictCount: computed(() => changed.value.reduce((count, { conflicts }) => count + conflicts.size, 0)),
     doubtCount: computed(() => changed.value.reduce((count, { doubts }) => count + doubts.size, 0)),
     changeCount: computed(() => changed.value.reduce((count, { changes }) => count + changes.size, 0)),
@@ -631,7 +671,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
       const named = rows.flatMap((row): RowInput<Row>[] => {
         const input = inputs.get(rowKey(row));
         const lost = new Set(stateWithInput(rowKey(row))?.lost.keys());
-        return input === undefined || lost.size === 0 ? [] : [{ ...NO_INPUT, row,
+        return input === undefined || lost.size === 0 ? [] : [{ ...NO_INPUT, row, sent: input.sent,
           entries: new Map([...input.entries].filter(([key]) => lost.has(key))
             .map(([key, entry]) => [key, { ...entry, known: row }])) }];
       });
@@ -642,6 +682,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     rebase: (rows) => rows.flatMap(rebaseRow),
     unanswered: (rows) => rows.forEach(({ row, changes }) => sent.set(rowKey(row),
       allSent(sent.get(rowKey(row)), new Map([...changes].map(([key, value]) => [key, [value]]))))),
+    isUnanswered: (row) => sent.has(row),
+    mayBeOwnSave,
     markGone(rows) {
       rows.forEach((id) => {
         const input = inputs.get(id);
