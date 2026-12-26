@@ -17,6 +17,8 @@ interface RowReading {
   readonly row: number;
   /** From the first to the last bar, in pixels. */
   readonly width: number;
+  /** Every edge of its bars is near its place. */
+  readonly isFitting: boolean;
 }
 
 interface BarFormat {
@@ -48,7 +50,7 @@ const MIN_BARS = 31;
  * An edge may lie so many modules from its place. Measured: honest ones 0.06, 99 of 100 below 0.33; those of a digit that a
  * scratch made from 0.62, except where the scratch has exactly the width that the other digit needs.
  */
-const MAX_MISFIT = 0.5;
+const MAX_MISFIT = 0.4;
 /** A row is judged in areas of so many pixels, */
 const AREA = 8;
 /** together with so many areas to each side: they hold a bar and a gap even of a large code. */
@@ -96,10 +98,12 @@ function readingOf({ reader, ends, modulesPerBar, quiet, isValid, widthsOf }: Ba
     const [start, end] = [left - ends[0] * module, right + ends[1] * module];
     const isAlone = isLight(row, start - quiet[0] * module, start - QUIET_TOLERANCE * module)
       && isLight(row, end + QUIET_TOLERANCE * module, end + quiet[1] * module);
-    const fits = (): boolean => widthsOf === undefined
+    if (!isAlone || isValid?.(text) === false) {
+      return undefined;
+    }
+    const isFitting = widthsOf === undefined
       || misfitOf(widthsOf(text, row, start - module), depths, start - module, end + module, module) <= MAX_MISFIT;
-    return isAlone && fits() && (isValid?.(text) ?? true) ? { text, format: result.getBarcodeFormat(), row: rowNumber, width: end - start }
-      : undefined;
+    return { text, format: result.getBarcodeFormat(), row: rowNumber, width: end - start, isFitting };
   } catch { // how the library says that there is nothing
     return undefined;
   }
@@ -175,7 +179,8 @@ function isConfirmed(readings: readonly RowReading[]): boolean {
 /**
  * W04.4, FM-P-4: the barcode of a picture, given as it is and turned by a quarter, and the same made smaller: the smaller
  * ones are read only when the others give nothing. Rather none than a wrong one: the rows of all pictures read so far must
- * agree, except that a row through a tilted EAN-13 may see a shorter code in its middle.
+ * agree, except that a row through a tilted EAN-13 may see a shorter code in its middle. Rows whose bars do not fit confirm
+ * nothing, and where they are the most the code is damaged: a scratch is less clear in the smaller picture.
  */
 export function barsOf(pictures: Iterable<readonly GreyPicture[]>): string | undefined {
   const all: RowReading[] = [];
@@ -183,14 +188,15 @@ export function barsOf(pictures: Iterable<readonly GreyPicture[]>): string | und
     const perSide = picture.map(readingsIn);
     all.push(...perSide.flat());
     const hasLong = all.some(({ format }) => LONG_FORMATS.includes(format));
-    const isCounted = ({ format }: RowReading): boolean => !hasLong || !SHORT_FORMATS.includes(format);
-    const texts = new Set(all.filter(isCounted).map(({ text }) => text));
-    if (texts.size > 1) {
+    const counted = all.filter(({ format }) => !hasLong || !SHORT_FORMATS.includes(format));
+    const fitting = counted.filter(({ isFitting }) => isFitting);
+    const texts = new Set(fitting.map(({ text }) => text));
+    if (texts.size > 1 || (fitting.length > 0 && fitting.length <= counted.length / 2)) {
       return undefined;
     }
     const [text] = texts;
-    if (text !== undefined && perSide.some((side) => isConfirmed(side.filter((reading) => reading.text === text)))) {
-      const isUpcA = hasLong && text.startsWith('0');
+    if (text !== undefined && perSide.some((side) => isConfirmed(side.filter((reading) => fitting.includes(reading))))) {
+      const isUpcA = fitting[0]?.format === BarcodeFormat.EAN_13 && text.startsWith('0');
       return isUpcA ? text.slice(1) : text;
     }
   }

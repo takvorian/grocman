@@ -52,14 +52,27 @@ describe('rather no barcode than a wrong one (W04.4, W05.1, W27.1, FM-P-4)', () 
 
   it.each([['EAN-13', EAN_13, ean13(EAN_13)], ['EAN-8', EAN_8, ean8(EAN_8)]])(
     'FM-P-4: %s counts only while every edge of its bars is near its place', (_format, code, bars) => {
-      const pixels = 5; // per module
-      const large = [...bars].map((bar) => bar.repeat(pixels)).join('');
-      const edge = large.indexOf('01', large.length / 4) + 1;
-      const moved = (by: number): string => `${large.slice(0, edge - by)}${'1'.repeat(by)}${large.slice(edge)}`;
-      expect(readCodes(barsPicture(moved(1), 160, 1))).toEqual([code]);
-      expect(readCodes(barsPicture(moved(2), 160, 1))).toEqual([code]);
-      expect(readCodes(barsPicture(moved(3), 160, 1))).toEqual([]);
+      const moved = (by: number, pixels: number): string => {
+        const large = [...bars].map((bar) => bar.repeat(pixels)).join('');
+        const edge = large.indexOf('01', large.length / 4) + 1;
+        return `${large.slice(0, edge - by)}${'1'.repeat(by)}${large.slice(edge)}`;
+      };
+      expect(readCodes(barsPicture(moved(2, 5), 160, 1))).toEqual([code]); // two fifths of a module
+      expect(readCodes(barsPicture(moved(2, 4), 160, 1))).toEqual([]); // half a module
+      const [damaged, intact] = [moved(2, 4), moved(0, 4)];
+      expect(readCodes(stacked(barsPicture(damaged, 60, 1), barsPicture(intact, 160, 1)))).toEqual([code]);
+      expect(readCodes(stacked(barsPicture(damaged, 160, 1), barsPicture(intact, 60, 1)))).toEqual([]); // most rows do not fit
     });
+
+  it('FM-P-4: a code stays damaged in the smaller picture, in which the scratches are less clear', () => {
+    const [BLACK, WHITE] = [40, 215];
+    const scratches: Damage = (shade, across) => {
+      const isDark = (across > 0.187 && across < 0.2125) || (across > 0.283 && across < 0.301);
+      return isDark ? BLACK : across > 0.923 && across < 0.9435 ? WHITE : shade;
+    };
+    const view = { width: 800, height: 420, x: 400, y: 210, angle: 0.0795, module: 3.123, blur: 0.216, noise: 8 };
+    expect(readCodes(pictureOf(ean13('8172887126967'), { ...view, damage: scratches }, new Chance(1)))).toEqual([]);
+  }); // was read as 9171087126967
 
   it.each([
     ['seen from the side', { slant: 0.08 }], ['seen from the other side', { slant: -0.08 }], ['around a bottle', { bend: 0.6 }],
