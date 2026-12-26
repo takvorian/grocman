@@ -2,6 +2,22 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { Language, Texts, Translate } from './texts';
 import type { TestUser } from './users';
 
+/**
+ * Brings an element into view and waits until the browser has told the page that it scrolled, which it does with the
+ * next frame. The menu of a row closes when the table's own region scrolls, as it does sideways to reach the column of
+ * the menus: a click in the same frame, faster than any hand, opens a menu that this late event closes at once.
+ * Scrolling the page itself never closes it.
+ */
+async function scrolledTo(element: Locator): Promise<void> {
+  await element.scrollIntoViewIfNeeded();
+  await element.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => { resolve(); }));
+  }));
+}
+
+/** Where to look for an element. */
+type Scope = Page | Locator;
+const OTHER_CONTROLS = ['searchbox', 'combobox', 'checkbox'] as const;
 type Credentials = Pick<TestUser, 'username' | 'password'>;
 
 /** The sign-in page (W01), whose texts are those before sign-in. */
@@ -73,6 +89,50 @@ export class App {
   /** The title of the document while the page with this title is shown. */
   documentTitle(key: string): string {
     return this.t('web.login.system.documentTitle', [this.t(key), this.t('common.app.name')]);
+  }
+
+  /** The control with this label, on the page or in a part of it; a section may have the same name. */
+  field(key: string, within: Scope = this.page, args: readonly string[] = []): Locator {
+    const named = { name: this.t(key, args), exact: true };
+    return OTHER_CONTROLS.reduce((either, role) => either.or(within.getByRole(role, named)), within.getByRole('textbox', named));
+  }
+
+  button(key: string, within: Scope = this.page, args: readonly string[] = []): Locator {
+    return within.getByRole('button', { name: this.t(key, args), exact: true });
+  }
+
+  dialog(key: string, args: readonly string[] = []): Locator {
+    return this.page.getByRole('dialog', { name: this.t(key, args), exact: true });
+  }
+
+  tab(key: string): Locator {
+    return this.page.getByRole('tab', { name: this.t(key) });
+  }
+
+  /** The named part of a page: a section, a list. */
+  region(key: string, args: readonly string[] = []): Locator {
+    return this.page.getByRole('region', { name: this.t(key, args), exact: true });
+  }
+
+  /** A picture is there once its file has arrived; a broken one stands on the page as well. */
+  async expectPicture(name: string): Promise<void> {
+    const picture = this.page.getByRole('img', { name, exact: true });
+    await expect(picture).toBeVisible();
+    await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth),
+      { message: `the picture "${name}" has loaded` }).toBeGreaterThan(0);
+  }
+
+  /** The row of a list whose first column says this. */
+  row(name: string, within: Scope = this.page): Locator {
+    return within.getByRole('row').filter({ has: this.page.getByRole('rowheader', { name, exact: true }) });
+  }
+
+  /** An entry of the menu of a row (W00.6). */
+  async chooseRowAction(row: string, key: string, within: Scope = this.page): Promise<void> {
+    const button = within.getByRole('button', { name: this.t('web.list.rowActions', [row]), exact: true });
+    await scrolledTo(button);
+    await button.click();
+    await this.page.getByRole('menuitem', { name: this.t(key), exact: true }).click();
   }
 
   /** An entry of the navigation (W00.2). */

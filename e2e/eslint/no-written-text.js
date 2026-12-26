@@ -9,7 +9,7 @@ const FIRST_ARGUMENT = new Set([
   'getByText', 'getByLabel', 'getByTitle', 'getByPlaceholder', 'getByAltText', 'selectOption',
   'toHaveText', 'toContainText', 'toHaveTitle',
   'toHaveAccessibleName', 'toHaveAccessibleDescription', 'toHaveAccessibleErrorMessage',
-  'heading', // of support/app.ts
+  'heading', 'expectPicture', 'row', 'chooseRowAction', // of support/app.ts
 ]);
 /** Options whose value is a text of the page, by the methods that take them. */
 const OPTIONS = {

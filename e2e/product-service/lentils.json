@@ -1,0 +1,19 @@
+{
+  "product": {
+    "title": "Rote Linsen {barcode}",
+    "brand": "Beispielhof",
+    "size": "500 g",
+    "page": "https://products.example.org/{barcode}",
+    "pictures": ["http://product-service:8080/lentils.png"],
+    "nutrients": {
+      "energyKcal": 352,
+      "fat": 1.4,
+      "saturatedFat": 0.2,
+      "carbohydrates": 50.5,
+      "sugar": 1.8,
+      "fibre": 10.8,
+      "protein": 25.5,
+      "salt": 0.03
+    }
+  }
+}

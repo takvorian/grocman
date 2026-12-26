@@ -2,7 +2,7 @@ import { test as base } from '@playwright/test';
 import { Api } from './api';
 import { App } from './app';
 import { MasterData } from './masterData';
-import { ADMINISTRATOR_SESSION, BASE_URL } from './stack';
+import { ADMINISTRATOR_SESSION, BASE_URL, INSTALLATION_LANGUAGE } from './stack';
 import { Texts, type Translate } from './texts';
 import { Users } from './users';
 
@@ -40,8 +40,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   users: async ({ administrator, playwright, context }, use) => {
     await use(new Users(administrator, playwright.request, context));
   },
-  masterData: async ({ administrator }, use) => {
-    await use(new MasterData(administrator));
+  masterData: async ({ administrator, texts }, use) => {
+    await use(new MasterData(administrator, texts.in(INSTALLATION_LANGUAGE)));
   },
 });
 
