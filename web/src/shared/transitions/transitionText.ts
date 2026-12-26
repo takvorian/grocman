@@ -2,6 +2,7 @@ import type { Ref as RecordRef } from '@/api';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import type { ReferenceList } from '@/shared/record';
+import { NAMES_IN_SENTENCE } from './limits';
 import type { Transition } from './transitions';
 
 export interface TransitionText {
@@ -13,6 +14,10 @@ export interface TransitionText {
   due: (transition: Transition) => string;
   /** The name of a record as `list` knows it now, with "(inactive)" where it is. */
   current: (list: Pick<ReferenceList<RecordRef & { active: boolean }>, 'records'>, record: RecordRef) => string;
+  /** The first of many names, and how many more there are. */
+  names: (names: readonly string[]) => string;
+  /** W09.3: the products that got a copy. */
+  copied: (names: readonly string[]) => string;
 }
 
 /** W09.2: a state change in words. */
@@ -21,8 +26,15 @@ export function useTransitionText(): TransitionText {
   const format = useFormat();
   const change = ({ action, fromState, toState }: Transition): string => t('web.states.transition.change',
     [action.name, fromState?.name ?? t('web.states.transition.fresh'), toState.name]);
+  function listed(names: readonly string[]): string {
+    const further = names.length - NAMES_IN_SENTENCE;
+    return further <= 1 ? names.join(', ') : t('web.states.transition.copy.andMore',
+      [names.slice(0, NAMES_IN_SENTENCE).join(', '), format.number(further)]);
+  }
   return {
     change,
+    names: listed,
+    copied: (names) => t('web.states.transition.copy.done', [format.number(names.length), listed(names)]),
     name: (transition) => t('web.states.transition.name', [transition.product.name, change(transition)]),
     due({ dueMode, dueDays = 0 }) {
       const days = format.number(dueDays);

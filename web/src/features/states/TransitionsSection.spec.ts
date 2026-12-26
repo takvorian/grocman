@@ -212,6 +212,40 @@ describe('creating and editing state changes (W09.2)', () => {
     expect(field(dialog, 'Action')).toHaveFocus();
   });
 
+  it.each([['Product', 'Flour'], ['From state', 'sliced'], ['Action', 'Thaw']])(
+    'W09.2, W00.7: that refusal goes when another %s is chosen, as it is about the three together', async (name, value) => {
+      const { user } = await renderPage();
+      const dialog = await openNew(user);
+      await user.selectOptions(field(dialog, 'Product'), 'Milk');
+      await user.selectOptions(field(dialog, 'Action'), 'Cook');
+      await user.click(dialog.getByRole('button', { name: 'Create' }));
+      await vi.waitFor(() => expect(field(dialog, 'Action')).toHaveAccessibleDescription(/already has a transition/));
+      await user.selectOptions(field(dialog, name), value);
+      expect(field(dialog, 'Action')).toHaveAccessibleDescription('');
+      expect(field(dialog, 'Action')).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+  it('W09.2, W00.7: created, but the answer was lost: once the user gives up, the list shows it', async () => {
+    const { user } = await renderPage('/states', { before: (server) => {
+      const answer = server.handlerFor('POST', TRANSITIONS_PATH);
+      server.on('POST', TRANSITIONS_PATH, async (request) => {
+        await answer(request);
+        throw new TypeError('the answer is lost');
+      });
+    } });
+    const dialog = await openNew(user);
+    await user.selectOptions(field(dialog, 'Product'), 'Flour');
+    await user.selectOptions(field(dialog, 'Action'), 'Cook');
+    await user.selectOptions(field(dialog, 'To state'), 'cooked');
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    await dialog.findByText(/cannot be reached/);
+    expect(rowsOf(table())).toHaveLength(3);
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await vi.waitFor(() => expect(rowsOf(table())).toHaveLength(4));
+    await focusStays();
+  });
+
   it('W09.2, FM-ST-1: "keep the due date" sends no days, whatever was entered before', async () => {
     const { user, server, rows } = await renderChosen(31, COOK_MILK);
     await user.selectOptions(field(panel(COOK_MILK), 'Due date afterwards'), 'Keep the due date');
@@ -323,12 +357,20 @@ describe('the three lists of the page follow each other (W09.1, W09.2)', () => {
     await vi.waitFor(() => expect(rowsOf(table()).map((row) => row[3])).toEqual(['boiled', 'boiled', 'thawed']));
   });
 
-  it('W09.2: one record of the page is chosen; a dirty state change asks before another one opens', async () => {
-    const { user, router } = await renderChosen(31, COOK_MILK);
+  it('W09.2, W00.7: one record of the page is chosen; a dirty state change asks before another one opens', async () => {
+    const { user, router, rows } = await renderChosen(31, COOK_MILK);
+    await replace(user, textField(panel(COOK_MILK), 'Amount factor'), '0.5');
     await user.click(screen.getByRole('link', { name: 'cooked' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(router.currentRoute.value.query).toEqual({ transition: '31' });
+    expect(textField(panel(COOK_MILK), 'Amount factor')).toHaveValue('0.5');
+    await user.click(screen.getByRole('link', { name: 'cooked' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
     await screen.findByRole('heading', { name: 'State “cooked”' });
     expect(router.currentRoute.value.query).toEqual({ state: '1' });
     expect(screen.queryByRole('heading', { name: COOK_MILK })).toBeNull();
+    expect(rows[0]?.yieldFactor).toBe(0.95);
   });
 
   it('W09.2: the lists come to rest after a change (none answers the other for ever)', async () => {
@@ -347,8 +389,8 @@ describe('the same state change for further products (W09.3)', () => {
   it('W09.3: several products get it in one request; it is said, the list and the uses follow', async () => {
     const { user, server, rows } = await renderPage();
     const dialog = await openCopy(user, COOK_MILK);
-    expect(dialog.getByText('These products already have a state change for this action and state, so they are not '
-      + 'offered: Cheese')).toBeInTheDocument();
+    expect(dialog.getByText('Not offered, as they already have a state change for this action and state: '
+      + '1 (Cheese)')).toBeInTheDocument();
     expect(dialog.getAllByRole('checkbox').map((box) => (box as HTMLInputElement).labels?.[0]?.textContent.trim()))
       .toEqual(['Flour', 'Gouda', 'Salt']); // neither Milk itself, nor Cheese, nor the inactive Crème
     await user.click(dialog.getByRole('checkbox', { name: 'Flour' }));
@@ -357,7 +399,7 @@ describe('the same state change for further products (W09.3)', () => {
     await user.click(dialog.getByRole('checkbox', { name: 'Salt' }));
     expect(dialog.getByText('Products chosen: 2')).toHaveAttribute('role', 'status');
     await user.click(dialog.getByRole('button', { name: 'Copy' }));
-    expect(await screen.findByText('The state change now also exists for: Flour, Salt')).toBeInTheDocument();
+    expect(await screen.findByText('The state change has been copied. Products: 2 (Flour, Salt)')).toBeInTheDocument();
     expect(await sent(server.requestsTo('POST', `${TRANSITIONS_PATH}/31/copies`)[0])).toEqual({ productIds: [2, 5] });
     expect(rows.slice(-2)).toMatchObject([{ productId: 2, dueDays: 3, targetLocationId: 2, yieldFactor: 0.95 },
       { productId: 5, dueDays: 3 }]);
@@ -405,8 +447,9 @@ describe('the same state change for further products (W09.3)', () => {
       expect(await dialog.findByText(/^Some of the chosen products cannot get the state change/)).toBeInTheDocument();
       expect(server.requestsTo('POST', `${TRANSITIONS_PATH}/31/copies`)).toHaveLength(1);
       await user.click(dialog.getByRole('checkbox', { name: shown }));
+      await vi.waitFor(() => expect(dialog.getByRole('group', { name: 'Products chosen: 1' })).toHaveFocus()); // Q-UX-1
       await user.click(dialog.getByRole('button', { name: 'Copy' }));
-      expect(await screen.findByText('The state change now also exists for: Salt')).toBeInTheDocument();
+      expect(await screen.findByText('The state change has been copied. Products: 1 (Salt)')).toBeInTheDocument();
       await focusStays();
     });
 
@@ -431,6 +474,134 @@ describe('the same state change for further products (W09.3)', () => {
     expect(await screen.findByText(GONE)).toBeInTheDocument();
     await vi.waitFor(() => expect(rowsOf(table())).toHaveLength(2));
     await focusStays();
+  });
+
+  const CHANGED = /^Someone else has changed this state change meanwhile, so nothing has been copied yet/;
+  const theirs = { toStateId: 2, dueDays: 365, targetLocationId: undefined, yieldFactor: 0.1, version: 5 };
+  const values = (dialog: ReturnType<typeof within>) => dialog.getAllByRole('definition')
+    .map((value: HTMLElement) => plain(value.textContent));
+
+  it('W09.3, W00.7: changed by someone else after opening, nothing is copied until the user has seen it', async () => {
+    const { user, server, rows } = await renderPage();
+    const dialog = await openCopy(user, COOK_MILK);
+    expect(values(dialog)).toEqual(['3 days after the action', 'Freezer', '0.95']);
+    await user.click(dialog.getByRole('checkbox', { name: 'Flour' }));
+    Object.assign(rows[0]!, theirs);
+    await user.click(dialog.getByRole('button', { name: 'Copy' }));
+    expect(await dialog.findByText(CHANGED)).toBeInTheDocument();
+    expect(server.requestsTo('POST', `${TRANSITIONS_PATH}/31/copies`)).toHaveLength(0);
+    expect(dialog.getByText(/^“Milk: Cook \(fresh → thawed\)” is copied/)).toBeInTheDocument();
+    expect(values(dialog)).toEqual(['365 days after the action', 'Stays where it is', '0.1']);
+    expect(dialog.getByRole('checkbox', { name: 'Flour' })).toBeChecked();
+    await vi.waitFor(() => expect(rowsOf(table())[1]?.[3]).toBe('thawed')); // the list behind it follows
+    await focusStays();
+    await user.click(dialog.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByText('The state change has been copied. Products: 1 (Flour)')).toBeInTheDocument();
+    expect(rows.at(-1)).toMatchObject({ productId: 2, toStateId: 2, dueDays: 365, yieldFactor: 0.1 });
+  });
+
+  it('W09.3: changed so that a chosen product has it already, the product is named at once', async () => {
+    const { user, rows } = await renderPage('/states', { arrange: ({ rows: all }) => {
+      all.push(transition(50, 2, 2, 2));
+    } });
+    const dialog = await openCopy(user, COOK_MILK);
+    await user.click(dialog.getByRole('checkbox', { name: 'Flour' }));
+    Object.assign(rows[0]!, { actionId: 2, toStateId: 2, version: 5 });
+    await user.click(dialog.getByRole('button', { name: 'Copy' }));
+    expect(await dialog.findByText(CHANGED)).toBeInTheDocument();
+    expect(dialog.getByRole('checkbox', { name: 'Flour (already has this state change)' })).toBeChecked();
+    expect(dialog.getByRole('checkbox', { name: 'Cheese' })).toBeInTheDocument(); // it has the one before only
+  });
+
+  it('W09.3: changed before opening, the list and the panel show the old one, the dialog what it copies', async () => {
+    const { user, rows } = await renderChosen(31, COOK_MILK);
+    Object.assign(rows[0]!, theirs);
+    await user.click(panel(COOK_MILK).getByRole('button', { name: 'Also for …' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Copy the state change to other products' }));
+    await user.click(await dialog.findByRole('checkbox', { name: 'Flour' }));
+    expect(dialog.getByText(/^“Milk: Cook \(fresh → thawed\)” is copied/)).toBeInTheDocument();
+    expect(values(dialog)).toEqual(['365 days after the action', 'Stays where it is', '0.1']);
+    await vi.waitFor(() => expect(rowsOf(table())[1]?.[3]).toBe('thawed'));
+    await user.click(dialog.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByText('The state change has been copied. Products: 1 (Flour)')).toBeInTheDocument();
+    expect(rows.at(-1)).toMatchObject({ productId: 2, toStateId: 2, dueDays: 365, yieldFactor: 0.1 });
+  });
+
+  it('W09.3: deleted before opening, the dialog closes and the list says so', async () => {
+    const { user, rows } = await renderPage();
+    rows.splice(0, 1);
+    await chooseAction(user, table(), COOK_MILK, 'Also for …');
+    expect(await screen.findByText(GONE)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await vi.waitFor(() => expect(rowsOf(table())).toHaveLength(2));
+    await focusStays();
+  });
+
+  it('W09.3, W00.7: a state change that could not be read is not copied; "try again" shows it', async () => {
+    let fails = true;
+    const { user } = await renderPage('/states', { before: (server) => {
+      const answer = server.handlerFor('GET', `${TRANSITIONS_PATH}/31`);
+      server.on('GET', `${TRANSITIONS_PATH}/31`, (request) => (fails ? new Response('', { status: 503 }) : answer(request)));
+    } });
+    await chooseAction(user, table(), COOK_MILK, 'Also for …');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Copy the state change to other products' }));
+    await dialog.findByRole('button', { name: 'Try again' });
+    expect(dialog.queryAllByRole('checkbox')).toHaveLength(0);
+    fails = false;
+    await user.click(dialog.getByRole('button', { name: 'Try again' }));
+    expect(await dialog.findByRole('checkbox', { name: 'Flour' })).toBeInTheDocument();
+    expect(values(dialog)).toHaveLength(3);
+    await focusStays();
+  });
+
+  it('W09.3: only products with one for the same state before count as having it', async () => {
+    const { user } = await renderPage('/states', { arrange: ({ rows }) => {
+      rows.push(transition(50, 2, 1, 2, { fromStateId: 3 })); // Flour, cooked once it is sliced
+    } });
+    const dialog = await openCopy(user, COOK_MILK);
+    expect(dialog.getByText(/: 1 \(Cheese\)$/)).toBeInTheDocument();
+  });
+
+  describe('with many products', () => {
+    /** 20 further products, the first 8 of which have it already. */
+    const many = ({ products: { products: all }, rows }: Data): void => {
+      const names = Array.from({ length: 20 }, (_, index) => `Tin ${String(index + 1).padStart(2, '0')}`);
+      names.forEach((name, index) => all.push({ ...all[1]!, id: 200 + index, name }));
+      rows.push(...names.slice(0, 8).map((_name, index) => transition(300 + index, 200 + index, 1, 1)));
+    };
+
+    it('W09.3: the note and the result name the first and count the rest; all are there to unfold', async () => {
+      const { user, server } = await renderPage('/states', { arrange: many });
+      const dialog = await openCopy(user, COOK_MILK);
+      expect(dialog.getByText(/: 9 \(Cheese, Tin 01, Tin 02, Tin 03, Tin 04 and 4 more\)$/)).toBeInTheDocument();
+      await user.click(dialog.getByText('Show all that already have one'));
+      expect(within(dialog.getByRole('list', { name: 'Show all that already have one' })).getAllByRole('listitem'))
+        .toHaveLength(9);
+      await user.type(dialog.getByRole('textbox', { name: 'Search product' }), 'tin');
+      await user.click(dialog.getByRole('button', { name: 'Select all shown' }));
+      expect(dialog.getByRole('status')).toHaveTextContent('Products chosen: 12');
+      await user.click(dialog.getByRole('button', { name: 'Copy' }));
+      expect(await screen.findByText('The state change has been copied. '
+        + 'Products: 12 (Tin 09, Tin 10, Tin 11, Tin 12, Tin 13 and 7 more)')).toBeInTheDocument();
+      const { productIds } = await sent(server.requestsTo('POST', `${TRANSITIONS_PATH}/31/copies`)[0]) as { productIds: number[] };
+      expect(productIds).toEqual(Array.from({ length: 12 }, (_, index) => 208 + index)); // none that has it
+      await focusStays();
+    });
+
+    it('W09.3: "select all shown" and "deselect all shown" concern the products the search shows', async () => {
+      const { user } = await renderPage('/states', { arrange: many });
+      const dialog = await openCopy(user, COOK_MILK);
+      const search = dialog.getByRole('textbox', { name: 'Search product' });
+      await user.click(dialog.getByRole('checkbox', { name: 'Flour' }));
+      await user.type(search, 'tin');
+      await user.click(dialog.getByRole('button', { name: 'Select all shown' }));
+      expect(dialog.getByRole('status')).toHaveTextContent('Products chosen: 13');
+      await user.click(dialog.getByRole('button', { name: 'Deselect all shown' }));
+      expect(dialog.getByRole('status')).toHaveTextContent('Products chosen: 1');
+      expect(dialog.getByRole('button', { name: 'Deselect all shown' })).toHaveFocus();
+      await user.clear(search);
+      expect(dialog.getByRole('checkbox', { name: 'Flour' })).toBeChecked();
+    });
   });
 
   it('W09.3, W09.2: from the panel, only what is saved is copied', async () => {

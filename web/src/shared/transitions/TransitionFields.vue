@@ -24,6 +24,7 @@ const { t } = useText();
 const format = useFormat();
 /** An example of a loss of a twentieth. */
 const EXAMPLE_FACTOR = 0.95;
+const TRANSITION_EXISTS = 'TRANSITION_EXISTS';
 
 const firstField = props.withProduct ? 'productId' : 'actionId';
 const dueModes = computed(() => TRANSITION_DUE_MODES.map((mode) => ({ value: mode,
@@ -59,6 +60,13 @@ watch(() => props.form.values.actionId, (actionId) => {
   const state = props.lists.states.records.value?.find(({ id, active }) => active && id === action?.defaultState?.id);
   proposed = state === undefined || String(state.id) === fromStateId ? '' : String(state.id);
   props.form.set('toStateId', proposed);
+});
+
+/** "There is one already" stands at the action, but it is about product, action and state before together. */
+watch([() => props.form.values.productId, () => props.form.values.fromStateId], () => {
+  if (props.form.errorsOf('actionId').some(({ code }) => code === TRANSITION_EXISTS)) {
+    props.form.set('actionId', props.form.values.actionId);
+  }
 });
 
 /** "The state has to change" stands at the state after, but another state before mends it too. */

@@ -82,7 +82,7 @@ function actions(transition: Transition): MenuEntry[] {
         </UiMessage>
         <UiMessage v-if="copiedTo.length > 0" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
           @dismiss="copiedTo = []">
-          {{ t('web.states.transition.copy.done', [copiedTo.join(', ')]) }}
+          {{ text.copied(copiedTo) }}
         </UiMessage>
         <TransitionList ref="table" v-bind="LIST" :lists="lists" :selected-id="chosen.id.value"
           :can-write="canWrite" :busy="changes.busy.value" :actions="actions">

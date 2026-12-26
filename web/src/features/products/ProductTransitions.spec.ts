@@ -119,10 +119,10 @@ describe('the tab "state changes" of a product (W04.5)', () => {
   it('W04.5, W09.3: "also for …" names the products that have it and gives it to the others', async () => {
     const { user, server } = await renderTab();
     const dialog = await openDialog(() => chooseAction(user, table(), COOK, 'Also for …'), COPY_TITLE);
-    expect(await dialog.findByText(/not offered: Cheese$/)).toBeInTheDocument();
+    expect(await dialog.findByText(/^Not offered, .*: 1 \(Cheese\)$/)).toBeInTheDocument();
     await user.click(await dialog.findByRole('checkbox', { name: 'Flour' }));
     await user.click(dialog.getByRole('button', { name: 'Copy' }));
-    expect(await screen.findByText('The state change now also exists for: Flour')).toBeInTheDocument();
+    expect(await screen.findByText('The state change has been copied. Products: 1 (Flour)')).toBeInTheDocument();
     expect(await sent(server.requestsTo('POST', `${TRANSITIONS_PATH}/31/copies`)[0])).toEqual({ productIds: [2] });
     await expectFocusOnPage();
   });

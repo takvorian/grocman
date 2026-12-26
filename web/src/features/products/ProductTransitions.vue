@@ -74,7 +74,7 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
     </UiMessage>
     <UiMessage v-if="copiedTo.length > 0" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
       @dismiss="copiedTo = []">
-      {{ t('web.states.transition.copy.done', [copiedTo.join(', ')]) }}
+      {{ text.copied(copiedTo) }}
     </UiMessage>
     <RecordMessage :changes="changes" />
     <TransitionList ref="table" v-bind="LIST" :product-id="product.id" :lists="lists" :can-write="page.canWrite"
