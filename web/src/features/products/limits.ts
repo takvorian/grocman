@@ -19,3 +19,5 @@ export const PICTURE_TIMEOUT_MS = 120_000;
 export const PRICE = { fractionDigits: 4, integerDigits: 8 } as const;
 /** The longest note of a barcode (backend `ProductBarcode.NOTE_MAX_LENGTH`). */
 export const BARCODE_NOTE_MAX_LENGTH = 500;
+/** The longest note of a price (backend `ProductPrice.NOTE_MAX_LENGTH`). */
+export const PRICE_NOTE_MAX_LENGTH = 500;

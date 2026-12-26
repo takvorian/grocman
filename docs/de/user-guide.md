@@ -59,7 +59,48 @@ Wird mit Meilenstein M8 geschrieben.
 
 ### W04 Lebensmittel – Detail
 
-Wird mit Meilenstein M1 geschrieben.
+Die Reiter „Stammdaten“, „Einheiten & Umrechnungen“ und „Barcodes“: Wird mit Meilenstein M1 geschrieben.
+
+**Preise.** Der Reiter „Preise“ zeigt, was ein Lebensmittel wann und wo gekostet hat: ein Diagramm mit einer Linie je
+Einkaufsstätte, daneben die Kennzahlen und darunter jeder erfasste Preis in der Tabelle. Die Tabelle enthält alles, was
+das Diagramm zeigt; solange sie durchsucht oder gefiltert ist, sagt die Seite das und bietet an, wieder alle Preise zu
+zeigen.
+
+- **Zeitraum:** 6 Monate, 1 Jahr, alles oder eigene Tage mit „Von … bis“. Welcher zuerst gewählt ist, steht in den
+  Einstellungen unter Einkauf. Gibt es in einem Zeitraum keine Preise, bietet die Seite die aller Zeiträume an.
+- **Preise je:** die Einheit, auf die die Preise umgerechnet werden, zuerst die Bestandseinheit. Liegt ein angezeigter
+  Preis, auch ein ausgeschlossener, darin unter 0,10 €, etwa je Gramm oder Milliliter, wählt die Seite von selbst
+  Kilogramm oder Liter, weil so kleine Preise gerundet sind; Ihre eigene Wahl geht immer vor. Je Kilogramm oder Liter
+  lassen sich Packungen aller Größen am besten vergleichen. Hat das Lebensmittel keine Umrechnung in die gewählte
+  Einheit, sagt die Seite das. Einzelne Preise, die sich nicht umrechnen lassen, fehlen im Diagramm und zählen nicht;
+  die Tabelle zeigt sie in der Einheit, in der sie erfasst wurden.
+- **Einkaufsstätte:** Diagramm, Kennzahlen und Tabelle für eine Einkaufsstätte allein.
+- **Diagramm:** Jede Einkaufsstätte hat eine eigene Farbe, Markierung und Linienart; die Legende nennt sie. Ein Ring um
+  eine Markierung bedeutet einen Aktionspreis, ein Kreuz einen ausgeschlossenen Preis. Zeigen Sie auf eine Markierung,
+  erscheint der Preis mit allen Angaben.
+- **Kennzahlen:** der letzte, niedrigste, höchste und mittlere Preis und die Veränderung vom ersten zum letzten Preis
+  des Zeitraums. Die Veränderung in Geld ist gerundet; deshalb kann 0,00 € neben einem Prozentwert stehen, der nicht 0
+  ist.
+
+**Was „je Packung“ bedeutet.** Wurde ein Lebensmittel in Packungen verschiedener Größe gekauft, ist der Preis je Packung
+nicht einfach der bezahlte. Gemeint ist die Packung, die das Lebensmittel bei seinen Einheiten beschreibt, und jede
+andere Packung wird darauf umgerechnet: Enthält eine Packung 500 g und haben Sie 2,40 € für 1.000 g bezahlt, ist der
+Preis je Packung 1,20 €. Sagt das Lebensmittel nicht, was seine Packung enthält, bleibt jeder Preis der der gekauften
+Packung, und Packungen verschiedener Größe lassen sich nicht vergleichen. Wählen Sie dann stattdessen ein Gewicht oder
+ein Volumen.
+
+**Einen Preis erfassen.** „Preis erfassen“ fragt nach dem Datum, das nicht in der Zukunft liegen darf, der
+Einkaufsstätte, dem Preis der ganzen Packung und dem, was die Packung enthielt. Wählen Sie einen Barcode des
+Lebensmittels, wird der Inhalt seiner Packung als Menge und Einheit eingetragen; beides lässt sich ändern. Preise werden
+ohne Pfand eingegeben. Aktionspreise lassen sich kennzeichnen, und ein Hinweis kann dabeistehen.
+
+**Berichtigen, löschen, ausschließen.** Das Menü einer Zeile berichtigt oder löscht einen Preis, der von Hand erfasst
+wurde. Preise aus anderen Quellen lassen sich nur ausschließen. „Als Ausreißer ausschließen“ passt für einen Preis, der
+das Bild verfälschen würde, zum Beispiel einen Tippfehler: Er bleibt sichtbar, zählt aber nicht mehr, weder für die
+Kennzahlen noch für die Linien. „Wieder einbeziehen“ nimmt das zurück.
+
+Ein Gericht hat keine Preise; sein Reiter sagt das. Für Änderungen ist das Recht nötig, Stammdaten zu ändern; ohne es
+lassen sich die Preise ansehen.
 
 ### W05 Lebensmittel – Neuanlage mit Barcode-Suche
 

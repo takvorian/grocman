@@ -27,4 +27,7 @@ export const PRODUCT_TABS: readonly [ProductTab, ...ProductTab[]] = [
   { name: ProductTabName.BARCODES, label: textKey('web.products.tab.barcodes'),
     component: defineAsyncComponent(() => import('./ProductBarcodes.vue')),
     count: (_product, { barcodes }) => barcodes.value },
+  // no number: only the whole history would tell it, too much to read for every view of a product
+  { name: ProductTabName.PRICES, label: textKey('web.products.tab.prices'),
+    component: defineAsyncComponent(() => import('./ProductPrices.vue')) },
 ];

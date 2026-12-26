@@ -144,6 +144,7 @@ watch(tab, (now) => {
 const page: ProductPage = {
   panel, canWrite, choices,
   entriesChanged: () => void entries.load(),
+  productChanged: () => void refresh(),
   arrived(target) {
     if (changedTab && isFocusLost()) {
       revealHeading(target, document.activeElement);

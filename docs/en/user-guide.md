@@ -59,7 +59,43 @@ To be written with milestone M8.
 
 ### W04 Food – detail
 
-To be written with milestone M1.
+The tabs "Master data", "Units & conversions" and "Barcodes": to be written with milestone M1.
+
+**Prices.** The tab "Prices" shows what a food cost, when and where: a chart with one line per store, the key figures
+beside it and every price recorded in the table below. The table contains everything the chart shows; while it is
+searched or filtered, the page says so and offers to show all prices again.
+
+- **Period:** 6 months, 1 year, everything, or days of your own with "From … to". Which one is chosen at first is set
+  in the settings under shopping. If a period has no prices, the page offers those of all periods.
+- **Prices per:** the unit the prices are converted to, at first the stock unit. If any price shown, also an excluded
+  one, is below €0.10 in it, for example per gram or millilitre, the page chooses kilogram or litre by itself, because
+  prices this small are rounded; your own choice always wins. Per kilogram or litre, packages of all sizes compare
+  best. If the product has no conversion into the chosen unit, the page says so. Single prices that cannot be converted
+  are missing in the chart and do not count; the table shows them with the unit they were recorded in.
+- **Store:** the chart, the key figures and the table for one store alone.
+- **Chart:** each store has its own colour, marker and kind of line, named in the legend. A ring around a marker
+  means a special offer, a cross an excluded price. Pointing at a marker shows the price in full.
+- **Key figures:** the last, lowest, highest and mean price and the change from the first to the last price of the
+  period. The change in money is rounded, so €0.00 can stand beside a percentage that is not 0.
+
+**What "per package" means.** If a food was bought in packages of different sizes, the price per package is not simply
+what was paid. The package meant is the one the product describes in its units, and every other package is converted to
+it: if a package holds 500 g and you paid €2.40 for 1,000 g, the price per package is €1.20. If the product does not say
+what its package holds, each price stays the one of the package you bought, and packages of different sizes do not
+compare. Then choose a weight or a volume instead.
+
+**Recording a price.** "Record price" asks for the date, which must not be in the future, the store, the price of the
+whole package and what the package held. If you choose a barcode of the product, the content of its package is filled in
+as amount and unit; both can be changed. Prices are entered without deposit. Special offers can be marked, and a
+note can be added.
+
+**Correcting, deleting, excluding.** The menu of a row corrects or deletes a price that was entered by hand. Prices from
+other sources can only be excluded. "Exclude as outlier" suits a price that would distort the picture, such as a typing
+error: it stays visible but no longer counts, neither for the key figures nor for the lines. "Include again" takes this
+back.
+
+A cooked dish has no prices; its tab says so. Changes need the permission to change master data; without it the
+prices can be viewed.
 
 ### W05 Food – new with barcode lookup
 

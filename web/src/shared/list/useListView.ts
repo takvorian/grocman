@@ -88,6 +88,11 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
   /** The order before the user chooses one; its field is the `sortField` of a column (checked by type). */
   defaultSort?: SortOrder<NoInfer<S>>;
   filters?: F;
+  /**
+   * Whether the filters are remembered (default: yes). Not for a table that stands for something else on its page, or
+   * the next record would open with a part of it (the prices of a product).
+   */
+  rememberFilters?: boolean;
   /** The label of the search field; without it the list has no search. */
   search?: TextKey;
   /** Page sizes offered; the first is the default. */
@@ -363,7 +368,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       sort: sort.value,
       size: size.value === pageSizes[0] ? undefined : size.value,
       columns: { ...columnChoice.value },
-      filters: Object.fromEntries(Object.entries(definitions)
+      filters: options.rememberFilters === false ? {} : Object.fromEntries(Object.entries(definitions)
         .map(([key, filter]) => [key, filter, effectiveFilterValue(filter, filters[key])] as const)
         .filter(([, filter, value]) => !isEmptyFilterValue(filter, value))
         .map(([key, , value]) => [key, value])),
@@ -416,7 +421,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     if (untouched('columnSets')) {
       columnSets.value = remembered.columnSets ?? [];
     }
-    const restored = Object.entries(remembered.filters).filter(([key]) => untouched(`filter:${key}`));
+    const restored = Object.entries(options.rememberFilters === false ? {} : remembered.filters).filter(([key]) => untouched(`filter:${key}`));
     for (const [key, value] of restored) {
       (filters as Record<string, unknown>)[key] = value;
     }
