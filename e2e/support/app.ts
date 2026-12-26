@@ -2,6 +2,17 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { Language, Texts, Translate } from './texts';
 import type { TestUser } from './users';
 
+/**
+ * Brings an element into view and waits until the browser has told the page that it scrolled, which it does with the
+ * next frame. A click in the same frame, faster than any hand, opens a menu that this late event closes at once.
+ */
+async function scrolledTo(element: Locator): Promise<void> {
+  await element.scrollIntoViewIfNeeded();
+  await element.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => { resolve(); }));
+  }));
+}
+
 /** Where to look for an element. */
 type Scope = Page | Locator;
 const OTHER_CONTROLS = ['searchbox', 'combobox', 'checkbox'] as const;
@@ -108,7 +119,9 @@ export class App {
 
   /** An entry of the menu of a row (W00.6). */
   async chooseRowAction(row: string, key: string, within: Scope = this.page): Promise<void> {
-    await within.getByRole('button', { name: this.t('web.list.rowActions', [row]), exact: true }).click();
+    const button = within.getByRole('button', { name: this.t('web.list.rowActions', [row]), exact: true });
+    await scrolledTo(button);
+    await button.click();
     await this.page.getByRole('menuitem', { name: this.t(key), exact: true }).click();
   }
 
