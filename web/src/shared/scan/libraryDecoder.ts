@@ -30,8 +30,8 @@ function qrCodeOf({ data, width, height }: GreyPicture): string | undefined {
 }
 
 /**
- * FM-P-4, FM-QR-2: the codes in a picture: EAN-13, EAN-8, UPC-A, UPC-E, Code 128 and ITF-14, upright or on their side, and
- * QR codes. At most one of the bars and one QR code. The picture is read as it is; one of half the size, in which a blurred
+ * FM-P-4, FM-QR-2: the codes in a picture: EAN-13, EAN-8, UPC-A, Code 128 and ITF-14, upright or on their side, and QR codes.
+ * No UPC-E: the left half of an EAN-13 whose rest is covered looks like one. At most one of the bars and one QR code. The picture is read as it is; one of half the size, in which a blurred
  * code has sharper edges but thin bars run together, only when that gives nothing.
  */
 export function readCodes(picture: GreyPicture): string[] {

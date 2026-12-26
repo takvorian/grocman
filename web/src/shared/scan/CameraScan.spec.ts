@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { appI18n, textKey } from '@/shared/i18n';
-import { installUiKit, LAYER } from '@/shared/ui';
+import { installUiKit, LAYER, UiDialog } from '@/shared/ui';
 import { settle } from '@/test/app';
 import { removed } from '@/test/events';
 import { plain, type User } from '@/test/pageActions';
@@ -172,6 +172,64 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     await settle();
     expect(read.mock.calls).toEqual([[MILK]]);
     await expectClosed(user, camera);
+  });
+});
+
+describe('a question above the camera (W00.7, Q-UX-1)', () => {
+  async function openBelowQuestion(arrange?: (camera: FakeCamera) => void) {
+    const app = await open({}, arrange);
+    await live();
+    const ask = () => render({ components: { UiDialog }, template:
+      '<UiDialog open title="Question" close-label="Close question" role="alertdialog"><button>Yes</button></UiDialog>' },
+    { global: { plugins } });
+    return { ...app, ask };
+  }
+
+  it('W04.4: what is being read when the question appears does not count, nor does it confirm a later reading', async () => {
+    const { read, camera, ask } = await openBelowQuestion();
+    let answer: (codes: { rawValue: string; format: string }[]) => void = () => undefined;
+    const codes = [{ rawValue: MILK, format: 'ean_13' }];
+    camera.detect.mockImplementationOnce(() => Promise.resolve(codes)).mockImplementationOnce(() => new Promise((resolve) => {
+      answer = resolve;
+    }));
+    await readTimes(camera, camera.detect.mock.calls.length + 2);
+    const question = ask();
+    await screen.findByRole('alertdialog');
+    answer(codes);
+    await settle();
+    expect(read).not.toHaveBeenCalled();
+    question.unmount();
+    camera.detect.mockImplementationOnce(() => Promise.resolve(codes)).mockImplementation(() => Promise.resolve([]));
+    await readTimes(camera, camera.detect.mock.calls.length + 3);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('W04.4: a camera that ends takes no focus, not even one that was lost', async () => {
+    const { camera, ask } = await openBelowQuestion();
+    ask();
+    await screen.findByRole('alertdialog');
+    await settle();
+    (document.activeElement as HTMLElement).blur();
+    expect(document.body).toHaveFocus();
+    camera.tracks[0]?.dispatchEvent(new Event('ended'));
+    await settle();
+    expect(screen.getByRole('alert', { hidden: true })).toHaveTextContent(/^The camera no longer delivers/);
+    expect(dialog()).not.toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('W04.4: a scan of the hand scanner belongs to the question, wherever the focus is', async () => {
+    const { user, read, ask } = await openBelowQuestion();
+    ask();
+    await screen.findByRole('alertdialog');
+    await settle();
+    const above = vi.fn();
+    document.addEventListener('keydown', above, true);
+    (document.activeElement as HTMLElement).blur();
+    keys.likeScanner();
+    await user.keyboard(`${MILK}{Enter}`);
+    document.removeEventListener('keydown', above, true);
+    expect(above).toHaveBeenCalledTimes(MILK.length + 1);
+    expect(read).not.toHaveBeenCalled();
   });
 });
 
@@ -426,13 +484,21 @@ describe('the decoder (W04.4)', () => {
       Promise.resolve([{ rawValue: '123456', format: 'itf' }])));
     await readTimes(camera, 3);
     expect(read).not.toHaveBeenCalled();
-    for (const rawValue of ['10012345678901', '0010012345678902']) { // a wrong check digit, too long
+    for (const rawValue of ['10012345678901', '012345678905', '0010012345678902']) { // a wrong check digit, too short, too long
       camera.detect.mockImplementation(() => Promise.resolve([{ rawValue, format: 'itf' }]));
       await readTimes(camera, camera.detect.mock.calls.length + 3);
       expect(read).not.toHaveBeenCalled();
     }
     camera.detect.mockImplementation(() => Promise.resolve([{ rawValue: '10012345678902', format: 'itf' }]));
     await patiently(() => expect(read).toHaveBeenCalledWith('10012345678902'));
+  });
+
+  it('FM-P-4: a UPC-E of the browser does not count either, so that every browser gives the same answer', async () => {
+    const { read, camera } = await open({}, (device) => device.detect.mockImplementation(() =>
+      Promise.resolve([{ rawValue: '01234565', format: 'upc_e' }])));
+    await readTimes(camera, 3);
+    expect(read).not.toHaveBeenCalled();
+    expect(inDialog().queryByText(/^Read, but not used/)).toBeNull();
   });
 
   it('W04.4: a reason with a key of its own is drawn in the dialog', async () => {

@@ -64,12 +64,15 @@ a barcode to a food or create a new food, and beside the search on the page of t
 your browser asks, and hold the code in front of it so that all of it is in the picture. The code is read by itself, the
 window closes, and the page goes on exactly as after a scan with a hand scanner.
 
-- **Codes:** EAN-13, EAN-8, UPC-A, UPC-E, Code 128, ITF-14 and QR codes. A code that does not fit the place, such as
-  your own label where a barcode is asked for, is named, and the camera goes on.
+- **Codes:** EAN-13, EAN-8, UPC-A, Code 128, ITF-14 and QR codes. A code that does not fit the place, such as your own
+  label where a barcode is asked for, is named, and the camera goes on. The short UPC-E is not read by the camera; type
+  its number or use a hand scanner.
 - **Several cameras:** the one facing away from you is used first; choose another one below the picture.
-- **Not read?** Nothing is read rather than a wrong code. Hold the code straight, not at a slant, so close that it fills
-  a good part of the picture, with the light areas on both sides of the bars in view. Of the ITF codes on outer packages
-  only those with 14 digits and a right check digit count.
+- **Compare before you save:** the camera is built to read nothing rather than a wrong code. A damaged, scratched or
+  partly covered code can still be misread, so compare the number shown with the one printed on the package.
+- **Not read?** Hold the code straight, not at a slant, so close that it fills a good part of the picture, with the light
+  areas on both sides of the bars in view. Codes with low bars and small ITF codes must be held closer still. Of the ITF
+  codes on outer packages only those with 14 digits and a right check digit count.
 - **Off again:** the camera is on only while the window is open. It stops while its tab is hidden and starts again when
   you return. The picture never leaves your browser.
 - **No button?** Browsers allow the camera only on pages opened through HTTPS or on the same machine through

@@ -16,8 +16,11 @@ interface BarcodeDetectorClass {
   getSupportedFormats(): Promise<string[]>;
 }
 
-/** What the browser must be able to read. UPC-A is not asked for: it is an EAN-13 that begins with 0. */
-const NEEDED_FORMATS: readonly string[] = ['ean_13', 'ean_8', 'upc_e', 'code_128', 'itf', 'qr_code'];
+/**
+ * What the browser must be able to read. UPC-A is not asked for: it is an EAN-13 that begins with 0. UPC-E is not read at
+ * all, as in the library: half an EAN-13 looks like one.
+ */
+const NEEDED_FORMATS: readonly string[] = ['ean_13', 'ean_8', 'code_128', 'itf', 'qr_code'];
 const UPC_A = 'upc_a';
 const ITF = 'itf';
 
@@ -32,10 +35,11 @@ async function browserDecoder(): Promise<CodeDecoder | undefined> {
     if (!NEEDED_FORMATS.every((format) => supported.includes(format))) {
       return undefined;
     }
-    const detector = new BarcodeDetector({ formats: [...NEEDED_FORMATS, UPC_A].filter((format) => supported.includes(format)) });
+    const formats = [...NEEDED_FORMATS, UPC_A].filter((format) => supported.includes(format));
+    const detector = new BarcodeDetector({ formats });
     return {
       read: async (picture) => (await detector.detect(picture))
-        .filter(({ rawValue, format }) => format !== ITF || isItf14(rawValue)).map(({ rawValue }) => rawValue),
+        .filter(({ rawValue, format }) => formats.includes(format) && (format !== ITF || isItf14(rawValue))).map(({ rawValue }) => rawValue),
     };
   } catch {
     return undefined;

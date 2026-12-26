@@ -1,6 +1,5 @@
 import type { GreyPicture } from '@/shared/scan/greyPicture';
 import { code128, ean13, ean8, itf, upcE } from './drawnCodes';
-import { upcAOf } from '@/shared/scan/upcEReader';
 
 /**
  * Test support only (W04.4, FM-P-4): codes as a camera sees them, at any angle, near or far, out of focus, with grain and
@@ -36,6 +35,20 @@ export function withCheckDigit(digits: string): string {
   return digits + String((10 - (sum % 10)) % 10);
 }
 
+/** The UPC-A that a UPC-E of eight digits is short for (GS1: zeros left out by the last of the six digits). */
+function upcAOf(code: string): string {
+  const [system = '', digits, check = ''] = [code[0], code.slice(1, 7), code[7]];
+  const last = Number(digits[5]);
+  if (last <= 2) {
+    return `${system}${digits.slice(0, 2)}${last}0000${digits.slice(2, 5)}${check}`;
+  }
+  if (last === 3) {
+    return `${system}${digits.slice(0, 3)}00000${digits.slice(3, 5)}${check}`;
+  }
+  return last === 4 ? `${system}${digits.slice(0, 4)}00000${digits[4]}${check}`
+    : `${system}${digits.slice(0, 5)}0000${last}${check}`;
+}
+
 const CHARACTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-';
 /** A UPC-E whose zeros could not be left out in another way. */
 function anyUpcE(chance: Chance): string {
@@ -51,7 +64,7 @@ export interface DrawnCode {
 }
 const drawnBy = (draw: (text: string) => string, text: string): DrawnCode => ({ text, bars: draw(text) });
 
-/** The formats that are read, and those of which only a part could be (`ITF-12`, `ITF-16`, `ITF-20`). */
+/** The formats that are read, and those that are not: as such (`UPC-E`), or because only a part could be. */
 export const CODES = {
   'EAN-13': (chance: Chance) => drawnBy(ean13, withCheckDigit(`${chance.below(9) + 1}${chance.digits(11)}`)),
   'EAN-8': (chance: Chance) => drawnBy(ean8, withCheckDigit(chance.digits(7))),
@@ -62,10 +75,14 @@ export const CODES = {
   'ITF-14': (chance: Chance) => drawnBy(itf, withCheckDigit(chance.digits(13))),
   'ITF-12': (chance: Chance) => drawnBy(itf, chance.digits(12)),
   'ITF-16': (chance: Chance) => drawnBy(itf, chance.digits(16)),
+  'ITF-18': (chance: Chance) => drawnBy(itf, chance.digits(18)),
   'ITF-20': (chance: Chance) => drawnBy(itf, chance.digits(20)),
 } as const;
 export type CodeKind = keyof typeof CODES;
-export const isReadable = (kind: CodeKind): boolean => !['ITF-12', 'ITF-16', 'ITF-20'].includes(kind);
+export const isReadable = (kind: CodeKind): boolean => !['UPC-E', 'ITF-12', 'ITF-16', 'ITF-18', 'ITF-20'].includes(kind);
+
+/** What a mark on the package does to a shade; `across` from 0 to 1 along the code, `down` in modules from its middle. */
+export type Damage = (shade: number, across: number, down: number) => number;
 
 export interface View {
   readonly width: number;
@@ -81,6 +98,11 @@ export interface View {
   readonly blur: number;
   /** Shades to each side. */
   readonly noise: number;
+  readonly damage?: Damage;
+  /** How far the camera looks from the side: the nearer end of the code is so much larger than its middle (0.05: a twentieth). */
+  readonly slant?: number;
+  /** The part of the way around a round package that half of the code takes, in radians. */
+  readonly bend?: number;
 }
 
 const DARK = 40;
@@ -109,9 +131,15 @@ function blurred(data: Float32Array, blur: number, step: number): Float32Array {
     sum + weight * (data[at + (index - reach) * step] ?? TABLE), 0) / total);
 }
 
+/** Where on the package a point of the picture is, both from -1 to 1 along the code. */
+function unrolled(seen: number, slant: number, bend: number): number {
+  const straight = seen / (1 - slant * seen);
+  return bend === 0 ? straight : Math.asin(Math.max(-1, Math.min(1, straight * Math.sin(bend)))) / bend;
+}
+
 /** `barHeight` in modules. */
 export function pictureOf(bars: string, view: View, chance: Chance, barHeight = BAR_HEIGHT): GreyPicture {
-  const { width, height, x, y, angle, module, blur, noise } = view;
+  const { width, height, x, y, angle, module, blur, noise, damage = (shade) => shade, slant = 0, bend = 0 } = view;
   const [cos, sin] = [Math.cos(angle) / module, Math.sin(angle) / module];
   let shades = new Float32Array(width * height);
   for (let index = 0; index < shades.length; index += 1) {
@@ -119,7 +147,9 @@ export function pictureOf(bars: string, view: View, chance: Chance, barHeight = 
     for (let point = 0; point < POINTS ** 2; point += 1) {
       const dx = (index % width) + ((point % POINTS) + 0.5) / POINTS - x;
       const dy = Math.floor(index / width) + (Math.floor(point / POINTS) + 0.5) / POINTS - y;
-      sum += shadeAt(bars, dx * cos + dy * sin + bars.length / 2, dy * cos - dx * sin, barHeight);
+      const across = unrolled((dx * cos + dy * sin) / (bars.length / 2), slant, bend);
+      const down = dy * cos - dx * sin;
+      sum += damage(shadeAt(bars, (across + 1) * (bars.length / 2), down, barHeight), (across + 1) / 2, down);
     }
     shades[index] = sum / POINTS ** 2;
   }

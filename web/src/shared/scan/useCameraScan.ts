@@ -49,9 +49,10 @@ const pause = (milliseconds: number): Promise<void> => new Promise((resolve) => 
 
 /**
  * W04.4, W05.1, W27.1: reads codes with the camera while its component is shown. A code counts when two readings in a row,
- * of two different pictures, have it; one that is none for this place is named, and the camera stays on. The camera is off, every track of it, as soon
- * as a code was taken, the component goes for whatever reason, the tab is hidden (it comes back with the tab) or a problem
- * arises: each of these aborts the one signal the camera depends on. Nothing of the picture is kept.
+ * of two different pictures, have it; one that is none for this place is named, and the camera stays on. The camera is off,
+ * every track of it, as soon as a code was taken, the component goes for whatever reason, the tab is hidden (it comes back
+ * with the tab) or a problem arises: each of these aborts the one signal the camera depends on. Nothing of the picture is
+ * kept.
  */
 export function useCameraScan({ video, check, isCovered, read }: CameraScanOptions): CameraScan {
   const isLive = ref(false);
@@ -130,11 +131,13 @@ export function useCameraScan({ video, check, isCovered, read }: CameraScanOptio
       const start = performance.now();
       if (!signal.aborted && picture.videoWidth > 0) {
         isLive.value = true;
-        const codes = isCovered() ? [] : (await decoder.read(picture)).filter((code) => codeOf(code) !== '');
-        if (!signal.aborted && !isCovered()) {
-          judge(codes.filter((code) => before.includes(code)));
+        const codes = isCovered() ? [] : await decoder.read(picture);
+        if (signal.aborted) {
+          return;
         }
-        before = codes;
+        const counted = isCovered() ? [] : codes.filter((code) => codeOf(code) !== ''); // a question can come meanwhile
+        judge(counted.filter((code) => before.includes(code)));
+        before = counted;
       }
       await pause(Math.max(MIN_PAUSE_MS, REST_PER_READING * (performance.now() - start)));
     }

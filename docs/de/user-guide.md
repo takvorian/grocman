@@ -65,12 +65,16 @@ der Etiketten. Drücken Sie sie, erlauben Sie die Kamera, falls Ihr Browser frag
 er ganz im Bild ist. Er wird von selbst gelesen, das Fenster schließt sich, und die Seite macht genauso weiter wie nach
 einem Scan mit dem Handscanner.
 
-- **Codes:** EAN-13, EAN-8, UPC-A, UPC-E, Code 128, ITF-14 und QR-Codes. Ein Code, der an der Stelle nicht passt, etwa
-  Ihr eigenes Etikett, wo ein Barcode verlangt ist, wird genannt, und die Kamera läuft weiter.
+- **Codes:** EAN-13, EAN-8, UPC-A, Code 128, ITF-14 und QR-Codes. Ein Code, der an der Stelle nicht passt, etwa Ihr
+  eigenes Etikett, wo ein Barcode verlangt ist, wird genannt, und die Kamera läuft weiter. Den kurzen UPC-E liest die
+  Kamera nicht; tippen Sie seine Nummer ein oder nehmen Sie einen Handscanner.
 - **Mehrere Kameras:** Zuerst wird die verwendet, die von Ihnen weg zeigt; eine andere wählen Sie unter dem Bild.
-- **Nicht gelesen?** Lieber wird nichts gelesen als ein falscher Code. Halten Sie den Code gerade, nicht schräg, und so
-  nah, dass er einen guten Teil des Bildes füllt; die hellen Flächen links und rechts der Striche müssen zu sehen sein.
-  Von den ITF-Codes auf Umkartons zählen nur solche mit 14 Ziffern und richtiger Prüfziffer.
+- **Vor dem Speichern vergleichen:** Die Kamera ist darauf ausgelegt, lieber nichts zu lesen als einen falschen Code. Ein
+  beschädigter, zerkratzter oder teilweise verdeckter Code kann trotzdem falsch gelesen werden; vergleichen Sie daher die
+  angezeigte Nummer mit der auf der Packung.
+- **Nicht gelesen?** Halten Sie den Code gerade, nicht schräg, und so nah, dass er einen guten Teil des Bildes füllt; die
+  hellen Flächen links und rechts der Striche müssen zu sehen sein. Codes mit niedrigen Strichen und kleine ITF-Codes
+  müssen noch näher heran. Von den ITF-Codes auf Umkartons zählen nur solche mit 14 Ziffern und richtiger Prüfziffer.
 - **Wieder aus:** Die Kamera ist nur an, solange das Fenster offen ist. Sie hält an, solange sein Reiter verborgen ist,
   und startet wieder, wenn Sie zurückkehren. Das Bild verlässt Ihren Browser nie.
 - **Keine Schaltfläche?** Browser erlauben die Kamera nur auf Seiten, die über HTTPS oder auf demselben Rechner über

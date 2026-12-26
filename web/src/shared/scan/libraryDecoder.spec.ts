@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { barsPicture, code128, ean13, ean8, itf, outOfFocus, qrPicture, sideways, stacked, upcE, upsideDown } from '@/test/scan/drawnCodes';
 import type { GreyPicture } from './greyPicture';
 import { createLibraryDecoder, readCodes, toGrey } from './libraryDecoder';
-import { upcAOf } from './upcEReader';
 
 const EAN_13 = '4001234567891';
 const LABEL = 'grocman:p:42';
@@ -18,8 +17,6 @@ describe('codes read by the library (W04.4, FM-P-4, FM-QR-2)', () => {
     ['EAN-13', EAN_13, ean13(EAN_13)],
     ['EAN-8', '40123455', ean8('40123455')],
     ['UPC-A, an EAN-13 that begins with 0', '036000291452', ean13('0036000291452')],
-    ['UPC-E', '01234565', upcE('01234565')],
-    ['UPC-E with zeros left out before the last digits', '04252614', upcE('04252614')],
     ['ITF-14', '10012345678902', itf('10012345678902')],
     ['Code 128', 'ABC123', code128('ABC123')],
   ])('FM-P-4: %s upright, sideways and upside down', (_format, code, bars) => {
@@ -29,21 +26,9 @@ describe('codes read by the library (W04.4, FM-P-4, FM-QR-2)', () => {
     expect(readCodes(upsideDown(picture))).toEqual([code]);
   });
 
-  it('FM-P-4: a UPC-E of number system 1, whose bars are the other way round', () => {
-    expect(readCodes(barsPicture(upcE('12345670')))).toEqual(['12345670']);
-  });
-
-  it.each([
-    ['04252614', '042100005264'], ['01234531', '012300000451'], ['01234543', '012340000053'], ['01234565', '012345000065'],
-  ])('FM-P-4: UPC-E %s is short for UPC-A %s', (short, long) => {
-    expect(upcAOf(short)).toBe(long);
-  });
-
-  it('FM-P-4: a UPC-E with a wrong check digit or more bars before or right behind its end, as in the half of a longer code, is none', () => {
-    expect(readCodes(barsPicture(upcE('01234567')))).toEqual([]);
-    expect(readCodes(barsPicture(`${upcE('01234565')}0110011`))).toEqual([]);
-    const digits = upcE('01234565').slice(0, -6);
-    expect(readCodes(barsPicture(`${digits}00001111010101`))).toEqual([]); // bars between the digits and the end
+  it('FM-P-4: a UPC-E is not read: half an EAN-13 looks like one', () => {
+    expect(readCodes(barsPicture(upcE('01234565')))).toEqual([]);
+    expect(readCodes(barsPicture(upcE('12345670')))).toEqual([]);
   });
 
   it('FM-QR-2: the QR code of a label, however it is turned', () => {
