@@ -412,8 +412,8 @@ defineExpose({
               autocomplete="off" autocapitalize="off" :spellcheck="false" />
           </div>
           <div class="product-creation__search-button">
-            <UiButton :label="t('web.lookup.search')" :disabled="form.busy.value" @click="search()" />
-            <CameraScan :check="barcodeCheck" :disabled="form.busy.value" @read="scans.scannedIntoCode" />
+            <UiButton :label="t('web.lookup.search')" :blocked="form.busy.value" @click="search()" />
+            <CameraScan :check="barcodeCheck" :blocked="form.busy.value" @read="scans.scannedIntoCode" />
           </div>
         </div>
         <LookupResult :lookup="lookup" :filled="filled" :called="called" :busy="form.busy.value || changes.busy.value" :attaching="attaching"

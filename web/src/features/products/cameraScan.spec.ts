@@ -2,8 +2,8 @@ import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
 import { appeared, removed } from '@/test/events';
-import { holdAnswers, plain, replace, type User } from '@/test/pageActions';
-import { code, focused, lookupsOf, name, open, pageShows, valued } from '@/test/products/creationPage';
+import { expectReady, holdAnswers, plain, replace, type User } from '@/test/pageActions';
+import { code, created, focused, lookupsOf, name, open, pageShows, valued } from '@/test/products/creationPage';
 import { CHOCOLATE } from '@/test/products/lookupServer';
 import { button, choice, renderProduct, type ProductPageOptions } from '@/test/products/productPages';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
@@ -13,6 +13,8 @@ const MILK = '4001234567893';
 const NEW = '4099887766558';
 const LABEL = 'grocman:p:2';
 const cameraDialog = () => screen.findByRole('dialog', { name: 'Scan with the camera' });
+
+const expectBusy = (control: HTMLElement) => expect(control).toHaveAttribute('aria-busy', 'true');
 
 /** The user opens the camera with the keyboard or the mouse and holds the code in front of it. */
 async function scanWith(user: User, camera: FakeCamera, scanned: string): Promise<void> {
@@ -131,18 +133,33 @@ describe('the camera on the page that creates a product (W05.1)', () => {
     expect(camera.isOff()).toBe(true);
   });
 
-  it('W05.1: while the product is being saved the camera cannot be opened', async () => {
-    installFakeCamera();
-    const answers = holdAnswers('POST', PRODUCTS_PATH);
-    const { user } = await open({ before: answers.before });
-    await replace(user, name(), 'My chocolate');
-    await user.selectOptions(choice('Stock unit'), 'Gram');
-    expect(button('Scan with camera')).toBeEnabled();
-    await user.click(button('Save & next'));
-    await patiently(() => expect(button('Scan with camera')).toBeDisabled());
-    answers.open();
-    await patiently(() => expect(button('Scan with camera')).toBeEnabled());
-  });
+  it.each(['Scan with camera', 'Search'])(
+    'W05.1, Q-UX-1: "%s" keeps the focus while Ctrl+Enter saves, and takes no press', async (label) => {
+      installFakeCamera();
+      const answers = holdAnswers('POST', PRODUCTS_PATH);
+      const { user, server } = await open({ before: answers.before });
+      await replace(user, code(), NEW);
+      await replace(user, name(), 'My chocolate');
+      await user.selectOptions(choice('Stock unit'), 'Gram');
+      await settle();
+      const lookups = lookupsOf(server, NEW).length;
+      expectReady(button(label));
+      button(label).focus();
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      await patiently(() => expectBusy(button('Save & next')));
+      expect(button(label)).toHaveFocus();
+      expect(button(label)).toHaveAttribute('aria-disabled', 'true');
+      expect(button(label)).not.toHaveAttribute('aria-busy');
+      await user.click(button(label));
+      await settle();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(lookupsOf(server, NEW)).toHaveLength(lookups);
+      expect(button(label)).toHaveFocus();
+      answers.open();
+      await patiently(() => expectReady(button(label)));
+      expect(created(server)).toHaveLength(1);
+      expect(document.body).not.toHaveFocus();
+    });
 
   describe('a question above the camera (W00.7, Q-UX-1)', () => {
     async function leaveWithInput() {
