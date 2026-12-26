@@ -1,4 +1,4 @@
-package de.tiktak.grocman.masterdata.api;
+package de.tiktak.grocman.common.api;
 
 /**
  * Reference to a unit (API-C-8): number and name like every reference, plus what a client needs to show an amount in

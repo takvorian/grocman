@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.masterdata.domain.PriceSource;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;

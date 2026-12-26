@@ -48,6 +48,11 @@ public abstract class GrocmanException extends RuntimeException {
         return List.of();
     }
 
+    /** The records that stand in the way, rendered as {@code blockedBy}; none unless a subclass names them. */
+    public List<BlockingRecord> getBlockedBy() {
+        return List.of();
+    }
+
     /** Additional response headers, e.g. {@code Retry-After}; none unless a subclass overrides this. */
     public HttpHeaders getHeaders() {
         return HttpHeaders.EMPTY;

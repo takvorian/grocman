@@ -374,6 +374,24 @@ public final class ErrorCodes {
     /** Field: a period ends before it begins. */
     public static final String FIELD_PERIOD_REVERSED = "PERIOD_REVERSED";
 
+    // --- stock (M2-B1: FM-S, FM-BK) --------------------------------------------------------------------------------
+    /** 422: a stock entry has less than the booking takes (FM-S-2). */
+    public static final String STOCK_AMOUNT_EXCEEDED = "STOCK_AMOUNT_EXCEEDED";
+    /** 422: the stock entry is used up; only the reversal of the booking that closed it opens it again (FM-S-2). */
+    public static final String STOCK_ENTRY_CLOSED = "STOCK_ENTRY_CLOSED";
+    /** 422: later bookings changed the same stock entries; the problem lists them in {@code blockedBy} (FM-BK-3). */
+    public static final String REVERSAL_BLOCKED = "REVERSAL_BLOCKED";
+    /** 422: a reversal cannot be reversed (FM-BK-3). */
+    public static final String REVERSAL_NOT_REVERSIBLE = "REVERSAL_NOT_REVERSIBLE";
+    /** 409: the transaction has been reversed already (FM-BK-3). */
+    public static final String ALREADY_REVERSED = "ALREADY_REVERSED";
+    /** 422: the stock unit of {0} has changed since the booking, so its amounts cannot be restored (FM-BK-3). */
+    public static final String REVERSAL_UNIT_CHANGED = "REVERSAL_UNIT_CHANGED";
+    /** 409: the {@code Idempotency-Key} was used for another request (FM-BK-6). */
+    public static final String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
+    /** Field: no stock is kept of this product (FM-P-3). */
+    public static final String FIELD_PRODUCT_NOT_STOCK_TRACKED = "PRODUCT_NOT_STOCK_TRACKED";
+
     private ErrorCodes() {
     }
 

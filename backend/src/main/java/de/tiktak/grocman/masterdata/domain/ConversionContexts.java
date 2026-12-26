@@ -59,8 +59,13 @@ public class ConversionContexts {
 
     /** The context of a product that is at hand, and of one of its barcodes if there is one. */
     static ConversionContext of(Product product, @Nullable ProductBarcode barcode) {
-        return barcode == null ? ConversionContext.forProduct(product.getId(), parentId(product))
-                : ConversionContext.forBarcode(barcode.getId(), product.getId(), parentId(product));
+        return withBarcode(product, barcode == null ? null : barcode.getId());
+    }
+
+    /** The context of an amount of a product that belongs to the package of one of its barcodes, if there is one. */
+    public static ConversionContext withBarcode(Product product, @Nullable Long barcodeId) {
+        return barcodeId == null ? ConversionContext.forProduct(product.getId(), parentId(product))
+                : ConversionContext.forBarcode(barcodeId, product.getId(), parentId(product));
     }
 
     private static @Nullable Long parentId(Product product) {

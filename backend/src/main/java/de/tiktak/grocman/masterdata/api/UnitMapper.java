@@ -1,5 +1,6 @@
 package de.tiktak.grocman.masterdata.api;
 
+import de.tiktak.grocman.common.api.UnitRef;
 import de.tiktak.grocman.masterdata.domain.UnitDraft;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import de.tiktak.grocman.masterdata.domain.UnitView;
