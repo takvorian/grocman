@@ -4,11 +4,11 @@ import { settle } from '@/test/app';
 import { appeared, arrivalAt, pageBecomes } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
-import { expectBusyWithFocus, holdAnswers, replace, sent } from '@/test/pageActions';
+import { expectBusyWithFocus, expectReady, holdAnswers, replace, sent } from '@/test/pageActions';
 import {
   code, created, focused, handScanner, name, open, openWithChocolate, pageShows, searchFor, valued,
 } from '@/test/products/creationPage';
-import { CHOCOLATE, JUICE, LOOKUP_PATH } from '@/test/products/lookupServer';
+import { chocolate, CHOCOLATE, JUICE, LOOKUP_PATH } from '@/test/products/lookupServer';
 import { button, check, choice, text, WRITER } from '@/test/products/productPages';
 import { PRODUCTS_PATH, type ProductsState } from '@/test/products/productsServer';
 
@@ -319,6 +319,104 @@ describe('after "save & next" (W05.5)', () => {
     expect(button('Save & next')).toHaveAttribute('aria-busy', 'true');
     held.open();
     await pageShows('“Milk chocolate” has been created');
+  });
+
+  describe('a button that has the focus when Ctrl+Enter saves (Q-UX-1)', () => {
+    type Page = Awaited<ReturnType<typeof open>>;
+
+    /** Saves by the keys; the button keeps the focus, takes no press and is not said to be busy. */
+    async function savesBeside({ user, server }: Page, label: string, answers: ReturnType<typeof holdAnswers>) {
+      expectReady(button(label));
+      const before = created(server).length;
+      button(label).focus();
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      await waitFor(() => expect(created(server)).toHaveLength(before + 1));
+      await settle();
+      const requests = server.requests.length;
+      expect(button(label)).toHaveFocus();
+      expect(button(label)).toHaveAttribute('aria-disabled', 'true');
+      expect(button(label)).not.toHaveAttribute('aria-busy');
+      await user.click(button(label));
+      await settle();
+      expect(server.requests).toHaveLength(requests);
+      expect(button(label)).toHaveFocus();
+      answers.open();
+      await settle();
+      await pageBecomes(() => expectReady(button('Save & next')));
+      expect(document.body).not.toHaveFocus();
+    }
+
+    it.each(['Search again', 'Add the barcode to “Milk”'])('W05.1, Q-UX-1: "%s" keeps it', async (label) => {
+      const answers = holdAnswers('POST', PRODUCTS_PATH);
+      const page = await open({ before: answers.before, arrange: (_state, _server, { known }) => {
+        known.set(CHOCOLATE, { ...chocolate(), name: 'Whole Milk' });
+      } });
+      await searchFor(page.user, CHOCOLATE);
+      await valued(name, 'Whole Milk');
+      await settle();
+      await savesBeside(page, label, answers);
+    });
+
+    it('W05.1, W05.5, Q-UX-1: "Discard this product and search" of a waiting barcode keeps it', async () => {
+      const answers = holdAnswers('POST', PRODUCTS_PATH);
+      const page = await openWithChocolate({ before: answers.before });
+      await scan(page.user, JUICE);
+      await pageShows(`Scanned: ${JUICE}.`);
+      await savesBeside(page, 'Discard this product and search', answers);
+    });
+
+    it('W05.1, W05.5, Q-UX-1: so does "Search for it now", and it stays that button', async () => {
+      const answers = holdAnswers('POST', PRODUCTS_PATH);
+      const page = await open({ before: answers.before });
+      await page.user.type(name(), 'My chocolate');
+      await page.user.selectOptions(choice('Stock unit'), 'Gram');
+      await scan(page.user, CHOCOLATE);
+      await pageShows(`Scanned: ${CHOCOLATE}.`);
+      await savesBeside(page, 'Search for it now', answers);
+      await valued(() => text('Description'), 'Example Brand');
+    });
+
+    it('W05.5, Q-UX-1: so does "Discard the input and go on" beside a product created before', async () => {
+      const line = connection();
+      const answers = holdAnswers('POST', PRODUCTS_PATH, () => isHeld);
+      let isHeld = false;
+      const page = await open({ before: (server) => {
+        line.before(server);
+        answers.before(server);
+      } });
+      await page.user.type(name(), 'Barley');
+      line.is('stored');
+      await page.user.click(button('Save & next'));
+      await unreachable();
+      line.is('good');
+      await page.user.type(text('Description'), 'Pearled');
+      await page.user.click(button('Save & next'));
+      await pageShows('“Barley” has already been created by your earlier attempt to save.');
+      await replace(page.user, name(), 'Pearl barley');
+      isHeld = true;
+      await savesBeside(page, 'Discard the input and go on', answers);
+    });
+
+    it('W05.1, Q-UX-1: "Stop searching" goes with its search; the field of the barcode has the focus then', async () => {
+      const lookup = holdAnswers('GET', `${LOOKUP_PATH}/${CHOCOLATE}`);
+      const answers = holdAnswers('POST', PRODUCTS_PATH);
+      const { user, server } = await open({ before: (fake) => {
+        lookup.before(fake);
+        answers.before(fake);
+      } });
+      await user.type(name(), 'My chocolate');
+      await user.selectOptions(choice('Stock unit'), 'Gram');
+      await searchFor(user, CHOCOLATE);
+      await pageShows(`Searching for ${CHOCOLATE}.`);
+      button('Stop searching').focus();
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      await waitFor(() => expect(created(server)).toHaveLength(1));
+      await settle();
+      expect(code()).toHaveFocus();
+      answers.open();
+      lookup.open();
+      await pageShows('“My chocolate” has been created.');
+    });
   });
 
   it('W05.5, W00.7: the emptied form shows no message, wherever the focus was', async () => {

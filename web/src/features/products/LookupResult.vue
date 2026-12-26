@@ -98,14 +98,15 @@ function attemptText({ service, result, failure }: LookupAttemptResponse): strin
       <div v-if="answer.similarProducts.length > 0" class="lookup-result__similar">
         <p>{{ t('web.lookup.similar.question') }}</p>
         <UiButton v-for="product in answer.similarProducts" :key="product.id" variant="secondary"
-          :busy="attaching === product.id" :disabled="busy" :label="t('web.lookup.similar.attach', [product.name])" @click="emit('attach', product)" />
+          :busy="attaching === product.id" :blocked="busy" :label="t('web.lookup.similar.attach', [product.name])"
+          @click="emit('attach', product)" />
       </div>
     </template>
     <div v-if="canRepeat" class="lookup-result__row">
       <ul class="lookup-result__attempts" :aria-label="t('web.lookup.attempts')">
         <li v-for="attempt in answer.attempts" :key="attempt.service">{{ attemptText(attempt) }}</li>
       </ul>
-      <UiButton variant="secondary" icon="reload" :label="t('web.lookup.again')" :disabled="busy" @click="emit('again')" />
+      <UiButton variant="secondary" icon="reload" :label="t('web.lookup.again')" :blocked="busy" @click="emit('again')" />
     </div>
   </div>
 </template>

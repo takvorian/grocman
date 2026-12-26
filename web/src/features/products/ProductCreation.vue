@@ -401,7 +401,7 @@ defineExpose({
   <form ref="root" class="product-creation" novalidate @submit.prevent="submit(false)"
     @beforeinput.capture="refuseWhileSaving">
     <CreationNotices :done="done" :earlier="earlier?.product" :follow-ups="followUps" :scans="scans" :called="called"
-      :busy="form.busy.value"
+      :busy="form.busy.value || changes.busy.value"
       @dismiss="done = undefined" @discard="goOn" @use="use" />
     <ReferenceFailure :list="settings" :text="t('web.products.defaultsFailed')" :next-field="form.idOf('name')" />
     <div ref="barcodeSection">
