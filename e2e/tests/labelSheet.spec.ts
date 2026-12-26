@@ -5,9 +5,10 @@ import { expect, test } from '../support/test';
 import { uniqueMark } from '../support/unique';
 
 const PDF_TYPE = 'application/pdf';
-/** A4 in points, and how far a page may be off: a third of a tenth of a millimetre. */
+/** A4 in points. */
 const A4 = { width: 595.28, height: 841.89 };
 const POINT_TOLERANCE = 0.1;
+const MILLIMETRE_TOLERANCE = 0.05;
 
 interface LabelFormat {
   id: number;
@@ -29,14 +30,23 @@ async function createdPdf(page: Page, create: () => Promise<void>): Promise<PdfP
   return await readPdf(await (await answer).body());
 }
 
-/** On which labels of a sheet, counted from 1 in rows, a text stands: the millimetres of the format decide. */
+/**
+ * On which labels of a sheet, counted from 1 in rows, a text stands. The same text begins at the same place of every
+ * label, so any two are apart by exactly what the format says: a sheet drawn too large or too small fails here.
+ */
 function labelsWith(text: string, { texts }: PdfPage, format: LabelFormat): number[] {
-  const { columns, labelWidth, labelHeight, marginLeft, marginTop, gapHorizontal, gapVertical } = format;
-  return texts.filter((placed) => placed.text === text).map(({ left, top }) => {
-    const column = (left - marginLeft) / (labelWidth + gapHorizontal);
-    const row = (top - marginTop) / (labelHeight + gapVertical);
-    return Math.floor(row) * columns + Math.floor(column) + 1;
-  }).sort((one, other) => one - other);
+  const across = format.labelWidth + format.gapHorizontal;
+  const down = format.labelHeight + format.gapVertical;
+  const places = texts.filter((placed) => placed.text === text).map(({ left, top }) => {
+    const [x, y] = [left - format.marginLeft, top - format.marginTop];
+    const [column, row] = [Math.floor(x / across), Math.floor(y / down)];
+    return { label: row * format.columns + column + 1, x: x - column * across, y: y - row * down };
+  });
+  for (const { label, x, y } of places) {
+    expect(Math.abs(x - (places[0]?.x ?? 0)), `${text} on label ${label}, across`).toBeLessThan(MILLIMETRE_TOLERANCE);
+    expect(Math.abs(y - (places[0]?.y ?? 0)), `${text} on label ${label}, down`).toBeLessThan(MILLIMETRE_TOLERANCE);
+  }
+  return places.map(({ label }) => label).sort((one, other) => one - other);
 }
 
 const from = (first: number, count: number): number[] => Array.from({ length: count }, (_, index) => first + index);

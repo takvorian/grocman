@@ -82,14 +82,14 @@ test('Q-QA-5 FM-PR-6 FM-U-3 W04.9: prices of different packages compare per kilo
   const rowOf = (store: NamedRecord): Locator => table.getByRole('row')
     .filter({ has: page.getByRole('cell', { name: store.name, exact: true }) });
 
-  /** One bag for 3 euros; which bag, says the barcode. */
+  /** Three bags for 9 euros; which bags, says the barcode. */
   async function record(store: NamedRecord, itsBarcode: string): Promise<void> {
     await app.button('web.products.prices.add').click();
     const dialog = app.dialog('web.products.prices.newTitle', [product.name]);
     await app.field('web.products.prices.store', dialog).selectOption({ label: store.name });
     await app.field('web.products.prices.barcode', dialog).selectOption({ label: itsBarcode });
-    await app.field('web.products.prices.packPrice', dialog).fill('3');
-    await app.field('web.products.prices.amount', dialog).fill('1');
+    await app.field('web.products.prices.packPrice', dialog).fill('9');
+    await app.field('web.products.prices.amount', dialog).fill('3');
     await app.field('web.products.prices.unit', dialog).selectOption({ label: bag.name });
     await app.button('web.form.save', dialog).click();
     await expect(dialog).toBeHidden();
@@ -99,7 +99,7 @@ test('Q-QA-5 FM-PR-6 FM-U-3 W04.9: prices of different packages compare per kilo
   async function expectPricesPer(unit: Unit, ofProduct: number, ofBarcode: number): Promise<void> {
     await expect(table.getByRole('columnheader', { name: t('web.products.prices.priceIn', [unit.name]), exact: true })).toBeVisible();
     for (const [store, price] of [[shop, ofProduct], [market, ofBarcode]] as const) {
-      await expect(rowOf(store).getByRole('cell', { name: priceIn('en', price), exact: true })).not.toHaveCount(0);
+      await expect(rowOf(store).getByRole('cell', { name: priceIn('en', price), exact: true })).toBeVisible();
     }
   }
 
