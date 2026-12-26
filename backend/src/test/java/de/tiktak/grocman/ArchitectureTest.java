@@ -119,7 +119,8 @@ class ArchitectureTest {
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
     static final List<String> MODULES = List.of("security", "setting", "i18n", "key", "file",
             "delivery", "masterdata", "label",
-            "barcode");
+            "barcode",
+            "notification");
 
     private static final String ROOT = "de.tiktak.grocman";
     private static final String COMMON = "common";
