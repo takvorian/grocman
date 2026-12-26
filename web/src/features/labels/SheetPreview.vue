@@ -3,10 +3,9 @@ import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
+import { emptySheet, LabelPicture, placesOf, runsOf, type Place, type PlaceRun } from '@/shared/labels';
 import { UiButton } from '@/shared/ui';
-import LabelPicture from './LabelPicture.vue';
 import type { LabelFormat, LabelPreview } from './labelsApi';
-import { emptySheet, placesOf, runsOf, type Place, type PlaceRun } from './places';
 
 /**
  * W27.3: the sheets as they will be printed, one at a time in the true aspect ratio, and the same in words. On the first

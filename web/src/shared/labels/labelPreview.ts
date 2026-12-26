@@ -4,7 +4,7 @@ import { isRefusal } from '@/shared/composables/lostAnswer';
 import { useReading, type Reading } from '@/shared/composables/useReading';
 import { useText } from '@/shared/i18n';
 import { SEARCH_DELAY_MS } from '@/shared/list';
-import { loadPreview, type LabelFormat, type LabelPreview, type PrintItem } from './labelsApi';
+import { loadPreview, type LabelFormat, type LabelPreview, type PrintItem } from './labels';
 
 /** What the preview shows: `format` and `start` are those it was asked for. */
 export interface PreviewJob {

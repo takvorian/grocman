@@ -24,6 +24,8 @@ export type StoredAction = Omit<ActionResponse, 'usage' | 'defaultState'> & { de
 export interface StatesState {
   states: StoredState[];
   actions: StoredAction[];
+  /** The state changes of products there are as records, beside those only counted at a state or an action. */
+  assigned?: { actionId: number; fromStateId?: number; toStateId: number }[];
   nextId: number;
 }
 
@@ -74,17 +76,23 @@ export function installStatesServer(server: FakeServer, data: StatesState): Stat
     data.nextId += 1;
     return data.nextId - 1;
   };
-  const stateUsage = ({ id, stockEntries, transitions }: StoredState): StateResponse['usage'] => {
+  const stateUsage = ({ id, stockEntries, transitions: counted }: StoredState): StateResponse['usage'] => {
     const actions = data.actions.filter(({ defaultStateId }) => defaultStateId === id).length;
+    const transitions = counted + (data.assigned ?? []).filter(({ fromStateId, toStateId }) => fromStateId === id
+      || toStateId === id).length;
     return { stockEntries, actions, transitions, total: stockEntries + actions + transitions };
   };
   const stateResponse = (entry: StoredState): StateResponse => {
     const { id, version, name, color, active } = entry;
     return { id, version, name, color, active, usage: stateUsage(entry) };
   };
-  const actionResponse = ({ defaultStateId, transitions, ...entry }: StoredAction): ActionResponse => {
+  const actionUses = ({ id, transitions }: StoredAction): number => transitions
+    + (data.assigned ?? []).filter(({ actionId }) => actionId === id).length;
+  const actionResponse = (stored: StoredAction): ActionResponse => {
+    const { id, version, name, icon, active, defaultStateId } = stored;
+    const transitions = actionUses(stored);
     const proposed = data.states.find(({ id }) => id === defaultStateId);
-    return { ...entry, usage: { transitions, total: transitions },
+    return { id, version, name, icon, active, usage: { transitions, total: transitions },
       ...(proposed === undefined ? {} : { defaultState: { id: proposed.id, name: proposed.name } }) };
   };
 
@@ -118,7 +126,7 @@ export function installStatesServer(server: FakeServer, data: StatesState): Stat
     },
     store: ({ name, icon, defaultStateId, active }) => ({ name: name.trim(), icon, defaultStateId, active }),
     created: (id, { name, icon, defaultStateId, active }) => action(id, name.trim(), icon, { defaultStateId, active }),
-    uses: ({ transitions }) => transitions, response: actionResponse, nextId,
+    uses: actionUses, response: actionResponse, nextId,
   });
   return data;
 }

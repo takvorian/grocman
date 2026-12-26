@@ -10,20 +10,6 @@ import {
 /** What came of a change; a refusal with the language of the server's texts in it. */
 export type ChangeResult = { done: true } | { done: false; error: ApiError; language: string };
 
-const ITEM_FIELD = /^items\[(\d+)\]\./;
-
-/** The reason of a refused addition or print: the first field error, with the name of the product it is about. */
-export function reasonOf(error: ApiError, language: string, names: readonly string[]): StoredText {
-  const [first] = error.fieldErrors;
-  if (first === undefined) {
-    return { text: error.detail, language };
-  }
-  const index = ITEM_FIELD.exec(first.field)?.[1];
-  const name = index === undefined ? undefined : names[Number(index)];
-  return name === undefined ? { text: first.message, language }
-    : { key: textKey('web.labels.refusedItem'), args: [name, first.message], language };
-}
-
 export interface PrintList {
   /** In the order they were added; empty until loaded. */
   readonly entries: Readonly<ShallowRef<readonly PrintListEntry[]>>;

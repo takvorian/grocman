@@ -4,8 +4,9 @@ import type { Form } from '@/shared/form';
 import { enumKey, useText } from '@/shared/i18n';
 import { ACTION_ICONS } from '@/shared/i18n/dynamicKeys';
 import { ReferenceFailure, type ReferenceList } from '@/shared/record';
+import { ACTION_ICON_NAMES } from '@/shared/transitions';
 import { UiCheckbox, UiIconChoice, UiSelectField, UiTextField } from '@/shared/ui';
-import { ACTION_ICON_NAMES, type ActionForm } from './actionForm';
+import type { ActionForm } from './actionForm';
 import { useStateLabel, type OfferedState } from './offeredStates';
 import type { Action, State } from './statesApi';
 

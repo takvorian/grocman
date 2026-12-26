@@ -1,12 +1,11 @@
 import { readonly, ref, type Ref } from 'vue';
 import { isApiError } from '@/api';
 import { maxLength } from '@/shared/form';
+import { LABEL_TEXT_MAX_LENGTH, type LabelledProduct as Product } from '@/shared/labels';
 import { useInlineEditing, type InlineEditing } from '@/shared/list';
-import { saveLabelText, type PrintListEntry } from './labelsApi';
-import { LABEL_TEXT_MAX_LENGTH } from './limits';
+import { saveLabelText } from './labelsApi';
 import type { PrintList } from './printList';
 
-type Product = PrintListEntry['product'];
 /** The product refused because it was deleted meanwhile. */
 const UNKNOWN_ID = 'UNKNOWN_ID';
 

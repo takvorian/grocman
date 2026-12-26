@@ -23,6 +23,9 @@ export function visibleNavigation(routeExists: RouteCheck, holdsAny: PermissionC
   });
 }
 
+/** What a route needs is asked of the one shown, or of one a page wants to lead to (`router.resolve`). */
+type PermittedRoute = Pick<RouteLocationNormalized, 'matched' | 'meta'> & { name?: unknown };
+
 interface Located {
   entry: NavigationPage;
   group?: NavigationGroup;
@@ -56,7 +59,7 @@ function locate(routeName: unknown, items: readonly NavigationItem[]): Located |
  * (or the tab it belongs to, W23.1, or the entry it is `under`) and the `permissions` of every matched route record (so
  * that sub-pages can add their own).
  */
-export function requiredPermissions(route: RouteLocationNormalized,
+export function requiredPermissions(route: PermittedRoute,
   items: readonly NavigationItem[] = NAVIGATION, sections: readonly TabbedSection[] = TABBED_SECTIONS):
   (readonly Permission[])[] {
   const fromTable = locate(route.name, items)?.entry.permissions ?? locateTab(route.name, sections)?.tab.permissions
@@ -67,7 +70,7 @@ export function requiredPermissions(route: RouteLocationNormalized,
 }
 
 /** Q-SEC-7: whether the user may open the route (navigation table and route records); else "no access" is shown. */
-export function routePermitted(route: RouteLocationNormalized, holdsAny: PermissionCheck,
+export function routePermitted(route: PermittedRoute, holdsAny: PermissionCheck,
   items: readonly NavigationItem[] = NAVIGATION): boolean {
   return requiredPermissions(route, items).every((permissions) => holdsAny(permissions));
 }

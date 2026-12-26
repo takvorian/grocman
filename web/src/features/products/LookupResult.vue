@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { LookupAttemptResponse, Ref as RecordRef } from '@/api';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
 import { enumKey, useText } from '@/shared/i18n';
-import { UiButton, UiMessage } from '@/shared/ui';
+import { UiButton, UiExternalLink, UiMessage } from '@/shared/ui';
 import type { BarcodeLookup } from './barcodeLookup';
 import { ProductsRoute, ProductTabName } from './routeNames';
 
@@ -78,19 +78,19 @@ function attemptText({ service, result, failure }: LookupAttemptResponse): strin
       <p v-if="filled !== ''">{{ t('web.lookup.result.filled', [filled]) }}</p>
       <ul class="lookup-result__links">
         <li v-if="source.productAddress !== undefined">
-          <a :href="source.productAddress" target="_blank" rel="noopener noreferrer">
+          <UiExternalLink :address="source.productAddress">
             {{ t('web.lookup.source.page', [source.service]) }}
-          </a>
+          </UiExternalLink>
         </li>
         <li v-if="source.dataLicence !== undefined">
-          <a :href="source.dataLicence.address" target="_blank" rel="noopener noreferrer">
+          <UiExternalLink :address="source.dataLicence.address">
             {{ t('web.lookup.source.dataLicence', [source.dataLicence.name]) }}
-          </a>
+          </UiExternalLink>
         </li>
         <li v-if="suggestion.pictureAddress !== undefined && source.pictureLicence !== undefined">
-          <a :href="source.pictureLicence.address" target="_blank" rel="noopener noreferrer">
+          <UiExternalLink :address="source.pictureLicence.address">
             {{ t('web.lookup.source.pictureLicence', [source.pictureLicence.name]) }}
-          </a>
+          </UiExternalLink>
         </li>
       </ul>
       <div v-if="answer.similarProducts.length > 0" class="lookup-result__similar">

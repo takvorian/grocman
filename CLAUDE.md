@@ -762,6 +762,22 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Two lists of one page that name or count each other (example `features/states/StatesView.vue`): each raises a
   revision when it changes, and the other list reads again on it, its open panel only if what it shows can have
   changed; never through the other's `section.refresh()`, which would answer back and loop.
+- State transitions (W09.2, W09.3, W04.5, D47) are listed, edited and copied only with `@/shared/transitions` (the
+  section of the states page and the tab of a product are the same list and dialog); label texts, the preview and the
+  print list used outside the labels page come from `@/shared/labels`. A request that copies a record without naming its
+  version (`copyProductTransition`) shows the record as read when the dialog opens and compares the version right before
+  sending: if it changed, nothing is sent until the user has seen the current values (`TransitionCopyDialog`). A part of
+  a product edited in another tab with a request of its own (the label text, `features/products/productLabelText.ts`)
+  lives in the page, waits for running saves, sends the newest version and hands the answer to the form
+  (`takeOwnChange`); a form without input is rebased, one with input keeps its version; after a lost answer the form
+  takes the version found only if nothing but the own change differs. A page that shows one record names it with
+  `useRecordTitle(() => name)` (`@/shared/composables/pageState`): the name replaces the page's title in breadcrumb and
+  document title, a page state ("not found") comes first. An address that comes from a third party (barcode services,
+  licences) is shown only with `UiExternalLink` (`@/shared/ui`, `webAddress.ts`): only an absolute `http:` / `https:`
+  address without user information becomes a link, anything else is plain text. A create dialog given up after a lost
+  answer reads its list again once (`RecordCreateDialog` through the section, `form.takeLostAnswer()`; dialogs of their
+  own get a `refresh`); a component holds at most one `useRecordSection`, a second one throws. A list inside the tab of
+  one record that would otherwise carry its filters to the next record sets `rememberFilters: false`.
 - A choice among symbols is `UiIconChoice`; every value has a label. A symbol shown without its label beside it has
   `role="img"` and the label as its name. Missing symbols are drawn as `shared/ui/icons/<name>.svg` (24 × 24,
   stroke 1.5, one colour, no metadata); a test compares the pictures of an enum with the enum of the contract.

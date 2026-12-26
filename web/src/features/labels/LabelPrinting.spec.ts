@@ -8,7 +8,7 @@ import { type LabelsState, ENTRIES_PATH, FORMATS_PATH, PRINT_LIST_PATH, PRINT_PA
 import { problem } from '@/test/masterData/masterDataServer';
 import { holdAnswers, plain, replace, sent } from '@/test/pageActions';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
-import { unjoined } from './unjoined';
+import { unjoined } from '@/shared/labels';
 
 const LISTED = { 1: 2, 3: 1 };
 const FOUR = 3;

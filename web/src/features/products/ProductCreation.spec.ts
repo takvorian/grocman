@@ -38,6 +38,19 @@ describe('step 1: the barcode (W05.1)', () => {
     expect(document.querySelector('img[src*="images.example.org"]')).toBeNull();
   });
 
+  it('W05.1, D34 (b): an address of the service that is no web address is shown as text', async () => {
+    const found = chocolate();
+    found.source = { ...found.source, productAddress: 'javascript:alert(1)',
+      dataLicence: { name: 'ODbL 1.0', address: 'data:text/html,x' }, pictureLicence: { name: 'CC BY-SA 3.0', address: '/x' } };
+    const { user } = await open({ arrange: (_state, _server, { known }) => {
+      known.set(CHOCOLATE, found);
+    } });
+    await searchFor(user, CHOCOLATE);
+    await valued(name, 'Milk chocolate');
+    expect(section('Barcode').getByText('Licence of the data: ODbL 1.0')).toBeInTheDocument();
+    expect(section('Barcode').queryByRole('link')).toBeNull();
+  });
+
   it('W05.1: screen readers hear what was found and what was filled in', async () => {
     const { user } = await open();
     await searchFor(user, CHOCOLATE);

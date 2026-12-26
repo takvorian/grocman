@@ -3,6 +3,7 @@ import {
 } from 'vue';
 import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
+import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FieldMessage } from '@/shared/ui';
 import { copyValues, sameValues } from './equality';
@@ -126,6 +127,11 @@ export interface Form<T extends object, R> {
   confirmDiscard(): Promise<boolean>;
   /** The "reload" of the conflict message. */
   reload(): Promise<void>;
+  /**
+   * The error of a save whose answer was lost, if none has succeeded since: the server may have saved it, so whoever
+   * gives up the input reads the records again (`readAgainAfterLostAnswer`). It is told once.
+   */
+  takeLostAnswer(): unknown;
 }
 
 /** The form's message: several when fields the page does not show have errors of their own. */
@@ -190,6 +196,7 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
   /** The save running now (`submit`), so that leaving waits for its answer before it asks (W00.7). */
   let saving: Promise<unknown> | undefined;
   onScopeDispose(trackUnsavedChanges(() => dirty.value, () => saving));
+  let lostAnswer: unknown;
   /** The requests to leave before the last save began (M1-W0 (4)). */
   let leaveRequestsAtSave: number | undefined;
 
@@ -440,11 +447,13 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       });
       const state = options.saved?.(result) ?? { values: submitted, version: version.value };
       load(state.values, state.version);
+      lostAnswer = undefined;
       return result;
     } catch (error) {
       if (!isApiError(error)) {
         throw error;
       }
+      lostAnswer = isAnswerLost(error) ? error : lostAnswer; // a refusal afterwards may come from what was saved
       if (!SESSION_CODES.some((code) => isApiError(error, code))) {
         showFailure(error, language);
       }
@@ -502,5 +511,10 @@ export function useForm<T extends object, R = unknown>(options: FormOptions<T, R
       return discard;
     },
     reload,
+    takeLostAnswer() {
+      const error = lostAnswer;
+      lostAnswer = undefined;
+      return error;
+    },
   };
 }

@@ -275,7 +275,7 @@ async function sendRequest(values: CreationForm): Promise<Created> {
 function plannedTakeover(): Takeover | undefined {
   const picture = takePicture.value && suggestion.value?.pictureAddress !== undefined;
   const source = suggestion.value !== undefined && filled.value !== '';
-  return picture || source ? { code: code.value, source, picture } : undefined;
+  return picture || source ? { origin: { code: code.value }, source, picture } : undefined;
 }
 
 /** W05.5: `stays`: "save & next". */

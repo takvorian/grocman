@@ -6,12 +6,12 @@ import { showPageNotice } from '@/shared/composables/pageNotices';
 import type { StoredText } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { keepParts, takeKeptParts } from './keptParts';
-import { recordLookupSource, takeLookupPicture } from './lookupApi';
+import { recordLookupSource, takeLookupPicture, type DataOrigin } from './lookupApi';
 import { loadProduct, type Product } from './productsApi';
 
-/** What a new product still takes over from the service that knows its barcode. */
+/** What a new product still takes over from the service that knows its barcode, or from the product it is a copy of. */
 export interface Takeover {
-  code: string;
+  origin: DataOrigin;
   /** The origin of the data is recorded (D34 b). */
   source: boolean;
   picture: boolean;
@@ -22,7 +22,7 @@ type Part = 'source' | 'picture';
 /** A part that is missing: the product exists without it. */
 export interface MissingPart {
   readonly product: Pick<Product, 'id' | 'name'>;
-  readonly code: string;
+  readonly origin: DataOrigin;
   readonly part: Part;
   readonly reason: StoredText;
   /** Asking again can help. */
@@ -42,6 +42,11 @@ export const COMPLETED_TEXTS: Readonly<Record<Part, TextKey>> = {
 
 /** The service has no (usable) picture: the same answer would come again. */
 const FINAL_CODES: readonly string[] = ['LOOKUP_WITHOUT_PICTURE', 'LOOKUP_PICTURE_UNUSABLE', ErrorCode.NOT_FOUND];
+
+/** The product a copy was made of has been deleted: there is nothing left to take over. */
+const isOriginalGone = (error: ApiError): boolean =>
+  error.fieldErrors.some(({ field, code }) => field === 'fromProductId' && code === 'UNKNOWN_ID');
+const isFinal = (error: ApiError): boolean => FINAL_CODES.includes(error.code) || isOriginalGone(error);
 
 /** A part that was missing and is there now. */
 export type CompletedPart = Pick<MissingPart, 'product' | 'part'>;
@@ -110,20 +115,24 @@ export function useFollowUps({ handsOver }: { handsOver: () => boolean }): Follo
     if (error.detail === '') {
       return { key: textKey('web.lookup.missing.unreachable') };
     }
-    return { text: error.detail, language };
+    return isOriginalGone(error) ? { key: textKey('web.lookup.missing.originalGone') } : { text: error.detail, language };
   }
 
-  async function attempt(product: Product, code: string, part: Part): Promise<MissingPart | undefined> {
+  /** The part if it is missing still, else whether there is something now: a copy of a product without origin has none. */
+  async function attempt(product: Product, origin: DataOrigin, part: Part): Promise<MissingPart | boolean> {
     const language = locale.value;
-    const failed = { product: { id: product.id, name: product.name }, code, part };
+    const failed = { product: { id: product.id, name: product.name }, origin, part };
     const signedOut: MissingPart = { ...failed, reason: { key: textKey('web.lookup.missing.signedOut') }, repeatable: true };
     if (isInterrupted()) {
       return signedOut;
     }
     active.value += 1;
     try {
-      await (part === 'source' ? recordLookupSource(product.id, code) : takeLookupPicture(product.id, code, product.version));
-      return undefined;
+      if (part === 'source') {
+        return await recordLookupSource(product.id, origin);
+      }
+      await takeLookupPicture(product.id, origin.code ?? '', product.version);
+      return true;
     } catch (error) {
       if (!isApiError(error)) {
         throw error;
@@ -132,7 +141,7 @@ export function useFollowUps({ handsOver }: { handsOver: () => boolean }): Follo
         hasSessionEnded = true;
         return signedOut;
       }
-      return { ...failed, reason: reasonOf(error, language), repeatable: !FINAL_CODES.includes(error.code) };
+      return { ...failed, reason: reasonOf(error, language), repeatable: !isFinal(error) };
     } finally {
       active.value -= 1;
     }
@@ -165,13 +174,13 @@ export function useFollowUps({ handsOver }: { handsOver: () => boolean }): Follo
     missing: computed(() => missing.value),
     completed: computed(() => completed.value),
     isInterrupted,
-    async run(product, { code, source, picture }, listed) {
+    async run(product, { origin, source, picture }, listed) {
       const parts: Part[] = [...(source ? ['source' as const] : []), ...(picture ? ['picture' as const] : [])];
       const failed: MissingPart[] = [];
       completed.value = [];
       for (const part of parts) { // the source first: it is quick, and the picture needs the version nobody changes
-        const result = await attempt(product, code, part);
-        failed.push(...(result === undefined ? [] : [result]));
+        const result = await attempt(product, origin, part);
+        failed.push(...(typeof result === 'boolean' ? [] : [result]));
       }
       if (listed || isInterrupted()) {
         list(failed);
@@ -179,16 +188,16 @@ export function useFollowUps({ handsOver }: { handsOver: () => boolean }): Follo
       return failed;
     },
     async repeat(part) {
-      const { product: { id }, code } = part;
+      const { product: { id }, origin } = part;
       const product = await loadProduct(id);
       // the answer of the first attempt may have been lost, not the picture
-      const again = part.part === 'picture' && product.pictureFileId !== undefined ? undefined
-        : await attempt(product, code, part.part);
+      const again = part.part === 'picture' && product.pictureFileId !== undefined ? true
+        : await attempt(product, origin, part.part);
       dismiss(part);
-      if (again === undefined) {
-        completed.value = [...completed.value, part];
-      } else {
+      if (typeof again !== 'boolean') {
         listAgain(again);
+      } else if (again) {
+        completed.value = [...completed.value, part];
       }
     },
     dismiss,

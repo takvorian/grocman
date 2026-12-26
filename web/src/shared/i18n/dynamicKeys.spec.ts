@@ -28,8 +28,10 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.LabelLayout.TEXT_BESIDE');
     expect(allDynamicKeys()).toContain('common.enum.PriceSource.MANUAL');
     expect(allDynamicKeys()).toContain('common.enum.PriceHistoryPeriod.ALL');
+    expect(allDynamicKeys()).toContain('common.enum.TransitionDueMode.EARLIEST');
+    expect(allDynamicKeys()).toContain('common.enum.LookupPart.PICTURE');
     expect(allDynamicKeys()).toHaveLength(
-      17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 2 + 2 + 3 + 3 + 4 + 15 + 4 + 10 + 2 + 2 + 4 + 3,
+      17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 2 + 2 + 3 + 3 + 4 + 15 + 4 + 10 + 2 + 2 + 4 + 3 + 3 + 2,
     );
   });
 });

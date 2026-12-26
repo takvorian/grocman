@@ -3,8 +3,10 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
 import { isFocusLost } from '@/shared/composables/focusReturn';
+import { useRecordTitle } from '@/shared/composables/pageState';
 import { revealHeading } from '@/shared/composables/revealHeading';
 import { RecordUnavailable } from '@/shared/form';
+import { sameValues } from '@/shared/form/equality';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { RecordMessage, useRecordActions, useRecordChanges, useRecordPanel } from '@/shared/record';
@@ -14,7 +16,9 @@ import { useProductEntries } from './productEntries';
 import {
   NEW_PRODUCT, PRODUCT_LABELS, productBody, productRules, productValues, type ProductForm,
 } from './productForm';
+import { useProductLabelText } from './productLabelText';
 import type { ProductPage } from './productPage';
+import PartsLeft from './PartsLeft.vue';
 import { deleteProduct, loadProduct, updateProduct, type Product } from './productsApi';
 import { PRODUCT_TABS } from './productTabs';
 import ProductTags from './ProductTags.vue';
@@ -29,6 +33,8 @@ const { t } = useText();
 const format = useFormat();
 const route = useRoute();
 const router = useRouter();
+/** The order of the tags is no change. */
+const UNORDERED: ReadonlySet<string> = new Set(['keyIds']);
 /** Fixed while the page is open: input is not thrown away because a permission changed; the server refuses it. */
 const canWrite = useSessionStore().holdsAny(['MASTERDATA_WRITE']);
 
@@ -67,7 +73,7 @@ const panel = useRecordPanel<Product, ProductForm>({
   initial: NEW_PRODUCT,
   rules: productRules(() => choices),
   labels: PRODUCT_LABELS,
-  unordered: ['keyIds'],
+  unordered: [...UNORDERED],
   load: read,
   save: (id, values, { version = 0 }) => {
     const saving = updateProduct(id, { ...productBody(values), version });
@@ -88,6 +94,7 @@ const current = computed(() => (product.value !== undefined && newest.value !== 
   && newest.value.version > product.value.version ? newest.value : product.value));
 const choices: ProductChoices | undefined = canWrite ? useProductChoices(() => panel.form, () => product.value)
   : undefined;
+useRecordTitle(() => current.value?.name);
 /** W04.1: the numbers in the tabs; saving the product can change them, as its units decide on conversions (FM-P-4). */
 const entries = useProductEntries(routed.id);
 watch(() => current.value?.version, (version) => {
@@ -96,16 +103,35 @@ watch(() => current.value?.version, (version) => {
   }
 });
 
+/** The product was changed beside the form, which keeps its input. */
+function takeOwnChange(before: Product, saved: Product): void {
+  newest.value = saved;
+  panel.handle.takeOwnChange(before, saved);
+}
+/**
+ * The label text was saved, but its answer was lost. If that is all that differs from what the form was loaded with,
+ * the new version is the user's own, else the form keeps its version and saving it is answered with the conflict.
+ */
+function takeFoundLabelText(found: Product): void {
+  const loaded = product.value;
+  if (loaded !== undefined && sameValues(productValues({ ...found, labelText: loaded.labelText }), productValues(loaded),
+    UNORDERED)) {
+    takeOwnChange(loaded, found);
+  }
+}
+const labelText = useProductLabelText({ changes, newest: () => current.value, read, saved: takeOwnChange,
+  found: takeFoundLabelText, refresh });
+
 const actions = useRecordActions<Product>({
   chosen: {
     async dropDeleted() {
       panel.handle.discardInput();
+      labelText.discardAll();
       await router.push({ name: ProductsRoute.LIST });
     },
     takeOwnChanges([before], [saved]) {
       if (before !== undefined && saved !== undefined) {
-        newest.value = saved;
-        panel.handle.takeOwnChange(before, saved);
+        takeOwnChange(before, saved);
       }
     },
   },
@@ -142,7 +168,7 @@ watch(tab, (now) => {
   changedTab ||= now !== openedWith;
 }, { flush: 'sync' });
 const page: ProductPage = {
-  panel, canWrite, choices,
+  panel, canWrite, choices, labelText, refresh,
   entriesChanged: () => void entries.load(),
   productChanged: () => void refresh(),
   arrived(target) {
@@ -164,6 +190,7 @@ const page: ProductPage = {
           :icon="retire.icon" :label="retire.label" :disabled="panel.busy.value" @click="retire.select()" />
       </template>
     </UiPageHeader>
+    <PartsLeft />
     <p v-if="product === undefined || current === undefined">{{ t('web.products.loading') }}</p>
     <div v-else class="product">
       <div v-if="!current.active || current.kind === 'DISH' || current.keys.length > 0" class="product__marks">

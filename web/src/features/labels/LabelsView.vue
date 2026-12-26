@@ -6,17 +6,17 @@ import { confirm } from '@/shared/composables/confirmation';
 import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
+import { reasonOf, useLabelPreview, type PreviewJob } from '@/shared/labels';
 import { ListAndPanel, ReferenceFailure } from '@/shared/record';
 import { UiButton, UiMessage, UiPageHeader } from '@/shared/ui';
 import FileTabStatus from './FileTabStatus.vue';
 import { NotReady, useFileTab } from './fileTab';
 import { FORMAT_FIELD, useFormatChoice } from './formatChoice';
 import FormatSection from './FormatSection.vue';
-import { useLabelPreview, type PreviewJob } from './labelPreview';
 import { createLabelsPdf, loadTestPage, type PrintListEntry } from './labelsApi';
 import { useLabelTexts } from './labelTexts';
 import PrintListSection from './PrintListSection.vue';
-import { reasonOf, usePrintList } from './printList';
+import { usePrintList } from './printList';
 import SheetPreview from './SheetPreview.vue';
 
 /**

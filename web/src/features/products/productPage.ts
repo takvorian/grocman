@@ -1,3 +1,5 @@
+import type { LabelledProduct } from '@/shared/labels';
+import type { InlineEditing } from '@/shared/list';
 import type { RecordPanelState } from '@/shared/record';
 import type { ProductChoices } from './productChoices';
 import type { ProductForm } from './productForm';
@@ -12,7 +14,11 @@ export interface ProductPage {
   readonly canWrite: boolean;
   /** What the choices of the form offer; absent for a user who may not change the product. */
   readonly choices: ProductChoices | undefined;
-  /** A tab changed its conversions or barcodes: the numbers in the tabs are read again. */
+  /** W04.8: the label text while it is edited. */
+  readonly labelText: InlineEditing<LabelledProduct, LabelledProduct>;
+  /** The product is read again. */
+  refresh(): Promise<void>;
+  /** A tab changed its entries (conversions, barcodes, state changes): the numbers in the tabs are read again. */
   entriesChanged(): void;
   /** The server told a tab that someone else changed the product: it is read again. */
   productChanged(): void;

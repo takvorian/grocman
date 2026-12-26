@@ -2,8 +2,6 @@
 
 /** The longest name of a label format. */
 export const NAME_MAX_LENGTH = 100;
-/** The longest label text of a product. */
-export const LABEL_TEXT_MAX_LENGTH = 100;
 /** The most labels of one product. */
 export const MAX_COPIES = 500;
 /** The most products of a print list. */

@@ -285,6 +285,27 @@ describe('keys page (W22)', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'New key type' })).toBeNull());
   });
 
+  it('W22.3, W00.7: a new key type given up after a lost answer is listed: it may have been created', async () => {
+    const { user } = await renderKeys('/keys', { before: (server) => {
+      const create = server.handlerFor('POST', KEYS_PATH);
+      server.on('POST', KEYS_PATH, async (request) => {
+        await create(request);
+        throw new TypeError('connection lost');
+      });
+    } });
+    await user.click(screen.getByRole('button', { name: 'New key type' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New key type' }));
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Diet');
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    await dialog.findByText(/cannot be reached/);
+    expect(screen.queryByRole('link', { name: 'Diet', hidden: true })).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByRole('link', { name: 'Diet' })).toBeInTheDocument();
+    await settle();
+    expect(document.body).not.toHaveFocus();
+  });
+
   it('W22.1: renaming and assigning booking types sends the whole key type with its version', async () => {
     const { user, server } = await renderType('Purchase kind');
     const name = screen.getByRole('textbox', { name: 'Name' });

@@ -118,5 +118,5 @@ async function created(user: UserResponse, save: LeaveRequests): Promise<void> {
       <RouterLink :to="{ name: UsersRoute.USER_EDIT, params: { id: row.id } }">{{ text }}</RouterLink>
     </template>
   </DataTable>
-  <UserCreateDialog :open="creating" @close="creating = false" @created="created" />
+  <UserCreateDialog :open="creating" :refresh="() => list.reload()" @close="creating = false" @created="created" />
 </template>

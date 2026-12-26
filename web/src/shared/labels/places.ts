@@ -1,4 +1,4 @@
-import type { LabelFormat, LabelSheet, PlacedLabel } from './labelsApi';
+import type { LabelFormat, LabelSheet, PlacedLabel } from './labels';
 
 /** One label of the sheet of paper: where it is, and what becomes of it (W27.3). */
 export interface Place {
