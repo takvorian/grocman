@@ -1,6 +1,11 @@
-# GrocMan - stack of the end-to-end tests (Q-QA-5): the application image and a MariaDB, nothing else. Used by
-# scripts/e2e.sh, which starts it, runs the tests of e2e/ and removes it. Every start is a fresh installation: the
-# database lives in memory. The image is never built or pulled here; GROCMAN_E2E_IMAGE names it (default grocman:local).
+# GrocMan - stack of the end-to-end tests (Q-QA-5): the application image, a MariaDB, a stand-in for a barcode service on
+# the internet, and the way to the application. Used by scripts/e2e.sh, which starts it, runs the tests of e2e/ and
+# removes it. Every start is a fresh installation: the database lives in memory. The image is never built or pulled here;
+# GROCMAN_E2E_IMAGE names it (default grocman:local).
+#
+# No request leaves this machine: application, database and stand-in are in a network without a way out, so no test can
+# ask a real barcode service, whatever the application is set to. Docker publishes no port of such a network, hence the
+# gateway.
 #
 # Project, containers, network and port are its own, so it runs beside the test stack (docker-compose.dev.yml).
 # The credentials below are throw-away values of these tests, used nowhere else; e2e/support/stack.ts knows the
@@ -16,8 +21,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      - "127.0.0.1:${GROCMAN_E2E_HTTP_PORT:-18090}:8080"
+      product-service:
+        condition: service_healthy
     environment:
       GROCMAN_DB_URL: jdbc:mariadb://db:3306/grocman
       GROCMAN_DB_USER: grocman
@@ -52,6 +57,50 @@ services:
     networks:
       - grocman-e2e
 
+  # What the barcode lookup asks in these tests (e2e/product-service, e2e/support/productService.ts), reachable only
+  # inside this network; its log shows every question.
+  product-service:
+    image: nginx:1.30-alpine
+    container_name: grocman-e2e-product-service
+    volumes:
+      - ../e2e/product-service/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../e2e/product-service/lentils.json:/usr/share/nginx/html/lentils.json:ro
+      - ../e2e/product-service/lentils.png:/usr/share/nginx/html/lentils.png:ro
+      - ../e2e/product-service/oat-drink.json:/usr/share/nginx/html/oat-drink.json:ro
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    networks:
+      - grocman-e2e
+
+  # The only container that is in a network with a way out, and the only one with a port; it knows no other address than
+  # that of the application.
+  gateway:
+    image: nginx:1.30-alpine
+    container_name: grocman-e2e-gateway
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${GROCMAN_E2E_HTTP_PORT:-18090}:8080"
+    volumes:
+      - ../e2e/gateway.conf:/etc/nginx/nginx.conf:ro
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    networks:
+      - grocman-e2e
+      - grocman-e2e-host
+
 networks:
   grocman-e2e:
     name: grocman-e2e
+    internal: true
+  grocman-e2e-host:
+    name: grocman-e2e-host
