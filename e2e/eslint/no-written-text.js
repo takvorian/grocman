@@ -2,8 +2,14 @@
  * Q-QA-5: refuses a text written out where a text of the page is expected (accessible names, texts, labels, titles).
  * Written is every string, template or regular expression with letters, also inside an array, a concatenation, a
  * condition, `new RegExp(…)` or a method call on it, and behind a constant of the same file. A constant that is
- * composed with a value (`Lentils ${mark}`) is data of the test's own and accepted. Not seen: what arrives through a
- * parameter, a loop, a property of an object, the result of a function or another file.
+ * composed with a value (`Lentils ${mark}`) is data of the test's own and accepted.
+ * The arguments that a helper of support/app.ts puts into the text of its key are part of the accessible name as well,
+ * but often what the test itself has typed or created: refused is only one written out there, nothing but literals.
+ * Such data comes from where the test made it, in a constant or a property. The array of the arguments is also found
+ * behind a constant of the same file and in a condition.
+ * Not seen, so reviews reject it: what arrives through a parameter, a loop, a property of an object, the result of a
+ * function or another file; among the arguments of a key also a written fallback (`[name ?? 'Kilogram']`), a constant
+ * that holds the text (`[label]`, which may as well be what the test has typed) and every argument of `t(key, […])`.
  */
 const FIRST_ARGUMENT = new Set([
   'getByText', 'getByLabel', 'getByTitle', 'getByPlaceholder', 'getByAltText', 'selectOption',
@@ -11,6 +17,8 @@ const FIRST_ARGUMENT = new Set([
   'toHaveAccessibleName', 'toHaveAccessibleDescription', 'toHaveAccessibleErrorMessage',
   'heading', 'expectPicture', 'row', 'chooseRowAction', // of support/app.ts
 ]);
+/** The helpers of support/app.ts that take a key, and the place of the arguments (`args`) of its text. */
+const KEY_ARGUMENTS = { field: 2, button: 2, dialog: 1, region: 1 };
 /** Options whose value is a text of the page, by the methods that take them. */
 const OPTIONS = {
   getByRole: ['name', 'description'],
@@ -57,10 +65,17 @@ function hasLetters(node) {
   return node.type === 'TemplateLiteral' && node.quasis.some(({ value }) => LETTER.test(value.raw));
 }
 
+/** What `'Lentils '.concat(mark)` adds: a value makes it data of the test's own, as in a template. */
+function concatenatedTo(node) {
+  return node.type === 'CallExpression' && node.callee.type === 'MemberExpression'
+    && nameOf(node.callee.property, node.callee.computed) === 'concat' ? node.arguments : [];
+}
+
 /** Whether nothing but literals makes up the expression. */
 function isConstant(expression) {
   const node = bare(expression);
-  return node.type === 'Literal' || (partsOf(node)?.every(isConstant) ?? false);
+  return node.type === 'Literal'
+    || ((partsOf(node)?.every(isConstant) ?? false) && concatenatedTo(node).every(isConstant));
 }
 
 export default {
@@ -69,6 +84,8 @@ export default {
     schema: [],
     messages: {
       text: 'Q-QA-5: name the text by its key, t(\'web.…\'); a test contains no text of the application.',
+      argument: 'Q-QA-5: an argument is a text of the application by its key, t(\'web.…\'), or data of the test: '
+        + 'name what the test has typed or created by its constant or property.',
       snapshot: 'Q-QA-5: an aria snapshot is made of texts of the application; check the elements by role and key.',
     },
   },
@@ -101,6 +118,21 @@ export default {
       }
     }
 
+    function checkKeyArguments(expression) {
+      const node = bare(expression);
+      if (node.type === 'ArrayExpression') {
+        partsOf(node).filter((element) => isConstant(element) && isWritten(element))
+          .forEach((element) => { context.report({ node: element, messageId: 'argument' }); });
+      } else if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
+        partsOf(node).forEach(checkKeyArguments);
+      } else if (node.type === 'Identifier') {
+        const value = constantBehind(node);
+        if (value !== undefined) {
+          checkKeyArguments(value);
+        }
+      }
+    }
+
     function checkOptions(expression, names) {
       const node = bare(expression);
       if (node.type === 'ArrayExpression') {
@@ -130,6 +162,10 @@ export default {
         }
         if (Object.hasOwn(OPTIONS, method)) {
           node.arguments.forEach((argument) => checkOptions(argument, OPTIONS[method]));
+        }
+        const keyArguments = Object.hasOwn(KEY_ARGUMENTS, method) ? node.arguments[KEY_ARGUMENTS[method]] : undefined;
+        if (keyArguments !== undefined) {
+          checkKeyArguments(keyArguments);
         }
         if (method === 'toHaveAttribute' && second !== undefined && TEXT_ATTRIBUTES.has(nameOf(bare(first)))) {
           check(second);

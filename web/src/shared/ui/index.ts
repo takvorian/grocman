@@ -6,7 +6,7 @@
  */
 export { default as AppLogo } from './AppLogo.vue';
 export { DIALOG_ACTIONS_CLASS, LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, PAGE_LAYER_LIMIT } from './layers';
-export { isTopModal, returnFocusToModal } from './modal';
+export { isTopModal, keepFocusInModal, returnFocusToModal } from './modal';
 export { default as FieldErrors, type FieldMessage } from './FieldErrors.vue';
 export { default as UiBadge, type BadgeTone } from './UiBadge.vue';
 export { default as UiButton, type ButtonVariant } from './UiButton.vue';

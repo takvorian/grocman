@@ -8,7 +8,7 @@ import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import {
-  answerDeletion, chooseAction, closeMenu, lastQuery, openMenu, plain, replace, rowsOf, sent, type User,
+  answerDeletion, chooseAction, closeMenu, expectReady, lastQuery, openMenu, plain, replace, rowsOf, sent, type User,
 } from '@/test/pageActions';
 import { household as products, installProductsServer } from '@/test/products/productsServer';
 import { ACTIONS_PATH, household, installStatesServer, STATES_PATH, type StatesState } from '@/test/states/statesServer';
@@ -493,7 +493,7 @@ describe('deleting and deactivating (W09.1)', () => {
       await answerDeletion(user, name);
       const message = (await screen.findByText(reason)).closest('[role="alert"]') as HTMLElement;
       const deactivate = within(message).getByRole('button', { name: 'Deactivate' });
-      await vi.waitFor(() => expect(deactivate).toBeEnabled()); // the list is read again first
+      await vi.waitFor(() => expectReady(deactivate)); // the list is read again first
       await user.click(deactivate);
       await vi.waitFor(() => expect(record.active).toBe(false));
       await vi.waitFor(() => expect(screen.queryByText(reason)).toBeNull());

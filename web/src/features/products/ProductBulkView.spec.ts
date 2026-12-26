@@ -677,7 +677,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Milk').tareWeight).toBe(40);
   });
 
-  it('W06.4: the same after their value was taken; a value that is theirs again as it was needs no question', async () => {
+  it('W06.4: the same after their value was taken; a value that is theirs again as it was is asked about, too (D43 f)', async () => {
     const { enter, save, stored, state, user } = await renderBulk({ arrange: ({ products }) => {
       products[0]!.tareWeight = 10;
     } });
@@ -699,8 +699,40 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     await save();
     await answerQuestion(user, 'Overwrite and save'); // about the 50; the server refuses
     await save();
+    expect(await question()).toHaveTextContent('saved in the meantime: 1');
+    expect(stored('Milk').tareWeight).toBe(40);
+    await answerQuestion(user, 'Overwrite and save');
     expect(stored('Milk').tareWeight).toBe(45);
   });
+
+  it.each([{ reaction: 'overwrites it', own: 20 }, { reaction: 'goes on editing', own: 25 }])(
+    'W06.4, D43 f, D48: a value set back to what it was at first is never replaced without the question (the user $reaction)',
+    async ({ own }) => {
+      const { enter, save, stored, state, user, patches } = await renderBulk({ arrange: ({ products }) => {
+        products[0]!.tareWeight = 10;
+      } });
+      await enter('Milk', 'Tare (g)', '20');
+      saveTheirs(state, 30);
+      await save(); // refused: the 30 is read
+      await save();
+      expect(await question()).toHaveTextContent('saved in the meantime: 1');
+      if (own === 25) {
+        await answerQuestion(user, 'Keep editing');
+        await enter('Milk', 'Tare (g)', '25');
+        await save();
+      }
+      saveTheirs(state, 10); // while the question about the 30 is open
+      await answerQuestion(user, 'Overwrite and save');
+      expect(stored('Milk').tareWeight).toBe(10);
+      expect(problems()).toHaveTextContent('Milk, Tare (g): Someone else has changed this value to: 10');
+      const sentBefore = patches().length;
+      await save();
+      expect(await question()).toHaveTextContent('saved in the meantime: 1');
+      expect(patches()).toHaveLength(sentBefore);
+      expect(stored('Milk').tareWeight).toBe(10);
+      await answerQuestion(user, 'Overwrite and save');
+      expect(stored('Milk').tareWeight).toBe(own);
+    });
 
   const holding = async (held: ReturnType<typeof holdAnswers>, user: { click: (element: Element) => Promise<void>; keyboard: (keys: string) => Promise<void> }) => {
     await user.click(cell('Milk', 'Tare (g)'));

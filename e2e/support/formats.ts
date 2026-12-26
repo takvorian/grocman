@@ -4,7 +4,9 @@ import type { Language } from './texts';
  * How numbers and dates look in each language (Q-I18N-6), written down here on purpose: neither the application's
  * formatter nor `Intl`, which it uses, may decide what a test expects.
  */
-const FORMATS: Record<Language, { group: string; decimal: string; date: (day: string, month: string, year: string) => string }> = {
+const FORMATS: Record<Language, {
+  group: string; decimal: string; date: (day: string, month: string, year: string) => string;
+}> = {
   de: { group: '.', decimal: ',', date: (day, month, year) => `${day}.${month}.${year}` },
   en: { group: ',', decimal: '.', date: (day, month, year) => `${month}/${day}/${year}` },
 };

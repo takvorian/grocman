@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { arrivalAt, onPage, pageBecomes } from '@/test/events';
-import { answerDeletion, chooseAction, lastQuery, plain, rowsOf, sent } from '@/test/pageActions';
+import { answerDeletion, chooseAction, expectReady, lastQuery, plain, rowsOf, sent } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, optionsOf, READER, renderProducts, type ProductPageOptions,
 } from '@/test/products/productPages';
@@ -136,7 +136,7 @@ describe('the list of products (W00.6, FM-P)', () => {
     await answerDeletion(user, 'Flour');
     const alert = (await screen.findByText('The product is in use and cannot be deleted. Deactivate it instead.'))
       .closest('[role="alert"]') as HTMLElement;
-    await vi.waitFor(() => expect(within(alert).getByRole('button', { name: 'Deactivate' })).toBeEnabled());
+    await vi.waitFor(() => expectReady(within(alert).getByRole('button', { name: 'Deactivate' })));
     await user.click(within(alert).getByRole('button', { name: 'Deactivate' }));
     await vi.waitFor(() => expect(state.products[1]?.active).toBe(false));
     await expectFocusOnPage();

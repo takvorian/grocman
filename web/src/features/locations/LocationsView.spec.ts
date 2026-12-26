@@ -4,13 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { onPage, pageBecomes, titleShown } from '@/test/events';
-import { testUser, withPermissions } from '@/test/fakeServer';
+import { problemResponse, testUser, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import {
   CONTAINER_TYPES_PATH, household, installLocationsServer, LOCATIONS_PATH,
 } from '@/test/locations/locationsServer';
 import {
-  answerDeletion, chooseAction, closeMenu, holdAnswers, lastQuery, openMenu, plain, replace, rowsOf, sent, type User,
+  answerDeletion, chooseAction, closeMenu, expectBusyWithFocus, expectReady, holdAnswers, lastQuery, openMenu, plain, replace, rowsOf,
+  sent, type User,
 } from '@/test/pageActions';
 
 const READER: Permission[] = ['MASTERDATA_READ'];
@@ -278,7 +279,7 @@ describe('deleting and deactivating (W08.3)', () => {
     await answerDeletion(user, 'Pantry');
     const message = (await screen.findByText(IN_USE)).closest('[role="alert"]') as HTMLElement;
     const deactivate = within(message).getByRole('button', { name: 'Deactivate' });
-    await vi.waitFor(() => expect(deactivate).toBeEnabled()); // the list is read again first
+    await vi.waitFor(() => expectReady(deactivate)); // the list is read again first
     await user.click(deactivate);
     await vi.waitFor(() => expect(state.locations[2]?.active).toBe(false));
     await vi.waitFor(() => expect(screen.queryByText(IN_USE)).toBeNull());
@@ -286,6 +287,80 @@ describe('deleting and deactivating (W08.3)', () => {
       ['Pantry', 'Normal', 'Tins, vegetables', '2', '0', 'No']));
     await settle();
     expect(document.body).not.toHaveFocus();
+  });
+
+  describe('"Deactivate" in the message of a refused deletion (W00.7, Q-UX-1)', () => {
+    /** The deletion of "Pantry" was refused, and "Deactivate" has been pressed by keyboard; its answer is held. */
+    async function pressDeactivate(arrange: (server: FakeServer) => void = () => undefined) {
+      const answers = holdAnswers('PUT', `${LOCATIONS_PATH}/3`);
+      const page = await renderPage('/locations', { before: (server) => {
+        arrange(server);
+        answers.before(server);
+      } });
+      page.state.locations[2]!.usage.stockEntries = 2;
+      await chooseAction(page.user, locationTable(), 'Pantry', 'Delete');
+      await answerDeletion(page.user, 'Pantry');
+      const message = (await screen.findByText(IN_USE)).closest('[role="alert"]') as HTMLElement;
+      const deactivate = within(message).getByRole('button', { name: 'Deactivate' });
+      await vi.waitFor(() => expectReady(deactivate));
+      deactivate.focus();
+      await page.user.keyboard('{Enter}');
+      await vi.waitFor(() => expect(page.server.requestsTo('PUT', `${LOCATIONS_PATH}/3`)).toHaveLength(1));
+      await settle();
+      return { ...page, answers, message, deactivate };
+    }
+
+    it('W00.7, Q-UX-1: keeps the focus while it runs and takes no second press; then the message goes', async () => {
+      const { user, server, answers, message, deactivate } = await pressDeactivate();
+      expectBusyWithFocus(deactivate);
+      expect(message).toHaveTextContent(IN_USE);
+      await user.keyboard('{Enter}');
+      answers.open();
+      await vi.waitFor(() => expect(rowsOf(locationTable())[2]?.at(-1)).toBe('No'));
+      await vi.waitFor(() => expect(screen.queryByText(IN_USE)).toBeNull());
+      await settle();
+      expect(document.activeElement).toHaveAttribute('data-focus-home');
+      expect(document.activeElement).toContainElement(locationTable());
+      expect(server.requestsTo('PUT', `${LOCATIONS_PATH}/3`)).toHaveLength(1);
+    });
+
+    it('W00.7, Q-I18N-3: follows a language switch while it runs', async () => {
+      const { user, server, answers, message } = await pressDeactivate();
+      await switchLanguage(server, user, 'Deutsch');
+      expect(message).toHaveTextContent(/^Die Begründung des Servers liegt in dieser Sprache nicht vor/);
+      expect(within(message).getByRole('button', { name: 'Deaktivieren' })).toHaveAttribute('aria-busy', 'true');
+      await switchLanguage(server, user, 'English');
+      expect(message).toHaveTextContent(IN_USE);
+      answers.open();
+      await vi.waitFor(() => expect(screen.queryByText(IN_USE)).toBeNull());
+    });
+
+    it('W00.7, Q-UX-1: refused as well, the reason takes the place of the message and the focus', async () => {
+      const { answers, deactivate } = await pressDeactivate((server) => {
+        server.on('PUT', `${LOCATIONS_PATH}/3`, () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed.'));
+      });
+      expectBusyWithFocus(deactivate);
+      answers.open();
+      const reason = await screen.findByText(CONFLICT);
+      await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull());
+      await settle();
+      expect(document.activeElement).toHaveTextContent(CONFLICT);
+      expect(reason.closest('[role="alert"]')).toContainElement(document.activeElement as HTMLElement);
+      expect(screen.queryByText(IN_USE)).toBeNull();
+    });
+
+    it('W00.7, Q-UX-1: closed while it runs, the message does not come back, and the focus stays on the page', async () => {
+      const { user, answers, message } = await pressDeactivate();
+      await user.click(within(message).getByRole('button', { name: 'Close message' }));
+      await settle();
+      expect(screen.queryByText(IN_USE)).toBeNull();
+      expect(document.body).not.toHaveFocus();
+      answers.open();
+      await vi.waitFor(() => expect(rowsOf(locationTable())[2]?.at(-1)).toBe('No'));
+      await settle();
+      expect(screen.queryByText(IN_USE)).toBeNull();
+      expect(document.body).not.toHaveFocus();
+    });
   });
 
   it('W08.3, Q-I18N-3: a shown refusal follows a language switch: own texts are translated, server texts step back',
@@ -672,7 +747,7 @@ describe('container types (W08.4)', () => {
     const message = (await screen.findByText('The container type is in use and cannot be deleted. Deactivate it instead.'))
       .closest('[role="alert"]') as HTMLElement;
     const deactivate = within(message).getByRole('button', { name: 'Deactivate' });
-    await vi.waitFor(() => expect(deactivate).toBeEnabled()); // the list is read again first
+    await vi.waitFor(() => expectReady(deactivate)); // the list is read again first
     await user.click(deactivate);
     await vi.waitFor(() => expect(bowl).toMatchObject({ active: false, capacityAmount: 2.5, capacityUnitId: 6 }));
   });

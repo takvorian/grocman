@@ -23,6 +23,7 @@ const props = defineProps<{
   scans: CreationScans;
   /** Opened by another page: there is no "save & next". */
   called: boolean;
+  /** Something is being saved: the buttons take no press, but one that has the focus keeps it (Q-UX-1). */
   busy: boolean;
 }>();
 const emit = defineEmits<{ dismiss: []; discard: []; use: [product: RecordRef] }>();
@@ -45,8 +46,8 @@ const hasNotices = computed(() => props.done !== undefined || props.earlier !== 
         <span>{{ scans.isReplaceable.value || called ? t('web.lookup.waiting.ready', [scans.waiting.value.join(', ')])
           : t('web.lookup.waiting.entering', [scans.waiting.value.join(', ')]) }}</span>
         <UiButton v-if="scans.isReplaceable.value" variant="secondary" :label="t('web.lookup.waiting.search')"
-          @click="scans.next()" />
-        <UiButton v-else variant="secondary" :label="t('web.lookup.waiting.discard')" :disabled="busy"
+          :blocked="busy" @click="scans.next()" />
+        <UiButton v-else variant="secondary" :label="t('web.lookup.waiting.discard')" :blocked="busy"
           @click="emit('discard')" />
         <UiButton variant="secondary" :label="t('web.lookup.waiting.forget', [scans.waiting.value[0] ?? ''])"
           @click="keepingFocus(() => scans.forget())" />
@@ -57,12 +58,14 @@ const hasNotices = computed(() => props.done !== undefined || props.earlier !== 
     <UiMessage v-if="earlier !== undefined">
       <span :id="EARLIER_NOTICE_ID" class="creation-notices__row" tabindex="-1">
         <span>{{ t('web.lookup.earlier.text', [earlier.name]) }}</span>
-        <UiButton v-if="called" :label="t('web.lookup.use', [earlier.name])" @click="emit('use', earlier)" />
+        <UiButton v-if="called" :label="t('web.lookup.use', [earlier.name])" :blocked="busy"
+          @click="emit('use', earlier)" />
         <template v-else>
           <RouterLink :to="{ name: ProductsRoute.DETAIL, params: { id: earlier.id } }">
             {{ t('web.products.barcodes.toOwner', [earlier.name]) }}
           </RouterLink>
-          <UiButton variant="secondary" :label="t('web.lookup.earlier.discard')" :disabled="busy" @click="emit('discard')" />
+          <UiButton variant="secondary" :label="t('web.lookup.earlier.discard')" :blocked="busy"
+            @click="emit('discard')" />
         </template>
       </span>
     </UiMessage>

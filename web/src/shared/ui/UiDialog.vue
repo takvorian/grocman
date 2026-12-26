@@ -9,7 +9,8 @@ import UiButton from './UiButton.vue';
  * A modal dialog (D10, W00.7) with a title: focus moves into it and stays there, the page behind is inert, Escape and
  * the close button emit `close` (the parent decides: a form asks about unsaved changes first), and the focus returns
  * to the opener. Content in the default slot, buttons in `footer`. `size`: `small` for questions, `medium` for forms.
- * Clicking beside the dialog does nothing: a form must not vanish by a stray click.
+ * Clicking beside the dialog does nothing: a form must not vanish by a stray click, and the focus stays where it is, or
+ * Escape would no longer reach the dialog (Q-UX-1).
  */
 const props = withDefaults(defineProps<{
   open: boolean;
@@ -45,7 +46,7 @@ const onKeydown = useModal({ open: () => props.open, root, panel, initialFocus, 
 <template>
   <Teleport to="body">
     <div v-if="open" ref="root" class="ui-dialog" :style="{ zIndex: LAYER.dialog }">
-      <div class="ui-dialog__mask"></div>
+      <div class="ui-dialog__mask" @mousedown.prevent></div>
       <div
         ref="panel"
         v-bind="passed"

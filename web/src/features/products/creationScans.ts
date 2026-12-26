@@ -38,7 +38,7 @@ export interface CreationScans {
   dismissRefused(): void;
   /** The barcodes scanned while another product was being entered, the oldest first. */
   readonly waiting: Readonly<ShallowRef<readonly string[]>>;
-  /** The next one can be taken in without anything being lost. */
+  /** The next one can be taken in without anything being lost, unless a save runs. */
   readonly isReplaceable: ComputedRef<boolean>;
   /** Takes the next waiting barcode, if there is one. */
   next(): void;
@@ -58,7 +58,7 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
   const waiting = shallowRef<readonly string[]>([]);
   const refused = shallowRef<RefusedScan>();
   const question = openConfirmation();
-  const isReplaceable = computed(() => !options.isSaving() && (options.code() === '' || !options.hasInput()));
+  const isReplaceable = computed(() => options.code() === '' || !options.hasInput());
   onScopeDispose(trackUnsavedChanges(() => waiting.value.length > 0));
 
   function scanned(text: string, before: InputContent | undefined): void {
@@ -73,7 +73,7 @@ export function useCreationScans(options: CreationScansOptions): CreationScans {
     }
     // into the empty field it is the barcode of this product; elsewhere perhaps that of the next one
     const isMeantHere = before?.element === options.codeInput() || !options.hasInput();
-    if (isReplaceable.value && isMeantHere && question.value === null) {
+    if (!options.isSaving() && isReplaceable.value && isMeantHere && question.value === null) {
       void nextTick(() => options.take(code)); // once the page shows what was given back, or it would miss the change
     } else if (![options.code(), ...waiting.value].some((known) => isSameBarcode(known, code))) {
       waiting.value = [...waiting.value, code];

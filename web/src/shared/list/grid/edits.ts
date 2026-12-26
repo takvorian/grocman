@@ -90,6 +90,11 @@ interface Entry<Row> {
   /** The row as it was saved while this input was ruled out and named: what others had made of the cell is known since. */
   known?: Row;
   /**
+   * The cells for which a value of someone else has stood against this input once: the user has seen that value, so none
+   * that is saved afterwards is what the input was made against, not even the one that was there at first (D43 f).
+   */
+  contested?: ReadonlySet<string>;
+  /**
    * A save of this input got no answer, and the row read since holds another value: nobody knows whether someone else
    * has replaced it on purpose, so saving it again asks, whatever the value is. What was sent for the cells of the row:
    * such a value may be the user's own.
@@ -348,10 +353,10 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   }
 
   /** Who saved the value a cell has in the newest state, as far as the user who made this input can know. */
-  function originOfValue({ origin, known, unsure }: Entry<Row>, column: GridColumn<Row>, row: Row): ValueOrigin {
+  function originOfValue({ origin, known, contested, unsure }: Entry<Row>, column: GridColumn<Row>, row: Row): ValueOrigin {
     const value = column.read(row);
     if (unsure === undefined) {
-      return sameValue(value, column.read(known ?? origin)) ? 'seen' : 'others';
+      return contested?.has(column.key) !== true && sameValue(value, column.read(known ?? origin)) ? 'seen' : 'others';
     }
     return [column.read(known ?? origin), ...unsure.get(column.key) ?? []].some((own) => sameValue(value, own)) ? 'unknown'
       : 'others';
@@ -601,6 +606,22 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     return new Map([...before ?? [], ...[...now].map(([key, values]) => [key, [...before?.get(key) ?? [], ...values]] as const)]);
   }
 
+  /** Remembers with an input what others had made of the row; `before`, `now`: the state left and the one read (D43 f). */
+  function contestedBy(entry: Entry<Row>, before: Row, now: Row): Entry<Row> {
+    const base = entry.known ?? entry.origin;
+    const cells = [...changedSince(base, before), ...changedSince(base, now)];
+    return cells.length === 0 ? entry : { ...entry, contested: new Set([...entry.contested ?? [], ...cells]) };
+  }
+
+  /** Every input of a row, also one that only an undo would bring back. */
+  function contest(input: RowInput<Row>, row: Row): RowInput<Row> {
+    const id = rowKey(row);
+    steps.value = steps.value.map((step) => step.map((cell) => (cell.row !== id || cell.before === undefined ? cell
+      : { ...cell, before: contestedBy(cell.before, input.row, row) })));
+    return { ...input, entries: new Map([...input.entries].map(([key, entry]) =>
+      [key, contestedBy(entry, input.row, row)])) };
+  }
+
   /** What was sent without an answer and is not what the row holds now; the same for what an undo brings back. */
   function doubted(id: number, entries: ReadonlyMap<string, Entry<Row>>): ReadonlyMap<string, Entry<Row>> {
     const columnsSent = unansweredOf(id);
@@ -642,7 +663,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     }
     const before = judge(input);
     const elsewhere = columns.filter(({ read }) => !sameValue(read(row), read(input.row)));
-    const next = { ...input, row, sent: sentFor(id), entries: doubted(id, withoutAgreed(input, before, row)) };
+    const next = { ...input, row, sent: sentFor(id),
+      entries: doubted(id, withoutAgreed(contest(input, row), before, row)) };
     const { changes, lost } = judge(next);
     // the server spoke of a value that the change of the user now empties, or of input that is ruled out
     const outdated = elsewhere.map(({ key }) => key).filter((key) => changes.has(key) && !before.changes.has(key));
@@ -687,7 +709,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
         const lost = new Set(stateWithInput(rowKey(row))?.lost.keys());
         return input === undefined || lost.size === 0 ? [] : [{ ...NO_INPUT, row, sent: input.sent,
           entries: new Map([...input.entries].filter(([key]) => lost.has(key))
-            .map(([key, entry]) => [key, { ...entry, known: row }])) }];
+            .map(([key, entry]) => [key, { ...entry, known: row, contested: NO_CONFLICTS }])) }];
       });
       rows.forEach((row) => newest.set(rowKey(row), row));
       forget(new Set(rows.map(rowKey)));

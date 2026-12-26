@@ -43,6 +43,8 @@ export interface RecordChanges {
   readonly running: ComputedRef<boolean>;
   /** Why the last change or deletion did not happen; `undefined` when there is nothing to say. */
   readonly message: ComputedRef<string | undefined>;
+  /** The same as it is kept, for who shows it longer than this does (Q-I18N-3). */
+  readonly stored: ComputedRef<StoredText | undefined>;
   show(message: StoredText): void;
   dismiss(): void;
   /**
@@ -76,6 +78,7 @@ export function useRecordChanges(options: RecordChangesOptions): RecordChanges {
   const holders = shallowReactive(new Set<() => boolean>());
   const running = computed(() => changing.value || deletion.busy.value);
   const busy = computed(() => running.value || [...holders].some((holds) => holds()));
+  const stored = computed(() => own.value ?? deletion.stored.value);
   let latest: Promise<unknown> = Promise.resolve();
   const conflictCodes: readonly string[] = [ErrorCode.CONCURRENT_MODIFICATION, ORDER_MISMATCH,
     ...options.conflictCodes ?? []];
@@ -137,7 +140,8 @@ export function useRecordChanges(options: RecordChangesOptions): RecordChanges {
   return {
     busy,
     running,
-    message: computed(() => (own.value === undefined ? deletion.message.value : messages.text(own.value, TRY_AGAIN))),
+    message: computed(() => (stored.value === undefined ? undefined : messages.text(stored.value, TRY_AGAIN))),
+    stored,
     show(message) {
       own.value = message;
     },

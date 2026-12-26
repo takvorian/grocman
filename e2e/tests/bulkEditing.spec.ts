@@ -18,7 +18,8 @@ type ThreeProducts = [NamedRecord, NamedRecord, NamedRecord];
 /** Three products that one search finds, in the order of their names. */
 async function threeProducts(masterData: MasterData, mark: string): Promise<ThreeProducts> {
   const unit = await masterData.unit('Pack', 'PACKAGE');
-  return await Promise.all(['A flour', 'B sugar', 'C yeast'].map((name) => masterData.product(`${name} ${mark}`, unit))) as ThreeProducts;
+  return await Promise.all(['A flour', 'B sugar', 'C yeast']
+    .map((name) => masterData.product(`${name} ${mark}`, unit))) as ThreeProducts;
 }
 
 /** W06.1: the table with the products of this test alone. */
@@ -36,7 +37,8 @@ async function cellOf(app: App, grid: Locator, product: NamedRecord, column: str
   const heads = (await grid.getByRole('columnheader').allTextContents()).map((head) => head.trim());
   const index = heads.indexOf(app.t(column));
   expect(index, `column "${app.t(column)}" of ${heads.join(', ')}`).toBeGreaterThan(-1);
-  return app.row(product.name, grid).getByRole('gridcell').or(grid.getByRole('rowheader', { name: product.name, exact: true })).nth(index);
+  return app.row(product.name, grid).getByRole('gridcell')
+    .or(grid.getByRole('rowheader', { name: product.name, exact: true })).nth(index);
 }
 
 /** W06.2: types into a cell and goes on with Enter. */
@@ -47,7 +49,8 @@ async function type(page: Page, cell: Locator, text: string): Promise<void> {
   await expect(cell).toHaveText(text);
 }
 
-test('Q-QA-5 W06.2 W06.3 W06.4 FM-P-7: products are changed by typing, pasting and for a selection, and saved together', async ({ app, context, masterData, page, users }) => {
+test('Q-QA-5 W06.2 W06.3 W06.4 FM-P-7: products are changed by typing, pasting and for a selection, and saved together',
+  async ({ app, context, masterData, page, users }) => {
   await users.signedIn({ ...WRITER, language: 'de' });
   const german = app.in('de');
   const { t } = german;
@@ -75,7 +78,8 @@ test('Q-QA-5 W06.2 W06.3 W06.4 FM-P-7: products are changed by typing, pasting a
     await (await cellOf(german, grid, flour, 'web.products.description')).click();
     await page.keyboard.press('Control+V');
     for (const [index, product] of [flour, sugar].entries()) {
-      await expect(await cellOf(german, grid, product, 'web.products.description')).toHaveText(pasted[index]?.[0] ?? '');
+      await expect(await cellOf(german, grid, product, 'web.products.description'))
+        .toHaveText(pasted[index]?.[0] ?? '');
       await expect(await cellOf(german, grid, product, 'web.products.labelText')).toHaveText(pasted[index]?.[1] ?? '');
     }
   });
@@ -106,11 +110,14 @@ test('Q-QA-5 W06.2 W06.3 W06.4 FM-P-7: products are changed by typing, pasting a
   const [savedFlour, savedSugar, savedYeast] = await read();
   expect(savedFlour).toMatchObject({ minStockAmount: minStock, description: pasted[0][0], labelText: pasted[0][1] });
   expect(savedFlour).not.toHaveProperty('productGroup');
-  expect(savedSugar).toMatchObject({ description: pasted[1][0], labelText: pasted[1][1], productGroup: { id: group.id } });
+  expect(savedSugar)
+    .toMatchObject({ description: pasted[1][0], labelText: pasted[1][1], productGroup: { id: group.id } });
   expect(savedYeast).toMatchObject({ tareWeight: tare, productGroup: { id: group.id } });
 });
 
-test('Q-QA-5 W06.4 FM-P-7: a value another user has saved meanwhile is not overwritten without a question', async ({ app, administrator, masterData, page, t, users }) => {
+test('Q-QA-5 W06.4 FM-P-7: a value another user has saved meanwhile is not overwritten without a question', async ({
+  app, administrator, masterData, page, t, users,
+}) => {
   await users.signedIn(WRITER);
   const mark = uniqueMark();
   const [flour, sugar] = await threeProducts(masterData, mark);
@@ -154,7 +161,9 @@ test('Q-QA-5 W06.4 FM-P-7: a value another user has saved meanwhile is not overw
   });
 });
 
-test('Q-QA-5 W06.5 FM-P-7: the table is exported, changed as a file and imported again', async ({ app, masterData, page, t, users }) => {
+test('Q-QA-5 W06.5 FM-P-7: the table is exported, changed as a file and imported again', async ({
+  app, masterData, page, t, users,
+}) => {
   await users.signedIn(WRITER);
   const mark = uniqueMark();
   const pack = await masterData.unit('Pack', 'PACKAGE');
@@ -184,8 +193,9 @@ test('Q-QA-5 W06.5 FM-P-7: the table is exported, changed as a file and imported
       mimeType: 'text/csv', buffer: Buffer.from(exported.replace(before, after)) });
     await app.button('web.products.bulk.import.check', dialog).click();
     await expect(dialog.getByText(t('web.products.bulk.import.counts', [0, 1, 2, 0]), { exact: true })).toBeVisible();
-    await expect(dialog.getByText(t('web.products.bulk.import.changedValue', [t('web.products.labelText'), before, after]),
-      { exact: true })).toBeVisible();
+    await expect(dialog.getByText(
+      t('web.products.bulk.import.changedValue', [t('web.products.labelText'), before, after]), { exact: true }))
+      .toBeVisible();
     expect(await new Api(page.request).get(`/products/${flour.id}`)).toMatchObject({ labelText: before });
   });
 
