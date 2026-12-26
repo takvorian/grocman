@@ -45,17 +45,17 @@ describe('format and start position (W27.2)', () => {
 
   it('W27.2: labels in all and sheets needed', async () => {
     const { user } = await renderPrint({ listed: LISTED, defaultFormat: FOUR });
-    await screen.findByText('Labels in all: 3. Sheets needed: 1.');
+    await onPage(() => screen.queryByText('Labels in all: 3. Sheets needed: 1.'));
     await replace(user, copiesOf('Milk'), '9{Enter}');
-    await screen.findByText('Labels in all: 10. Sheets needed: 3.');
+    await onPage(() => screen.queryByText('Labels in all: 10. Sheets needed: 3.'));
   });
 
   it('W27.2: a click on the first free label makes it the start position', async () => {
     const { user, server } = await renderPrint({ listed: LISTED, defaultFormat: FOUR });
-    await screen.findByText('Labels in all: 3. Sheets needed: 1.');
+    await onPage(() => screen.queryByText('Labels in all: 3. Sheets needed: 1.'));
     await user.click(button('Label 3, row 2, column 1: Cheese'));
     expect(startField()).toHaveValue('3');
-    await screen.findByText('Labels in all: 3. Sheets needed: 2.');
+    await onPage(() => screen.queryByText('Labels in all: 3. Sheets needed: 2.'));
     expect((await previews(server)).at(-1)).toMatchObject({ formatId: FOUR, startPosition: 3 });
     expect(placeNames()).toEqual(['Label 1, row 1, column 1: already used', 'Label 2, row 1, column 2: already used',
       'Label 3, row 2, column 1: Milk, printed: Milk 3.5', 'Label 4, row 2, column 2: Milk, printed: Milk 3.5']);
@@ -74,7 +74,7 @@ describe('format and start position (W27.2)', () => {
     }
     await user.keyboard('{Enter}');
     expect(startField()).toHaveValue('3');
-    await vi.waitFor(() => expect(statuses()).toContain('Sheet 1: labels: 0 · already used: 2 · free: 2'));
+    await pageBecomes(() => expect(statuses()).toContain('Sheet 1: labels: 0 · already used: 2 · free: 2'));
     expect(document.activeElement).toHaveAttribute('data-position', '3');
   });
 
@@ -85,7 +85,7 @@ describe('format and start position (W27.2)', () => {
     await replace(user, startField(), '24');
     await vi.waitFor(async () => expect((await previews(server)).at(-1)).toMatchObject({ startPosition: 24 }));
     await user.selectOptions(formatField(), 'Four big ones');
-    await vi.waitFor(() => expect(startField()).toHaveValue('1'));
+    await pageBecomes(() => expect(startField()).toHaveValue('1'));
   });
 
   it.each([['deactivated', { active: false }], ['deleted', undefined]])(
@@ -100,7 +100,7 @@ describe('format and start position (W27.2)', () => {
       await vi.waitFor(() => expect(formatField())
         .toHaveAccessibleDescription('This format can no longer be used. Please choose another one.'));
       await user.selectOptions(formatField(), 'Four big ones');
-      await vi.waitFor(() => expect(formatField()).toHaveAccessibleDescription(''));
+      await pageBecomes(() => expect(formatField()).toHaveAccessibleDescription(''));
     });
 
   it('W27.2: without an active format the page says where to create one', async () => {
@@ -116,7 +116,7 @@ describe('the preview of the sheets (W27.3)', () => {
   it('W27.3: the same in words: used, printed and free', async () => {
     const { user } = await renderPrint({ listed: { 1: 2, 2: 1 } });
     await replace(user, startField(), '3');
-    await vi.waitFor(() => expect(statuses()).toContain('Sheet 1: labels: 3 · already used: 2 · free: 19'));
+    await pageBecomes(() => expect(statuses()).toContain('Sheet 1: labels: 3 · already used: 2 · free: 19'));
     await user.click(sheet().getByText('The sheet in words'));
     expect(words()).toEqual(['Labels 1 to 2: already used', 'Labels 3 to 4: Milk – printed: Milk 3.5', 'Label 5: Flour',
       'Labels 6 to 24: stay free']);
@@ -124,7 +124,7 @@ describe('the preview of the sheets (W27.3)', () => {
 
   it('W27.3: the sheet has the true aspect ratio, each label its place and its code', async () => {
     const { server, view } = await renderPrint({ listed: LISTED });
-    await vi.waitFor(() => expect(placeNames()[2]).toBe('Label 3, row 1, column 3: Cheese'));
+    await pageBecomes(() => expect(placeNames()[2]).toBe('Label 3, row 1, column 3: Cheese'));
     const paper = screen.getByRole('group', { name: 'Choose the first free label' });
     expect(Number(paper.style.getPropertyValue('--sheet-ratio'))).toBeCloseTo(210 / 297);
     const place = button('Label 3, row 1, column 3: Cheese');
@@ -142,7 +142,7 @@ describe('the preview of the sheets (W27.3)', () => {
       Object.assign(products.products[1]!, { labelText: 'Flour from the old mill in the valley' });
       Object.assign(products.products[2]!, { labelText: 'תה ירוק' });
     } });
-    await vi.waitFor(() => expect(placeNames()[0]).toContain('printed: Flour from'));
+    await pageBecomes(() => expect(placeNames()[0]).toContain('printed: Flour from'));
     const lines = [...button(placeNames()[0]!).querySelectorAll('text')];
     expect(lines).toHaveLength(3);
     expect(lines.map((line) => line.getAttribute('dir'))).toEqual(['ltr', 'ltr', 'ltr']);
@@ -157,7 +157,7 @@ describe('the preview of the sheets (W27.3)', () => {
     const text = 'شاي \u0623\u064eخضر 2';
     const { server } = await renderPrint({ listed: { 2: 1 },
       arrange: ({ products }) => Object.assign(products.products[1]!, { labelText: text }) });
-    const place = await screen.findByRole('button', { name: `Label 1, row 1, column 1: Flour, printed: ${text}` });
+    const place = await onPage(() => screen.queryByRole('button', { name: `Label 1, row 1, column 1: Flour, printed: ${text}` }));
     const drawn = place.querySelector('text')?.textContent ?? '';
     expect(drawn.replaceAll('\u200c', '|')).toBe('ش|ا|ي \u0623\u064e|خ|ض|ر 2'); // the mark stays with its letter
     expect(JSON.stringify(await previews(server))).not.toContain('\u200c');
@@ -166,47 +166,47 @@ describe('the preview of the sheets (W27.3)', () => {
 
   it('W27.3: several sheets are paged; the focus stays when a button ends its way', async () => {
     const { user } = await renderPrint({ listed: { 1: 5 }, defaultFormat: FOUR });
-    expect(await screen.findByRole('heading', { name: 'Preview · sheet 1 of 2' })).toBeInTheDocument();
+    expect(await onPage(() => screen.queryByRole('heading', { name: 'Preview · sheet 1 of 2' }))).toBeInTheDocument();
     await user.click(button('Next sheet'));
-    expect(await screen.findByRole('heading', { name: 'Preview · sheet 2 of 2' })).toBeInTheDocument();
+    expect(await onPage(() => screen.queryByRole('heading', { name: 'Preview · sheet 2 of 2' }))).toBeInTheDocument();
     expect(statuses()).toContain('Sheet 2: labels: 1 · already used: 0 · free: 3');
     expect(words()).toEqual(['Label 1: Milk – printed: Milk 3.5', 'Labels 2 to 4: stay free']);
     expect(screen.queryByRole('group', { name: 'Choose the first free label' })).toBeNull(); // only on sheet 1
     await vi.waitFor(() => expect(document.body).not.toHaveFocus());
     await user.click(button('Previous sheet'));
-    await screen.findByRole('group', { name: 'Choose the first free label' });
+    await onPage(() => screen.queryByRole('group', { name: 'Choose the first free label' }));
     await user.click(button('Next sheet'));
     await replace(user, copiesOf('Milk'), '1{Enter}'); // now there is one sheet only
-    expect(await screen.findByRole('heading', { name: 'Preview · sheet 1 of 1' })).toBeInTheDocument();
+    expect(await onPage(() => screen.queryByRole('heading', { name: 'Preview · sheet 1 of 1' }))).toBeInTheDocument();
   });
 
   it('W27.3, FM-QR-4: more than 2,000 labels are refused where the sheet would be', async () => {
     const { user } = await renderPrint({ listed: { 1: 500, 2: 500, 3: 500, 4: 500 } });
     await search(user, 'grocman:p:5');
-    expect(await screen.findByText('At most 2000 labels can be printed at once.')).toBeInTheDocument();
+    expect(await onPage(() => screen.queryByText('At most 2000 labels can be printed at once.'))).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /^Preview/ })).toBeNull();
   });
 
   it('W27.3: a product deleted meanwhile leaves the list and the preview', async () => {
     const { user, state } = await renderPrint({ listed: LISTED });
-    await vi.waitFor(() => expect(placeNames()[0]).toContain('Milk'));
+    await pageBecomes(() => expect(placeNames()[0]).toContain('Milk'));
     state.products.products.splice(0, 1);
     await replace(user, startField(), '2');
     await vi.waitFor(() => expect(listRows().map(([name]) => name)).toEqual(['Cheese']));
-    await vi.waitFor(() => expect(placeNames().slice(0, 3)).toEqual(['Label 1, row 1, column 1: already used',
+    await pageBecomes(() => expect(placeNames().slice(0, 3)).toEqual(['Label 1, row 1, column 1: already used',
       'Label 2, row 1, column 2: Cheese', 'Label 3, row 1, column 3: stays free']));
   });
 
   it('W27.3: a preview that cannot be loaded says so and can be tried again', async () => {
     const { user, server } = await renderPrint({ listed: LISTED });
-    await vi.waitFor(() => expect(placeNames()[0]).toContain('Milk'));
+    await pageBecomes(() => expect(placeNames()[0]).toContain('Milk'));
     const answer = server.handlerFor('POST', PRINT_PATH);
     server.on('POST', PRINT_PATH, () => problem(500, 'INTERNAL_ERROR'));
     await replace(user, startField(), '2');
-    await screen.findByText('The preview could not be loaded.');
+    await onPage(() => screen.queryByText('The preview could not be loaded.'));
     server.on('POST', PRINT_PATH, answer);
     await user.click(button('Try again'));
-    await vi.waitFor(() => expect(placeNames()[0]).toBe('Label 1, row 1, column 1: already used'));
+    await pageBecomes(() => expect(placeNames()[0]).toBe('Label 1, row 1, column 1: already used'));
   });
 });
 

@@ -58,7 +58,7 @@ describe('the QR code of a product (W04.8)', () => {
     const { server } = await renderQrCode(1, 'Milk', { labels: (labels) => {
       labels.formats.splice(0);
     } });
-    await vi.waitFor(() => expect(part().queryByText(/format/i)).toBeInTheDocument());
+    await pageBecomes(() => expect(part().queryByText(/format/i)).toBeInTheDocument());
     expect(part().getByRole('img', { name: 'QR code of “Milk”' })).toBeInTheDocument();
     expect(server.requestsTo('POST', PRINT_PATH)).toHaveLength(0);
   });
@@ -555,7 +555,7 @@ describe('"print label" (W04.8, W27)', () => {
     await switchLanguage(server, user, 'Deutsch');
     expect(screen.getByRole('img', { name: 'QR-Code von „Milk“' })).toBeInTheDocument();
     expect(button('Etikett drucken')).toBeEnabled();
-    await vi.waitFor(() => expect(screen.getByText(/^Auf einem Etikett des Formats/)).toBeInTheDocument());
+    await pageBecomes(() => expect(screen.getByText(/^Auf einem Etikett des Formats/)).toBeInTheDocument());
   });
 
   it('W04.8, W00.7: a preview that could not be loaded says so and is loaded by "try again"', async () => {
@@ -564,7 +564,7 @@ describe('"print label" (W04.8, W27)', () => {
       const answer = server.handlerFor('POST', PRINT_PATH);
       server.on('POST', PRINT_PATH, (request) => (fails ? new Response('', { status: 503 }) : answer(request)));
     } });
-    expect(await part().findByText('The preview of the label could not be loaded.')).toBeInTheDocument();
+    expect(await onPage(() => part().queryByText('The preview of the label could not be loaded.'))).toBeInTheDocument();
     fails = false;
     await user.click(part().getByRole('button', { name: 'Try again' }));
     await wordsAre(/A4 · 24 labels/);
