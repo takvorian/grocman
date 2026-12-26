@@ -43,7 +43,7 @@ describe('codes read by the library (W04.4, FM-P-4, FM-QR-2)', () => {
     expect(readCodes(barsPicture(upcE('01234567')))).toEqual([]);
     expect(readCodes(barsPicture(`${upcE('01234565')}0110011`))).toEqual([]);
     const digits = upcE('01234565').slice(0, -6);
-    expect(readCodes(barsPicture(`${digits}0011010101`))).toEqual([]); // bars between the digits and the end
+    expect(readCodes(barsPicture(`${digits}00001111010101`))).toEqual([]); // bars between the digits and the end
   });
 
   it('FM-QR-2: the QR code of a label, however it is turned', () => {

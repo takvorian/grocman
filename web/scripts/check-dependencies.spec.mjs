@@ -13,7 +13,7 @@ describe('licences of the dependencies (D10)', () => {
   });
 
   it.each([
-    '', '(MIT', 'MIT)', 'MIT OR', 'OR MIT', 'MIT ISC', 'MIT or ISC', '(MIT OR ISC', 'MIT OR ()', 'MIT WITH Some-exception',
+    '', '(MIT', '(MIT ISC', 'MIT)', 'MIT OR', 'OR MIT', 'MIT ISC', 'MIT or ISC', '(MIT OR ISC', 'MIT OR ()', 'MIT WITH Some-exception',
     'MIT/ISC', 'MIT, ISC', 'SEE LICENSE IN LICENSE.md',
   ])('D10: "%s" cannot be understood and is not accepted', (licence) => {
     expect(isAccepted(licence)).toBe(false);

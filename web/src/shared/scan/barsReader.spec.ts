@@ -68,12 +68,14 @@ describe('rather no barcode than a wrong one (W04.4, W05.1, W27.1, FM-P-4)', () 
 
   it.each([
     ['EAN-8', EAN_8, ean8(EAN_8), 7, 7], ['UPC-E', UPC_E, upcE(UPC_E), 9, 7], ['Code 128', 'ABC123', code128('ABC123'), 10, 10],
-    ['ITF-14', ITF_14, itf(ITF_14), 9, 9],
+    ['ITF-14', ITF_14, itf(ITF_14), 10, 10],
   ])('FM-P-4: %s demands its light zones on both sides', (_format, code, bars, before, after) => {
     const light = (count: number): string => '0'.repeat(count);
     expect(readCodes(barsPicture(`11${light(before + 1)}${bars}${light(after + 1)}11`, 160, 2))).toEqual([code]);
-    expect(readCodes(barsPicture(`11${light(before - 2)}${bars}`, 160, 2))).toEqual([]);
-    expect(readCodes(barsPicture(`${bars}${light(after - 2)}11`, 160, 2))).toEqual([]);
+    expect(readCodes(barsPicture(`11${light(before - 1)}${bars}`, 160, 2))).toEqual([]);
+    const large = [...bars].map((bar) => bar.repeat(3)).join('');
+    expect(readCodes(barsPicture(`${large}${light(3 * after - 2)}111`, 160, 1))).toEqual([]);
+    expect(readCodes(barsPicture(`${large}${light(3 * after + 2)}111`, 160, 1))).toEqual([code]);
   });
 
   it.each([
