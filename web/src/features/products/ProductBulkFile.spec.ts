@@ -499,7 +499,7 @@ describe('the CSV file of products: import (W06.5)', () => {
     { ends: 'lost', says: 'it is not known whether the CSV file of products was imported', stores: undefined, role: 'alert' },
     { ends: 'lost, refused now', says: 'it is not known whether the CSV file of products was imported', stores: undefined, role: 'alert' },
     { ends: 'lost, but imported', says: 'The CSV file of products was imported.', stores: 3, role: 'status' },
-    { ends: 'raced', says: 'Rows that were imported differently from the preview: 1', stores: 3, role: 'status' },
+    { ends: 'raced', says: 'Rows that were imported differently from the preview: 1', stores: 3, role: 'alert' },
   ])('W06.5, W00.7: leaving waits from the press of "Import" on, also during the second check; the next page says how it ended ($ends)', async ({ ends, says, stores, role }) => {
     const { user, server, router, stored } = await renderBulk();
     const milk = stored('Milk');

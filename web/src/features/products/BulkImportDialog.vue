@@ -71,7 +71,7 @@ type Ending = 'done' | 'differing' | 'nothing' | 'unknown';
 /** How an import ended, for a page the user has left. */
 const LEFT: Record<Ending, { key: TextKey; kind: NoticeKind }> = {
   done: { key: textKey('web.products.bulk.import.left.done'), kind: 'information' },
-  differing: { key: textKey('web.products.bulk.import.left.differing'), kind: 'information' },
+  differing: { key: textKey('web.products.bulk.import.left.differing'), kind: 'failure' },
   nothing: { key: textKey('web.products.bulk.import.left.nothing'), kind: 'failure' },
   unknown: { key: textKey('web.products.bulk.import.left.unknown'), kind: 'failure' },
 };
