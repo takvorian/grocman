@@ -74,7 +74,8 @@ class PurchasesIT {
 
         JsonNode answer = stock.purchase("productId", id(product), "amount", 1.5, "unit", "kg", "locationId",
                 id(location), "dueDate", "2030-02-01", "chillFrom", "2030-01-01", "price", 4.5, "storeId", id(store),
-                "purchasedOn", BOUGHT.toString(), "opened", true, "containerTypeId", id(tin), "note", "from the market");
+                "purchasedOn", BOUGHT.toString(), "opened", true, "containerTypeId", id(tin), "note",
+                "from the market");
 
         JsonNode entry = answer.get("entries").get(0);
         assertThat(decimal(entry.at("/stockAmount/amount"))).isEqualByComparingTo("1500");
