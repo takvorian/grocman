@@ -211,6 +211,35 @@ export type BarcodeUpdateRequest = {
     version?: number;
 };
 
+/**
+ * A record that stands in the way of the request.
+ */
+export type BlockingRecord = {
+    /**
+     * Id of the record, e.g. of a stock transaction.
+     */
+    id: number;
+    /**
+     * When it took place.
+     */
+    occurredAt: string;
+    /**
+     * What it is, e.g. the booking type CONSUME.
+     */
+    type: string;
+};
+
+export type BookingKeyRef = {
+    color: string;
+    id: number;
+    name: string;
+};
+
+export type BookingResponse = {
+    entries: Array<StockEntryResponse>;
+    transaction: StockTransactionResponse;
+};
+
 export type BookingTypeKeyResponse = {
     color: string;
     id: number;
@@ -952,6 +981,13 @@ export type PageResponseStateResponse = {
     totalElements: number;
 };
 
+export type PageResponseStockEntryResponse = {
+    content: Array<StockEntryResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseStoreResponse = {
     content: Array<StoreResponse>;
     page: number;
@@ -1123,6 +1159,10 @@ export type PrintListResponse = {
  * RFC 9457 problem details with a stable error code (API-C-5).
  */
 export type Problem = {
+    /**
+     * The records that stand in the way: for REVERSAL_BLOCKED the later stock transactions, oldest first.
+     */
+    blockedBy?: Array<BlockingRecord>;
     /**
      * Stable error code, see ErrorCodes.
      */
@@ -1581,6 +1621,123 @@ export type ProviderTestResponse = {
     values: Array<LookupValueResponse>;
 };
 
+export type PurchaseLineRequest = {
+    amount?: number;
+    /**
+     * Proposal: by the chill rule of the product.
+     */
+    chillFrom?: string;
+    /**
+     * Proposal: the container type of the product.
+     */
+    containerTypeId?: number;
+    /**
+     * Proposal: purchase date + defaultDueDays. NEVER_EXPIRES for a product without due date.
+     */
+    dueDate?: string;
+    /**
+     * Proposal: the default location of the product.
+     */
+    locationId?: number;
+    note?: string;
+    /**
+     * Absent: false. Opened on the day of the booking.
+     */
+    opened?: boolean;
+    /**
+     * What the entered amount cost, not the price of one unit.
+     */
+    price?: number;
+    /**
+     * A barcode of the product: its package counts for the conversion of the amount.
+     */
+    productBarcodeId?: number;
+    productId: number;
+    /**
+     * Proposal: the day of the booking. Never in the future (DATE_IN_FUTURE).
+     */
+    purchasedOn?: string;
+    storeId?: number;
+    /**
+     * In grams. Proposal: the tare of the container type, else that of the product.
+     */
+    tareWeight?: number;
+    /**
+     * Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit.
+     */
+    unit?: string;
+};
+
+export type PurchasePreviewLineResponse = {
+    amount?: number;
+    chillFrom?: string;
+    containerType?: Ref;
+    dueDate?: string;
+    /**
+     * Absent: the booking needs one.
+     */
+    location?: Ref;
+    note?: string;
+    opened: boolean;
+    price?: number;
+    /**
+     * Price of one stock unit, rounded for display.
+     */
+    pricePerUnit?: number;
+    product: Ref;
+    productBarcodeId?: number;
+    purchasedOn?: string;
+    /**
+     * Absent as long as no amount is given.
+     */
+    stockAmount?: StockAmountResponse;
+    store?: Ref;
+    tareWeight?: number;
+    unit?: UnitRef;
+};
+
+export type PurchasePreviewResponse = {
+    /**
+     * The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key.
+     */
+    key?: BookingKeyRef;
+    /**
+     * The booking is refused without a key.
+     */
+    keyRequired: boolean;
+    lines: Array<PurchasePreviewLineResponse>;
+    occurredAt: string;
+};
+
+export type PurchaseRequest = {
+    keyId?: number;
+    lines: Array<PurchaseLineRequest>;
+    note?: string;
+    /**
+     * When it was bought; absent: now. Never in the future (DATE_IN_FUTURE).
+     */
+    occurredAt?: string;
+    /**
+     * Absent or true: what a line leaves out gets the proposal the preview shows. false: it stays empty, for a form that has shown the proposals already.
+     */
+    useDefaults?: boolean;
+};
+
+export type PurchaseResponse = {
+    /**
+     * The new entries in the order of the lines; empty in a preview.
+     */
+    entries: Array<StockEntryResponse>;
+    /**
+     * Only with preview=true.
+     */
+    preview?: PurchasePreviewResponse;
+    /**
+     * Absent in a preview.
+     */
+    transaction?: StockTransactionResponse;
+};
+
 export type RawAnswerResponse = {
     /**
      * The text as sent, usually JSON; secrets of the request are replaced by ***.
@@ -1604,6 +1761,11 @@ export type RecordOrderEntry = {
 export type Ref = {
     id: number;
     name: string;
+};
+
+export type ReversalRequest = {
+    keyId?: number;
+    note?: string;
 };
 
 export type RoleRequest = {
@@ -1675,6 +1837,11 @@ export type ScannedProductResponse = {
     purchaseUnit?: UnitRef;
     stockTracked: boolean;
     stockUnit: UnitRef;
+};
+
+export type SecondAmountResponse = {
+    amount: number;
+    unit: UnitRef;
 };
 
 export type SettingChangeRequest = {
@@ -1757,6 +1924,169 @@ export type StateUsageResponse = {
     stockEntries: number;
     total: number;
     transitions: number;
+};
+
+export type StockAmountResponse = {
+    /**
+     * In the stock unit of the product.
+     */
+    amount: number;
+    /**
+     * The same amount in the purchase unit of the product, else in its consume unit: the first that is not the stock unit and into which it converts. Absent: neither does.
+     */
+    second?: SecondAmountResponse;
+    unit: UnitRef;
+};
+
+export type StockBookingResponse = {
+    /**
+     * With its sign, in unit.
+     */
+    amount: number;
+    dueDateNew?: string;
+    dueDateOld?: string;
+    /**
+     * The amount as it was entered, in enteredUnit.
+     */
+    enteredAmount?: number;
+    enteredUnit?: UnitRef;
+    /**
+     * The row created the entry.
+     */
+    entryCreated: boolean;
+    id: number;
+    /**
+     * Absent: it came from outside.
+     */
+    locationFrom?: Ref;
+    locationTo: Ref;
+    openedNew: boolean;
+    openedOld?: boolean;
+    /**
+     * Price of one stock unit, rounded for display.
+     */
+    pricePerUnit?: number;
+    product: Ref;
+    /**
+     * Absent: fresh, or it came from outside.
+     */
+    stateFrom?: StockStateRef;
+    /**
+     * Absent: fresh.
+     */
+    stateTo?: StockStateRef;
+    stockEntryId: number;
+    /**
+     * The stock unit of the product at the time of the booking.
+     */
+    unit: UnitRef;
+    /**
+     * What amount is worth, with its sign, rounded once to 4 places.
+     */
+    value?: number;
+};
+
+export type StockEntryPatchRequest = {
+    /**
+     * Choosing one sets tareWeight to its tare, unless tareWeight is sent along; null leaves the tare.
+     */
+    containerTypeId?: number | null;
+    note?: string | null;
+    /**
+     * In grams.
+     */
+    tareWeight?: number | null;
+    version?: number;
+};
+
+export type StockEntryResponse = {
+    /**
+     * Must be chilled from this day on (FM-CH-1).
+     */
+    chillFrom?: string;
+    /**
+     * When the amount became 0; absent: in stock.
+     */
+    closedAt?: string;
+    containerType?: Ref;
+    createdAt: string;
+    /**
+     * Absent: never expires.
+     */
+    dueDate?: string;
+    /**
+     * Number in the system it was imported from.
+     */
+    externalRef?: string;
+    frozenOn?: string;
+    id: number;
+    location: Ref;
+    note?: string;
+    opened: boolean;
+    openedOn?: string;
+    /**
+     * Price of one stock unit, rounded for display: never calculate with it, use value.
+     */
+    pricePerUnit?: number;
+    product: Ref;
+    /**
+     * The barcode it was bought with; absent also when that barcode was deleted.
+     */
+    productBarcodeId?: number;
+    purchasedOn?: string;
+    /**
+     * Absent: fresh.
+     */
+    state?: StockStateRef;
+    stockAmount: StockAmountResponse;
+    store?: Ref;
+    /**
+     * In grams.
+     */
+    tareWeight?: number;
+    /**
+     * What the whole amount is worth, rounded once to 4 places.
+     */
+    value?: number;
+    version: number;
+};
+
+export type StockStateRef = {
+    color: string;
+    id: number;
+    name: string;
+};
+
+export type StockTransactionResponse = {
+    createdAt: string;
+    id: number;
+    key?: BookingKeyRef;
+    note?: string;
+    occurredAt: string;
+    referenceId?: number;
+    /**
+     * What it belongs to, together with referenceId.
+     */
+    referenceType?: 'RECIPE_STEP' | 'COOKING' | 'SHOPPING_ITEM' | 'STOCKTAKING';
+    /**
+     * The REVERSAL that undid this transaction.
+     */
+    reversedByTransactionId?: number;
+    /**
+     * The transaction a REVERSAL undid.
+     */
+    reversesTransactionId?: number;
+    rows: Array<StockBookingResponse>;
+    source: 'WEB' | 'ANDROID' | 'API' | 'IMPORT' | 'SYSTEM';
+    type: 'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL';
+    /**
+     * Absent: booked by the system.
+     */
+    userId?: number;
+    /**
+     * Absent also when the user was deleted.
+     */
+    userName?: string;
 };
 
 export type StoreCreateRequest = {
@@ -6396,6 +6726,212 @@ export type UpdateStateResponses = {
 };
 
 export type UpdateStateResponse = UpdateStateResponses[keyof UpdateStateResponses];
+
+export type ListStockEntriesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        productId?: number | null;
+        locationId?: number | null;
+        stateId?: number | null;
+        /**
+         * true: entries in stock; false: closed ones, whose amount is 0. Not to be confused with opened.
+         */
+        open?: boolean;
+    };
+    url: '/api/v1/stock-entries';
+};
+
+export type ListStockEntriesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListStockEntriesError = ListStockEntriesErrors[keyof ListStockEntriesErrors];
+
+export type ListStockEntriesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseStockEntryResponse;
+};
+
+export type ListStockEntriesResponse = ListStockEntriesResponses[keyof ListStockEntriesResponses];
+
+export type GetStockEntryData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/stock-entries/{id}';
+};
+
+export type GetStockEntryErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetStockEntryError = GetStockEntryErrors[keyof GetStockEntryErrors];
+
+export type GetStockEntryResponses = {
+    /**
+     * OK
+     */
+    200: StockEntryResponse;
+};
+
+export type GetStockEntryResponse = GetStockEntryResponses[keyof GetStockEntryResponses];
+
+export type PatchStockEntryData = {
+    body: StockEntryPatchRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/stock-entries/{id}';
+};
+
+export type PatchStockEntryErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PatchStockEntryError = PatchStockEntryErrors[keyof PatchStockEntryErrors];
+
+export type PatchStockEntryResponses = {
+    /**
+     * OK
+     */
+    200: StockEntryResponse;
+};
+
+export type PatchStockEntryResponse = PatchStockEntryResponses[keyof PatchStockEntryResponses];
+
+export type GetStockTransactionData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/stock-transactions/{id}';
+};
+
+export type GetStockTransactionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetStockTransactionError = GetStockTransactionErrors[keyof GetStockTransactionErrors];
+
+export type GetStockTransactionResponses = {
+    /**
+     * OK
+     */
+    200: StockTransactionResponse;
+};
+
+export type GetStockTransactionResponse = GetStockTransactionResponses[keyof GetStockTransactionResponses];
+
+export type ReverseStockTransactionData = {
+    body: ReversalRequest;
+    headers: {
+        /**
+         * A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key': string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/stock-transactions/{id}/reversal';
+};
+
+export type ReverseStockTransactionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReverseStockTransactionError = ReverseStockTransactionErrors[keyof ReverseStockTransactionErrors];
+
+export type ReverseStockTransactionResponses = {
+    /**
+     * OK
+     */
+    200: BookingResponse;
+};
+
+export type ReverseStockTransactionResponse = ReverseStockTransactionResponses[keyof ReverseStockTransactionResponses];
+
+export type BookPurchaseData = {
+    body: PurchaseRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/purchases';
+};
+
+export type BookPurchaseErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookPurchaseError = BookPurchaseErrors[keyof BookPurchaseErrors];
+
+export type BookPurchaseResponses = {
+    /**
+     * OK
+     */
+    200: PurchaseResponse;
+};
+
+export type BookPurchaseResponse = BookPurchaseResponses[keyof BookPurchaseResponses];
 
 export type ListStoresData = {
     body?: never;
