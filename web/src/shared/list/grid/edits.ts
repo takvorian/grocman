@@ -148,7 +148,7 @@ export interface GridEdits<Row> {
   setTogether(read: () => readonly CellChange<Row>[]): { blocked: number };
   /** Takes back the last step; the cells it changed. */
   undo(): readonly CellRef[];
-  /** W06.4: back to the loaded state, nothing can be undone. */
+  /** W06.4: back to the loaded state, nothing can be undone. What saves without an answer sent is still remembered. */
   discard(): void;
   /** Lets go of input that is ruled out, in one undoable step. */
   dismiss(cell: CellRef): void;
@@ -211,8 +211,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   const newest = shallowReactive(new Map<number, Row>());
   const states = new Map<number, ComputedRef<RowState<Row> | undefined>>();
   const steps = shallowRef<readonly Step<Row>[]>([]);
-  /** The cells that were sent without an answer, by row, until a newer state of the row is read. */
-  const sent = new Map<number, SentValues>();
+  /** The cells that were sent without an answer, by row, with the version they were sent for (`unansweredOf`). */
+  const sent = new Map<number, { version: number; values: SentValues }>();
 
   function blocksOf(read: ReadCell, row: Row): Map<string, CellBlock> {
     return new Map(columns.flatMap(({ key, blocked }) => {
@@ -550,12 +550,26 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   }
 
   /** The input of these rows is done with; what was changed elsewhere can still be undone. */
-  function forget(ids: ReadonlySet<number>): void {
-    ids.forEach((id) => {
-      inputs.delete(id);
-      sent.delete(id);
-    });
+  function forgetInput(ids: ReadonlySet<number>): void {
+    ids.forEach((id) => inputs.delete(id));
     steps.value = steps.value.map((step) => step.filter(({ row }) => !ids.has(row))).filter((step) => step.length > 0);
+  }
+
+  /** So are the saves of these rows: they were answered, or the row is gone. */
+  function forget(ids: ReadonlySet<number>): void {
+    forgetInput(ids);
+    ids.forEach((id) => sent.delete(id));
+  }
+
+  /**
+   * What saves without an answer have sent for a row, until a newer state of it is read. Discarding the input reads
+   * nothing, so the page goes on not knowing whether they arrived; input made against a newer state has seen it.
+   */
+  function unansweredOf(id: number): SentValues | undefined {
+    const unanswered = sent.get(id);
+    const read = inputs.get(id)?.row ?? newest.get(id);
+    return unanswered === undefined || (read !== undefined && versionOf(read) > unanswered.version) ? undefined
+      : unanswered.values;
   }
 
   /**
@@ -589,7 +603,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
 
   /** What was sent without an answer and is not what the row holds now; the same for what an undo brings back. */
   function doubted(id: number, entries: ReadonlyMap<string, Entry<Row>>): ReadonlyMap<string, Entry<Row>> {
-    const columnsSent = sent.get(id);
+    const columnsSent = unansweredOf(id);
     if (columnsSent === undefined) {
       return entries;
     }
@@ -603,7 +617,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
 
   /** All that saves without an answer have sent for a row. */
   function sentFor(id: number): SentValues {
-    return allSent(inputs.get(id)?.sent, sent.get(id) ?? NOTHING_SENT);
+    return allSent(inputs.get(id)?.sent, unansweredOf(id) ?? NOTHING_SENT);
   }
 
   function mayBeOwnSave(row: Row): boolean {
@@ -658,7 +672,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     set: (changes) => setTogether(() => changes),
     setTogether,
     undo,
-    discard: () => forget(new Set(inputs.keys())),
+    discard: () => forgetInput(new Set(inputs.keys())),
     dismiss({ row, column }) {
       const input = inputs.get(row);
       if (input !== undefined) {
@@ -680,9 +694,9 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
       named.forEach((input) => inputs.set(rowKey(input.row), input));
     },
     rebase: (rows) => rows.flatMap(rebaseRow),
-    unanswered: (rows) => rows.forEach(({ row, changes }) => sent.set(rowKey(row),
-      allSent(sent.get(rowKey(row)), new Map([...changes].map(([key, value]) => [key, [value]]))))),
-    isUnanswered: (row) => sent.has(row),
+    unanswered: (rows) => rows.forEach(({ row, changes }) => sent.set(rowKey(row), { version: versionOf(row),
+      values: allSent(unansweredOf(rowKey(row)), new Map([...changes].map(([key, value]) => [key, [value]]))) })),
+    isUnanswered: (row) => unansweredOf(row) !== undefined,
     mayBeOwnSave,
     markGone(rows) {
       rows.forEach((id) => {

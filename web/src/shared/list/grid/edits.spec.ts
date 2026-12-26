@@ -409,6 +409,47 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect([[...edits.stateOf(ROW).conflicts], [...edits.stateOf(ROW).doubts]]).toEqual([['quantity'], ['quantity']]);
   });
 
+  it('W06.4, D48: discarding the input does not forget what a save without an answer sent', () => {
+    const { edits, set } = table();
+    const state = () => [[...edits.stateOf(ROW).conflicts], [...edits.stateOf(ROW).doubts]];
+    const loseAndDiscard = (value: string) => {
+      set('quantity', value);
+      edits.unanswered(edits.changed.value);
+      edits.discard();
+    };
+    loseAndDiscard('20');
+    loseAndDiscard('25');
+    set('quantity', '30');
+    expect(edits.isUnanswered(1)).toBe(true);
+    expect(edits.mayBeOwnSave({ ...ROW, version: 1, quantity: '20' })).toBe(true);
+    edits.rebase([{ ...ROW, version: 1, quantity: '20' }]);
+    expect(state(), 'the first of two').toEqual([['quantity'], ['quantity']]);
+    edits.rebase([{ ...ROW, version: 2, quantity: '50' }]);
+    expect(state(), 'nobody here entered that').toEqual([['quantity'], []]);
+  });
+
+  it.each(['by the list', 'by the page'])('W06.4, D48: after discarding, a newer state read %s settles what was sent', (how) => {
+    const { edits, set } = table();
+    set('quantity', '20');
+    edits.unanswered(edits.changed.value);
+    edits.discard();
+    const read = { ...ROW, version: 1, quantity: '20' };
+    if (how === 'by the page') {
+      edits.rebase([read]);
+    }
+    set('quantity', '30', read);
+    expect(edits.isUnanswered(1)).toBe(false);
+    edits.unanswered(edits.changed.value); // only this one is open now
+    const theirs = { ...ROW, version: 2, quantity: '20', note: 'theirs' };
+    expect(edits.mayBeOwnSave({ ...theirs, note: ROW.note })).toBe(true);
+    edits.rebase([{ ...theirs, quantity: '21' }]);
+    expect([...edits.stateOf(ROW).doubts]).toEqual([]);
+    edits.discard();
+    set('quantity', '40', { ...theirs, quantity: '21' });
+    edits.rebase([{ ...theirs, version: 3, quantity: '20' }]);
+    expect([[...edits.stateOf(ROW).conflicts], [...edits.stateOf(ROW).doubts]], 'read since').toEqual([['quantity'], []]);
+  });
+
   it('W06.4, D48: whether a newer state may be the work of saves without an answer alone', () => {
     const { edits, set } = table();
     const read = (values: Partial<DemoRow>) => ({ ...ROW, version: 1, ...values });

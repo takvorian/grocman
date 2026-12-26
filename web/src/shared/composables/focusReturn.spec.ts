@@ -52,6 +52,18 @@ describe('where the focus goes after an action (Q-UX-1, W00.7)', () => {
     scope.stop();
   });
 
+  it('Q-UX-1: a control disabled while nothing has the focus takes it nowhere: the user has clicked on the page', async () => {
+    page(LIST);
+    const disabled = ref(false);
+    const scope = effectScope();
+    scope.run(() => returnFocusWhenDisabled(() => byId('row'), () => disabled.value));
+    disabled.value = true;
+    await nextTick();
+    await nextTick();
+    expect(document.body).toHaveFocus();
+    scope.stop();
+  });
+
   it('M1-W0b (C2) Q-UX-1: to the heading of the page when the list is gone too', async () => {
     page(LIST);
     byId('row').focus();

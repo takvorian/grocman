@@ -889,6 +889,56 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Milk').tareWeight).toBe(20);
   });
 
+  /** Discards the input; the list is not read again. */
+  async function discardAll(user: Awaited<ReturnType<typeof renderBulk>>['user'], label = 'Discard changes'): Promise<void> {
+    await user.click(button(label));
+    await answerQuestion(user, label);
+  }
+
+  it.each(['en', 'de'] as const)('W06.4, D48: nor is it after the changes were discarded (%s)', async (language) => {
+    const german = language === 'de';
+    const { enter, save, server, stored, user } = await renderBulk({ german });
+    const tare = german ? 'Tara (g)' : 'Tare (g)';
+    await enter('Milk', tare, '20');
+    loseSave(server);
+    await save();
+    await discardAll(user, german ? 'Änderungen verwerfen' : 'Discard changes');
+    await enter('Milk', tare, '30');
+    await save();
+    expect(problems()).toHaveTextContent(LOST[language].conflict);
+    expect(screen.getByRole('button', { name: LOST[language].cell })).toBeVisible();
+    await save();
+    expect(await question()).toHaveTextContent(german ? 'Jetzt gespeicherte Werte ersetzen?' : 'Replace the values that are saved now?');
+    expect(screen.queryByText(LOST[language].others)).toBeNull();
+    expect(stored('Milk').tareWeight).toBe(20);
+  });
+
+  it('W06.4, D48: a value of someone else is theirs also after the changes were discarded', async () => {
+    const { enter, save, server, state, user } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '20');
+    loseSave(server);
+    await save();
+    await discardAll(user);
+    await enter('Milk', 'Tare (g)', '30');
+    Object.assign(state.products[0]!, { version: 9, tareWeight: 50 });
+    await save();
+    expect(problems()).toHaveTextContent('Someone else has changed or deleted products in the meantime: 1.');
+    expect(problems()).not.toHaveTextContent(/your save was lost|save of yours was lost/);
+    await save();
+    expect(await question()).toHaveTextContent('Overwrite the changes of others?');
+  });
+
+  it('W06.4, D48: a conflict with an own save without an answer that replaces nothing speaks of nobody else', async () => {
+    const { enter, save, server } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '20');
+    loseSave(server);
+    await save();
+    await enter('Milk', 'Days after the purchase', '5');
+    await save();
+    expect(problems()).toHaveTextContent('None of your changes replaces another value now. Save again to keep them.');
+    expect(problems()).not.toHaveTextContent('of theirs');
+  });
+
   it('W06.4, D48: beside it, what others have changed is still called theirs', async () => {
     const { enter, save, server, state } = await renderBulk();
     await enter('Milk', 'Tare (g)', '20');
@@ -987,6 +1037,27 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(within(problems()).getAllByRole('button')[0]).toHaveTextContent(listed);
     await user.click(within(problems()).getAllByRole('button')[0]!);
     expect(described(cell('Flour', 'To be chilled from'))).toContain('Someone else has changed');
+  });
+
+  it('W06.4: the other reasons of a refusal stay while the current state is read again', async () => {
+    const { enter, save, server, user } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '5');
+    const answer = server.handlerFor('GET', `${PRODUCTS_PATH}/1`);
+    server.on('GET', `${PRODUCTS_PATH}/1`, () => new Response('', { status: 502 }));
+    server.on('PATCH', PRODUCTS_PATH, () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed.', { errors: [
+      { field: 'products[0].version', code: 'CONCURRENT_MODIFICATION', message: 'Changed.' },
+      { field: 'products', code: 'OTHER', message: 'Something else is wrong as well.' }] }));
+    await save();
+    for (const read of [false, true]) {
+      expect(problems()).toHaveTextContent('Something else is wrong as well.');
+      if (read) {
+        server.on('GET', `${PRODUCTS_PATH}/1`, answer);
+      }
+      await user.click(within(problems()).getByRole('button', { name: 'Try again' }));
+      await settle();
+    }
+    expect(problems()).not.toHaveTextContent('could not be read');
+    expect(problems()).toHaveTextContent('Something else is wrong as well.');
   });
 
   it('W06.2, FM-P-2: an inactive parent is known by its record: pasted by its name, or as it was called while inactive', async () => {
