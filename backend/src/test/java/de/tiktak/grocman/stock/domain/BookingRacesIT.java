@@ -194,7 +194,7 @@ class BookingRacesIT {
 
     private static PurchaseDraft.Line line(JsonNode product, @Nullable Long locationId) {
         return new PurchaseDraft.Line(id(product), null, BigDecimal.ONE, "g", locationId, null, null, null, null,
-                null, false, null, null, null);
+                null, false, null, null, null, false);
     }
 
     @Test // FM-P-8: the purchase locks its products, so either the purchase or the deletion sees the other
