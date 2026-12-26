@@ -153,7 +153,7 @@ Zwischenablage-Logik.
 |---|---|---|---|---|---|
 | M0 | Fundament | abgeschlossen (21.12.2026); CI auf GitHub grün (Lauf 50897229514); Praxistests offen | `m0` | 21.12.2026, Abschnitt 1 | 21.12.2026: `main` `11a6b22` (umgeschriebene Historie) |
 | M1 | Stammdaten | abgeschlossen (26.12.2026); 30 von 30 Paketen; Praxistests offen | `m1` (ab `m0` `87f3779`) | 26.12.2026, Abschnitt 4a (M1-R) | 26.12.2026 18:30: `main` `e63ab21` (Merge von `m1` `03472e13` in umgeschriebener Historie, aus `.tools/push-clone`; CI-Lauf 51982770690) |
-| M2 | Bestand | in Arbeit (seit 26.12.2026) | `m2` (ab `m1` `d942f795`) | – | – |
+| M2 | Bestand | in Arbeit (seit 26.12.2026) | `m2` (ab `m1` `0b316929`) | – | – |
 | M3 | Grocy-Import | offen | | | |
 | M4 | Inventur | offen | | | |
 | M5 | Einkauf | offen | | | |
