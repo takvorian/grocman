@@ -828,6 +828,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Right after the Enter of a whole scan the next one may follow at once. A page or dialog that takes no scans but has
   controls a scan could press wraps them in `features/labels/ScanGuard.vue` (it moves to `@/shared` with its second
   feature), which says that the scan was not used.
+- Buttons while an action runs (Q-UX-1): a button whose own action runs is `:busy` (`aria-busy`, `aria-disabled`; it
+  takes no press, stays in the Tab order and keeps the focus), never `:disabled`: a disabled button loses the focus to
+  the page. A button beside it that may have the focus when the other action starts (a shortcut such as Ctrl+Enter) is
+  `:blocked`: the same without the sign of being busy. A control that is disabled because of the action of another
+  control stays `:disabled`; if it can hold the focus then, its component calls `returnFocusWhenDisabled(control,
+  disabled)` (`@/shared/composables/focusReturn`) inside an element with `data-focus-home`. Tests check with
+  `expectReady` and `expectBusyWithFocus` (`test/pageActions.ts`), because `toBeEnabled()` does not see a busy button.
+- Further rules of the follow-ups of M1: products reach the print list only through `addToPrintList` of
+  `@/shared/labels`. In the editable table a conflict that exists only because the answer to an own save was lost is
+  never called someone else's change (`mayBeOwn`, `mayBeOwnSave` in `shared/list/grid/edits.ts`); what was sent without
+  an answer is kept with the row's version until a newer state of the row is read, also across "Discard changes". Tests
+  that wait for a navigation, a title or a state of the page use `routeIs`, `titleShown`, `onPage`, `pageHas` and
+  `pageBecomes` (`test/events.ts`), never a deadline of their own.
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
