@@ -70,7 +70,9 @@ const LONGEST_STEP_IN_MONTHS = 1200;
 /** Up to this many days the ticks are days, then the first days of months. */
 const LONGEST_SPAN_IN_DAYS = 62;
 const NICE_STEPS = [1, 2, 5, 10] as const;
-/** Four decimals of a price, and room for the noise of the arithmetic. */
+/** 0.0003 / 0.0001 is a little less than 3. */
+const NOISE = 1e-9;
+/** Far more than a value is shown with; the rest is the noise of the arithmetic. */
 const TICK_DECIMALS = 8;
 /** The free space above and below when all values are the same, as a share of the value. */
 const FLAT_MARGIN = 0.1;
@@ -91,15 +93,21 @@ export function scale(domain: readonly [number, number], range: readonly [number
   return (value) => (start === end ? (from + to) / 2 : from + ((value - start) / (end - start)) * (to - from));
 }
 
+export interface ValueTicks {
+  count: number;
+  /** The decimals a value is shown with: finer steps would give two ticks the same text. */
+  decimals: number;
+}
+
 /** Round values that enclose `lowest` to `highest` in at most about `count` steps, never below 0 for values from 0 on. */
-export function valueTicks(lowest: number, highest: number, count: number): number[] {
+export function valueTicks(lowest: number, highest: number, { count, decimals }: ValueTicks): number[] {
   const margin = lowest === highest ? Math.abs(lowest) * FLAT_MARGIN || 1 : 0;
   const [low, high] = [lowest < 0 ? lowest - margin : Math.max(0, lowest - margin), highest + margin];
   const rough = (high - low) / count;
   const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const step = (NICE_STEPS.find((nice) => nice * magnitude >= rough) ?? 1) * magnitude;
-  const first = Math.floor(low / step);
-  const last = Math.ceil(high / step);
+  const step = Math.max((NICE_STEPS.find((nice) => nice * magnitude >= rough) ?? 1) * magnitude, 10 ** -decimals);
+  const first = Math.floor(low / step + NOISE);
+  const last = Math.ceil(high / step - NOISE);
   return Array.from({ length: last - first + 1 }, (_, index) => Number(((first + index) * step).toFixed(TICK_DECIMALS)));
 }
 
@@ -140,13 +148,13 @@ function valueRange(points: readonly ChartPoint[]): [number, number] {
 }
 
 /** The ticks of the values of a chart that has points, highest last. */
-export function valueTicksOf(series: readonly ChartSeries[], count: number): number[] {
-  return valueTicks(...valueRange(series.flatMap(({ points }) => points)), count);
+export function valueTicksOf(series: readonly ChartSeries[], ticks: ValueTicks): number[] {
+  return valueTicks(...valueRange(series.flatMap(({ points }) => points)), ticks);
 }
 
 /** Places everything in the area; without any point there is nothing to place. */
 export function layOut(series: readonly ChartSeries[], area: ChartArea, period: ChartPeriod,
-  ticks: { values: number; dates: number }): ChartLayout {
+  ticks: { values: ValueTicks; dates: number }): ChartLayout {
   const points = series.flatMap((entry) => entry.points);
   if (points.length === 0) {
     return { valueTicks: [], dateTicks: [], series: [] };

@@ -244,13 +244,13 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
   });
 
   it('D44 (d): per package says what is meant, and only then', async () => {
-    await open({ arrange: (state) => {
+    const { user } = await open({ arrange: (state) => {
       state.locations.units.conversions.push({ id: 26, version: 0, scope: 'PRODUCT', productId: 2, fromUnitId: PACKAGE,
         factor: 500, toUnitId: GRAM });
     } });
     await shown(4);
     expect(screen.queryByText(/means the package of this product/)).not.toBeInTheDocument();
-    await userEventPackage();
+    await user.selectOptions(choice('Prices per'), 'Package (purchase unit)');
     expect(await screen.findByText(/“Package” means the package of this product/)).toBeInTheDocument();
     await figureIs('Last price', '€0.45');
   });
@@ -355,6 +355,21 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     expect(queries(server)).toHaveLength(before);
   });
 
+  it('FM-PR-8, W04.9: a product changed by someone else is read again: a purchase unit it lost is no longer chosen', async () => {
+    const { user, server, state } = await open({ arrange: ({ locations }) => {
+      locations.units.conversions.push({ id: 26, version: 0, scope: 'PRODUCT', productId: 2, fromUnitId: PACKAGE,
+        factor: 500, toUnitId: GRAM });
+    } });
+    await user.selectOptions(choice('Prices per'), 'Package (purchase unit)');
+    await figureIs('Last price', '€0.45');
+    Object.assign(state.products[1]!, { version: 1, purchaseUnitId: undefined });
+    await user.click(button('Delete'));
+    await answerDeletion(user, 'Flour');
+    await vi.waitFor(() => expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)'));
+    await figureIs('Last price', '€0.0009');
+    expect(lastQuery(server)).toEqual({ from: '2025-07-15' });
+  });
+
   it('W04.9: a failure to load is said with a way to try again; the choices stay', async () => {
     let isDown = true;
     const { user } = await open({ arrange: (_state, server) => {
@@ -390,10 +405,6 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     expect(lastQuery(server)).toEqual({ from: '2025-07-15' });
   });
 });
-
-async function userEventPackage(): Promise<void> {
-  await fireEvent.update(choice('Prices per'), String(PACKAGE));
-}
 
 describe('recording and changing prices (W04.9, FM-PR-3, FM-PR-4)', () => {
   it('W04.9, FM-PR-3: a barcode offers its package; what is sent, and chart, figures, table and focus afterwards', async () => {

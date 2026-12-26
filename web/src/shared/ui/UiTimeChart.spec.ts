@@ -15,7 +15,7 @@ const SERIES: ChartSeries[] = [
 ];
 
 const draw = (series: ChartSeries[] = SERIES) => render(UiTimeChart, {
-  props: { label: 'Prices of milk', description: 'The table has the same values.', legendLabel: 'Legend', series, period: {},
+  props: { label: 'Prices of milk', description: 'The table has the same values.', legendLabel: 'Legend', series, period: {}, valueDecimals: 4,
     formatValue: (value: number) => `${value} EUR`, formatDate: (date: string) => `on ${date}` },
   slots: { legend: '<li>More</li>' },
 });

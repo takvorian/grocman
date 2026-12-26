@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { UiChartMarker, UiTimeChart, type ChartPeriod, type ChartPoint, type ChartSeries } from '@/shared/ui';
-import { AMOUNT } from './limits';
+import { AMOUNT, PRICE } from './limits';
 import type { PriceStore } from './priceHistory';
 import type { PriceHistory, PriceHistoryEntry } from './pricesApi';
 import { markerKind, styleIndexOf } from './priceStyle';
@@ -50,7 +50,7 @@ const isDiscounted = computed(() => priced.value.some(({ entry }) => entry.disco
 <template>
   <UiTimeChart :label="t('web.products.prices.chart.label', [productName, history.unit.name])"
     :description="t('web.products.prices.chart.description')" :legend-label="t('web.products.prices.chart.legend')"
-    :series="series" :period="period" :format-value="format.price" :format-date="format.date">
+    :series="series" :period="period" :value-decimals="PRICE.fractionDigits" :format-value="format.price" :format-date="format.date">
     <template #legend>
       <li v-if="isDiscounted"><UiChartMarker :kind="DISCOUNTED" /> {{ t('web.products.prices.chart.discounted') }}</li>
       <li v-if="isExcluded"><UiChartMarker :kind="EXCLUDED" /> {{ t('web.products.prices.chart.excluded') }}</li>

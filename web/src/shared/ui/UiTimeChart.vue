@@ -22,6 +22,8 @@ const props = defineProps<{
   legendLabel: string;
   series: readonly ChartSeries[];
   period: ChartPeriod;
+  /** The most decimals `formatValue` shows. */
+  valueDecimals: number;
   formatValue: (value: number) => string;
   formatDate: (date: string) => string;
 }>();
@@ -34,7 +36,6 @@ const DEFAULT_WIDTH = 640;
 const HEIGHT = 300;
 const MARGIN = { top: 12, right: 16, bottom: 32, beforeLabel: 8 };
 const LABEL_CHARACTER_WIDTH = 7;
-const VALUE_TICKS = 5;
 const DATE_LABEL_WIDTH = 110;
 const REACH = 24;
 const TOOLTIP_OFFSET = 12;
@@ -52,12 +53,13 @@ onMounted(() => {
 });
 onBeforeUnmount(() => observer?.disconnect());
 
+const valueTicks = computed(() => ({ count: 5, decimals: props.valueDecimals }));
 const isEmpty = computed(() => props.series.every(({ points }) => points.length === 0));
-const labelWidth = computed(() => (isEmpty.value ? 0 : Math.max(...valueTicksOf(props.series, VALUE_TICKS)
+const labelWidth = computed(() => (isEmpty.value ? 0 : Math.max(...valueTicksOf(props.series, valueTicks.value)
   .map((value) => props.formatValue(value).length)) * LABEL_CHARACTER_WIDTH));
 const area = computed(() => ({ left: labelWidth.value + 2 * MARGIN.beforeLabel, right: width.value - MARGIN.right,
   top: MARGIN.top, bottom: HEIGHT - MARGIN.bottom }));
-const layout = computed(() => layOut(props.series, area.value, props.period, { values: VALUE_TICKS,
+const layout = computed(() => layOut(props.series, area.value, props.period, { values: valueTicks.value,
   dates: Math.max(2, Math.floor((area.value.right - area.value.left) / DATE_LABEL_WIDTH)) }));
 
 const colorsOf = ({ color }: ChartSeries) => (color !== undefined && isHexColor(color) ? { '--ui-chart-color': color } : {});

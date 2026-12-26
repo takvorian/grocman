@@ -51,7 +51,7 @@ const WRAPPERS: [string, Component, Record<string, unknown>][] = [
   ['UiTabs', UiTabs, { modelValue: 'a', tabs: OPTIONS, label: 't' }],
   ['UiTextArea', UiTextArea, { id: 'a', label: 'a', modelValue: '' }],
   ['UiTextField', UiTextField, { id: 't', label: 't', modelValue: '' }],
-  ['UiTimeChart', UiTimeChart, { label: 'c', description: 'd', legendLabel: 'l', series: [], period: {},
+  ['UiTimeChart', UiTimeChart, { label: 'c', description: 'd', legendLabel: 'l', series: [], period: {}, valueDecimals: 4,
     formatValue: String, formatDate: String }],
 ];
 

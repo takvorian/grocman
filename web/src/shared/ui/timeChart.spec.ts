@@ -4,7 +4,8 @@ import {
 } from './timeChart';
 
 const AREA = { left: 0, right: 100, top: 0, bottom: 100 };
-const TICKS = { values: 5, dates: 5 };
+const VALUES = { count: 5, decimals: 4 };
+const TICKS = { values: VALUES, dates: 5 };
 let nextId = 0;
 const point = (date: string, value: number, kind: ChartPoint['kind'] = 'regular'): ChartPoint =>
   ({ id: nextId++, date, value, kind, description: [] });
@@ -28,15 +29,20 @@ describe('the geometry of the line chart (W04.9)', () => {
     [0, 7, [0, 2, 4, 6, 8]],
     [120, 980, [0, 200, 400, 600, 800, 1000]],
   ])('W04.9: round values enclose %d to %d, without the noise of the arithmetic', (low, high, expected) => {
-    expect(valueTicks(low, high, 5)).toEqual(expected);
+    expect(valueTicks(low, high, VALUES)).toEqual(expected);
   });
 
   it('W04.9: a single value stands between ticks; prices never lead to an axis below 0', () => {
-    const ticks = valueTicks(2, 2, 5);
+    const ticks = valueTicks(2, 2, VALUES);
     expect(ticks[0]).toBeLessThan(2);
     expect(ticks.at(-1)).toBeGreaterThan(2);
-    expect(valueTicks(0, 0, 5)[0]).toBe(0);
-    expect(valueTicks(-3, -3, 5)[0]).toBeLessThan(-3);
+    expect(valueTicks(0, 0, VALUES)[0]).toBe(0);
+    expect(valueTicks(-3, -3, VALUES)[0]).toBeLessThan(-3);
+  });
+
+  it('W04.9: steps are never finer than what is shown, or two ticks would have the same text', () => {
+    expect(valueTicks(0.0003, 0.0004, VALUES)).toEqual([0.0003, 0.0004]);
+    expect(valueTicks(0.0004, 0.0004, VALUES)).toEqual([0.0003, 0.0004, 0.0005]);
   });
 
   it('W04.9: a short time has days as ticks, a longer one the first days of months, never more than fit', () => {
