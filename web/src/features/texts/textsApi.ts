@@ -1,6 +1,6 @@
 import {
-  api, call, callForText, ErrorCode, requestTimeout, type ApiError, type LanguageDetailsResponse,
-  type LanguageProgressResponse, type TextImportResponse, type TextKeyResponse, type TextResponse,
+  api, call, callForText, requestTimeout, type ImportTextsData, type LanguageDetailsResponse, type LanguageProgressResponse,
+  type TextAreaResponse, type TextImportResponse, type TextKeyResponse, type TextResponse,
 } from '@/api';
 import { MAX_PAGE_SIZE } from '@/shared/list';
 
@@ -29,6 +29,11 @@ export async function languageProgress(): Promise<LanguageProgressResponse[]> {
   return (await call(api.languageProgress())).content;
 }
 
+/** W25.1: the areas (second key segments) of each surface, for the filter. */
+export function textAreas(): Promise<TextAreaResponse[]> {
+  return call(api.listTextAreas());
+}
+
 /** W25.1: one entry of a key, after a 409: the cell as it is now (`undefined` when the key is gone). */
 export async function currentText(key: string, language: string): Promise<TextResponse | undefined> {
   const page = await call(api.listTexts({ query: { search: key, language: [language], size: MAX_PAGE_SIZE } }));
@@ -41,21 +46,6 @@ export async function saveText(entry: TextResponse, text: string): Promise<TextR
   const { texts } = await call(api.saveTexts({ body: { texts: [{ key: entry.key, language: entry.language, text,
     ...(entry.version === undefined ? {} : { version: entry.version }) }] } }));
   return texts[0] ?? entry;
-}
-
-/** The field of an entry's version in a save, `texts[0].version`. */
-const VERSION_FIELD = /^texts\[\d+\]\.version$/;
-/** The field error code of a missing value (server `ErrorCodes.FIELD_REQUIRED`). */
-const REQUIRED_CODE = 'REQUIRED';
-
-/**
- * W25.1, API-C-6: a save refused because someone else changed the text meanwhile. Besides 409, the server answers a
- * text that was missing when read but exists now (someone filled it) with 400 and `REQUIRED` on the entry's
- * `version` (no version was sent): the same situation, shown the same way.
- */
-export function isTextConflict(error: ApiError): boolean {
-  return error.code === ErrorCode.CONCURRENT_MODIFICATION || error.fieldErrors.some((fieldError) =>
-    VERSION_FIELD.test(fieldError.field) && fieldError.code === REQUIRED_CODE);
 }
 
 /** W25.2: back to the shipped default; without one the text is removed (status MISSING). */
@@ -73,8 +63,9 @@ export interface ExportedFile {
 }
 
 /** W25.4: the texts of a language as a file, passed through unchanged; the name from `Content-Disposition`. */
-export async function exportTexts(language: string, format: TransferFormat): Promise<ExportedFile> {
-  const { text, response } = await callForText(api.exportTexts({ query: { language, format }, parseAs: 'text',
+export async function exportTexts(language: string, format: TransferFormat, signal: AbortSignal):
+  Promise<ExportedFile> {
+  const { text, response } = await callForText(api.exportTexts({ query: { language, format }, parseAs: 'text', signal,
     headers: requestTimeout(TRANSFER_TIMEOUT_MS) }));
   const named = FILE_NAME.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
   return { fileName: named ?? `texts_${language}.${format}`, content: text,
@@ -94,8 +85,8 @@ export async function importTexts(language: string, file: File): Promise<TextImp
   const bytes = new Uint8Array(await file.arrayBuffer());
   return call(api.importTexts({
     query: { language },
-    // The contract types only the JSON variant of the body; the file is sent as it is, properties or JSON.
-    body: bytes as never,
+    // The contract describes both formats; the generated type knows only the JSON one (one object of strings).
+    body: bytes as unknown as ImportTextsData['body'],
     bodySerializer: null,
     headers: { 'Content-Type': formatOfFile(file) === 'json' ? JSON_TYPE : PROPERTIES_TYPE,
       ...requestTimeout(TRANSFER_TIMEOUT_MS) },

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AccessTokenResponse, MeResponse } from '@/api';
 import { DARK_SCHEME_CLASS } from '@/shared/composables/useColorScheme';
 import { renderApp, settle } from '@/test/app';
+import { onPage, titleShown } from '@/test/events';
 import { jsonResponse, noContent, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 import { installTokenEndpoints, ISSUED_TOKEN, token } from '@/test/usersServer';
 import type * as Uqr from 'uqr';
@@ -70,7 +71,7 @@ function installProfileServer(server: FakeServer, tokens: Map<number, AccessToke
 async function renderProfile(me: MeResponse = ME) {
   const tokens = new Map([[0, [token(21, 'Pixel phone', { lastUsedAt: '2026-12-18T11:04:00Z' })]]]);
   const app = await renderApp('/profile', { user: me, before: (server) => installProfileServer(server, tokens) });
-  await screen.findByRole('rowheader', { name: 'Pixel phone' });
+  await onPage(() => screen.queryByRole('rowheader', { name: 'Pixel phone' }));
   return { ...app, tokens, user: userEvent.setup() };
 }
 
@@ -90,9 +91,14 @@ describe('profile (W23.5)', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /User menu/ }));
     const item = await screen.findByRole('menuitem', { name: 'Profile' });
+    // The end of the navigation itself, not a deadline: the page's module is loaded here for the first time.
+    const arrived = new Promise<void>((resolve) => {
+      router.afterEach(() => resolve());
+    });
     await user.click(within(item).getByText('Profile'));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('profile'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
+    await arrived;
+    expect(router.currentRoute.value.name).toBe('profile');
+    expect(await titleShown('Profile')).toBeInTheDocument();
     expect(document.title).toBe('Profile – GrocMan');
   });
 
@@ -111,13 +117,45 @@ describe('profile (W23.5)', () => {
       expect(screen.getByRole('button', { name: 'User menu of Alex' })).toBeInTheDocument();
     });
 
+  it('M1-W0 (6) Q-I18N-3, W23.5: after a language switch a server field message is not shown in the old language',
+    async () => {
+      const { server, user } = await renderProfile();
+      server.on('PATCH', '/api/v1/me', async (request) => {
+        const body = await request.clone().json() as Record<string, unknown>;
+        return body.email === 'not-an-address'
+          ? problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors: [{ field: 'email', code: 'EMAIL',
+            message: 'This is not a valid e-mail address.' }] })
+          : jsonResponse({ ...server.user, language: body.language, version: (server.user?.version ?? 0) + 1 });
+      });
+      const email = within(section('Personal data')).getByLabelText('E-mail');
+      await user.clear(email);
+      await user.type(email, 'not-an-address');
+      await user.click(within(section('Personal data')).getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(email).toHaveAccessibleDescription('This is not a valid e-mail address.'));
+
+      await user.click(within(section('Language and display')).getByRole('radio', { name: 'Deutsch' }));
+      expect(await titleShown('Profil')).toBeInTheDocument();
+      const translated = within(section('Persönliche Daten')).getByLabelText('E-Mail');
+      expect(translated).toHaveValue('not-an-address');
+      expect(translated).toHaveAttribute('aria-invalid', 'true'); // still marked
+      expect(translated).toHaveAccessibleDescription('Bitte prüfen Sie diese Eingabe und speichern Sie erneut.');
+      expect(screen.queryByText('This is not a valid e-mail address.')).toBeNull();
+      expect(screen.getByText('Bitte korrigieren Sie die markierten Felder.')).toBeInTheDocument();
+
+      await user.click(within(section('Sprache und Darstellung')).getByRole('radio', { name: 'English' }));
+      expect(await titleShown('Profile')).toBeInTheDocument();
+      // back in the language of the answer, the server's own text is shown again
+      expect(within(section('Personal data')).getByLabelText('E-mail'))
+        .toHaveAccessibleDescription('This is not a valid e-mail address.');
+    });
+
   it('W23.5, W00.3: the language switches at once and is stored; input typed before stays and its save is no conflict',
     async () => {
       const { server, user } = await renderProfile();
       await user.type(within(section('Personal data')).getByLabelText('Display name'), '!');
       const display = section('Language and display');
       await user.click(within(display).getByRole('radio', { name: 'Deutsch' }));
-      expect(await screen.findByRole('heading', { level: 1, name: 'Profil' })).toBeInTheDocument();
+      expect(await titleShown('Profil')).toBeInTheDocument();
       expect(await server.requestsTo('PATCH', '/api/v1/me')[0]?.json()).toEqual({ language: 'de', version: 3 });
       const personal = section('Persönliche Daten');
       expect(within(personal).getByLabelText('Anzeigename')).toHaveValue('Alex Example!');
@@ -143,7 +181,7 @@ describe('profile (W23.5)', () => {
       expect(within(password).getByText('Please fill in this field.')).toBeInTheDocument();
 
       await user.click(within(section('Language and display')).getByRole('radio', { name: 'Deutsch' }));
-      expect(await screen.findByRole('heading', { level: 1, name: 'Profil' })).toBeInTheDocument();
+      expect(await titleShown('Profil')).toBeInTheDocument();
       await vi.waitFor(() => expect(server.requestsTo('PATCH', '/api/v1/me')).toHaveLength(1));
       const translatedPersonal = section('Persönliche Daten');
       const name = within(translatedPersonal).getByLabelText('Anzeigename');

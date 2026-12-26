@@ -12,6 +12,8 @@ import de.tiktak.grocman.core.security.UnlockAvailability
 import de.tiktak.grocman.core.security.UnlockOutcome
 import de.tiktak.grocman.core.security.UnlockProblem
 import de.tiktak.grocman.core.security.UnlockPromptTexts
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -19,8 +21,10 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.flow.update
 
 /** A clock the test moves forward (A00.11 lock times). */
 class FakeClock(start: Long = 1_000_000L) : MonotonicClock {
@@ -34,14 +38,37 @@ class FakeClock(start: Long = 1_000_000L) : MonotonicClock {
 
     override fun elapsedMillis(): Long = now
 
+    private val sleeping = MutableStateFlow(0)
+
+    /** For every sleeper the time it last found too early; a sleeper whose time has come stays unsettled until it left. */
+    private val foundTooEarly = ConcurrentHashMap<Any, Long>()
+
     /** Wakes when the test has moved the clock far enough. */
     override suspend fun sleep(millis: Long) {
         val until = now + millis
-        time.first { it >= until }
+        val sleeper = Any()
+        foundTooEarly[sleeper] = NOT_YET
+        sleeping.update { it + 1 }
+        try {
+            time.first { current -> (current >= until).also { due -> if (!due) foundTooEarly[sleeper] = current } }
+        } finally {
+            foundTooEarly.remove(sleeper)
+            sleeping.update { it - 1 }
+        }
     }
+
+    /** Waits until exactly [count] coroutines sleep on this clock: a timer has been started, or stopped. */
+    suspend fun awaitSleepers(count: Int) = eventually { sleeping.first { it == count } }
+
+    /** Waits until every sleeper has seen the current time: those still asleep are asleep because it is too early. */
+    suspend fun awaitSettled() = awaitCondition { foundTooEarly.values.all { it == now } }
 
     fun advanceMinutes(minutes: Long) {
         now += minutes * 60_000L
+    }
+
+    private companion object {
+        const val NOT_YET = Long.MIN_VALUE
     }
 }
 
@@ -49,14 +76,24 @@ class FakeClock(start: Long = 1_000_000L) : MonotonicClock {
 class FakeAppVisibility : AppVisibility {
     private val events = MutableSharedFlow<Visibility>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    override fun changes(): Flow<Visibility> = events
+    private val sent = AtomicInteger()
+    private val handled = AtomicInteger()
 
-    fun background() {
-        events.tryEmit(Visibility.BACKGROUND)
+    override fun changes(): Flow<Visibility> = events.transform { change ->
+        emit(change)
+        handled.incrementAndGet()
     }
 
-    fun foreground() {
-        events.tryEmit(Visibility.FOREGROUND)
+    fun background() = send(Visibility.BACKGROUND)
+
+    fun foreground() = send(Visibility.FOREGROUND)
+
+    /** Waits until the session manager has decided about every change sent so far. */
+    suspend fun awaitHandled() = awaitCondition { handled.get() == sent.get() }
+
+    private fun send(change: Visibility) {
+        sent.incrementAndGet()
+        events.tryEmit(change)
     }
 }
 

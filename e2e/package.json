@@ -1,0 +1,29 @@
+{
+  "name": "grocman-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "eslint-plugin-playwright": "2.12.3",
+    "pdfjs-dist": "6.5.438",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "lint": "eslint . --max-warnings 0",
+    "test:lint": "node --test eslint/rules.test.js",
+    "typecheck": "tsc",
+    "check:dependencies": "node scripts/check-licences.mjs",
+    "check:tests": "playwright test --list",
+    "check": "npm run check:dependencies && npm run lint && npm run test:lint && npm run typecheck && npm run check:tests"
+  }
+}

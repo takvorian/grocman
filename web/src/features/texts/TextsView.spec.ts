@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
-import { withPermissions, type FakeServer } from '@/test/fakeServer';
+import { onPage, pageBecomes, routeIs, titleShown } from '@/test/events';
+import { jsonResponse, problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { installTextsBackend, SERVER_REFUSED, TEXTS_PATH, type TextsBackend } from '@/test/textsServer';
 
 const WAIT = { timeout: 4000 };
@@ -18,8 +19,8 @@ async function renderTexts(options: AppOptions & { setUp?: (backend: TextsBacken
       options.before?.(server);
     },
   });
-  await screen.findByRole('table', { name: 'Texts' }, WAIT);
-  await vi.waitFor(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThan(0), WAIT);
+  await onPage(() => screen.queryByRole('table', { name: 'Texts' }));
+  await pageBecomes(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThan(0));
   return { ...app, backend: backend as TextsBackend, user: userEvent.setup({ delay: null }) };
 }
 
@@ -43,6 +44,21 @@ function holdSaves(server: FakeServer, backend: TextsBackend): () => void {
   return () => waiting.splice(0).forEach((resolve) => {
     resolve();
   });
+}
+
+/** Switches the language in the header, as the user does. */
+function languageSwitch(server: FakeServer, user: ReturnType<typeof userEvent.setup>):
+  (name: 'Deutsch' | 'English') => Promise<void> {
+  server.on('PATCH', '/api/v1/me', async (request) => {
+    const { language } = await request.json() as { language: string };
+    server.user = { ...withPermissions('SETTINGS_ADMIN'), language, version: (server.user?.version ?? 0) + 1 };
+    return jsonResponse(server.user);
+  });
+  return async (name) => {
+    await user.click(screen.getByRole('radio', { name }));
+    await onPage(() => screen.queryByRole('heading', { level: 1,
+      name: name === 'Deutsch' ? 'Sprachen & Texte' : 'Languages & texts' }));
+  };
 }
 
 function textField(key: string, language: string): HTMLElement {
@@ -102,12 +118,40 @@ describe('W25 text table', () => {
       .toEqual(['web.nav.shopping']), WAIT);
     await user.selectOptions(screen.getByLabelText('Changed texts'), 'All');
     expect(screen.getByLabelText('Missing texts').querySelectorAll('option')).toHaveLength(2);
-    await user.type(screen.getByLabelText('Area (second part of the key, exactly as in the key, e.g. login)'), 'nav');
+    await user.selectOptions(screen.getByLabelText('Area'), 'nav');
     await vi.waitFor(() => expect(lastQuery(server).get('area')).toBe('nav'), WAIT);
     await user.type(screen.getByLabelText('Search in key and text'), 'Bestand');
     await vi.waitFor(() => expect(lastQuery(server).get('search')).toBe('Bestand'), WAIT);
     await vi.waitFor(() => expect(screen.getAllByRole('rowheader').map((head) => head.textContent.trim()))
       .toEqual(['web.nav.stock']), WAIT);
+  });
+
+  it('M1-W0b (A2) W25, W25.1: the areas come from the server, each once, and only those of the chosen surface', async () => {
+    const { user, server } = await renderTexts({ setUp: (backend) => {
+      backend.put('android.nav.stock', 'en', 'Stock', 'Stock');
+    } });
+    const areas = () => [...screen.getByLabelText('Area').querySelectorAll('option')]
+      .map((option) => option.textContent.trim());
+    await vi.waitFor(() => expect(areas()).toEqual(['All', 'demo', 'list', 'mail', 'nav', 'texts']), WAIT);
+    expect(server.requestsTo('GET', `${TEXTS_PATH}/areas`)).toHaveLength(1);
+    await user.selectOptions(screen.getByLabelText('Area'), 'texts');
+    await vi.waitFor(() => expect(lastQuery(server).get('area')).toBe('texts'), WAIT);
+    await user.selectOptions(screen.getByLabelText('Surface'), 'App');
+    await vi.waitFor(() => expect(areas()).toEqual(['All', 'demo', 'nav']), WAIT);
+    // an area the surface does not have is taken back, not sent
+    await vi.waitFor(() => expect(lastQuery(server).has('area')).toBe(false), WAIT);
+    expect(lastQuery(server).get('scope')).toBe('android');
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W25.2: why a reset failed follows a language switch', async () => {
+    const { user, server } = await renderTexts();
+    server.on('POST', `${TEXTS_PATH}/reset`, () => problemResponse(422, 'RULE', 'An English reason.'));
+    await user.click(screen.getByRole('button', { name: 'Reset web.nav.shopping in Deutsch' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Reset' }));
+    expect(await screen.findByText('An English reason.')).toBeInTheDocument();
+    await languageSwitch(server, user)('Deutsch');
+    expect(screen.queryByText('An English reason.')).toBeNull();
+    expect(screen.getByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte versuchen Sie es erneut, um sie zu sehen.')).toBeInTheDocument();
   });
 
   it('W25.1, Q-UX-2: the shown languages are the column choice; hiding one asks only for the others, English stays',
@@ -365,7 +409,7 @@ describe('W25 text table', () => {
       await user.clear(field);
       await user.type(field, 'Words & tongues');
       await user.keyboard('{Control>}{Enter}{/Control}');
-      expect(await screen.findByRole('heading', { level: 1, name: 'Words & tongues' }, WAIT)).toBeInTheDocument();
+      expect(await titleShown('Words & tongues')).toBeInTheDocument();
       // a text change reloads the texts (conditionally), not the languages
       const after = server.requestsTo('GET', '/api/v1/i18n/en');
       expect(after).toHaveLength(textRequests + 1);
@@ -386,7 +430,7 @@ describe('W25 text table', () => {
     const navigation = screen.getByRole('navigation', { name: 'Languages and texts' });
     expect(within(navigation).getByRole('link', { name: 'Texts' })).toHaveAttribute('aria-current', 'page');
     await user.click(within(navigation).getByRole('link', { name: 'Languages' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsTextsLanguages'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsTextsLanguages'));
   });
 });
 
@@ -437,6 +481,50 @@ describe('W25 text table: editing while the server answers', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(backend.texts.get('web.nav.stock')?.get('de')?.text).toBe('Bestand!');
   });
+
+  it('M1-W0 (6) Q-I18N-3: the own and the server\'s messages of a cell follow a language switch, there and back', async () => {
+    const { server, user } = await renderTexts();
+    const switchTo = languageSwitch(server, user);
+    const german = (): HTMLElement => screen.getByRole('textbox', { name: /web\.nav\.stock/ });
+
+    await user.click(editButton('web.nav.stock', 'Deutsch'));
+    await user.clear(german());
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(german()).toHaveAccessibleDescription(/Please fill in this field\./));
+    await switchTo('Deutsch');
+    expect(german()).toHaveAccessibleDescription(/Bitte füllen Sie dieses Feld aus\./);
+    await switchTo('English');
+    expect(german()).toHaveAccessibleDescription(/Please fill in this field\./);
+
+    await user.type(german(), SERVER_REFUSED);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(german()).toHaveAccessibleDescription(/The text contains characters/));
+    await switchTo('Deutsch');
+    expect(german()).toHaveAttribute('aria-invalid', 'true');
+    expect(german()).toHaveAccessibleDescription(/Bitte prüfen Sie diese Eingabe und speichern Sie erneut\./);
+    expect(screen.queryByText(/The text contains characters/)).toBeNull();
+    await switchTo('English');
+    expect(german()).toHaveAccessibleDescription(/The text contains characters/);
+  });
+
+  it('M1-W0 (6) Q-I18N-3: a switch while a cell is saved: its message is in the language the save was sent in',
+    async () => {
+      const { server, user, backend } = await renderTexts();
+      const switchTo = languageSwitch(server, user);
+      const release = holdSaves(server, backend);
+      const german = (): HTMLElement => screen.getByRole('textbox', { name: /web\.nav\.stock/ });
+      await user.click(editButton('web.nav.stock', 'Deutsch'));
+      await user.type(german(), SERVER_REFUSED);
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', TEXTS_PATH)).toHaveLength(1));
+      await switchTo('Deutsch');
+      release();
+      await vi.waitFor(() => expect(german())
+        .toHaveAccessibleDescription(/Bitte prüfen Sie diese Eingabe und speichern Sie erneut\./));
+      expect(screen.queryByText(/The text contains characters/)).toBeNull();
+      await switchTo('English');
+      expect(german()).toHaveAccessibleDescription(/The text contains characters/);
+    });
 
   it('W00.7: leaving while a save runs that is then refused asks about the text that really was not saved',
     async () => {
@@ -555,9 +643,9 @@ describe('W25 text table: editing while the server answers', () => {
     const { user } = await renderTexts({ setUp: (backend) => {
       backend.put('web.texts.title', 'en', 'Our words', 'Languages & texts');
     } });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Our words' })).toBeInTheDocument();
+    expect(await titleShown('Our words')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reset web.texts.title in English' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Reset' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Languages & texts' }, WAIT)).toBeInTheDocument();
+    expect(await titleShown('Languages & texts')).toBeInTheDocument();
   });
 });

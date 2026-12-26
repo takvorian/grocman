@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "settings")
 public class MySettingsController {
 
-
     private final SettingsAdministration administration;
     private final ViewStateService views;
     private final SettingsMapper mapper;
@@ -51,7 +50,8 @@ public class MySettingsController {
 
     @PutMapping("/settings")
     @AuthenticatedEndpoint
-    @Operation(summary = "Change several of the user's own settings, all or nothing, with the version read with each")
+    @Operation(summary = "Change several of the user's own settings, all or nothing, with the version read with each",
+            description = SettingsUpdateRequest.ERRORS)
     public List<SettingResponse> changeMySettings(@Valid @RequestBody SettingsUpdateRequest request) {
         return mapper.toResponses(administration.changeUserSettings(mapper.toChanges(request)));
     }
@@ -75,7 +75,6 @@ public class MySettingsController {
                 : Long.valueOf(OptimisticLocking.requestedVersion(request.version(), ifMatch));
         return mapper.toViewResponse(views.put(viewKey, request.content(), version));
     }
-
 
     @DeleteMapping("/views/{viewKey}")
     @AuthenticatedEndpoint

@@ -12,8 +12,15 @@ class AppLock(private val clock: MonotonicClock) {
 
     private val keepUnlockedHolders = AtomicInteger()
 
+    /** Whether the app is in the background, also while a phase does not count ([onBackground]). */
+    var isInBackground = false
+        private set
+
     @Volatile
     private var backgroundSince: Long? = null
+
+    /** The least time this background phase must last before it locks ([onAuthenticated]). */
+    private var leastMillis = 0L
 
     /** Whether a screen currently forbids re-locking. */
     val isKeptUnlocked: Boolean get() = keepUnlockedHolders.get() > 0
@@ -38,8 +45,22 @@ class AppLock(private val clock: MonotonicClock) {
 
     /** The app went to the background; [tokenInMemory] says whether it is unlocked (N3: only then the time counts always). */
     fun onBackground(tokenInMemory: Boolean) {
+        isInBackground = true
+        leastMillis = 0L
         val causedByUnlockDialog = runningPrompts.get() > 0 && !tokenInMemory
         backgroundSince = if (causedByUnlockDialog) null else clock.elapsedMillis()
+    }
+
+    /**
+     * The user has confirmed the unlock dialog, to open the token or to switch unlocking on. If that happened in the background (the PIN screen of Android 11+), the return usually
+     * follows at once and must not lock again (N3). But the user may leave from there without returning: the absence
+     * counts from now on, and locks at the earliest after [RETURN_GRACE_MILLIS], also with "immediately".
+     */
+    fun onAuthenticated() {
+        if (isInBackground) {
+            backgroundSince = clock.elapsedMillis()
+            leastMillis = RETURN_GRACE_MILLIS
+        }
     }
 
     /**
@@ -49,22 +70,33 @@ class AppLock(private val clock: MonotonicClock) {
     fun shouldLockOnReturn(unlockEnabled: Boolean, delay: LockDelay): Boolean {
         val due = isLockDue(unlockEnabled, delay)
         backgroundSince = null
+        isInBackground = false
         return due
     }
 
     /** While in the background: whether the delay has passed, so that the token must leave memory now (H4). */
     fun isLockDue(unlockEnabled: Boolean, delay: LockDelay): Boolean {
         val since = backgroundSince ?: return false
-        return unlockEnabled && !isKeptUnlocked && clock.elapsedMillis() - since >= delay.millis
+        return unlockEnabled && !isKeptUnlocked && clock.elapsedMillis() - since >= requiredMillis(delay)
     }
 
-    /** Waits until [delay] after going to the background; the caller checks [isLockDue] afterwards (H4). */
-    suspend fun awaitDelay(delay: LockDelay) = clock.sleep(delay.millis)
+    /** Waits until [delay] has passed since the app left; the caller checks [isLockDue] afterwards (H4). */
+    suspend fun awaitDelay(delay: LockDelay) {
+        val since = backgroundSince ?: return
+        clock.sleep(maxOf(0L, since + requiredMillis(delay) - clock.elapsedMillis()))
+    }
+
+    private fun requiredMillis(delay: LockDelay) = maxOf(delay.millis, leastMillis)
 
     /** Keeps the app unlocked until [KeepUnlocked.release] (A00.11: cooking, shopping list). */
     fun keepUnlocked(): KeepUnlocked {
         keepUnlockedHolders.incrementAndGet()
         return KeepUnlocked { keepUnlockedHolders.decrementAndGet() }
+    }
+
+    companion object {
+        /** Time for the PIN screen to close and the app to come back. */
+        const val RETURN_GRACE_MILLIS = 10_000L
     }
 
     /** A claim to stay unlocked; release exactly once. */

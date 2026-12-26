@@ -1,0 +1,110 @@
+package de.tiktak.grocman.masterdata.domain;
+
+import de.tiktak.grocman.common.domain.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A barcode of a product with the content of its package (FM-P-4). A code belongs to one product
+ * ({@link BarcodeCodes#key}, unique in the database); the product never changes. The conversion "1 purchase unit =
+ * content" is kept by {@link BarcodeConversions}.
+ */
+@Entity
+public class ProductBarcode extends BaseEntity {
+
+    /** Longest note (column {@code note}). */
+    public static final int NOTE_MAX_LENGTH = 500;
+    private static final int PRICE_PRECISION = 12;
+    private static final int PRICE_SCALE = 4;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "product_id", nullable = false, updatable = false)
+    private Product product;
+
+    @Column(nullable = false, length = BarcodeCodes.MAX_LENGTH)
+    private String barcode;
+
+    @Column(nullable = false, length = BarcodeCodes.MAX_LENGTH)
+    private String normalizedBarcode;
+
+    /** Set exactly when {@code unit} is. */
+    @Column(precision = 15, scale = UnitConverter.AMOUNT_SCALE)
+    private @Nullable BigDecimal amount;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "unit_id")
+    private @Nullable Unit unit;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "store_id")
+    private @Nullable Store store;
+
+    @Column(precision = PRICE_PRECISION, scale = PRICE_SCALE)
+    private @Nullable BigDecimal lastPrice;
+
+    @Column(length = NOTE_MAX_LENGTH)
+    private @Nullable String note;
+
+    protected ProductBarcode() {
+    }
+
+    /** A new barcode; the draft and its references have been checked. */
+    ProductBarcode(Product product, BarcodeDraft draft, @Nullable Unit unit, @Nullable Store store) {
+        this.product = product;
+        store(draft, unit, store);
+    }
+
+    /** Replaces everything but the product. */
+    void change(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore) {
+        store(draft, newUnit, newStore);
+    }
+
+    private void store(BarcodeDraft draft, @Nullable Unit newUnit, @Nullable Store newStore) {
+        barcode = BarcodeCodes.stored(draft.barcode());
+        normalizedBarcode = BarcodeCodes.key(draft.barcode());
+        amount = StoredAmount.of(draft.amount());
+        unit = newUnit;
+        store = newStore;
+        lastPrice = draft.lastPrice() == null ? null
+                : draft.lastPrice().setScale(PRICE_SCALE, RoundingMode.UNNECESSARY);
+        note = OrderedRecord.optionalText(draft.note());
+    }
+
+    public Product getProduct() {
+        return product;
+    }
+
+    public String getBarcode() {
+        return barcode;
+    }
+
+    public String getNormalizedBarcode() {
+        return normalizedBarcode;
+    }
+
+    public @Nullable BigDecimal getAmount() {
+        return amount;
+    }
+
+    public @Nullable Unit getUnit() {
+        return unit;
+    }
+
+    public @Nullable Store getStore() {
+        return store;
+    }
+
+    public @Nullable BigDecimal getLastPrice() {
+        return lastPrice;
+    }
+
+    public @Nullable String getNote() {
+        return note;
+    }
+}

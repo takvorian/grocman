@@ -12,6 +12,7 @@ import archfixture.MisplacedConfig;
 import archfixture.SystemTimeUser;
 import archfixture.api.CustomErrorController;
 import archfixture.api.EndpointAccess;
+import archfixture.api.ListEndpoints;
 import archfixture.api.InvalidRequests;
 import archfixture.api.ResponseStatuses;
 import archfixture.api.SessionOnlyEndpoints;
@@ -38,6 +39,8 @@ import archfixture.nativesql.RawStatementUser;
 import archfixture.nativesql.SqlRestrictionEntity;
 import archfixture.persistence.BulkUpdateRepository;
 import archfixture.persistence.EntityManagerBulkUpdates;
+import archfixture.persistence.FinalEntity;
+import archfixture.persistence.FinalMethodEntities;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -55,6 +58,8 @@ import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.library.GeneralCodingRules;
+import de.tiktak.grocman.common.api.PageQuery;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.common.validation.Amount;
 import de.tiktak.grocman.common.validation.Factor;
 import de.tiktak.grocman.common.validation.Price;
@@ -62,6 +67,8 @@ import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import de.tiktak.grocman.security.domain.RequiresPermission;
+import jakarta.persistence.Entity;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.validation.Valid;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.AnnotatedArrayType;
@@ -111,7 +118,8 @@ class ArchitectureTest {
 
     /** Business modules; {@code common} is not listed: every module may use it, it uses none. */
     static final List<String> MODULES = List.of("security", "setting", "i18n", "key", "file",
-            "delivery");
+            "delivery", "masterdata", "label",
+            "barcode");
 
     private static final String ROOT = "de.tiktak.grocman";
     private static final String COMMON = "common";
@@ -358,6 +366,32 @@ class ArchitectureTest {
         assertThat(violations(NO_TRANSACTIONAL_METHODS_IN_API, TransactionalController.class)).isEqualTo(2);
         assertThat(NO_JTA_TRANSACTIONAL.evaluate(importClasses(TransactionalController.class)).hasViolation())
                 .isTrue();
+    }
+
+    // --- Entities ------------------------------------------------------------------------------------------------
+
+    private static final DescribedPredicate<JavaClass> ENTITY = DescribedPredicate.describe("an entity or its base",
+            type -> type.isAnnotatedWith(Entity.class) || type.isAnnotatedWith(MappedSuperclass.class));
+    /**
+     * A lazy reference is a proxy, a generated subclass. Hibernate builds none for a final class or a final getter or
+     * setter: every reference is then loaded at once, one statement per row of a list. Any other final method would run
+     * on the proxy itself and change its empty fields instead of the entity.
+     */
+    private static final ArchRule PROXYABLE_ENTITIES = CompositeArchRule
+            .of(classes().that(ENTITY).should().notHaveModifier(JavaModifier.FINAL))
+            .and(methods().that().areDeclaredInClassesThat(ENTITY).and().areNotPrivate().and().areNotStatic()
+                    .should().notBeFinal());
+
+    @Test
+    void entities_canBeProxied() {
+        PROXYABLE_ENTITIES.check(CLASSES);
+    }
+
+    @Test
+    void entityRule_detectsFinalClassesAndMethods() {
+        assertThat(violations(PROXYABLE_ENTITIES, FinalEntity.class)).isEqualTo(1);
+        assertThat(violations(PROXYABLE_ENTITIES, FinalMethodEntities.Base.class, FinalMethodEntities.Concrete.class))
+                .isEqualTo(2);
     }
 
     // --- Bulk updates (Q-SEC-10, Q-NF-2, L4) --------------------------------------------------------------------
@@ -658,6 +692,39 @@ class ArchitectureTest {
     void endpointAccessRule_detectsMissingDoubleAndUnlistedRules() {
         assertThat(violations(ENDPOINTS_DECLARE_THEIR_ACCESS, EndpointAccess.class, CustomErrorController.class))
                 .isEqualTo(6);
+    }
+
+    // --- Sortable fields (API-C-4, M1-B0 (3)) ---------------------------------------------------------------------
+
+    /**
+     * A list endpoint names its sort properties in {@link SortableFields}, the one source of the check
+     * ({@code Paging.toPageable}) and of the documentation; the annotation belongs to nothing else.
+     */
+    private static final ArchRule LIST_ENDPOINTS_DECLARE_SORTABLE_FIELDS = methods()
+            .that(DescribedPredicate.describe("are endpoints or declare sortable fields", method ->
+                    method.isMetaAnnotatedWith(RequestMapping.class) || method.isAnnotatedWith(SortableFields.class)))
+            .should(new ArchCondition<JavaMethod>("declare @SortableFields exactly when they are endpoints taking a "
+                    + "PageQuery") {
+                @Override
+                public void check(JavaMethod method, ConditionEvents events) {
+                    boolean paged = method.isMetaAnnotatedWith(RequestMapping.class) && method.getRawParameterTypes()
+                            .stream().anyMatch(type -> type.isEquivalentTo(PageQuery.class));
+                    if (paged != method.isAnnotatedWith(SortableFields.class)) {
+                        events.add(SimpleConditionEvent.violated(method, method.getFullName() + (paged
+                                ? " takes a PageQuery without @SortableFields"
+                                : " declares @SortableFields but is no endpoint taking a PageQuery")));
+                    }
+                }
+            });
+
+    @Test
+    void listEndpoints_declareTheirSortableFields() {
+        LIST_ENDPOINTS_DECLARE_SORTABLE_FIELDS.check(CLASSES);
+    }
+
+    @Test
+    void sortableFieldsRule_detectsMissingAndMisplacedAnnotations() {
+        assertThat(violations(LIST_ENDPOINTS_DECLARE_SORTABLE_FIELDS, ListEndpoints.class)).isEqualTo(3);
     }
 
     /**

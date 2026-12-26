@@ -1,0 +1,16 @@
+{
+  "product": {
+    "title": "Oat drink {barcode}",
+    "brand": "Example Farm",
+    "size": "1 l",
+    "page": "https://products.example.org/{barcode}",
+    "nutrients": {
+      "energyKcal": 46,
+      "fat": 1.5,
+      "carbohydrates": 6.8,
+      "sugar": 3.3,
+      "protein": 1.1,
+      "salt": 0.1
+    }
+  }
+}

@@ -129,6 +129,12 @@ Containervariable. Bei MariaDB hängt die App `useServerPrepStmts=true` an `GROC
 oder Backslash-Bytes das `max_allowed_packet` des Servers überschreiten und scheitern, und die App meldet beim Start
 eine Warnung.
 
+Betrieben wird GrocMan mit MariaDB (so liefert es die Compose-Datei) oder PostgreSQL; gegen beide laufen alle
+Integrationstests. H2, die Datenbank im Speicher des Profils `dev`, ist nur für Tests und Entwicklung gedacht: Ihre
+Fremdschlüssel sehen die noch nicht festgeschriebenen Zeilen einer gleichzeitig laufenden Transaktion nicht, sodass
+zwei gleichzeitige Änderungen einen Verweis auf einen gelöschten Datensatz hinterlassen können, den MariaDB und
+PostgreSQL ablehnen.
+
 Der Test-Stack `deploy/docker-compose.dev.yml` verwendet feste Entwicklungs-Zugangsdaten. Seine einzigen Variablen
 sind `GROCMAN_DEV_HTTP_PORT` (Standard `18080`), `GROCMAN_DEV_ADMINER_PORT` (`18081`), `GROCMAN_DEV_MAILPIT_PORT`
 (`18025`) und `GROCMAN_INSTALL_LANGUAGE`. Er übergibt der App `GROCMAN_SMTP_HOST` und `GROCMAN_SMTP_PORT` (Mailpit);
@@ -152,6 +158,73 @@ GrocMan selbst spricht einfaches HTTP. Für den Zugriff von außerhalb des Heimn
 davorsetzen (z. B. `https://grocman.example.org`) und `GROCMAN_FORWARD_HEADERS_STRATEGY=native` setzen, damit die App
 die ursprüngliche Adresse und das Protokoll aus den `X-Forwarded-*`-Kopfzeilen übernimmt. Ohne Proxy bleibt es bei
 `none`.
+
+### Kamera der Web-Oberfläche
+
+Die Web-Oberfläche liest Barcodes und Etiketten mit der Kamera des Geräts. Browser erlauben eine Kamera nur auf Seiten,
+die über HTTPS oder auf demselben Rechner über `http://localhost` geöffnet wurden. Über einfaches HTTP, den üblichen Fall
+im Heimnetz, fehlt deshalb die Schaltfläche „Mit Kamera scannen“; Tippen und Handscanner funktionieren überall. Um die
+Kamera zu verwenden, setzen Sie einen Reverse Proxy mit einem Zertifikat, dem das Gerät vertraut, vor GrocMan (siehe
+oben) und öffnen Sie die Web-Oberfläche über dessen Adresse. Der Proxy darf die Kamera nicht mit einem Header
+`Permissions-Policy` verbieten. Das Bild bleibt im Browser: Nichts davon wird gespeichert oder an einen Server gesendet.
+Die Android-App wird mit einem eigenen Scanner scannen und hängt nicht davon ab.
+
+### Barcode-Suche
+
+Wird ein neues Produkt über einen Barcode angelegt, fragt der Server nacheinander Barcode-Dienste nach Name, Marke,
+Inhalt, Kategorie, Nährwerten und einem Bild. Verwaltet werden die Dienste mit der Berechtigung, Einstellungen zu
+ändern, auf der Seite „Einstellungen → Barcode-Suche“ oder über die REST-Ressource `/api/v1/barcode-providers`. Soll
+der Server nichts ins Internet senden, deaktiviere alle Dienste: Produkte werden dann von Hand angelegt.
+
+- **Die Seite:** Die Liste zeigt die Dienste in der Reihenfolge, in der sie gefragt werden. Ändere sie durch Ziehen,
+  mit den Pfeilschaltflächen oder mit der Tastatur: Leertaste auf dem Griff, Pfeiltasten, Leertaste. Das Menü einer
+  Zeile testet, aktiviert und deaktiviert einen Dienst und löscht einen eigenen; ein Klick auf den Namen öffnet seine
+  Einstellungen.
+- **Test mit Barcode:** Der Test fragt den Dienst mit seinen gespeicherten Einstellungen, auch wenn er inaktiv ist.
+  Speichere Änderungen, bevor du sie testest.
+- **Zugangsdaten:** Ein gespeicherter Schlüssel oder Wert einer Kopfzeile wird nie angezeigt, nur „Gespeichert“. „Ändern“
+  ersetzt ihn, „Entfernen“ löscht den Schlüssel; beides gilt, sobald du speicherst. Der Wert einer
+  Kopfzeile wird mit ihr gelöscht. Benennst du eine Kopfzeile um, gib ihren Wert neu ein; erhält sie den Namen einer
+  entfernten, übernimmt sie deren gespeicherten Wert.
+
+- **Mitgelieferte Dienste:** Open Food Facts, Open Beauty Facts, Open Products Facts und Open Pet Food Facts, alle
+  aktiv, ohne Schlüssel. Sie lassen sich deaktivieren und umsortieren, nicht löschen.
+- **Was ein Dienst erfährt:** den Barcode, die öffentliche Adresse deines Internetanschlusses sowie Name und Version
+  von GrocMan mit einem Kontakt, voreingestellt ist die Adresse des Projekts. Trage beim Dienst einen anderen Kontakt
+  ein, wenn du selbst erreichbar sein willst. Gesendet werden nur EAN- und UPC-Codes mit richtiger Prüfziffer.
+- **Grenzen:** Ein Dienst hat 3 Sekunden Zeit zu antworten, dann wird der nächste gefragt. Open Food Facts erlaubt 15
+  Anfragen pro Minute; GrocMan zählt alle vier Dienste zusammen, sendet nicht mehr und pausiert, wenn ein Dienst darum
+  bittet. Antworten werden 30 Tage aufbewahrt, Fehler nie. Mehrere gleichzeitige Anfragen zum selben Barcode zählen
+  einmal.
+- **Inhalt:** Er wird nur übernommen, wenn der ganze Text verstanden wird, etwa `500 g`, `4 x 125 g` oder
+  `100 g x 4`. Bei einem Bruch (`1/2 l`), einem Bereich (`1-2 kg`) oder einer ungefähren Angabe wird nur der Text
+  gezeigt. Dasselbe gilt für `1.500 g`: Das kann 1,5 g wie auch 1500 g heißen; `1.500 kg` können nur anderthalb sein.
+- **Eigene Dienste:** jeder Dienst, der eine `GET`-Anfrage mit JSON beantwortet: eine Adresse mit `{barcode}`,
+  wahlweise Kopfzeilen der Anfrage und je Wert ein Pfad, etwa `$.product.name` oder `$.items[0].title`. Ein Pfad für den Namen
+  ist nötig. Verlangt der Dienst seinen Schlüssel in der Adresse, schreibe dort `{key}` und gib den Schlüssel getrennt
+  ein. Schreibe den Schlüssel nie in die Adresse selbst: Die Adresse wird angezeigt, der Schlüssel nicht. Schlüssel
+  und Werte der Kopfzeilen werden mit `GROCMAN_SECRET_KEY` verschlüsselt gespeichert; führt die Adresse zu einem anderen
+  Server, müssen sie neu eingegeben werden. Ändert sich `GROCMAN_SECRET_KEY`, zeigt der Dienst, welche
+  Werte fehlen, und wird nicht gefragt, bis du sie neu eingibst; seine anderen Einstellungen lassen sich weiter ändern,
+  und er lässt sich abschalten. Der Test mit einem Barcode zeigt die Rohantwort neben den daraus gelesenen Werten.
+  Schlüssel und Werte der Kopfzeilen erscheinen dort als `***`, auch wenn ein solcher Wert ein gewöhnliches Wort der Antwort
+  ist.
+- **Dienste, die Zugangsdaten wiederholen:** Enthält ein Wert der Antwort den Schlüssel oder den Wert einer Kopfzeile mit
+  Zugangsdaten, lässt die Suche ihn weg; ohne seinen Namen gilt das Produkt als nicht gefunden. Als Kopfzeile
+  mit Zugangsdaten gilt eine, deren Name `auth`, `cookie`, `credential`, `key`, `passwd`, `password`, `pwd`,
+  `secret`, `session`, `signature` oder `token` enthält; jeder Teil ihres Werts zählt, etwa beide Werte eines Cookies.
+  Werte mit weniger als 4 Zeichen werden weder verdeckt noch weggelassen: Verwende keinen so kurzen Wert als Geheimnis.
+- **Welche Adressen erlaubt sind:** Ein eigener Dienst darf im Heimnetz stehen, auch auf demselben Rechner,
+  wenn du dessen Adresse in diesem Netz einträgst. `localhost`, Link-Local-Adressen und die bekannten Adressen,
+  unter denen Cloud-Rechner Zugangsdaten herausgeben, werden nie gefragt. Bilder werden nur aus dem Internet oder vom
+  Server des eigenen Dienstes geladen. Weiterleitungen wird nicht gefolgt; gib die endgültige Adresse ein.
+
+**Lizenzen:** Die Daten der Dienste von Open Food Facts stehen unter der [Open Database License (ODbL)
+1.0](https://opendatacommons.org/licenses/odbl/1-0/), ihre Bilder unter [CC BY-SA
+3.0](https://creativecommons.org/licenses/by-sa/3.0/). GrocMan speichert Dienst, Produktseite und Lizenz beim Produkt
+und bei einem übernommenen Bild; eine Kopie des Produkts behält die Herkunft ihrer Daten. Innerhalb des Haushalts ist
+sonst nichts nötig. Wenn du Daten oder Bilder veröffentlichst, nenne die Quelle und behalte die Lizenz bei. Für eigene
+Dienste gelten deren Nutzungsbedingungen; prüfe, ob sie das Speichern der Daten erlauben.
 
 ## Sicherung
 
@@ -273,6 +346,7 @@ alles. Jeder Befehl eines Jobs läuft auch lokal genauso.
 | Dokumentation | jeder Push, Pull Requests aus Forks | `sh scripts/check-docs.sh` |
 | Sicherungs-Image | jeder Push, Pull Requests aus Forks | baut `deploy/backup` und führt darin `bash deploy/backup/test.sh` aus |
 | Vollständiges Image | jeder Push, Pull Requests aus Forks | `sh scripts/build-image.sh --apk debug` mit JAR, Weboberfläche und Debug-APK, danach `bash scripts/smoke-test-image.sh`: startet es mit einer Datenbank und prüft Health, Weboberfläche mit ihren Headern, Texte, APK-Download und dass die API geschlossen bleibt |
+| Ende-zu-Ende-Tests | jeder Push, Pull Requests aus Forks | `npm run check` in `e2e/`, danach `sh scripts/e2e.sh` gegen das Image des Jobs davor; Bericht und Traces bleiben bei einem Fehler erhalten (siehe [Ende-zu-Ende-Tests](end-to-end-tests.md)) |
 | Signiertes Release-APK | Push auf `main`, Versions-Tag `v*` | Umgebung `release`: `./gradlew assembleRelease` mit dem Signaturschlüssel aus den Secrets; Artefakt `apk-release` |
 | Images veröffentlichen | Push auf `main`, Versions-Tag `v*`, Signaturschlüssel vorhanden | Umgebung `release`: baut das Image mit dem Release-APK, prüft es mit dem Smoke-Test und schiebt `ghcr.io/<owner>/grocman` und `ghcr.io/<owner>/grocman-backup` |
 

@@ -5,6 +5,7 @@ import { defineComponent, h } from 'vue';
 import { defineFeature } from '@/app/features/feature';
 import { textKey } from '@/shared/i18n';
 import { renderApp } from '@/test/app';
+import { routeIs, titleShown } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { generalSettings, installSettingsServer } from '@/test/settings/settingsServer';
 import homeFeature from '@/features/home/feature';
@@ -62,8 +63,8 @@ describe('settings frame (W23.1, Q-SEC-7)', () => {
       await user.click(within(screen.getAllByRole('navigation', { name: 'Navigation' })[0] as HTMLElement)
         .getByRole('link', { name: 'Settings' }));
 
-      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsGeneral'));
-      expect(await screen.findByRole('heading', { name: 'General settings', level: 1 })).toBeInTheDocument();
+      await routeIs(router, (route) => expect(route.name).toBe('settingsGeneral'));
+      expect(await titleShown('General settings')).toBeInTheDocument();
       expect(tabNames()).toEqual(['General', 'Users & roles', 'Languages & texts', 'System']);
       expect(tabBar().getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
       expect(tabBar().getByRole('link', { name: 'System' })).not.toHaveAttribute('aria-current');
@@ -81,7 +82,7 @@ describe('settings frame (W23.1, Q-SEC-7)', () => {
   it('Q-SEC-7: a user with only USER_ADMIN sees no general tab and is led to the users tab', async () => {
     const { router } = await renderApp('/settings', { user: withPermissions('USER_ADMIN'), features: ALL,
       before: prepare });
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsUsers'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsUsers'));
     expect(await screen.findByRole('heading', { name: 'Users page' })).toBeInTheDocument();
     expect(tabNames()).toEqual(['Users & roles']);
   });
@@ -119,7 +120,7 @@ describe('settings frame (W23.1, Q-SEC-7)', () => {
     const texts = tabBar().getByRole('link', { name: 'Languages & texts' });
     texts.focus();
     await user.keyboard('{Enter}');
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsTexts'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsTexts'));
     expect(await screen.findByRole('heading', { name: 'Texts page' })).toBeInTheDocument();
     expect(texts).toHaveFocus();
     expect(texts).toHaveAttribute('aria-current', 'page');
@@ -139,6 +140,6 @@ describe('settings frame (W23.1, Q-SEC-7)', () => {
 
     await user.click(tabBar().getByRole('link', { name: 'System' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsSystem'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsSystem'));
   });
 });

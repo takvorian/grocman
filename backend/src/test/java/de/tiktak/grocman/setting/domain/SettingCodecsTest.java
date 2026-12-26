@@ -77,8 +77,8 @@ class SettingCodecsTest {
         assertThat(decimal.parse("1.5")).isEqualByComparingTo("1.5");
         assertThat(decimal.toApi("1.5")).isEqualTo(new BigDecimal("1.5"));
         assertThat(decimal.format(new BigDecimal("3.10"))).isEqualTo("3.1");
-        assertInvalid(decimal, new BigDecimal("-0.01"), ErrorCodes.FIELD_MIN, "0");
-        assertInvalid(decimal, new BigDecimal("100"), ErrorCodes.FIELD_MAX, "99.99");
+        assertInvalid(decimal, new BigDecimal("-0.01"), ErrorCodes.FIELD_MIN, BigDecimal.ZERO);
+        assertInvalid(decimal, new BigDecimal("100"), ErrorCodes.FIELD_MAX, new BigDecimal("99.99"));
         assertInvalid(decimal, new BigDecimal("1.234"), ErrorCodes.FIELD_TOO_MANY_DECIMALS, 2);
         assertInvalid(decimal, "1.5", ErrorCodes.FIELD_INVALID);
         assertThatThrownBy(() -> decimal.parse("abc")).isInstanceOf(InvalidSettingValueException.class);
@@ -173,6 +173,22 @@ class SettingCodecsTest {
             assertInvalid(zone, invalid, ErrorCodes.FIELD_TIME_ZONE_INVALID);
         }
         assertInvalid(zone, BigInteger.TWO, ErrorCodes.FIELD_INVALID);
+    }
+
+    @Test // M1-B0 (9), Q-NF-5: the zones and currencies to choose from are exactly the accepted ones, sorted
+    void timeZoneAndCurrency_offerExactlyTheAcceptedValues() {
+        SettingCodec<ZoneId> zone = SettingCodecs.timeZone();
+        SettingCodec<Currency> currency = SettingCodecs.currency();
+
+        assertThat(zone.allowedValues()).isSorted().contains("UTC", "Europe/Berlin").doesNotContain("Etc/UTC", "CET")
+                .allSatisfy(value -> assertThat(zone.canonicalize(value)).isEqualTo(value));
+        assertThat(currency.allowedValues()).isSorted().contains("EUR", "JPY").doesNotContain("XXX", "XAU")
+                .allSatisfy(value -> assertThat(currency.canonicalize(value)).isEqualTo(value));
+        assertThat(ZoneId.getAvailableZoneIds().stream().filter(id -> !zone.allowedValues().contains(id)))
+                .allSatisfy(id -> assertInvalid(zone, id, ErrorCodes.FIELD_TIME_ZONE_INVALID));
+        assertThat(Currency.getAvailableCurrencies().stream().map(Currency::getCurrencyCode)
+                .filter(code -> !currency.allowedValues().contains(code)))
+                .allSatisfy(code -> assertInvalid(currency, code, ErrorCodes.FIELD_CURRENCY_INVALID));
     }
 
     @Test // Q-NF-5

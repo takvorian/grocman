@@ -110,12 +110,16 @@ class KeysIT {
         for (String variant : new String[] {"schwund" + suffix, " SCHWÜND" + suffix.toUpperCase() + " "}) {
             api.postJson(keysOf(typeId), key(variant, "#000000", false, true), WRITER)
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                    .andExpect(jsonPath("$.errors[0].field").value("name")) // M1-B0 (4)
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         }
         api.putJson(keysOf(typeId) + "/" + other, withVersion(key("SCHWUND" + suffix, "#000000", false, true), 0),
                         WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name")) // M1-B0 (4)
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         long otherType = api.createKeyType().get("id").asLong();
         api.createKey(otherType, key("schwund" + suffix, "#000000", false, true));
         api.postJson(keysOf(typeId), key("\u200Bx", "#000000", false, true), WRITER)

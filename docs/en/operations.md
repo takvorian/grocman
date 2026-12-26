@@ -123,6 +123,11 @@ container variable. With MariaDB the app adds `useServerPrepStmts=true` to `GROC
 `useServerPrepStmts=false` itself is kept, but then uploads of files with many NUL, quote or backslash bytes can
 exceed the server's `max_allowed_packet` and fail, and the app logs a warning at start.
 
+GrocMan is run on MariaDB (as the Compose file ships it) or PostgreSQL; all integration tests run against both.
+H2, the in-memory database of profile `dev`, is for tests and development only: its foreign keys do not see the
+uncommitted rows of a transaction running at the same time, so two simultaneous changes can leave a reference to a
+deleted record behind, which MariaDB and PostgreSQL refuse.
+
 The test stack `deploy/docker-compose.dev.yml` uses fixed development credentials. Its only variables are
 `GROCMAN_DEV_HTTP_PORT` (default `18080`), `GROCMAN_DEV_ADMINER_PORT` (`18081`), `GROCMAN_DEV_MAILPIT_PORT`
 (`18025`) and `GROCMAN_INSTALL_LANGUAGE`. It passes `GROCMAN_SMTP_HOST` and `GROCMAN_SMTP_PORT` (Mailpit) to the app;
@@ -145,6 +150,68 @@ The environment uses the format of a Docker Compose `.env` file: one `<VARIABLE>
 GrocMan itself speaks plain HTTP. For access from outside the home network put a reverse proxy with HTTPS in front
 of it (e.g. `https://grocman.example.org`) and set `GROCMAN_FORWARD_HEADERS_STRATEGY=native`, so that the app
 takes the original address and protocol from the `X-Forwarded-*` headers. Without a proxy keep `none`.
+
+### Camera of the web UI
+
+The web UI reads barcodes and labels with the camera of the device. Browsers allow a camera only on pages opened through
+HTTPS or on the same machine through `http://localhost`. Over plain HTTP, the usual case in a home network, the button
+"Scan with camera" is therefore missing; typing and hand scanners work everywhere. To use the camera, put a reverse
+proxy with a certificate the device trusts in front of GrocMan (see above) and open the web UI through its address. The
+proxy must not forbid the camera with a header `Permissions-Policy`. The picture stays in the browser: nothing of it is
+stored or sent to a server. The Android app will scan with its own scanner and does not depend on this.
+
+### Barcode lookup
+
+When a new product is created from a barcode, the server asks barcode services one after the other for name, brand,
+content, category, nutrition values and a picture. The services are administered with the permission to change
+settings, on the page "Settings → Barcode lookup" or through the REST resource `/api/v1/barcode-providers`. If the
+server must not send anything to the internet, deactivate all services: products are then created by hand.
+
+- **The page:** the list shows the services in the order in which they are asked. Change it by dragging, with the
+  arrow buttons or with the keyboard: space on the handle, arrow keys, space. The menu of a row tests, activates and
+  deactivates a service, and deletes an own one; a click on the name opens its settings.
+- **Test with barcode:** the test asks the service with its saved settings, also while it is inactive. Save changes
+  before you test them.
+- **Credentials:** a stored key or header value is never shown, only "Stored". "Change" replaces it, "Remove" deletes
+  the key; both take effect when you save. A header value is deleted with its header. If you rename a header, enter its
+  value again; if it gets the name of a removed one, it takes over that one's stored value.
+
+- **Shipped services:** Open Food Facts, Open Beauty Facts, Open Products Facts and Open Pet Food Facts, all active,
+  without key. They can be deactivated and reordered, not deleted.
+- **What a service learns:** the barcode, the public address of your internet connection and the name and version of
+  GrocMan with a contact, by default the address of the project. Enter another contact at the service if you want to
+  be reachable yourself. Only EAN and UPC codes with a correct check digit are sent.
+- **Limits:** a service has 3 seconds to answer, then the next one is asked. Open Food Facts allows 15 requests per
+  minute; GrocMan counts all four services together, does not send more, and pauses when a service asks for it.
+  Answers are kept for 30 days, errors never. Several requests for the same barcode at the same time count once.
+- **Content:** it is taken over only if the whole text is understood, such as `500 g`, `4 x 125 g` or `100 g x 4`.
+  For a fraction (`1/2 l`), a range (`1-2 kg`) or an approximate amount only the text is shown. The same goes for
+  `1.500 g`, which can mean 1.5 g as well as 1500 g; `1.500 kg` can only be one and a half.
+- **Own services:** any service that answers a `GET` request with JSON: an address with `{barcode}`, optional
+  request headers, and a path for each value, such as `$.product.name` or `$.items[0].title`. A path for the name is
+  required. If the service wants its key in the address, write `{key}` there and enter the key separately. Never type
+  the key into the address itself: the address is shown, the key is not. Keys and header values are stored encrypted
+  with `GROCMAN_SECRET_KEY`; if the address changes to another server, they must be entered again. After a
+  change of `GROCMAN_SECRET_KEY` the service shows which values are missing and is not asked until you enter them
+  again; its other settings can still be changed, and it can be switched off. The test with a barcode shows the raw
+  answer beside the values read from it. The key and header values appear there as `***`, also where a header value is
+  an ordinary word of the answer.
+- **Services that repeat a credential:** if a value of the answer contains the key or the value of a credential
+  header, the lookup drops it; without its name the product counts as not found. A credential header is one whose
+  name contains `auth`, `cookie`, `credential`, `key`, `passwd`, `password`, `pwd`, `secret`, `session`, `signature`
+  or `token`; each part of its value counts, such as both values of a cookie.
+  Values of fewer than 4 characters are neither hidden nor dropped: do not use such a short value as a secret.
+- **Which addresses are allowed:** an own service may be in the home network, also on the same machine if you
+  enter its address in that network. `localhost`, link-local addresses and the
+  known addresses at which cloud hosts hand out credentials are never asked. Pictures are loaded only from
+  the internet or from the server of the own service. Redirects are not followed; enter the final address.
+
+**Licences:** the data of the Open Food Facts services are available under the [Open Database License (ODbL)
+1.0](https://opendatacommons.org/licenses/odbl/1-0/), their pictures under [CC BY-SA
+3.0](https://creativecommons.org/licenses/by-sa/3.0/). GrocMan stores service, product page and licence with the product
+and with a picture taken over; a copy of the product keeps the origin of its data. Within the household nothing else is
+needed. If you publish data or pictures, name the source and keep the licence. For own services, their terms of use
+apply; check whether they allow storing the data.
 
 ## Backup
 
@@ -260,6 +327,7 @@ Every command a job runs also runs locally the same way.
 | Documentation | every push, pull requests from forks | `sh scripts/check-docs.sh` |
 | Backup image | every push, pull requests from forks | builds `deploy/backup` and runs `bash deploy/backup/test.sh` inside it |
 | Complete image | every push, pull requests from forks | `sh scripts/build-image.sh --apk debug` with jar, web UI and debug APK, then `bash scripts/smoke-test-image.sh`: starts it with a database and checks health, web UI with its headers, texts, APK download and that the API stays closed |
+| End-to-end tests | every push, pull requests from forks | `npm run check` in `e2e/`, then `sh scripts/e2e.sh` against the image of the job before; report and traces are kept when it fails (see [End-to-end tests](end-to-end-tests.md)) |
 | Signed release APK | push to `main`, version tag `v*` | environment `release`: `./gradlew assembleRelease` with the signing key from the secrets; artifact `apk-release` |
 | Publish images | push to `main`, version tag `v*`, signing key present | environment `release`: builds the image with the release APK, smoke-tests it and pushes `ghcr.io/<owner>/grocman` and `ghcr.io/<owner>/grocman-backup` |
 

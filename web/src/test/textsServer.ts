@@ -31,8 +31,8 @@ function validPattern(text: string): boolean {
 
 export class TextsBackend {
   languages: LanguageDetailsResponse[] = [
-    { code: 'en', name: 'English', active: true, defaultLanguage: true, version: 0 },
-    { code: 'de', name: 'Deutsch', active: true, defaultLanguage: false, version: 0 },
+    { code: 'en', name: 'English', active: true, defaultLanguage: true, shipped: true, version: 0 },
+    { code: 'de', name: 'Deutsch', active: true, defaultLanguage: false, shipped: true, version: 0 },
   ];
   /** key → language → text. */
   readonly texts = new Map<string, Map<string, StoredText>>();
@@ -100,6 +100,19 @@ export class TextsBackend {
     return jsonResponse({ content: rows.slice(page * size, (page + 1) * size), page, size, totalElements: rows.length });
   }
 
+  /** `GET /texts/areas`: per surface and area the number of keys. */
+  private areas(): Response {
+    const counts = new Map<string, number>();
+    for (const key of this.texts.keys()) {
+      const area = key.split('.').slice(0, 2).join('.');
+      counts.set(area, (counts.get(area) ?? 0) + 1);
+    }
+    return jsonResponse([...counts].sort(([left], [right]) => left.localeCompare(right)).map(([path, keyCount]) => {
+      const [scope, area] = path.split('.');
+      return { scope, area, keyCount };
+    }));
+  }
+
   private english(key: string): string | undefined {
     const stored = this.texts.get(key)?.get('en');
     return stored?.defaultText ?? stored?.text;
@@ -124,12 +137,10 @@ export class TextsBackend {
 
   async save(request: Request): Promise<Response> {
     const body = await request.json() as { texts: TextChangeRequest[] };
-    // As the server (TextMaintenanceService.save): an existing text without version is a field error on the version,
-    // checked instead of the text's rules; a version that does not match (or one for a missing text) is a 409.
-    const errors = body.texts.flatMap((change, index) => (this.texts.get(change.key)?.has(change.language) === true
-      && change.version === undefined
-      ? [{ field: `texts[${index}].version`, code: 'REQUIRED', message: 'A value is required.' }]
-      : this.violation(`texts[${index}].text`, change.key, change.text)));
+    // As the server (TextMaintenanceService.save): the text's rules first; then a version that does not match, one
+    // for a missing text, or none for an existing text (someone created it meanwhile) is a 409.
+    const errors = body.texts.flatMap((change, index) => this.violation(`texts[${index}].text`, change.key,
+      change.text));
     if (errors.length > 0) {
       return problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors });
     }
@@ -188,6 +199,7 @@ export class TextsBackend {
         : jsonResponse(language);
     });
     server.on('GET', TEXTS_PATH, (request) => this.list(new URL(request.url)));
+    server.on('GET', `${TEXTS_PATH}/areas`, () => this.areas());
     server.on('PATCH', TEXTS_PATH, (request) => this.save(request));
     server.on('POST', `${TEXTS_PATH}/reset`, (request) => this.reset(request));
     server.on('GET', `${TEXTS_PATH}/export`, (request) => this.export(new URL(request.url)));
@@ -196,7 +208,7 @@ export class TextsBackend {
       const active = [...this.languages].sort((left, right) => left.code.localeCompare(right.code))
         .filter((language) => language.active)
         .map((language) => ({ code: language.code, name: language.name, active: language.active,
-          defaultLanguage: language.defaultLanguage }));
+          defaultLanguage: language.defaultLanguage, shipped: language.shipped }));
       return jsonResponse({ content: active, page: 0, size: 500, totalElements: active.length });
     });
     server.on('GET', '/api/v1/i18n/languages/maintenance', (request) => {
@@ -284,9 +296,11 @@ export class TextsBackend {
   private async createLanguage(request: Request): Promise<Response> {
     const body = await request.json() as { code: string; name: string; active: boolean };
     if (this.languages.some((language) => language.code === body.code)) {
-      return problemResponse(409, 'LANGUAGE_EXISTS', 'The language exists already.');
+      return problemResponse(409, 'LANGUAGE_EXISTS', 'The language exists already.',
+        { errors: [{ field: 'code', code: 'LANGUAGE_EXISTS', message: 'The language exists already.' }] });
     }
-    const created = { code: body.code, name: body.name, active: body.active, defaultLanguage: false, version: 0 };
+    const created = { code: body.code, name: body.name, active: body.active, defaultLanguage: false, shipped: false,
+      version: 0 };
     this.languages.push(created);
     this.generation += 1;
     return jsonResponse(created, { status: 201 });
@@ -322,7 +336,7 @@ export class TextsBackend {
   }
 
   private deleteLanguage(code: string): Response {
-    if (code === 'en' || code === 'de') {
+    if (this.languages.some((language) => language.code === code && language.shipped)) {
       return problemResponse(422, code === 'en' ? 'LANGUAGE_FALLBACK_REQUIRED' : 'LANGUAGE_SHIPPED',
         'A shipped language cannot be deleted; deactivate it instead.');
     }

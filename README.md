@@ -31,10 +31,11 @@ GrocMan is in development. The current milestone is **M0 (foundation)**.
 | `backend/` | Spring Boot application (Gradle), `Dockerfile` of the image |
 | `web/` | Vue application |
 | `android/` | Android app |
-| `deploy/` | `docker-compose.yml` (production), `docker-compose.dev.yml` (test stack), `.env.example`, `backup/` (backup image) |
+| `e2e/` | End-to-end tests (Playwright) |
+| `deploy/` | `docker-compose.yml` (production), `docker-compose.dev.yml` (test stack), `docker-compose.e2e.yml` (stack of the end-to-end tests), `.env.example`, `backup/` (backup image) |
 | `docs/` | Documentation in English (`docs/en`) and German (`docs/de`) |
 | `schema/` | JSON schemas for recipe and meal plan (planned) |
-| `scripts/` | Helper scripts: `check-docs.sh` checks the documentation, `build-image.sh` and `smoke-test-image.sh` build and test the image |
+| `scripts/` | Helper scripts: `check-docs.sh` checks the documentation, `build-image.sh` and `smoke-test-image.sh` build and test the image, `e2e.sh` runs the end-to-end tests |
 | `.github/` | GitHub Actions workflow `ci.yml` |
 | `Planung/` | Specification (German) |
 
@@ -94,6 +95,20 @@ bash deploy/backup/test.sh
 
 GitHub Actions run the same commands for every push (and for pull requests from forks) and publish both images,
 for `linux/amd64` only, for `main` and version tags; see [Images and CI](docs/en/operations.md#images-and-ci), also for the signing key of the app.
+
+### End-to-end tests
+
+The tests in `e2e/` drive the application in a real browser against a stack of their own (port 18090), which the script
+starts from an existing image and removes afterwards:
+
+```sh
+(cd web && npm ci && npm run build)
+(cd backend && ./gradlew bootJar)
+sh scripts/build-image.sh --apk none grocman:local
+sh scripts/e2e.sh
+```
+
+Debugging a failure and adding a flow: [End-to-end tests](docs/en/end-to-end-tests.md).
 
 ### Documentation check
 

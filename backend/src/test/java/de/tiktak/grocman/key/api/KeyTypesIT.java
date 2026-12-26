@@ -53,8 +53,8 @@ class KeyTypesIT {
     /** Each round releases what it claimed, leaving index entries that MariaDB purges later: the deadlock case. */
     private static final int CLAIM_ROUNDS = 20;
     private static final int LIST_PAGE_SIZE = 10;
-    /** Page, count, booking types, key counts. */
-    private static final int MAX_LIST_STATEMENTS = 4;
+    /** Page, count, booking types, key counts, and one for each module that counts uses (KeyUsageCounter: products). */
+    private static final int MAX_LIST_STATEMENTS = 5;
 
     @Autowired
     private MockMvc mvc;
@@ -320,13 +320,17 @@ class KeyTypesIT {
         for (String variant : variants) {
             api.postJson(KEY_TYPES, keyType(variant, "PRODUCT", false), WRITER)
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                    .andExpect(jsonPath("$.errors[0].field").value("name")) // M1-B0 (4)
+                    .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         }
         JsonNode other = api.createKeyType(keyType("Gast" + suffix, "BOOKING", false));
         api.putJson(KEY_TYPES + "/" + other.get("id").asLong(),
                         update(keyType("GÄSTE" + suffix, "BOOKING", false), 0), WRITER)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE));
+                .andExpect(jsonPath("$.code").value(ErrorCodes.NAME_NOT_UNIQUE))
+                .andExpect(jsonPath("$.errors[0].field").value("name")) // M1-B0 (4)
+                .andExpect(jsonPath("$.errors[0].code").value(ErrorCodes.FIELD_NAME_NOT_UNIQUE));
         api.postJson(KEY_TYPES, keyType("  ", "BOOKING", false), WRITER)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("name"))
@@ -345,6 +349,27 @@ class KeyTypesIT {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.SYSTEM_KEY_TYPE_NOT_DELETABLE));
         api.getAs(path, READER).andExpect(status().isOk()).andExpect(jsonPath("$.system").value(true));
+    }
+
+    @Test // M1-B0 (11), W22.2, FM-K-3: a key type shows the uses of its keys, in the list and alone
+    void keyType_showsTheUsesOfItsKeys() throws Exception {
+        long id = api.createKeyType().get("id").asLong();
+        String path = KEY_TYPES + "/" + id;
+        api.getAs(path, READER).andExpect(jsonPath("$.keyCount").value(0)).andExpect(jsonPath("$.usageCount").value(0));
+        long first = api.createKey(id, key(unique("First"), "#AABBCC", false, true)).get("id").asLong();
+        long second = api.createKey(id, key(unique("Second"), "#AABBCD", false, false)).get("id").asLong();
+        api.createKey(id, key(unique("Unused"), "#AABBCE", false, true));
+        usageCounter.use(first, 2);
+        usageCounter.use(second, 3);
+        try {
+            api.getAs(path, READER).andExpect(jsonPath("$.keyCount").value(3))
+                    .andExpect(jsonPath("$.usageCount").value(5));
+            api.getAs(KEY_TYPES + "?size=500", READER)
+                    .andExpect(jsonPath("$.content[?(@.id == " + id + ")].usageCount").value(5));
+        } finally {
+            usageCounter.use(first, 0);
+            usageCounter.use(second, 0);
+        }
     }
 
     @Test // FM-K-3: a key type with a used key cannot be deleted; without uses it can

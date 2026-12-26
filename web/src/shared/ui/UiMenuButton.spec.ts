@@ -1,17 +1,27 @@
-import { render, screen } from '@testing-library/vue';
+import { cleanup, render, screen } from '@testing-library/vue';
+import { settle } from '@/test/app';
+import { attributeSet } from '@/test/events';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { defineComponent, h } from 'vue';
 import { installUiKit } from './install';
 import type { MenuEntry } from './menu';
 import UiMenuButton from './UiMenuButton.vue';
 
+/** A click with the focus it brings, at once: the menu's module arrives only after the test goes on. */
+function press(name: string): void {
+  const button = screen.getByRole('button', { name });
+  button.focus();
+  button.click();
+}
+
 /** Opening and choosing are tested through the pages that use it (keys, lists); here only what it adds. */
-function renderMenu(disabled: boolean) {
+function renderMenu(disabled: boolean, stubs: Record<string, boolean> = {}) {
   const select = vi.fn();
   const entries: MenuEntry[] = [{ kind: 'action', id: 'edit', label: 'Edit', select }];
-  render(UiMenuButton, { props: { id: 'menu', label: 'Actions', entries, disabled },
-    global: { plugins: [{ install: installUiKit }] } });
-  return { select, user: userEvent.setup() };
+  const { rerender } = render(UiMenuButton, { props: { id: 'menu', label: 'Actions', entries, disabled },
+    global: { plugins: [{ install: installUiKit }], stubs } });
+  return { select, rerender, user: userEvent.setup() };
 }
 
 describe('menu button (W00.6, shared)', () => {
@@ -24,8 +34,76 @@ describe('menu button (W00.6, shared)', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('M1-W0b (C3) W00.6: a click before the menu has loaded opens it once it is there; a second click takes it back',
+    async () => {
+      const { user } = renderMenu(false); // a new instance: its menu is loaded asynchronously, also from the cache
+      const button = screen.getByRole('button', { name: 'Actions' });
+      button.click();
+      expect(document.querySelector('.p-menu')).toBeNull();
+      expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      cleanup();
+
+      renderMenu(false);
+      const again = screen.getByRole('button', { name: 'Actions' });
+      again.click();
+      again.click();
+      await settle();
+      expect(screen.queryByRole('menuitem')).toBeNull();
+      await user.click(again); // loaded now: an ordinary click
+      expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    });
+
   it('W00.6: enabled by default', () => {
     renderMenu(false);
     expect(screen.getByRole('button', { name: 'Actions' })).toBeEnabled();
+  });
+
+  it('M1-W0b (C3) W00.6, Q-UX-1: a remembered click opens nothing once the user has moved on, and takes no focus',
+    async () => {
+      const { user } = renderMenu(false);
+      const field = document.createElement('input');
+      document.body.append(field);
+      press('Actions');
+      field.focus();
+      await settle();
+      await user.keyboard('anna');
+      expect(screen.queryByRole('menuitem')).toBeNull();
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue('anna');
+      field.remove();
+    });
+
+  it('M1-W0b (C3) W00.6: with the focus still on the button a remembered click opens the menu; of two buttons the last',
+    async () => {
+      const entries: MenuEntry[] = [{ kind: 'action', id: 'edit', label: 'Edit', select: vi.fn() }];
+      render(defineComponent(() => () => ['A', 'B'].map((name) => h(UiMenuButton, { id: `menu-${name}`, label: name,
+        entries }))), { global: { plugins: [{ install: installUiKit }] } });
+      press('A');
+      press('B');
+      const item = await screen.findByRole('menuitem', { name: 'Edit' }); // the only one
+      expect(document.getElementById('menu-B')).toContainElement(item);
+    });
+
+  it('M1-W0b (C3) W00.6: a button disabled while its click waits opens nothing', async () => {
+    const { rerender } = renderMenu(false);
+    const button = screen.getByRole('button', { name: 'Actions' });
+    button.click();
+    await rerender({ disabled: true });
+    await settle();
+    expect(document.querySelector('.p-menu')).toBeNull();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('M1-W0b (N8) W00.6, Q-UX-1: closed by a press on nothing, the menu gives the focus back to its button', async () => {
+    renderMenu(false, { transition: false }); // with the real transition: the menu reports that it closes
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: 'Actions' });
+    await user.click(button);
+    await screen.findByRole('menuitem', { name: 'Edit' });
+    await attributeSet(button, 'aria-expanded', 'true');
+    await user.click(document.body);
+    await attributeSet(button, 'aria-expanded', 'false');
+    expect(button).toHaveFocus();
   });
 });

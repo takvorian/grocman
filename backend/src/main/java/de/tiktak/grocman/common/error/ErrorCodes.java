@@ -43,7 +43,9 @@ public final class ErrorCodes {
     public static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
     /** 429: sign-in locked after too many failed attempts; {@code Retry-After} says for how long (Q-SEC-4). */
     public static final String LOGIN_LOCKED = "LOGIN_LOCKED";
-    /** 403: the endpoint needs a web session; a personal access token cannot call it (Q-SEC-3: no tokens from tokens). */
+    /**
+     * 403: the endpoint needs a web session; a personal access token cannot call it (Q-SEC-3: no tokens from tokens).
+     */
     public static final String SESSION_REQUIRED = "SESSION_REQUIRED";
     /** 401: the pairing code is unknown, used, expired or its user inactive; deliberately one code (A01.1). */
     public static final String PAIRING_CODE_INVALID = "PAIRING_CODE_INVALID";
@@ -78,6 +80,11 @@ public final class ErrorCodes {
     public static final String KEY_TYPE_IN_USE = "KEY_TYPE_IN_USE";
     /** 409: the key is used by bookings or products: deactivate it instead (FM-K-3). */
     public static final String KEY_IN_USE = "KEY_IN_USE";
+    /**
+     * 409: a new order sent as complete list does not name exactly the current records (one was added or deleted
+     * meanwhile); the client reloads. For every order list but the key module's, which has {@link #KEY_ORDER_MISMATCH}.
+     */
+    public static final String ORDER_MISMATCH = "ORDER_MISMATCH";
     /** 409: the new order does not list exactly the current keys of the key type (W22.2). */
     public static final String KEY_ORDER_MISMATCH = "KEY_ORDER_MISMATCH";
     /** 422: a required key type needs an active key, otherwise no booking of its types is possible (FM-BK-4). */
@@ -98,11 +105,24 @@ public final class ErrorCodes {
     /** Field: the list cannot be sorted by field {0}. */
     public static final String FIELD_NOT_SORTABLE = "NOT_SORTABLE";
 
+    /**
+     * Field: this entry was changed by someone else since the client read it; named in the {@code errors} of the 409
+     * {@link #CONCURRENT_MODIFICATION} of a request that changes several records at once ({@code PUT /settings}).
+     */
+    public static final String FIELD_CONCURRENT_MODIFICATION = CONCURRENT_MODIFICATION;
     /** Field: the name contains a control, invisible, private-use or unassigned character ({@code UniqueNames}). */
     public static final String FIELD_NAME_INVALID_CHARACTER = "NAME_INVALID_CHARACTER";
+    /**
+     * Field: the name is already used, ignoring case and accents; named in the {@code errors} of the 409
+     * {@link #NAME_NOT_UNIQUE}, with the same code.
+     */
+    public static final String FIELD_NAME_NOT_UNIQUE = NAME_NOT_UNIQUE;
     /** Field: the name is too long for its column or its comparison key ({@code UniqueNames}). */
     public static final String FIELD_NAME_TOO_LONG = "NAME_TOO_LONG";
-    /** Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, ł, Cyrillic: no), digits and . _ - @. */
+    /**
+     * Field: the user name breaks the rules: {0} to {1} characters, letters that reduce to a-z (ä, é: yes; ø, ł,
+     * Cyrillic: no), digits and . _ - @.
+     */
     public static final String FIELD_USERNAME_INVALID = "USERNAME_INVALID";
     /** Field: the current password is wrong (counts as a failed sign-in, Q-SEC-4). */
     public static final String FIELD_WRONG_PASSWORD = "WRONG_PASSWORD";
@@ -119,6 +139,8 @@ public final class ErrorCodes {
     /** Field: the language is not one of the languages texts exist in. */
     public static final String FIELD_LANGUAGE_NOT_SUPPORTED = "LANGUAGE_NOT_SUPPORTED";
 
+    /** Field: a language with this code exists already; in the {@code errors} of the 409 {@link #LANGUAGE_EXISTS}. */
+    public static final String FIELD_LANGUAGE_EXISTS = LANGUAGE_EXISTS;
     /** Field: not a language code with optional region such as {@code de} or {@code pt-BR} (W25.3). */
     public static final String FIELD_LANGUAGE_CODE_INVALID = "LANGUAGE_CODE_INVALID";
     /** Field: no language has this code. */
@@ -177,6 +199,180 @@ public final class ErrorCodes {
     public static final String FIELD_FILE_EMPTY = "FILE_EMPTY";
     /** Field: the content of the file is not one of the allowed types {0}. */
     public static final String FIELD_FILE_TYPE_NOT_ALLOWED = "FILE_TYPE_NOT_ALLOWED";
+
+    // --- units, conversions, container types (FM-U, FM-CT, W07, W08.4) ---------------------------------------------
+    /** 409: the abbreviation is already used by another unit, ignoring case and accents. */
+    public static final String ABBREVIATION_NOT_UNIQUE = "ABBREVIATION_NOT_UNIQUE";
+    /** Field: another unit has this abbreviation; in the {@code errors} of the 409 {@link #ABBREVIATION_NOT_UNIQUE}. */
+    public static final String FIELD_ABBREVIATION_NOT_UNIQUE = ABBREVIATION_NOT_UNIQUE;
+    /** 409: the unit is used (conversions, container types, products, stock …): deactivate it instead. */
+    public static final String UNIT_IN_USE = "UNIT_IN_USE";
+    /** 409: this scope already has a conversion between the two units, in one direction or the other (FM-U-1). */
+    public static final String CONVERSION_EXISTS = "CONVERSION_EXISTS";
+    /** 422: the conversion of a barcode follows from its content and is changed only there (FM-P-4). */
+    public static final String BARCODE_CONVERSION_READ_ONLY = "BARCODE_CONVERSION_READ_ONLY";
+    /**
+     * 422: no chain of conversions leads from unit {0} to unit {1} for product {2}, a dash without product (FM-U-4).
+     */
+    public static final String CONVERSION_NOT_FOUND = "CONVERSION_NOT_FOUND";
+    /** 422: the amount converted from unit {0} to unit {1} is too large or too small to be stored. */
+    public static final String CONVERSION_OUT_OF_RANGE = "CONVERSION_OUT_OF_RANGE";
+    /** 409: the container type is used by stock entries or products: deactivate it instead (FM-CT-1). */
+    public static final String CONTAINER_TYPE_IN_USE = "CONTAINER_TYPE_IN_USE";
+    /** Field: no unit has this id or abbreviation (API-C-9). */
+    public static final String FIELD_UNIT_UNKNOWN = "UNIT_UNKNOWN";
+    /** Field: a conversion connects two different units. */
+    public static final String FIELD_SAME_UNIT = "SAME_UNIT";
+    /** Field: an abbreviation of digits only would be read as a unit id (API-C-9). */
+    public static final String FIELD_ABBREVIATION_NUMERIC = "ABBREVIATION_NUMERIC";
+    /** Field: a capacity needs both an amount and a unit. */
+    public static final String FIELD_CAPACITY_INCOMPLETE = "CAPACITY_INCOMPLETE";
+
+    // --- master data: locations, stores, product groups, states, actions (FM-L, FM-ST, W08-W10) ----------------
+    /** 409: the location is used by stock or products: deactivate it instead (FM conventions, W08.3). */
+    public static final String LOCATION_IN_USE = "LOCATION_IN_USE";
+    /** 409: the store is used by products, stock, prices or receipts: deactivate it instead. */
+    public static final String STORE_IN_USE = "STORE_IN_USE";
+    /** 409: the product group is used by products: deactivate it instead (W10.2). */
+    public static final String PRODUCT_GROUP_IN_USE = "PRODUCT_GROUP_IN_USE";
+    /** 409: the state is used by stock, actions or transitions: deactivate it instead (FM-ST-1). */
+    public static final String STATE_IN_USE = "STATE_IN_USE";
+    /** 409: the action is used by transitions: deactivate it instead (FM-ST-1). */
+    public static final String ACTION_IN_USE = "ACTION_IN_USE";
+    /** 409: the product has stock, bookings, recipes, shopping items or children: deactivate it instead (FM-P-8). */
+    public static final String PRODUCT_IN_USE = "PRODUCT_IN_USE";
+    /** 404: no product has this barcode (FM-P-4, FM-P-5). */
+    public static final String BARCODE_NOT_FOUND = "BARCODE_NOT_FOUND";
+    /** 409: the barcode is already used, by another product or twice by this one (FM-P-4). */
+    public static final String BARCODE_NOT_UNIQUE = "BARCODE_NOT_UNIQUE";
+    /** Field: this barcode exists already; in the {@code errors} of the 409 {@link #BARCODE_NOT_UNIQUE}. */
+    public static final String FIELD_BARCODE_NOT_UNIQUE = BARCODE_NOT_UNIQUE;
+    /** Field: a barcode has 1 to {0} characters of printable ASCII, a letter or digit among them, no / \ ; %. */
+    public static final String FIELD_BARCODE_INVALID = "BARCODE_INVALID";
+    /** Field: the code is one of the labels GrocMan or Grocy prints (FM-QR-1, FM-QR-7), no barcode. */
+    public static final String FIELD_BARCODE_IS_LABEL = "BARCODE_IS_LABEL";
+    /** Field: no product has this barcode. */
+    public static final String FIELD_BARCODE_UNKNOWN = "BARCODE_UNKNOWN";
+    /** Field: the barcode belongs to another product than the one named beside it (FM-U-3). */
+    public static final String FIELD_BARCODE_NOT_OF_PRODUCT = "BARCODE_NOT_OF_PRODUCT";
+    /** Field: the content of a package needs both an amount and a unit (FM-P-4). */
+    public static final String FIELD_CONTENT_INCOMPLETE = "CONTENT_INCOMPLETE";
+    /** Field: a product cannot be its own parent (FM-P-2). */
+    public static final String FIELD_PARENT_IS_SELF = "PARENT_IS_SELF";
+    /** Field: the parent has a parent itself; there is only one level (FM-P-2). */
+    public static final String FIELD_PARENT_IS_CHILD = "PARENT_IS_CHILD";
+    /** Field: a product with children cannot get a parent; there is only one level (FM-P-2). */
+    public static final String FIELD_PRODUCT_HAS_CHILDREN = "PRODUCT_HAS_CHILDREN";
+    /** Field: the key belongs to a key type for bookings, not for products (FM-K-4). */
+    public static final String FIELD_KEY_NOT_FOR_PRODUCTS = "KEY_NOT_FOR_PRODUCTS";
+    /** Field: a minimum stock needs a product whose stock is tracked (FM-P-3). */
+    public static final String FIELD_STOCK_NOT_TRACKED = "STOCK_NOT_TRACKED";
+    /** Field: a product that never expires has no due date, which this value needs (FM-P, D35). */
+    public static final String FIELD_NEVER_EXPIRES = "NEVER_EXPIRES";
+    /** Field: no record with this id exists. */
+    public static final String FIELD_UNKNOWN_ID = "UNKNOWN_ID";
+    /** Field: a value is missing; the code of {@code @NotNull}, for values only the service can require. */
+    public static final String FIELD_NOT_NULL = "NOT_NULL";
+    /** Field: a single-line text contains a control, invisible, private-use or unassigned character. */
+    public static final String FIELD_TEXT_INVALID_CHARACTER = "TEXT_INVALID_CHARACTER";
+    /** Field: a text that is compared line by line (a receipt text, FM-L-4) contains a line break or tab. */
+    public static final String FIELD_TEXT_NOT_SINGLE_LINE = "TEXT_NOT_SINGLE_LINE";
+    /** Field: the referenced record is inactive and cannot be chosen any more. */
+    public static final String FIELD_REFERENCE_INACTIVE = "REFERENCE_INACTIVE";
+    /** Field: the picture cannot be read (damaged, or an unsupported variant of its format). */
+    public static final String FIELD_IMAGE_UNREADABLE = "IMAGE_UNREADABLE";
+    /** Field: the picture has more than {0} pixels on one side or more than {1} pixels in all. */
+    public static final String FIELD_IMAGE_TOO_LARGE = "IMAGE_TOO_LARGE";
+    /** Field: a JPEG with several scans (progressive) has too many pixels. */
+    public static final String FIELD_IMAGE_TOO_COMPLEX = "IMAGE_TOO_COMPLEX";
+
+    // --- M1-B6: labels (FM-QR, W27) ---------------------------------------------------------------------------------
+    /** 404: the code is one of a label (GrocMan's or Grocy's) that names nothing known here (FM-QR-2, FM-QR-7). */
+    public static final String LABEL_NOT_FOUND = "LABEL_NOT_FOUND";
+    /** Field: the columns need {0} mm, the sheet is only {1} mm wide (FM-QR-5). */
+    public static final String FIELD_LABELS_TOO_WIDE = "LABELS_TOO_WIDE";
+    /** Field: the rows need {0} mm, the sheet is only {1} mm high (FM-QR-5). */
+    public static final String FIELD_LABELS_TOO_HIGH = "LABELS_TOO_HIGH";
+    /** Field: code, quiet zone and text need {0} mm, the label is only {1} mm wide (FM-QR-6). */
+    public static final String FIELD_LABEL_TOO_NARROW = "LABEL_TOO_NARROW";
+    /** Field: code, quiet zone and text need {0} mm, the label is only {1} mm high (FM-QR-6). */
+    public static final String FIELD_LABEL_TOO_LOW = "LABEL_TOO_LOW";
+    /** Field: one print has at most {0} labels (FM-QR-4). */
+    public static final String FIELD_TOO_MANY_LABELS = "TOO_MANY_LABELS";
+    /** Field: the print list holds at most {0} products (W27.6). */
+    public static final String FIELD_PRINT_LIST_FULL = "PRINT_LIST_FULL";
+    /** Field: a label text that is not saved can only be previewed, not printed (W04.8). */
+    public static final String FIELD_LABEL_TEXT_UNSAVED = "LABEL_TEXT_UNSAVED";
+
+    // M1-B4: state transitions, bulk editing, CSV of products.
+    /** The product already has a transition for this action and from-state (FM-ST-1). */
+    public static final String TRANSITION_EXISTS = "TRANSITION_EXISTS";
+    /** Field: likewise, on the action or, when copying, on the product. */
+    public static final String FIELD_TRANSITION_EXISTS = TRANSITION_EXISTS;
+    /** Field: a transition leads to another state than the one it starts from (FM-ST-1). */
+    public static final String FIELD_STATE_UNCHANGED = "STATE_UNCHANGED";
+    /** Field: a transition that keeps the due date has no due days (FM-ST-1). */
+    public static final String FIELD_DUE_DATE_KEPT = "DUE_DATE_KEPT";
+    /** 422: the filter finds more than the {0} products a CSV file can have (W06.5). */
+    public static final String EXPORT_TOO_LARGE = "EXPORT_TOO_LARGE";
+    /** Field: the CSV file is not UTF-8 or has misplaced quotes (W06.5). */
+    public static final String FIELD_CSV_UNREADABLE = "CSV_UNREADABLE";
+    /** Field: the name of column number {0} of the CSV file is unknown. */
+    public static final String FIELD_CSV_COLUMN_UNKNOWN = "CSV_COLUMN_UNKNOWN";
+    /** Field: column number {0} of the CSV file is there already. */
+    public static final String FIELD_CSV_COLUMN_TWICE = "CSV_COLUMN_TWICE";
+    /** Field: the CSV file has neither the column {0} nor {1}. */
+    public static final String FIELD_CSV_COLUMN_MISSING = "CSV_COLUMN_MISSING";
+    /** Field: row {0} of the CSV file has more cells than there are columns. */
+    public static final String FIELD_CSV_SURPLUS_CELL = "CSV_SURPLUS_CELL";
+    /** Field: the CSV file has more than {0} rows. */
+    public static final String FIELD_CSV_TOO_MANY_ROWS = "CSV_TOO_MANY_ROWS";
+    /** Field: a cell of a CSV file is no number with the decimal mark {0}. */
+    public static final String FIELD_CSV_NUMBER_FORMAT = "CSV_NUMBER_FORMAT";
+    /** Field: no record has the name in a cell of a CSV file. */
+    public static final String FIELD_NAME_UNKNOWN = "NAME_UNKNOWN";
+    /** Field: several records have the name in a cell of a CSV file. */
+    public static final String FIELD_NAME_AMBIGUOUS = "NAME_AMBIGUOUS";
+
+    // --- barcode lookup (M1-B5: FM-BC, W23.3) ----------------------------------------------------------------------
+    /** 422: a shipped barcode service cannot be deleted; deactivate it instead (FM-BC-6). */
+    public static final String BARCODE_PROVIDER_NOT_DELETABLE = "BARCODE_PROVIDER_NOT_DELETABLE";
+    /** 422: no active barcode service has data for this barcode that could be taken over (FM-P-9, D34). */
+    public static final String LOOKUP_NOT_FOUND = "LOOKUP_NOT_FOUND";
+    /** 422: the barcode service has no picture for this barcode (FM-P-9). */
+    public static final String LOOKUP_WITHOUT_PICTURE = "LOOKUP_WITHOUT_PICTURE";
+    /** 422: the picture could not be loaded from the barcode service, or its address is refused (FM-P-9). */
+    public static final String LOOKUP_PICTURE_NOT_LOADED = "LOOKUP_PICTURE_NOT_LOADED";
+    /** 422: what the barcode service sent is no picture that can be stored (FM-P-9). */
+    public static final String LOOKUP_PICTURE_UNUSABLE = "LOOKUP_PICTURE_UNUSABLE";
+    /** Field: only EAN-8, UPC-A, EAN-13 and GTIN-14 with the right check digit are looked up (FM-BC-4). */
+    public static final String FIELD_BARCODE_NOT_SEARCHABLE = "BARCODE_NOT_SEARCHABLE";
+    /** Field: a shipped barcode service has a fixed value here. */
+    public static final String FIELD_PROVIDER_VALUE_FIXED = "PROVIDER_VALUE_FIXED";
+    /** Field: no complete http or https address, or one with a user name, a fragment or a placeholder in the host. */
+    public static final String FIELD_SERVICE_ADDRESS_INVALID = "SERVICE_ADDRESS_INVALID";
+    /** Field: the address does not say where the barcode goes. */
+    public static final String FIELD_BARCODE_PLACEHOLDER_MISSING = "BARCODE_PLACEHOLDER_MISSING";
+    /** Field: no name of a request header, or one that GrocMan sets itself. */
+    public static final String FIELD_HEADER_NAME_INVALID = "HEADER_NAME_INVALID";
+    /** Field: a value sent in a header or an address has only printable ASCII characters, no space at either end. */
+    public static final String FIELD_NOT_PRINTABLE_ASCII = "NOT_PRINTABLE_ASCII";
+    /** Field: not a path such as {@code $.product.name} or {@code $.items[0].title}. */
+    public static final String FIELD_JSON_PATH_INVALID = "JSON_PATH_INVALID";
+    /** Field: the address leads to another server, so the stored secret must be entered again (Q-SEC-9). */
+    public static final String FIELD_SECRET_REENTER = "SECRET_REENTER";
+
+    // M1-B7: prices.
+    /** 422: dishes have no prices (FM-PR-8). */
+    public static final String DISH_HAS_NO_PRICES = "DISH_HAS_NO_PRICES";
+    /** 422: only prices entered by hand can be changed or deleted; others can be excluded (FM-PR-3, FM-PR-4). */
+    public static final String PRICE_NOT_MANUAL = "PRICE_NOT_MANUAL";
+    /** Field: the price per stock unit is too small or too large to be stored (FM-PR-1). */
+    public static final String FIELD_PRICE_OUT_OF_RANGE = "PRICE_OUT_OF_RANGE";
+    /** Field: the day of an observation lies after today in the time zone of the installation. */
+    public static final String FIELD_DATE_IN_FUTURE = "DATE_IN_FUTURE";
+    /** Field: a period ends before it begins. */
+    public static final String FIELD_PERIOD_REVERSED = "PERIOD_REVERSED";
 
     private ErrorCodes() {
     }

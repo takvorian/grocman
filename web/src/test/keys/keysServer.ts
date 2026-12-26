@@ -4,6 +4,7 @@ import type {
 } from '@/api';
 import { BOOKING_TYPES } from '@/shared/i18n/dynamicKeys';
 import { jsonResponse, noContent, problemResponse, type FakeServer } from '@/test/fakeServer';
+import { replaceProperties } from '@/test/masterData/masterDataServer';
 import { shippedTexts } from '@/test/shippedTexts';
 
 /**
@@ -23,7 +24,7 @@ type BookingType = BookingTypeResponse['bookingType'];
 
 function keyType(id: number, name: string, extra: Partial<KeyTypeResponse> = {}): KeyTypeResponse {
   return { id, version: 0, name, usage: 'BOOKING', system: true, required: false, bookingTypes: [], keyCount: 0,
-    ...extra };
+    usageCount: 0, ...extra };
 }
 
 function key(type: KeyTypeResponse, id: number, name: string, color: string, extra: Partial<KeyResponse> = {}):
@@ -66,8 +67,10 @@ function versionOf(request: Request): number | undefined {
   return header === null ? undefined : Number(header.replaceAll('"', ''));
 }
 
-const NOT_UNIQUE = (): Response => problemResponse(409, 'NAME_NOT_UNIQUE',
-  'This name is already used (capitalisation and accents are ignored).');
+const TAKEN = 'This name is already used (capitalisation and accents are ignored).';
+/** As the server: 409 with the code, and the name as the field that caused it (M1-B0). */
+const NOT_UNIQUE = (): Response => problemResponse(409, 'NAME_NOT_UNIQUE', TAKEN,
+  { errors: [{ field: 'name', code: 'NAME_NOT_UNIQUE', message: TAKEN }] });
 const CHANGED = (): Response => problemResponse(409, 'CONCURRENT_MODIFICATION',
   'The data was changed in the meantime. Please reload it.');
 /** The field error as the server words it: its shipped English text. */
@@ -83,7 +86,8 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
   const typeOf = (id: number) => state.types.find((type) => type.id === id);
   const keysOf = (typeId: number) => state.keys.filter((entry) => entry.keyType.id === typeId)
     .sort((left, right) => left.sortOrder - right.sortOrder);
-  const withCount = (type: KeyTypeResponse): KeyTypeResponse => ({ ...type, keyCount: keysOf(type.id).length });
+  const withCount = (type: KeyTypeResponse): KeyTypeResponse => ({ ...type, keyCount: keysOf(type.id).length,
+    usageCount: keysOf(type.id).reduce((sum, entry) => sum + entry.usageCount, 0) });
   const owner = (bookingType: BookingType, except: number) => state.types
     .find((type) => type.id !== except && type.bookingTypes.includes(bookingType));
   const nameTaken = (name: string, except: number) => state.types
@@ -98,7 +102,10 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     entry.version += 1;
   });
 
-  server.on('GET', KEYS_PATH, () => page(state.types.map(withCount)));
+  server.on('GET', KEYS_PATH, (request) => {
+    const usage = new URL(request.url).searchParams.get('usage');
+    return page(state.types.filter((type) => usage === null || type.usage === usage).map(withCount));
+  });
   server.on('GET', '/api/v1/booking-types', () => page(BOOKING_TYPES.map((bookingType) => {
     const type = owner(bookingType, -1);
     return { bookingType, required: type?.required ?? false, keys: [],
@@ -142,8 +149,8 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
       return problemResponse(409, 'BOOKING_TYPE_ALREADY_ASSIGNED', 'One of the booking types already belongs to '
         + 'another key type. Remove it there first.');
     }
-    Object.assign(type, { name: body.name, required: body.required, bookingTypes: body.bookingTypes,
-      version: type.version + 1 });
+    replaceProperties(type, { name: body.name, required: body.required, bookingTypes:
+      BOOKING_TYPES.filter((bookingType) => body.bookingTypes.includes(bookingType)) });
     return jsonResponse(withCount(type));
   });
   server.on('DELETE', /^\/api\/v1\/key-types\/(\d+)$/, (request, match) => {
@@ -235,8 +242,7 @@ export function installKeysServer(server: FakeServer, state: KeysState): KeysSta
     if (body.isDefault && !entry.isDefault) {
       takeDefault(type.id);
     }
-    Object.assign(entry, { name: body.name, color: body.color, isDefault: body.isDefault, active: body.active,
-      version: entry.version + 1 });
+    replaceProperties(entry, { name: body.name, color: body.color, isDefault: body.isDefault, active: body.active });
     return jsonResponse(entry);
   });
   server.on('DELETE', /^\/api\/v1\/key-types\/(\d+)\/keys\/(\d+)$/, (request, match) => {

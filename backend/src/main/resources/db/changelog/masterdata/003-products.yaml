@@ -1,0 +1,347 @@
+# Products with their tags (FM-P, FM-NU, FM-K-4; W04-W06).
+databaseChangeLog:
+  - changeSet:
+      id: masterdata-003-1
+      author: grocman
+      comment: Products (FM-P-1 to FM-P-3, FM-P-8, FM-P-9, FM-NU-1, FM-NU-2)
+      changes:
+        - createSequence:
+            sequenceName: product_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: product
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # As entered (trimmed); shown in the user interface.
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_product_normalized_name
+              # Optional free text; absent rather than empty.
+              - column:
+                  name: description
+                  type: VARCHAR(2000)
+              # ProductKind: FOOD or DISH (FM-CK-9).
+              - column:
+                  name: kind
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              # Short text for the label (FM-QR-3); without it the name counts.
+              - column:
+                  name: label_text
+                  type: VARCHAR(100)
+              # Products in use are deactivated, not deleted (FM-P-8).
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # JPEG or PNG of at most 1024 px edge length (FM-P-9); deleted with the product.
+              - column:
+                  name: picture_file_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_picture_file
+                    references: stored_file(id)
+              - column:
+                  name: product_group_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_product_group
+                    references: product_group(id)
+              # One level only (FM-P-2), kept by ProductService.
+              - column:
+                  name: parent_product_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_parent_product
+                    references: product(id)
+              # Units: stock (required, FM-P-1), purchase and consumption (absent: the stock unit).
+              - column:
+                  name: stock_unit_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_stock_unit
+                    references: unit(id)
+              - column:
+                  name: purchase_unit_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_purchase_unit
+                    references: unit(id)
+              - column:
+                  name: consume_unit_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_consume_unit
+                    references: unit(id)
+              # Proposals for the tare (FM-CT-2).
+              - column:
+                  name: default_container_type_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_container_type
+                    references: container_type(id)
+              - column:
+                  name: default_location_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_default_location
+                    references: location(id)
+              - column:
+                  name: consume_location_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_consume_location
+                    references: location(id)
+              - column:
+                  name: default_store_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_default_store
+                    references: store(id)
+              # false: salt, oil, ... (FM-P-3).
+              - column:
+                  name: stock_tracked
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: check_stock_in_recipes
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: freezable
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: opened_counts_as_missing
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: move_on_open
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              # Both in the stock unit.
+              - column:
+                  name: quick_consume_amount
+                  type: DECIMAL(15,4)
+              - column:
+                  name: min_stock_amount
+                  type: DECIMAL(15,4)
+              # Grams.
+              - column:
+                  name: tare_weight
+                  type: DECIMAL(15,4)
+              # DueType: BEST_BEFORE or USE_BY.
+              - column:
+                  name: due_type
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              # true: stock gets no due date, and all days until one are NULL (D35).
+              - column:
+                  name: never_expires
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: default_due_days
+                  type: INT
+              - column:
+                  name: due_days_after_open
+                  type: INT
+              - column:
+                  name: due_days_after_freezing
+                  type: INT
+              - column:
+                  name: due_days_after_thawing
+                  type: INT
+              # ChillMode: NONE, DAYS_BEFORE_DUE or DAYS_AFTER_PURCHASE (FM-CH-1).
+              - column:
+                  name: chill_mode
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: chill_days
+                  type: INT
+              # Reference amount of the nutrition values (FM-NU-2); set together with its unit.
+              - column:
+                  name: nutrition_ref_amount
+                  type: DECIMAL(15,4)
+              - column:
+                  name: nutrition_ref_unit_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_nutrition_ref_unit
+                    references: unit(id)
+              # NULL means unknown, not 0 (FM-NU-1). Grams, except the energy.
+              - column:
+                  name: energy_kcal
+                  type: DECIMAL(15,4)
+              - column:
+                  name: fat
+                  type: DECIMAL(15,4)
+              - column:
+                  name: saturated_fat
+                  type: DECIMAL(15,4)
+              - column:
+                  name: carbohydrates
+                  type: DECIMAL(15,4)
+              - column:
+                  name: sugar
+                  type: DECIMAL(15,4)
+              - column:
+                  name: fibre
+                  type: DECIMAL(15,4)
+              - column:
+                  name: protein
+                  type: DECIMAL(15,4)
+              - column:
+                  name: salt
+                  type: DECIMAL(15,4)
+  - changeSet:
+      id: masterdata-003-2
+      author: grocman
+      comment: Indexes for filters, use counts and deletions of the referenced records
+      changes:
+        - createIndex:
+            indexName: ix_product_picture_file
+            tableName: product
+            columns:
+              - column:
+                  name: picture_file_id
+        - createIndex:
+            indexName: ix_product_product_group
+            tableName: product
+            columns:
+              - column:
+                  name: product_group_id
+        - createIndex:
+            indexName: ix_product_parent_product
+            tableName: product
+            columns:
+              - column:
+                  name: parent_product_id
+        - createIndex:
+            indexName: ix_product_stock_unit
+            tableName: product
+            columns:
+              - column:
+                  name: stock_unit_id
+        - createIndex:
+            indexName: ix_product_purchase_unit
+            tableName: product
+            columns:
+              - column:
+                  name: purchase_unit_id
+        - createIndex:
+            indexName: ix_product_consume_unit
+            tableName: product
+            columns:
+              - column:
+                  name: consume_unit_id
+        - createIndex:
+            indexName: ix_product_default_container_type
+            tableName: product
+            columns:
+              - column:
+                  name: default_container_type_id
+        - createIndex:
+            indexName: ix_product_default_location
+            tableName: product
+            columns:
+              - column:
+                  name: default_location_id
+        - createIndex:
+            indexName: ix_product_consume_location
+            tableName: product
+            columns:
+              - column:
+                  name: consume_location_id
+        - createIndex:
+            indexName: ix_product_default_store
+            tableName: product
+            columns:
+              - column:
+                  name: default_store_id
+        - createIndex:
+            indexName: ix_product_nutrition_ref_unit
+            tableName: product
+            columns:
+              - column:
+                  name: nutrition_ref_unit_id
+  - changeSet:
+      id: masterdata-003-3
+      author: grocman
+      comment: Tags of products (FM-K-4)
+      changes:
+        - createTable:
+            tableName: product_key
+            columns:
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+                    foreignKeyName: fk_product_key_product
+                    references: product(id)
+              - column:
+                  name: key_id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+                    foreignKeyName: fk_product_key_booking_key
+                    references: booking_key(id)
+        - createIndex:
+            indexName: ix_product_key_key
+            tableName: product_key
+            columns:
+              - column:
+                  name: key_id

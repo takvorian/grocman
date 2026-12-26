@@ -1,0 +1,445 @@
+# Storage locations, stores, product groups with their order per store, states and actions (FM-L-1 to FM-L-4,
+# FM-ST-1; W08-W10). "type" is avoided as column name (a keyword in some SQL dialects): location_type.
+databaseChangeLog:
+  - changeSet:
+      id: masterdata-002-1
+      author: grocman
+      comment: Storage locations (FM-L-1)
+      changes:
+        - createSequence:
+            sequenceName: location_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: location
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # As entered (trimmed); shown in the user interface.
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_location_normalized_name
+              # Optional free text; absent rather than empty.
+              - column:
+                  name: description
+                  type: VARCHAR(500)
+              # LocationType: NORMAL, COOLING or FREEZER (FM-L-1).
+              - column:
+                  name: location_type
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              # Position in the list of locations (PUT /locations/order), ascending.
+              - column:
+                  name: sort_order
+                  type: INT
+                  constraints:
+                    nullable: false
+              # Master data in use is deactivated, not deleted.
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+  - changeSet:
+      id: masterdata-002-2
+      author: grocman
+      comment: Stores (FM-L-2, FM-L-4)
+      changes:
+        - createSequence:
+            sequenceName: store_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: store
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # As entered (trimmed); shown in the user interface.
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_store_normalized_name
+              # Optional free text; absent rather than empty.
+              - column:
+                  name: description
+                  type: VARCHAR(500)
+              # PNG of at most 256 px edge length (FM-L-2); deleted with the store.
+              - column:
+                  name: logo_file_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_store_logo_file
+                    references: stored_file(id)
+              # #RRGGBB in upper case; background when there is no logo (FM-L-2).
+              - column:
+                  name: color
+                  type: VARCHAR(7)
+                  constraints:
+                    nullable: false
+              # Text in the header of a receipt that identifies the store (FM-L-4).
+              - column:
+                  name: receipt_text
+                  type: VARCHAR(100)
+              # Position in the list of stores (PUT /stores/order), ascending.
+              - column:
+                  name: sort_order
+                  type: INT
+                  constraints:
+                    nullable: false
+              # Master data in use is deactivated, not deleted.
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+  - changeSet:
+      id: masterdata-002-3
+      author: grocman
+      comment: Product groups with their default order (FM-L-3)
+      changes:
+        - createSequence:
+            sequenceName: product_group_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: product_group
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # As entered (trimmed); shown in the user interface.
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_product_group_normalized_name
+              # Optional free text; absent rather than empty.
+              - column:
+                  name: description
+                  type: VARCHAR(500)
+              # Default order (FM-L-3), ascending.
+              - column:
+                  name: sort_order
+                  type: INT
+                  constraints:
+                    nullable: false
+              # Master data in use is deactivated, not deleted.
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+  - changeSet:
+      id: masterdata-002-4
+      author: grocman
+      comment: Own order of the product groups per store (FM-L-3)
+      changes:
+        - createSequence:
+            sequenceName: store_product_group_order_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: store_product_group_order
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: store_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_store_product_group_order_store
+                    references: store(id)
+              - column:
+                  name: product_group_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_store_product_group_order_group
+                    references: product_group(id)
+              # Position of the product group in the store's own order, ascending.
+              - column:
+                  name: sort_order
+                  type: INT
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: store_product_group_order
+            columnNames: store_id, product_group_id
+            constraintName: uk_store_product_group_order
+        - createIndex:
+            tableName: store_product_group_order
+            indexName: idx_store_product_group_order_group
+            columns:
+              - column:
+                  name: product_group_id
+  - changeSet:
+      id: masterdata-002-5
+      author: grocman
+      comment: States of stock entries (FM-ST-1)
+      changes:
+        - createSequence:
+            sequenceName: state_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: state
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # As entered (trimmed); shown in the user interface.
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_state_normalized_name
+              # #RRGGBB in upper case.
+              - column:
+                  name: color
+                  type: VARCHAR(7)
+                  constraints:
+                    nullable: false
+              # Master data in use is deactivated, not deleted.
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+  - changeSet:
+      id: masterdata-002-6
+      author: grocman
+      comment: Actions that change the state (FM-ST-1)
+      changes:
+        - createSequence:
+            sequenceName: action_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: action
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # As entered (trimmed); shown in the user interface.
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Uniqueness ignoring case and accents on every database (common.text.UniqueNames.comparisonKey).
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_action_normalized_name
+              # ActionIcon: a symbol from a fixed selection (W09.1).
+              - column:
+                  name: icon
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              # State proposed as the result of the action (W09.1).
+              - column:
+                  name: default_state_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_action_default_state
+                    references: state(id)
+              # Master data in use is deactivated, not deleted.
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: action
+            indexName: idx_action_default_state
+            columns:
+              - column:
+                  name: default_state_id

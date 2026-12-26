@@ -1,13 +1,21 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { defineComponent, h, nextTick } from 'vue';
+import { defineFeature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { demoFeature } from '@/test/demo/demoFeature';
 import {
   DEMO_PATH, demoItem, installDemoServer, TAKEN_NAME, UNSHOWN_FIELD_TRIGGER, type DemoItem,
 } from '@/test/demo/demoServer';
-import { api, call } from '@/api';
+import { api, ApiError, call } from '@/api';
+import { UiTextField } from '@/shared/ui';
+import FormActions from './FormActions.vue';
+import FormStatus from './FormStatus.vue';
+import { useForm } from './useForm';
+import { RELEASE_WITHOUT_CLICK_MS } from './pointerInteraction';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
 
 const ITEM_PATH = `${DEMO_PATH}/7`;
@@ -21,7 +29,7 @@ async function renderEdit(options: AppOptions & { item?: DemoItem } = {}) {
       options.before?.(server);
     },
   });
-  await vi.waitFor(() => expect(screen.getByRole('textbox', { name: /^(Name)$/ })).toHaveValue(items[0]?.name));
+  await pageBecomes(() => expect(screen.getByRole('textbox', { name: /^(Name)$/ })).toHaveValue(items[0]?.name));
   return { ...app, items, user: userEvent.setup() };
 }
 
@@ -58,6 +66,75 @@ describe('form building block (W00.7)', () => {
       expect(field('Name')).not.toHaveAttribute('aria-invalid');
     });
 
+  /** Whether the message was on the page when the element got its click (the click lands before anything moves). */
+  function messageAtClick(element: HTMLElement, message: string): { shown: boolean | undefined } {
+    const seen: { shown: boolean | undefined } = { shown: undefined };
+    element.addEventListener('click', () => {
+      seen.shown = screen.queryByText(message) !== null;
+    });
+    return seen;
+  }
+
+  it('M1-W0 (2) W00.7: leaving a field by pressing the mouse elsewhere shows its message only after the click',
+    async () => {
+      const { user } = await renderEdit();
+      await user.clear(field('Name'));
+      const active = screen.getByRole('checkbox', { name: 'Active' });
+      const atClick = messageAtClick(active, 'Please fill in this field.');
+      await user.pointer({ keys: '[MouseLeft>]', target: active });
+      expect(field('Name')).not.toHaveFocus();
+      await settle();
+      expect(screen.queryByText('Please fill in this field.')).toBeNull(); // the press has not become a click yet
+      await user.pointer({ keys: '[/MouseLeft]', target: active });
+      expect(atClick.shown).toBe(false);
+      expect(active).toBeChecked(); // the click reached the check box
+      expect(await screen.findByText('Please fill in this field.')).toBeInTheDocument();
+    });
+
+  it('M1-W0 (2) W00.7: a tap behaves the same; a press that ends without a click shows the message a moment later',
+    async () => {
+      const { user } = await renderEdit();
+      await user.clear(field('Name'));
+      const active = screen.getByRole('checkbox', { name: 'Active' });
+      const atClick = messageAtClick(active, 'Please fill in this field.');
+      await user.pointer([{ keys: '[TouchA>]', target: active }, { keys: '[/TouchA]', target: active }]);
+      expect(atClick.shown).toBe(false);
+      expect(await screen.findByText('Please fill in this field.')).toBeInTheDocument();
+
+      await user.type(field('Name'), 'B');
+      await user.clear(field('Name'));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        field('Name').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        field('Name').blur(); // e.g. the window lost the focus during a drag
+        field('Name').dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        vi.advanceTimersByTime(RELEASE_WITHOUT_CLICK_MS - 1);
+        await nextTick();
+        expect(screen.queryByText('Please fill in this field.')).toBeNull();
+        vi.advanceTimersByTime(1);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(await screen.findByText('Please fill in this field.')).toBeInTheDocument();
+    });
+
+  it('M1-W0 (2) W00.7: pressing "Save" after leaving a field saves with one click and shows nothing before it',
+    async () => {
+      const { user, server } = await renderEdit();
+      await user.clear(field('Note'));
+      await user.type(field('Note'), 'new');
+      await user.clear(field('Name'));
+      const save = screen.getByRole('button', { name: 'Save' });
+      const atClick = messageAtClick(save, 'Please fill in this field.');
+      await user.click(save);
+      expect(atClick.shown).toBe(false);
+      expect(field('Name')).toHaveFocus(); // the save ran on this click: it checked the form and focused the field
+      expect(screen.getByText('Please correct the marked fields.')).toBeInTheDocument();
+      await user.type(field('Name'), 'Milk');
+      await user.click(save);
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+    });
+
   it('W00.7: on save every field is checked and the first invalid one gets the focus; nothing is sent',
     async () => {
       const { user, server } = await renderEdit();
@@ -81,7 +158,7 @@ describe('form building block (W00.7)', () => {
     await user.clear(field('Quantity'));
     await user.type(field('Quantity'), '1,234.5678');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('demoList'));
+    await routeIs(router, (route) => expect(route.name).toBe('demoList'));
     expect(await lastPatch(server)).toEqual({ note: null, quantity: 1234.5678, version: 0 });
   });
 
@@ -137,6 +214,8 @@ describe('form building block (W00.7)', () => {
     expect(await screen.findByText('The internal code is invalid.')).toBeInTheDocument();
     server.on('PATCH', ITEM_PATH, () => new Response('<html>proxy</html>', { status: 502 }));
     await user.type(field('Note'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('The server could not process this. Your input is kept; please try again.')).toBeInTheDocument();
     server.on('PATCH', ITEM_PATH, () => jsonResponse({ type: 'about:blank', status: 422, code: 'RULE', detail:
       'Not possible now.', instance: '/x' }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -147,6 +226,46 @@ describe('form building block (W00.7)', () => {
       .toBeInTheDocument();
     expect(field('Note')).toHaveValue(`${UNSHOWN_FIELD_TRIGGER}x`);
   });
+
+  it('M1-W0 (6) Q-I18N-3: after a language switch the server\'s reason is replaced by "save again"',
+    async () => {
+      const { user, server } = await renderEdit();
+      server.on('PATCH', ITEM_PATH, () => problemResponse(422, 'RULE', 'Not possible now.'));
+      await user.type(field('Note'), 'x');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Not possible now.')).toBeInTheDocument();
+      server.on('PATCH', '/api/v1/me', async (request) => jsonResponse({ ...server.user,
+        language: (await request.json() as { language: string }).language, version: 1 }));
+      await user.click(screen.getByRole('radio', { name: 'Deutsch' }));
+      expect(await screen.findByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte speichern '
+        + 'Sie erneut, um sie zu sehen.')).toBeInTheDocument();
+      expect(screen.queryByText('Not possible now.')).toBeNull();
+      await user.click(screen.getByRole('radio', { name: 'English' }));
+      expect(await screen.findByText('Not possible now.')).toBeInTheDocument(); // back in the answer's language
+    });
+
+  it('M1-W0 (6) Q-I18N-3: a switch while the save runs: field and form messages are in the language it was sent in',
+    async () => {
+      const { user, server } = await renderEdit();
+      const held = holdSave(server);
+      await user.type(field('Name'), '!');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+      server.on('PATCH', '/api/v1/me', async (request) => jsonResponse({ ...server.user,
+        language: (await request.json() as { language: string }).language, version: (server.user?.version ?? 0) + 1 }));
+      await user.click(screen.getByRole('radio', { name: 'Deutsch' }));
+      await vi.waitFor(() => expect(document.documentElement.lang).toBe('de'));
+      held.answer(problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors: [
+        { field: 'name', code: 'X', message: 'An English field message.' },
+        { field: 'internal', code: 'X', message: 'An English form message.' }] }));
+      await vi.waitFor(() => expect(field('Name'))
+        .toHaveAccessibleDescription('Bitte prüfen Sie diese Eingabe und speichern Sie erneut.'));
+      expect(screen.getByText(/^Die Begründung des Servers liegt in dieser Sprache nicht vor\./)).toBeInTheDocument();
+      expect(screen.queryByText(/An English/)).toBeNull();
+      await user.click(screen.getByRole('radio', { name: 'English' }));
+      await vi.waitFor(() => expect(field('Name')).toHaveAccessibleDescription('An English field message.'));
+      expect(screen.getByText('An English form message.')).toBeInTheDocument();
+    });
 
   it('W00.7: 409 says that someone else changed it; "reload" shows the current state, never overwrites', async () => {
     const { user, server, items } = await renderEdit();
@@ -178,7 +297,11 @@ describe('form building block (W00.7)', () => {
     const save = screen.getByRole('button', { name: 'Save' });
     await user.click(save);
     await user.click(save);
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    expect(save).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await user.type(field('Name'), '{Enter}'); // presses the submit button of the form
+    expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1);
     release?.();
     await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
   });
@@ -197,10 +320,10 @@ describe('form building block (W00.7)', () => {
     expect(field('Name')).toHaveValue('Butter!');
     await user.click(screen.getByRole('link', { name: 'Start' }));
     await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+    await routeIs(router, (route) => expect(route.name).toBe('home'));
   });
 
-  it('W00.7: leaving while a save is under way waits for its answer: after success it leaves without a question',
+  it('M1-W0 (4) W00.7: leaving while a save is under way waits for its answer; then the clicked link wins',
     async () => {
       const { user, router, server, items } = await renderEdit();
       const held = holdSave(server);
@@ -211,10 +334,66 @@ describe('form building block (W00.7)', () => {
       await settle();
       expect(router.currentRoute.value.name).toBe('demoEdit');
       held.answer(jsonResponse({ ...items[0], name: 'Butter!', version: 1 }));
-      // the page leaves: the demo page's own navigation after saving overtakes the link
-      await vi.waitFor(() => expect(router.currentRoute.value.name).not.toBe('demoEdit'));
+      // the user's own navigation wins over the page's way back to the list after saving
+      await routeIs(router, (route) => expect(route.name).toBe('home'));
+      await settle();
+      expect(router.currentRoute.value.name).toBe('home');
       expect(screen.queryByRole('alertdialog')).toBeNull();
     });
+
+  it('M1-W0 (4) W00.7: without a click during the save the page goes on to the list as before', async () => {
+    const { user, router, server, items } = await renderEdit();
+    const held = holdSave(server);
+    await user.type(field('Name'), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+    held.answer(jsonResponse({ ...items[0], name: 'Butter!', version: 1 }));
+    await routeIs(router, (route) => expect(route.name).toBe('demoList'));
+  });
+
+  it('M1-W0 (5) W00.7: while leaving waits for the save the page says so; a second click replaces the first',
+    async () => {
+      const { user, router, server, items } = await renderEdit();
+      const held = holdSave(server);
+      await user.type(field('Name'), '!');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+      const waiting = 'Saving. The page changes once the save is finished.';
+      expect(screen.queryByText(waiting)).toBeNull();
+      await user.click(screen.getByRole('link', { name: 'Start' }));
+      expect(await screen.findByText(waiting)).toBeInTheDocument();
+      // A status, read when the screen reader is idle: it reports a state and interrupts nothing.
+      const notice = screen.getByText(waiting).closest('[aria-live]');
+      expect(notice).toHaveAttribute('role', 'status');
+      expect(notice).toHaveAttribute('aria-live', 'polite');
+      expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
+      await user.click(screen.getByRole('link', { name: 'Keys' }));
+      await settle();
+      expect(screen.getAllByText(waiting)).toHaveLength(1);
+      held.answer(jsonResponse({ ...items[0], name: 'Butter!', version: 1 }));
+      await routeIs(router, (route) => expect(route.name).toBe('keys'));
+      await settle();
+      expect(router.currentRoute.value.name).toBe('keys');
+      expect(screen.queryByText(waiting)).toBeNull();
+      expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy');
+    });
+
+  it('M1-W0 (5) W00.7: two clicks during a save that is refused ask once, for the last click', async () => {
+    const { user, router, server } = await renderEdit();
+    const held = holdSave(server);
+    await user.type(field('Name'), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', ITEM_PATH)).toHaveLength(1));
+    await user.click(screen.getByRole('link', { name: 'Keys' }));
+    await user.click(screen.getByRole('link', { name: 'Start' }));
+    held.answer(problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Refused.'));
+    const question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+    await user.click(within(question).getByRole('button', { name: 'Discard changes' }));
+    await routeIs(router, (route) => expect(route.name).toBe('home'));
+    await settle();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(router.currentRoute.value.name).toBe('home');
+  });
 
   it.each([
     ['422', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Refused.')],
@@ -262,7 +441,7 @@ describe('form building block (W00.7)', () => {
     await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(router.currentRoute.value.name).toBe('demoEdit');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('demoList'));
+    await routeIs(router, (route) => expect(route.name).toBe('demoList'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
@@ -287,7 +466,7 @@ describe('form building block (W00.7)', () => {
     await user.type(field('Name'), '!');
     expect(count(added)).toBe(1);
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('demoList'));
+    await routeIs(router, (route) => expect(route.name).toBe('demoList'));
     expect(count(removed)).toBe(1);
   });
 
@@ -299,7 +478,7 @@ describe('form building block (W00.7)', () => {
     server.user = null;
     server.on('GET', '/api/v1/settings', () => problemResponse(401, 'UNAUTHENTICATED', 'Please sign in.'));
     await call(api.getSettings()).catch(() => undefined);
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+    await routeIs(router, (route) => expect(route.name).toBe('login'));
     await settle();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
@@ -340,7 +519,7 @@ describe('form building block (W00.7)', () => {
       server.user = null;
       server.on('PATCH', ITEM_PATH, () => new Response(null, { status: 401 }));
       await user.click(screen.getByRole('button', { name: 'Save' }));
-      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+      await routeIs(router, (route) => expect(route.name).toBe('login'));
       expect(screen.queryByRole('alertdialog')).toBeNull();
     });
 
@@ -482,5 +661,157 @@ describe('form building block (W00.7)', () => {
     await router.replace({ path: '/demo/7', query: { tab: 'more' } });
     await settle();
     expect(field('Name')).toHaveValue('Butter!');
+  });
+});
+
+describe('focus and closing around a save (W00.7, Q-UX-1)', () => {
+  const FORM_MESSAGE = 'demo-edit-status';
+
+  async function openDialog() {
+    const app = await renderApp('/demo', { user: testUser(), features: [...FEATURES, demoFeature],
+      before: (server) => installDemoServer(server, [demoItem(1)]) });
+    const user = userEvent.setup();
+    await user.click(await onPage(() => screen.queryByRole('button', { name: 'New item' })));
+    const dialog = await onPage(() => screen.queryByRole('dialog', { name: 'New item' }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Bread');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Quantity' }), '2');
+    return { ...app, user, dialog };
+  }
+
+  it('M1-W0b (C1) W00.7: a dialog does not close and asks nothing while its save runs; the answer closes it',
+    async () => {
+      const { user, server, dialog } = await openDialog();
+      const original = server.handlerFor('POST', DEMO_PATH);
+      let answer: () => void = () => undefined;
+      server.on('POST', DEMO_PATH, async (request) => {
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return original(request);
+      });
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(server.requestsTo('POST', DEMO_PATH)).toHaveLength(1));
+      await user.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+      await user.keyboard('{Escape}');
+      await settle();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(dialog).toBeInTheDocument();
+      expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Bread');
+      answer();
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+  it.each([
+    { by: 'the keyboard', press: async (user: ReturnType<typeof userEvent.setup>, save: HTMLElement) => {
+      save.focus();
+      await user.keyboard('{Enter}');
+    } },
+    { by: 'the mouse', press: (user: ReturnType<typeof userEvent.setup>, save: HTMLElement) => user.click(save) },
+  ])('Q-UX-1, W00.7: while a dialog saves, the pressed button keeps the focus and Tab stays in the dialog ($by)', async ({ press }) => {
+    const { user, server, dialog } = await openDialog();
+    const original = server.handlerFor('POST', DEMO_PATH);
+    let answer: () => void = () => undefined;
+    server.on('POST', DEMO_PATH, async (request) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return original(request);
+    });
+    const save = within(dialog).getByRole('button', { name: 'Save' });
+    await press(user, save);
+    await vi.waitFor(() => expect(server.requestsTo('POST', DEMO_PATH)).toHaveLength(1));
+    await settle();
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    expect(save).toHaveFocus();
+    await user.tab();
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    await user.tab({ shift: true });
+    expect(save).toHaveFocus();
+    answer();
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.body).not.toHaveFocus();
+    expect(server.requestsTo('POST', DEMO_PATH)).toHaveLength(1);
+  });
+
+  it('M1-W0b (C2) W00.7, Q-UX-1: after a refusal without field the message has the focus; Escape works', async () => {
+    const { user, server, dialog } = await openDialog();
+    server.on('POST', DEMO_PATH, () => problemResponse(409, 'RULE', 'Not possible now.'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    const message = await within(dialog).findByText('Not possible now.');
+    await vi.waitFor(() => expect(document.activeElement).toContainElement(message));
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    expect(document.activeElement).not.toBe(dialog);
+    await user.keyboard('{Escape}');
+    expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeInTheDocument();
+  });
+
+  it('M1-W0b (C2) W00.7: a refusal at a field gives that field the focus; Enter in a field keeps it there', async () => {
+    const { user, server } = await renderEdit();
+    await user.clear(field('Name'));
+    await user.type(field('Name'), TAKEN_NAME);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(field('Name')).toHaveFocus());
+    server.on('PATCH', ITEM_PATH, () => problemResponse(422, 'RULE', 'Not possible now.'));
+    await user.type(field('Name'), 'x{Enter}');
+    expect(await screen.findByText('Not possible now.')).toBeInTheDocument();
+    await settle();
+    expect(field('Name')).toHaveFocus();
+  });
+
+  it('M1-W0b (C2) W00.7: "reload" after a conflict moves the focus from the message to the first field', async () => {
+    const { user, items } = await renderEdit();
+    Object.assign(items[0] as DemoItem, { version: 4 });
+    await user.type(field('Name'), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(document.getElementById(FORM_MESSAGE)).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'Reload' }));
+    await vi.waitFor(() => expect(field('Name')).toHaveFocus());
+  });
+
+  it('M1-W0b (C2) W00.7, Q-UX-1: after any save in place the focus is never on the page: done, refused or failed',
+    async () => {
+      let answer: () => Promise<unknown> = () => Promise.resolve({});
+      const Page = defineComponent({
+        setup() {
+          const form = useForm({ id: 'place', initial: { name: 'Milk' }, save: () => answer() });
+          return () => h('form', { onSubmit: (event: Event) => {
+            event.preventDefault();
+            void form.submit().catch(() => undefined);
+          } }, [h(UiTextField, { ...form.bind('name'), label: '–' }), h(FormStatus, { form }), h(FormActions, { form })]);
+        },
+      });
+      await renderApp('/place', { user: testUser(),
+        features: [defineFeature({ name: 'place', routes: [{ path: 'place', name: 'place', component: Page }] })] });
+      const user = userEvent.setup();
+      const save = await screen.findByRole('button', { name: 'Save' });
+      const problem = new ApiError(422, 'RULE', 'Not possible now.');
+      for (const [next, focused] of [[() => Promise.resolve({}), save], [() => Promise.reject(problem), 'message'],
+        [() => Promise.reject(new Error('broken')), save]] as const) {
+        let settled = false;
+        answer = async () => {
+          await settle(); // a browser would have taken the focus from a disabled button by now
+          expect(save).toHaveFocus();
+          settled = true;
+          return next();
+        };
+        await user.click(save);
+        await vi.waitFor(() => expect(settled).toBe(true));
+        await vi.waitFor(() => expect(focused === 'message' ? document.getElementById('place-status') : focused)
+          .toHaveFocus());
+      }
+    });
+});
+
+describe('messages of a form in the language of the page (Q-I18N-3)', () => {
+  it('M1-W0b (D) Q-I18N-3: own messages with numbers and the label of a field not shown follow a switch', async () => {
+    const { user, server } = await renderEdit();
+    server.on('PATCH', '/api/v1/me', async (request) => jsonResponse({ ...server.user,
+      language: (await request.json() as { language: string }).language, version: (server.user?.version ?? 0) + 1 }));
+    await user.clear(field('Quantity'));
+    await user.type(field('Quantity'), 'abc');
+    await user.tab();
+    await vi.waitFor(() => expect(field('Quantity')).toHaveAccessibleDescription(/1,234\.5/));
+    await user.click(screen.getByRole('radio', { name: 'Deutsch' }));
+    await vi.waitFor(() => expect(field('Menge')).toHaveAccessibleDescription(/1\.234,5/));
   });
 });

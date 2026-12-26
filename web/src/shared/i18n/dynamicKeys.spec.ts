@@ -15,6 +15,23 @@ describe('dynamic text keys (Q-I18N-8, CLAUDE.md: common.enum.<EnumName>.<VALUE>
     expect(allDynamicKeys()).toContain('common.enum.TextStatus.MISSING');
     expect(allDynamicKeys()).toContain('common.enum.BookingType.PRODUCE');
     expect(allDynamicKeys()).toContain('common.enum.KeyUsage.PRODUCT');
-    expect(allDynamicKeys()).toHaveLength(17 + 7 + 3 + 10 + 5 + 3 + 11 + 2);
+    expect(allDynamicKeys()).toContain('common.enum.UnitKind.KITCHEN');
+    expect(allDynamicKeys()).toContain('common.enum.ConversionScope.BARCODE');
+    expect(allDynamicKeys()).toContain('common.enum.LocationType.FREEZER');
+    expect(allDynamicKeys()).toContain('common.enum.ActionIcon.MARINATE');
+    expect(allDynamicKeys()).toContain('common.enum.ProductKind.DISH');
+    expect(allDynamicKeys()).toContain('common.enum.DueType.USE_BY');
+    expect(allDynamicKeys()).toContain('common.enum.ChillMode.DAYS_BEFORE_DUE');
+    expect(allDynamicKeys()).toContain('common.enum.NutritionWarning.SUM_EXCEEDS_REFERENCE');
+    expect(allDynamicKeys()).toContain('common.enum.ResolutionLevel.PARENT_PRODUCT');
+    expect(allDynamicKeys()).toContain('common.enum.LookupFailure.TIMEOUT');
+    expect(allDynamicKeys()).toContain('common.enum.LabelLayout.TEXT_BESIDE');
+    expect(allDynamicKeys()).toContain('common.enum.PriceSource.MANUAL');
+    expect(allDynamicKeys()).toContain('common.enum.PriceHistoryPeriod.ALL');
+    expect(allDynamicKeys()).toContain('common.enum.TransitionDueMode.EARLIEST');
+    expect(allDynamicKeys()).toContain('common.enum.LookupPart.PICTURE');
+    expect(allDynamicKeys()).toHaveLength(
+      17 + 7 + 3 + 10 + 5 + 3 + 11 + 2 + 5 + 3 + 3 + 20 + 2 + 2 + 3 + 3 + 4 + 15 + 4 + 10 + 2 + 2 + 4 + 3 + 3 + 2,
+    );
   });
 });

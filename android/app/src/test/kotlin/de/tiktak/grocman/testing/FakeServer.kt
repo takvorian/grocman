@@ -1,6 +1,7 @@
 package de.tiktak.grocman.testing
 
 import de.tiktak.grocman.core.network.ServerAddress
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -16,6 +17,7 @@ class FakeServer : AutoCloseable {
     private val server = MockWebServer()
     private val routes = mutableMapOf<String, ArrayDeque<MockResponse>>()
     private val sticky = mutableMapOf<String, MockResponse>()
+    private val holds = ConcurrentHashMap<String, Hold>()
     val requests = ConcurrentLinkedQueue<RecordedRequest>()
 
     init {
@@ -23,7 +25,9 @@ class FakeServer : AutoCloseable {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
                 val route = "${request.method} ${request.url.encodedPath}"
-                return synchronized(routes) { routes[route]?.removeFirstOrNull() ?: sticky[route] } ?: notFound()
+                val response = synchronized(routes) { routes[route]?.removeFirstOrNull() ?: sticky[route] } ?: notFound()
+                holds.remove(route)?.blockCaller()
+                return response
             }
         }
         server.start()
@@ -38,6 +42,9 @@ class FakeServer : AutoCloseable {
             if (always) sticky[route] = response else routes.getOrPut(route) { ArrayDeque() }.addLast(response)
         }
     }
+
+    /** Holds the next answer of this route, as it is set when the request arrives, until the test releases it. */
+    fun holdNext(method: String, path: String): Hold = Hold().also { holds["$method $path"] = it }
 
     fun requestsTo(method: String, path: String): List<RecordedRequest> =
         requests.filter { it.method == method && it.url.encodedPath == path }
@@ -65,6 +72,9 @@ class FakeServer : AutoCloseable {
 
 /** JSON as the real server sends it. */
 object ServerJson {
+    /** The languages the backend ships texts in (`LanguageResponse.shipped`). */
+    private val SHIPPED_LANGUAGES = setOf("en", "de")
+
     fun me(
         id: Long = 7,
         displayName: String = "Alex Example",
@@ -77,7 +87,7 @@ object ServerJson {
         val languageJson = language?.let { ""","language":"$it"""" }.orEmpty()
         val permissionsJson = permissions.joinToString(",") { "\"$it\"" }
         return """{"id":$id,"version":$version,"username":"$username","displayName":"$displayName","roles":[{"id":1,"name":"Household"}],""" +
-            """"permissions":[$permissionsJson],"mustChangePassword":$mustChangePassword$languageJson}"""
+            """"permissions":[$permissionsJson],"mustChangePassword":$mustChangePassword,"colorScheme":"SYSTEM"$languageJson}"""
     }
 
     fun tokenSignIn(token: String = "gms_secret", tokenId: Long = 42, me: String = me()): String =
@@ -85,7 +95,7 @@ object ServerJson {
 
     fun languages(vararg languages: Pair<String, String>): String {
         val content = languages.joinToString(",") { (code, name) ->
-            """{"code":"$code","name":"$name","active":true,"defaultLanguage":${code == "en"}}"""
+            """{"code":"$code","name":"$name","active":true,"defaultLanguage":${code == "en"},"shipped":${code in SHIPPED_LANGUAGES}}"""
         }
         return """{"content":[$content],"page":0,"size":500,"totalElements":${languages.size}}"""
     }

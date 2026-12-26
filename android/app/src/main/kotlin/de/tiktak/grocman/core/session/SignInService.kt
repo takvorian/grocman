@@ -16,6 +16,9 @@ sealed interface SignInResult {
         override fun toString(): String = "Success(tokenId=${response.accessToken.id})"
     }
 
+    /** Nothing was sent: an earlier sign-in, whose screen had gone away, has finished meanwhile; its session is shown. */
+    data object AlreadySignedIn : SignInResult
+
     /** Wrong user name or password, or an inactive user: the answer never says which (W01.2). */
     data object InvalidCredentials : SignInResult
 

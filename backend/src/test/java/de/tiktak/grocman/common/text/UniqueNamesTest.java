@@ -1,20 +1,29 @@
 package de.tiktak.grocman.common.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.ValidationException;
+import java.time.Duration;
 import java.util.List;
+import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** Comparison keys of names that must be unique: case and accents ignored, the same on every database. */
 class UniqueNamesTest {
 
     private static final String FIELD = "name";
     private static final int MAX = 100;
+    private static final int EXTREME = 10_000_000;
+    /** Generous for a loaded machine, but days short of what quadratic effort needs. */
+    private static final Duration LINEAR = Duration.ofSeconds(30);
 
     @Test
     void caseAccentsAndWhitespace_areIgnored() {
@@ -142,5 +151,55 @@ class UniqueNamesTest {
                             assertThat(invalid.getViolations()).containsExactly(
                                     new FieldViolation(FIELD, ErrorCodes.FIELD_NAME_INVALID_CHARACTER)));
         }
+    }
+
+    @Test // H-b: white space is trimmed at both ends whatever it is; nothing but white space is blank
+    void isBlank_knowsTheWhitespaceOfNames() {
+        for (String space : List.of(" ", "\t", "\n", "\u000B", "\f", "\r", "\u00A0", "\u1680", "\u2003", "\u202F",
+                "\u205F", "\u3000")) {
+            assertThat(UniqueNames.displayName(space + "a" + space + "b" + space)).isEqualTo("a" + space + "b");
+            assertThat(UniqueNames.isBlank(space + " ")).isTrue();
+        }
+        for (String text : List.of("\u0085", "\u200B", "\u2028", "\u0000", "x")) {
+            assertThat(UniqueNames.displayName(" " + text + " ")).isEqualTo(text);
+            assertThat(UniqueNames.isBlank(" " + text)).isFalse();
+        }
+        assertThat(UniqueNames.isBlank("")).isTrue();
+        assertThat(UniqueNames.displayName(" \t ")).isEmpty();
+    }
+
+    @ParameterizedTest // W06.5: a text of 10 million characters is refused at once; quadratic effort would take days
+    @MethodSource("extremeTexts")
+    void extremeTexts_areJudgedInLinearTime(String description, String text, String code) {
+        assertTimeoutPreemptively(LINEAR, () -> {
+            assertThat(UniqueNames.displayName(text)).as(description).hasSizeLessThanOrEqualTo(text.length());
+            for (ThrowingCallable check : List.<ThrowingCallable>of(
+                    () -> UniqueNames.requireValidName(FIELD, text, MAX),
+                    () -> UniqueNames.requireValidFreeName(FIELD, text, MAX))) {
+                assertThatThrownBy(check).as(description).isInstanceOfSatisfying(ValidationException.class,
+                        invalid -> assertThat(invalid.getViolations()).containsExactly(
+                                new FieldViolation(FIELD, code)));
+            }
+        });
+    }
+
+    private static Stream<Arguments> extremeTexts() {
+        return Stream.of(
+                Arguments.of("inner spaces", "x" + " ".repeat(EXTREME) + "x", ErrorCodes.FIELD_NAME_TOO_LONG),
+                Arguments.of("nothing but spaces", "\u00A0".repeat(EXTREME), ErrorCodes.FIELD_REQUIRED),
+                Arguments.of("a character with a long key", "\uFDFA".repeat(EXTREME), ErrorCodes.FIELD_NAME_TOO_LONG),
+                Arguments.of("apostrophes", "'".repeat(EXTREME), ErrorCodes.FIELD_NAME_TOO_LONG),
+                Arguments.of("tabs", "x" + "\t".repeat(EXTREME) + "x", ErrorCodes.FIELD_NAME_TOO_LONG),
+                Arguments.of("accents", "a" + "\u0301\u0323".repeat(EXTREME / 2), ErrorCodes.FIELD_NAME_TOO_LONG));
+    }
+
+    @Test // W06.5: surrounding and inner white space of any length costs linear time, also in the key
+    void longWhitespace_isTrimmedAndCollapsedInLinearTime() {
+        String spaces = " ".repeat(EXTREME / 2);
+        assertTimeoutPreemptively(LINEAR, () -> {
+            UniqueNames.requireValidName(FIELD, spaces + "x" + spaces, MAX);
+            assertThat(UniqueNames.displayName(spaces + "x" + spaces)).isEqualTo("x");
+            assertThat(UniqueNames.comparisonKey(spaces + "x" + spaces + "y" + spaces)).isEqualTo("x y");
+        });
     }
 }

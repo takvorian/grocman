@@ -86,12 +86,15 @@ describe('deleting with the usual question (W00.7)', () => {
     expect(deletion.message.value).toBeUndefined();
   });
 
-  it('W00.7: other failures are thrown on to the global handler; the helper is free again', async () => {
+  it('W00.7: other failures are thrown on to the global handler, the page reads again; the helper is free', async () => {
     setUpApp();
     const deletion = withSetup(() => useDeletion());
-    const result = deletion.remove(request(() => Promise.reject(new ApiError(500, 'INTERNAL', 'Boom'))));
+    const milk = request(() => Promise.reject(new ApiError(500, 'INTERNAL', 'Boom')));
+    const result = deletion.remove(milk);
     await answer(true);
     await expect(result).rejects.toMatchObject({ status: 500 });
+    expect(milk.refresh).toHaveBeenCalledTimes(1);
+    expect(milk.done).not.toHaveBeenCalled();
     expect(deletion.busy.value).toBe(false);
   });
 

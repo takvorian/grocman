@@ -2,12 +2,14 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { shownBreadcrumbKeys } from '@/app/navigation/access';
+import { recordTitle } from '@/shared/composables/pageState';
 import { useText } from '@/shared/i18n';
 
 /** W00.1: the path to the current page; on narrow screens only its last part, shortened if needed (H2). */
 const { t } = useText();
 const route = useRoute();
 const keys = computed(() => shownBreadcrumbKeys(route));
+const record = recordTitle();
 </script>
 
 <template>
@@ -19,7 +21,7 @@ const keys = computed(() => shownBreadcrumbKeys(route));
         class="breadcrumb__item"
         :aria-current="index === keys.length - 1 ? 'page' : undefined"
       >
-        {{ t(key) }}
+        {{ index === keys.length - 1 ? record ?? t(key) : t(key) }}
       </li>
     </ol>
   </nav>

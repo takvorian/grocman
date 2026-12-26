@@ -1,0 +1,140 @@
+/**
+ * Q-QA-5: refuses a text written out where a text of the page is expected (accessible names, texts, labels, titles).
+ * Written is every string, template or regular expression with letters, also inside an array, a concatenation, a
+ * condition, `new RegExp(…)` or a method call on it, and behind a constant of the same file. A constant that is
+ * composed with a value (`Lentils ${mark}`) is data of the test's own and accepted. Not seen: what arrives through a
+ * parameter, a loop, a property of an object, the result of a function or another file.
+ */
+const FIRST_ARGUMENT = new Set([
+  'getByText', 'getByLabel', 'getByTitle', 'getByPlaceholder', 'getByAltText', 'selectOption',
+  'toHaveText', 'toContainText', 'toHaveTitle',
+  'toHaveAccessibleName', 'toHaveAccessibleDescription', 'toHaveAccessibleErrorMessage',
+  'heading', 'expectPicture', 'row', 'chooseRowAction', // of support/app.ts
+]);
+/** Options whose value is a text of the page, by the methods that take them. */
+const OPTIONS = {
+  getByRole: ['name', 'description'],
+  filter: ['hasText', 'hasNotText'],
+  locator: ['hasText', 'hasNotText'],
+  selectOption: ['label'],
+};
+const TEXT_ATTRIBUTES = new Set(['aria-label', 'aria-description', 'aria-roledescription', 'aria-valuetext',
+  'aria-placeholder', 'title', 'placeholder', 'alt']);
+const LETTER = /\p{L}/u;
+
+const nameOf = (node, computed) => (node.type === 'Identifier' && !computed ? node.name
+  : node.type === 'Literal' ? String(node.value) : undefined);
+
+/** The expression without type assertions around it. */
+function bare(node) {
+  return ['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion'].includes(node.type)
+    ? bare(node.expression) : node;
+}
+
+/** The parts an expression is composed of; `undefined` when it is not one of the forms this rule looks into. */
+function partsOf(node) {
+  switch (node.type) {
+    case 'ArrayExpression': return node.elements.filter((element) => element !== null);
+    case 'BinaryExpression': return [node.left, node.right];
+    case 'LogicalExpression': return [node.left, node.right];
+    case 'ConditionalExpression': return [node.consequent, node.alternate];
+    case 'TemplateLiteral': return node.expressions;
+    case 'SpreadElement': return [node.argument];
+    case 'NewExpression': return node.arguments;
+    case 'CallExpression':
+      if (node.callee.type === 'MemberExpression') {
+        return [node.callee.object]; // ['a', 'b'].join(' '), 'a'.concat(…)
+      }
+      return nameOf(node.callee) === 'RegExp' ? node.arguments : undefined;
+    default: return undefined;
+  }
+}
+
+function hasLetters(node) {
+  if (node.type === 'Literal') {
+    return LETTER.test(node.regex?.pattern ?? (typeof node.value === 'string' ? node.value : ''));
+  }
+  return node.type === 'TemplateLiteral' && node.quasis.some(({ value }) => LETTER.test(value.raw));
+}
+
+/** Whether nothing but literals makes up the expression. */
+function isConstant(expression) {
+  const node = bare(expression);
+  return node.type === 'Literal' || (partsOf(node)?.every(isConstant) ?? false);
+}
+
+export default {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      text: 'Q-QA-5: name the text by its key, t(\'web.…\'); a test contains no text of the application.',
+      snapshot: 'Q-QA-5: an aria snapshot is made of texts of the application; check the elements by role and key.',
+    },
+  },
+  create(context) {
+    /** The value of a `const` of this file. */
+    function constantBehind(identifier) {
+      for (let scope = context.sourceCode.getScope(identifier); scope !== null; scope = scope.upper) {
+        const variable = scope.set.get(identifier.name);
+        if (variable !== undefined) {
+          const [definition] = variable.defs;
+          return definition?.type === 'Variable' && definition.parent.kind === 'const'
+            && definition.node.id.type === 'Identifier' ? definition.node.init ?? undefined : undefined;
+        }
+      }
+      return undefined;
+    }
+
+    function isWritten(expression) {
+      const node = bare(expression);
+      if (node.type === 'Identifier') {
+        const value = constantBehind(node);
+        return value !== undefined && isConstant(value) && isWritten(value);
+      }
+      return hasLetters(node) || (partsOf(node)?.some(isWritten) ?? false);
+    }
+
+    function check(expression) {
+      if (isWritten(expression)) {
+        context.report({ node: expression, messageId: 'text' });
+      }
+    }
+
+    function checkOptions(expression, names) {
+      const node = bare(expression);
+      if (node.type === 'ArrayExpression') {
+        partsOf(node).forEach((element) => checkOptions(element, names));
+      } else if (node.type === 'ObjectExpression') {
+        node.properties
+          .filter((property) => property.type === 'Property' && names.includes(nameOf(property.key, property.computed)))
+          .forEach((property) => check(property.value));
+      }
+    }
+
+    return {
+      CallExpression(node) {
+        if (node.callee.type !== 'MemberExpression') {
+          return;
+        }
+        const method = nameOf(node.callee.property, node.callee.computed);
+        const [first, second] = node.arguments;
+        if (method === 'toMatchAriaSnapshot') {
+          context.report({ node, messageId: 'snapshot' });
+        }
+        if (first === undefined) {
+          return;
+        }
+        if (FIRST_ARGUMENT.has(method)) {
+          check(first);
+        }
+        if (Object.hasOwn(OPTIONS, method)) {
+          node.arguments.forEach((argument) => checkOptions(argument, OPTIONS[method]));
+        }
+        if (method === 'toHaveAttribute' && second !== undefined && TEXT_ATTRIBUTES.has(nameOf(bare(first)))) {
+          check(second);
+        }
+      },
+    };
+  },
+};

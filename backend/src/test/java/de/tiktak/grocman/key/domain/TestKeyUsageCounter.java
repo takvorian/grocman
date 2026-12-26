@@ -2,6 +2,7 @@ package de.tiktak.grocman.key.domain;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.boot.test.context.TestComponent;
 
@@ -29,5 +30,10 @@ public class TestKeyUsageCounter implements KeyUsageCounter {
             }
         });
         return result;
+    }
+
+    @Override
+    public Set<String> foreignKeys() {
+        return Set.of();
     }
 }

@@ -74,4 +74,13 @@ class SystemInfoIT {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(header().string("Location", containsString("swagger-ui/index.html")));
     }
+
+    @Test // M1-B0 (13), API-C-12: springdoc's default address leads to the Swagger UI, signed in only
+    void legacySwaggerUiAddress_redirectsToTheSwaggerUi() throws Exception {
+        mvc.perform(get("/swagger-ui.html").with(TestUsers.withPermissions()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", endsWith("/swagger-ui")));
+        mvc.perform(get("/swagger-ui.html"))
+                .andExpect(status().isUnauthorized());
+    }
 }

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { BookingTypeResponse } from '@/api';
-import { FormActions, FormStatus, maxLength, required, useForm } from '@/shared/form';
+import { readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
+import { FormActions, FormStatus, maxLength, required, useForm, type LeaveRequests } from '@/shared/form';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { UiDialog, UiMultiSelect, UiSelectField, UiTextField } from '@/shared/ui';
 import { useBookingTypeOptions } from './bookingTypeChoice';
@@ -12,8 +13,13 @@ import { KEY_TYPE_NAME_MAX_LENGTH } from './limits';
  * W22.3: a new key type, for bookings (with booking types that have no key type yet) or for products (FM-K-4). It is
  * never created as required: it has no key yet (D18 d); "required" is set on the type once it has an active key.
  */
-const props = defineProps<{ open: boolean; bookingTypes: readonly BookingTypeResponse[] }>();
-const emit = defineEmits<{ close: []; created: [type: KeyType] }>();
+const props = defineProps<{
+  open: boolean;
+  bookingTypes: readonly BookingTypeResponse[];
+  /** Reads the page again: given up after a lost answer, the key type may have been created. */
+  refresh: () => Promise<void>;
+}>();
+const emit = defineEmits<{ close: []; created: [type: KeyType, save: LeaveRequests] }>();
 const { t } = useText();
 
 interface KeyTypeForm {
@@ -43,6 +49,7 @@ const usageOptions = computed(() => (['BOOKING', 'PRODUCT'] as const)
 async function close(): Promise<void> {
   if (await form.confirmDiscard()) {
     emit('close');
+    readAgainAfterLostAnswer(form.takeLostAnswer(), props.refresh);
   }
 }
 
@@ -50,7 +57,7 @@ async function submit(): Promise<void> {
   const type = await form.submit();
   if (type !== undefined) {
     form.reset();
-    emit('created', type);
+    emit('created', type, form);
   }
 }
 </script>

@@ -35,6 +35,7 @@ class SessionStore(private val store: DataStore<Preferences>) {
         )
     }
 
+    /** Stores a new session; unconditionally, because a session begins only once it is stored: nothing can end it earlier. */
     suspend fun save(session: StoredSession) = store.edit { preferences ->
         writeToken(preferences, session.token)
         preferences[TOKEN_ID] = session.tokenId
@@ -42,10 +43,16 @@ class SessionStore(private val store: DataStore<Preferences>) {
         session.user?.let { preferences[USER] = ApiJson.json.encodeToString(UserProfile.serializer(), it) }
     }
 
-    suspend fun saveToken(token: SealedToken) = store.edit { writeToken(it, token) }
+    /**
+     * Replaces the sealing of the stored token. Like every change of a session in force it is made only if [onlyIf]
+     * holds when its turn comes, inside the store's transaction: a change that waited while its session ended is
+     * dropped, so it can neither follow [clear] nor reach the next session. Returns whether it was made.
+     */
+    suspend fun saveToken(token: SealedToken, onlyIf: () -> Boolean): Boolean = store.editIf(onlyIf) { writeToken(it, token) }
 
-    suspend fun saveUser(user: UserProfile) =
-        store.edit { it[USER] = ApiJson.json.encodeToString(UserProfile.serializer(), user) }
+    /** Replaces the last known user; [onlyIf] as in [saveToken]. */
+    suspend fun saveUser(user: UserProfile, onlyIf: () -> Boolean): Boolean =
+        store.editIf(onlyIf) { it[USER] = ApiJson.json.encodeToString(UserProfile.serializer(), user) }
 
     /**
      * Forgets the session; [orphan] is remembered for a later revocation when the token could not be revoked. At most

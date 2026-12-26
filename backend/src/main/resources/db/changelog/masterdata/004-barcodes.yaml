@@ -1,0 +1,165 @@
+# Barcodes of products and unit conversions per product and barcode (FM-P-4, FM-U-1); sorting units by plural.
+databaseChangeLog:
+  - changeSet:
+      id: masterdata-004-1
+      author: grocman
+      comment: Barcodes (FM-P-4)
+      changes:
+        - createSequence:
+            sequenceName: product_barcode_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: product_barcode
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_barcode_product
+                    references: product(id)
+              # The code without white space, as entered or scanned.
+              - column:
+                  name: barcode
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              # What makes two codes the same (masterdata.domain.BarcodeCodes.key): printable ASCII without lower case, so that no
+              # collation can equate two keys.
+              - column:
+                  name: normalized_barcode
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_product_barcode_normalized_barcode
+              # Content of the package: amount and unit together or neither.
+              - column:
+                  name: amount
+                  type: DECIMAL(15,4)
+              - column:
+                  name: unit_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_barcode_unit
+                    references: unit(id)
+              - column:
+                  name: store_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_barcode_store
+                    references: store(id)
+              # Last price of this package (FM-PR-5).
+              - column:
+                  name: last_price
+                  type: DECIMAL(12,4)
+              - column:
+                  name: note
+                  type: VARCHAR(500)
+        - createIndex:
+            indexName: ix_product_barcode_product
+            tableName: product_barcode
+            columns:
+              - column:
+                  name: product_id
+        - createIndex:
+            indexName: ix_product_barcode_unit
+            tableName: product_barcode
+            columns:
+              - column:
+                  name: unit_id
+        - createIndex:
+            indexName: ix_product_barcode_store
+            tableName: product_barcode
+            columns:
+              - column:
+                  name: store_id
+  - changeSet:
+      id: masterdata-004-2
+      author: grocman
+      comment: Conversions of a product or a barcode (FM-U-1)
+      changes:
+        # Set together with scope_type and scope_owner_id by the entity: product_id for PRODUCT, product_barcode_id for
+        # BARCODE (whose product follows from the barcode), neither for GLOBAL.
+        - addColumn:
+            tableName: unit_conversion
+            columns:
+              - column:
+                  name: product_id
+                  type: BIGINT
+        - addColumn:
+            tableName: unit_conversion
+            columns:
+              - column:
+                  name: product_barcode_id
+                  type: BIGINT
+        - createIndex:
+            indexName: ix_unit_conversion_product
+            tableName: unit_conversion
+            columns:
+              - column:
+                  name: product_id
+        - createIndex:
+            indexName: ix_unit_conversion_product_barcode
+            tableName: unit_conversion
+            columns:
+              - column:
+                  name: product_barcode_id
+        - addForeignKeyConstraint:
+            constraintName: fk_unit_conversion_product
+            baseTableName: unit_conversion
+            baseColumnNames: product_id
+            referencedTableName: product
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            constraintName: fk_unit_conversion_product_barcode
+            baseTableName: unit_conversion
+            baseColumnNames: product_barcode_id
+            referencedTableName: product_barcode
+            referencedColumnNames: id
+  - changeSet:
+      id: masterdata-004-3
+      author: grocman
+      comment: Sort key of the plural of a unit (D11)
+      changes:
+        # The beginning of the comparison key of name_plural (common.text.UniqueNames.comparisonKey). A unit that exists
+        # already sorts by the key of its name until it is saved the next time.
+        - addColumn:
+            tableName: unit
+            columns:
+              - column:
+                  name: normalized_name_plural
+                  type: VARCHAR(255)
+                  valueComputed: normalized_name
+        - addNotNullConstraint:
+            tableName: unit
+            columnName: normalized_name_plural
+            columnDataType: VARCHAR(255)

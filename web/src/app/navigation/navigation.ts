@@ -11,6 +11,11 @@ export interface NavigationPage {
   route: string;
   /** Q-SEC-7: shown and opened only with at least one of these permissions; empty = every signed-in user. */
   permissions: readonly Permission[];
+  /**
+   * The entry is a part of another page (the product groups of W10): its route redirects to that page with this hash.
+   * An address with the hash belongs to this entry, else to that of the page.
+   */
+  partOf?: { route: string; hash: string };
 }
 
 /** A page at the top level, with its icon; pages inside a group stand under the group's icon. */
@@ -71,7 +76,8 @@ export const NAVIGATION: readonly NavigationItem[] = [
       { key: textKey('web.nav.locations'), route: 'locations', permissions: MASTER_DATA },
       { key: textKey('web.nav.actionsStates'), route: 'actionsStates', permissions: MASTER_DATA },
       { key: textKey('web.nav.stores'), route: 'stores', permissions: MASTER_DATA },
-      { key: textKey('web.nav.productGroups'), route: 'productGroups', permissions: MASTER_DATA },
+      { key: textKey('web.nav.productGroups'), route: 'productGroups', permissions: MASTER_DATA,
+        partOf: { route: 'stores', hash: '#product-groups' } },
       { key: textKey('web.nav.keys'), route: 'keys', permissions: EVERY_USER },
       { key: textKey('web.nav.labels'), route: 'labels', permissions: MASTER_DATA },
     ],

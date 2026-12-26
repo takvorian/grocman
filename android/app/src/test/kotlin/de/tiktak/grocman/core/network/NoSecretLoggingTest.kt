@@ -49,4 +49,9 @@ class NoSecretLoggingTest {
 
         assertFalse(SignInResult.Success(response).toString().contains("gms_secret"))
     }
+
+    @Test
+    fun `H8 a session report does not show the token`() {
+        assertEquals("SessionReport(TOKEN_REJECTED)", SessionReport(SessionEvent.TOKEN_REJECTED, "gms_secret", passwordChanges = 0).toString())
+    }
 }

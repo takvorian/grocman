@@ -89,7 +89,12 @@ export function exportFileName(title: string, date: string): string {
 
 /** Offers a text as a file download (the browser's save dialog or download bar). */
 export function downloadText(fileName: string, text: string, mimeType: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
+  downloadBlob(fileName, new Blob([text], { type: mimeType }));
+}
+
+/** The same for a file the server wrote, byte by byte. */
+export function downloadBlob(fileName: string, file: Blob): void {
+  const url = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;

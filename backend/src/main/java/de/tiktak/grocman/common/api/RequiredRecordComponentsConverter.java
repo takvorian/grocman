@@ -100,7 +100,22 @@ public class RequiredRecordComponentsConverter implements ModelConverter {
     private void applyValueConstraints(RecordComponent component, Schema<?> property, Schema<?> model) {
         if (property.get$ref() == null
                 && component.getAnnotatedType() instanceof AnnotatedParameterizedType parameterized) {
-            constraints.apply(property, parameterized.getAnnotatedActualTypeArguments()[0].getAnnotations(), model);
+            java.lang.reflect.AnnotatedType valueType = parameterized.getAnnotatedActualTypeArguments()[0];
+            constraints.apply(property, valueType.getAnnotations(), model);
+            if (property.getItems() != null) {
+                applyItemConstraints(valueType, property.getItems(), model);
+            }
+        }
+    }
+
+    /**
+     * swagger-core takes the value type of the patch for that of the items and gives them the limits of the list
+     * ({@code Patch<@Size(max = 100) List<Long>>}): replace them with those of the items.
+     */
+    private void applyItemConstraints(java.lang.reflect.AnnotatedType listType, Schema<?> items, Schema<?> model) {
+        items.minimum(null).maximum(null).minLength(null).maxLength(null);
+        if (listType instanceof AnnotatedParameterizedType list) {
+            constraints.apply(items, list.getAnnotatedActualTypeArguments()[0].getAnnotations(), model);
         }
     }
 

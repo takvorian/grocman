@@ -1,14 +1,19 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { compileStyle } from 'vue/compiler-sfc';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, routeIs } from '@/test/events';
+import { chooseFrom } from '@/test/pageActions';
 import { flushViewSaves } from './viewMemory';
 import { LAYER } from '@/shared/ui';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, IN_USE_NAME, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import type { ViewStateResponse } from '@/api';
 import { jsonResponse, problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
+import { readSource } from '@/test/sources';
 
 const VIEW_PATH = '/api/v1/me/views/demo.items';
 const WAIT = { timeout: 4000 };
@@ -33,8 +38,8 @@ async function renderDemo(items: DemoItem[] = manyItems(), options: AppOptions =
       options.before?.(server);
     },
   });
-  await screen.findByRole('table');
-  await vi.waitFor(() => expect(screen.queryByText(/^(Loading entries|Einträge werden geladen)/)).toBeNull());
+  await onPage(() => screen.queryByRole('table'));
+  await pageBecomes(() => expect(screen.queryByText(/^(Loading entries|Einträge werden geladen)/)).toBeNull());
   return { ...app, user: userEvent.setup() };
 }
 
@@ -69,15 +74,25 @@ function bestBefore(end: 'From' | 'To'): HTMLElement {
   return within(screen.getByRole('group', { name: 'Best before' })).getByLabelText(end);
 }
 
+/** The tests load no styles: the rules of the filters themselves, compiled for their scope as the build does. */
+function loadFilterStyles(): HTMLStyleElement {
+  const scope = [...document.querySelector('.list-filters')?.attributes ?? []].map(({ name }) => name)
+    .find((name) => name.startsWith('data-v-')) as string;
+  const css = /<style scoped>([^]*)<\/style>/.exec(readSource('shared/list/ListFilters.vue'))?.[1] ?? '';
+  const style = document.createElement('style');
+  style.textContent = compileStyle({ source: css, filename: 'ListFilters.vue', id: scope, scoped: true }).code;
+  document.head.append(style);
+  return style;
+}
+
 function columnHeads(): string[] {
   // the last head names the row actions (tested on its own)
   return screen.getAllByRole('columnheader').map((head) => head.textContent.trim()).filter((head) => head !== 'Actions');
 }
 
-/** Clicks the visible label of a menu item, as a user does. */
-async function chooseMenuItem(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
-  const item = await screen.findByRole('menuitem', { name });
-  await user.click(within(item).getByText(name));
+/** Chooses an entry of a row's menu, which has then left the page: the next menu can hold entries of the same names. */
+async function chooseRowAction(user: ReturnType<typeof userEvent.setup>, row: string, entry: string): Promise<void> {
+  await chooseFrom(user, screen.getByRole('button', { name: `Actions for ${row}` }), entry);
 }
 
 afterEach(() => {
@@ -96,7 +111,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(within(firstRow).getAllByRole('cell').map((cell) => cell.textContent.trim()))
       .toEqual(['Fruit', '1.5', '€1.99', '12/02/2026', 'No', '']); // the last cell holds the row's menu button
     // shown below the table and announced politely after loading (a status)
-    expect(screen.getAllByRole('status').some((status) => status.textContent === 'Entries: 60')).toBe(true);
+    await vi.waitFor(() => expect(screen.getAllByRole('status').some((status) => status.textContent === 'Entries: 60'))
+      .toBe(true));
     expect(screen.getAllByText('Entries: 60')).toHaveLength(2);
     // one landmark per list: the scrolling region, named after the list
     expect(screen.getAllByRole('region', { name: 'Demo items' })).toHaveLength(1);
@@ -105,6 +121,19 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(screen.getByRole('columnheader', { name: 'Quantity' })).toHaveAttribute('aria-sort', 'none');
     expect(screen.getByRole('columnheader', { name: 'Active' })).not.toHaveAttribute('aria-sort');
   });
+
+  it('M1-W0 (3) W00.6: the count is announced through the shared live region after every load, the same count too',
+    async () => {
+      const { server, user } = await renderDemo();
+      const region = screen.getAllByRole('status').find((status) => status.classList.contains('visually-hidden'));
+      await vi.waitFor(() => expect(region).toHaveTextContent('Entries: 60'));
+      const seen: string[] = [];
+      new MutationObserver(() => seen.push(region?.textContent ?? '')).observe(region as HTMLElement,
+        { subtree: true, childList: true, characterData: true });
+      await user.click(within(screen.getByRole('columnheader', { name: 'Quantity' })).getByRole('button'));
+      await vi.waitFor(() => expect(listQuery(server).get('sort')).toBe('quantity,asc'));
+      await vi.waitFor(() => expect(seen).toEqual(['', 'Entries: 60']));
+    });
 
   it('W00.6: a click on a column head sorts by it, a second click reverses; sorting starts at the first page',
     async () => {
@@ -151,11 +180,11 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       // one request after typing six characters, not six
       expect(server.requestsTo('GET', DEMO_PATH).length).toBe(before + 1);
       await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Dairy');
-      await vi.waitFor(() => expect(listQuery(server).get('category')).toBe('Dairy'));
+      await pageBecomes(() => expect(listQuery(server).get('category')).toBe('Dairy'));
       await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'true');
-      await vi.waitFor(() => expect(listQuery(server).get('active')).toBe('true'));
+      await pageBecomes(() => expect(listQuery(server).get('active')).toBe('true'));
       await user.type(bestBefore('From'), '2026-12-03');
-      await vi.waitFor(() => expect(listQuery(server).get('from')).toBe('2026-12-03'));
+      await pageBecomes(() => expect(listQuery(server).get('from')).toBe('2026-12-03'));
       await user.type(screen.getByLabelText('Note'), 'x');
       await vi.waitFor(() => expect(listQuery(server).get('note')).toBe('x'), WAIT);
       expect(Object.fromEntries(listQuery(server))).toEqual({
@@ -163,7 +192,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
         note: 'x',
       });
       await user.click(screen.getAllByRole('button', { name: 'Reset filters' })[0] as HTMLElement);
-      await vi.waitFor(() => expect(Object.fromEntries(listQuery(server)))
+      await pageBecomes(() => expect(Object.fromEntries(listQuery(server)))
         .toEqual({ page: '0', size: '25', sort: 'name,asc' }));
       expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveValue('');
       expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('');
@@ -207,8 +236,22 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('The list could not be loaded.');
     failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('No entries match the search and the filters.')).toBeInTheDocument();
+    expect(await onPage(() => screen.queryByText('No entries match the search and the filters.'))).toBeInTheDocument();
     expect(server.requestsTo('GET', DEMO_PATH).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W00.6: the server\'s reason of a refused list is not shown in another language', async () => {
+    const { server, user } = await renderDemo([], {
+      before: (fake) => fake.on('GET', DEMO_PATH, (request) => (new URL(request.url).searchParams.has('q')
+        ? problemResponse(404, 'NOT_FOUND', 'An English reason.')
+        : jsonResponse({ content: [], page: 0, size: 25, totalElements: 0 }))),
+    });
+    await user.type(screen.getByRole('searchbox', { name: 'Search items' }), 'zz');
+    expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('An English reason.');
+    await switchLanguage(server, user, 'Deutsch');
+    expect(screen.getByRole('alert')).toHaveTextContent('Die Liste konnte nicht geladen werden.');
+    await switchLanguage(server, user, 'English');
+    expect(screen.getByRole('alert')).toHaveTextContent('An English reason.');
   });
 
   it('W00.6: columns can be hidden and shown; one column always stays', async () => {
@@ -224,17 +267,22 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(screen.getByRole('button', { name: 'Columns' })).toHaveFocus();
   });
 
-  it('W00.6: the panel of columns starts at the button where ending there would leave the viewport', async () => {
+  it.each([
+    ['starts at the button, not over the navigation', { left: 225, right: 1000 }, 264, false],
+    ['ends at the button where it would leave the content', { left: 225, right: 1000 }, 800, true],
+    ['ends at the button where it would leave the viewport', { left: 0, right: 2000 }, 900, true],
+    ['starts at the button where neither side has room', { left: 0, right: 300 }, 100, false],
+  ])('W00.6: the panel of columns %s', async (_case, content, button, ends) => {
     const { user } = await renderDemo();
-    const rect = vi.spyOn(HTMLFieldSetElement.prototype, 'getBoundingClientRect')
-      .mockReturnValue(new DOMRect(-120, 300, 224, 200));
-    await user.click(screen.getByRole('button', { name: 'Columns' }));
-    const panel = screen.getByRole('checkbox', { name: 'Price' }).closest('fieldset');
-    expect(panel).toHaveClass('list-columns__panel--start');
-    rect.mockReturnValue(new DOMRect(400, 300, 224, 200));
-    await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Columns' }));
-    expect(panel).not.toHaveClass('list-columns__panel--start');
+    const opener = screen.getByRole('button', { name: 'Columns' });
+    const place = (element: Element | null, left: number, width: number) =>
+      vi.spyOn(element!, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 300, width, 40));
+    place(screen.getByRole('main'), content.left, content.right - content.left);
+    place(opener.closest('.list-columns'), button, 100);
+    vi.spyOn(HTMLFieldSetElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(button, 340, 224, 200));
+    await user.click(opener);
+    expect(screen.getByRole('checkbox', { name: 'Price' }).closest('fieldset')?.classList
+      .contains('list-columns__panel--end')).toBe(ends);
   });
 
   it('W00: the popups of a list (columns, multi-choice filter, row menu) lie above the notices', async () => {
@@ -472,8 +520,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
 
   async function signOutNow(user: ReturnType<typeof userEvent.setup>): Promise<void> {
     await user.click(screen.getByRole('button', { name: /User menu/ }));
-    await user.click(within(await screen.findByRole('menuitem', { name: 'Sign out' })).getByText('Sign out'));
-    await screen.findByRole('button', { name: 'Sign in' });
+    await user.click(within(await onPage(() => screen.queryByRole('menuitem', { name: 'Sign out' }))).getByText('Sign out'));
+    await onPage(() => screen.queryByRole('button', { name: 'Sign in' }));
   }
 
   it('Q-UX-2: a view change right before signing out is saved before the session ends', async () => {
@@ -550,9 +598,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await user.click(screen.getByRole('button', { name: 'Columns' }));
     expect(screen.queryByRole('checkbox', { name: 'Actions' })).toBeNull();
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
-    await chooseMenuItem(user, 'Edit item');
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/demo/2'));
+    await chooseRowAction(user, 'Item 02', 'Edit item');
+    await routeIs(router, (route) => expect(route.fullPath).toBe('/demo/2'));
   });
 
   it('W00.6: showRowActions takes the column of row actions away and brings it back while the page is open',
@@ -571,13 +618,11 @@ describe('list building block (W00.6, Q-UX-2)', () => {
 
   it('W00.7: delete asks with the name, sends If-Match with the version and reloads the list', async () => {
     const { user, server } = await renderDemo(manyItems(3));
-    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
-    await chooseMenuItem(user, 'Delete');
+    await chooseRowAction(user, 'Item 02', 'Delete');
     const question = await screen.findByRole('alertdialog', { name: 'Delete “Item 02”?' });
     await user.click(within(question).getByRole('button', { name: 'Cancel' }));
     expect(server.requestsTo('DELETE', `${DEMO_PATH}/2`)).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
-    await chooseMenuItem(user, 'Delete');
+    await chooseRowAction(user, 'Item 02', 'Delete');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() => expect(rowNames()).toEqual(['Item 01', 'Item 03']));
     expect(server.requestsTo('DELETE', `${DEMO_PATH}/2`)[0]?.headers.get('If-Match')).toBe('"0"');
@@ -588,8 +633,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     const { user, server } = await renderDemo(items);
     (items[0] as DemoItem).version = 5; // changed by someone else after the list was loaded
     const remove = async (name: string) => {
-      await user.click(screen.getByRole('button', { name: `Actions for ${name}` }));
-      await chooseMenuItem(user, 'Delete');
+      await chooseRowAction(user, name, 'Delete');
       await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     };
     await remove('Item 01');
@@ -656,4 +700,125 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await vi.waitFor(() => expect(server.views.get('demo.items')?.content).toEqual({ sort: 'name,asc',
       filters: { quantity: { min: '1.5', max: '12.25' } } }), WAIT);
   });
+
+  it('Q-UX, W00.6: the search takes the room that is left, a choice the width of its options up to a limit', async () => {
+    await renderDemo();
+    const itemOf = (control: HTMLElement) => {
+      const all = [...document.querySelector('.list-filters')?.children ?? []];
+      return getComputedStyle(all.find((item) => item.contains(control)) as Element);
+    };
+    const style = loadFilterStyles();
+    try {
+      const search = itemOf(screen.getByRole('searchbox'));
+      expect([search.flexGrow, search.width]).toEqual(['1', '256px']); // 16 rem
+      const selects = [...document.querySelectorAll<HTMLElement>('.list-filters select')];
+      expect(selects.length).toBeGreaterThan(1); // a choice and a yes/no filter
+      for (const select of selects) {
+        const { width, minWidth, maxWidth } = itemOf(select);
+        expect([width, minWidth, maxWidth]).toEqual(['auto', '160px', '288px']); // 10 to 18 rem
+      }
+    } finally {
+      style.remove();
+    }
+  });
+
+  it('M1-W0b W00.6, W24.1: the unfolded choices of a multi-choice filter lie above the list and push nothing down',
+    async () => {
+      const { user } = await renderDemo();
+      const summary = screen.getByText('Categories: All');
+      const choices = screen.getByRole('group', { name: 'Categories', hidden: true });
+      const style = loadFilterStyles();
+      try {
+        expect(getComputedStyle(choices).position).not.toBe('absolute');
+        await user.click(summary);
+        expect(choices.closest('details')).toHaveAttribute('open');
+        expect(getComputedStyle(choices).position).toBe('absolute');
+        expect(getComputedStyle(choices.closest('.list-filters__multi') as Element).position).toBe('relative');
+        expect(layerOf(choices)).toBe(LAYER.popups);
+      } finally {
+        style.remove();
+      }
+    });
+
+  it('M1-W0b (N1) W00.6, Q-UX-1: the popups of columns and a multi-choice filter close on Escape, a press beside them '
+    + 'and when the focus leaves', async () => {
+    const { user } = await renderDemo();
+    const columns = { opener: screen.getByRole('button', { name: 'Columns' }), first: 'Category',
+      isOpen: () => screen.getByRole('button', { name: 'Columns' }).getAttribute('aria-expanded') === 'true' };
+    const summary = screen.getByText('Categories: All');
+    const filter = { opener: summary, first: 'Fruit', isOpen: () => summary.closest('details')?.open === true };
+    for (const { opener, first, isOpen } of [columns, filter]) {
+      const inside = () => screen.getByRole('checkbox', { name: first });
+      await user.click(opener);
+      expect(isOpen()).toBe(true);
+      inside().focus();
+      await user.keyboard('{Escape}');
+      expect(isOpen()).toBe(false);
+      expect(opener).toHaveFocus();
+
+      await user.click(opener);
+      inside().focus();
+      await user.click(inside().closest('fieldset')?.querySelector('legend') as Element); // inside: stays open
+      expect(isOpen()).toBe(true);
+      await user.click(screen.getByText(/^Page 1 of/)); // text, takes no focus
+      expect(isOpen()).toBe(false);
+
+      await user.click(opener);
+      inside().focus();
+      screen.getByRole('searchbox', { name: 'Search items' }).focus();
+      await settle();
+      expect(isOpen()).toBe(false);
+      expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveFocus();
+    }
+  });
+
+  it('M1-W0b (N3) W00.6, Q-UX-1: on the last and the first page the focus stays in the pager', async () => {
+    const { user } = await renderDemo();
+    const pages = screen.getByRole('navigation', { name: 'Pages' });
+    for (const [button, position] of [['Last page', 'Page 3 of 3'], ['Previous page', 'Page 2 of 3'],
+      ['Previous page', 'Page 1 of 3'], ['Next page', 'Page 2 of 3'], ['Next page', 'Page 3 of 3'],
+      ['First page', 'Page 1 of 3']] as const) {
+      const pressed = screen.getByRole('button', { name: button });
+      await user.click(pressed);
+      await screen.findByText(position);
+      await settle();
+      expect(pressed.matches(':disabled') ? pages : pressed).toHaveFocus();
+    }
+  });
+
+  it('M1-W2a W00.6, Q-UX-1: "reset filters" beside the filters and in the empty list goes, the focus stays in the list',
+    async () => {
+      const { user } = await renderDemo();
+      const search = screen.getByRole('searchbox', { name: 'Search items' });
+      await user.type(search, 'Item 01');
+      await pageBecomes(() => expect(rowNames()).toEqual(['Item 01']));
+      await user.click(screen.getByRole('button', { name: 'Reset filters' }));
+      await pageBecomes(() => expect(screen.queryByRole('button', { name: 'Reset filters' })).toBeNull());
+      await pageBecomes(() => expect(screen.getByRole('search')).toHaveFocus());
+      await pageBecomes(() => expect(rowNames()).toHaveLength(25));
+      await user.type(search, 'nothing like this');
+      await onPage(() => screen.queryByText('No entries match the search and the filters.'));
+      await user.click(within(screen.getByRole('table')).getByRole('button', { name: 'Reset filters' }));
+      await pageBecomes(() => expect(screen.getByRole('region', { name: 'Demo items' })).toHaveFocus());
+      await pageBecomes(() => expect(rowNames()).toHaveLength(25));
+    });
+
+  it('M1-W2a W00.6, Q-UX-1: "try again" keeps the focus while it fails and leaves it on the list once it works',
+    async () => {
+      let fails = true;
+      const { user, server } = await renderDemo(manyItems(), { before: (fake) => {
+        const answer = fake.handlerFor('GET', DEMO_PATH);
+        fake.on('GET', DEMO_PATH, (request) => (fails ? problemResponse(500, 'INTERNAL_ERROR', 'Failed.')
+          : answer(request)));
+      } });
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      await user.click(retry);
+      await vi.waitFor(() => expect(server.requestsTo('GET', DEMO_PATH)).toHaveLength(2));
+      await settle();
+      expect(retry).toHaveFocus();
+      fails = false;
+      await user.click(retry);
+      await vi.waitFor(() => expect(rowNames()).toHaveLength(25));
+      await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Demo items' })).toHaveFocus());
+    });
 });

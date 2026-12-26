@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { showPageState } from '@/shared/composables/pageState';
 import { textKey, useText } from '@/shared/i18n';
 import { UiButton } from '@/shared/ui';
@@ -10,7 +11,7 @@ import type { RoutedRecord } from './routedRecord';
  * W00.7: an edit page whose record is unavailable (see `useRoutedRecord`), in place of the page: the heading, one
  * sentence and the way back to the list (`to`). Gone: "not found". Failed: "could not be loaded" with "try again".
  * The heading is also the end of the breadcrumb and the document title (`showPageState`). The focus, if it went with
- * the replaced page, moves to the heading, as on a new page.
+ * the replaced page, moves to the heading, as on a new page; after "try again" to that of the page now shown.
  */
 const props = defineProps<{ record: RoutedRecord; to: RouteLocationRaw }>();
 const { t } = useText();
@@ -40,7 +41,7 @@ onUnmounted(() => hideState());
     <p class="record-unavailable__text">{{ t(texts.text) }}</p>
     <div class="record-unavailable__actions">
       <UiButton v-if="failed" variant="secondary" icon="reload" :label="t('web.record.failed.retry')"
-        @click="record.retry()" />
+        @click="keepingFocus(() => record.retry())" />
       <RouterLink :to="to">{{ t('web.record.gone.back') }}</RouterLink>
     </div>
   </section>

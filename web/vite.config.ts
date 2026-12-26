@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
+import { apiOperationModules } from './tools/apiOperationModules.ts';
 import { readBuiltInTexts } from './tools/builtInTexts.ts';
 
 /** Backend the dev server forwards /api to; override with GROCMAN_BACKEND_URL. */
@@ -13,7 +14,7 @@ const MINIMUM_LINE_COVERAGE = 90;
 const TEXT_DIRECTORY = fileURLToPath(new URL('../backend/src/main/resources/i18n', import.meta.url));
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), apiOperationModules()],
   resolve: {
     alias: [
       { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
@@ -42,11 +43,13 @@ export default defineConfig({
     environment: 'jsdom',
     globals: false,
     setupFiles: ['src/test/setup.ts'],
-    include: ['src/**/*.spec.ts', 'eslint/**/*.spec.ts', 'tools/**/*.spec.ts'],
+    include: ['src/**/*.spec.ts', 'eslint/**/*.spec.ts', 'tools/**/*.spec.ts', 'scripts/**/*.spec.mjs'],
     // CLAUDE.md: tests run in Europe/Berlin to catch time-zone dependencies.
     env: { TZ: 'Europe/Berlin' },
     // The machine is shared with other builds: the first render of a file (and ESLint's start) can take seconds.
     testTimeout: 30_000,
+    // Its modules name each other without file extension, which only the bundler understands.
+    server: { deps: { inline: ['@zxing/library'] } },
     restoreMocks: true,
     unstubGlobals: true,
     coverage: {

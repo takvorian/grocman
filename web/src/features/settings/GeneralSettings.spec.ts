@@ -6,7 +6,8 @@ import { defineFeature } from '@/app/features/feature';
 import { installationCurrency, installationTimeZone, installationWeekStart, useFormat } from '@/shared/format';
 import { reportedMissingKeys } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
-import { withPermissions, type FakeServer } from '@/test/fakeServer';
+import { onPage } from '@/test/events';
+import { jsonResponse, problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import {
   generalSettings, installSettingsServer, type SettingsServer, type ValueCheck,
 } from '@/test/settings/settingsServer';
@@ -35,7 +36,7 @@ async function openGeneral(options: { settings?: Parameters<typeof generalSettin
     before: (server: FakeServer) => {
       settingsServer = installSettingsServer(server, generalSettings(options.settings), { check: options.check });
     } });
-  await screen.findByRole('heading', { name: 'General settings' });
+  await onPage(() => screen.queryByRole('heading', { name: 'General settings' }));
   return { ...app, settings: settingsServer as SettingsServer, user: userEvent.setup() };
 }
 
@@ -51,6 +52,17 @@ async function typeInto(user: ReturnType<typeof userEvent.setup>, name: string, 
 async function save(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'Save' }));
   await settle();
+}
+
+/** Switches the language in the header, as the user does. */
+async function switchLanguage(user: ReturnType<typeof userEvent.setup>, server: FakeServer, name: 'Deutsch' | 'English') {
+  server.on('PATCH', '/api/v1/me', async (request) => {
+    const { language } = await request.json() as { language: string };
+    server.user = { ...ADMIN, language, version: (server.user?.version ?? 0) + 1 };
+    return jsonResponse(server.user);
+  });
+  await user.click(screen.getByRole('radio', { name }));
+  await onPage(() => screen.queryByRole('button', { name: name === 'Deutsch' ? 'Speichern' : 'Save' }));
 }
 
 afterEach(() => {
@@ -79,12 +91,14 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
     expect(reportedMissingKeys()).toEqual(new Set());
   });
 
-  it('FM-SET, Q-NF-5: time zones and currencies are suggested; a historic currency or an alias can be typed',
+  it('FM-SET, Q-NF-5: time zones and currencies are suggested; a historic currency or an alias can be typed (M1-W0b A3)',
     async () => {
       const { settings, user } = await openGeneral();
       const zones = document.getElementById(`${field('Time zone').id}-options`) as HTMLElement;
       expect(zones.querySelector('option[value="America/New_York"]')).not.toBeNull();
-      expect(zones.querySelector('option[value="UTC"]')).not.toBeNull();
+      // the server's `allowedValues`, not the browser's own list (which knows more)
+      expect([...zones.querySelectorAll('option')].map((option) => option.value))
+        .toEqual(['America/New_York', 'Asia/Tokyo', 'Europe/Berlin', 'UTC']);
       const currencies = document.getElementById(`${field('Currency').id}-options`) as HTMLElement;
       expect(currencies.querySelector('option[value="USD"]')).toHaveAttribute('label', 'USD – US Dollar');
 
@@ -248,10 +262,128 @@ describe('settings: general (W23.1, FM-SET, Q-NF-5)', () => {
     expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
   });
 
+  it('M1-W0 (9) FM-SET: a refusal by a business rule (422) shows the server\'s reason; the input stays', async () => {
+    const { user, server } = await openGeneral();
+    const original = server.handlerFor('PUT', '/api/v1/settings');
+    server.on('PUT', '/api/v1/settings', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED',
+      'The currency cannot change while prices are open.'));
+    await typeInto(user, 'Currency', 'NOK');
+    await save(user);
+    expect(await screen.findByText('The settings were not saved: The currency cannot change while prices are open.'))
+      .toBeInTheDocument();
+    expect(field('Currency')).toHaveValue('NOK');
+    server.on('PUT', '/api/v1/settings', original);
+    await save(user);
+    expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
+  });
+
+  it('M1-W0 (6) Q-I18N-3: the reason of a 422 is not shown in the old language after a switch, and back it is',
+    async () => {
+      const { user, server } = await openGeneral();
+      const reason = 'The settings were not saved: An English reason.';
+      server.on('PUT', '/api/v1/settings', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'An English reason.'));
+      await typeInto(user, 'Currency', 'NOK');
+      await save(user);
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+      await switchLanguage(user, server, 'Deutsch');
+      expect(screen.queryByText(/An English reason/)).toBeNull();
+      expect(screen.getByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte speichern Sie '
+        + 'erneut, um sie zu sehen.')).toBeInTheDocument();
+      await switchLanguage(user, server, 'English');
+      expect(screen.getByText(reason)).toBeInTheDocument();
+    });
+
+  it('M1-W0 (6) Q-I18N-3: a server message of a setting keeps its mark, not its old language, after a switch',
+    async () => {
+      const { user, server } = await openGeneral();
+      server.on('PUT', '/api/v1/settings', () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors: [
+        { field: 'settings[0].value', code: 'INVALID', message: 'An English field message.' }] }));
+      await typeInto(user, 'Currency', 'NOK');
+      await save(user);
+      expect(field('Currency')).toHaveAccessibleDescription(/An English field message\./);
+      await switchLanguage(user, server, 'Deutsch');
+      expect(field('Währung')).toHaveAttribute('aria-invalid', 'true');
+      expect(field('Währung')).toHaveAccessibleDescription(/Bitte prüfen Sie diese Eingabe und speichern Sie erneut\./);
+      expect(screen.queryByText('An English field message.')).toBeNull();
+      await switchLanguage(user, server, 'English');
+      expect(field('Currency')).toHaveAccessibleDescription(/An English field message\./);
+    });
+
+  it('M1-W0 (6) Q-I18N-3: the page\'s own messages of a setting (empty, conflict) are translated by a switch', async () => {
+    const { user, server, settings } = await openGeneral();
+    await user.clear(field('Currency'));
+    await save(user);
+    expect(field('Currency')).toHaveAccessibleDescription(/Please enter a value or reset to the default\./);
+    await switchLanguage(user, server, 'Deutsch');
+    expect(field('Währung')).toHaveAccessibleDescription(/Bitte geben Sie einen Wert ein/);
+    await switchLanguage(user, server, 'English');
+    expect(field('Currency')).toHaveAccessibleDescription(/Please enter a value or reset to the default\./);
+
+    await typeInto(user, 'Currency', 'GBP');
+    settings.changeElsewhere('general.currency', 'CHF');
+    await save(user);
+    expect(field('Currency')).toHaveAccessibleDescription(/Someone else changed this setting meanwhile/);
+    await switchLanguage(user, server, 'Deutsch');
+    expect(field('Währung')).toHaveAccessibleDescription(/Jemand anderes hat diese Einstellung inzwischen geändert/);
+  });
+
+  it('M1-W0 (6) Q-I18N-3: a switch while the save runs: the answer is in the language the save was sent in', async () => {
+    const { user, server } = await openGeneral();
+    let answer: () => void = () => undefined;
+    server.on('PUT', '/api/v1/settings', () => new Promise<Response>((resolve) => {
+      answer = () => resolve(problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'An English reason.'));
+    }));
+    await typeInto(user, 'Currency', 'NOK');
+    await save(user);
+    await switchLanguage(user, server, 'Deutsch');
+    answer();
+    expect(await screen.findByText(/^Die Begründung des Servers liegt in dieser Sprache nicht vor\./)).toBeInTheDocument();
+    expect(screen.queryByText(/An English reason/)).toBeNull();
+  });
+
+  it('M1-W0 (6) Q-I18N-3: the same for the message of a setting (400): it is in the language the save was sent in',
+    async () => {
+      const { user, server } = await openGeneral();
+      let answer: () => void = () => undefined;
+      server.on('PUT', '/api/v1/settings', () => new Promise<Response>((resolve) => {
+        answer = () => resolve(problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', { errors: [
+          { field: 'settings[0].value', code: 'INVALID', message: 'An English field message.' }] }));
+      }));
+      await typeInto(user, 'Currency', 'NOK');
+      await save(user);
+      await switchLanguage(user, server, 'Deutsch');
+      answer();
+      await vi.waitFor(() => expect(field('Währung'))
+        .toHaveAccessibleDescription(/Bitte prüfen Sie diese Eingabe und speichern Sie erneut\./));
+      expect(screen.queryByText('An English field message.')).toBeNull();
+      await switchLanguage(user, server, 'English');
+      expect(field('Currency')).toHaveAccessibleDescription(/An English field message\./);
+    });
+
   it('W00.7: leaving the page with unsaved settings asks first', async () => {
     const { router, user } = await openGeneral();
     await typeInto(user, 'Currency', 'SEK');
     void router.push('/formats');
     expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeInTheDocument();
+  });
+
+  it('M1-W0b (C2) W23, Q-UX-1: after a save the focus is on "save", after a refusal without entry on the message, '
+    + 'after discarding on the first field', async () => {
+    const { user, server } = await openGeneral();
+    const button = () => screen.getByRole('button', { name: 'Save' });
+    await typeInto(user, 'Currency', 'NOK');
+    await save(user);
+    expect(await screen.findByText('The settings have been saved.')).toBeInTheDocument();
+    expect(button()).toHaveFocus();
+    server.on('PUT', '/api/v1/settings', () => problemResponse(422, 'BUSINESS_RULE_VIOLATED', 'Not possible now.'));
+    await typeInto(user, 'Currency', 'EUR');
+    await save(user);
+    const message = await screen.findByText(/Not possible now\./);
+    expect(document.activeElement).toHaveAttribute('tabindex', '-1');
+    expect(document.activeElement).toContainElement(message);
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
+    await settle();
+    expect(document.activeElement?.id).toMatch(/^setting-general-/);
   });
 });

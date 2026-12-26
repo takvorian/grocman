@@ -46,6 +46,9 @@ class DeliveryIT {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final String ASSET = "/assets/index-Fixture1.js";
+    private static final String TEXTS = "/api/v1/i18n/en?scope=web";
+    /** Spring Boot's default of {@code server.compression.min-response-size}. */
+    private static final int COMPRESSION_THRESHOLD = 2048;
     private static final String HTML = "text/html";
     private static final String NO_CACHE = "no-cache, private";
     private static final String PROBLEM_JSON = "application/problem+json";
@@ -168,6 +171,26 @@ class DeliveryIT {
         HttpResponse<String> response = send(get(ASSET).header(HttpHeaders.ACCEPT_ENCODING, "gzip"));
 
         assertThat(header(response, HttpHeaders.CONTENT_ENCODING)).isEqualTo("gzip");
+    }
+
+    @Test // M1-B0 (9): API answers and the APK are not compressed (application.yaml: BREACH), so the strong ETag of the
+    // texts and the ranges of the APK stay exact
+    void apiAnswersAndApk_areNotCompressed() throws Exception {
+        String bearer = "Bearer " + users.tokenWithPermissions().token();
+        HttpResponse<String> texts = send(get(TEXTS).header(HttpHeaders.AUTHORIZATION, bearer)
+                .header(HttpHeaders.ACCEPT_ENCODING, "gzip"));
+        HttpResponse<String> apk = send(get("/download/grocman.apk").header(HttpHeaders.ACCEPT_ENCODING, "gzip"));
+
+        assertThat(texts.statusCode()).isEqualTo(200);
+        assertThat(texts.body().length()).isGreaterThan(COMPRESSION_THRESHOLD);
+        assertThat(header(texts, HttpHeaders.CONTENT_ENCODING)).isNull();
+        assertThat(header(texts, HttpHeaders.ETAG)).startsWith("\"");
+        assertThat(apk.statusCode()).isEqualTo(200);
+        assertThat(header(apk, HttpHeaders.CONTENT_ENCODING)).isNull();
+
+        HttpResponse<String> unchanged = send(get(TEXTS).header(HttpHeaders.AUTHORIZATION, bearer)
+                .header(HttpHeaders.ACCEPT_ENCODING, "gzip").header(HttpHeaders.IF_NONE_MATCH, header(texts, HttpHeaders.ETAG)));
+        assertThat(unchanged.statusCode()).isEqualTo(304);
     }
 
     @Test // E3: an unchanged file is answered with 304

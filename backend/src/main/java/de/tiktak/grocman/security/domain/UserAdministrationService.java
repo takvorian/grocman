@@ -14,6 +14,7 @@ import de.tiktak.grocman.security.persistence.UserAccountRow;
 import de.tiktak.grocman.security.persistence.UserAccountSearch;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,9 +53,10 @@ public class UserAdministrationService {
     public static final String ROLE_IDS_FIELD = UserAccountService.ROLE_IDS_FIELD;
     /** Field of the password set by an administrator. */
     public static final String PASSWORD_FIELD = UserAccountService.PASSWORD_FIELD;
-    /** Properties the user list can be sorted by. */
-    public static final Set<String> SORTABLE_FIELDS = Set.of(UserAccountSearch.USERNAME, "displayName", "active",
-            UserAccountSearch.LAST_LOGIN_AT, "id");
+    /** Sort property of the user name, by its comparison key (case does not matter). */
+    public static final String SORT_USERNAME = UserAccountSearch.USERNAME;
+    /** Sort property of the last sign-in; users who never signed in count as the earliest. */
+    public static final String SORT_LAST_LOGIN_AT = UserAccountSearch.LAST_LOGIN_AT;
 
     private static final Logger LOG = LoggerFactory.getLogger(UserAdministrationService.class);
 
@@ -85,10 +87,12 @@ public class UserAdministrationService {
      *
      * @param text part of the user name, display name or e-mail address (see {@link UserAccountSearch#search})
      * @param active only active or only inactive users; {@code null} for all
+     * @param roleIds only users holding at least one of these roles (W24.1); empty for all
      */
     @Transactional(readOnly = true)
-    public Page<ManagedUser> list(@Nullable String text, @Nullable Boolean active, Pageable pageable) {
-        Page<UserAccountRow> rows = users.search(text, active, pageable);
+    public Page<ManagedUser> list(@Nullable String text, @Nullable Boolean active, Collection<Long> roleIds,
+            Pageable pageable) {
+        Page<UserAccountRow> rows = users.search(text, active, roleIds, pageable);
         List<Long> ids = rows.map(row -> row.user().getId()).toList();
         if (!ids.isEmpty()) {
             users.findWithRolesByIdIn(ids); // initialises the roles of the page's users in one query

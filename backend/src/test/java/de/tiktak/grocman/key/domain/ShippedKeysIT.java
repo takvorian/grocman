@@ -1,7 +1,7 @@
 package de.tiktak.grocman.key.domain;
 
+import static de.tiktak.grocman.testsupport.RejectedChanges.assertViolates;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tiktak.grocman.common.text.MessageResolver;
 import de.tiktak.grocman.key.persistence.BookingKeyRepository;
@@ -21,7 +21,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -157,9 +156,7 @@ class ShippedKeysIT {
         KeyType second = new KeyType("Second spoilage " + UUID.randomUUID(), KeyUsage.BOOKING);
         second.assignBookingTypes(EnumSet.of(BookingType.SPOIL));
 
-        assertThatThrownBy(() -> keyTypes.saveAndFlush(second))
-                .isInstanceOfSatisfying(DataIntegrityViolationException.class, rejected -> assertThat(
-                        UniqueConstraints.isViolated(rejected, UniqueConstraints.BOOKING_TYPE)).isTrue());
+        assertViolates(() -> keyTypes.saveAndFlush(second), UniqueConstraints.BOOKING_TYPE);
     }
 
     @Test // D11: the database refuses equal key type names and equal key names within a key type
@@ -167,12 +164,10 @@ class ShippedKeysIT {
         String name = "Same " + UUID.randomUUID();
         KeyType type = keyTypes.saveAndFlush(new KeyType(name, KeyUsage.BOOKING));
 
-        assertThatThrownBy(() -> keyTypes.saveAndFlush(new KeyType(name.toUpperCase(Locale.ROOT), KeyUsage.PRODUCT)))
-                .isInstanceOfSatisfying(DataIntegrityViolationException.class, rejected -> assertThat(
-                        UniqueConstraints.isViolated(rejected, UniqueConstraints.KEY_TYPE_NAME)).isTrue());
+        assertViolates(() -> keyTypes.saveAndFlush(new KeyType(name.toUpperCase(Locale.ROOT), KeyUsage.PRODUCT)),
+                UniqueConstraints.KEY_TYPE_NAME);
         keys.saveAndFlush(new BookingKey(type, "Kühl", "#000000", 1));
-        assertThatThrownBy(() -> keys.saveAndFlush(new BookingKey(type, "KUHL", "#000000", 2)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        assertViolates(() -> keys.saveAndFlush(new BookingKey(type, "KUHL", "#000000", 2)), UniqueConstraints.KEY_NAME);
     }
 
     private Map<ShippedKeyType, KeyType> shippedTypes() {

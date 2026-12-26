@@ -6,6 +6,7 @@ import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.security.domain.PublicEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -37,6 +39,10 @@ public class TextDeliveryController {
     private static final CacheControl REVALIDATE_PRIVATELY = CacheControl.noCache().cachePrivate();
     /** The content depends on the session cookie or the bearer token. */
     private static final String[] VARY = {HttpHeaders.COOKIE, HttpHeaders.AUTHORIZATION};
+    /** M1-B0 (16): the response headers of a conditional request, in the contract. */
+    private static final String ENTITY_TAG = "Strong entity tag of the delivered texts (it differs with and without "
+            + "sign-in); send it as If-None-Match.";
+    private static final String SERVED_LANGUAGE = "The language served, e.g. de for a request for de-AT.";
 
     private final TextDeliveryService delivery;
     private final CurrentUser currentUser;
@@ -58,15 +64,21 @@ public class TextDeliveryController {
                     + "vue-i18n linked messages (@), plurals (|) or other message syntax, no Android resource escapes; "
                     + "characters such as @ | $ < ' are ordinary characters.",
             responses = {
-                @ApiResponse(responseCode = "200", description = "The texts, key → text"),
+                @ApiResponse(responseCode = "200", description = "The texts, key → text", headers = {
+                    @Header(name = HttpHeaders.ETAG, description = ENTITY_TAG, schema = @Schema(type = "string")),
+                    @Header(name = HttpHeaders.CONTENT_LANGUAGE, description = SERVED_LANGUAGE,
+                            schema = @Schema(type = "string"))}),
                 @ApiResponse(responseCode = "304", description = "Not modified: If-None-Match matches the ETag; "
-                        + "no body", content = @Content)})
+                        + "no body", content = @Content, headers = {
+                    @Header(name = HttpHeaders.ETAG, description = ENTITY_TAG, schema = @Schema(type = "string")),
+                    @Header(name = HttpHeaders.CONTENT_LANGUAGE, description = SERVED_LANGUAGE,
+                            schema = @Schema(type = "string"))})})
     public ResponseEntity<Map<String, String>> texts(
             @Parameter(description = "Language code such as de or pt-BR.") @PathVariable String locale,
             @Parameter(description = "Client scope.", schema = @Schema(allowableValues = {"web", "android"}))
             @RequestParam String scope,
-            @Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false)
-            String ifNoneMatch) {
+            @Parameter(description = "The ETag of the texts the client holds: 304 when they are still current.")
+            @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) @Nullable String ifNoneMatch) {
         TextDelivery texts = delivery.deliver(locale, scope, currentUser.get().isPresent());
         HttpHeaders headers = new HttpHeaders();
         headers.setETag(texts.entityTag());

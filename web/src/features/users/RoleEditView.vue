@@ -3,10 +3,10 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, call, type Permission, type PermissionsResponse, type RoleResponse } from '@/api';
 import { ROLE_NAME_MAX_LENGTH } from './limits';
-import { nameAtField } from './uniqueName';
 import { useDeletion } from '@/shared/composables/deletion';
 import {
-  FormActions, FormStatus, maxLength, RecordUnavailable, required, useForm, useRoutedRecord, type FormState,
+  FormActions, FormStatus, maxLength, navigateAfterSave, RecordUnavailable, required, useForm, useRecordRefresh,
+  useRoutedRecord, type FormState,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -32,7 +32,6 @@ const format = useFormat();
 const route = useRoute();
 const router = useRouter();
 const deletion = useDeletion();
-const id = route.params.id === undefined ? undefined : Number(route.params.id);
 const role = ref<RoleResponse>();
 const matrix = ref<PermissionsResponse>();
 const editable = computed(() => role.value?.editable ?? true);
@@ -44,7 +43,9 @@ function toForm(response: RoleResponse): FormState<RoleForm> {
   return { values: { name: response.name, permissions: [...response.permissions] }, version: response.version };
 }
 
-const record = useRoutedRecord({ reload: load, onGone: () => form.reset() });
+const record = useRoutedRecord({ idParam: route.params.id, reload: load, onGone: () => form.reset() });
+/** Without an id in the address the page creates a role. */
+const id = route.params.id === undefined ? undefined : record.id;
 
 /** The permission matrix (once) and the role, if the page edits one. */
 async function load(): Promise<void> {
@@ -69,7 +70,7 @@ const form = useForm({
   rules: { name: [required(), maxLength(ROLE_NAME_MAX_LENGTH)] },
   labels: { permissions: textKey('web.roles.permissions') },
   unordered: ['permissions'],
-  save: (values, { version, changes }) => nameAtField('name', id === undefined
+  save: (values, { version, changes }) => (id === undefined
     ? call(api.createRole({ body: { name: values.name.trim(), permissions: values.permissions } }))
     : record.guard(() => call(api.updateRole({ path: { id }, body: {
       ...(changes.name === undefined ? {} : { name: changes.name.trim() }),
@@ -78,6 +79,16 @@ const form = useForm({
     } })))),
   saved: toForm,
   reload: load,
+});
+
+/** After a deletion that did not happen, or whose answer was lost: the current role, without losing input. */
+const refresh = useRecordRefresh<RoleResponse, RoleForm>({
+  routed: record,
+  record: role,
+  form,
+  read: () => call(api.getRole({ path: { id: record.id } })),
+  values: (response) => toForm(response).values,
+  counts: ({ userCount }) => ({ userCount }),
 });
 
 const title = computed(() => {
@@ -96,7 +107,7 @@ function backToList(): void {
 
 async function submit(): Promise<void> {
   if (await form.submit() !== undefined) {
-    backToList();
+    await navigateAfterSave(form, router, { name: UsersRoute.ROLES });
   }
 }
 
@@ -107,7 +118,7 @@ function removeRole(): void {
   }
   void deletion.remove({ name: current.name, version: form.version.value ?? current.version,
     send: (headers) => call(api.deleteRole({ path: { id: current.id }, headers })),
-    done: () => router.push({ name: UsersRoute.ROLES }), refresh: load });
+    done: () => router.push({ name: UsersRoute.ROLES }), refresh });
 }
 </script>
 
@@ -117,7 +128,7 @@ function removeRole(): void {
     <UiPageHeader :title="title">
       <template #actions>
         <UiButton v-if="role?.deletable === true" variant="danger" icon="delete" :label="t('web.roles.delete')"
-          :disabled="deletion.busy.value" @click="removeRole" />
+          :busy="deletion.busy.value" @click="removeRole" />
       </template>
     </UiPageHeader>
     <UsersNav />

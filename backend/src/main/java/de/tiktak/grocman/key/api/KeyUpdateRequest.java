@@ -1,6 +1,8 @@
 package de.tiktak.grocman.key.api;
 
+import de.tiktak.grocman.common.api.NameLength;
 import de.tiktak.grocman.key.domain.BookingKey;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -13,7 +15,8 @@ import org.jspecify.annotations.Nullable;
  * @param active {@code false} retires a key that is in use (FM-K-3)
  * @param version the version read; alternatively as {@code If-Match} header (API-C-6)
  */
-public record KeyUpdateRequest(@NotNull String name,
+public record KeyUpdateRequest(@Schema(maxLength = BookingKey.NAME_MAX_LENGTH, description = NameLength.RULE)
+        @NotNull String name,
         @NotNull @Pattern(regexp = BookingKey.COLOR_PATTERN) String color, @NotNull Boolean isDefault,
         @NotNull Boolean active, @Nullable Long version) {
 }

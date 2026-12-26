@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
+import { onPage } from '@/test/events';
 import { withPermissions } from '@/test/fakeServer';
 import { defaultState, installUsersServer, ISSUED_TOKEN, type UsersState } from '@/test/usersServer';
 
@@ -15,7 +16,7 @@ async function renderTokens() {
       state = installUsersServer(server);
     },
   });
-  await screen.findByRole('rowheader', { name: 'Script PC' });
+  await onPage(() => screen.queryByRole('rowheader', { name: 'Script PC' }));
   return { ...app, state, user: userEvent.setup() };
 }
 
@@ -161,7 +162,7 @@ describe('access tokens of a user (W24.2, Q-SEC-3)', () => {
     expect(state.tokens.get(3)?.map((entry) => entry.name)).toEqual(['Old phone']);
   });
 
-  it('W24.2: a token revoked elsewhere meanwhile (404) simply disappears', async () => {
+  it('W24.2, Q-UX-1: a token revoked elsewhere meanwhile (404) simply disappears; the focus goes to the list', async () => {
     const { user, state } = await renderTokens();
     state.tokens.set(3, (state.tokens.get(3) ?? []).filter((entry) => entry.id !== 12));
     await user.click(within(rowOf('Old phone')).getByRole('button', { name: 'Actions for Old phone' }));
@@ -169,5 +170,7 @@ describe('access tokens of a user (W24.2, Q-SEC-3)', () => {
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Revoke token' }));
     await vi.waitFor(() => expect(within(tokenTable()).queryByRole('rowheader', { name: 'Old phone' })).toBeNull());
     expect(screen.queryByRole('alert')).toBeNull();
+    // M1-W0b (C2) Q-UX-1: the row is gone, the list has the focus
+    await vi.waitFor(() => expect(document.activeElement).toHaveAttribute('data-focus-home'));
   });
 });

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onScopeDispose, ref } from 'vue';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
 import { useDeletion } from '@/shared/composables/deletion';
-import { confirmLeave } from '@/shared/form';
+import { confirmLeave, navigateAfterSave, type LeaveRequests } from '@/shared/form';
 import { enumKey, textKey, useText } from '@/shared/i18n';
 import { DataTable, listColumns, listHeaders, pageLocally, useListView } from '@/shared/list';
 import { UiButton, UiMessage, UiPageHeader, type MenuEntry } from '@/shared/ui';
@@ -48,14 +48,20 @@ const columns = listColumns<KeyType>()([
   { key: 'usedFor', label: textKey('web.keys.types.usedFor'), value: usedFor, sortField: 'usedFor' },
   { key: 'keyCount', label: textKey('web.keys.types.keyCount'), type: 'number', value: (type) => type.keyCount,
     sortField: 'keyCount' },
+  { key: 'usageCount', label: textKey('web.keys.types.usageCount'), type: 'number', value: (type) => type.usageCount,
+    sortField: 'usageCount' },
   { key: 'required', label: textKey('web.keys.types.required'), type: 'boolean',
     value: (type) => (type.usage === 'PRODUCT' ? null : type.required) },
   { key: 'shipped', label: textKey('web.keys.types.shipped'), type: 'boolean', value: (type) => type.system,
     hiddenByDefault: true },
 ]);
 
+/** Leaving the page cancels its request (the list does the same), so a page left behind reports no failure. */
+const leaving = new AbortController();
+onScopeDispose(() => leaving.abort());
+
 async function refreshBookingTypes(): Promise<void> {
-  bookingTypes.value = await loadBookingTypes();
+  bookingTypes.value = await loadBookingTypes(leaving.signal);
 }
 
 function forget(id: number): void {
@@ -97,9 +103,13 @@ async function refreshAll(): Promise<void> {
   await Promise.all([types.reload(), refreshBookingTypes()]);
 }
 
-async function created(type: KeyType): Promise<void> {
+/**
+ * M1-W0 (4): a link or Back the user chose while the dialog saved wins over showing the new key type. The lists are
+ * read again in any case: Back may only lead to another key type (`?type=`), which keeps this page.
+ */
+async function created(type: KeyType, save: LeaveRequests): Promise<void> {
   creating.value = false;
-  await router.push({ name: 'keys', query: { type: String(type.id) } });
+  await navigateAfterSave(save, router, { name: 'keys', query: { type: String(type.id) } });
   await refreshAll();
 }
 
@@ -135,8 +145,8 @@ onMounted(refreshBookingTypes);
       :booking-types="bookingTypes" :can-write="canWrite" @changed="refreshAll" />
     <p v-else class="keys__choose">{{ t('web.keys.choose') }}</p>
   </div>
-  <KeyTypeCreateDialog v-if="canWrite" :open="creating" :booking-types="bookingTypes" @close="creating = false"
-    @created="created" />
+  <KeyTypeCreateDialog v-if="canWrite" :open="creating" :booking-types="bookingTypes" :refresh="refreshAll"
+    @close="creating = false" @created="created" />
 </template>
 
 <style scoped>

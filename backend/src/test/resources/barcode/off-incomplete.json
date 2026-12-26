@@ -1,0 +1,30 @@
+{
+  "code": "4006381333931",
+  "errors": [],
+  "product": {
+    "code": "4006381333931",
+    "product_name": "",
+    "product_name_de": "",
+    "generic_name_de": "  Knusper\tmüsli\u0000 ",
+    "product_quantity_unit": "g",
+    "quantity": "etwa eine Packung",
+    "categories_tags_de": ["en:snacks", "fr:cereales"],
+    "image_front_url": "javascript:alert(1)",
+    "nutrition": {
+      "aggregated_set": {
+        "per": "100g",
+        "preparation": "as_sold",
+        "nutrients": {
+          "energy-kj": {"unit": "kJ", "value": 1000, "source": "packaging"},
+          "fat": {"unit": "g", "value": 5.5, "source": "estimate"},
+          "sugars": {"unit": "g", "value": 7, "modifier": "~", "source": "packaging"},
+          "salt": {"unit": "mg", "value": 100, "source": "packaging"},
+          "proteins": {"unit": "g", "value": -3, "source": "packaging"},
+          "fiber": {"unit": "g", "value": 1e2000, "source": "packaging"}
+        }
+      }
+    }
+  },
+  "result": {"id": "product_found"},
+  "status": "success_with_warnings"
+}

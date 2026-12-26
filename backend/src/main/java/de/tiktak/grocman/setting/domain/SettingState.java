@@ -15,8 +15,9 @@ import org.jspecify.annotations.Nullable;
  * @param secret whether the value is a secret (never returned)
  * @param stored whether a valid value is stored (for secrets: one that can be decrypted)
  * @param version version of the stored row; {@code null} when there is none (send it back when changing, API-C-6)
+ * @param changeable whether the signed-in user may change it (its permission; always for the own settings)
  */
 public record SettingState(String key, SettingType type, @Nullable Object value, @Nullable Object defaultValue,
         List<String> allowedValues, @Nullable String enumName, boolean secret, boolean stored,
-        @Nullable Long version) {
+        @Nullable Long version, boolean changeable) {
 }

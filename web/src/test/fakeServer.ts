@@ -40,14 +40,14 @@ export function noContent(): Response {
 }
 
 export const LANGUAGES: LanguageResponse[] = [
-  { code: 'de', name: 'Deutsch', active: true, defaultLanguage: false },
-  { code: 'en', name: 'English', active: true, defaultLanguage: true },
+  { code: 'de', name: 'Deutsch', active: true, defaultLanguage: false, shipped: true },
+  { code: 'en', name: 'English', active: true, defaultLanguage: true, shipped: true },
 ];
 
 export function testUser(overrides: Partial<MeResponse> = {}): MeResponse {
   return {
     id: 1, version: 0, username: 'alex', displayName: 'Alex Example', roles: [], permissions: [],
-    mustChangePassword: false, ...overrides,
+    mustChangePassword: false, colorScheme: 'SYSTEM', ...overrides,
   };
 }
 
@@ -61,6 +61,12 @@ export interface StoredView {
   version: number;
 }
 
+/** What the server suggests for a time zone and a currency (`allowedValues`; it accepts others too). */
+const SUGGESTIONS: Record<string, string[]> = {
+  'general.timeZone': ['America/New_York', 'Asia/Tokyo', 'Europe/Berlin', 'UTC'],
+  'general.currency': ['CHF', 'EUR', 'GBP', 'USD'],
+};
+
 /** The global settings every signed-in user reads (backend GeneralSettings), with the backend's defaults. */
 export function installationSettings(overrides: Partial<Record<string, unknown>> = {}): SettingResponse[] {
   const values: Record<string, unknown> = {
@@ -73,6 +79,7 @@ export function installationSettings(overrides: Partial<Record<string, unknown>>
   };
   return Object.entries(values).map(([key, value]) => ({
     key, value: value as SettingResponse['value'], type: types[key] ?? 'TEXT', secret: false, stored: false,
+    changeable: false, ...(SUGGESTIONS[key] === undefined ? {} : { allowedValues: SUGGESTIONS[key] }),
   }));
 }
 
@@ -87,6 +94,8 @@ export class FakeServer {
   csrfToken = 'token-1';
   /** `general.*` settings of the installation (GET /settings). */
   settings: SettingResponse[] = installationSettings();
+  /** Settings that need another permission than the signed-in administrator's (`changeable: false`). */
+  readonly lockedSettings = new Set<string>();
   /** The user's colour scheme (`user.colorScheme`): value `null` and no version = never chosen. */
   userColorScheme: { value: string | null; version?: number } = { value: null };
   /** Texts of test-only features, delivered with the shipped ones when signed in. */
@@ -155,7 +164,7 @@ export class FakeServer {
       content: LANGUAGES, page: 0, size: LANGUAGES.length, totalElements: LANGUAGES.length,
     }));
     this.on('GET', /^\/api\/v1\/i18n\/([a-z]{2})$/, (request, match) => this.texts(request, match[1] as ShippedLanguage));
-    this.on('GET', '/api/v1/settings', () => jsonResponse(this.settings));
+    this.on('GET', '/api/v1/settings', () => jsonResponse(this.settingsForCaller()));
     this.on('GET', '/api/v1/me/settings', () => jsonResponse(this.userSettings()));
     this.on('PUT', '/api/v1/me/settings', (request) => this.changeUserSettings(request));
     this.on('GET', /^\/api\/v1\/me\/views\/([^/]+)$/, (_request, match) => this.view(match[1] as string));
@@ -170,10 +179,17 @@ export class FakeServer {
     });
   }
 
+  /** The global settings as the signed-in user gets them: changeable with SETTINGS_ADMIN (M1-B0 (9)). */
+  settingsForCaller(): SettingResponse[] {
+    const administrator = this.user?.permissions.includes('SETTINGS_ADMIN') ?? false;
+    return this.settings.map((setting) => ({ ...setting,
+      changeable: administrator && !this.lockedSettings.has(setting.key) }));
+  }
+
   private userSettings(): SettingResponse[] {
     // a value never chosen (or reset) is absent, never null
     const { value, version } = this.userColorScheme;
-    return [{ key: 'user.colorScheme', type: 'ENUM', secret: false, stored: false,
+    return [{ key: 'user.colorScheme', type: 'ENUM', secret: false, stored: false, changeable: true,
       ...(value === null ? {} : { value }), ...(version === undefined ? {} : { version }) }];
   }
 
@@ -181,7 +197,8 @@ export class FakeServer {
     const body = await request.json() as { settings: { key: string; value: string | null; version?: number }[] };
     const [change] = body.settings;
     if (change?.version !== this.userColorScheme.version) {
-      return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.');
+      return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed meanwhile.', { errors: [
+        { field: 'settings[0].version', code: 'CONCURRENT_MODIFICATION', message: 'Changed meanwhile.' }] });
     }
     this.userColorScheme = { value: change?.value ?? null, version: (this.userColorScheme.version ?? -1) + 1 };
     return jsonResponse(this.userSettings());

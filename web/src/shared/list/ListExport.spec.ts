@@ -2,10 +2,12 @@ import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
-import { renderApp, type AppOptions } from '@/test/app';
+import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes } from '@/test/events';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import { jsonResponse, testUser, type FakeServer } from '@/test/fakeServer';
+import { expectBusyWithFocus, expectReady } from '@/test/pageActions';
 
 /** A data set that breaks every naive CSV writer. */
 function trickyItems(): DemoItem[] {
@@ -62,8 +64,8 @@ async function renderDemo(items: DemoItem[], options: AppOptions = {}) {
       options.before?.(server);
     },
   });
-  await screen.findByRole('table');
-  await vi.waitFor(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThan(0));
+  await onPage(() => screen.queryByRole('table'));
+  await pageBecomes(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThan(0));
   return { ...app, user: userEvent.setup() };
 }
 
@@ -156,8 +158,10 @@ describe('CSV export (W00.6)', () => {
     await user.click(screen.getByRole('button', { name: 'Export CSV' }));
     expect(await screen.findByText('Exporting: 500 of 900 entries')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Export CSV' })).toHaveAttribute('value', '500');
+    expectBusyWithFocus(screen.getByRole('button', { name: 'Export CSV' }));
     await user.click(screen.getByRole('button', { name: 'Cancel export' }));
     await vi.waitFor(() => expect(screen.queryByText(/Exporting/)).toBeNull());
+    expectReady(screen.getByRole('button', { name: 'Export CSV' }));
     release?.();
     expect(downloads).toEqual([]);
     expect(server.requestsTo('GET', DEMO_PATH).at(-1)?.signal.aborted).toBe(true);
@@ -245,5 +249,14 @@ describe('CSV export (W00.6)', () => {
     expect(await screen.findByText('The export failed. Please try again.')).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(downloads).toEqual([]);
+  });
+
+  it('M1-W0b (N3) W00.6, Q-UX-1: after an export the focus is on its button again', async () => {
+    const { user } = await renderDemo(trickyItems());
+    const button = screen.getByRole('button', { name: 'Export CSV' });
+    await user.click(button);
+    await vi.waitFor(() => expectReady(button));
+    await settle();
+    expect(button).toHaveFocus();
   });
 });

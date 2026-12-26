@@ -2,12 +2,12 @@ package de.tiktak.grocman.key.domain;
 
 import de.tiktak.grocman.common.domain.BaseEntity;
 import de.tiktak.grocman.common.text.UniqueNames;
+import de.tiktak.grocman.common.validation.Colors;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -20,10 +20,10 @@ public class BookingKey extends BaseEntity {
 
     /** Longest key name (column {@code booking_key.name}). */
     public static final int NAME_MAX_LENGTH = 100;
-    /** A colour: {@code #} and six hexadecimal digits, no names, no alpha. Stored in upper case. */
-    public static final String COLOR_PATTERN = "^#[0-9A-Fa-f]{6}$";
+    /** A colour ({@link Colors#PATTERN}): {@code #} and six hexadecimal digits. Stored in upper case. */
+    public static final String COLOR_PATTERN = Colors.PATTERN;
     /** Length of a stored colour. */
-    public static final int COLOR_LENGTH = 7;
+    public static final int COLOR_LENGTH = Colors.LENGTH;
     /** Longest code of a shipped key (column {@code booking_key.shipped_key}). */
     public static final int SHIPPED_KEY_LENGTH = 30;
 
@@ -62,19 +62,23 @@ public class BookingKey extends BaseEntity {
         this.keyType = keyType;
         this.sortOrder = sortOrder;
         this.active = true;
-        rename(name);
-        recolor(color);
+        storeName(name);
+        this.color = Colors.normalize(color);
     }
 
     /** Sets the name (trimmed); unique within the key type ignoring case and accents ({@link UniqueNames}). */
-    public final void rename(String newName) {
+    public void rename(String newName) {
+        storeName(newName);
+    }
+
+    private void storeName(String newName) {
         this.name = UniqueNames.displayName(newName);
         this.normalizedName = UniqueNames.comparisonKey(newName);
     }
 
     /** Sets the colour, a valid {@link #COLOR_PATTERN}, normalised to upper case. */
-    public final void recolor(String newColor) {
-        this.color = newColor.toUpperCase(Locale.ROOT);
+    public void recolor(String newColor) {
+        this.color = Colors.normalize(newColor);
     }
 
     /** A shipped key (FM-K-2, FM-K-4) with its stable code, named in the installation language (Q-I18N-7). */

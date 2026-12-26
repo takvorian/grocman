@@ -2,8 +2,10 @@ import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
+import { onPage } from '@/test/events';
 import { testUser } from '@/test/fakeServer';
 import { confirm } from '@/shared/composables/confirmation';
+import { clearPageNotices, showPageNotice } from '@/shared/composables/pageNotices';
 import { textKey } from '@/shared/i18n';
 import { LAYER, NOTICE_AREA_HEIGHT } from '@/shared/ui';
 
@@ -28,7 +30,7 @@ const MESSAGE = 'The language could not be changed. Please try again.';
 async function withNotice() {
   const app = await renderApp('/', { user: testUser() });
   app.notices.show(textKey('web.login.languageFailed'));
-  const notice = (await screen.findByText(MESSAGE)).closest('[style]') ?? document.body;
+  const notice = (await onPage(() => screen.queryByText(MESSAGE))).closest('[style]') ?? document.body;
   return { app, notice, user: userEvent.setup() };
 }
 
@@ -75,11 +77,20 @@ describe('placement of the notices (W00, H6)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('W00: dismissing a notice without a modal leaves the focus alone', async () => {
+  it('W00, M1-W0b (N2) Q-UX-1: dismissing a notice without a modal returns the focus to where it was, else to the '
+    + 'heading of the page', async () => {
     const { app, user } = await withNotice();
     await user.click(screen.getByRole('button', { name: 'Close message' }));
     expect(app.notices.notices).toEqual([]);
-    expect(document.activeElement).toBe(document.body);
+    await vi.waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+
+    app.notices.show(textKey('web.record.gone.text'));
+    const close = await screen.findByRole('button', { name: 'Close message' });
+    const menu = screen.getByRole('button', { name: /User menu/ });
+    menu.focus();
+    await user.click(close);
+    expect(app.notices.notices).toEqual([]);
+    await vi.waitFor(() => expect(menu).toHaveFocus());
   });
 
   it('W00: the height of the notices is reserved for dialogs and the end of the page, and freed again', async () => {
@@ -99,5 +110,16 @@ describe('placement of the notices (W00, H6)', () => {
     expect(document.documentElement.style.getPropertyValue(NOTICE_AREA_HEIGHT)).toBe('97px');
     app.view.unmount();
     expect(document.documentElement.style.getPropertyValue(NOTICE_AREA_HEIGHT)).toBe('');
+  });
+
+  it('W00.7: a notice that something went well looks different from a failure and does not interrupt; a failure is the default', async () => {
+    await renderApp('/', { user: testUser() });
+    showPageNotice({ key: textKey('web.products.bulk.import.left.done'), args: [] }, 'information');
+    showPageNotice({ key: textKey('web.products.bulk.import.left.nothing'), args: [] });
+    const good = (await screen.findByText('The CSV file of products was imported.')).closest('[role]');
+    const bad = screen.getByText(/^The CSV file of products was not imported/).closest('[role]');
+    expect([good?.getAttribute('role'), bad?.getAttribute('role')]).toEqual(['status', 'alert']);
+    expect(good?.className).not.toBe(bad?.className);
+    clearPageNotices();
   });
 });

@@ -3,7 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse, Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { problemResponse, testUser, withPermissions } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
+import { chooseFrom, closeMenu, openMenu } from '@/test/pageActions';
 import { installKeysServer, KEYS_PATH, shippedKeys, type KeysState } from '@/test/keys/keysServer';
 
 const WRITER = withPermissions('KEYS_WRITE');
@@ -19,14 +22,14 @@ async function renderKeys(path = '/keys', options: AppOptions & { state?: KeysSt
       options.before?.(server);
     },
   });
-  await screen.findByRole('link', { name: 'Purchase kind' });
+  await onPage(() => screen.queryByRole('link', { name: 'Purchase kind' }));
   return { ...app, state, user: userEvent.setup() };
 }
 
 /** Opens a key type as a user does (its name in the list) and waits for its keys. */
 async function openType(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
   await user.click(screen.getByRole('link', { name }));
-  await screen.findByRole('heading', { name: `Key type “${name}”` });
+  await onPage(() => screen.queryByRole('heading', { name: `Key type “${name}”` }));
 }
 
 async function renderType(name: string, options: Parameters<typeof renderKeys>[1] = {}) {
@@ -53,11 +56,10 @@ function keyRow(name: string): HTMLElement {
   return row;
 }
 
-async function chooseKeyAction(user: ReturnType<typeof userEvent.setup>, keyName: string, action: string):
-  Promise<void> {
-  await user.click(screen.getByRole('button', { name: `Actions for ${keyName}` }));
-  const item = await screen.findByRole('menuitem', { name: action });
-  await user.click(within(item).getByText(action));
+const actionsFor = (name: string) => screen.getByRole('button', { name: `Actions for ${name}` });
+
+function chooseKeyAction(user: ReturnType<typeof userEvent.setup>, keyName: string, action: string): Promise<void> {
+  return chooseFrom(user, actionsFor(keyName), action);
 }
 
 function bodyOf(request: Request | undefined): Promise<unknown> {
@@ -86,6 +88,11 @@ function announcement(): string {
   return document.querySelector('[aria-live="assertive"]')?.textContent ?? '';
 }
 
+/** M1-W0 (3): an announcement is set a moment after the region was emptied (see shared/ui/announcer.ts). */
+async function expectAnnounced(text: string): Promise<void> {
+  await vi.waitFor(() => expect(announcement()).toBe(text));
+}
+
 describe('keys page (W22)', () => {
   it('W22.1: key types with what they are used for, the number of keys and whether a key is required', async () => {
     await renderKeys();
@@ -95,11 +102,11 @@ describe('keys page (W22)', () => {
       .map((cell) => cell.textContent.trim()));
     expect(within(table).getAllByRole('rowheader').map((cell) => cell.textContent.trim()))
       .toEqual(['Purchase kind', 'Spoilage reason', 'Transfer reason', 'Tags']);
-    expect(rows.map((cells) => cells.slice(0, 3))).toEqual([
-      ['Purchase', '2', 'No'],
-      ['Spoilage', '3', 'Yes'],
-      ['Opening, Transfer, Split, Merge', '0', 'No'],
-      ['Products', '2', '–'],
+    expect(rows.map((cells) => cells.slice(0, 4))).toEqual([
+      ['Purchase', '2', '0', 'No'],
+      ['Spoilage', '3', '20', 'Yes'],
+      ['Opening, Transfer, Split, Merge', '0', '0', 'No'],
+      ['Products', '2', '3', '–'],
     ]);
     expect(screen.getByText('Choose a key type to see and edit its keys.')).toBeInTheDocument();
     expect(screen.getByText(/Each booking type has at most one key type/)).toBeInTheDocument();
@@ -170,6 +177,69 @@ describe('keys page (W22)', () => {
     expect(screen.getByText('This key type has no keys yet.')).toBeInTheDocument();
   });
 
+  it('M1-W0 (4) W00.7: Back while a new key type is saved wins over showing it', async () => {
+    const save = holdAnswers('POST', KEYS_PATH);
+    const app = await renderApp('/', { user: WRITER, before: (server) => {
+      installKeysServer(server, shippedKeys());
+      save.before?.(server);
+    } });
+    await app.router.push('/keys');
+    await screen.findByRole('link', { name: 'Purchase kind' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'New key type' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(app.server.requestsTo('POST', KEYS_PATH)).toHaveLength(1));
+    app.router.back();
+    await settle();
+    expect(app.router.currentRoute.value.name).toBe('keys'); // waits for the save
+    save.open();
+    await routeIs(app.router, (route) => expect(route.name).toBe('home'));
+    await settle();
+    expect(app.router.currentRoute.value.fullPath).toBe('/');
+  });
+
+  it('M1-W0 (4) W00.7, W22.3: Back to another key type while a new one is saved keeps the page; the new one is listed',
+    async () => {
+      const save = holdAnswers('POST', KEYS_PATH);
+      const { user, server, router } = await renderType('Purchase kind', { before: save.before });
+      await openType(user, 'Tags');
+      await user.click(screen.getByRole('button', { name: 'New key type' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+      await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+      await vi.waitFor(() => expect(server.requestsTo('POST', KEYS_PATH)).toHaveLength(1));
+      router.back();
+      await settle();
+      save.open();
+      await screen.findByRole('heading', { name: 'Key type “Purchase kind”' });
+      expect(await screen.findByRole('link', { name: 'Mood' })).toBeInTheDocument();
+      expect(router.currentRoute.value.query).toEqual({ type: '1' });
+    });
+
+  it('M1-W0 (4) W00.7: the refresh of a keys page being left reports no failure', async () => {
+    const save = holdAnswers('POST', KEYS_PATH);
+    const { user, server, router, notices } = await renderKeys('/keys', { before: save.before });
+    await user.click(screen.getByRole('button', { name: 'New key type' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await vi.waitFor(() => expect(server.requestsTo('POST', KEYS_PATH)).toHaveLength(1));
+    await user.click(screen.getByRole('link', { name: 'Start' }));
+    let fail: () => void = () => undefined;
+    server.on('GET', '/api/v1/booking-types', () => new Promise((_resolve, reject) => {
+      fail = () => reject(new TypeError('offline'));
+    }));
+    save.open();
+    await routeIs(router, (route) => expect(route.name).toBe('home'));
+    await settle();
+    fail();
+    await settle();
+    expect(router.currentRoute.value.name).toBe('home');
+    expect(notices.notices).toEqual([]);
+  });
+
   it('D18 a: when every booking type has a key type, a new one and an empty one say so', async () => {
     const state = shippedKeys();
     state.types[0]!.bookingTypes = ['PURCHASE', 'CONSUME', 'STATE_CHANGE', 'INVENTORY', 'PRODUCE', 'REVERSAL'];
@@ -214,6 +284,27 @@ describe('keys page (W22)', () => {
     const question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
     await user.click(within(question).getByRole('button', { name: 'Discard changes' }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'New key type' })).toBeNull());
+  });
+
+  it('W22.3, W00.7: a new key type given up after a lost answer is listed: it may have been created', async () => {
+    const { user } = await renderKeys('/keys', { before: (server) => {
+      const create = server.handlerFor('POST', KEYS_PATH);
+      server.on('POST', KEYS_PATH, async (request) => {
+        await create(request);
+        throw new TypeError('connection lost');
+      });
+    } });
+    await user.click(screen.getByRole('button', { name: 'New key type' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New key type' }));
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Diet');
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    await dialog.findByText(/cannot be reached/);
+    expect(screen.queryByRole('link', { name: 'Diet', hidden: true })).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByRole('link', { name: 'Diet' })).toBeInTheDocument();
+    await settle();
+    expect(document.body).not.toHaveFocus();
   });
 
   it('W22.1: renaming and assigning booking types sends the whole key type with its version', async () => {
@@ -312,8 +403,7 @@ describe('keys page (W22)', () => {
     await screen.findByRole('heading', { name: 'Key type “Tags”' });
     expect(screen.queryByRole('button', { name: 'Actions for Purchase kind' })).toBeNull();
     // Tags has a used key: the server refuses with its reason
-    await user.click(screen.getByRole('button', { name: 'Actions for Tags' }));
-    await user.click(within(await screen.findByRole('menuitem', { name: 'Delete' })).getByText('Delete'));
+    await chooseFrom(user, actionsFor('Tags'), 'Delete');
     await user.click(within(await screen.findByRole('alertdialog', { name: 'Delete “Tags”?' }))
       .getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('The key type cannot be deleted because some of its keys are in use.'))
@@ -326,8 +416,7 @@ describe('keys page (W22)', () => {
     state.keys.find((entry) => entry.id === 81)!.usageCount = 0;
     const { user, router } = await renderKeys('/keys?type=8', { state });
     await screen.findByRole('heading', { name: 'Key type “Tags”' });
-    await user.click(screen.getByRole('button', { name: 'Actions for Tags' }));
-    await user.click(within(await screen.findByRole('menuitem', { name: 'Delete' })).getByText('Delete'));
+    await chooseFrom(user, actionsFor('Tags'), 'Delete');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'Tags' })).toBeNull());
     expect(router.currentRoute.value.query).toEqual({});
@@ -466,10 +555,10 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
       expect(await bodyOf(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/31`)[0])).toEqual({
         name: 'Expired', color: '#C0392B', isDefault: false, active: false, version: 0,
       });
-      await user.click(screen.getByRole('button', { name: 'Actions for Expired' }));
-      expect(await screen.findByRole('menuitem', { name: 'Activate' })).toBeInTheDocument();
-      expect(screen.queryByRole('menuitem', { name: 'Make default' })).toBeNull();
-      await user.click(within(screen.getByRole('menuitem', { name: 'Activate' })).getByText('Activate'));
+      const menu = await openMenu(user, actionsFor('Expired'));
+      expect(within(menu).getByRole('menuitem', { name: 'Activate' })).toBeInTheDocument();
+      expect(within(menu).queryByRole('menuitem', { name: 'Make default' })).toBeNull();
+      await user.click(within(within(menu).getByRole('menuitem', { name: 'Activate' })).getByText('Activate'));
       await vi.waitFor(() => expect(within(keyRow('Expired')).queryByText('Inactive')).toBeNull());
     });
 
@@ -484,17 +573,17 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
       await vi.waitFor(() => expect(screen.getByText('“Dropped” is the only active key of this required key type, so '
         + 'it can be neither deactivated nor deleted. Add or activate another key first, or make the key type '
         + 'optional.')).toBeInTheDocument());
-      await user.click(screen.getByRole('button', { name: 'Actions for Dropped' }));
-      expect(await screen.findByRole('menuitem', { name: 'Make default' })).toBeInTheDocument();
-      expect(screen.queryByRole('menuitem', { name: 'Deactivate' })).toBeNull();
-      expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-      await user.keyboard('{Escape}');
+      let menu = await openMenu(user, actionsFor('Dropped'));
+      expect(within(menu).getByRole('menuitem', { name: 'Make default' })).toBeInTheDocument();
+      expect(within(menu).queryByRole('menuitem', { name: 'Deactivate' })).toBeNull();
+      expect(within(menu).queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+      await closeMenu(user, menu);
       // another key active again: both actions come back, the note goes
       await chooseKeyAction(user, 'Mould', 'Activate');
       await vi.waitFor(() => expect(screen.queryByText(/is the only active key/)).toBeNull());
-      await user.click(screen.getByRole('button', { name: 'Actions for Dropped' }));
-      expect(await screen.findByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+      menu = await openMenu(user, actionsFor('Dropped'));
+      expect(within(menu).getByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+      expect(within(menu).getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
     });
 
   it('D18 d: the only active key of a type that is not required can still be deactivated and deleted', async () => {
@@ -502,9 +591,9 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
     state.keys.find((entry) => entry.id === 12)!.active = false; // Purchase kind: only "Weekly shopping" active
     const { user } = await renderType('Purchase kind', { state });
     expect(screen.queryByText(/is the only active key/)).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Actions for Weekly shopping' }));
-    expect(await screen.findByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+    const menu = await openMenu(user, actionsFor('Weekly shopping'));
+    expect(within(menu).getByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
   });
 
   it('D18 d: when someone else deactivated the other keys meanwhile, the server\'s 422 is shown and the list reloads',
@@ -568,10 +657,10 @@ describe('keys of a type (W22.2, FM-K-3)', () => {
 
   it('FM-K-3: a used key has no delete action; an unused one is deleted after the question', async () => {
     const { user, server } = await renderType('Spoilage reason');
-    await user.click(screen.getByRole('button', { name: 'Actions for Mould' }));
-    await screen.findByRole('menuitem', { name: 'Deactivate' });
-    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-    await user.keyboard('{Escape}');
+    const menu = await openMenu(user, actionsFor('Mould'));
+    expect(within(menu).getByRole('menuitem', { name: 'Deactivate' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    await closeMenu(user, menu);
     await chooseKeyAction(user, 'Dropped', 'Delete');
     await user.click(within(await screen.findByRole('alertdialog', { name: 'Delete “Dropped”?' }))
       .getByRole('button', { name: 'Delete' }));
@@ -598,12 +687,12 @@ describe('order of the keys (W22.2)', () => {
       const { user, server } = await renderType('Spoilage reason');
       screen.getByRole('button', { name: 'Move “Dropped”' }).focus();
       await user.keyboard(' ');
-      expect(announcement()).toBe('“Dropped” picked up, position 3 of 3.');
+      await expectAnnounced('“Dropped” picked up, position 3 of 3.');
       await user.keyboard('{ArrowUp}{ArrowUp}');
-      expect(announcement()).toBe('“Dropped”, position 1 of 3.');
+      await expectAnnounced('“Dropped”, position 1 of 3.');
       await user.keyboard(' ');
       expect(keyNames()).toEqual(['Dropped', 'Expired', 'Mould']);
-      expect(announcement()).toBe('“Dropped” put down at position 1 of 3.');
+      await expectAnnounced('“Dropped” put down at position 1 of 3.');
       await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)).toHaveLength(1));
       expect(await bodyOf(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)[0])).toEqual({
         keys: [{ id: 33, version: 0 }, { id: 31, version: 0 }, { id: 32, version: 0 }],
@@ -693,15 +782,15 @@ describe('order failures and running changes (W22.2, W00.7)', () => {
     ['a server error (500)', () => problemResponse(500, 'INTERNAL_ERROR', 'Internal error.'),
       'Something went wrong. Please try again.'],
     ['a lost connection', () => Promise.reject(new TypeError('offline')), 'The server cannot be reached.'],
-  ])('W22.2: after %s the previous order is back, the message is shown and the next move works', async (_name,
+  ])('W22.2: after %s the previous order is back, the keys are read again and the next move works', async (_name,
     failure, message) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { user, server } = await renderType('Spoilage reason', { before: failingOrderOnce(failure) });
     await user.click(screen.getByRole('button', { name: 'Move “Mould” up' }));
     expect(await screen.findByText(message)).toBeInTheDocument();
     await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Mould', 'Dropped']));
-    // nothing was read again: the versions are those of the first load
-    expect(server.requestsTo('GET', `${KEYS_PATH}/3/keys`)).toHaveLength(1);
+    // the server may have saved the order, so the keys are read again, once
+    expect(server.requestsTo('GET', `${KEYS_PATH}/3/keys`)).toHaveLength(2);
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Move “Dropped” up' }))
       .not.toHaveAttribute('aria-disabled'));
     await user.click(screen.getByRole('button', { name: 'Move “Dropped” up' }));
@@ -710,6 +799,31 @@ describe('order failures and running changes (W22.2, W00.7)', () => {
       keys: [{ id: 31, version: 0 }, { id: 33, version: 0 }, { id: 32, version: 0 }],
     });
     await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Dropped', 'Mould']));
+    consoleError.mockRestore();
+  });
+
+  it('W22.2: an order that was saved although its answer was lost is shown, and the next move works', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { user, server } = await renderType('Spoilage reason', { before: (fake) => {
+      const save = fake.handlerFor('PUT', `${KEYS_PATH}/3/keys/order`);
+      let lost = false;
+      fake.on('PUT', `${KEYS_PATH}/3/keys/order`, async (request) => {
+        const saved = await save(request);
+        if (lost) {
+          return saved;
+        }
+        lost = true;
+        throw new TypeError('connection reset');
+      });
+    } });
+    await user.click(screen.getByRole('button', { name: 'Move “Mould” up' }));
+    expect(await screen.findByText('The server cannot be reached.')).toBeInTheDocument();
+    await vi.waitFor(() => expect(keyNames()).toEqual(['Mould', 'Expired', 'Dropped']));
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Move “Dropped” up' }))
+      .not.toHaveAttribute('aria-disabled'));
+    await user.click(screen.getByRole('button', { name: 'Move “Dropped” up' }));
+    await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/order`)).toHaveLength(2));
+    await vi.waitFor(() => expect(keyNames()).toEqual(['Mould', 'Dropped', 'Expired']));
     consoleError.mockRestore();
   });
 
@@ -827,9 +941,9 @@ describe('key types and keys deleted by someone else while the page is open (W22
   }
 
   async function expectTypeGone(): Promise<void> {
-    expect(await screen.findByText('This key type no longer exists.')).toBeInTheDocument();
+    expect(await onPage(() => screen.queryByText('This key type no longer exists.'))).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
-    await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'Spoilage reason' })).toBeNull());
+    await pageBecomes(() => expect(screen.queryByRole('link', { name: 'Spoilage reason' })).toBeNull());
     expect(screen.queryByRole('list', { name: /^Keys of “/ })).toBeNull();
   }
 
@@ -928,3 +1042,131 @@ class MouseEventWithPointer extends MouseEvent {
     this.pointerId = init.pointerId;
   }
 }
+
+describe('shared behaviour on the keys page (W22, W00.7)', () => {
+  it('M1-W0b (A6) W22.1: the key types are sorted by the number of their uses', async () => {
+    const { user } = await renderKeys();
+    const names = () => within(screen.getByRole('table', { name: 'Key types' })).getAllByRole('rowheader')
+      .map((cell) => cell.textContent.trim());
+    await user.click(screen.getByRole('button', { name: /^Uses/ }));
+    await vi.waitFor(() => expect(names().slice(-2)).toEqual(['Tags', 'Spoilage reason'])); // 3 and 20 uses
+    await user.click(screen.getByRole('button', { name: /^Uses/ }));
+    await vi.waitFor(() => expect(names().slice(0, 2)).toEqual(['Spoilage reason', 'Tags']));
+  });
+
+  it('M1-W0b (B) W22.3, W00.7: a booking type taken meanwhile is said at the booking types (the server names no field)',
+    async () => {
+      const { user, server } = await renderKeys();
+      server.on('POST', KEYS_PATH, () => problemResponse(409, 'BOOKING_TYPE_ALREADY_ASSIGNED', 'It is taken.'));
+      await user.click(screen.getByRole('button', { name: 'New key type' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New key type' });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+      await user.click(within(dialog).getByRole('checkbox', { name: 'Consumption' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+      const reason = await within(dialog).findByText('It is taken.');
+      expect(reason.closest('.ui-multi-select')).toContainElement(
+        within(dialog).getByRole('group', { name: 'Booking types' }));
+      expect(within(dialog).queryByText('Please correct the marked fields.')).toBeInTheDocument(); // no reason there
+    });
+
+  it('M1-W0b (C1) W00.7: neither key dialog closes while it saves', async () => {
+    for (const [opener, submit, path] of [['New key type', 'Create', KEYS_PATH],
+      ['New key', 'Save', `${KEYS_PATH}/1/keys`]] as const) {
+      const save = holdAnswers('POST', path);
+      const { user, server, view } = await renderType('Purchase kind', { before: save.before });
+      await user.click(screen.getByRole('button', { name: opener }));
+      const dialog = await screen.findByRole('dialog', { name: opener });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Mood');
+      await user.click(within(dialog).getByRole('button', { name: submit }));
+      await vi.waitFor(() => expect(server.requestsTo('POST', path)).toHaveLength(1));
+      await user.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await settle();
+      expect(dialog).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      save.open();
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      view.unmount();
+    }
+  });
+
+  it('M1-W0b (C2) W22, Q-UX-1: after deleting a key the focus is on its key type, never on the page', async () => {
+    const { user } = await renderType('Spoilage reason');
+    await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+    await chooseKeyAction(user, 'Dropped', 'Delete');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(keyNames()).toEqual(['Expired', 'Mould']));
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Key type “Spoilage reason”' })).toHaveFocus());
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W22.2: own and server messages above the keys follow a language switch', async () => {
+    const { user, server } = await renderType('Spoilage reason');
+    await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+    server.on('PUT', `${KEYS_PATH}/3/keys/33`, () => problemResponse(422, 'RULE', 'An English reason.'));
+    await chooseKeyAction(user, 'Dropped', 'Deactivate');
+    expect(await screen.findByText('An English reason.')).toBeInTheDocument();
+    await switchLanguage(server, user, 'Deutsch');
+    expect(screen.queryByText('An English reason.')).toBeNull();
+    expect(screen.getByText('Die Begründung des Servers liegt in dieser Sprache nicht vor. Bitte versuchen Sie es erneut, um sie zu sehen.')).toBeInTheDocument();
+    await switchLanguage(server, user, 'English');
+    expect(screen.getByText('An English reason.')).toBeInTheDocument();
+  });
+
+  it('M1-W0b (C2) W22.2, Q-UX-1: a deletion cancelled or refused leaves the focus on the row menu', async () => {
+    const { user, server } = await renderType('Spoilage reason');
+    await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+    const menu = () => screen.getByRole('button', { name: 'Actions for Dropped' });
+    await chooseKeyAction(user, 'Dropped', 'Delete');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    await settle();
+    expect(menu()).toHaveFocus();
+    server.on('DELETE', `${KEYS_PATH}/3/keys/33`, () => problemResponse(409, 'KEY_IN_USE', 'It is used.'));
+    await chooseKeyAction(user, 'Dropped', 'Delete');
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('It is used.')).toBeInTheDocument();
+    await settle();
+    expect(menu()).toHaveFocus();
+  });
+
+  it('M1-W0b (C2) W22.2, Q-UX-1: after a change through the row menu the focus is on the row menu', async () => {
+    const { user, server } = await renderType('Spoilage reason');
+    await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+    for (const [action, shown] of [['Make default', 'Default'], ['Deactivate', 'Inactive']] as const) {
+      await chooseKeyAction(user, 'Dropped', action);
+      await vi.waitFor(() => expect(within(keyRow('Dropped')).getByText(shown)).toBeInTheDocument());
+      await settle();
+      expect(screen.getByRole('button', { name: 'Actions for Dropped' })).toHaveFocus();
+    }
+    server.on('PUT', `${KEYS_PATH}/3/keys/33`, () => problemResponse(422, 'RULE', 'Not possible now.'));
+    await chooseKeyAction(user, 'Dropped', 'Activate');
+    expect(await screen.findByText('Not possible now.')).toBeInTheDocument();
+    await settle();
+    expect(screen.getByRole('button', { name: 'Actions for Dropped' })).toHaveFocus();
+  });
+
+  it('M1-W0b (C2) W22.2, Q-UX-1: after saving the key type in place the focus is on "save"', async () => {
+    const { user, server } = await renderType('Spoilage reason');
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('heading', { name: 'Key type “Spoilage reason!”' });
+    expect(server.requestsTo('PUT', `${KEYS_PATH}/3`)).toHaveLength(1);
+    await settle();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W22.2: a reason counts as written in the language of its request, not of its arrival',
+    async () => {
+      const held = holdAnswers('PUT', `${KEYS_PATH}/3/keys/33`);
+      const { user, server } = await renderType('Spoilage reason', { before: (fake) => {
+        fake.on('PUT', `${KEYS_PATH}/3/keys/33`, () => problemResponse(422, 'RULE', 'An English reason.'));
+        held.before?.(fake);
+      } });
+      await vi.waitFor(() => expect(keyNames()).toHaveLength(3));
+      await chooseKeyAction(user, 'Dropped', 'Deactivate');
+      await vi.waitFor(() => expect(server.requestsTo('PUT', `${KEYS_PATH}/3/keys/33`)).toHaveLength(1));
+      await switchLanguage(server, user, 'Deutsch');
+      held.open();
+      expect(await screen.findByText(/^Die Begründung des Servers liegt in dieser Sprache nicht vor\./)).toBeInTheDocument();
+      expect(screen.queryByText('An English reason.')).toBeNull();
+    });
+});

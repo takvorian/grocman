@@ -1,0 +1,307 @@
+# Barcode lookup at external services (FM-BC): providers, cache, origin of data and pictures taken over (D34).
+databaseChangeLog:
+  - changeSet:
+      id: barcode-001-1
+      author: grocman
+      comment: Services of the barcode lookup (FM-BC-1, FM-BC-6)
+      changes:
+        - createSequence:
+            sequenceName: barcode_provider_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: barcode_provider
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: normalized_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_barcode_provider_normalized_name
+              # Identifier of the shipped service (BarcodeLookupProvider.identifier), null for a freely configured one.
+              - column:
+                  name: service
+                  type: VARCHAR(50)
+                  constraints:
+                    unique: true
+                    uniqueConstraintName: uk_barcode_provider_service
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sort_order
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: timeout_seconds
+                  type: INT
+                  constraints:
+                    nullable: false
+              # Contact named in the User-Agent instead of the address of the project (D34).
+              - column:
+                  name: contact
+                  type: VARCHAR(200)
+              # Address of a configured service with the placeholders {barcode} and {key}.
+              - column:
+                  name: address
+                  type: VARCHAR(1000)
+              # Q-SEC-9: SecretCipher, never the plain value.
+              - column:
+                  name: encrypted_key
+                  type: VARCHAR(5600)
+        - createTable:
+            tableName: barcode_provider_header
+            columns:
+              - column:
+                  name: provider_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_barcode_provider_header_provider
+                    references: barcode_provider(id)
+              - column:
+                  name: sort_order
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # Q-SEC-9: SecretCipher, never the plain value.
+              - column:
+                  name: encrypted_value
+                  type: VARCHAR(5600)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            constraintName: pk_barcode_provider_header
+            tableName: barcode_provider_header
+            columnNames: provider_id, sort_order
+        - createTable:
+            tableName: barcode_provider_path
+            columns:
+              - column:
+                  name: provider_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_barcode_provider_path_provider
+                    references: barcode_provider(id)
+              - column:
+                  name: field
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: json_path
+                  type: VARCHAR(300)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            constraintName: pk_barcode_provider_path
+            tableName: barcode_provider_path
+            columnNames: provider_id, field
+  - changeSet:
+      id: barcode-001-2
+      author: grocman
+      comment: Answers of the services, found and not found, never errors (FM-BC-3, D34)
+      changes:
+        - createSequence:
+            sequenceName: barcode_lookup_cache_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: barcode_lookup_cache
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              - column:
+                  name: provider_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_barcode_lookup_cache_provider
+                    references: barcode_provider(id)
+              # The comparison key of the code (masterdata.domain.ScannedCode.key).
+              - column:
+                  name: barcode
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fetched_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              # What the service knows (JSON of barcode.domain.ServiceProduct), null: it does not have it.
+              - column:
+                  name: product
+                  type: VARCHAR(8000)
+              # Identifier of the service of the same family that has it, null: none is known.
+              - column:
+                  name: other_service
+                  type: VARCHAR(50)
+        - addUniqueConstraint:
+            constraintName: uk_barcode_lookup_cache_provider_barcode
+            tableName: barcode_lookup_cache
+            columnNames: provider_id, barcode
+        - createIndex:
+            indexName: ix_barcode_lookup_cache_fetched_at
+            tableName: barcode_lookup_cache
+            columns:
+              - column:
+                  name: fetched_at
+  - changeSet:
+      id: barcode-001-3
+      author: grocman
+      comment: Origin and licence of data and pictures taken over from a service (D34, FM-P-9)
+      changes:
+        - createSequence:
+            sequenceName: product_lookup_source_seq
+            startValue: 1
+            incrementBy: 50
+        - createTable:
+            tableName: product_lookup_source
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: BIGINT
+              - column:
+                  name: updated_at
+                  type: DATETIME(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: BIGINT
+              # Goes with the product: an origin is no use that keeps a product (FM-P-8).
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_product_lookup_source_product
+                    references: product(id)
+                    deleteCascade: true
+              # DATA or PICTURE.
+              - column:
+                  name: part
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              # PICTURE only: goes with the file, so replacing or removing the picture removes its origin.
+              - column:
+                  name: file_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_lookup_source_file
+                    references: stored_file(id)
+                    deleteCascade: true
+              - column:
+                  name: barcode
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: service_name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: product_address
+                  type: VARCHAR(1000)
+              - column:
+                  name: licence_name
+                  type: VARCHAR(100)
+              - column:
+                  name: licence_address
+                  type: VARCHAR(200)
+        - addUniqueConstraint:
+            constraintName: uk_product_lookup_source_product_part
+            tableName: product_lookup_source
+            columnNames: product_id, part
+        - createIndex:
+            indexName: ix_product_lookup_source_file
+            tableName: product_lookup_source
+            columns:
+              - column:
+                  name: file_id

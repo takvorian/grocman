@@ -38,7 +38,8 @@ export interface ColorSchemeControl {
   choose(choice: ColorSchemeChoice): void;
   /**
    * A choice from elsewhere (the user's setting, the browser's own choice, the installation's default): applied
-   * without reporting it; kept for the next start only with `remember` (else the kept one is removed).
+   * without reporting it; kept for the next start only with `remember` (else the browser's own choice is kept again,
+   * if there is one).
    */
   adopt(choice: ColorSchemeChoice, remember: boolean): void;
   /** Whether a signed-in user's setting applies now (set by the preferences of the session). */
@@ -89,8 +90,9 @@ export function createColorScheme(environment: ColorSchemeEnvironment): ColorSch
     },
     adopt(next: ColorSchemeChoice, remember: boolean) {
       choice.value = next;
-      if (remember) {
-        environment.storage.setItem(COLOR_SCHEME_STORAGE_KEY, next);
+      const kept = remember ? next : this.browserChoice;
+      if (kept !== undefined) {
+        environment.storage.setItem(COLOR_SCHEME_STORAGE_KEY, kept);
       } else {
         environment.storage.removeItem(COLOR_SCHEME_STORAGE_KEY);
       }

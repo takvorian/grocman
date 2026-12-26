@@ -3,6 +3,7 @@ package de.tiktak.grocman.security.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.security.domain.AccessTokenService;
 import de.tiktak.grocman.security.domain.AuthenticatedEndpoint;
 import de.tiktak.grocman.security.domain.AuthenticatedUser;
@@ -51,12 +52,12 @@ public class OwnTokensController {
     @GetMapping
     @AuthenticatedEndpoint
     @Operation(summary = "The own access tokens: name, created, last used, expiry; never the token itself",
-            description = "current marks the token of this request. Sortable by name, createdAt, lastUsedAt, "
-                    + "expiresAt, id. Expired tokens are listed until revoked.")
+            description = "current marks the token of this request. Expired tokens are listed until revoked.")
+    @SortableFields({"name", "createdAt", "lastUsedAt", "expiresAt", "id"})
     public PageResponse<AccessTokenResponse> listOwnTokens(@ParameterObject PageQuery query) {
         AuthenticatedUser user = currentUser.require();
         return PageResponse.of(accessTokens.listOwn(user.id(), currentUser.accessTokenId().orElse(null),
-                Paging.toPageable(query, AccessTokenService.SORTABLE_FIELDS)), mapper::toResponse);
+                Paging.toPageable(query)), mapper::toResponse);
     }
 
     @PostMapping

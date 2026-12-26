@@ -1,16 +1,18 @@
 import { shallowRef, type ShallowRef } from 'vue';
-import type { TextArgument, TextKey } from '@/shared/i18n';
+import type { StoredArgument } from '@/shared/form/storedArguments';
+import type { TextKey } from '@/shared/i18n';
 
 /**
  * W00.7: a question the user answers before something happens (delete, discard changes). The texts are keys, so the
- * open question follows a language switch; `args` fill `{0}` (the name of the thing, already formatted). This module
+ * open question follows a language switch; `args` fill `{0}` (the name of the thing; a number or
+ * date as `{ number }`, `{ date }`, written when drawn). This module
  * has no texts of its own (the session store imports it, and pages before sign-in use only their own texts, H10);
  * the delete question is `confirmDelete` in deletion.ts.
  */
 export interface ConfirmationRequest {
   title: TextKey;
   message: TextKey;
-  args?: readonly TextArgument[];
+  args?: readonly StoredArgument[];
   confirm: TextKey;
   cancel: TextKey;
   /** The action destroys something: the confirm button says so by its look. */

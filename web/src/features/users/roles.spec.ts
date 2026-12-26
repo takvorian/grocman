@@ -1,8 +1,9 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { renderApp } from '@/test/app';
-import { withPermissions } from '@/test/fakeServer';
+import { renderApp, settle } from '@/test/app';
+import { onPage, routeIs, titleShown } from '@/test/events';
+import { jsonResponse, withPermissions } from '@/test/fakeServer';
 import { ADMIN_ROLE_ID, defaultState, HOUSEHOLD_ROLE_ID, installUsersServer, type UsersState } from '@/test/usersServer';
 
 async function renderRoles(path = '/settings/users/roles') {
@@ -18,7 +19,7 @@ async function renderRoles(path = '/settings/users/roles') {
 
 async function renderRole(id: number | 'new') {
   const app = await renderRoles(`/settings/users/roles/${id}`);
-  await screen.findByRole('table', { name: 'Permissions' });
+  await onPage(() => screen.queryByRole('table', { name: 'Permissions' }));
   return app;
 }
 
@@ -52,8 +53,8 @@ describe('roles (W24.3, Q-SEC-5, Q-SEC-6)', () => {
     const navigation = screen.getByRole('navigation', { name: 'Users and roles' });
     expect(within(navigation).getByRole('link', { name: 'Roles' })).toHaveAttribute('aria-current', 'page');
     await user.click(within(navigation).getByRole('link', { name: 'Users' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsUsers'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Users' })).toBeInTheDocument();
+    await routeIs(router, (route) => expect(route.name).toBe('settingsUsers'));
+    expect(await titleShown('Users')).toBeInTheDocument();
   });
 
   it('W24.3, Q-SEC-5, D3: the matrix is a table with area rows and kind columns; only existing permissions',
@@ -84,10 +85,26 @@ describe('roles (W24.3, Q-SEC-5, Q-SEC-6)', () => {
     await user.clear(screen.getByLabelText('Name'));
     await user.type(screen.getByLabelText('Name'), 'Family');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsUsersRoles'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsUsersRoles'));
     expect(await lastBody(server, 'PATCH', `/api/v1/roles/${HOUSEHOLD_ROLE_ID}`)).toEqual({ name: 'Family',
       permissions: ['STOCK_READ', 'STOCK_BOOK', 'SHOPPING_WRITE'], version: 0 });
     expect(state.roles[1]?.name).toBe('Family');
+  });
+
+  it('M1-W0 (4) W24.3, W00.7: a link clicked while the role is saved wins over the way back to the list', async () => {
+    const { server, user, router, state } = await renderRole(HOUSEHOLD_ROLE_ID);
+    let answer: (response: Response) => void = () => undefined;
+    server.on('PATCH', `/api/v1/roles/${HOUSEHOLD_ROLE_ID}`, () => new Promise<Response>((resolve) => {
+      answer = resolve;
+    }));
+    await user.click(screen.getByRole('checkbox', { name: 'Edit keys' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(server.requestsTo('PATCH', `/api/v1/roles/${HOUSEHOLD_ROLE_ID}`)).toHaveLength(1));
+    await user.click(screen.getByRole('link', { name: 'Start' }));
+    answer(jsonResponse({ ...state.roles[1], version: 1 }));
+    await routeIs(router, (route) => expect(route.name).toBe('home'));
+    await settle();
+    expect(router.currentRoute.value.name).toBe('home');
   });
 
   it('Q-SEC-6, D22 c: the administrator role is shown read-only, not hidden', async () => {
@@ -116,7 +133,7 @@ describe('roles (W24.3, Q-SEC-5, Q-SEC-6)', () => {
     await user.type(screen.getByLabelText('Name'), 'Cooks');
     await user.click(screen.getByRole('checkbox', { name: 'View meal plan' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsUsersRoles'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsUsersRoles'));
     expect(await lastBody(server, 'POST', '/api/v1/roles'))
       .toEqual({ name: 'Cooks', permissions: ['RECIPE_READ', 'MEALPLAN_READ'] });
     expect(await screen.findByRole('link', { name: 'Cooks' })).toBeInTheDocument();
@@ -142,7 +159,7 @@ describe('roles (W24.3, Q-SEC-5, Q-SEC-6)', () => {
     const { user, router } = await renderRole(3);
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsUsersRoles'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsUsersRoles'));
   });
 
   it('W24.3: the matrix is used by keyboard: Tab reaches the check boxes, Space ticks them', async () => {

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api, ApiError, call, ErrorCode, isApiError, type MeResponse, type Permission } from '@/api';
 import { dismissQuestions } from '@/shared/composables/confirmation';
+import { clearPageNotices } from '@/shared/composables/pageNotices';
 import { textKey } from '@/shared/i18n';
 import { flushViewSaves } from '@/shared/list/viewMemory';
 import { useLanguageStore } from './language';
@@ -68,7 +69,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /**
    * Q-NF-5, Q-UX-6: the installation's settings and the user's colour scheme, once the user may read them. While a
-   * password change is pending the server answers nothing else: no previous user's scheme applies meanwhile.
+   * password change is pending the server answers no settings: the scheme then comes from the user (`/me`).
    */
   async function loadPreferences(signedInUser: MeResponse | null): Promise<void> {
     if (signedInUser === null) {
@@ -76,9 +77,9 @@ export const useSessionStore = defineStore('session', () => {
     }
     const store = await preferences();
     if (signedInUser.mustChangePassword === true) {
-      store.applyPending();
+      store.applyPending(signedInUser);
     } else {
-      await store.load();
+      await store.load(signedInUser);
     }
   }
 
@@ -104,6 +105,7 @@ export const useSessionStore = defineStore('session', () => {
     }
     user.value = null;
     dismissQuestions();
+    clearPageNotices();
     (await preferences()).forget();
     await useLanguageStore().forgetUser();
   }
@@ -182,7 +184,9 @@ const UNAUTHORIZED_STATUS = 401;
  * The preferences store (settings of the installation, the user's colour scheme), loaded with the first session: the
  * sign-in page neither needs nor ships it.
  */
-async function preferences(): Promise<{ load(): Promise<void>; applyPending(): void; forget(): void }> {
+async function preferences(): Promise<{
+  load(user: MeResponse): Promise<void>; applyPending(user: MeResponse): void; forget(): void;
+}> {
   const { usePreferencesStore } = await import('./preferences');
   return usePreferencesStore();
 }

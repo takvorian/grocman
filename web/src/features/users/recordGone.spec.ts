@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
+import { routeIs, titleShown } from '@/test/events';
 import { problemResponse, testUser, type FakeServer } from '@/test/fakeServer';
 import { defaultState, installUsersServer, type UsersState } from '@/test/usersServer';
 
@@ -22,7 +23,7 @@ async function renderPage(path: string, before?: (server: FakeServer) => void) {
 }
 
 async function expectGone(app: Awaited<ReturnType<typeof renderPage>>, list: string): Promise<void> {
-  expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+  expect(await titleShown('Not found')).toBeInTheDocument();
   expect(screen.getByText('This entry does not exist (any more); someone may have deleted it.')).toBeInTheDocument();
   // W00.7, H5: the breadcrumb and the document title say what the page says
   expect(within(screen.getAllByRole('navigation', { name: 'Path' }).at(-1) as HTMLElement).getAllByRole('listitem').at(-1))
@@ -32,7 +33,7 @@ async function expectGone(app: Awaited<ReturnType<typeof renderPage>>, list: str
   expect(app.notices.notices).toEqual([]);
   expect(app.errors).not.toHaveBeenCalled();
   await app.user.click(screen.getByRole('link', { name: 'Back to the list' }));
-  await vi.waitFor(() => expect(app.router.currentRoute.value.name).toBe(list));
+  await routeIs(app.router, (route) => expect(route.name).toBe(list));
   expect(screen.queryByRole('dialog')).toBeNull(); // nothing to discard: no question
   expect(document.title).not.toContain('Not found');
 }
@@ -41,7 +42,7 @@ const USER_PATH = /^\/api\/v1\/users\/2$/;
 
 async function openUser(id: number) {
   const app = await renderPage(`/settings/users/${id}`);
-  await screen.findByRole('heading', { level: 1, name: /^User “/ });
+  await titleShown(/^User “/);
   return app;
 }
 
@@ -94,11 +95,23 @@ describe('edit pages of records that are gone (W00.7, W24)', () => {
   });
 
   it('W00.7: an id the server rejects as invalid (400) is "not found" too', async () => {
-    await expectGone(await renderPage('/settings/users/99999999999999999999', (server) => {
+    await expectGone(await renderPage('/settings/users/9007199254740991', (server) => {
       server.on('GET', /^\/api\/v1\/users\/\d{15,}$/, () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.',
         { errors: [{ field: 'id', code: 'INVALID', message: 'Invalid.' }] }));
     }), 'settingsUsers');
   });
+
+  it.each([
+    ['/settings/users/99999999999999999999', 'settingsUsers', /^\/api\/v1\/users\/\d+$/],
+    ['/settings/users/007', 'settingsUsers', /^\/api\/v1\/users\/\d+$/],
+    ['/settings/users/roles/99999999999999999999', 'settingsUsersRoles', /^\/api\/v1\/roles\/\d+$/],
+  ])('M1-W0 (8) W00.7: an id that is no canonical safe integer (%s) is "not found" at once, without a request',
+    async (path, list, endpoint) => {
+      const app = await renderPage(path);
+      expect(await titleShown('Not found')).toBeInTheDocument();
+      expect(app.server.requests.filter((request) => endpoint.test(new URL(request.url).pathname))).toEqual([]);
+      await expectGone(app, list);
+    });
 
   it.each([
     ['403', () => problemResponse(403, 'FORBIDDEN', 'Forbidden.')],
@@ -110,7 +123,7 @@ describe('edit pages of records that are gone (W00.7, W24)', () => {
       const original = server.handlerFor('GET', '/api/v1/users/2');
       server.on('GET', USER_PATH, (request) => (failing ? answer() : original(request)));
     });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Could not be loaded' })).toBeInTheDocument();
+    expect(await titleShown('Could not be loaded')).toBeInTheDocument();
     expect(screen.getByText('This entry could not be loaded. Please try again.')).toBeInTheDocument();
     expect(screen.queryByText('Loading the user')).toBeNull();
     expect(screen.getByRole('link', { name: 'Back to the list' })).toBeInTheDocument();
@@ -119,7 +132,7 @@ describe('edit pages of records that are gone (W00.7, W24)', () => {
     expect(app.errors).not.toHaveBeenCalled();
     failing = false;
     await app.user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'User “family”' })).toBeInTheDocument();
+    expect(await titleShown('User “family”')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Display name' })).toHaveValue('family Example');
     expect(document.title).not.toContain('Could not be loaded');
   });
@@ -128,7 +141,7 @@ describe('edit pages of records that are gone (W00.7, W24)', () => {
     const app = await renderPage('/settings/users/roles/new', (server) => {
       server.on('GET', '/api/v1/permissions', () => problemResponse(500, 'INTERNAL_ERROR', 'Internal error.'));
     });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Could not be loaded' })).toBeInTheDocument();
+    expect(await titleShown('Could not be loaded')).toBeInTheDocument();
     expect(app.notices.notices).toEqual([]);
   });
 });

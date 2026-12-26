@@ -1,9 +1,11 @@
 import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { renderApp } from '@/test/app';
+import { routeIs } from '@/test/events';
 import { LANGUAGE_STORAGE_KEY } from '@/app/stores/language';
 import { jsonResponse, noContent, problemResponse, testUser } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
 
 const PENDING = testUser({ mustChangePassword: true, displayName: 'Administrator' });
 
@@ -52,7 +54,7 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
       await user.type(screen.getByLabelText('Neues Passwort wiederholen'), 'a-new-password-1');
       await user.click(screen.getByRole('button', { name: 'Passwort ändern' }));
 
-      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+      await routeIs(router, (route) => expect(route.name).toBe('home'));
       expect(await server.requestsTo('PATCH', '/api/v1/me')[0]?.json()).toEqual({ language: 'de', version: 1 });
       expect(await screen.findByText(/^Willkommen/)).toBeInTheDocument();
     });
@@ -77,7 +79,7 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
       await user.type(screen.getByLabelText('Neues Passwort wiederholen'), 'a-new-password-1');
       await user.click(screen.getByRole('button', { name: 'Passwort ändern' }));
 
-      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+      await routeIs(router, (route) => expect(route.name).toBe('home'));
       expect(await server.requestsTo('PATCH', '/api/v1/me')[0]?.json()).toEqual({ language: 'de', version: 1 });
       expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('de');
     });
@@ -98,7 +100,7 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
       await user.type(screen.getByLabelText('Neues Passwort wiederholen'), 'a-new-password-1');
       await user.click(screen.getByRole('button', { name: 'Passwort ändern' }));
 
-      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+      await routeIs(router, (route) => expect(route.name).toBe('home'));
       expect(await screen.findByText('Die Sprache konnte nicht geändert werden. Bitte noch einmal versuchen.'))
         .toBeInTheDocument();
     });
@@ -114,7 +116,7 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
     await user.type(screen.getByLabelText('Password'), 'development');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('passwordChange'));
+    await routeIs(router, (route) => expect(route.name).toBe('passwordChange'));
     expect(router.currentRoute.value.query).toEqual({ redirect: '/no-such-page' });
   });
 
@@ -128,7 +130,7 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
 
     await fillIn('development', 'a-long-password', 'a-long-password');
 
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/?view=1'));
+    await routeIs(router, (route) => expect(route.fullPath).toBe('/?view=1'));
     expect(await screen.findByRole('heading', { name: 'Start' })).toBeInTheDocument();
   });
 
@@ -203,7 +205,7 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
   it('W01.3: the only other way out is signing out', async () => {
     const { router, server } = await renderApp('/password', { user: PENDING });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sign out' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+    await routeIs(router, (route) => expect(route.name).toBe('login'));
     expect(server.requestsTo('POST', '/api/v1/auth/logout')).toHaveLength(1);
     expect(server.user).toBeNull();
   });
@@ -212,4 +214,23 @@ describe('forced password change (W01.3, Q-SEC-8)', () => {
     const { router } = await renderApp('/password', { user: testUser() });
     expect(router.currentRoute.value.name).toBe('home');
   });
+
+  it('M1-W0b (D) Q-I18N-3, W01.3: the server\'s reasons follow a language switch, at the fields and above the button',
+    async () => {
+      const { server } = await renderApp('/password', { user: PENDING });
+      const user = userEvent.setup();
+      server.on('PUT', '/api/v1/me/password', () => problemResponse(400, 'VALIDATION_FAILED', 'Invalid input.', {
+        errors: [{ field: 'newPassword', code: 'PASSWORD_TOO_SHORT', message: 'An English field message.' }] }));
+      await fillIn('development', 'a-long-password', 'a-long-password');
+      expect(await screen.findByText('An English field message.')).toBeInTheDocument();
+      await switchLanguage(server, user, 'Deutsch');
+      expect(screen.queryByText('An English field message.')).toBeNull();
+      expect(screen.getByLabelText('Neues Passwort')).toHaveAttribute('aria-invalid', 'true');
+      server.on('PUT', '/api/v1/me/password', () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Ein Grund.'));
+      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }));
+      expect(await screen.findByText('Ein Grund.')).toBeInTheDocument();
+      await switchLanguage(server, user, 'English');
+      expect(screen.queryByText('Ein Grund.')).toBeNull();
+      expect(screen.getByText(/^The reason given by the server is not available in this language\./)).toBeInTheDocument();
+    });
 });

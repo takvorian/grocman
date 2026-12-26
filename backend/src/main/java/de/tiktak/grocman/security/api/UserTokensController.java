@@ -3,7 +3,7 @@ package de.tiktak.grocman.security.api;
 import de.tiktak.grocman.common.api.PageQuery;
 import de.tiktak.grocman.common.api.PageResponse;
 import de.tiktak.grocman.common.api.Paging;
-import de.tiktak.grocman.security.domain.AccessTokenService;
+import de.tiktak.grocman.common.api.SortableFields;
 import de.tiktak.grocman.security.domain.IssuedAccessToken;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
@@ -49,12 +49,13 @@ public class UserTokensController {
     @GetMapping
     @RequiresPermission(Permission.USER_ADMIN)
     @Operation(summary = "The access tokens of a user: name, created, last used, expiry; never the token itself",
-            description = "Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until "
-                    + "revoked; current is always false. 404 for an unknown user.")
+            description = "Expired tokens are listed until revoked; current is always false. 404 for an unknown "
+                    + "user.")
+    @SortableFields({"name", "createdAt", "lastUsedAt", "expiresAt", "id"})
     public PageResponse<AccessTokenResponse> listUserTokens(@PathVariable Long userId,
             @ParameterObject PageQuery query) {
         return PageResponse.of(administration.listTokens(userId,
-                Paging.toPageable(query, AccessTokenService.SORTABLE_FIELDS)), mapper::toResponse);
+                Paging.toPageable(query)), mapper::toResponse);
     }
 
     @PostMapping

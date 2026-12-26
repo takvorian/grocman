@@ -4,7 +4,9 @@ import { textKey } from '@/shared/i18n';
 import { setUpApp, withSetup } from '@/test/app';
 import { testUser } from '@/test/fakeServer';
 import type { ListColumn } from './columns';
+import { booleanFilter, textFilter } from './filters';
 import { EXPORT_REQUEST_TIMEOUT_MS, listHeaders, useListView, VIEW_WAIT_MS, type ListQuery } from './useListView';
+import { flushViewSaves } from './viewMemory';
 import { requestTimeout } from '@/api';
 
 interface Row {
@@ -52,6 +54,30 @@ describe('useListView without a page (W00.6, Q-UX-2)', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(queries).toHaveLength(1);
     expect(list.sort.value).toEqual({ field: 'name', direction: 'asc' });
+  });
+
+  it.each([
+    [undefined, true, { filters: { name: 'b' } }],
+    [false, null, {}],
+  ])('Q-UX-2: with rememberFilters %s a stored filter becomes %s, and what is saved follows', async (rememberFilters, applied,
+    saved) => {
+    const { server } = setUpApp({ user: testUser() });
+    server.views.set('test.runtime', { version: 1, content: { sort: 'size,desc', filters: { flag: true } } });
+    const list = withSetup(() => useListView({
+      viewKey: 'test.runtime', title: textKey('web.list.all'), columns: [NAME, custom('size')], rowKey: (row: Row) => row.id,
+      ...(rememberFilters === undefined ? {} : { rememberFilters }),
+      filters: { flag: booleanFilter(textKey('web.list.all'), { yes: textKey('web.list.yes'), no: textKey('web.list.no') }),
+        name: textFilter(textKey('web.list.all')) },
+      load: ({ size }) => Promise.resolve({ content: [], page: 0, size, totalElements: 0 }),
+    }));
+    await vi.waitFor(() => expect(list.status.value).toBe('ready'));
+    expect(list.sort.value).toEqual({ field: 'size', direction: 'desc' });
+    expect(list.filters.flag).toBe(applied);
+    list.setFilter('flag', null);
+    list.setFilter('name', 'b');
+    list.sortBy('name');
+    await flushViewSaves();
+    expect(server.views.get('test.runtime')?.content).toEqual({ sort: 'name,asc', ...saved });
   });
 
   it('W00.6: export pages are marked, and their requests get the long timeout', async () => {

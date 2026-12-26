@@ -1,6 +1,10 @@
 import {
-  PERMISSIONS, type BookingTypeResponse, type KeyTypeResponse, type PermissionAreaResponse, type PermissionEntryResponse,
-  type TextResponse,
+  PERMISSIONS, type ActionResponse, type BookingTypeResponse, type ConversionResponse, type ConversionStepResponse,
+  type KeyTypeResponse, type LabelFormatResponse, type LocationResponse, type LookupSourceResponse,
+  type NutritionWarningResponse,
+  type PermissionAreaResponse, type PermissionEntryResponse, type ProductPriceResponse, type ProductResponse,
+  type ProviderPathResponse, type ProviderTestResponse, type SuggestedNutritionResponse, type TextResponse, type TransitionResponse,
+  type UnitResponse,
 } from '@/api';
 import type { TextKey } from './textKey';
 
@@ -40,6 +44,128 @@ type MissingKeyUsage = Exclude<KeyTypeResponse['usage'], (typeof KEY_USAGES)[num
 const everyKeyUsageListed: [MissingKeyUsage] extends [never] ? true : never = true;
 void everyKeyUsageListed;
 
+/** W07.1: what a unit measures, in the order of the contract; the type check fails when the contract changes. */
+export const UNIT_KINDS = ['WEIGHT', 'VOLUME', 'COUNT', 'PACKAGE', 'KITCHEN'] as const satisfies
+  readonly UnitResponse['kind'][];
+type MissingUnitKind = Exclude<UnitResponse['kind'], (typeof UNIT_KINDS)[number]>;
+const everyUnitKindListed: [MissingUnitKind] extends [never] ? true : never = true;
+void everyUnitKindListed;
+
+/** FM-U-1, W07.2: where a conversion applies; the type check fails when the contract gains or loses one. */
+export const CONVERSION_SCOPES = ['GLOBAL', 'PRODUCT', 'BARCODE'] as const satisfies
+  readonly ConversionResponse['scope'][];
+type MissingConversionScope = Exclude<ConversionResponse['scope'], (typeof CONVERSION_SCOPES)[number]>;
+const everyConversionScopeListed: [MissingConversionScope] extends [never] ? true : never = true;
+void everyConversionScopeListed;
+
+/** FM-U-3, W04.3: where a step of a calculation comes from; the type check fails when the contract changes. */
+const RESOLUTION_LEVELS = ['BARCODE', 'PRODUCT', 'PARENT_PRODUCT', 'GLOBAL'] as const satisfies
+  readonly ConversionStepResponse['level'][];
+type MissingResolutionLevel = Exclude<ConversionStepResponse['level'], (typeof RESOLUTION_LEVELS)[number]>;
+const everyResolutionLevelListed: [MissingResolutionLevel] extends [never] ? true : never = true;
+void everyResolutionLevelListed;
+
+/** FM-L-1, W08.1: the types of a location; the type check fails when the contract gains or loses one. */
+export const LOCATION_TYPES = ['NORMAL', 'COOLING', 'FREEZER'] as const satisfies readonly LocationResponse['type'][];
+type MissingLocationType = Exclude<LocationResponse['type'], (typeof LOCATION_TYPES)[number]>;
+const everyLocationTypeListed: [MissingLocationType] extends [never] ? true : never = true;
+void everyLocationTypeListed;
+
+/** W09.1: the fixed selection of symbols of an action, in the order of the contract; the type check fails when it changes. */
+export const ACTION_ICONS = [
+  'COOK', 'BAKE', 'FRY', 'GRILL', 'STEAM', 'BLANCH', 'FREEZE', 'THAW', 'SOAK', 'CUT', 'PEEL', 'GRATE', 'MIX', 'PORTION',
+  'MARINATE', 'PICKLE', 'FERMENT', 'DRY', 'OPEN', 'OTHER',
+] as const satisfies readonly ActionResponse['icon'][];
+type MissingActionIcon = Exclude<ActionResponse['icon'], (typeof ACTION_ICONS)[number]>;
+const everyActionIconListed: [MissingActionIcon] extends [never] ? true : never = true;
+void everyActionIconListed;
+
+/** FM-P: what a product is; the type check fails when the contract gains or loses one. */
+export const PRODUCT_KINDS = ['FOOD', 'DISH'] as const satisfies readonly ProductResponse['kind'][];
+type MissingProductKind = Exclude<ProductResponse['kind'], (typeof PRODUCT_KINDS)[number]>;
+const everyProductKindListed: [MissingProductKind] extends [never] ? true : never = true;
+void everyProductKindListed;
+
+/** FM-P: what the due date of a product means; the type check fails when the contract gains or loses one. */
+export const DUE_TYPES = ['BEST_BEFORE', 'USE_BY'] as const satisfies readonly ProductResponse['dueType'][];
+type MissingDueType = Exclude<ProductResponse['dueType'], (typeof DUE_TYPES)[number]>;
+const everyDueTypeListed: [MissingDueType] extends [never] ? true : never = true;
+void everyDueTypeListed;
+
+/** FM-CH-1: from when a product is to be chilled; the type check fails when the contract gains or loses one. */
+export const CHILL_MODES = ['NONE', 'DAYS_BEFORE_DUE', 'DAYS_AFTER_PURCHASE'] as const satisfies
+  readonly ProductResponse['chillMode'][];
+type MissingChillMode = Exclude<ProductResponse['chillMode'], (typeof CHILL_MODES)[number]>;
+const everyChillModeListed: [MissingChillMode] extends [never] ? true : never = true;
+void everyChillModeListed;
+
+/** FM-NU-4: the implausible nutrition values; the type check fails when the contract gains or loses one. */
+const NUTRITION_WARNINGS = [
+  'SATURATED_FAT_EXCEEDS_FAT', 'SUGAR_EXCEEDS_CARBOHYDRATES', 'SUM_EXCEEDS_REFERENCE',
+] as const satisfies readonly NutritionWarningResponse['code'][];
+type MissingNutritionWarning = Exclude<NutritionWarningResponse['code'], (typeof NUTRITION_WARNINGS)[number]>;
+const everyNutritionWarningListed: [MissingNutritionWarning] extends [never] ? true : never = true;
+void everyNutritionWarningListed;
+
+/** FM-BC-2, FM-BC-6: what a barcode service can tell, in the order of the contract; the type check fails when it changes. */
+export const LOOKUP_FIELDS = [
+  'NAME', 'BRAND', 'CONTENT', 'CATEGORY', 'PICTURE', 'PRODUCT_PAGE', 'ENERGY_KCAL', 'ENERGY_KJ', 'FAT', 'SATURATED_FAT',
+  'CARBOHYDRATES', 'SUGAR', 'FIBRE', 'PROTEIN', 'SALT',
+] as const satisfies readonly ProviderPathResponse['lookupField'][];
+type MissingLookupField = Exclude<ProviderPathResponse['lookupField'], (typeof LOOKUP_FIELDS)[number]>;
+const everyLookupFieldListed: [MissingLookupField] extends [never] ? true : never = true;
+void everyLookupFieldListed;
+
+/** W23.3: how a barcode service answered; the type check fails when the contract gains or loses one. */
+const ATTEMPT_RESULTS = ['FOUND', 'NOT_FOUND', 'OTHER_SERVICE', 'FAILED'] as const satisfies
+  readonly ProviderTestResponse['result'][];
+type MissingAttemptResult = Exclude<ProviderTestResponse['result'], (typeof ATTEMPT_RESULTS)[number]>;
+const everyAttemptResultListed: [MissingAttemptResult] extends [never] ? true : never = true;
+void everyAttemptResultListed;
+
+/** FM-BC-3: why a barcode service gave no usable answer; the type check fails when the contract gains or loses one. */
+const LOOKUP_FAILURES = [
+  'TIMEOUT', 'UNREACHABLE', 'RATE_LIMITED', 'ACCESS_DENIED', 'HTTP_ERROR', 'REDIRECTED', 'TOO_LARGE', 'NOT_READABLE',
+  'ADDRESS_REFUSED', 'KEY_MISSING',
+] as const satisfies readonly NonNullable<ProviderTestResponse['failure']>[];
+type MissingLookupFailure = Exclude<NonNullable<ProviderTestResponse['failure']>, (typeof LOOKUP_FAILURES)[number]>;
+const everyLookupFailureListed: [MissingLookupFailure] extends [never] ? true : never = true;
+void everyLookupFailureListed;
+
+/** FM-NU-3: what a barcode service says its nutrition values are for; the type check fails when the contract changes. */
+const STATED_REFERENCES = ['PER_100_G', 'PER_100_ML'] as const satisfies
+  readonly NonNullable<SuggestedNutritionResponse['statedReference']>[];
+type MissingStatedReference = Exclude<NonNullable<SuggestedNutritionResponse['statedReference']>,
+  (typeof STATED_REFERENCES)[number]>;
+const everyStatedReferenceListed: [MissingStatedReference] extends [never] ? true : never = true;
+void everyStatedReferenceListed;
+
+/** FM-QR-5: where the text of a label stands; the type check fails when the contract gains or loses one. */
+export const LABEL_LAYOUTS = ['TEXT_BELOW', 'TEXT_BESIDE'] as const satisfies readonly LabelFormatResponse['layout'][];
+type MissingLabelLayout = Exclude<LabelFormatResponse['layout'], (typeof LABEL_LAYOUTS)[number]>;
+const everyLabelLayoutListed: [MissingLabelLayout] extends [never] ? true : never = true;
+void everyLabelLayoutListed;
+
+/** FM-PR-1, W04.9: where a price comes from, in the order of the contract; the type check fails when it changes. */
+export const PRICE_SOURCES = ['PURCHASE', 'RECEIPT', 'MANUAL', 'IMPORT'] as const satisfies
+  readonly ProductPriceResponse['source'][];
+type MissingPriceSource = Exclude<ProductPriceResponse['source'], (typeof PRICE_SOURCES)[number]>;
+const everyPriceSourceListed: [MissingPriceSource] extends [never] ? true : never = true;
+void everyPriceSourceListed;
+
+/** FM-ST-4: how a state change sets the due date; the type check fails when the contract gains or loses one. */
+export const TRANSITION_DUE_MODES = ['KEEP', 'REPLACE', 'EARLIEST'] as const satisfies
+  readonly TransitionResponse['dueMode'][];
+type MissingDueMode = Exclude<TransitionResponse['dueMode'], (typeof TRANSITION_DUE_MODES)[number]>;
+const everyDueModeListed: [MissingDueMode] extends [never] ? true : never = true;
+void everyDueModeListed;
+
+/** D34 (b): what was taken over from a service; the type check fails when the contract gains or loses one. */
+const LOOKUP_PARTS = ['DATA', 'PICTURE'] as const satisfies readonly LookupSourceResponse['part'][];
+type MissingLookupPart = Exclude<LookupSourceResponse['part'], (typeof LOOKUP_PARTS)[number]>;
+const everyLookupPartListed: [MissingLookupPart] extends [never] ? true : never = true;
+void everyLookupPartListed;
+
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -56,6 +182,25 @@ export const DECLARED_ENUMS = {
   TextStatus: TEXT_STATUSES,
   BookingType: BOOKING_TYPES,
   KeyUsage: KEY_USAGES,
+  UnitKind: UNIT_KINDS,
+  ConversionScope: CONVERSION_SCOPES,
+  ResolutionLevel: RESOLUTION_LEVELS,
+  LocationType: LOCATION_TYPES,
+  ActionIcon: ACTION_ICONS,
+  ProductKind: PRODUCT_KINDS,
+  DueType: DUE_TYPES,
+  ChillMode: CHILL_MODES,
+  NutritionWarning: NUTRITION_WARNINGS,
+  LookupField: LOOKUP_FIELDS,
+  AttemptResult: ATTEMPT_RESULTS,
+  LookupFailure: LOOKUP_FAILURES,
+  StatedReference: STATED_REFERENCES,
+  LabelLayout: LABEL_LAYOUTS,
+  PriceSource: PRICE_SOURCES,
+  TransitionDueMode: TRANSITION_DUE_MODES,
+  LookupPart: LOOKUP_PARTS,
+  /** `shopping.priceHistoryPeriod`. */
+  PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;

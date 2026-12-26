@@ -1,4 +1,4 @@
-import { computed, shallowReactive, watch } from 'vue';
+import { computed, readonly, ref, shallowReactive, watch } from 'vue';
 import type { Router } from 'vue-router';
 import { confirm } from '@/shared/composables/confirmation';
 import { textKey } from '@/shared/i18n';
@@ -11,7 +11,16 @@ import { textKey } from '@/shared/i18n';
  */
 const checks = shallowReactive(new Set<() => boolean>());
 /** Optional waits of the trackers: saves running now, which decide whether their changes are still unsaved. */
-const settles = new Set<() => Promise<unknown>>();
+const settles = new Set<() => Promise<unknown> | undefined>();
+/** Every request to leave so far ({@link confirmLeave}); the latest one decides, earlier ones waiting give way. */
+let leaveRequests = 0;
+let waitingRequests = 0;
+const waiting = ref(false);
+/**
+ * M1-W0 (5): a request to leave (a link, Back, signing out) is waiting for a running save. The notice area says so,
+ * since nothing else changes on the page until the save has its answer.
+ */
+export const leaveWaitsForSave = readonly(waiting);
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
   if (hasUnsavedChanges()) {
@@ -33,10 +42,10 @@ watch(anyChanges, (changed) => {
 
 /**
  * Registers a form's "has changes" (reactive); returns the removal (call it when the form goes away). `settle`
- * (optional) resolves when the saves running now have their answer: leaving waits for it before it decides whether
- * there is anything to ask, so a change being saved is never offered for discarding.
+ * (optional) resolves when the saves running now have their answer, `undefined` when none runs: leaving waits for it
+ * before it decides whether there is anything to ask, so a change being saved is never offered for discarding.
  */
-export function trackUnsavedChanges(hasChanges: () => boolean, settle?: () => Promise<unknown>): () => void {
+export function trackUnsavedChanges(hasChanges: () => boolean, settle?: () => Promise<unknown> | undefined): () => void {
   checks.add(hasChanges);
   if (settle !== undefined) {
     settles.add(settle);
@@ -65,12 +74,31 @@ export function confirmDiscard(): Promise<boolean> {
 }
 
 /**
+ * The number of requests to leave so far: a page compares it before and after a save to see whether the user went
+ * elsewhere meanwhile (M1-W0 (4), `Form.leaveRequested`).
+ */
+export function leaveRequestCount(): number {
+  return leaveRequests;
+}
+
+/**
  * Whether the user may leave now: no unsaved changes, or the user chose to discard them. Waits first for the saves
- * that are running (see {@link trackUnsavedChanges}).
+ * that are running (see {@link trackUnsavedChanges}; shown by {@link leaveWaitsForSave}). M1-W0 (5): a second request
+ * while the first waits (another click) replaces it: the first answers `false` without a question, so only the latest
+ * leads anywhere and the user is asked at most once.
  */
 export async function confirmLeave(): Promise<boolean> {
-  await Promise.allSettled([...settles].map((settle) => settle()));
-  return !hasUnsavedChanges() || confirmDiscard();
+  leaveRequests += 1;
+  const request = leaveRequests;
+  const running = [...settles].map((settle) => settle()).filter((save) => save !== undefined);
+  if (running.length > 0) {
+    waitingRequests += 1;
+    waiting.value = true;
+    await Promise.allSettled(running);
+    waitingRequests -= 1;
+    waiting.value = waitingRequests > 0;
+  }
+  return request === leaveRequests && (!hasUnsavedChanges() || confirmDiscard());
 }
 
 /**

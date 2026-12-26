@@ -2,7 +2,8 @@
 
 Household stock management that replaces Grocy and will absorb the Cookbook app.
 Monorepo: `backend/` (Spring Boot, Java 25), `web/` (Vue 3, TypeScript), `android/` (Kotlin, Jetpack Compose),
-`deploy/`, `docs/`, `schema/`, `scripts/`, `Planung/` (German specification).
+`e2e/` (Playwright end-to-end tests), `deploy/`, `docs/`, `schema/`, `scripts/`, `Planung/` (German
+specification).
 
 ## Specification and identifiers
 
@@ -80,28 +81,28 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 - Modular monolith. Modules are packages under `de.tiktak.grocman`: `common`, `security`, `i18n`, `setting`, `file`,
   `key`, `masterdata`, `label`, `stock`, `inventory`, `shopping`, `recipe`, `mealplan`, `cooking`, `notification`,
-  `barcode`, `importing`, `delivery`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and `persistence`
-  (repositories), optionally `config` (`*Config` classes with nothing but `@Bean` methods: no helpers of any
-  visibility, no nested classes, no fields except `static final` constants, no declared constructor; dependencies
-  come in as `@Bean` method parameters; they are excluded from coverage). No other sub-packages; the root
-  package holds only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value
-  types), never through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new
-  module adds its name to `MODULES`).
-  `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
+  `barcode`, `importing`, `delivery`. Each has `api` (controllers, DTOs), `domain` (entities, services, rules) and
+  `persistence` (repositories), optionally `config` (`*Config` classes with nothing but `@Bean` methods: no helpers of
+  any visibility, no nested classes, no fields except `static final` constants, no declared constructor; dependencies
+  come in as `@Bean` method parameters; they are excluded from coverage). No other sub-packages; the root package holds
+  only `GrocmanApplication`. A module uses other modules only through their `domain` (services, value types), never
+  through their `api`, `persistence` or `config`. ArchUnit enforces this (`ArchitectureTest`; a new module adds its name
+  to `MODULES`). `common` holds the shared building blocks and may be used everywhere: `common.domain` (`BaseEntity`,
   `CurrentUserProvider`, `OptimisticLocking`, `TimePrecision`), `common.error` (`ErrorCodes`, `GrocmanException` and
   subclasses, `GlobalExceptionHandler`), `common.api` (`PageQuery`, `Paging`, `PageResponse`, `Ref`, `Patch`),
-  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`, `LanguageCode`,
-  `ShippedTexts`, `PropertiesFormat`, `TextPattern`),
-  `common.validation` (`@Amount`, `@Factor`,
-  `@Price`).
-  The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
+  `common.json` (`ExternalJson`), `common.text` (`MessageResolver`, `InstallationLanguage`, `UniqueNames`,
+  `LanguageCode`, `ShippedTexts`, `PropertiesFormat`, `TextPattern`, `MessageNumbers`), `common.validation` (`@Amount`,
+  `@Factor`, `@Price`). The current time only comes from the injected `java.time.Clock` (UTC): no `now()` without it, no
   `System.currentTimeMillis()`, `new Date()`, `new GregorianCalendar()` or `Calendar.getInstance()`.
-- Entities extend `common.domain.BaseEntity`: `id` (BIGINT from a sequence `<table>_seq`, increment 50; the table
-  name is the entity name in `snake_case`), `version` (optimistic lock), `created_at`, `created_by`, `updated_at`,
-  `updated_by` (filled automatically; user id or `null` = system). Tables: English, `snake_case`, singular.
-  Liquibase types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`.
-  Amounts `DECIMAL(15,4)`, factors `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time,
-  `LocalDate` for dates, `BigDecimal` for amounts and prices. Foreign keys and uniqueness are enforced in the database.
+- Entities extend `common.domain.BaseEntity`: `id` (BIGINT from a sequence `<table>_seq`, increment 50; the table name
+  is the entity name in `snake_case`), `version` (optimistic lock), `created_at`, `created_by`, `updated_at`,
+  `updated_by` (filled automatically; user id or `null` = system). Tables: English, `snake_case`, singular. Liquibase
+  types: `BIGINT` ids, `DATETIME(6)` for `Instant`, `DATE` for `LocalDate`. Amounts `DECIMAL(15,4)`, factors
+  `DECIMAL(18,6)`, prices `DECIMAL(12,4)`; `Instant` (UTC) for points in time, `LocalDate` for dates, `BigDecimal` for
+  amounts and prices. Foreign keys and uniqueness are enforced in the database. Entities and mapped superclasses are
+  never `final` and have no `final` methods except private and static ones (`ArchitectureTest`: Hibernate builds no
+  proxy otherwise, `HHH000305`); the constructor of an entity calls private methods only. A list never loads per row:
+  `masterdata.api.StatementCountsIT` counts the statements.
 - Every free-text name is validated with `UniqueNames.requireValidName(field, name, maxLength)`: `REQUIRED` when
   empty after trimming, `NAME_INVALID_CHARACTER` for control, format (zero-width, bidirectional), private-use and
   unassigned characters, unpaired surrogates and line/paragraph separators, `NAME_TOO_LONG` beyond `maxLength`
@@ -117,7 +118,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   Unicode version assigns may differ between JDK versions; that is accepted. Keys are
   printable ASCII, so no collation can equate two different keys: never compare names through the collation, only
   by key. The service validates the name (above), checks the key before saving and throws
-  `ConflictException(ErrorCodes.NAME_NOT_UNIQUE)` (409). User names use the
+  `ConflictException.onField("name", ErrorCodes.FIELD_NAME_NOT_UNIQUE)` (409 that names the field in `errors`, so a
+  form shows it there). The save itself goes through `common.domain.UniqueViolations.translate(write, constraintName,
+  conflict)`, which turns the violation of that unique constraint (matched by its whole name) into the same answer
+  when two requests race; tests pin a constraint with `testsupport.RejectedChanges.assertViolates`. The description
+  of every name property with a `maxLength` ends with `common.api.NameLength.RULE`. User names use the
   same key (`normalized_username`), which must consist of `a-z 0-9 . _ - @` (`Usernames.isValid`).
 - Records holding a secret (component named `*password*`, `*secret*`, `*token*`) override `toString` without it
   (`SecretRecordsTest`).
@@ -147,37 +152,40 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Liquibase: master `db/changelog/db.changelog-master.yaml` includes one file per change,
   `db/changelog/<module>/<nnn>-<name>.yaml`; changeSet id `<module>-<nnn>-<n>`, author `grocman`. Abstract types only.
   A changeSet that has been merged to `main` is never edited; add a new one.
-- API: base `/api/v1`, JSON camelCase. DTOs are records named `…Request` / `…Response`; entities never leave the
-  service layer boundary of the API. Mappers are hand-written classes named `…Mapper`.
-  Lists return `{ content, page, size, totalElements }`. References are `{ id, name }`.
-  The success status is declared with `@ResponseStatus` (default 200); a `ResponseEntity` builds the same one
-  (`ArchitectureTest`), and the description documents exactly it (`OpenApiContractTest`; 206 added for `Resource`
-  bodies, other answers such as 304 with `@ApiResponse`).
-  JSON values must have their JSON type: no string ↔ number ↔ boolean coercion, empty strings and arrays never become
-  `null`, no array unwrapping, enums only by exact name, dates only as `YYYY-MM-DD`, instants only as ISO-8601
-  strings; anything else is 400 `INVALID` on the field. A property name twice in one
-  JSON object of a request body is 400 `MALFORMED_REQUEST`. A response never contains a `null` property: an optional
-  property is absent. `null` appears only in PATCH requests, to clear a value (the API `JsonMapper` omits `null`
-  properties and `null` map values). In the OpenAPI description every record component is `required` unless annotated with JSpecify's
-  `@Nullable` (`RequiredRecordComponentsConverter`); mark optional fields accordingly.
-  External JSON (barcode services, imports) is read with `common.json.ExternalJson` (Jackson's default coercions,
-  unknown properties ignored), never with the injected API `JsonMapper`; never declare a second `JsonMapper` bean.
-  Outbound clients start from `ExternalJson.restClientBuilder()`: Spring Boot's `RestClient.Builder` and its client
-  message converters use the strict API mapper.
+- API: base `/api/v1`, JSON camelCase. DTOs are records named `…Request` / `…Response`; entities never leave the service
+  layer boundary of the API. Mappers are hand-written classes named `…Mapper`. Lists return `{ content, page, size,
+  totalElements }`. References are `{ id, name }`. The success status is declared with `@ResponseStatus` (default 200);
+  a `ResponseEntity` builds the same one (`ArchitectureTest`), and the description documents exactly it
+  (`OpenApiContractTest`; 206 added for `Resource` bodies, other answers such as 304 with `@ApiResponse`). JSON values
+  must have their JSON type: no string ↔ number ↔ boolean coercion, empty strings and arrays never become `null`, no
+  array unwrapping, enums only by exact name, dates only as `YYYY-MM-DD`, instants only as ISO-8601 strings; anything
+  else is 400 `INVALID` on the field. A property name twice in one JSON object of a request body is 400
+  `MALFORMED_REQUEST`. A response never contains a `null` property: an optional property is absent. `null` appears only
+  in PATCH requests, to clear a value (the API `JsonMapper` omits `null` properties and `null` map values). In the
+  OpenAPI description every record component is `required` unless annotated with JSpecify's `@Nullable`
+  (`RequiredRecordComponentsConverter`); mark optional fields accordingly. External JSON (barcode services, imports) is
+  read with `common.json.ExternalJson` (Jackson's default coercions, unknown properties ignored), never with the
+  injected API `JsonMapper`; never declare a second `JsonMapper` bean. Outbound clients start from
+  `ExternalJson.restClientBuilder()`: Spring Boot's `RestClient.Builder` and its client message converters use the
+  strict API mapper. Requests to addresses a third party or a user chose (barcode services, their pictures) go only
+  through `barcode.domain.WebRequests` (see the barcode lookup below), never through a `RestClient`.
 - Errors: RFC 9457 problem details with a stable `code`, `detail` in the language of `Accept-Language`, and for
-  validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and
-  arguments (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException`
-  400); codes are constants in `ErrorCodes`; the text comes from `server.error.<CODE>`. Field errors have the code
-  of the constant (`FIELD_…`) or, for bean validation, the annotation name in UPPER_SNAKE_CASE (`@NotBlank` →
-  `NOT_BLANK`); their text is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text
-  (`ConstraintTextsTest`); otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are
-  shown in `detail`: never pass raw user input. Errors outside Spring MVC (`/error`) are problem details too.
-  The response language is the best `Accept-Language` match among `MessageResolver.supportedLocales()` (by q-value;
-  exact, else the base language `de-AT` → `de`, else a regional variant `pt` → `pt-BR`), else
-  `MessageResolver.defaultLocale()`: the default language of the installation if it is active, else English. A key
-  without text in that language still falls back to English. Never return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for
-  requests it rejects before any servlet (undecodable URL, oversized header) are not problem details.
-- Lists: `@ParameterObject PageQuery query` plus `Paging.toPageable(query, sortableFields)`; return
+  validation `errors[{ field, code, message }]`. Business errors are exceptions carrying code, HTTP status and arguments
+  (`NotFoundException` 404, `ConflictException` 409, `BusinessRuleException` 422, `ValidationException` 400); codes are
+  constants in `ErrorCodes`; the text comes from `server.error.<CODE>`. Field errors have the code of the constant
+  (`FIELD_…`) or, for bean validation, the annotation name in UPPER_SNAKE_CASE (`@NotBlank` → `NOT_BLANK`); their text
+  is `server.validation.<CODE>`. Every constraint annotation used in main code needs a text (`ConstraintTextsTest`);
+  otherwise the generic `server.validation.INVALID` text is shown. Exception arguments are shown in `detail`: never pass
+  raw user input. A decimal number is passed as the `BigDecimal` itself, never as a formatted text:
+  `common.text.MessageNumbers` writes it with the decimal separator of the answer's language (Q-I18N-3), in `detail` and
+  in field messages. Errors outside Spring MVC (`/error`) are problem details too. The response language is the best
+  `Accept-Language` match among `MessageResolver.supportedLocales()` (by q-value; exact, else the base language `de-AT`
+  → `de`, else a regional variant `pt` → `pt-BR`), else `MessageResolver.defaultLocale()`: the default language of the
+  installation if it is active, else English. A key without text in that language still falls back to English. Never
+  return error bodies by hand. `/error` keeps the container's status; Tomcat's own HTML pages for requests it rejects
+  before any servlet (undecodable URL, oversized header) are not problem details.
+- Lists: `@ParameterObject PageQuery query`, `@SortableFields({…})` on the controller method (the sort properties,
+  shown in the contract as `x-sortable-fields`) and `Paging.toPageable(query)`; return
   `PageResponse.of(page, mapper::toResponse)`; `id` is always appended as last sort criterion.
   `PUT`/`PATCH`/`DELETE` check the version with `OptimisticLocking` (body `version` or strong `If-Match`). Exception:
   records whose version changes without user action, such as an access token whenever its last use is recorded, are
@@ -194,65 +202,76 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   with `patch.ifPresent(entity::setX)`; rules that need the database (names, languages) are checked there and
   reported as field errors. Example: `PATCH /me` (`MeController`, `UserAccountService.updateOwnProfile`).
 - Security: every controller method carries exactly one of the annotations in `security.domain`:
-  `@RequiresPermission(Permission.STOCK_READ)` (the normal case; `@RequiresPermission({A, B})` means any of them,
-  never empty or repeated; OpenAPI `x-required-permission` for one, `x-required-any-permission` for several),
-  `@AuthenticatedEndpoint` (any signed-in user) or `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none or several; `@PublicEndpoint` and
-  `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the short allow-lists in
-  `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`) for the
-  application's own controllers: a method without exactly one annotation is denied, with one ERROR line per method
-  and only for signed-in callers. Framework handlers (such as `OPTIONS`) follow the normal rule: signed in, no
-  pending password change. A library controller mounted under `/api` would therefore be open to every signed-in
-  user without a permission check: never add one without wrapping it in an own, annotated controller. A pending
-  password change blocks everything but the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single endpoints. Everything
-  outside `/api`, `/actuator/health`, the API documentation, the APK download and the static files of the web UI
-  (only `GET`/`HEAD`, only where no controller method answers, `ApiSecurity.webUiRequests`) is closed. Permissions are the fixed enum
-  `security.domain.Permission`; the signed-in user comes from `security.domain.CurrentUser` (`get()`, `require()`),
-  and the audit columns name that user. Sign-in checks go through `security.domain.CredentialService` (lock-out
-  included, also for unknown user names); call it outside any transaction (it records attempts in transactions of
-  its own and refuses to run inside one). Never call a `REQUIRES_NEW` method from inside a transaction: the request
-  would hold two connections; only `CredentialService` checks this at runtime, elsewhere it is up to the caller. Personal access tokens (Q-SEC-3): the app and scripts send
-  `Authorization: Bearer gms_…`; `AccessTokenService` stores only the SHA-256 hash and never logs a token. Bearer
-  requests and the token sign-in `POST /auth/tokens` go through the stateless filter chain (`ApiSecurity`): no
-  session (a session cookie that comes along is invisible), no CSRF token, no cookie; sign-in and sign-out of the web
-  session answer 403 `SESSION_REQUIRED` with a valid token (401 with an invalid one). A valid
-  token authenticates as the same `AuthenticatedUser` as a session (permissions read per request); any other token
-  leaves the request anonymous, so public endpoints stay public and all others answer 401 with
-  `WWW-Authenticate: Bearer error="invalid_token"`. `CurrentUser.accessTokenId()` tells token requests apart;
-  `sessionOnly = true` on `@AuthenticatedEndpoint` or `@RequiresPermission` closes an endpoint to tokens (403
-  `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter chain, OpenAPI `x-session-only`). D15: every
-  endpoint that creates a credential (token, pairing code, password of another user, user) needs a web session, so
-  that a token cannot leave credentials or rights behind that outlive its revocation; users and roles are
-  administered from a web session only, tokens may read (`ArchitectureTest`: every write under `/api/v1/users` and
-  `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only while its user is
-  active, has a password and still has the session generation the session was signed in with
-  (`UserAccountService.findSessionUser`; `WebSessions.start` stores the generation at sign-in). Setting or removing
-  a password by an administrator, deactivating and the own password change raise it: every change that must end a
-  user's sessions calls `UserAccount.endSessions()` inside a transaction that locks the user row first
-  (`UserAccountRepository.findForUpdateById`), then the Administrator role row if needed, never the other way round,
-  and deletes the user's pairing codes in the same transaction; `PairingService.create` locks the same row and checks
-  the generation. The own password change keeps the changing session signed in: it stores the new generation
-  (`WebSessions.renewAfterPasswordChange`). Deleting the session rows afterwards is clean-up only. `USER_ADMIN` amounts to all rights (its holder can assign the Administrator role
-  and set passwords); there is deliberately no "grant only what you hold" rule, it would not stop such a holder (D22).
-  QR sign-in of the app (A01.1): `POST /auth/pairing` (web session) returns a one-time code `gmp_…`, valid five
-  minutes; the QR code holds `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser
-  sees it>`; `POST /auth/pairing/redeem` is public and stateless like `POST /auth/tokens`. Users are deleted only by
-  `UserAdministrationService.delete` (tokens, pairing codes, login state in one transaction); other modules
-  reference users by id without foreign key, like the audit columns. W24.4: no change may leave the installation
-  without an active user who has a password and the Administrator role (`UserAccount.isSignInAdministrator`);
-  changes of users, their roles, active flag or password go through `UserAdministrationService`, which serialises
-  them on a lock of the Administrator role (`AdministratorGuard`), which refuses to run in a transaction not started
-  as `READ_COMMITTED` (a joined outer transaction would count from a stale snapshot). Tokens from the token sign-in have
-  `created_by` `null` (nobody is signed in yet; the row names its user). Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header
-  `X-XSRF-TOKEN` with the value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in
-  `security.api.SessionCookies`). Errors: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`,
-  `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`, `SESSION_REQUIRED`. Shipped data is named with
-  `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
+  `@RequiresPermission(Permission.STOCK_READ)` (the normal case; `@RequiresPermission({A, B})` means any of them, never
+  empty or repeated; OpenAPI `x-required-permission` for one, `x-required-any-permission` for several),
+  `@AuthenticatedEndpoint` (any signed-in user) or `@PublicEndpoint` (no sign-in). ArchUnit rejects endpoints with none
+  or several; `@PublicEndpoint` and `@AuthenticatedEndpoint(allowPendingPasswordChange = true)` are only allowed on the
+  short allow-lists in `ArchitectureTest`. The filter chain checks the same at runtime (`security.api.EndpointAccess`)
+  for the application's own controllers: a method without exactly one annotation is denied, with one ERROR line per
+  method and only for signed-in callers. Framework handlers (such as `OPTIONS`) follow the normal rule: signed in, no
+  pending password change. A library controller mounted under `/api` would therefore be open to every signed-in user
+  without a permission check: never add one without wrapping it in an own, annotated controller. A pending password
+  change blocks everything but the allow-listed endpoints. Never use `@PreAuthorize`, `@Secured` or URL rules for single
+  endpoints. Everything outside `/api`, `/actuator/health`, the API documentation, the APK download and the static files
+  of the web UI (only `GET`/`HEAD`, only where no controller method answers, `ApiSecurity.webUiRequests`) is closed.
+  Permissions are the fixed enum `security.domain.Permission`; the signed-in user comes from
+  `security.domain.CurrentUser` (`get()`, `require()`), and the audit columns name that user. Sign-in checks go through
+  `security.domain.CredentialService` (lock-out included, also for unknown user names); call it outside any transaction
+  (it records attempts in transactions of its own and refuses to run inside one). Never call a `REQUIRES_NEW` method
+  from inside a transaction: the request would hold two connections; only `CredentialService` checks this at runtime,
+  elsewhere it is up to the caller. Personal access tokens (Q-SEC-3): the app and scripts send `Authorization: Bearer
+  gms_…`; `AccessTokenService` stores only the SHA-256 hash and never logs a token. Bearer requests and the token
+  sign-in `POST /auth/tokens` go through the stateless filter chain (`ApiSecurity`): no session (a session cookie that
+  comes along is invisible), no CSRF token, no cookie; sign-in and sign-out of the web session answer 403
+  `SESSION_REQUIRED` with a valid token (401 with an invalid one). A valid token authenticates as the same
+  `AuthenticatedUser` as a session (permissions read per request); any other token leaves the request anonymous, so
+  public endpoints stay public and all others answer 401 with `WWW-Authenticate: Bearer error="invalid_token"`.
+  `CurrentUser.accessTokenId()` tells token requests apart; `sessionOnly = true` on `@AuthenticatedEndpoint` or
+  `@RequiresPermission` closes an endpoint to tokens (403 `SESSION_REQUIRED`, checked by `EndpointAccess` in the filter
+  chain, OpenAPI `x-session-only`). D15: every endpoint that creates a credential (token, pairing code, password of
+  another user, user) needs a web session, so that a token cannot leave credentials or rights behind that outlive its
+  revocation; users and roles are administered from a web session only, tokens may read (`ArchitectureTest`: every write
+  under `/api/v1/users` and `/api/v1/roles`, plus the allow-list `SESSION_ONLY_ENDPOINTS`). A web session is valid only
+  while its user is active, has a password and still has the session generation the session was signed in with
+  (`UserAccountService.findSessionUser`; `WebSessions.start` stores the generation at sign-in). Setting or removing a
+  password by an administrator, deactivating and the own password change raise it: every change that must end a user's
+  sessions calls `UserAccount.endSessions()` inside a transaction that locks the user row first
+  (`UserAccountRepository.findForUpdateById`), then the Administrator role row if needed, never the other way round, and
+  deletes the user's pairing codes in the same transaction; `PairingService.create` locks the same row and checks the
+  generation. The own password change keeps the changing session signed in: it stores the new generation
+  (`WebSessions.renewAfterPasswordChange`). Deleting the session rows afterwards is clean-up only. `USER_ADMIN` amounts
+  to all rights (its holder can assign the Administrator role and set passwords); there is deliberately no "grant only
+  what you hold" rule, it would not stop such a holder (D22). QR sign-in of the app (A01.1): `POST /auth/pairing` (web
+  session) returns a one-time code `gmp_…`, valid five minutes; the QR code holds
+  `grocman:pair?code=<code>&server=<percent-encoded base URL of the server as the browser sees it>`; `POST
+  /auth/pairing/redeem` is public and stateless like `POST /auth/tokens`. Users are deleted only by
+  `UserAdministrationService.delete` (tokens, pairing codes, login state in one transaction); other modules reference
+  users by id without foreign key, like the audit columns. The exception is data that belongs to one user alone and has
+  no meaning without them (the print list of labels): it references `user_account(id)` with a foreign key that deletes
+  it with the user (`deleteCascade`); a record that only mentions a user never does. W24.4: no change may leave the
+  installation without an active user who has a password and the Administrator role
+  (`UserAccount.isSignInAdministrator`); changes of users, their roles, active flag or password go through
+  `UserAdministrationService`, which serialises them on a lock of the Administrator role (`AdministratorGuard`), which
+  refuses to run in a transaction not started as `READ_COMMITTED` (a joined outer transaction would count from a stale
+  snapshot). Tokens from the token sign-in have `created_by` `null` (nobody is signed in yet; the row names its user).
+  Web sessions are cookies (`GROCMAN_SESSION`); state-changing requests need the CSRF header `X-XSRF-TOKEN` with the
+  value of the cookie `XSRF-TOKEN` (renewed at sign-in and sign-out; names in `security.api.SessionCookies`). Errors:
+  401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, `CSRF_TOKEN_INVALID`, `PASSWORD_CHANGE_REQUIRED`, `SESSION_REQUIRED`. Shipped
+  data is named with `common.text.InstallationLanguage.text(key)` (Q-I18N-7).
 - Every user action that changes several records runs in one transaction: `@Transactional` (Spring) on the domain
   service method, never in `api`. Optimistic locking conflicts return 409. `GlobalExceptionHandler` answers every
   concurrency failure (optimistic or pessimistic lock, lock timeout, deadlock, serialisation or snapshot-isolation
-  conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays
-  a 500): save an entity with the version it was checked against instead of
-  reloading it.
+  conflict) with 409 `CONCURRENT_MODIFICATION` (lock waits and deadlocks also logged at WARN; SQLState 40003 stays a
+  500): save an entity with the version it was checked against instead of reloading it. A write that a concurrent change
+  can refuse and that should name its entries throws `ConflictException.concurrentWrite(fields, cause)`; the cause keeps
+  the WARN line for lock waits and deadlocks. Races are tested with `testsupport.ParallelRequests.run(…)`. A race in
+  which the second transaction must run into a lock of the first: `testsupport.HeldTransactions.race(first, second)`
+  (`readCommitted(…)` for products and barcodes, else `defaultIsolation(…)`); the first stays open until the database
+  reports that the second waits for it (`LockWaits`), never for a fixed time. A check that must see what others
+  committed while it waited for a lock runs in `@Transactional(isolation = READ_COMMITTED)` and calls
+  `common.domain.ReadCommitted.require(purpose)`, which refuses (`IllegalStateException`) to run in a joined transaction
+  of another isolation. Used by `AdministratorGuard`, `PairingService`, `ProductService.create` / `update` and
+  `ProductBarcodeService`; a caller with an outer transaction (bulk change, import) starts it as `READ_COMMITTED`.
 - Settings (FM-SET): a module declares each setting as a `@Bean` of `setting.domain.SettingDefinition` in its
   `config` (`SettingDefinition.global(key, codec, default)`, `.perUser(…)`, `.secret(key, maxLength)`; optional
   `.readableByAll()`, `.changeableWith(Permission)`; default permission `SETTINGS_ADMIN`). Key `<group>.<name>` in
@@ -302,14 +321,141 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Keys (`key`): booking types are the enum `key.domain.BookingType`; a booking dialog reads
   `BookingTypeService.setup(type)` (key type, required, active keys, default). A module that uses keys (products,
   bookings) declares a bean implementing `key.domain.KeyUsageCounter`: the key module then refuses to delete used
-  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well.
+  keys (FM-K-3, 409 `KEY_IN_USE`) and shows the counts; reference `booking_key(id)` with a foreign key as well and
+  name that foreign key in `KeyUsageCounter.foreignKeys()`: a deletion it refuses because of a concurrent use is
+  then `KEY_IN_USE` / `KEY_TYPE_IN_USE` too, not the generic `CONSTRAINT_VIOLATION`.
   A shipped key is found again, whatever it is called now, through the enum `key.domain.ShippedKey` (the bootstrap's
   source too): `BookingKeyService.findShipped(ShippedKey.INVENTORY_REASON_INITIAL_STOCK)` (or `PURCHASE_KIND_…`,
   FM-P-6); it may be inactive, and it is empty once the user deleted it. A required key type always has an active key (422 otherwise).
-- `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in
-  `web/` and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code;
-  regenerate it with the Gradle task documented below. Web and app clients are generated from this file.
-  `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
+- Units (`masterdata`, FM-U): amounts are converted only through `masterdata.domain.UnitConversionResolver`: `resolve`
+  (422 `CONVERSION_NOT_FOUND` without a path, 422 `CONVERSION_OUT_OF_RANGE` beyond `DECIMAL(15,4)` or when an amount
+  would round to 0), `tryResolve` and `tryResolveAll` for display (no exception, one load of the conversions per call
+  however many amounts). Arithmetic is exact and rounded once, half up, to 4 places; there and back use the same path.
+  Never convert by hand or assume 1:1. The one place that chooses between the levels (barcode, product, parent product,
+  global) is `UnitConverter.chooseConversions`. A more specific conversion replaces a global one between measures
+  (`UnitKind.isMeasure`) only for exactly the same pair; a global conversion with a COUNT or PACKAGE unit is only an
+  assumption and goes as soon as the more specific conversions, together with the global ones between measures, already
+  connect its two units (D32). Scope, product and barcode of a `UnitConversion` are set by its factory methods and never
+  change. A request names a unit by id or abbreviation (API-C-9): `UnitService.requireReferenced(UnitReference)`;
+  abbreviations are therefore unique by comparison key and never digits only. Responses show a unit as `UnitRef` (name,
+  plural, abbreviation, decimals). A shipped unit is found again through the enum `ShippedUnit`
+  (`UnitService.findShipped`); it is empty once the user deleted it. Shipped units can be deleted, so their first
+  installation is recorded in table `shipped_data`.
+- Master data with a name (`masterdata`, FM-L, FM-ST-1: locations, stores, product groups, states, actions): the
+  services save and delete through `masterdata.domain.NamedRecords` (a taken name is 409 `NAME_NOT_UNIQUE` on
+  `name`; a deletion refused by a foreign key is the record's `*_IN_USE`, or `CONCURRENT_MODIFICATION` if only a
+  store's order row refers to it); lists sort names by the comparison key (`NamedRecords.sorted`) and search with
+  `persistence.RecordFilters` / `LikePatterns`. `common.domain.UniqueViolations` is the only place that recognises a
+  violated constraint by its name: `translate(write, name, conflict)` for unique constraints, `isViolated` also for a
+  foreign key. A module that uses master records (units, container types, locations, stores, product groups, states,
+  actions, products) declares one bean of `masterdata.domain.RecordUseCounter` per `RecordUse`
+  (`RecordUseCounter.of(use, groupedQuery)`) and references the table with a foreign key as well; `RecordUses` sums
+  the counters: a used record is not deleted (409 `UNIT_IN_USE`, `LOCATION_IN_USE`, `PRODUCT_IN_USE`, …) but
+  deactivated, and responses show the counts. Counters run one grouped query in the caller's transaction and take no
+  locks. Colours are `#RRGGBB`: requests validate them with
+  `@Pattern(regexp = Colors.PATTERN)` (`common.validation.Colors`), entities store `Colors.normalize(color)` in a
+  `VARCHAR(7)`.
+- Order endpoints: `PUT …/order` takes the complete list with versions (`masterdata.domain.Reordering`): a record
+  twice is 400 `DUPLICATE`, a list that does not name exactly the current records is 409 `ORDER_MISMATCH` (keys:
+  `KEY_ORDER_MISMATCH`), a stale version is 409 `CONCURRENT_MODIFICATION`. `PUT /product-groups/order?storeId=` saves
+  a store's own order, where groups not placed yet are sent without version; `DELETE /product-groups/order?storeId=`
+  returns to the default order and needs no version.
+- Uploaded pictures (FM-L-2, FM-P-9): logos and product pictures go through
+  `masterdata.domain.PictureImages.prepare(PictureUse, bytes)`: type, size, pixels and, for JPEG,
+  segments and scans are checked before `javax.imageio` decodes anything (`JpegSegments` must walk the markers
+  exactly as the JDK's decoder does; a JPEG the decoder keeps in memory as a whole may have at most 12.5 megapixels,
+  400 `IMAGE_TOO_COMPLEX`), and the result is written anew without metadata, at most `PictureUse.maxEdge()` px:
+  logos (256) always PNG, product pictures (1,024) JPEG, or PNG when the scaled picture has a pixel that is not fully
+  opaque. `DecodingQueue` decodes, scales and encodes one picture at a time for all uses; with 4 uploads waiting, or
+  after 20 s, the upload gets 409 `CONCURRENT_MODIFICATION`. Decoding happens outside any transaction. Never decode
+  an uploaded picture another way.
+- Products (`masterdata`, FM-P): a record chosen anew must be active (400 `REFERENCE_INACTIVE`), the one a product
+  already has may be inactive. A referenced record deleted while the product is saved is 409 `CONCURRENT_MODIFICATION`:
+  a new foreign key of `product` is added to `ProductService.REFERENCE_FOREIGN_KEYS`. The one-level parent rule (FM-P-2)
+  locks parent and product in id order (`READ_COMMITTED`, see `ReadCommitted`). `neverExpires` (D35): the product has no
+  due date; the four day fields must then be absent and the chill mode must not be `DAYS_BEFORE_DUE` (400
+  `NEVER_EXPIRES` on the field). An empty due date means "never expires"; never store or return a far-off date instead.
+  A picture is prepared with `ProductPictureService.prepare` outside any transaction, then stored with
+  `ProductService.attachPicture`. Other modules read tags with `BookingKeyService.findTags`. Settings that name a record
+  hold its id, 0 = none; a default that is missing or inactive counts as none, also the default nutrition unit. Barcodes
+  (FM-P-4): `BarcodeCodes` alone decides what a barcode is (1 to 64 printable ASCII characters without `/ \ ; %`, at
+  least one letter or digit, white space removed, never `grocman:…` or `grcy:…`) and when two are the same (`key`: case
+  ignored, 12 to 14 digits compared as GTIN-14); check `isValid` before every lookup by `key`, and clients trim, check
+  and percent-encode a scanned text before `GET /barcodes/{code}`. The conversion "1 purchase unit = content" belongs to
+  its barcode and is written only by `BarcodeConversions`, at every save of the product or the barcode: for a purchase
+  unit of kind COUNT or PACKAGE, without a purchase unit only for a stock unit of kind PACKAGE (D40);
+  `/unit-conversions` shows it read-only (422 `BARCODE_CONVERSION_READ_ONLY`). Every change of a product, its barcodes
+  or its conversions locks the product row first (`ProductRepository.findLockedByIdIn`) and runs in `READ_COMMITTED`.
+  `NutritionService.ofAmounts` takes the `ConversionContext` of the same product (another one is an
+  `IllegalArgumentException`), converts unrounded and reports an amount it cannot compute as a `NutritionGap`, not as an
+  error.
+- Several products at once (FM-P-7, W06.4, W06.5): `PATCH /products` (`ProductBulkService`) and the CSV import
+  (`ProductImportService`) both go through `ProductBatch`, the rules of a single save (`ProductRules`) judged by what
+  all rows make of the products together, all or nothing, at most 500 products per `PATCH` and 2,000 rows per CSV file;
+  products and the parents chosen are locked in the order of their ids (`ProductRules.lock`), references are found
+  together (`ProductReferenceFinder`: a fixed number of statements however many rows). Never write a second way to
+  change many products. Errors are staged (JSON types, each value by itself, then ids, versions, names, references and
+  rules between fields); nutrition problems are warnings that refuse nothing (`NutritionCheck`). CSV (`ProductCsv`,
+  `ProductColumn`, `ProductCellReader`): the export is the format of the import; a row names its product by id or name
+  (`ProductImportMatcher`), a parent as it is called after the import; an absent column leaves its field, an empty cell
+  clears it; a product or parent renamed or deleted while the import waited for its lock is `CONCURRENT_MODIFICATION` at
+  its cell. State transitions (FM-ST-1) are maintained per product by `ProductTransitionService`, which locks the
+  product row and runs in `READ_COMMITTED`.
+- Prices (`masterdata`, FM-PR, D44): an entry stores what was observed (price of a package, its amount and unit,
+  optionally its barcode, store, date) and, frozen when it is recorded, how much of the stock unit the package held
+  (`stock_amount`, `DECIMAL(21,10)`: a step of a calculation, no amount of the stock). Every price per unit comes from
+  `PriceConversions`: the price of the package divided by that content in exact arithmetic (`Quotient`,
+  `ExactConversion`), rounded once, half up, to 4 places; never calculate with a rounded price per unit, statistics
+  included. Read in another unit, a barcode says only what its own package holds: an entry recorded in the package unit
+  of its barcode becomes that content through the barcode's own conversion, everything else converts with the context of
+  the product only. A `PATCH` freezes the content anew only when amount, unit or barcode change. Only entries of source
+  `MANUAL` are changed or deleted (422 `PRICE_NOT_MANUAL`). Other modules read prices through
+  `PriceHistoryService.lastPrice(productId, storeId)` / `lastPrices(productIds, storeId)` and
+  `LastPrice.priceOf(amount)`, never the column `price_per_unit`.
+- Labels (`label`, FM-QR): `LabelCodes` alone decides what the code of a label is (`grocman:p:<id>`; `grcy:p:<number>`
+  for labels printed by Grocy, found through the one bean of `label.domain.GrocyProductNumbers` that the import module
+  declares) and reads it like a barcode; `ScanService` resolves any scanned text, label or barcode. `LabelGeometry` is
+  the one source of the PDF, the preview and the check of a format (code with quiet zone and text must fit the label,
+  the line width grows with the font size; nothing is ever drawn outside the label); sheets are drawn only by
+  `LabelPdf`, in exact millimetres. Texts are measured only with `LabelFont` (the embedded font: characters and their
+  ink) and put into drawing order by `VisualOrder`, so preview and PDF wrap alike; Arabic is not joined (D42). A label
+  shows the stored label text of its product: an unsaved one is accepted by the preview only (400 `LABEL_TEXT_UNSAVED`
+  on a print). The print list belongs to its user; its entries are technical records (emptied with one bulk delete) that
+  go with their user and their product (`deleteCascade`), so they never count as a use of a product. Shipped formats
+  (`ShippedLabelFormat`) are created once (marker `ShippedDataSet.LABEL_FORMATS` in `shipped_data`) and are ordinary
+  formats afterwards: changeable, deletable, never looked up by code. The setting `LabelSettings.DEFAULT_FORMAT` holds
+  the id of a format, 0 = none.
+- Barcode lookup (`barcode`, FM-BC, FM-P-5, FM-P-9): a built-in service is one Spring component implementing
+  `BarcodeLookupProvider`; its row in `barcode_provider` (active, order, time limit, key) is created at the next start
+  (`BarcodeProvidersBootstrap`), shipped services are deactivated, never deleted or renamed; services configured by the
+  administrator (address with the barcode placeholder, headers, one `JsonPath` per `LookupField`) are rows only
+  (`ProviderRegistry` brings both together). `WebRequests` (`HttpWebRequests`, Apache HttpClient 5) is the only way to
+  other servers: `http`/`https` only, the address checked by `AddressRules` on what the name resolves to when the
+  connection opens (`NetworkScope.PUBLIC` for every address a third party chose, `HOME_NETWORK` only for a service an
+  administrator configured), no redirects, cookies, proxy or repetition, one time limit and one size limit per request;
+  never call it inside a transaction, and tests replace it by a server of their own, never a real service. The contact
+  in the User-Agent is `ProviderRegistry.PROJECT_ADDRESS` unless the administrator names another (D34). Keys and all
+  header values are encrypted per service and place (`ProviderSecrets`), never returned (`…Stored` flags only) and never
+  logged; `SecretMask` hides them in everything that leaves the server (test answer, messages, log), and a result field
+  that holds one is dropped; one that no longer decrypts counts as not set. What a service sent is cleaned by
+  `ServiceTexts` (anybody can edit these databases); the content of a package is read only by `ContentText`: the whole
+  text must be understood, an ambiguous number or any other word gives no amount, never a guessed one (the conversion of
+  the package is made from it). The services of one family share a `RequestBudget` in memory. `BarcodeLookupService`
+  looks among the own products first, changes nothing but the cache and runs outside any transaction; picture and origin
+  of the data are taken over by `LookupTakeoverService` from what the service itself said (cache, or asked again), never
+  from an address a client sent; the origin (D34 b) is recorded by `LookupSourceService` and goes along when a product
+  is copied.
+- The test JVMs of the backend run with 1 GB of heap (`backend/build.gradle.kts`); a test that needs more is wrong. They
+  keep at most 12 Spring contexts (`spring.test.context.cache.maxSize`): a test that needs another clock imports
+  `testsupport.MutableClockConfiguration` (one shared context; set the time absolutely before every test) instead of a
+  nested configuration, which would be a context of its own.
+- `backend/openapi/openapi.json` is the committed API contract. Whoever changes it runs `npm run generate:api` in `web/`
+  and commits the result (`npm run check` fails otherwise). A test fails when it does not match the code; regenerate it
+  with the Gradle task documented below. Web and app clients are generated from this file. A property whose type is an
+  enum (or a list of enums) must not be named like a word the Kotlin generator escapes (`field`, `value`, `data`,
+  `object`, …: `OpenApiContractTest.NO_NAMES_FOR_ENUMS`), or the app's client does not compile; a package that changes
+  the contract also compiles the app's client (`./gradlew --no-build-cache clean :app:compileDebugKotlin` in `android/`,
+  JDK 21). `OpenApiContractTest` is deliberately a `*Test`: it runs once, on H2, in `test`.
 - Tests: unit tests `*Test`; integration tests `*IT` are annotated `@IntegrationTest` (`testsupport`) and run
   against H2, MariaDB and PostgreSQL (Testcontainers). They share one database per JVM: use unique values.
   Every endpoint needs a user. Module tests use the cheap variant
@@ -327,6 +473,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   W24.4) are tested with `@OwnDatabaseIntegrationTest` instead: a database of its own on the same database system,
   whose bootstrap administrator may be changed. `security.domain.SecurityFirstStartIT` uses a third database of its
   own (`grocman_first_start`), because it empties users and roles to race first starts; no other test uses it.
+  `masterdata.domain.UnitsFirstStartIT` likewise has its own (`grocman_units_first_start`), because it deletes and
+  re-creates the shipped units; no test of the shared database deletes or re-creates shipped units, other tests may
+  reference them. H2 is the test and development database only: its foreign keys do not see a concurrent
+  transaction's uncommitted rows, so a race that MariaDB and PostgreSQL refuse can pass there; a test of such a race
+  is skipped on H2 through `TestDatabaseInitializer.DATABASE_PROPERTY`, never weakened.
   All test tasks run with JVM time zone `Europe/Berlin` to catch time-zone dependencies; IDE runs need
   `-Duser.timezone=Europe/Berlin`.
 
@@ -343,9 +494,14 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - A feature is `src/features/<name>/feature.ts` default-exporting `defineFeature({ name, routes })`, found
   automatically. Routes are child routes of the shell (path without leading `/`, lazy `component: () => import(…)`).
   Navigation entry, icon, breadcrumb, document title and permission come from `src/app/navigation/navigation.ts`
-  (W00.2): an entry appears when its route exists and the user holds one of its `permissions`; without permission
-  the URL shows "no access". Sub-pages add `meta: { permissions, titleKey }`. Never hide only in the template what the
-  route would still open.
+  (W00.2): an entry appears when its route exists and the user holds one of its `permissions`; without permission the
+  URL shows "no access". Sub-pages add `meta: { permissions, titleKey }`. A sub-page of a navigation entry sets
+  `meta.under: '<route name>'`: breadcrumb and navigation mark follow, and the page needs the permissions of that entry
+  plus its own (`requiredPermissions`); never repeat the entry's permission in the route. Never hide only in the
+  template what the route would still open. An entry that is a part of another page has a route of its own that
+  redirects to the page with a hash, and names it with `partOf: { route, hash }`: mark, breadcrumb and document title
+  follow the hash. The page leads to the part itself: `<RecordSection>` exposes its `heading`, which takes the focus
+  through `revealHeading` (example `features/stores/StoresView.vue`, also for a second click on the entry).
 - Server calls only through `@/api`: `await call(api.someOperation({ path, query, body }))` returns the data or throws
   `ApiError` (`status`, `code`, `detail`, `fieldErrors`/`errorsOf(field)`, `retryAfterSeconds`; client codes
   `NETWORK`, `TIMEOUT`, `ABORTED`, `UNEXPECTED_RESPONSE` for a 2xx without the expected JSON). The wrapper sends
@@ -392,43 +548,52 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Colour scheme (Q-UX-6): `useColorScheme()` only. Signed in, the choice is stored at the user (`user.colorScheme`,
   `PUT /me/settings`; the last choice wins) and cached for the sign-in page; at start and sign-in the user's stored
   choice wins, else a choice made in this browser while signed out, else the installation default
-  `general.colorScheme`. One user's choice never passes to the next.
+  `general.colorScheme`. One user's choice never passes to the next. While a password change is pending, or the
+  user's own settings cannot be read, `colorScheme` of `/me` applies (own choice, else installation default; a choice
+  made in the browser while signed out is not considered, the contract cannot tell the two apart) and is not kept in
+  the browser.
 - Questions and dialogs (W00.7): `await confirm({ title, message, args, confirm, cancel, destructive })`
   (`@/shared/composables/confirmation`), never `window.confirm`; questions queue, an ended session answers "cancel".
   `UiDialog` (`open`, `title`, `closeLabel`, `size`; emits `close` on Escape and the close button; focus trap and
   return; never closed by a click beside it), slots default and `footer`. Deleting: `useDeletion().remove({ name,
-  version, send: (headers) => call(api.deleteX({ path, headers })), done, refresh })`
-  (`@/shared/composables/deletion`) asks with the name, sends `If-Match`, runs `done` (reload or navigate; also after
-  a 404), and after a 409/422 puts the reason into `deletion.message` (show it in a `UiMessage`) and runs `refresh`
-  (pass `list.reload`).
-- Lists (W00.6, Q-UX-2): `useListView(options)` + `<DataTable :list>` from `@/shared/list`; never an own table
-  (details in the doc comments of `DataTable.vue`, `useListView.ts`, `viewState.ts`, `csv.ts`). Columns
+  version, send: (headers) => call(api.deleteX({ path, headers })), done, refresh })` (`@/shared/composables/deletion`)
+  asks with the name, sends `If-Match`, runs `done` (reload or navigate; also after a 404), and after a 409/422 puts the
+  reason into `deletion.message` (show it in a `UiMessage`) and runs `refresh` (pass `list.reload`). After a lost answer
+  (network, timeout, 5xx) `refresh` runs as well, once, and the error goes to the global handler. On an edit page
+  `refresh` is a `useRecordRefresh` (`@/shared/form`), never the page's `load`: `load` discards input and can replace
+  the page by "could not be loaded" (example `features/users/RoleEditView.vue`).
+- Lists (W00.6, Q-UX-2): `useListView(options)` + `<DataTable :list>` from `@/shared/list`; never an own table (details
+  in the doc comments of `DataTable.vue`, `useListView.ts`, `viewState.ts`, `csv.ts`). Columns
   (`listColumns<Row>()([...])`, or a getter for columns known at run time): `key`, `label` (text key), `value(row)`,
-  `type` (`text`, `number`, `price`, `date`, `dateTime`, `boolean`: the table formats, never the page), `sortField`
-  (the API's sort property), `hideable: false` for the column that names the row, `hiddenByDefault`. Filters:
-  `textFilter`, `choiceFilter`, `multiChoiceFilter`, `booleanFilter`, `dateRangeFilter` (inclusive `YYYY-MM-DD`; for
-  an endpoint that filters instants send `dayRangeInstants(installationTimeZone.value, from, to)`),
-  `numberRangeFilter`; invalid ranges are shown at the control and not sent. `load(query, signal)` maps
-  `query.filters` and `query.context` to the endpoint's parameters (`pageParams(query)` gives `page`, `size`, `sort`)
-  and passes `signal` and `headers: listHeaders(query)` (export pages get a longer timeout). `context: () => ({
-  parentId })` holds parameters that are not filters (a parent record, a tab): a change goes to page 1, it is never
-  remembered. `rowActions: (row) => MenuEntry[]` adds a menu column. `showRowActions: () => boolean` (reactive) takes that
-  column away, e.g. without the permission to change. `list.reload()` after a change, `list.reload({
-  toFirstPage: true })` after creating. Slots `#cell-<key>="{ row, value, text }"`, `#tools`. Endpoints without
-  paging: `pageLocally(…)`. Remembered per user in `/me/views/{viewKey}`: sort, page size, visible columns, filters;
-  not the page number, the search text or the context. The view key is `<feature>.<list>` in camelCase (`users.list`,
+  `type` (`text`, `number`, `price`, `date`, `dateTime`, `boolean`: the table formats, never the page), `sortField` (the
+  API's sort property), `hideable: false` for the column that names the row, `hiddenByDefault`. Filters: `textFilter`,
+  `choiceFilter`, `multiChoiceFilter`, `booleanFilter`, `dateRangeFilter` (inclusive `YYYY-MM-DD`; for an endpoint that
+  filters instants send `dayRangeInstants(installationTimeZone.value, from, to)`), `numberRangeFilter`; invalid ranges
+  are shown at the control and not sent. `load(query, signal)` maps `query.filters` and `query.context` to the
+  endpoint's parameters (`pageParams(query)` gives `page`, `size`, `sort`) and passes `signal` and `headers:
+  listHeaders(query)` (export pages get a longer timeout). `context: () => ({ parentId })` holds parameters that are not
+  filters (a parent record, a tab): a change goes to page 1, it is never remembered. `rowActions: (row) => MenuEntry[]`
+  adds a menu column. `showRowActions: () => boolean` (reactive) takes that column away, e.g. without the permission to
+  change. `list.reload()` after a change, `list.reload({ toFirstPage: true })` after creating; it is done when the list
+  shows the current rows, also when a later load overtook it (`latestRun` in `@/shared/composables`), so await it before
+  the focus returns to a row. Slots `#cell-<key>="{ row, value, text }"`, `#tools`. Endpoints without paging:
+  `pageLocally(…)`. Remembered per user in `/me/views/{viewKey}`: sort, page size, visible columns, filters; not the
+  page number, the search text or the context. The view key is `<feature>.<list>` in camelCase (`users.list`,
   `keys.bookingKeys`), a literal constant per list, never derived from data (the server limits the number per user). A
-  stored part that no longer fits is dropped; a 400 of the list endpoint on remembered state falls back to the
-  defaults once. CSV export: German `;` and decimal comma, English `,` and decimal point, UTF-8 with BOM, CRLF,
-  formula cells neutralised, at most `EXPORT_ROW_LIMIT` rows. At 768 px the table scrolls inside its region with the
-  first column sticky.
+  stored part that no longer fits is dropped; a 400 of the list endpoint on remembered state falls back to the defaults
+  once. CSV export: German `;` and decimal comma, English `,` and decimal point, UTF-8 with BOM, CRLF, formula cells
+  neutralised, at most `EXPORT_ROW_LIMIT` rows. At 768 px the table scrolls inside its region with the first column
+  sticky. The column chooser is an absolutely positioned popup: no ancestor of a list may clip or scroll in itself,
+  except the table's own region. The tools (columns, export) stand beside the filters only if everything fits on one
+  line; a choice filter is as wide as its longest choice, between 10 and 18 rem. Filters whose choices are loaded show a
+  failure with one `<ReferenceFailure>` above the list (`features/products/productFilters.ts`).
 - Forms (W00.7): `useForm({ id, initial, rules, labels, unordered, save, saved, reload })` from `@/shared/form`.
   `form.bind('path')` binds any field: `UiTextField`, `UiTextArea`, `UiSelectField`, `UiCheckbox`, `UiMultiSelect`
   (`string[]`), `UiDecimalField` (`fractionDigits`, `min`, `max`; value a canonical decimal string such as `'1234.5'`,
   typed in the user's language) and `UiDateField` (`YYYY-MM-DD`). Convert with `fromApiNumber` / `toApiNumber`
   (`@/shared/format`), never `Number(…)` on input. Paths as the server names them (`lines[2].amount`; rules and labels
   under `lines[].amount`; lint accepts only path-shaped literals); array fields through `form.rows('lines')` (`items`,
-  `key(i)`, `add`, `remove`, `move`; errors move with their row). Rules: `required()`, `maxLength(n)`, `pattern(regex,
+  `key(i)`, `add`, `remove`, `move`; errors move with their row). Rules: `required()`, `maxLength(n)`, `positive(key)`, `pattern(regex,
   key)`, `decimal({ fractionDigits, integerDigits, min, max })`, `wholeNumber({ min, max })`, `calendarDate()` or an
   own `(value, context) => ValidationMessage | undefined`. Only fields on the page are checked, when left and on save
   (focus goes to the first invalid one); a hidden conditional field never blocks saving. Server field errors land at
@@ -447,19 +612,63 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   and `<DataTable :list>`; the naming column links to the edit page in `#cell-<key>`, edit and delete in
   `rowActions`. Example `src/test/demo/DemoListView.vue`, tests `src/shared/list/DataTable.spec.ts` (`server.views`
   holds the remembered views).
-- How to build an edit page: load the resource in `onMounted` from the route parameter through
-  `useRoutedRecord({ reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`,
-  `record.guard(…)` in `save`, `record.run(…)` for other
-  actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record :to>` in place of the
-  page: a 404 (or a 400 for the id while loading) is "not found", any other failure "could not be loaded" with "try
-  again", never an endless loading text or a global error; breadcrumb and document title follow
-  (`showPageState`). Then `form.load(values, version)`,
-  fields bound with `form.bind`, `<FormStatus :form>` and `<FormActions :form @cancel>` at the end, `form.submit()` in
-  the submit handler (the saved resource or `undefined`), then navigate. A routed page belongs to its path: `/x/7` →
-  `/x/8` creates it anew (a dirty form asks first, the focus moves to its `h1`), a change of the query keeps it, so a
-  page with tabs keeps the tab in the query, not in a child route. Examples `src/test/demo/DemoEditView.vue`, dialog
-  `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests `src/shared/form/useForm.spec.ts`; the demo feature
-  is test support only, never in the build.
+- A table whose cells are edited like a spreadsheet and saved together (W06, FM-P-7) is the editable table of
+  `@/shared/list/grid` (apart from `@/shared/list`, so that ordinary lists do not load it; never a second one):
+  `gridColumns<Row>()([...])`, the changes in `useGridEdits`, both joined by `useEditableTable`, drawn with
+  `<EditableTable :grid>` and `<ColumnSets>` (named sets of columns, remembered with the view), `<SetFieldBar>` (a value
+  for the selected rows) and `<GridProblems>` around it; saving is the page's. The rows hold what the server sent, the
+  changes lie apart, so searching, sorting and paging lose none. A cell that depends on another is blocked by its
+  column's `blocked` rule with the reason; a paste or a value set for a selection is judged by the state it produces as
+  a whole. Nothing of another user is replaced or emptied without the question at saving: a cell is a conflict while
+  saving would replace or empty a value read again that differs from the state the row's change was made against,
+  whatever wrote the cell (undo included); own input that such a value rules out is listed, never sent and never dropped
+  silently. Copy and paste are exact inverses (multi-line texts and names with separators are quoted). Example
+  `features/products/ProductBulkView.vue`, demo `src/test/demo/DemoGridView.vue`.
+- In the editable table the active cell, the selection and an open editor belong to their row and column by key
+  (`shared/list/grid/activeCell.ts`), never to a position: rows that arrive move no input to another record; when the
+  row leaves the page no cell is active, keys go nowhere until the user chooses one, and what was typed in an open
+  editor is named, not entered. The base of an input is the row state its cell showed when editing began, whatever was
+  read meanwhile; an input equal to the value read again is done; a cell whose save got no answer and that does not hold
+  the own value afterwards is a conflict with a wording of its own, which never claims that someone else changed it. The
+  bulk page of the products (W06.5, D48) exports and imports through the server (`features/products/bulkTransfer.ts`,
+  `callForFile`): the export asks for the query whose rows the table shows; the import reads the file once, checks it
+  with `dryRun`, repeats the check right before importing, is refused while the table has open changes, and from the
+  press of "Import" to its answer is one running save that leaving waits for. What a page the user has left reports goes
+  through `showPageNotice(message, kind)`: `failure` (the default, an alert) or `information` (polite) for a success.
+- Creating a product (W05, D45) is one page, `features/products/ProductCreation.vue` (route `products/new`, and as a
+  dialog above any other page through `createProductInDialog({ name, barcode })` from
+  `@/shared/composables/productCreation`: the caller keeps its state and gets the new product, an existing one the
+  barcode belongs to, or `undefined`; never a route with a return address). What a barcode lookup gave belongs to its
+  barcode and goes with it (`barcodeBound.ts`: untouched values, marks, result, origin; content, nutrition values and
+  the choice of the picture also when corrected), and comes back exactly with the same barcode; a field is the user's
+  while it is not empty and differs from what the page put there last (`givenValues.ts`), never by an input event. After
+  a lost answer a product counts as created only if the server has it with every value sent (`creationRequest.ts`).
+  Picture and origin are requests after the product (`followUps.ts`): what is missing is named and can be tried again,
+  by the same user only. Scans go through `scannerInput`; Enter never saves.
+- The price tab (W04.9, D46, `features/products/PriceHistory.vue`): chart, key figures and table show one answer of
+  `getProductPriceHistory` (`usePriceHistory`); nothing is calculated from prices in the client, and the request always
+  names a first day ("everything" is 1900-01-01). Prices too small to tell apart (any shown price above 0 and below
+  0.10) are read once per opening in the unit 1,000 times as large (`priceUnit.ts`); the user's choice of unit always
+  wins. Values over time are drawn only with `UiTimeChart` (`@/shared/ui`, geometry in `timeChart.ts`): each series has
+  a fixed `styleIndex` (marker shape and dashes besides its colour) that does not depend on filters, a mark that must
+  show on any colour is drawn in the text colour, and the page shows the same values as a table and says so in
+  `description`. A table that is the text version of something else on the page sets `rememberFilters: false` in
+  `useListView` (sort, page size and columns are still remembered) and says when it is filtered.
+- How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({
+  reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`,
+  `record.run(…)` for other actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record
+  :to>` in place of the page: a 404 (or a 400 for the id while loading) is "not found", any other failure "could not be
+  loaded" with "try again", never an endless loading text or a global error; breadcrumb and document title follow
+  (`showPageState`). Then `form.load(values, version)`, fields bound with `form.bind`, `<FormStatus :form>` and
+  `<FormActions :form @cancel>` at the end, `form.submit()` in the submit handler (the saved resource or `undefined`),
+  then navigate. A routed page belongs to its path: `/x/7` → `/x/8` creates it anew (a dirty form asks first, the focus
+  moves to its `h1`), a change of the query keeps it, so a page with tabs keeps the tab in the query, not in a child
+  route. Tabs inside a page are `UiTabs` (the tabs of the shell, which are links to pages, are `AppSectionTabs`); a tab
+  of the product page is one entry in `features/products/productTabs.ts`. Its component gets the newest product the page
+  has read (only the master data get the one their form was loaded with), calls `page.arrived(heading)` when mounted and
+  `page.entriesChanged()` after a change of its entries, and guards an open dialog with `guardTabDialog`. Examples
+  `src/test/demo/DemoEditView.vue`, dialog `DemoCreateDialog.vue`, all fields `DemoFieldsView.vue`, tests
+  `src/shared/form/useForm.spec.ts`; the demo feature is test support only, never in the build.
 - Settings tabs (W23.1): the tab table is `src/app/navigation/sectionTabs.ts` (`SETTINGS_SECTION`, route names fixed
   for all milestones: `settingsGeneral`, `settingsStock`, `settingsShopping`, `settingsCooking`,
   `settingsNotifications`, `settingsBarcode`, `settingsLabels`, `settingsUsers`, `settingsTexts`, `settingsImport`,
@@ -467,30 +676,218 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   draws the tab bar (`AppSectionTabs`) above every page whose route name is a tab name or a tab name followed by an
   upper-case letter (`settingsUsersRoles`: a sub-page, it needs the tab's permissions plus its own). A tab page has
   its own `h1`, no page title "Settings" (D28). Never draw a second tab bar.
-- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, canChange, applied })` and
+- How to show settings of a group (FM-SET): `useSettingEntries({ include, texts, applied })` and
   `<SettingEntriesForm :settings :legend>` from `@/shared/settings` (fields by value type, secrets, reset to default,
-  version per entry, conflict mark, unsaved-changes question). The feature exports `SETTING_TEXTS` from
+  version per entry, conflict mark, unsaved-changes question). Choices come from the contract's `allowedValues`, and
+  a setting with `changeable: false` is shown read-only: never derive either in the client. A 400, 409 or 422 that
+  names an entry (`settings[i].…`) is shown at that entry. The feature exports `SETTING_TEXTS` from
   `src/features/<feature>/settingTexts.ts`: setting `<group>.<name>` ↔ texts `web.settings.<group>.<name>.label` and
   `.help` in `web-settings_*.properties` (checked by `shared/settings/settingTexts.spec.ts` and the backend's
   `SettingTextsIT`); a setting without texts is not shown. Pass `usePreferencesStore().applySettings` as `applied`.
   Example `features/settings/GeneralSettingsView.vue`.
 - More shared pieces: `callForText(api.x(…))` for endpoints that answer text (exports; `{ text, response }`); list
-  column `labelArgs` for a head with arguments; `useDeletion().remove({ …, question: { message, args } })` when
-  deleting takes more with it than the name says; `trackUnsavedChanges(hasChanges, settle?)` (`@/shared/form`) for
-  editing outside `useForm`: leaving and signing out wait for `settle` (running saves) before they ask;
-  `useLanguageStore().refresh({ languages })` after texts or languages changed in this browser;
-  `@/shared/account` (`<AccessTokens :source :view-key>` with a `TokenSource`, account limits, `sameAs`) for token
-  lists of a user; `UiQrCode`, `UiBadge`, `UiProgress`, `UiFileField`, `UiComboField`, `UiTimeField`, `UiColorField`,
-  `UiColorMarker`, `UiOrderableList` (order by drag and drop, keyboard and buttons; the page saves on `move` and passes
-  `busy`; example `features/keys/KeyTypePanel.vue`). Editing in table
-  cells (W25.2) is `features/texts/useInlineEditing.ts` (generic; it moves to `@/shared/list` with its second user).
+  column `labelArgs` for a head with arguments; `useDeletion().remove({ …, question: { message, args } })` when deleting
+  takes more with it than the name says; `trackUnsavedChanges(hasChanges, settle?)` (`@/shared/form`) for editing
+  outside `useForm`: leaving and signing out wait for `settle` (running saves) before they ask;
+  `useLanguageStore().refresh({ languages })` after texts or languages changed in this browser; `@/shared/account`
+  (`<AccessTokens :source :view-key>` with a `TokenSource`, account limits, `sameAs`) for token lists of a user;
+  `UiQrCode`, `UiBadge`, `UiProgress`, `UiFileField`, `UiComboField`, `UiTimeField`, `UiColorField`, `UiColorMarker`,
+  `UiOrderableList` (order by drag and drop, keyboard and buttons; reading and saving through `useRecordOrder` from
+  `@/shared/record`; example `features/keys/KeyTypePanel.vue`). Editing in table cells (W25.2, the label texts of W27.1)
+  is `useInlineEditing` from `@/shared/list`. A file the server answers (a PDF) is read with `callForFile(api.x({ …,
+  parseAs: 'blob' }), mediaType)` (`{ file, response }`; another media type is `UNEXPECTED_RESPONSE`); the QR code of a
+  product is the picture `productQrCodeUrl(id)` from `@/api`. A setting whose value is the id of a record (0 = none) is
+  shown as a choice through the option `choices` of `useSettingEntries` (`features/labels` for
+  `labels.defaultFormatId`).
+- Messages (Q-I18N-3): never keep a message as a finished string. Own texts are stored as key + arguments, server
+  texts with the language their request was sent in (`StoredText`, `serverFieldMessage`), and drawn with
+  `useStoredMessages()` (`@/shared/form`), so that they follow a language switch: a server field message in another
+  language becomes "check this entry and save again", the mark stays. `useForm`, `useSettingEntries` and
+  `useInlineEditing` do this already. Arguments of stored messages and of questions (`confirm`,
+  `useDeletion().remove({ question })`) are never formatted beforehand: `{ number: n }`, `{ date: 'YYYY-MM-DD' }`,
+  `{ key: textKey('…') }` or a plain name (`StoredArgument`); validators return them that way. Outside forms,
+  `messages.text(stored, TRY_AGAIN)` stands in for a server text in another language.
+- After saving, a page goes on with `navigateAfterSave(form, router, to)`, never `router.push`: a navigation the user
+  started during the save wins. A dialog hands its form on with the saved record (`emit('created', record, form)`,
+  type `LeaveRequests`). A page that shows what was saved reads it again in any case: the user's navigation may keep
+  the page (another query, "keep editing"). While leaving waits for a running save the notice area says so; a
+  `settle` of `trackUnsavedChanges` returns `undefined` when no save runs. Edit pages pass
+  `idParam: route.params.id` to `useRoutedRecord` and use `record.id`, never `Number(route.params.id)`: an id
+  that is not a canonical safe positive integer is "not found" without a request.
+- How to build a master-data page with a list and a panel beside it: from `@/shared/record` (examples `features/units`,
+  `features/locations` with two lists; every block in the demo page `src/test/record`). Never write these mechanisms
+  again in a feature. `useChosenRecord(route, parameter, panel, { yieldsTo })` holds the record in the query
+  (`?unit=7`); each list of a page has its own parameter and names those of the lists before it in `yieldsTo`, so one
+  record is chosen at most (an empty parameter is absent, a repeated one its first value). A list that is a part of the
+  page with a navigation entry passes `hash`, so that its links, and the address after creating and deleting, keep it.
+  `useRecordSection({ chosen, reload })` holds what list, panel, order and create dialog share (`revision`, `changes`,
+  `creating`, `ordering`, `refresh`, `created`, `orderSaved`). `useRecordPanel` + `<RecordPanel>` load, edit and follow
+  the record; the panel takes `:changes="section.changes"`: while it saves, the order and the row menus are blocked, and
+  its save waits for a running change of the list. Further parts: `<RecordSection>`, `<ListAndPanel>` (3 : 2; from 80rem
+  the panel stays in view while its list scrolls, and one too tall for the window scrolls with the page; a page with two
+  lists has one `<ListAndPanel>` per section, one below the other), `<RecordLink>`, `<RecordCreateDialog>`,
+  `<PageNote>`. After creating, a list goes to page 1; a list shown in its own order reloads in place. Readers get a
+  text of their own that does not speak of editing.
+- Changes of listed records outside a form run through the section's `changes` (`useRecordChanges`): one at a time, a
+  refusal is said in one `<RecordMessage>` above the list and runs `refresh`. Row menus (delete, activate, deactivate,
+  "deactivate instead"): `useRecordActions`, with `rowActionsDisabled: () => section.changes.busy.value` on the list.
+  After a lost answer (network, timeout, 5xx) nobody knows whether the change was saved: `useRecordChanges` and
+  `useDeletion` read the records again, once, and throw the error on to the global handler (`readAgainAfterLostAnswer`
+  in `@/shared/composables/lostAnswer`); a refusal, a session answer, an aborted request and a defect do not trigger it.
+  Never write this again in a feature. Actions beside the form of an edit page (deactivate, delete) send the newest
+  version the page has read, while a form with input keeps its own, so that saving it afterwards is answered with the
+  409; the page clears the message of its `changes` in `loaded` of `useRecordPanel` (example
+  `features/products/ProductDetailView.vue`).
+- Order (W08.1, W10.3, D37): it concerns all records, so `<OrderToggle>` shows `<RecordOrderList>` in place of the
+  table; never drag handles in a filtered or paged table. A list that is always shown whole in its order (product
+  groups, D39) is a `<RecordOrderList>` permanently, with `:editable` for readers and the row's link and menu in the
+  slot `item` (`index`, `busy`); its section waits for it with `reload: async () => order.value?.settled()`. `load`
+  reads all records (`loadAllPages`), the row's content is the slot `item`; another source (a store) gets a `:key` of
+  its own. `:saved="section.orderSaved"` only when the versions sent are those of the records, never for an order whose
+  entries have versions of their own. A list drawn differently uses `useRecordOrder` with `UiOrderableList`
+  (`features/keys/KeyTypePanel.vue`). If the source can be changed while a move is being saved, the list that was left
+  calls `refresh` after the answer, because the one shown may have read the order before
+  (`features/stores/GroupOrderList.vue`).
+- A part of a record with a request of its own (a logo) goes into the slot `beside` of `RecordPanel` and is sent with
+  `panel.change((record) => …)`, never through an own `useRecordChanges`: the form keeps its input and takes the new
+  version, leaving waits for the answer, and the panel says a refusal, or the notice area if the user has left
+  (`showPageNotice` from `@/shared/composables/pageNotices` is only for what a page the user has left can no longer
+  say). Text for a conflict: option `conflict` of `useRecordPanel`. Block its controls with `panel.busy`. A refusal of
+  the chosen value itself is shown at its field: pass a `FieldChange` as second argument. "Reload" of the form clears
+  the message beside it. Files: `UiFileField` (setting `null` empties it), `requestTimeout(ms)` for the upload, pictures
+  through `fileUrl(id)` from `@/api`.
+- Choices of a form: `useReferenceList(loadAll)` with `<ReferenceFailure>`; units: `loadAllUnits` from `@/shared/units`.
+  A list the API cannot search: `pageLocally` with `containsText`, which compares names by `comparisonKey`
+  (`@/shared/list`), the same rules as the backend's `UniqueNames.comparisonKey`: change both together. Choices whose
+  records are edited on the same page: the `useReferenceList` belongs to the page, not to the form; after a change call
+  `refresh()` (it reads once more after a running read, `load()` would drop the call), and the form reads them again
+  when it opens. A chosen record that is no longer available stays named ("x (inactive)", "x (deleted)") but is refused
+  by a rule of the form; an inactive one is allowed only where the record already has it. When the server refuses the
+  reference (`UNKNOWN_ID`, `REFERENCE_INACTIVE`), the choices and the list are read again and the input stays (example
+  `features/states/offeredStates.ts`). Choices that may name inactive or deleted records are built with
+  `useOfferedRecords`, a picture beside a record form with `usePictureUpload` (both `@/shared/record`). Defaults of a
+  new record are applied once, when their data has loaded, never again when the choices are read again
+  (`features/products/newProduct.ts`). A single reading that a newer one replaces (a result that follows the input) is
+  `useReading` (`@/shared/composables`), shown with `<ReferenceFailure>` when it fails; `useReferenceList` is for
+  choices, which wait for a running read.
+- Two lists of one page that name or count each other (example `features/states/StatesView.vue`): each raises a
+  revision when it changes, and the other list reads again on it, its open panel only if what it shows can have
+  changed; never through the other's `section.refresh()`, which would answer back and loop.
+- State transitions (W09.2, W09.3, W04.5, D47) are listed, edited and copied only with `@/shared/transitions` (the
+  section of the states page and the tab of a product are the same list and dialog); label texts, the preview and the
+  print list used outside the labels page come from `@/shared/labels`. A request that copies a record without naming its
+  version (`copyProductTransition`) shows the record as read when the dialog opens and compares the version right before
+  sending: if it changed, nothing is sent until the user has seen the current values (`TransitionCopyDialog`). A part of
+  a product edited in another tab with a request of its own (the label text, `features/products/productLabelText.ts`)
+  lives in the page, waits for running saves, sends the newest version and hands the answer to the form
+  (`takeOwnChange`); a form without input is rebased, one with input keeps its version; after a lost answer the form
+  takes the version found only if nothing but the own change differs. A page that shows one record names it with
+  `useRecordTitle(() => name)` (`@/shared/composables/pageState`): the name replaces the page's title in breadcrumb and
+  document title, a page state ("not found") comes first. An address that comes from a third party (barcode services,
+  licences) is shown only with `UiExternalLink` (`@/shared/ui`, `webAddress.ts`): only an absolute `http:` / `https:`
+  address without user information becomes a link, anything else is plain text. A create dialog given up after a lost
+  answer reads its list again once (`RecordCreateDialog` through the section, `form.takeLostAnswer()`; dialogs of their
+  own get a `refresh`); a component holds at most one `useRecordSection`, a second one throws. A list inside the tab of
+  one record that would otherwise carry its filters to the next record sets `rememberFilters: false`.
+- A choice among symbols is `UiIconChoice`; every value has a label. A symbol shown without its label beside it has
+  `role="img"` and the label as its name. Missing symbols are drawn as `shared/ui/icons/<name>.svg` (24 × 24,
+  stroke 1.5, one colour, no metadata); a test compares the pictures of an enum with the enum of the contract.
+- Lists and panels of master data: the list marks the chosen row
+  with `isSelected` and names its rows with `rowName`; it sets `compact: true`, and text columns that can hold long
+  names get `width: { min, max }` (rem) and wrap. Numbers, prices and dates always stay on one line; a text column
+  showing an amount with its unit sets `singleLine: true`. Once a record chosen on the page is shown, the panel calls
+  `revealHeading(heading, focusBefore)` (`@/shared/composables/revealHeading`), never for the record the page was
+  opened with. A refresh of the page (not the form's own "Reload") calls `form.rebase` only while the form is not
+  dirty: a form with input keeps values and version, so that saving is answered with the 409. The server names the field
+  of a taken name (409 with `errors`), so `useForm` shows it there without further code; `conflictAtField`
+  (`@/shared/form`) is only for a 409 without `errors` (today `BOOKING_TYPE_ALREADY_ASSIGNED`, `features/keys/keysApi.ts`). A conversion factor is shown with
+  `format.amount(factor, unit, 6)`.
+- A dialog that edits different records is rendered with `v-if` and a new `:key` per opening, so that a late answer
+  never reaches the next one; it opens at once, loads what it needs itself, cancels its reads when it closes and closes
+  through `form.confirmDiscard()`, which answers `false` while a save runs, so no own `busy` check is needed (example
+  `shared/units/ConversionDialog.vue`). Such a dialog is `useRecordDialog` with `<RecordDialog>`, opened through
+  `useRecordEditing` (`@/shared/record`; example `features/products/BarcodeDialog.vue`): while it saves, nothing typed
+  or pasted changes a field, and after a lost answer (network, timeout, 5xx) the page reads its records again once the
+  user gives up. Conversions are listed and edited only with `ConversionList` and `ConversionDialog` from
+  `@/shared/units`. A dialog whose input is no `useForm` (upload, download) uses `useDialogRequest({ messageId, refused,
+  close, abortable })` from `@/shared/form`: `run((signal) => …)`, `busy`, and `close` for the close event and "cancel".
+  It stays open until the answer; with `abortable: true`, only for requests that change nothing on the server, closing
+  aborts the request (examples `features/texts/ExportDialog.vue`, `ImportDialog.vue`).
+- Focus (Q-UX-1): after an action the focus is never on `body`. `useForm`, `useSettingEntries`, `useDialogRequest`,
+  `useDeletion`, the list pager and `UiMessage` (when it is closed) see to it. Any other action that disables or removes
+  its own control runs in `keepingFocus(action, messageId?)` (`@/shared/composables/focusReturn`; `rememberFocus()` is
+  the part that returns the focus): afterwards the focus is where the user put it, else on the message of the refusal
+  (`messageId` returns its id; the element has `tabindex="-1"` and scrolls into view), else back on the control, else on
+  the enclosing element with `data-focus-home` and a `tabindex` (list, panel, section), else on the page's `h1`. The way
+  back never scrolls. A popup that a control unfolds beside itself closes through `usePopupClosing({ root, isOpen,
+  close, opener })` from `@/shared/ui`: Escape, a press beside it, the focus moving to a control outside. A dialog that
+  a hand scanner feeds (W04.4): Enter in a field never saves, only the button does; a scan is recognised by
+  `scannerInput` (`@/shared/composables/scannerInput`), which takes the whole scan or nothing, wherever the focus is,
+  and gives a field back what it had (`contentOf`, `putBack`); no key of a scan presses anything: the page prevents
+  every key for which `wouldPress(kind, event)` says so (Enter anywhere, a space on a button, link, check box or date).
+  Right after the Enter of a whole scan the next one may follow at once. A page or dialog that takes no scans but has
+  controls a scan could press wraps them in `features/labels/ScanGuard.vue` (it moves to `@/shared` with its second
+  feature), which says that the scan was not used.
+- Buttons while an action runs (Q-UX-1): a button whose own action runs is `:busy` (`aria-busy`, `aria-disabled`; it
+  takes no press, stays in the Tab order and keeps the focus), never `:disabled`: a disabled button loses the focus to
+  the page. A button beside it that may have the focus when the other action starts (a shortcut such as Ctrl+Enter) is
+  `:blocked`: the same without the sign of being busy. A control that is disabled because of the action of another
+  control stays `:disabled`; if it can hold the focus then, its component calls `returnFocusWhenDisabled(control,
+  disabled)` (`@/shared/composables/focusReturn`) inside an element with `data-focus-home`. Tests check with
+  `expectReady` and `expectBusyWithFocus` (`test/pageActions.ts`), because `toBeEnabled()` does not see a busy button.
+- Further rules of the follow-ups of M1: products reach the print list only through `addToPrintList` of
+  `@/shared/labels`. In the editable table a conflict that exists only because the answer to an own save was lost is
+  never called someone else's change (`mayBeOwn`, `mayBeOwnSave` in `shared/list/grid/edits.ts`); what was sent without
+  an answer is kept with the row's version until a newer state of the row is read, also across "Discard changes". Tests
+  that wait for a navigation, a title or a state of the page use `routeIs`, `titleShown`, `onPage`, `pageHas` and
+  `pageBecomes` (`test/events.ts`), never a deadline of their own.
+- Scanning with the camera (W04.4, W05.1, W27.1, FM-QR-2, D49): only `<CameraScan :check @read>` from `@/shared/scan`,
+  never a camera or a decoder of its own. `check` is the `CodeCheck` of the place (`barcodeCheck` where a barcode is
+  asked for, `anyCode` where a label counts too), and `read` gets the code once the dialog has closed: hand it to what
+  takes a scan of the hand scanner at that place. Without a secure context (https or localhost) there is no button.
+  `camera.ts` is the only place that calls `getUserMedia`, and every way out of the dialog ends in `stop()` of
+  `useCameraScan`. `decoder.ts` uses the `BarcodeDetector` of the browser only if it reads every format needed, else the
+  lazily loaded `libraryDecoder.ts` (deep imports of `@zxing/library` only inside `shared/scan`, so that they stay in
+  its chunk). Rather nothing than a wrong code: a code counts only when two frames in a row give the same, rows count
+  only when their edges fit the number read (`barFit.ts`, `MAX_MISFIT` in `barsReader.ts`), ITF is read only with 14
+  digits and a right check digit, and UPC-E is not read at all. Whoever changes the reader or its limits simulates
+  damaged codes again, with a fresh seed. Tests use `installFakeCamera()` (`test/scan/fakeCamera.ts`) and drawn codes
+  (`test/scan/drawnCodes.ts`). The licence check understands SPDX expressions (`OR`, `AND`;
+  `web/scripts/dependencyRules.mjs`): never add an exception for one package.
+- Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
+  marks to repeat a text. A visible message that reports a state, not a failure, is
+  `<UiMessage politeness="polite">`.
+- Build size: `web/package.json` declares the sources free of side effects (`sideEffects`); a module imported only
+  for its effect must be listed there, or the build drops it (visible only in the production build). The theme
+  carries the tokens of only the OpenVue components in use (`COMPONENT_TOKENS` in `shared/ui/theme.ts`); wrapping a
+  new component adds its tokens there (`theme.spec.ts`). The build splits the generated SDK into one module per
+  operation (`tools/apiOperationModules.ts`, build only; it fails on any shape it does not know and on source maps).
+  `npm run check` fails when the JavaScript loaded at start exceeds the budget in `scripts/check-bundle.mjs`; raise
+  it only for code the start really needs.
 - Test servers of features (fakes of their endpoints for `FakeServer`) live in `src/test/<feature>…`, never in the
-  feature folder, and answer like the backend (codes, statuses, order of checks).
+  feature folder, and answer like the backend (codes, statuses, order of checks). What all master-data servers answer
+  alike is in `src/test/masterData`; an unchanged `PUT` keeps the version (`replaceProperties`). Table, menu and
+  held-answer helpers: `src/test/pageActions.ts`. Fakes of master data start from `installNamedRecords`, with an order
+  of their own from `installRecords` (`test/masterData/recordsServer.ts`); uploads need `enableUploads()`
+  (`test/uploads.ts`). A test of an action nobody awaits (row menu) whose failure must reach the global handler calls
+  `reportRejectionsToWindow()` (`test/rejections.ts`); do not use it widely, it can hide a defect. After a merge that
+  changes prop types of shared components, run `npm ci` or `npx vitest --clearCache`: vitest's cache does not notice
+  them.
 - Tests: Vitest and Testing Library next to the source (`*.spec.ts`), identifier in the test name. Pages through the
   whole app: `renderApp(path, { user, features, storedLanguage, before })` (`@/test/app`) against `FakeServer` (real
   wrapper, router, stores, texts; `server.on(method, path, handler)`, also in `before`; `server.requestsTo(…)`);
   store tests `setUpApp()`; test-only features in `features`. Find elements by role and label. Lint rules are tested
-  with snippets in `eslint/grocman-plugin.spec.ts`.
+  with snippets in `eslint/grocman-plugin.spec.ts`. Tests wait for the event itself (the end of a navigation,
+  `aria-expanded` of the button), not for a lazy page or a closing transition within a deadline: `test/events.ts` (`attributeSet`, `arrivalAt`,
+  `appeared(selector)` for a lazy component, `removed(element)` for one that leaves after its transition) waits
+  for the event itself; these waits end only with the test's time limit, so a bare "Test timed out" there means the
+  event never came. Menus are used only through `openMenu`, `closeMenu`, `chooseFrom` and `chooseAction`
+  (`test/pageActions.ts`): they find the menu through its button and wait until it has left the page, because a
+  closing menu still holds entries of the same names; `test/languageSwitch.ts` switches the language as the user does. The test setup takes the
+  focus from a control that becomes disabled, as browsers do (`test/browserFocus.ts`). `shared/list/sortFields.spec.ts`
+  checks every list's `sortField`s and `defaultSort` against `x-sortable-fields` of the contract; they are string
+  literals written out in the column (no variable, no shorthand), and a list whose endpoint is handed in from outside
+  is entered in its `INDIRECT` table.
 
 ## Android conventions
 
@@ -549,6 +946,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Session: `core.session.SessionManager` owns sign-in, token, unlock, re-lock and sign-out; screens follow its
   `SessionState`. Data that must survive a lost token registers a `SessionEndListener` (`@IntoSet`, A01.2). The token
   is stored only encrypted (`TokenVault`, keystore AES-GCM); the password never.
+- Inside `SessionManager` an action belongs to the session it started in, compared by identity: `DeviceSession`
+  (sign-in to end) or `OpenSession` (one unlocked stretch with its token). After a suspension, signed-in states are
+  shown only through `show`, sessions end only through `endSession` (once; later callers and `signIn` wait), and
+  stored data changes only under a condition checked inside the store's transaction. Check the session before every
+  further request of an action: it would carry the next user's token. Work that needs the token runs in
+  `OpenSession.work` (locking cancels it), other work of the session in `DeviceSession.work`. Steps that must not
+  come apart run in `NonCancellable`: the app start, a sign-in from its request on, a password change, token +
+  setting + key, the end of a session (every step runs, the first failure surfaces afterwards). A 401 or 403 counts
+  only if its request was sent with the token in force; answers from before the last password change are ignored. A
+  demanded password change is taken back only by a successful change or by an answer about the user to a request
+  sent after the latest demand; while the password screen shows, the app asks on every return to the foreground.
+  View models outside the shell
+  (sign-in, password, unlock) outlive the session: they clear typed passwords when it ends.
 - Device functions sit behind interfaces in `core.device` and `core.security` (`MonotonicClock`, `AppVisibility`,
   `DeviceInfo`, `KeyStoreGateway`, `DeviceAuthenticator`), bound in `core.di.DeviceModule`; their thin Android
   implementations are annotated `@DeviceAdapter`. Tests replace the module with `testing.FakeDeviceModule` (D7).
@@ -585,7 +995,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   lives in a `SaveableStateHolder`, so the back stack and everything kept with `rememberSaveable` survive unlocking
   (keep screen state that must survive in `rememberSaveable` or a view model). Back on the lock screen moves the app
   to the background. A system unlock dialog runs inside `AppLock.whilePrompting`: the background phase it causes
-  (PIN screen on Android 11+) never counts for the lock. Every unlock and key decision lives in `UnlockPolicy` and `TokenVault`, not in
+  (PIN screen on Android 11+) never counts for the lock. Lock settings that change in the background apply at once,
+  measured from leaving; a dialog confirmed in the background (unlocking or switching unlocking on,
+  `AppLock.onAuthenticated`) starts the count anew and locks after `AppLock.RETURN_GRACE_MILLIS` at the earliest.
+  Every unlock and key decision lives in `UnlockPolicy` and `TokenVault`, not in
   the `@DeviceAdapter` classes.
 - Effects and events (A00.11): every effect of a screen runs again after each unlock and after recreating the
   activity (the shell is composed anew). Loads and one-shot actions therefore belong in the view model (start them in
@@ -603,11 +1016,59 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   `src/test/kotlin/…/testing` (`SessionFixture` wires the whole session layer against `FakeServer`, a MockWebServer
   that answers like the backend); wait for asynchronous results with `eventually { … }`, never with a virtual
   timeout. JVM tests use `testing.InMemoryDataStore` (the file-based DataStore cannot replace its file on a Windows
-  JVM); the Robolectric UI tests use the real one. `FakeClock.sleep` wakes when the test moves the clock. Compose UI tests run on Robolectric with Hilt (`@HiltAndroidTest`, `@Config(application =
+  JVM); the Robolectric UI tests use the real one. `FakeClock.sleep` wakes when the test moves the clock. Race tests hold a caller with `Hold` / `HoldPoint`
+  (`testing`) at a point of a fake, never with a delay; `launch` only queues, so a coroutine that must have reached
+  its waiting point before the test goes on is awaited with `awaitArrival()` or started `UNDISPATCHED`;
+  `FakeClock.awaitSettled()` proves that a timer has seen the new time, `awaitSleepers(n)` alone does not. Compose UI tests run on Robolectric with Hilt (`@HiltAndroidTest`, `@Config(application =
   HiltTestApplication::class)`, `AppDriver` drives the real app). Kover enforces ≥ 90 % lines (Q-QA-2) on everything
   except composables and the `ui` packages, generated code, Hilt modules, the entry points and `@DeviceAdapter`
   classes; never add other exclusions. Compiler warnings and Lint warnings fail the build; `MissingTranslation` is an
   error.
+
+## End-to-end tests (Q-QA-5)
+
+- The tests in `e2e/` (Playwright, Chromium only; a package of its own with its own lockfile, pinned versions and
+  licence check) use the complete image in a real browser against a stack of their own: `deploy/docker-compose.e2e.yml`
+  (`grocman-e2e-app`, `grocman-e2e-db`, `grocman-e2e-product-service`, `grocman-e2e-gateway`; the database in memory,
+  port 18090 on localhost only, project and names apart from the test stack). The stack has no way to the internet:
+  application, database and the stand-in for a barcode service are in a network marked `internal`, and only the gateway,
+  which passes TCP on to the application unchanged, publishes the port. They cover the main flows of a milestone; rules
+  and special cases are tested in `backend/` and `web/`.
+- Only `scripts/e2e.sh [--keep] [image] [-- arguments of playwright test]` starts them: it never builds the image,
+  starts the stack, waits until the application is healthy, runs the tests, removes the stack (also after a failure,
+  Ctrl+C or a closed terminal) and ends with the exit code of the tests; `--stop` removes a stack that was kept or left
+  behind. One run at a time per machine (the never-started container `grocman-e2e-lock` marks it). A failed run leaves
+  trace, screenshot, video and `stack.log` in `e2e/test-results/`.
+- One file `e2e/tests/<flow>.spec.ts` per flow, importing `test` and `expect` from `e2e/support/test.ts`; the name of a
+  test starts with its identifiers (`Q-QA-5 W04.4: …`). Fixtures: `users` (`signedIn({ permissions, language })`: a user
+  with a role of its own), `app` (the frame of every page; `app.in('de')`), `t` and `texts` (texts of the application by
+  key, read from the running server), `masterData` (records created through the API), `administrator` (the API with the
+  administrator's session). The administrator signs in only in `administrator.setup.ts`; no test changes this user.
+- A test creates what it needs under names of its own (`e2e/support/unique.ts`) and never relies on other tests or an
+  empty database; tests run in parallel and against a kept stack. Data the flow is not about comes from the API
+  (`e2e/support/masterData.ts`).
+- Barcodes are looked up only at the stand-in `grocman-e2e-product-service` (fixed, made-up answers in
+  `e2e/product-service/`): the set-up project `barcodeServices.setup.ts` deactivates the shipped services and adds the
+  stand-in before every flow, and no test activates a shipped service. Barcodes for a lookup come from
+  `e2e/support/productService.ts` (`lentilsOfService`, `oatDrinkOfService`, `barcodeUnknownToService`). No test, and
+  nobody working on the tests, opens a connection to an address outside the machine, not even to prove that none is
+  possible: isolation is shown from the configuration of the network and the routes.
+- Helpers of `e2e/support`: a PDF is read with `readPdf` (`pdf.ts`: texts and drawn shapes of every page in millimetres
+  from the top left corner; a sheet of labels is compared with the numbers of its format as the API gives them, never
+  with other labels of the same sheet); a picture counts only when it has loaded (`app.expectPicture`); row menus are
+  opened only through `app.chooseRowAction` (a scroll event of the table's own region right after the click closes the
+  menu); expected prices come from `priceIn`. Whoever creates or orders product groups on a page does it inside
+  `withProductGroupsAlone` (`exclusive.ts`; not nested): an order names every group there is. A new helper of
+  `support/app.ts` that takes a text of the page as its first argument is entered in `FIRST_ARGUMENT` of
+  `e2e/eslint/no-written-text.js`.
+- Elements are found by role and accessible name, never by CSS class; names are texts of the application and are given
+  by their key, never written out: only what the test types itself is written, made unique by `uniqueName` /
+  `uniqueMark`. ESLint (`e2e/eslint/no-written-text.js`, tested with snippets in `rules.test.js`) refuses written texts
+  where a text of the page is expected; a text arriving through a parameter, a loop, an object property or another file
+  it cannot see: reviews reject it. Expected numbers and dates come from `numberIn` / `dateIn`
+  (`e2e/support/formats.ts`), never from `Intl`.
+- Never wait for a time: wait for what the user sees. No retries: a test that fails now and then has a defect, in the
+  test or in the application; find it.
 
 ## Build and test
 
@@ -619,6 +1080,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
 | Web | in `web/`: `npm ci`, `npm run check` (generated client up to date, dependency licences, lint, type check, tests with coverage, build to `web/dist`, bundle check), `npm run dev` (proxies `/api` to `GROCMAN_BACKEND_URL`, default `http://localhost:8080`), `npm test`, `npm run generate:api` | Node 24; tests run in `Europe/Berlin` |
 | Android | in `android/`: `./gradlew check` (compile with warnings as errors, Lint, unit + Robolectric/Compose UI tests, Kover ≥ 90 %, build-logic tests), `./gradlew assembleDebug` (APK in `app/build/outputs/apk/debug/`), `./gradlew :app:testDebugUnitTest --tests '*SessionManagerTest'` (one class), `./gradlew :app:contractSmokeTest -PgrocmanServer=http://localhost:<port>` (API layer against a backend started with profile `dev`; changes the password of `admin`) | JDK 21; Android SDK with platform 37.2 and build-tools 37.0.0 (`ANDROID_HOME` or `local.properties`, not in git); release signing only from the environment (`GROCMAN_KEYSTORE_FILE`, `GROCMAN_KEYSTORE_PASSWORD`, `GROCMAN_KEY_ALIAS`, `GROCMAN_KEY_PASSWORD`; `GROCMAN_VERSION_CODE`, `GROCMAN_VERSION_NAME`) |
+| End-to-end | from the repository root, after `npm run build` in `web/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk none grocman:local`, then `sh scripts/e2e.sh` (another image: `sh scripts/e2e.sh grocman:mine`; one flow: `sh scripts/e2e.sh -- signIn --workers 1`; `--keep` leaves the stack running for `npx playwright test … --headed` in `e2e/`, `--stop` removes it); in `e2e/`: `npm ci`, `npm run check` (licences, lint and the tests of its rule, types, list of tests; needs no stack) | Node 24, Docker with Compose; http://127.0.0.1:18090 (`GROCMAN_E2E_HTTP_PORT`), containers `grocman-e2e-app` / `grocman-e2e-db` / `grocman-e2e-product-service` / `grocman-e2e-gateway` (the images `mariadb` and `nginx` are pulled at the first run), beside the test stack; the image is never built by the script: build it again after a change |
 | Stack | complete image from the repository root, after `npm run build` in `web/`, `./gradlew assembleDebug` in `android/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk debug grocman:local` (`--apk debug` needs the debug APK; without the Android build use `--apk none`, the download then answers 404; `--apk release` takes the signed APK; `docker build -f backend/Dockerfile .`), smoke test `bash scripts/smoke-test-image.sh grocman:local [apk]`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after the same three builds), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh`; workflow lint (Git Bash and Linux): `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/repo" -w /repo rhysd/actionlint:1.7.12` | `deploy/docker-compose.dev.yml`: app http://localhost:18080 (web UI, `admin` / `admin-dev`), Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 
 ## Git

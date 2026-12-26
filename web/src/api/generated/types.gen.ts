@@ -6,6 +6,9 @@ export type ClientOptions = {
 
 export type AccessTokenRequest = {
     expiresAt?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -16,6 +19,196 @@ export type AccessTokenResponse = {
     id: number;
     lastUsedAt?: string;
     name: string;
+};
+
+export type ActionCreateRequest = {
+    active: boolean;
+    defaultStateId?: number;
+    icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+};
+
+export type ActionRef = {
+    icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    id: number;
+    name: string;
+};
+
+export type ActionResponse = {
+    active: boolean;
+    defaultState?: Ref;
+    icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    id: number;
+    name: string;
+    usage: ActionUsageResponse;
+    version: number;
+};
+
+export type ActionUpdateRequest = {
+    active: boolean;
+    defaultStateId?: number;
+    icon: 'COOK' | 'BAKE' | 'FRY' | 'GRILL' | 'STEAM' | 'BLANCH' | 'FREEZE' | 'THAW' | 'SOAK' | 'CUT' | 'PEEL' | 'GRATE' | 'MIX' | 'PORTION' | 'MARINATE' | 'PICKLE' | 'FERMENT' | 'DRY' | 'OPEN' | 'OTHER';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    version?: number;
+};
+
+export type ActionUsageResponse = {
+    total: number;
+    transitions: number;
+};
+
+export type BarcodeCreateRequest = {
+    amount?: number;
+    /**
+     * 1 to 64 characters of printable ASCII with at least one letter or digit, without / \ ; %; white space is removed. Check digits are not verified. Two codes are the same ignoring case; numbers of 12 to 14 digits are compared as GTIN, so a UPC-A code and the same code with a leading zero are one.
+     */
+    barcode: string;
+    lastPrice?: number;
+    note?: string;
+    storeId?: number;
+    unitId?: number;
+};
+
+export type BarcodeLookupResponse = {
+    amount?: number;
+    barcode: string;
+    barcodeId: number;
+    lastPrice?: number;
+    product: ScannedProductResponse;
+    unit?: UnitRef;
+};
+
+export type BarcodeProviderCreateRequest = {
+    active: boolean;
+    /**
+     * http or https address with {barcode} and, if the service wants its key in the address, {key}, both after the host.
+     */
+    address?: string;
+    /**
+     * Contact sent to the service in the User-Agent, printable ASCII; without it the address of the GrocMan project.
+     */
+    contact?: string;
+    /**
+     * The complete list of headers.
+     */
+    headers?: Array<ProviderHeaderRequest>;
+    /**
+     * The key for {key}, printable ASCII; stored encrypted and never returned.
+     */
+    key?: string | null;
+    /**
+     * Name shown to the users. The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    /**
+     * The complete list of paths, NAME among them.
+     */
+    paths?: Array<ProviderPathRequest>;
+    /**
+     * Time limit for an answer, in seconds.
+     */
+    timeoutSeconds: number;
+};
+
+export type BarcodeProviderOrderRequest = {
+    providers: Array<ProviderOrderEntry>;
+};
+
+export type BarcodeProviderResponse = {
+    active: boolean;
+    address?: string;
+    /**
+     * The entered contact, absent for that of the project.
+     */
+    contact?: string;
+    /**
+     * What the service really gets as contact.
+     */
+    contactUsed: string;
+    dataLicence?: LicenceResponse;
+    headers: Array<ProviderHeaderResponse>;
+    id: number;
+    /**
+     * Whether a key is stored; false as well when it can no longer be decrypted and must be entered again.
+     */
+    keyStored: boolean;
+    name: string;
+    /**
+     * Whether the service answers only with a key.
+     */
+    needsKey: boolean;
+    paths: Array<ProviderPathResponse>;
+    pictureLicence?: LicenceResponse;
+    /**
+     * Identifier of a shipped service, absent for a configured one. A shipped service cannot be deleted; only active, timeoutSeconds, contact and, if needsKey, key can change.
+     */
+    service?: string;
+    sortOrder: number;
+    timeoutSeconds: number;
+    version: number;
+};
+
+export type BarcodeProviderUpdateRequest = {
+    active: boolean;
+    /**
+     * Only for a configured service: http or https address with {barcode} and, if the service wants its key in the address, {key}, both after the host.
+     */
+    address?: string;
+    /**
+     * Contact sent to the service in the User-Agent, printable ASCII; without it the address of the GrocMan project.
+     */
+    contact?: string;
+    /**
+     * The complete list of headers.
+     */
+    headers?: Array<ProviderHeaderRequest>;
+    /**
+     * The key, printable ASCII. Absent: unchanged; null: deleted. Must be sent again when the address changes to another scheme, host or port.
+     */
+    key?: string | null;
+    /**
+     * Fixed for a shipped service. The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    /**
+     * The complete list of paths, NAME among them.
+     */
+    paths?: Array<ProviderPathRequest>;
+    /**
+     * Time limit for an answer, in seconds.
+     */
+    timeoutSeconds: number;
+    version?: number;
+};
+
+export type BarcodeResponse = {
+    amount?: number;
+    barcode: string;
+    id: number;
+    lastPrice?: number;
+    note?: string;
+    store?: Ref;
+    unit?: UnitRef;
+    version: number;
+};
+
+export type BarcodeUpdateRequest = {
+    amount?: number;
+    /**
+     * 1 to 64 characters of printable ASCII with at least one letter or digit, without / \ ; %; white space is removed. Check digits are not verified. Two codes are the same ignoring case; numbers of 12 to 14 digits are compared as GTIN, so a UPC-A code and the same code with a leading zero are one.
+     */
+    barcode: string;
+    lastPrice?: number;
+    note?: string;
+    storeId?: number;
+    unitId?: number;
+    version?: number;
 };
 
 export type BookingTypeKeyResponse = {
@@ -32,8 +225,100 @@ export type BookingTypeResponse = {
     required: boolean;
 };
 
+export type ContainerTypeCreateRequest = {
+    active: boolean;
+    capacityAmount?: number;
+    capacityUnitId?: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    note?: string;
+    tareWeight: number;
+};
+
+export type ContainerTypeOrderEntry = {
+    id: number;
+    version: number;
+};
+
+export type ContainerTypeOrderRequest = {
+    containerTypes: Array<ContainerTypeOrderEntry>;
+};
+
+export type ContainerTypeResponse = {
+    active: boolean;
+    capacityAmount?: number;
+    capacityUnit?: UnitRef;
+    id: number;
+    name: string;
+    note?: string;
+    sortOrder: number;
+    tareWeight: number;
+    usageCount: number;
+    version: number;
+};
+
+export type ContainerTypeUpdateRequest = {
+    active: boolean;
+    capacityAmount?: number;
+    capacityUnitId?: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    note?: string;
+    tareWeight: number;
+    version?: number;
+};
+
+export type ConversionCreateRequest = {
+    factor: number;
+    fromUnitId: number;
+    note?: string;
+    productId?: number;
+    toUnitId: number;
+};
+
+export type ConversionResolutionResponse = {
+    amount: number;
+    fromUnit: UnitRef;
+    result: number;
+    steps: Array<ConversionStepResponse>;
+    toUnit: UnitRef;
+};
+
+export type ConversionResponse = {
+    barcode?: Ref;
+    factor: number;
+    fromUnit: UnitRef;
+    id: number;
+    note?: string;
+    product?: Ref;
+    scope: 'GLOBAL' | 'PRODUCT' | 'BARCODE';
+    toUnit: UnitRef;
+    version: number;
+};
+
+export type ConversionStepResponse = {
+    conversionId: number;
+    factor: number;
+    fromUnit: UnitRef;
+    inverse: boolean;
+    level: 'BARCODE' | 'PRODUCT' | 'PARENT_PRODUCT' | 'GLOBAL';
+    toUnit: UnitRef;
+};
+
+export type ConversionUpdateRequest = {
+    factor: number;
+    fromUnitId: number;
+    note?: string;
+    toUnitId: number;
+    version?: number;
+};
+
 /**
- * One invalid field of a VALIDATION_FAILED problem.
+ * One invalid field of a VALIDATION_FAILED problem, or the field that caused a conflict.
  */
 export type FieldError = {
     /**
@@ -58,6 +343,22 @@ export type FileResponse = {
     size: number;
 };
 
+export type ImportChangeResponse = {
+    column: string;
+    newValue?: string;
+    oldValue?: string;
+};
+
+export type ImportRowResponse = {
+    action?: 'CREATED' | 'CHANGED' | 'UNCHANGED';
+    changes: Array<ImportChangeResponse>;
+    errors: Array<FieldError>;
+    name: string;
+    productId?: number;
+    row: number;
+    warnings: Array<NutritionWarningResponse>;
+};
+
 export type IssuedTokenResponse = {
     accessToken: AccessTokenResponse;
     token: string;
@@ -67,6 +368,9 @@ export type KeyCreateRequest = {
     active: boolean;
     color: string;
     isDefault: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -93,6 +397,9 @@ export type KeyResponse = {
 
 export type KeyTypeCreateRequest = {
     bookingTypes: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'>;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     required: boolean;
     usage: 'BOOKING' | 'PRODUCT';
@@ -106,11 +413,15 @@ export type KeyTypeResponse = {
     required: boolean;
     system: boolean;
     usage: 'BOOKING' | 'PRODUCT';
+    usageCount: number;
     version: number;
 };
 
 export type KeyTypeUpdateRequest = {
     bookingTypes: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'>;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     required: boolean;
     version?: number;
@@ -120,13 +431,141 @@ export type KeyUpdateRequest = {
     active: boolean;
     color: string;
     isDefault: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     version?: number;
+};
+
+export type LabelFormatCreateRequest = {
+    active: boolean;
+    columns: number;
+    fontSize: number;
+    gapHorizontal: number;
+    gapVertical: number;
+    labelHeight: number;
+    labelWidth: number;
+    layout: 'TEXT_BELOW' | 'TEXT_BESIDE';
+    marginLeft: number;
+    marginTop: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    pageHeight: number;
+    pageWidth: number;
+    qrSize: number;
+    rows: number;
+    showBorder: boolean;
+    textLines: number;
+};
+
+export type LabelFormatResponse = {
+    active: boolean;
+    columns: number;
+    fontSize: number;
+    gapHorizontal: number;
+    gapVertical: number;
+    id: number;
+    labelHeight: number;
+    labelWidth: number;
+    layout: 'TEXT_BELOW' | 'TEXT_BESIDE';
+    marginLeft: number;
+    marginTop: number;
+    name: string;
+    pageHeight: number;
+    pageWidth: number;
+    qrSize: number;
+    rows: number;
+    showBorder: boolean;
+    system: boolean;
+    textLines: number;
+    version: number;
+};
+
+export type LabelFormatUpdateRequest = {
+    active: boolean;
+    columns: number;
+    fontSize: number;
+    gapHorizontal: number;
+    gapVertical: number;
+    labelHeight: number;
+    labelWidth: number;
+    layout: 'TEXT_BELOW' | 'TEXT_BESIDE';
+    marginLeft: number;
+    marginTop: number;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    pageHeight: number;
+    pageWidth: number;
+    qrSize: number;
+    rows: number;
+    showBorder: boolean;
+    textLines: number;
+    version?: number;
+};
+
+export type LabelItemRequest = {
+    copies: number;
+    productId: number;
+};
+
+export type LabelLineResponse = {
+    baseline: number;
+    /**
+     * Base direction of the text, the same for all lines of a label (dir=rtl). The position x is the left end of the line in either case.
+     */
+    rightToLeft: boolean;
+    /**
+     * In reading order, also for Hebrew and Arabic: the browser puts it into visual order.
+     */
+    text: string;
+    width: number;
+    x: number;
+};
+
+export type LabelPreviewResponse = {
+    codeSize: number;
+    codeX: number;
+    codeY: number;
+    sheets: Array<LabelSheetResponse>;
+    totalLabels: number;
+};
+
+export type LabelPrintItemRequest = {
+    copies: number;
+    /**
+     * Only with preview=true: shown in place of the product's label text, to try a text before it is saved; blank: the name is shown. Absent: the stored text. Same rules as labelText of a product. Without preview: 400 LABEL_TEXT_UNSAVED.
+     */
+    labelText?: string;
+    productId: number;
+};
+
+export type LabelPrintRequest = {
+    formatId: number;
+    items: Array<LabelPrintItemRequest>;
+    /**
+     * Place of the first label on the first sheet, from 1, row by row; absent means 1.
+     */
+    startPosition?: number;
+};
+
+export type LabelSheetResponse = {
+    free: number;
+    labels: Array<PlacedLabelResponse>;
+    number: number;
+    skipped: number;
 };
 
 export type LanguageCreateRequest = {
     active: boolean;
     code: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
 };
 
@@ -135,6 +574,7 @@ export type LanguageDetailsResponse = {
     code: string;
     defaultLanguage: boolean;
     name: string;
+    shipped: boolean;
     version: number;
 };
 
@@ -150,13 +590,65 @@ export type LanguageResponse = {
     code: string;
     defaultLanguage: boolean;
     name: string;
+    shipped: boolean;
 };
 
 export type LanguageUpdateRequest = {
     active: boolean;
     defaultLanguage: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     version?: number;
+};
+
+export type LicenceResponse = {
+    address: string;
+    name: string;
+};
+
+export type LocationCreateRequest = {
+    active: boolean;
+    description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    type: 'NORMAL' | 'COOLING' | 'FREEZER';
+};
+
+export type LocationOrderRequest = {
+    locations: Array<RecordOrderEntry>;
+};
+
+export type LocationResponse = {
+    active: boolean;
+    description?: string;
+    id: number;
+    name: string;
+    sortOrder: number;
+    type: 'NORMAL' | 'COOLING' | 'FREEZER';
+    usage: LocationUsageResponse;
+    version: number;
+};
+
+export type LocationUpdateRequest = {
+    active: boolean;
+    description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    type: 'NORMAL' | 'COOLING' | 'FREEZER';
+    version?: number;
+};
+
+export type LocationUsageResponse = {
+    consumeLocationForProducts: number;
+    defaultLocationForProducts: number;
+    stockEntries: number;
+    total: number;
 };
 
 export type LoginRequest = {
@@ -165,7 +657,95 @@ export type LoginRequest = {
     username: string;
 };
 
+export type LookupAttemptResponse = {
+    /**
+     * Answered from the cache.
+     */
+    cached: boolean;
+    /**
+     * Only with result FAILED.
+     */
+    failure?: 'TIMEOUT' | 'UNREACHABLE' | 'RATE_LIMITED' | 'ACCESS_DENIED' | 'HTTP_ERROR' | 'REDIRECTED' | 'TOO_LARGE' | 'NOT_READABLE' | 'ADDRESS_REFUSED' | 'KEY_MISSING';
+    result: 'FOUND' | 'NOT_FOUND' | 'OTHER_SERVICE' | 'FAILED';
+    service: string;
+};
+
+export type LookupPictureRequest = {
+    code: string;
+    version?: number;
+};
+
+export type LookupPictureResponse = {
+    /**
+     * The copied picture (GET /files/{id}).
+     */
+    pictureFileId: number;
+    /**
+     * New version of the product.
+     */
+    version: number;
+};
+
+export type LookupResponse = {
+    /**
+     * The services asked, in this order.
+     */
+    attempts: Array<LookupAttemptResponse>;
+    /**
+     * The barcode without white space.
+     */
+    code: string;
+    /**
+     * The existing product, only with status KNOWN.
+     */
+    product?: Ref;
+    /**
+     * Existing products with a similar name, the most similar first: the barcode may belong to one of them.
+     */
+    similarProducts: Array<Ref>;
+    status: 'KNOWN' | 'FOUND' | 'NOT_FOUND' | 'UNAVAILABLE' | 'NOT_SEARCHABLE' | 'NO_SERVICE';
+    /**
+     * Only with status FOUND.
+     */
+    suggestion?: ProductSuggestionResponse;
+};
+
+export type LookupSourceRequest = {
+    /**
+     * The barcode of the product that was looked up.
+     */
+    code?: string;
+    /**
+     * The product whose data were copied; the copy needs no barcode.
+     */
+    fromProductId?: number;
+};
+
+export type LookupSourceResponse = {
+    barcode: string;
+    licence?: LicenceResponse;
+    part: 'DATA' | 'PICTURE';
+    /**
+     * Page of the product at the service.
+     */
+    productAddress?: string;
+    /**
+     * Name of the service when it was asked.
+     */
+    service: string;
+    takenAt: string;
+};
+
+export type LookupValueResponse = {
+    lookupField: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
+    value: string;
+};
+
 export type MeResponse = {
+    /**
+     * The colour scheme in effect: the user's own choice, else the installation default. Also answered while a password change is pending, when the settings cannot be read.
+     */
+    colorScheme: 'LIGHT' | 'DARK' | 'SYSTEM';
     displayName: string;
     email?: string;
     id: number;
@@ -177,6 +757,68 @@ export type MeResponse = {
     version: number;
 };
 
+export type NutritionOfAmountResponse = {
+    amount: number;
+    carbohydrates?: number;
+    computable: boolean;
+    energyKcal?: number;
+    energyKj?: number;
+    fat?: number;
+    fibre?: number;
+    protein?: number;
+    reason?: 'NO_NUTRITION_TABLE' | 'NO_CONVERSION' | 'OUT_OF_RANGE';
+    salt?: number;
+    saturatedFat?: number;
+    sugar?: number;
+    unit: UnitRef;
+};
+
+export type NutritionPatchRequest = {
+    carbohydrates?: number | null;
+    energyKcal?: number | null;
+    fat?: number | null;
+    fibre?: number | null;
+    protein?: number | null;
+    refAmount?: number | null;
+    refUnitId?: number | null;
+    salt?: number | null;
+    saturatedFat?: number | null;
+    sugar?: number | null;
+};
+
+export type NutritionRequest = {
+    carbohydrates?: number;
+    energyKcal?: number;
+    fat?: number;
+    fibre?: number;
+    protein?: number;
+    refAmount?: number;
+    refUnitId?: number;
+    salt?: number;
+    saturatedFat?: number;
+    sugar?: number;
+};
+
+export type NutritionResponse = {
+    carbohydrates?: number;
+    energyKcal?: number;
+    energyKj?: number;
+    fat?: number;
+    fibre?: number;
+    protein?: number;
+    refAmount: number;
+    refUnit: UnitRef;
+    salt?: number;
+    saturatedFat?: number;
+    sugar?: number;
+    warnings?: Array<NutritionWarningResponse>;
+};
+
+export type NutritionWarningResponse = {
+    code: 'SATURATED_FAT_EXCEEDS_FAT' | 'SUGAR_EXCEEDS_CARBOHYDRATES' | 'SUM_EXCEEDS_REFERENCE';
+    field: string;
+};
+
 export type PageResponseAccessTokenResponse = {
     content: Array<AccessTokenResponse>;
     page: number;
@@ -184,8 +826,43 @@ export type PageResponseAccessTokenResponse = {
     totalElements: number;
 };
 
+export type PageResponseActionResponse = {
+    content: Array<ActionResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseBarcodeProviderResponse = {
+    content: Array<BarcodeProviderResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseBarcodeResponse = {
+    content: Array<BarcodeResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseBookingTypeResponse = {
     content: Array<BookingTypeResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseContainerTypeResponse = {
+    content: Array<ContainerTypeResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseConversionResponse = {
+    content: Array<ConversionResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -200,6 +877,13 @@ export type PageResponseKeyResponse = {
 
 export type PageResponseKeyTypeResponse = {
     content: Array<KeyTypeResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseLabelFormatResponse = {
+    content: Array<LabelFormatResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -226,6 +910,34 @@ export type PageResponseLanguageResponse = {
     totalElements: number;
 };
 
+export type PageResponseLocationResponse = {
+    content: Array<LocationResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseLookupSourceResponse = {
+    content: Array<LookupSourceResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseProductGroupResponse = {
+    content: Array<ProductGroupResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseProductResponse = {
+    content: Array<ProductResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseRoleResponse = {
     content: Array<RoleResponse>;
     page: number;
@@ -233,8 +945,36 @@ export type PageResponseRoleResponse = {
     totalElements: number;
 };
 
+export type PageResponseStateResponse = {
+    content: Array<StateResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseStoreResponse = {
+    content: Array<StoreResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
 export type PageResponseTextKeyResponse = {
     content: Array<TextKeyResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseTransitionResponse = {
+    content: Array<TransitionResponse>;
+    page: number;
+    size: number;
+    totalElements: number;
+};
+
+export type PageResponseUnitResponse = {
+    content: Array<UnitResponse>;
     page: number;
     size: number;
     totalElements: number;
@@ -254,11 +994,17 @@ export type PairingCodeResponse = {
 
 export type PairingRedeemRequest = {
     code: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     deviceName: string;
 };
 
 export type PasswordChangeRequest = {
     currentPassword: string;
+    /**
+     * At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).
+     */
     newPassword: string;
 };
 
@@ -277,6 +1023,102 @@ export type PermissionsResponse = {
     kinds: Array<'READ' | 'BOOK' | 'REVERSE' | 'WRITE' | 'ADMIN'>;
 };
 
+export type PlacedLabelResponse = {
+    lines: Array<LabelLineResponse>;
+    position: number;
+    productId: number;
+};
+
+export type PriceBarcodeRef = {
+    barcode: string;
+    id: number;
+};
+
+export type PriceHistoryEntryResponse = {
+    entry: ProductPriceResponse;
+    /**
+     * Price per unit of the history. Absent: the entry was recorded in an earlier stock unit without conversion into this unit, or the converted price is too small or too large to be shown. Show it apart with its own pricePerUnit and unit; it does not count.
+     */
+    price?: number;
+};
+
+export type PriceHistoryResponse = {
+    /**
+     * Oldest first, those of one day in the order they were recorded.
+     */
+    entries: Array<PriceHistoryEntryResponse>;
+    /**
+     * First day of the period; absent: no beginning.
+     */
+    from?: string;
+    /**
+     * Absent when no entry counts.
+     */
+    statistics?: PriceStatisticsResponse;
+    /**
+     * Last day of the period; absent: no end.
+     */
+    to?: string;
+    /**
+     * The unit the prices and key figures are for.
+     */
+    unit: UnitRef;
+};
+
+export type PriceStatisticsResponse = {
+    /**
+     * Last price less the first one of the period, rounded once like the mean; 0 for a single entry.
+     */
+    change: number;
+    /**
+     * The change in percent of the first price, rounded to 2 decimal places; absent when the first price is 0.
+     */
+    changePercent?: number;
+    count: number;
+    highest: number;
+    last: number;
+    lowest: number;
+    /**
+     * Unweighted mean of the prices before they are rounded, rounded to 4 decimal places itself.
+     */
+    mean: number;
+};
+
+export type PriceStoreRef = {
+    color: string;
+    id: number;
+    name: string;
+};
+
+export type PrintListAddRequest = {
+    items: Array<LabelItemRequest>;
+};
+
+export type PrintListEntryResponse = {
+    copies: number;
+    id: number;
+    product: PrintListProductResponse;
+    version: number;
+};
+
+export type PrintListEntryUpdateRequest = {
+    copies: number;
+    version?: number;
+};
+
+export type PrintListProductResponse = {
+    active: boolean;
+    id: number;
+    labelText?: string;
+    name: string;
+    version: number;
+};
+
+export type PrintListResponse = {
+    entries: Array<PrintListEntryResponse>;
+    totalLabels: number;
+};
+
 /**
  * RFC 9457 problem details with a stable error code (API-C-5).
  */
@@ -290,7 +1132,7 @@ export type Problem = {
      */
     detail: string;
     /**
-     * Invalid fields; only for VALIDATION_FAILED.
+     * Invalid fields: for VALIDATION_FAILED, and for a conflict caused by the value of a field (e.g. NAME_NOT_UNIQUE on name, with the same code).
      */
     errors?: Array<FieldError>;
     /**
@@ -311,11 +1153,452 @@ export type Problem = {
     type: string;
 };
 
+export type ProductCreateRequest = {
+    active?: boolean;
+    barcodes?: Array<BarcodeCreateRequest>;
+    checkStockInRecipes?: boolean;
+    chillDays?: number;
+    chillMode?: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
+    consumeLocationId?: number;
+    consumeUnitId?: number;
+    defaultContainerTypeId?: number;
+    defaultDueDays?: number;
+    defaultLocationId?: number;
+    defaultStoreId?: number;
+    description?: string;
+    dueDaysAfterFreezing?: number;
+    dueDaysAfterOpen?: number;
+    dueDaysAfterThawing?: number;
+    dueType?: 'BEST_BEFORE' | 'USE_BY';
+    freezable?: boolean;
+    keyIds?: Array<number>;
+    kind?: 'FOOD' | 'DISH';
+    labelText?: string;
+    minStockAmount?: number;
+    moveOnOpen?: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    neverExpires?: boolean;
+    nutrition?: NutritionRequest;
+    openedCountsAsMissing?: boolean;
+    parentProductId?: number;
+    productGroupId?: number;
+    purchaseUnitId?: number;
+    quickConsumeAmount?: number;
+    stockTracked?: boolean;
+    stockUnitId?: number;
+    tareWeight?: number;
+    useDefaults?: boolean;
+};
+
+export type ProductGroupCreateRequest = {
+    active: boolean;
+    description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+};
+
+export type ProductGroupOrderEntry = {
+    id: number;
+    version?: number;
+};
+
+export type ProductGroupOrderRequest = {
+    productGroups: Array<ProductGroupOrderEntry>;
+};
+
+export type ProductGroupOrderResponse = {
+    own: boolean;
+    productGroups: Array<ProductGroupPositionResponse>;
+    store?: Ref;
+};
+
+export type ProductGroupPositionResponse = {
+    position: number;
+    productGroup: ProductGroupResponse;
+    version?: number;
+};
+
+export type ProductGroupResponse = {
+    active: boolean;
+    description?: string;
+    id: number;
+    name: string;
+    sortOrder: number;
+    usage: ProductGroupUsageResponse;
+    version: number;
+};
+
+export type ProductGroupUpdateRequest = {
+    active: boolean;
+    description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    version?: number;
+};
+
+export type ProductGroupUsageResponse = {
+    products: number;
+    total: number;
+};
+
+export type ProductImportResponse = {
+    changed: number;
+    created: number;
+    dryRun: boolean;
+    refused: number;
+    rows: Array<ImportRowResponse>;
+    unchanged: number;
+};
+
+export type ProductKeyResponse = {
+    active: boolean;
+    color: string;
+    id: number;
+    name: string;
+};
+
+export type ProductPatchRequest = {
+    active?: boolean;
+    checkStockInRecipes?: boolean;
+    chillDays?: number | null;
+    chillMode?: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
+    consumeLocationId?: number | null;
+    consumeUnitId?: number | null;
+    defaultContainerTypeId?: number | null;
+    defaultDueDays?: number | null;
+    defaultLocationId?: number | null;
+    defaultStoreId?: number | null;
+    description?: string | null;
+    dueDaysAfterFreezing?: number | null;
+    dueDaysAfterOpen?: number | null;
+    dueDaysAfterThawing?: number | null;
+    dueType?: 'BEST_BEFORE' | 'USE_BY';
+    freezable?: boolean;
+    id: number;
+    keyIds?: Array<number>;
+    kind?: 'FOOD' | 'DISH';
+    labelText?: string | null;
+    minStockAmount?: number | null;
+    moveOnOpen?: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name?: string;
+    neverExpires?: boolean;
+    nutrition?: NutritionPatchRequest | null;
+    openedCountsAsMissing?: boolean;
+    parentProductId?: number | null;
+    productGroupId?: number | null;
+    purchaseUnitId?: number | null;
+    quickConsumeAmount?: number | null;
+    stockTracked?: boolean;
+    stockUnitId?: number;
+    tareWeight?: number | null;
+    version: number;
+};
+
+export type ProductPriceCreateRequest = {
+    /**
+     * The day the price was seen, not after today in the time zone of the installation.
+     */
+    date: string;
+    /**
+     * A special offer; absent: no.
+     */
+    discounted?: boolean;
+    note?: string;
+    /**
+     * What the price is for, in packUnitId; 1 for a price per unit.
+     */
+    packAmount: number;
+    /**
+     * The price of packAmount in the currency of the installation, without deposit.
+     */
+    packPrice: number;
+    packUnitId: number;
+    /**
+     * Id of a barcode of the product, the package the price is for: its content counts when packUnitId is converted into the stock unit.
+     */
+    productBarcodeId?: number;
+    /**
+     * Where; absent: unknown.
+     */
+    storeId?: number;
+};
+
+export type ProductPricePatchRequest = {
+    date?: string;
+    discounted?: boolean;
+    /**
+     * An outlier: shown, but it counts neither for key figures nor as last price. The only property that changes for every source.
+     */
+    excluded?: boolean;
+    note?: string | null;
+    packAmount?: number;
+    /**
+     * The price of packAmount in the currency of the installation, without deposit.
+     */
+    packPrice?: number;
+    packUnitId?: number;
+    /**
+     * Id of a barcode of the product, the package the price is for: its content counts when packUnitId is converted into the stock unit.
+     */
+    productBarcodeId?: number | null;
+    storeId?: number | null;
+    version?: number;
+};
+
+export type ProductPriceResponse = {
+    barcode?: PriceBarcodeRef;
+    date: string;
+    /**
+     * A special offer.
+     */
+    discounted: boolean;
+    /**
+     * An outlier that does not count.
+     */
+    excluded: boolean;
+    id: number;
+    note?: string;
+    packAmount: number;
+    /**
+     * The price of packAmount in packUnit, as entered.
+     */
+    packPrice: number;
+    packUnit: UnitRef;
+    /**
+     * Price per unit, rounded to 4 decimal places.
+     */
+    pricePerUnit: number;
+    /**
+     * Only MANUAL entries can be changed and deleted; every entry can be excluded.
+     */
+    source: 'PURCHASE' | 'RECEIPT' | 'MANUAL' | 'IMPORT';
+    /**
+     * What packAmount is in unit, converted when the package was recorded; a conversion changed later does not change it. pricePerUnit is packPrice divided by it. It has up to 10 decimal places, more than an amount of the stock, because prices are calculated from it: one piece of a pack of six is 0.1666666667 packs.
+     */
+    stockAmount: number;
+    store?: PriceStoreRef;
+    /**
+     * The stock unit of the product when the price was recorded.
+     */
+    unit: UnitRef;
+    version: number;
+};
+
+export type ProductResponse = {
+    active: boolean;
+    checkStockInRecipes: boolean;
+    chillDays?: number;
+    chillMode: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
+    consumeLocation?: Ref;
+    consumeUnit?: UnitRef;
+    defaultContainerType?: Ref;
+    defaultDueDays?: number;
+    defaultLocation?: Ref;
+    defaultStore?: Ref;
+    description?: string;
+    dueDaysAfterFreezing?: number;
+    dueDaysAfterOpen?: number;
+    dueDaysAfterThawing?: number;
+    dueType: 'BEST_BEFORE' | 'USE_BY';
+    freezable: boolean;
+    id: number;
+    keys: Array<ProductKeyResponse>;
+    kind: 'FOOD' | 'DISH';
+    labelText?: string;
+    minStockAmount?: number;
+    moveOnOpen: boolean;
+    name: string;
+    neverExpires: boolean;
+    nutrition?: NutritionResponse;
+    openedCountsAsMissing: boolean;
+    parentProduct?: Ref;
+    pictureFileId?: number;
+    productGroup?: Ref;
+    purchaseUnit?: UnitRef;
+    quickConsumeAmount?: number;
+    stockTracked: boolean;
+    stockUnit: UnitRef;
+    tareWeight?: number;
+    usage: ProductUsageResponse;
+    version: number;
+};
+
+export type ProductSuggestionResponse = {
+    brand?: string;
+    category?: string;
+    /**
+     * The content read from contentText; absent when it has no known unit.
+     */
+    content?: SuggestedAmountResponse;
+    /**
+     * The content as the service states it, e.g. 6 x 0,33 l.
+     */
+    contentText?: string;
+    name: string;
+    nutrition?: SuggestedNutritionResponse;
+    /**
+     * Address of the picture at the service. Never store or link it: after saving the product, PUT /products/{id}/lookup-picture copies it.
+     */
+    pictureAddress?: string;
+    /**
+     * The product group most similar to the category.
+     */
+    productGroup?: Ref;
+    source: SuggestionSourceResponse;
+};
+
+export type ProductUpdateRequest = {
+    active: boolean;
+    checkStockInRecipes: boolean;
+    chillDays?: number;
+    chillMode: 'NONE' | 'DAYS_BEFORE_DUE' | 'DAYS_AFTER_PURCHASE';
+    consumeLocationId?: number;
+    consumeUnitId?: number;
+    defaultContainerTypeId?: number;
+    defaultDueDays?: number;
+    defaultLocationId?: number;
+    defaultStoreId?: number;
+    description?: string;
+    dueDaysAfterFreezing?: number;
+    dueDaysAfterOpen?: number;
+    dueDaysAfterThawing?: number;
+    dueType: 'BEST_BEFORE' | 'USE_BY';
+    freezable: boolean;
+    keyIds: Array<number>;
+    kind: 'FOOD' | 'DISH';
+    labelText?: string;
+    minStockAmount?: number;
+    moveOnOpen: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    neverExpires: boolean;
+    nutrition?: NutritionRequest;
+    openedCountsAsMissing: boolean;
+    parentProductId?: number;
+    productGroupId?: number;
+    purchaseUnitId?: number;
+    quickConsumeAmount?: number;
+    stockTracked: boolean;
+    stockUnitId: number;
+    tareWeight?: number;
+    version?: number;
+};
+
+export type ProductUsageResponse = {
+    bookings: number;
+    children: number;
+    recipes: number;
+    shoppingItems: number;
+    stockEntries: number;
+    total: number;
+};
+
+export type ProductsPatchRequest = {
+    products: Array<ProductPatchRequest>;
+};
+
+export type ProductsResponse = {
+    products: Array<ProductResponse>;
+};
+
 export type ProfileUpdateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     displayName?: string;
     email?: string | null;
     language?: string | null;
     version?: number;
+};
+
+export type ProviderHeaderRequest = {
+    name: string;
+    /**
+     * Printable ASCII. Absent: the stored value of the header of this name stays.
+     */
+    value?: string;
+};
+
+export type ProviderHeaderResponse = {
+    name: string;
+    /**
+     * False: the stored value can no longer be decrypted (another GROCMAN_SECRET_KEY). The service is not asked until the value is entered again or the header is removed.
+     */
+    valueStored: boolean;
+};
+
+export type ProviderOrderEntry = {
+    id: number;
+    version: number;
+};
+
+export type ProviderPathRequest = {
+    lookupField: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
+    /**
+     * JSON path to one value: properties ($.product.name, $['name']), positions ($.items[0]) and the first element with a value ($.values[?(@.id=='208')].amount).
+     */
+    path: string;
+};
+
+export type ProviderPathResponse = {
+    lookupField: 'NAME' | 'BRAND' | 'CONTENT' | 'CATEGORY' | 'PICTURE' | 'PRODUCT_PAGE' | 'ENERGY_KCAL' | 'ENERGY_KJ' | 'FAT' | 'SATURATED_FAT' | 'CARBOHYDRATES' | 'SUGAR' | 'FIBRE' | 'PROTEIN' | 'SALT';
+    path: string;
+};
+
+export type ProviderTestRequest = {
+    barcode: string;
+};
+
+export type ProviderTestResponse = {
+    /**
+     * Only with result FAILED.
+     */
+    failure?: 'TIMEOUT' | 'UNREACHABLE' | 'RATE_LIMITED' | 'ACCESS_DENIED' | 'HTTP_ERROR' | 'REDIRECTED' | 'TOO_LARGE' | 'NOT_READABLE' | 'ADDRESS_REFUSED' | 'KEY_MISSING';
+    /**
+     * Absent when there was no answer.
+     */
+    raw?: RawAnswerResponse;
+    result: 'FOUND' | 'NOT_FOUND' | 'OTHER_SERVICE' | 'FAILED';
+    /**
+     * What the wizard would suggest, only with result FOUND.
+     */
+    suggestion?: ProductSuggestionResponse;
+    /**
+     * The text found per field.
+     */
+    values: Array<LookupValueResponse>;
+};
+
+export type RawAnswerResponse = {
+    /**
+     * The text as sent, usually JSON; secrets of the request are replaced by ***.
+     */
+    body: string;
+    /**
+     * HTTP status of the service.
+     */
+    status: number;
+    /**
+     * Whether body was cut off.
+     */
+    truncated: boolean;
+};
+
+export type RecordOrderEntry = {
+    id: number;
+    version: number;
 };
 
 export type Ref = {
@@ -324,6 +1607,9 @@ export type Ref = {
 };
 
 export type RoleRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name: string;
     permissions: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
 };
@@ -340,9 +1626,55 @@ export type RoleResponse = {
 };
 
 export type RoleUpdateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     name?: string;
     permissions?: Array<'STOCK_READ' | 'STOCK_BOOK' | 'STOCK_REVERSE' | 'SHOPPING_READ' | 'SHOPPING_WRITE' | 'INVENTORY_READ' | 'INVENTORY_WRITE' | 'RECIPE_READ' | 'RECIPE_WRITE' | 'MEALPLAN_READ' | 'MEALPLAN_WRITE' | 'MASTERDATA_READ' | 'MASTERDATA_WRITE' | 'KEYS_WRITE' | 'JOURNAL_READ' | 'SETTINGS_ADMIN' | 'USER_ADMIN'>;
     version?: number;
+};
+
+export type ScanPackageResponse = {
+    amount?: number;
+    barcode: string;
+    barcodeId: number;
+    lastPrice?: number;
+    unit?: ScanUnitResponse;
+};
+
+export type ScanProductResponse = {
+    active: boolean;
+    consumeUnit?: ScanUnitResponse;
+    id: number;
+    name: string;
+    pictureFileId?: number;
+    purchaseUnit?: ScanUnitResponse;
+    stockTracked: boolean;
+    stockUnit: ScanUnitResponse;
+};
+
+export type ScanResponse = {
+    packageContent?: ScanPackageResponse;
+    product?: ScanProductResponse;
+};
+
+export type ScanUnitResponse = {
+    abbreviation: string;
+    decimals: number;
+    id: number;
+    name: string;
+    namePlural: string;
+};
+
+export type ScannedProductResponse = {
+    active: boolean;
+    consumeUnit?: UnitRef;
+    id: number;
+    name: string;
+    pictureFileId?: number;
+    purchaseUnit?: UnitRef;
+    stockTracked: boolean;
+    stockUnit: UnitRef;
 };
 
 export type SettingChangeRequest = {
@@ -359,6 +1691,10 @@ export type SettingChangeRequest = {
 
 export type SettingResponse = {
     allowedValues?: Array<string>;
+    /**
+     * Whether the signed-in user may change it: holds the setting's permission (global settings), always true for the own settings. A change without it is 403.
+     */
+    changeable: boolean;
     /**
      * Same JSON type as value
      */
@@ -382,12 +1718,158 @@ export type SettingsUpdateRequest = {
     settings: Array<SettingChangeRequest>;
 };
 
+export type StateCreateRequest = {
+    active: boolean;
+    color: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+};
+
+export type StateRef = {
+    color: string;
+    id: number;
+    name: string;
+};
+
+export type StateResponse = {
+    active: boolean;
+    color: string;
+    id: number;
+    name: string;
+    usage: StateUsageResponse;
+    version: number;
+};
+
+export type StateUpdateRequest = {
+    active: boolean;
+    color: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    version?: number;
+};
+
+export type StateUsageResponse = {
+    actions: number;
+    stockEntries: number;
+    total: number;
+    transitions: number;
+};
+
+export type StoreCreateRequest = {
+    active: boolean;
+    color: string;
+    description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    receiptText?: string;
+};
+
+export type StoreOrderRequest = {
+    stores: Array<RecordOrderEntry>;
+};
+
+export type StoreResponse = {
+    active: boolean;
+    color: string;
+    description?: string;
+    id: number;
+    logoFileId?: number;
+    name: string;
+    receiptText?: string;
+    sortOrder: number;
+    usage: StoreUsageResponse;
+    version: number;
+};
+
+export type StoreUpdateRequest = {
+    active: boolean;
+    color: string;
+    description?: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    receiptText?: string;
+    version?: number;
+};
+
+export type StoreUsageResponse = {
+    products: number;
+    total: number;
+};
+
+export type SuggestedAmountResponse = {
+    amount: number;
+    unit: SuggestedUnitResponse;
+};
+
+export type SuggestedNutritionResponse = {
+    carbohydrates?: number;
+    energyKcal?: number;
+    fat?: number;
+    fibre?: number;
+    protein?: number;
+    /**
+     * The amount the values are for, 100 g or 100 ml; the user can change it.
+     */
+    reference: SuggestedAmountResponse;
+    salt?: number;
+    saturatedFat?: number;
+    /**
+     * What the service itself says the values are for; absent when it does not say it. PER_100_G with a reference in millilitres: the values are taken over unchanged, ask the user.
+     */
+    statedReference?: 'PER_100_G' | 'PER_100_ML';
+    sugar?: number;
+};
+
+export type SuggestedUnitResponse = {
+    abbreviation: string;
+    decimals: number;
+    id: number;
+    name: string;
+    namePlural: string;
+};
+
+export type SuggestionSourceResponse = {
+    dataLicence?: LicenceResponse;
+    pictureLicence?: LicenceResponse;
+    /**
+     * Page of the product at the service.
+     */
+    productAddress?: string;
+    /**
+     * Name of the service.
+     */
+    service: string;
+};
+
 export type SystemInfoResponse = {
     databaseProduct: string;
     databaseVersion: string;
     defaultTimeZone: string;
     serverTime: string;
     version: string;
+};
+
+export type TextAreaResponse = {
+    /**
+     * Second key segment, as in the area filter.
+     */
+    area: string;
+    /**
+     * Number of keys in the area.
+     */
+    keyCount: number;
+    /**
+     * Key scope, as in the scope filter.
+     */
+    scope: 'web' | 'android' | 'server' | 'common';
 };
 
 export type TextChangeRequest = {
@@ -437,6 +1919,9 @@ export type TextsResponse = {
 };
 
 export type TokenSignInRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     deviceName: string;
     password: string;
     username: string;
@@ -448,16 +1933,149 @@ export type TokenSignInResponse = {
     user: MeResponse;
 };
 
+export type TransitionCopyRequest = {
+    productIds: Array<number>;
+};
+
+export type TransitionCopyResponse = {
+    transitions: Array<TransitionResponse>;
+};
+
+export type TransitionCreateRequest = {
+    actionId: number;
+    /**
+     * Days from the day of the action; required for REPLACE and EARLIEST, absent for KEEP.
+     */
+    dueDays?: number;
+    dueMode: 'KEEP' | 'REPLACE' | 'EARLIEST';
+    /**
+     * State before the action; absent: fresh.
+     */
+    fromStateId?: number;
+    productId: number;
+    /**
+     * Where the stock goes; absent: it stays.
+     */
+    targetLocationId?: number;
+    toStateId: number;
+    /**
+     * Amount after the action per amount before; absent: 1.
+     */
+    yieldFactor?: number;
+};
+
+export type TransitionResponse = {
+    action: ActionRef;
+    dueDays?: number;
+    dueMode: 'KEEP' | 'REPLACE' | 'EARLIEST';
+    fromState?: StateRef;
+    id: number;
+    product: Ref;
+    targetLocation?: Ref;
+    toState: StateRef;
+    version: number;
+    yieldFactor: number;
+};
+
+export type TransitionUpdateRequest = {
+    actionId: number;
+    /**
+     * Days from the day of the action; required for REPLACE and EARLIEST, absent for KEEP.
+     */
+    dueDays?: number;
+    dueMode: 'KEEP' | 'REPLACE' | 'EARLIEST';
+    /**
+     * State before the action; absent: fresh.
+     */
+    fromStateId?: number;
+    /**
+     * Where the stock goes; absent: it stays.
+     */
+    targetLocationId?: number;
+    toStateId: number;
+    version?: number;
+    yieldFactor: number;
+};
+
+export type UnitCreateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    abbreviation: string;
+    active: boolean;
+    decimals: number;
+    description?: string;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    namePlural: string;
+};
+
+export type UnitRef = {
+    abbreviation: string;
+    decimals: number;
+    id: number;
+    name: string;
+    namePlural: string;
+};
+
+export type UnitResponse = {
+    abbreviation: string;
+    active: boolean;
+    decimals: number;
+    description?: string;
+    id: number;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    name: string;
+    namePlural: string;
+    usageCount: number;
+    version: number;
+};
+
+export type UnitUpdateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    abbreviation: string;
+    active: boolean;
+    decimals: number;
+    description?: string;
+    kind: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    name: string;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
+    namePlural: string;
+    version?: number;
+};
+
 export type UserCreateRequest = {
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     displayName: string;
     email?: string;
     language?: string;
+    /**
+     * At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).
+     */
     password?: string;
     roleIds: Array<number>;
     username: string;
 };
 
 export type UserPasswordRequest = {
+    /**
+     * At least 8 characters and at most 72 bytes in UTF-8, so maxLength holds for ASCII only: a character outside ASCII takes two to four bytes, and the server checks the bytes (PASSWORD_TOO_LONG). Not the user name (PASSWORD_EQUALS_USERNAME).
+     */
     password: string;
     version?: number;
 };
@@ -478,6 +2096,9 @@ export type UserResponse = {
 
 export type UserUpdateRequest = {
     active?: boolean;
+    /**
+     * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
+     */
     displayName?: string;
     email?: string | null;
     language?: string | null;
@@ -508,6 +2129,169 @@ export type ViewStateResponse = {
     version?: number;
     viewKey: string;
 };
+
+export type ListActionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) actions.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/actions';
+};
+
+export type ListActionsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListActionsError = ListActionsErrors[keyof ListActionsErrors];
+
+export type ListActionsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseActionResponse;
+};
+
+export type ListActionsResponse = ListActionsResponses[keyof ListActionsResponses];
+
+export type CreateActionData = {
+    body: ActionCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/actions';
+};
+
+export type CreateActionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateActionError = CreateActionErrors[keyof CreateActionErrors];
+
+export type CreateActionResponses = {
+    /**
+     * Created
+     */
+    201: ActionResponse;
+};
+
+export type CreateActionResponse = CreateActionResponses[keyof CreateActionResponses];
+
+export type DeleteActionData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/actions/{id}';
+};
+
+export type DeleteActionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteActionError = DeleteActionErrors[keyof DeleteActionErrors];
+
+export type DeleteActionResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteActionResponse = DeleteActionResponses[keyof DeleteActionResponses];
+
+export type GetActionData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/actions/{id}';
+};
+
+export type GetActionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetActionError = GetActionErrors[keyof GetActionErrors];
+
+export type GetActionResponses = {
+    /**
+     * OK
+     */
+    200: ActionResponse;
+};
+
+export type GetActionResponse = GetActionResponses[keyof GetActionResponses];
+
+export type UpdateActionData = {
+    body: ActionUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/actions/{id}';
+};
+
+export type UpdateActionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateActionError = UpdateActionErrors[keyof UpdateActionErrors];
+
+export type UpdateActionResponses = {
+    /**
+     * OK
+     */
+    200: ActionResponse;
+};
+
+export type UpdateActionResponse = UpdateActionResponses[keyof UpdateActionResponses];
 
 export type LoginData = {
     body: LoginRequest;
@@ -634,6 +2418,262 @@ export type IssueTokenResponses = {
 
 export type IssueTokenResponse = IssueTokenResponses[keyof IssueTokenResponses];
 
+export type LookUpBarcodeData = {
+    body?: never;
+    path: {
+        code: string;
+    };
+    query?: {
+        /**
+         * Search again: ask the services even if their answer is known.
+         */
+        refresh?: boolean | null;
+    };
+    url: '/api/v1/barcode-lookup/{code}';
+};
+
+export type LookUpBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type LookUpBarcodeError = LookUpBarcodeErrors[keyof LookUpBarcodeErrors];
+
+export type LookUpBarcodeResponses = {
+    /**
+     * OK
+     */
+    200: LookupResponse;
+};
+
+export type LookUpBarcodeResponse = LookUpBarcodeResponses[keyof LookUpBarcodeResponses];
+
+export type ListBarcodeProvidersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/barcode-providers';
+};
+
+export type ListBarcodeProvidersErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListBarcodeProvidersError = ListBarcodeProvidersErrors[keyof ListBarcodeProvidersErrors];
+
+export type ListBarcodeProvidersResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseBarcodeProviderResponse;
+};
+
+export type ListBarcodeProvidersResponse = ListBarcodeProvidersResponses[keyof ListBarcodeProvidersResponses];
+
+export type CreateBarcodeProviderData = {
+    body: BarcodeProviderCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/barcode-providers';
+};
+
+export type CreateBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateBarcodeProviderError = CreateBarcodeProviderErrors[keyof CreateBarcodeProviderErrors];
+
+export type CreateBarcodeProviderResponses = {
+    /**
+     * Created
+     */
+    201: BarcodeProviderResponse;
+};
+
+export type CreateBarcodeProviderResponse = CreateBarcodeProviderResponses[keyof CreateBarcodeProviderResponses];
+
+export type ReorderBarcodeProvidersData = {
+    body: BarcodeProviderOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/barcode-providers/order';
+};
+
+export type ReorderBarcodeProvidersErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReorderBarcodeProvidersError = ReorderBarcodeProvidersErrors[keyof ReorderBarcodeProvidersErrors];
+
+export type ReorderBarcodeProvidersResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseBarcodeProviderResponse;
+};
+
+export type ReorderBarcodeProvidersResponse = ReorderBarcodeProvidersResponses[keyof ReorderBarcodeProvidersResponses];
+
+export type DeleteBarcodeProviderData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/barcode-providers/{id}';
+};
+
+export type DeleteBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteBarcodeProviderError = DeleteBarcodeProviderErrors[keyof DeleteBarcodeProviderErrors];
+
+export type DeleteBarcodeProviderResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteBarcodeProviderResponse = DeleteBarcodeProviderResponses[keyof DeleteBarcodeProviderResponses];
+
+export type GetBarcodeProviderData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/barcode-providers/{id}';
+};
+
+export type GetBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetBarcodeProviderError = GetBarcodeProviderErrors[keyof GetBarcodeProviderErrors];
+
+export type GetBarcodeProviderResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeProviderResponse;
+};
+
+export type GetBarcodeProviderResponse = GetBarcodeProviderResponses[keyof GetBarcodeProviderResponses];
+
+export type UpdateBarcodeProviderData = {
+    body: BarcodeProviderUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/barcode-providers/{id}';
+};
+
+export type UpdateBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateBarcodeProviderError = UpdateBarcodeProviderErrors[keyof UpdateBarcodeProviderErrors];
+
+export type UpdateBarcodeProviderResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeProviderResponse;
+};
+
+export type UpdateBarcodeProviderResponse = UpdateBarcodeProviderResponses[keyof UpdateBarcodeProviderResponses];
+
+export type TestBarcodeProviderData = {
+    body: ProviderTestRequest;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/barcode-providers/{id}/test';
+};
+
+export type TestBarcodeProviderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type TestBarcodeProviderError = TestBarcodeProviderErrors[keyof TestBarcodeProviderErrors];
+
+export type TestBarcodeProviderResponses = {
+    /**
+     * OK
+     */
+    200: ProviderTestResponse;
+};
+
+export type TestBarcodeProviderResponse = TestBarcodeProviderResponses[keyof TestBarcodeProviderResponses];
+
+export type FindBarcodeData = {
+    body?: never;
+    path: {
+        /**
+         * The code as scanned or typed, percent-encoded. 1 to 64 characters of printable ASCII with at least one letter or digit, without / \ ; %; white space is removed. Check digits are not verified. Two codes are the same ignoring case; numbers of 12 to 14 digits are compared as GTIN, so a UPC-A code and the same code with a leading zero are one.
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/api/v1/barcodes/{code}';
+};
+
+export type FindBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type FindBarcodeError = FindBarcodeErrors[keyof FindBarcodeErrors];
+
+export type FindBarcodeResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeLookupResponse;
+};
+
+export type FindBarcodeResponse = FindBarcodeResponses[keyof FindBarcodeResponses];
+
 export type ListBookingTypesData = {
     body?: never;
     path?: never;
@@ -658,6 +2698,190 @@ export type ListBookingTypesResponses = {
 };
 
 export type ListBookingTypesResponse = ListBookingTypesResponses[keyof ListBookingTypesResponses];
+
+export type ListContainerTypesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only active or only inactive container types.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/container-types';
+};
+
+export type ListContainerTypesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListContainerTypesError = ListContainerTypesErrors[keyof ListContainerTypesErrors];
+
+export type ListContainerTypesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseContainerTypeResponse;
+};
+
+export type ListContainerTypesResponse = ListContainerTypesResponses[keyof ListContainerTypesResponses];
+
+export type CreateContainerTypeData = {
+    body: ContainerTypeCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/container-types';
+};
+
+export type CreateContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateContainerTypeError = CreateContainerTypeErrors[keyof CreateContainerTypeErrors];
+
+export type CreateContainerTypeResponses = {
+    /**
+     * Created
+     */
+    201: ContainerTypeResponse;
+};
+
+export type CreateContainerTypeResponse = CreateContainerTypeResponses[keyof CreateContainerTypeResponses];
+
+export type ReorderContainerTypesData = {
+    body: ContainerTypeOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/container-types/order';
+};
+
+export type ReorderContainerTypesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReorderContainerTypesError = ReorderContainerTypesErrors[keyof ReorderContainerTypesErrors];
+
+export type ReorderContainerTypesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseContainerTypeResponse;
+};
+
+export type ReorderContainerTypesResponse = ReorderContainerTypesResponses[keyof ReorderContainerTypesResponses];
+
+export type DeleteContainerTypeData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/container-types/{id}';
+};
+
+export type DeleteContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteContainerTypeError = DeleteContainerTypeErrors[keyof DeleteContainerTypeErrors];
+
+export type DeleteContainerTypeResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteContainerTypeResponse = DeleteContainerTypeResponses[keyof DeleteContainerTypeResponses];
+
+export type GetContainerTypeData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/container-types/{id}';
+};
+
+export type GetContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetContainerTypeError = GetContainerTypeErrors[keyof GetContainerTypeErrors];
+
+export type GetContainerTypeResponses = {
+    /**
+     * OK
+     */
+    200: ContainerTypeResponse;
+};
+
+export type GetContainerTypeResponse = GetContainerTypeResponses[keyof GetContainerTypeResponses];
+
+export type UpdateContainerTypeData = {
+    body: ContainerTypeUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/container-types/{id}';
+};
+
+export type UpdateContainerTypeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateContainerTypeError = UpdateContainerTypeErrors[keyof UpdateContainerTypeErrors];
+
+export type UpdateContainerTypeResponses = {
+    /**
+     * OK
+     */
+    200: ContainerTypeResponse;
+};
+
+export type UpdateContainerTypeResponse = UpdateContainerTypeResponses[keyof UpdateContainerTypeResponses];
 
 export type UploadData = {
     body?: {
@@ -1049,6 +3273,31 @@ export type SaveTextsResponses = {
 
 export type SaveTextsResponse = SaveTextsResponses[keyof SaveTextsResponses];
 
+export type ListTextAreasData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/i18n/texts/areas';
+};
+
+export type ListTextAreasErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListTextAreasError = ListTextAreasErrors[keyof ListTextAreasErrors];
+
+export type ListTextAreasResponses = {
+    /**
+     * OK
+     */
+    200: Array<TextAreaResponse>;
+};
+
+export type ListTextAreasResponse = ListTextAreasResponses[keyof ListTextAreasResponses];
+
 export type ExportTextsData = {
     body?: never;
     path?: never;
@@ -1073,18 +3322,21 @@ export type ExportTextsError = ExportTextsErrors[keyof ExportTextsErrors];
 
 export type ExportTextsResponses = {
     /**
-     * OK
+     * One flat JSON object: text key to text, every value a string.
      */
     200: {
-        [key: string]: unknown;
+        [key: string]: string;
     };
 };
 
 export type ExportTextsResponse = ExportTextsResponses[keyof ExportTextsResponses];
 
 export type ImportTextsData = {
+    /**
+     * One flat JSON object: text key to text, every value a string.
+     */
     body: {
-        [key: string]: unknown;
+        [key: string]: string;
     };
     path?: never;
     query: {
@@ -1141,6 +3393,12 @@ export type ResetTextsResponse = ResetTextsResponses[keyof ResetTextsResponses];
 
 export type TextsData = {
     body?: never;
+    headers?: {
+        /**
+         * The ETag of the texts the client holds: 304 when they are still current.
+         */
+        'If-None-Match'?: string | null;
+    };
     path: {
         /**
          * Language code such as de or pt-BR.
@@ -1524,6 +3782,554 @@ export type UpdateKeyResponses = {
 
 export type UpdateKeyResponse = UpdateKeyResponses[keyof UpdateKeyResponses];
 
+export type ListLabelFormatsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only active (true) or only inactive (false) formats.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/label-formats';
+};
+
+export type ListLabelFormatsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListLabelFormatsError = ListLabelFormatsErrors[keyof ListLabelFormatsErrors];
+
+export type ListLabelFormatsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLabelFormatResponse;
+};
+
+export type ListLabelFormatsResponse = ListLabelFormatsResponses[keyof ListLabelFormatsResponses];
+
+export type CreateLabelFormatData = {
+    body: LabelFormatCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/label-formats';
+};
+
+export type CreateLabelFormatErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateLabelFormatError = CreateLabelFormatErrors[keyof CreateLabelFormatErrors];
+
+export type CreateLabelFormatResponses = {
+    /**
+     * Created
+     */
+    201: LabelFormatResponse;
+};
+
+export type CreateLabelFormatResponse = CreateLabelFormatResponses[keyof CreateLabelFormatResponses];
+
+export type DeleteLabelFormatData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/label-formats/{id}';
+};
+
+export type DeleteLabelFormatErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteLabelFormatError = DeleteLabelFormatErrors[keyof DeleteLabelFormatErrors];
+
+export type DeleteLabelFormatResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteLabelFormatResponse = DeleteLabelFormatResponses[keyof DeleteLabelFormatResponses];
+
+export type GetLabelFormatData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/label-formats/{id}';
+};
+
+export type GetLabelFormatErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetLabelFormatError = GetLabelFormatErrors[keyof GetLabelFormatErrors];
+
+export type GetLabelFormatResponses = {
+    /**
+     * OK
+     */
+    200: LabelFormatResponse;
+};
+
+export type GetLabelFormatResponse = GetLabelFormatResponses[keyof GetLabelFormatResponses];
+
+export type UpdateLabelFormatData = {
+    body: LabelFormatUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/label-formats/{id}';
+};
+
+export type UpdateLabelFormatErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateLabelFormatError = UpdateLabelFormatErrors[keyof UpdateLabelFormatErrors];
+
+export type UpdateLabelFormatResponses = {
+    /**
+     * OK
+     */
+    200: LabelFormatResponse;
+};
+
+export type UpdateLabelFormatResponse = UpdateLabelFormatResponses[keyof UpdateLabelFormatResponses];
+
+export type GetLabelFormatTestPageData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/label-formats/{id}/test-page';
+};
+
+export type GetLabelFormatTestPageErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetLabelFormatTestPageError = GetLabelFormatTestPageErrors[keyof GetLabelFormatTestPageErrors];
+
+export type GetLabelFormatTestPageResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type GetLabelFormatTestPageResponse = GetLabelFormatTestPageResponses[keyof GetLabelFormatTestPageResponses];
+
+export type PrintLabelsData = {
+    body: LabelPrintRequest;
+    path?: never;
+    query?: {
+        /**
+         * true: answers the occupancy of the sheets as JSON instead of the PDF.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/labels';
+};
+
+export type PrintLabelsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PrintLabelsError = PrintLabelsErrors[keyof PrintLabelsErrors];
+
+export type PrintLabelsResponses = {
+    /**
+     * OK
+     */
+    200: LabelPreviewResponse;
+};
+
+export type PrintLabelsResponse = PrintLabelsResponses[keyof PrintLabelsResponses];
+
+export type ClearPrintListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/labels/print-list';
+};
+
+export type ClearPrintListErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ClearPrintListError = ClearPrintListErrors[keyof ClearPrintListErrors];
+
+export type ClearPrintListResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ClearPrintListResponse = ClearPrintListResponses[keyof ClearPrintListResponses];
+
+export type GetPrintListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/labels/print-list';
+};
+
+export type GetPrintListErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetPrintListError = GetPrintListErrors[keyof GetPrintListErrors];
+
+export type GetPrintListResponses = {
+    /**
+     * OK
+     */
+    200: PrintListResponse;
+};
+
+export type GetPrintListResponse = GetPrintListResponses[keyof GetPrintListResponses];
+
+export type AddToPrintListData = {
+    body: PrintListAddRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/labels/print-list/entries';
+};
+
+export type AddToPrintListErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type AddToPrintListError = AddToPrintListErrors[keyof AddToPrintListErrors];
+
+export type AddToPrintListResponses = {
+    /**
+     * OK
+     */
+    200: PrintListResponse;
+};
+
+export type AddToPrintListResponse = AddToPrintListResponses[keyof AddToPrintListResponses];
+
+export type RemoveFromPrintListData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/labels/print-list/entries/{id}';
+};
+
+export type RemoveFromPrintListErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RemoveFromPrintListError = RemoveFromPrintListErrors[keyof RemoveFromPrintListErrors];
+
+export type RemoveFromPrintListResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RemoveFromPrintListResponse = RemoveFromPrintListResponses[keyof RemoveFromPrintListResponses];
+
+export type UpdatePrintListEntryData = {
+    body: PrintListEntryUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/labels/print-list/entries/{id}';
+};
+
+export type UpdatePrintListEntryErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdatePrintListEntryError = UpdatePrintListEntryErrors[keyof UpdatePrintListEntryErrors];
+
+export type UpdatePrintListEntryResponses = {
+    /**
+     * OK
+     */
+    200: PrintListEntryResponse;
+};
+
+export type UpdatePrintListEntryResponse = UpdatePrintListEntryResponses[keyof UpdatePrintListEntryResponses];
+
+export type ListLocationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) locations.
+         */
+        active?: boolean | null;
+        /**
+         * Only locations of this type.
+         */
+        type?: 'NORMAL' | 'COOLING' | 'FREEZER';
+    };
+    url: '/api/v1/locations';
+};
+
+export type ListLocationsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListLocationsError = ListLocationsErrors[keyof ListLocationsErrors];
+
+export type ListLocationsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLocationResponse;
+};
+
+export type ListLocationsResponse = ListLocationsResponses[keyof ListLocationsResponses];
+
+export type CreateLocationData = {
+    body: LocationCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/locations';
+};
+
+export type CreateLocationErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateLocationError = CreateLocationErrors[keyof CreateLocationErrors];
+
+export type CreateLocationResponses = {
+    /**
+     * Created
+     */
+    201: LocationResponse;
+};
+
+export type CreateLocationResponse = CreateLocationResponses[keyof CreateLocationResponses];
+
+export type ReorderLocationsData = {
+    body: LocationOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/locations/order';
+};
+
+export type ReorderLocationsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReorderLocationsError = ReorderLocationsErrors[keyof ReorderLocationsErrors];
+
+export type ReorderLocationsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLocationResponse;
+};
+
+export type ReorderLocationsResponse = ReorderLocationsResponses[keyof ReorderLocationsResponses];
+
+export type DeleteLocationData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/locations/{id}';
+};
+
+export type DeleteLocationErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteLocationError = DeleteLocationErrors[keyof DeleteLocationErrors];
+
+export type DeleteLocationResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteLocationResponse = DeleteLocationResponses[keyof DeleteLocationResponses];
+
+export type GetLocationData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/locations/{id}';
+};
+
+export type GetLocationErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetLocationError = GetLocationErrors[keyof GetLocationErrors];
+
+export type GetLocationResponses = {
+    /**
+     * OK
+     */
+    200: LocationResponse;
+};
+
+export type GetLocationResponse = GetLocationResponses[keyof GetLocationResponses];
+
+export type UpdateLocationData = {
+    body: LocationUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/locations/{id}';
+};
+
+export type UpdateLocationErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateLocationError = UpdateLocationErrors[keyof UpdateLocationErrors];
+
+export type UpdateLocationResponses = {
+    /**
+     * OK
+     */
+    200: LocationResponse;
+};
+
+export type UpdateLocationResponse = UpdateLocationResponses[keyof UpdateLocationResponses];
+
 export type MeData = {
     body?: never;
     path?: never;
@@ -1854,6 +4660,1350 @@ export type ListPermissionsResponses = {
 
 export type ListPermissionsResponse = ListPermissionsResponses[keyof ListPermissionsResponses];
 
+export type ListProductGroupsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) product groups.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/product-groups';
+};
+
+export type ListProductGroupsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListProductGroupsError = ListProductGroupsErrors[keyof ListProductGroupsErrors];
+
+export type ListProductGroupsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseProductGroupResponse;
+};
+
+export type ListProductGroupsResponse = ListProductGroupsResponses[keyof ListProductGroupsResponses];
+
+export type CreateProductGroupData = {
+    body: ProductGroupCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/product-groups';
+};
+
+export type CreateProductGroupErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateProductGroupError = CreateProductGroupErrors[keyof CreateProductGroupErrors];
+
+export type CreateProductGroupResponses = {
+    /**
+     * Created
+     */
+    201: ProductGroupResponse;
+};
+
+export type CreateProductGroupResponse = CreateProductGroupResponses[keyof CreateProductGroupResponses];
+
+export type ResetProductGroupOrderData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The store.
+         */
+        storeId: number;
+    };
+    url: '/api/v1/product-groups/order';
+};
+
+export type ResetProductGroupOrderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ResetProductGroupOrderError = ResetProductGroupOrderErrors[keyof ResetProductGroupOrderErrors];
+
+export type ResetProductGroupOrderResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ResetProductGroupOrderResponse = ResetProductGroupOrderResponses[keyof ResetProductGroupOrderResponses];
+
+export type GetProductGroupOrderData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The store; without it the default order.
+         */
+        storeId?: number | null;
+    };
+    url: '/api/v1/product-groups/order';
+};
+
+export type GetProductGroupOrderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductGroupOrderError = GetProductGroupOrderErrors[keyof GetProductGroupOrderErrors];
+
+export type GetProductGroupOrderResponses = {
+    /**
+     * OK
+     */
+    200: ProductGroupOrderResponse;
+};
+
+export type GetProductGroupOrderResponse = GetProductGroupOrderResponses[keyof GetProductGroupOrderResponses];
+
+export type SaveProductGroupOrderData = {
+    body: ProductGroupOrderRequest;
+    path?: never;
+    query?: {
+        /**
+         * The store; without it the default order.
+         */
+        storeId?: number | null;
+    };
+    url: '/api/v1/product-groups/order';
+};
+
+export type SaveProductGroupOrderErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type SaveProductGroupOrderError = SaveProductGroupOrderErrors[keyof SaveProductGroupOrderErrors];
+
+export type SaveProductGroupOrderResponses = {
+    /**
+     * OK
+     */
+    200: ProductGroupOrderResponse;
+};
+
+export type SaveProductGroupOrderResponse = SaveProductGroupOrderResponses[keyof SaveProductGroupOrderResponses];
+
+export type DeleteProductGroupData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/product-groups/{id}';
+};
+
+export type DeleteProductGroupErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteProductGroupError = DeleteProductGroupErrors[keyof DeleteProductGroupErrors];
+
+export type DeleteProductGroupResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteProductGroupResponse = DeleteProductGroupResponses[keyof DeleteProductGroupResponses];
+
+export type GetProductGroupData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/product-groups/{id}';
+};
+
+export type GetProductGroupErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductGroupError = GetProductGroupErrors[keyof GetProductGroupErrors];
+
+export type GetProductGroupResponses = {
+    /**
+     * OK
+     */
+    200: ProductGroupResponse;
+};
+
+export type GetProductGroupResponse = GetProductGroupResponses[keyof GetProductGroupResponses];
+
+export type UpdateProductGroupData = {
+    body: ProductGroupUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/product-groups/{id}';
+};
+
+export type UpdateProductGroupErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateProductGroupError = UpdateProductGroupErrors[keyof UpdateProductGroupErrors];
+
+export type UpdateProductGroupResponses = {
+    /**
+     * OK
+     */
+    200: ProductGroupResponse;
+};
+
+export type UpdateProductGroupResponse = UpdateProductGroupResponses[keyof UpdateProductGroupResponses];
+
+export type ListProductTransitionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the product name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        productId?: number | null;
+        actionId?: number | null;
+        /**
+         * Transitions from or to this state.
+         */
+        stateId?: number | null;
+    };
+    url: '/api/v1/product-transitions';
+};
+
+export type ListProductTransitionsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListProductTransitionsError = ListProductTransitionsErrors[keyof ListProductTransitionsErrors];
+
+export type ListProductTransitionsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseTransitionResponse;
+};
+
+export type ListProductTransitionsResponse = ListProductTransitionsResponses[keyof ListProductTransitionsResponses];
+
+export type CreateProductTransitionData = {
+    body: TransitionCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/product-transitions';
+};
+
+export type CreateProductTransitionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateProductTransitionError = CreateProductTransitionErrors[keyof CreateProductTransitionErrors];
+
+export type CreateProductTransitionResponses = {
+    /**
+     * Created
+     */
+    201: TransitionResponse;
+};
+
+export type CreateProductTransitionResponse = CreateProductTransitionResponses[keyof CreateProductTransitionResponses];
+
+export type DeleteProductTransitionData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/product-transitions/{id}';
+};
+
+export type DeleteProductTransitionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteProductTransitionError = DeleteProductTransitionErrors[keyof DeleteProductTransitionErrors];
+
+export type DeleteProductTransitionResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteProductTransitionResponse = DeleteProductTransitionResponses[keyof DeleteProductTransitionResponses];
+
+export type GetProductTransitionData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/product-transitions/{id}';
+};
+
+export type GetProductTransitionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductTransitionError = GetProductTransitionErrors[keyof GetProductTransitionErrors];
+
+export type GetProductTransitionResponses = {
+    /**
+     * OK
+     */
+    200: TransitionResponse;
+};
+
+export type GetProductTransitionResponse = GetProductTransitionResponses[keyof GetProductTransitionResponses];
+
+export type UpdateProductTransitionData = {
+    body: TransitionUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/product-transitions/{id}';
+};
+
+export type UpdateProductTransitionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateProductTransitionError = UpdateProductTransitionErrors[keyof UpdateProductTransitionErrors];
+
+export type UpdateProductTransitionResponses = {
+    /**
+     * OK
+     */
+    200: TransitionResponse;
+};
+
+export type UpdateProductTransitionResponse = UpdateProductTransitionResponses[keyof UpdateProductTransitionResponses];
+
+export type CopyProductTransitionData = {
+    body: TransitionCopyRequest;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/product-transitions/{id}/copies';
+};
+
+export type CopyProductTransitionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CopyProductTransitionError = CopyProductTransitionErrors[keyof CopyProductTransitionErrors];
+
+export type CopyProductTransitionResponses = {
+    /**
+     * Created
+     */
+    201: TransitionCopyResponse;
+};
+
+export type CopyProductTransitionResponse = CopyProductTransitionResponses[keyof CopyProductTransitionResponses];
+
+export type ListProductsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) products.
+         */
+        active?: boolean | null;
+        /**
+         * Only products of this kind.
+         */
+        kind?: 'FOOD' | 'DISH';
+        /**
+         * Only products of this product group.
+         */
+        productGroupId?: number | null;
+        /**
+         * Only the children of this product.
+         */
+        parentProductId?: number | null;
+        /**
+         * Only products without (true) or with (false) a parent.
+         */
+        topLevel?: boolean | null;
+        /**
+         * Only products with this tag.
+         */
+        keyId?: number | null;
+        /**
+         * Only products with this default location.
+         */
+        locationId?: number | null;
+        /**
+         * Only products with this default store.
+         */
+        storeId?: number | null;
+        /**
+         * Only products whose stock is (true) or is not (false) tracked.
+         */
+        stockTracked?: boolean | null;
+        /**
+         * Only products with (true) or without (false) a barcode.
+         */
+        hasBarcode?: boolean | null;
+        /**
+         * Only products created on or after this day in the time zone of the installation.
+         */
+        createdSince?: string | null;
+    };
+    url: '/api/v1/products';
+};
+
+export type ListProductsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListProductsError = ListProductsErrors[keyof ListProductsErrors];
+
+export type ListProductsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseProductResponse;
+};
+
+export type ListProductsResponse = ListProductsResponses[keyof ListProductsResponses];
+
+export type PatchProductsData = {
+    body: ProductsPatchRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/products';
+};
+
+export type PatchProductsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PatchProductsError = PatchProductsErrors[keyof PatchProductsErrors];
+
+export type PatchProductsResponses = {
+    /**
+     * OK
+     */
+    200: ProductsResponse;
+};
+
+export type PatchProductsResponse = PatchProductsResponses[keyof PatchProductsResponses];
+
+export type CreateProductData = {
+    body: ProductCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/products';
+};
+
+export type CreateProductErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateProductError = CreateProductErrors[keyof CreateProductErrors];
+
+export type CreateProductResponses = {
+    /**
+     * Created
+     */
+    201: ProductResponse;
+};
+
+export type CreateProductResponse = CreateProductResponses[keyof CreateProductResponses];
+
+export type ExportProductsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) products.
+         */
+        active?: boolean | null;
+        /**
+         * Only products of this kind.
+         */
+        kind?: 'FOOD' | 'DISH';
+        /**
+         * Only products of this product group.
+         */
+        productGroupId?: number | null;
+        /**
+         * Only the children of this product.
+         */
+        parentProductId?: number | null;
+        /**
+         * Only products without (true) or with (false) a parent.
+         */
+        topLevel?: boolean | null;
+        /**
+         * Only products with this tag.
+         */
+        keyId?: number | null;
+        /**
+         * Only products with this default location.
+         */
+        locationId?: number | null;
+        /**
+         * Only products with this default store.
+         */
+        storeId?: number | null;
+        /**
+         * Only products whose stock is (true) or is not (false) tracked.
+         */
+        stockTracked?: boolean | null;
+        /**
+         * Only products with (true) or without (false) a barcode.
+         */
+        hasBarcode?: boolean | null;
+        /**
+         * Only products created on or after this day in the time zone of the installation.
+         */
+        createdSince?: string | null;
+    };
+    url: '/api/v1/products/export';
+};
+
+export type ExportProductsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ExportProductsError = ExportProductsErrors[keyof ExportProductsErrors];
+
+export type ExportProductsResponses = {
+    /**
+     * The file, see the description of the operation.
+     */
+    200: string;
+};
+
+export type ExportProductsResponse = ExportProductsResponses[keyof ExportProductsResponses];
+
+export type ImportProductsData = {
+    body?: {
+        file: Blob | File;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: save nothing and return the preview.
+         */
+        dryRun?: boolean;
+    };
+    url: '/api/v1/products/import';
+};
+
+export type ImportProductsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ImportProductsError = ImportProductsErrors[keyof ImportProductsErrors];
+
+export type ImportProductsResponses = {
+    /**
+     * OK
+     */
+    200: ProductImportResponse;
+};
+
+export type ImportProductsResponse = ImportProductsResponses[keyof ImportProductsResponses];
+
+export type DeleteProductData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{id}';
+};
+
+export type DeleteProductErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteProductError = DeleteProductErrors[keyof DeleteProductErrors];
+
+export type DeleteProductResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteProductResponse = DeleteProductResponses[keyof DeleteProductResponses];
+
+export type GetProductData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}';
+};
+
+export type GetProductErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductError = GetProductErrors[keyof GetProductErrors];
+
+export type GetProductResponses = {
+    /**
+     * OK
+     */
+    200: ProductResponse;
+};
+
+export type GetProductResponse = GetProductResponses[keyof GetProductResponses];
+
+export type UpdateProductData = {
+    body: ProductUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}';
+};
+
+export type UpdateProductErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateProductError = UpdateProductErrors[keyof UpdateProductErrors];
+
+export type UpdateProductResponses = {
+    /**
+     * OK
+     */
+    200: ProductResponse;
+};
+
+export type UpdateProductResponse = UpdateProductResponses[keyof UpdateProductResponses];
+
+export type TakeLookupPictureData = {
+    body: LookupPictureRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}/lookup-picture';
+};
+
+export type TakeLookupPictureErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type TakeLookupPictureError = TakeLookupPictureErrors[keyof TakeLookupPictureErrors];
+
+export type TakeLookupPictureResponses = {
+    /**
+     * OK
+     */
+    200: LookupPictureResponse;
+};
+
+export type TakeLookupPictureResponse = TakeLookupPictureResponses[keyof TakeLookupPictureResponses];
+
+export type RecordLookupSourceData = {
+    body: LookupSourceRequest;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}/lookup-source';
+};
+
+export type RecordLookupSourceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RecordLookupSourceError = RecordLookupSourceErrors[keyof RecordLookupSourceErrors];
+
+export type RecordLookupSourceResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLookupSourceResponse;
+};
+
+export type RecordLookupSourceResponse = RecordLookupSourceResponses[keyof RecordLookupSourceResponses];
+
+export type ListLookupSourcesData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{id}/lookup-sources';
+};
+
+export type ListLookupSourcesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListLookupSourcesError = ListLookupSourcesErrors[keyof ListLookupSourcesErrors];
+
+export type ListLookupSourcesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseLookupSourceResponse;
+};
+
+export type ListLookupSourcesResponse = ListLookupSourcesResponses[keyof ListLookupSourcesResponses];
+
+export type GetProductNutritionData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query: {
+        /**
+         * The amount in the unit; at most 11 digits before and 4 after the decimal point.
+         */
+        amount: number;
+        /**
+         * The unit of the amount: its id (digits only) or its abbreviation.
+         */
+        unit: string;
+        /**
+         * The code of the package the amount is of: its content counts (FM-U-3).
+         */
+        barcode?: string | null;
+    };
+    url: '/api/v1/products/{id}/nutrition';
+};
+
+export type GetProductNutritionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductNutritionError = GetProductNutritionErrors[keyof GetProductNutritionErrors];
+
+export type GetProductNutritionResponses = {
+    /**
+     * OK
+     */
+    200: NutritionOfAmountResponse;
+};
+
+export type GetProductNutritionResponse = GetProductNutritionResponses[keyof GetProductNutritionResponses];
+
+export type RemoveProductPictureData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{id}/picture';
+};
+
+export type RemoveProductPictureErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RemoveProductPictureError = RemoveProductPictureErrors[keyof RemoveProductPictureErrors];
+
+export type RemoveProductPictureResponses = {
+    /**
+     * OK
+     */
+    200: ProductResponse;
+};
+
+export type RemoveProductPictureResponse = RemoveProductPictureResponses[keyof RemoveProductPictureResponses];
+
+export type ReplaceProductPictureData = {
+    body?: {
+        file: Blob | File;
+    };
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{id}/picture';
+};
+
+export type ReplaceProductPictureErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReplaceProductPictureError = ReplaceProductPictureErrors[keyof ReplaceProductPictureErrors];
+
+export type ReplaceProductPictureResponses = {
+    /**
+     * OK
+     */
+    200: ProductResponse;
+};
+
+export type ReplaceProductPictureResponse = ReplaceProductPictureResponses[keyof ReplaceProductPictureResponses];
+
+export type GetProductQrCodeData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: {
+        format?: 'svg' | 'png';
+    };
+    url: '/api/v1/products/{id}/qr-code';
+};
+
+export type GetProductQrCodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductQrCodeError = GetProductQrCodeErrors[keyof GetProductQrCodeErrors];
+
+export type GetProductQrCodeResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type GetProductQrCodeResponse = GetProductQrCodeResponses[keyof GetProductQrCodeResponses];
+
+export type ListProductBarcodesData = {
+    body?: never;
+    path: {
+        productId: number;
+    };
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+    };
+    url: '/api/v1/products/{productId}/barcodes';
+};
+
+export type ListProductBarcodesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListProductBarcodesError = ListProductBarcodesErrors[keyof ListProductBarcodesErrors];
+
+export type ListProductBarcodesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseBarcodeResponse;
+};
+
+export type ListProductBarcodesResponse = ListProductBarcodesResponses[keyof ListProductBarcodesResponses];
+
+export type CreateProductBarcodeData = {
+    body: BarcodeCreateRequest;
+    path: {
+        productId: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/barcodes';
+};
+
+export type CreateProductBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateProductBarcodeError = CreateProductBarcodeErrors[keyof CreateProductBarcodeErrors];
+
+export type CreateProductBarcodeResponses = {
+    /**
+     * Created
+     */
+    201: BarcodeResponse;
+};
+
+export type CreateProductBarcodeResponse = CreateProductBarcodeResponses[keyof CreateProductBarcodeResponses];
+
+export type DeleteProductBarcodeData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{productId}/barcodes/{id}';
+};
+
+export type DeleteProductBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteProductBarcodeError = DeleteProductBarcodeErrors[keyof DeleteProductBarcodeErrors];
+
+export type DeleteProductBarcodeResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteProductBarcodeResponse = DeleteProductBarcodeResponses[keyof DeleteProductBarcodeResponses];
+
+export type GetProductBarcodeData = {
+    body?: never;
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/barcodes/{id}';
+};
+
+export type GetProductBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductBarcodeError = GetProductBarcodeErrors[keyof GetProductBarcodeErrors];
+
+export type GetProductBarcodeResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeResponse;
+};
+
+export type GetProductBarcodeResponse = GetProductBarcodeResponses[keyof GetProductBarcodeResponses];
+
+export type UpdateProductBarcodeData = {
+    body: BarcodeUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/barcodes/{id}';
+};
+
+export type UpdateProductBarcodeErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateProductBarcodeError = UpdateProductBarcodeErrors[keyof UpdateProductBarcodeErrors];
+
+export type UpdateProductBarcodeResponses = {
+    /**
+     * OK
+     */
+    200: BarcodeResponse;
+};
+
+export type UpdateProductBarcodeResponse = UpdateProductBarcodeResponses[keyof UpdateProductBarcodeResponses];
+
+export type GetProductPriceHistoryData = {
+    body?: never;
+    path: {
+        productId: number;
+    };
+    query?: {
+        /**
+         * First day, inclusive.
+         */
+        from?: string | null;
+        /**
+         * Last day, inclusive.
+         */
+        to?: string | null;
+        /**
+         * Only prices of this store.
+         */
+        storeId?: number | null;
+        /**
+         * The unit the prices are shown for, e.g. the purchase unit: its id (digits only) or its abbreviation; absent: the stock unit. The stock unit has to convert into it with the conversions of the product or the global ones, or it is the package of a barcode whose content does: a purchase unit whose content is only known at a barcode is refused with 422 CONVERSION_NOT_FOUND, since packages of several sizes would be ambiguous. Per package means the package of the product, also for an entry with a barcode of another size; only where the product does not know its package, a price per package of a barcode stays as it is.
+         */
+        unit?: string | null;
+    };
+    url: '/api/v1/products/{productId}/prices';
+};
+
+export type GetProductPriceHistoryErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductPriceHistoryError = GetProductPriceHistoryErrors[keyof GetProductPriceHistoryErrors];
+
+export type GetProductPriceHistoryResponses = {
+    /**
+     * OK
+     */
+    200: PriceHistoryResponse;
+};
+
+export type GetProductPriceHistoryResponse = GetProductPriceHistoryResponses[keyof GetProductPriceHistoryResponses];
+
+export type CreateProductPriceData = {
+    body: ProductPriceCreateRequest;
+    path: {
+        productId: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/prices';
+};
+
+export type CreateProductPriceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateProductPriceError = CreateProductPriceErrors[keyof CreateProductPriceErrors];
+
+export type CreateProductPriceResponses = {
+    /**
+     * Created
+     */
+    201: ProductPriceResponse;
+};
+
+export type CreateProductPriceResponse = CreateProductPriceResponses[keyof CreateProductPriceResponses];
+
+export type DeleteProductPriceData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/products/{productId}/prices/{id}';
+};
+
+export type DeleteProductPriceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteProductPriceError = DeleteProductPriceErrors[keyof DeleteProductPriceErrors];
+
+export type DeleteProductPriceResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteProductPriceResponse = DeleteProductPriceResponses[keyof DeleteProductPriceResponses];
+
+export type GetProductPriceData = {
+    body?: never;
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/prices/{id}';
+};
+
+export type GetProductPriceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetProductPriceError = GetProductPriceErrors[keyof GetProductPriceErrors];
+
+export type GetProductPriceResponses = {
+    /**
+     * OK
+     */
+    200: ProductPriceResponse;
+};
+
+export type GetProductPriceResponse = GetProductPriceResponses[keyof GetProductPriceResponses];
+
+export type PatchProductPriceData = {
+    body: ProductPricePatchRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        productId: number;
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/products/{productId}/prices/{id}';
+};
+
+export type PatchProductPriceErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type PatchProductPriceError = PatchProductPriceErrors[keyof PatchProductPriceErrors];
+
+export type PatchProductPriceResponses = {
+    /**
+     * OK
+     */
+    200: ProductPriceResponse;
+};
+
+export type PatchProductPriceResponse = PatchProductPriceResponses[keyof PatchProductPriceResponses];
+
 export type ListRolesData = {
     body?: never;
     path?: never;
@@ -2004,6 +6154,36 @@ export type UpdateRoleResponses = {
 
 export type UpdateRoleResponse = UpdateRoleResponses[keyof UpdateRoleResponses];
 
+export type ResolveScanData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The code as scanned or typed.
+         */
+        code: string;
+    };
+    url: '/api/v1/scan';
+};
+
+export type ResolveScanErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ResolveScanError = ResolveScanErrors[keyof ResolveScanErrors];
+
+export type ResolveScanResponses = {
+    /**
+     * OK
+     */
+    200: ScanResponse;
+};
+
+export type ResolveScanResponse = ResolveScanResponses[keyof ResolveScanResponses];
+
 export type GetSettingsData = {
     body?: never;
     path?: never;
@@ -2054,6 +6234,429 @@ export type ChangeSettingsResponses = {
 
 export type ChangeSettingsResponse = ChangeSettingsResponses[keyof ChangeSettingsResponses];
 
+export type ListStatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) states.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/states';
+};
+
+export type ListStatesErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListStatesError = ListStatesErrors[keyof ListStatesErrors];
+
+export type ListStatesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseStateResponse;
+};
+
+export type ListStatesResponse = ListStatesResponses[keyof ListStatesResponses];
+
+export type CreateStateData = {
+    body: StateCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/states';
+};
+
+export type CreateStateErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateStateError = CreateStateErrors[keyof CreateStateErrors];
+
+export type CreateStateResponses = {
+    /**
+     * Created
+     */
+    201: StateResponse;
+};
+
+export type CreateStateResponse = CreateStateResponses[keyof CreateStateResponses];
+
+export type DeleteStateData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/states/{id}';
+};
+
+export type DeleteStateErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteStateError = DeleteStateErrors[keyof DeleteStateErrors];
+
+export type DeleteStateResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteStateResponse = DeleteStateResponses[keyof DeleteStateResponses];
+
+export type GetStateData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{id}';
+};
+
+export type GetStateErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetStateError = GetStateErrors[keyof GetStateErrors];
+
+export type GetStateResponses = {
+    /**
+     * OK
+     */
+    200: StateResponse;
+};
+
+export type GetStateResponse = GetStateResponses[keyof GetStateResponses];
+
+export type UpdateStateData = {
+    body: StateUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{id}';
+};
+
+export type UpdateStateErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateStateError = UpdateStateErrors[keyof UpdateStateErrors];
+
+export type UpdateStateResponses = {
+    /**
+     * OK
+     */
+    200: StateResponse;
+};
+
+export type UpdateStateResponse = UpdateStateResponses[keyof UpdateStateResponses];
+
+export type ListStoresData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name, ignoring case and accents, taken literally.
+         */
+        q?: string | null;
+        /**
+         * Only active (true) or only inactive (false) stores.
+         */
+        active?: boolean | null;
+    };
+    url: '/api/v1/stores';
+};
+
+export type ListStoresErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListStoresError = ListStoresErrors[keyof ListStoresErrors];
+
+export type ListStoresResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseStoreResponse;
+};
+
+export type ListStoresResponse = ListStoresResponses[keyof ListStoresResponses];
+
+export type CreateStoreData = {
+    body: StoreCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/stores';
+};
+
+export type CreateStoreErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateStoreError = CreateStoreErrors[keyof CreateStoreErrors];
+
+export type CreateStoreResponses = {
+    /**
+     * Created
+     */
+    201: StoreResponse;
+};
+
+export type CreateStoreResponse = CreateStoreResponses[keyof CreateStoreResponses];
+
+export type ReorderStoresData = {
+    body: StoreOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/stores/order';
+};
+
+export type ReorderStoresErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReorderStoresError = ReorderStoresErrors[keyof ReorderStoresErrors];
+
+export type ReorderStoresResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseStoreResponse;
+};
+
+export type ReorderStoresResponse = ReorderStoresResponses[keyof ReorderStoresResponses];
+
+export type DeleteStoreData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/stores/{id}';
+};
+
+export type DeleteStoreErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteStoreError = DeleteStoreErrors[keyof DeleteStoreErrors];
+
+export type DeleteStoreResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteStoreResponse = DeleteStoreResponses[keyof DeleteStoreResponses];
+
+export type GetStoreData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/stores/{id}';
+};
+
+export type GetStoreErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetStoreError = GetStoreErrors[keyof GetStoreErrors];
+
+export type GetStoreResponses = {
+    /**
+     * OK
+     */
+    200: StoreResponse;
+};
+
+export type GetStoreResponse = GetStoreResponses[keyof GetStoreResponses];
+
+export type UpdateStoreData = {
+    body: StoreUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/stores/{id}';
+};
+
+export type UpdateStoreErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateStoreError = UpdateStoreErrors[keyof UpdateStoreErrors];
+
+export type UpdateStoreResponses = {
+    /**
+     * OK
+     */
+    200: StoreResponse;
+};
+
+export type UpdateStoreResponse = UpdateStoreResponses[keyof UpdateStoreResponses];
+
+export type RemoveStoreLogoData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/stores/{id}/logo';
+};
+
+export type RemoveStoreLogoErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type RemoveStoreLogoError = RemoveStoreLogoErrors[keyof RemoveStoreLogoErrors];
+
+export type RemoveStoreLogoResponses = {
+    /**
+     * OK
+     */
+    200: StoreResponse;
+};
+
+export type RemoveStoreLogoResponse = RemoveStoreLogoResponses[keyof RemoveStoreLogoResponses];
+
+export type ReplaceStoreLogoData = {
+    body?: {
+        file: Blob | File;
+    };
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/stores/{id}/logo';
+};
+
+export type ReplaceStoreLogoErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ReplaceStoreLogoError = ReplaceStoreLogoErrors[keyof ReplaceStoreLogoErrors];
+
+export type ReplaceStoreLogoResponses = {
+    /**
+     * OK
+     */
+    200: StoreResponse;
+};
+
+export type ReplaceStoreLogoResponse = ReplaceStoreLogoResponses[keyof ReplaceStoreLogoResponses];
+
 export type GetSystemInfoData = {
     body?: never;
     path?: never;
@@ -2079,6 +6682,390 @@ export type GetSystemInfoResponses = {
 
 export type GetSystemInfoResponse = GetSystemInfoResponses[keyof GetSystemInfoResponses];
 
+export type ListUnitConversionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Only conversions with this unit on either side (W07.2).
+         */
+        unitId?: number | null;
+        /**
+         * Only conversions of this scope (W07.3: GLOBAL).
+         */
+        scope?: 'GLOBAL' | 'PRODUCT' | 'BARCODE';
+        /**
+         * Only conversions of this product and of its barcodes, not those it inherits (W04.3); empty for an unknown product.
+         */
+        productId?: number | null;
+        /**
+         * Only the conversion of the barcode with this id.
+         */
+        barcodeId?: number | null;
+    };
+    url: '/api/v1/unit-conversions';
+};
+
+export type ListUnitConversionsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListUnitConversionsError = ListUnitConversionsErrors[keyof ListUnitConversionsErrors];
+
+export type ListUnitConversionsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseConversionResponse;
+};
+
+export type ListUnitConversionsResponse = ListUnitConversionsResponses[keyof ListUnitConversionsResponses];
+
+export type CreateUnitConversionData = {
+    body: ConversionCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/unit-conversions';
+};
+
+export type CreateUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateUnitConversionError = CreateUnitConversionErrors[keyof CreateUnitConversionErrors];
+
+export type CreateUnitConversionResponses = {
+    /**
+     * Created
+     */
+    201: ConversionResponse;
+};
+
+export type CreateUnitConversionResponse = CreateUnitConversionResponses[keyof CreateUnitConversionResponses];
+
+export type ResolveUnitConversionData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The amount in the unit from; at most 11 digits before and 4 after the decimal point.
+         */
+        amount: number;
+        /**
+         * The unit of the amount: its id (digits only) or its abbreviation.
+         */
+        from: string;
+        /**
+         * The unit to convert to: its id (digits only) or its abbreviation.
+         */
+        to: string;
+        /**
+         * The product the amount is of; absent: only global conversions count.
+         */
+        productId?: number | null;
+        /**
+         * The code of the package the amount is of; alone it implies its product.
+         */
+        barcode?: string | null;
+    };
+    url: '/api/v1/unit-conversions/resolve';
+};
+
+export type ResolveUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ResolveUnitConversionError = ResolveUnitConversionErrors[keyof ResolveUnitConversionErrors];
+
+export type ResolveUnitConversionResponses = {
+    /**
+     * OK
+     */
+    200: ConversionResolutionResponse;
+};
+
+export type ResolveUnitConversionResponse = ResolveUnitConversionResponses[keyof ResolveUnitConversionResponses];
+
+export type DeleteUnitConversionData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/unit-conversions/{id}';
+};
+
+export type DeleteUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteUnitConversionError = DeleteUnitConversionErrors[keyof DeleteUnitConversionErrors];
+
+export type DeleteUnitConversionResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteUnitConversionResponse = DeleteUnitConversionResponses[keyof DeleteUnitConversionResponses];
+
+export type GetUnitConversionData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/unit-conversions/{id}';
+};
+
+export type GetUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetUnitConversionError = GetUnitConversionErrors[keyof GetUnitConversionErrors];
+
+export type GetUnitConversionResponses = {
+    /**
+     * OK
+     */
+    200: ConversionResponse;
+};
+
+export type GetUnitConversionResponse = GetUnitConversionResponses[keyof GetUnitConversionResponses];
+
+export type UpdateUnitConversionData = {
+    body: ConversionUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/unit-conversions/{id}';
+};
+
+export type UpdateUnitConversionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateUnitConversionError = UpdateUnitConversionErrors[keyof UpdateUnitConversionErrors];
+
+export type UpdateUnitConversionResponses = {
+    /**
+     * OK
+     */
+    200: ConversionResponse;
+};
+
+export type UpdateUnitConversionResponse = UpdateUnitConversionResponses[keyof UpdateUnitConversionResponses];
+
+export type ListUnitsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 0-based page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        size?: number;
+        /**
+         * Sort order field,asc|desc; repeatable.
+         */
+        sort?: Array<string>;
+        /**
+         * Part of the name or the abbreviation, ignoring case and accents.
+         */
+        q?: string | null;
+        /**
+         * Only active or only inactive units.
+         */
+        active?: boolean | null;
+        /**
+         * Only units of this kind.
+         */
+        kind?: 'WEIGHT' | 'VOLUME' | 'COUNT' | 'PACKAGE' | 'KITCHEN';
+    };
+    url: '/api/v1/units';
+};
+
+export type ListUnitsErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListUnitsError = ListUnitsErrors[keyof ListUnitsErrors];
+
+export type ListUnitsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseUnitResponse;
+};
+
+export type ListUnitsResponse = ListUnitsResponses[keyof ListUnitsResponses];
+
+export type CreateUnitData = {
+    body: UnitCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/units';
+};
+
+export type CreateUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type CreateUnitError = CreateUnitErrors[keyof CreateUnitErrors];
+
+export type CreateUnitResponses = {
+    /**
+     * Created
+     */
+    201: UnitResponse;
+};
+
+export type CreateUnitResponse = CreateUnitResponses[keyof CreateUnitResponses];
+
+export type DeleteUnitData = {
+    body?: never;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: {
+        /**
+         * The version read; alternatively as If-Match header.
+         */
+        version?: number | null;
+    };
+    url: '/api/v1/units/{id}';
+};
+
+export type DeleteUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type DeleteUnitError = DeleteUnitErrors[keyof DeleteUnitErrors];
+
+export type DeleteUnitResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteUnitResponse = DeleteUnitResponses[keyof DeleteUnitResponses];
+
+export type GetUnitData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/units/{id}';
+};
+
+export type GetUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type GetUnitError = GetUnitErrors[keyof GetUnitErrors];
+
+export type GetUnitResponses = {
+    /**
+     * OK
+     */
+    200: UnitResponse;
+};
+
+export type GetUnitResponse = GetUnitResponses[keyof GetUnitResponses];
+
+export type UpdateUnitData = {
+    body: UnitUpdateRequest;
+    headers?: {
+        'If-Match'?: string | null;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/units/{id}';
+};
+
+export type UpdateUnitErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type UpdateUnitError = UpdateUnitErrors[keyof UpdateUnitErrors];
+
+export type UpdateUnitResponses = {
+    /**
+     * OK
+     */
+    200: UnitResponse;
+};
+
+export type UpdateUnitResponse = UpdateUnitResponses[keyof UpdateUnitResponses];
+
 export type ListUsersData = {
     body?: never;
     path?: never;
@@ -2103,6 +7090,10 @@ export type ListUsersData = {
          * Only active (true) or only inactive (false) users.
          */
         active?: boolean | null;
+        /**
+         * Only users holding at least one of these roles (W24.1); repeatable (roleId=2&roleId=5). An unknown id matches nobody.
+         */
+        roleId?: Array<number> | null;
     };
     url: '/api/v1/users';
 };

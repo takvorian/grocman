@@ -4,6 +4,7 @@ import {
 } from 'vue';
 import { ErrorCode, isApiError, requestTimeout, type ApiError } from '@/api';
 import { developerLog } from '@/shared/composables/developerLog';
+import { latestRun } from '@/shared/composables/latestRun';
 import { dateIn, installationTimeZone } from '@/shared/format';
 import { useText, type TextKey } from '@/shared/i18n';
 import type { MenuEntry } from '@/shared/ui';
@@ -13,8 +14,9 @@ import {
   copyFilterValue, effectiveFilterValue, isEmptyFilterValue, type ChoiceFilter, type FilterDefinitions,
   type FilterValues, type MultiChoiceFilter,
 } from './filters';
-import { createViewMemory } from './viewMemory';
-import { decodeView, encodeSort, encodeView, type SortOrder } from './viewState';
+import { comparisonKey } from './comparisonKey';
+import { createViewMemory, fitsViewMemory } from './viewMemory';
+import { decodeView, encodeSort, encodeView, type ColumnSet, type SortOrder } from './viewState';
 
 /** One page of a list as the API answers it (API-C-4). */
 export interface Page<Row> {
@@ -70,11 +72,27 @@ export interface ListViewOptions<Row, F extends FilterDefinitions, S extends str
    * permission gained or lost while the page is open.
    */
   showRowActions?(): boolean;
+  /** Blocks the menus of `rowActions` visibly while a change of the records runs (`RecordActions.busy`). */
+  rowActionsDisabled?(): boolean;
+  /**
+   * The name of a row for its action menu ("Actions for <name>"), when the first column alone does not name it (the
+   * two sides of a conversion). Default: the text of the first column.
+   */
+  rowName?(row: Row): string;
+  /** The row whose record the page shows beside the list: it is highlighted; read reactively. */
+  isSelected?(row: Row): boolean;
+  /** For a list that shares the width with a panel beside it: narrower cells, column heads wrap. Default: `false`. */
+  compact?: boolean;
   /** A stable key of a row (its id). */
   rowKey: (row: Row) => string | number;
   /** The order before the user chooses one; its field is the `sortField` of a column (checked by type). */
   defaultSort?: SortOrder<NoInfer<S>>;
   filters?: F;
+  /**
+   * Whether the filters are remembered (default: yes). Not for a table that stands for something else on its page, or
+   * the next record would open with a part of it (the prices of a product).
+   */
+  rememberFilters?: boolean;
   /** The label of the search field; without it the list has no search. */
   search?: TextKey;
   /** Page sizes offered; the first is the default. */
@@ -106,7 +124,10 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   readonly narrowed: ComputedRef<boolean>;
   readonly filtersSet: ComputedRef<boolean>;
   readonly status: Readonly<Ref<ListStatus>>;
-  /** The server refused the request (4xx): its `detail`, shown instead of the general failure text. */
+  /**
+   * The server refused the request (4xx): its `detail`, shown instead of the general failure text; `undefined` while
+   * the page is in another language than the detail (Q-I18N-3).
+   */
   readonly failure: Readonly<Ref<string | undefined>>;
   /** A request is running (the rows shown may be those of the previous state until it answers). */
   readonly loading: Readonly<Ref<boolean>>;
@@ -119,13 +140,26 @@ export interface ListView<Row, F extends FilterDefinitions, S extends string = s
   dismissRememberFailure(): void;
   isVisible(key: string): boolean;
   setVisible(key: string, visible: boolean): void;
+  /** Shows exactly these columns and those that cannot be hidden (W06.1). */
+  showColumns(keys: readonly string[]): void;
+  /** W06.1: the choices of columns the user has named, remembered with the list (`<ColumnSets>`). */
+  readonly columnSets: Readonly<Ref<readonly ColumnSet[]>>;
+  /**
+   * Remembers the columns shown now under a name; a set of the same name is replaced. `false`: the remembered state
+   * would be larger than the server stores, nothing was changed.
+   */
+  saveColumnSet(name: string): boolean;
+  removeColumnSet(name: string): void;
   sortBy(field: S): void;
   setPage(page: number): void;
   setSize(size: number): void;
   setSearch(text: string): void;
   setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void;
   resetFilters(): void;
-  /** Loads the current page again (after a change elsewhere), or the first page with `toFirstPage` (after creating). */
+  /**
+   * Loads the current page again (after a change elsewhere), or the first page with `toFirstPage` (after creating).
+   * Done when the list shows the current rows, also when a later load overtook this one.
+   */
   reload(options?: { toFirstPage?: boolean }): Promise<void>;
   /**
    * W00.6: downloads every row matching the state at the start (at most {@link EXPORT_ROW_LIMIT}, else a message
@@ -199,8 +233,10 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   const search = ref('');
   const filters = reactive(emptyFilters(definitions)) as FilterValues<F>;
   const columnChoice = ref<Record<string, boolean>>({});
+  const columnSets = shallowRef<readonly ColumnSet[]>([]);
   const status = ref<ListStatus>('starting');
-  const failure = ref<string>();
+  /** The server's reason and its language, the page's when the request was sent (Q-I18N-3). */
+  const failure = shallowRef<{ detail: string; language: string }>();
   /** The state shown comes from the remembered view and the user has not changed it yet. */
   let fromMemory = false;
   /**
@@ -248,22 +284,21 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     };
   }
 
-  // Loading: only the answer to the latest request is shown; an outdated request is cancelled.
-  let sequence = 0;
+  // Loading: only the answer to the latest request is shown; an outdated request is cancelled, and who waits for it
+  // waits for the latest one: `reload()` is done when the list shows the current rows.
   let controller: AbortController | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  async function load(): Promise<void> {
+  const load = latestRun(async (isLatest) => {
     clearTimeout(searchTimer);
     controller?.abort();
     const own = new AbortController();
     controller = own;
-    sequence += 1;
-    const current = sequence;
     loading.value = true;
+    const language = locale.value;
     try {
       const result = await options.load(query(), own.signal);
-      if (current !== sequence) {
+      if (!isLatest()) {
         return;
       }
       if (result.content.length === 0 && result.totalElements > 0 && page.value > 0) {
@@ -277,27 +312,27 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       status.value = 'ready';
       failure.value = undefined;
     } catch (error) {
-      if (current !== sequence || isApiError(error, ErrorCode.ABORTED)) {
+      if (!isLatest() || isApiError(error, ErrorCode.ABORTED)) {
         return;
       }
       if (!isApiError(error)) {
         status.value = 'error';
         throw error;
       }
-      await failed(error);
+      await failed(error, language);
     } finally {
-      if (current === sequence) {
+      if (isLatest()) {
         loading.value = false;
       }
     }
-  }
+  });
 
   /**
    * A refused request (4xx with a problem) shows the server's detail. If it was a 400 and carried a remembered state
    * (a sort field or filter value the server no longer takes), the list falls back to its defaults once, loads them
    * and overwrites the remembered view, so the next visit does not fail again.
    */
-  async function failed(error: ApiError): Promise<void> {
+  async function failed(error: ApiError, language: string): Promise<void> {
     if (!isRefused(error)) {
       status.value = 'error';
       failure.value = undefined;
@@ -314,7 +349,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
       return;
     }
     status.value = 'error';
-    failure.value = error.detail;
+    failure.value = { detail: error.detail, language };
   }
 
   function applyDefaults(): void {
@@ -325,15 +360,20 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
   }
 
   function remember(): void {
-    memory.save(encodeView({
+    memory.save(encoded(columnSets.value));
+  }
+
+  function encoded(sets: readonly ColumnSet[]): Record<string, unknown> {
+    return encodeView({
       sort: sort.value,
       size: size.value === pageSizes[0] ? undefined : size.value,
       columns: { ...columnChoice.value },
-      filters: Object.fromEntries(Object.entries(definitions)
+      filters: options.rememberFilters === false ? {} : Object.fromEntries(Object.entries(definitions)
         .map(([key, filter]) => [key, filter, effectiveFilterValue(filter, filters[key])] as const)
         .filter(([, filter, value]) => !isEmptyFilterValue(filter, value))
         .map(([key, , value]) => [key, value])),
-    }));
+      columnSets: sets,
+    });
   }
 
   /** A change of what the list shows: back to the first page, load, remember. */
@@ -378,7 +418,10 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
     const columns = Object.entries(remembered.columns).filter(([key]) => untouched(`column:${key}`));
     columnChoice.value = { ...Object.fromEntries(columns), ...columnChoice.value };
-    const restored = Object.entries(remembered.filters).filter(([key]) => untouched(`filter:${key}`));
+    if (untouched('columnSets')) {
+      columnSets.value = remembered.columnSets ?? [];
+    }
+    const restored = Object.entries(options.rememberFilters === false ? {} : remembered.filters).filter(([key]) => untouched(`filter:${key}`));
     for (const [key, value] of restored) {
       (filters as Record<string, unknown>)[key] = value;
     }
@@ -489,6 +532,38 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     }
   }
 
+  function showColumns(keys: readonly string[]): void {
+    const hideable = allColumns.value.filter((column) => column.hideable !== false);
+    columnChoice.value = Object.fromEntries(hideable
+      .filter((column) => keys.includes(column.key) === (column.hiddenByDefault === true))
+      .map((column) => [column.key, keys.includes(column.key)]));
+    hideable.forEach(({ key }) => touched.add(`column:${key}`));
+    if (!restoring) {
+      remember();
+    }
+  }
+
+  function setColumnSets(sets: readonly ColumnSet[]): void {
+    columnSets.value = sets;
+    touched.add('columnSets');
+    if (!restoring) {
+      remember();
+    }
+  }
+
+  function otherSets(name: string): readonly ColumnSet[] {
+    return columnSets.value.filter((set) => comparisonKey(set.name) !== comparisonKey(name));
+  }
+
+  function saveColumnSet(name: string): boolean {
+    const sets = [...otherSets(name), { name, columns: visibleColumns.value.map(({ key }) => key) }];
+    if (!fitsViewMemory(encoded(sets))) {
+      return false;
+    }
+    setColumnSets(sets);
+    return true;
+  }
+
   function setFilter<K extends keyof F & string>(key: K, value: FilterValues<F>[K]): void {
     touched.add(`filter:${key}`);
     (filters as Record<string, unknown>)[key] = copyFilterValue(value);
@@ -589,7 +664,7 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     narrowed,
     filtersSet,
     status: readonly(status),
-    failure: readonly(failure),
+    failure: computed(() => (failure.value?.language === locale.value ? failure.value.detail : undefined)),
     loading: readonly(loading),
     columns: allColumns,
     visibleColumns,
@@ -600,6 +675,10 @@ export function useListView<Row, F extends FilterDefinitions = Record<string, ne
     },
     isVisible,
     setVisible,
+    showColumns,
+    columnSets: readonly(columnSets),
+    saveColumnSet,
+    removeColumnSet: (name) => setColumnSets(otherSets(name)),
     sortBy,
     setPage(next) {
       fromMemory = false;

@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PutViewData, PutViewErrors, PutViewResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TextsData, TextsErrors, TextsResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
+import type { AddToPrintListData, AddToPrintListErrors, AddToPrintListResponses, ChangeMySettingsData, ChangeMySettingsErrors, ChangeMySettingsResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeSettingsData, ChangeSettingsErrors, ChangeSettingsResponses, ClearPrintListData, ClearPrintListErrors, ClearPrintListResponses, CopyProductTransitionData, CopyProductTransitionErrors, CopyProductTransitionResponses, CreateActionData, CreateActionErrors, CreateActionResponses, CreateBarcodeProviderData, CreateBarcodeProviderErrors, CreateBarcodeProviderResponses, CreateContainerTypeData, CreateContainerTypeErrors, CreateContainerTypeResponses, CreateKeyData, CreateKeyErrors, CreateKeyResponses, CreateKeyTypeData, CreateKeyTypeErrors, CreateKeyTypeResponses, CreateLabelFormatData, CreateLabelFormatErrors, CreateLabelFormatResponses, CreateLanguageData, CreateLanguageErrors, CreateLanguageResponses, CreateLocationData, CreateLocationErrors, CreateLocationResponses, CreateOwnTokenData, CreateOwnTokenErrors, CreateOwnTokenResponses, CreatePairingCodeData, CreatePairingCodeErrors, CreatePairingCodeResponses, CreateProductBarcodeData, CreateProductBarcodeErrors, CreateProductBarcodeResponses, CreateProductData, CreateProductErrors, CreateProductGroupData, CreateProductGroupErrors, CreateProductGroupResponses, CreateProductPriceData, CreateProductPriceErrors, CreateProductPriceResponses, CreateProductResponses, CreateProductTransitionData, CreateProductTransitionErrors, CreateProductTransitionResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStoreData, CreateStoreErrors, CreateStoreResponses, CreateUnitConversionData, CreateUnitConversionErrors, CreateUnitConversionResponses, CreateUnitData, CreateUnitErrors, CreateUnitResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateUserTokenData, CreateUserTokenErrors, CreateUserTokenResponses, DeleteActionData, DeleteActionErrors, DeleteActionResponses, DeleteBarcodeProviderData, DeleteBarcodeProviderErrors, DeleteBarcodeProviderResponses, DeleteContainerTypeData, DeleteContainerTypeErrors, DeleteContainerTypeResponses, DeleteKeyData, DeleteKeyErrors, DeleteKeyResponses, DeleteKeyTypeData, DeleteKeyTypeErrors, DeleteKeyTypeResponses, DeleteLabelFormatData, DeleteLabelFormatErrors, DeleteLabelFormatResponses, DeleteLanguageData, DeleteLanguageErrors, DeleteLanguageResponses, DeleteLocationData, DeleteLocationErrors, DeleteLocationResponses, DeleteProductBarcodeData, DeleteProductBarcodeErrors, DeleteProductBarcodeResponses, DeleteProductData, DeleteProductErrors, DeleteProductGroupData, DeleteProductGroupErrors, DeleteProductGroupResponses, DeleteProductPriceData, DeleteProductPriceErrors, DeleteProductPriceResponses, DeleteProductResponses, DeleteProductTransitionData, DeleteProductTransitionErrors, DeleteProductTransitionResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStoreData, DeleteStoreErrors, DeleteStoreResponses, DeleteUnitConversionData, DeleteUnitConversionErrors, DeleteUnitConversionResponses, DeleteUnitData, DeleteUnitErrors, DeleteUnitResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DeleteViewData, DeleteViewErrors, DeleteViewResponses, DownloadData, DownloadErrors, DownloadResponses, ExportProductsData, ExportProductsErrors, ExportProductsResponses, ExportTextsData, ExportTextsErrors, ExportTextsResponses, FindBarcodeData, FindBarcodeErrors, FindBarcodeResponses, GetActionData, GetActionErrors, GetActionResponses, GetBarcodeProviderData, GetBarcodeProviderErrors, GetBarcodeProviderResponses, GetContainerTypeData, GetContainerTypeErrors, GetContainerTypeResponses, GetKeyData, GetKeyErrors, GetKeyResponses, GetKeyTypeData, GetKeyTypeErrors, GetKeyTypeResponses, GetLabelFormatData, GetLabelFormatErrors, GetLabelFormatResponses, GetLabelFormatTestPageData, GetLabelFormatTestPageErrors, GetLabelFormatTestPageResponses, GetLocationData, GetLocationErrors, GetLocationResponses, GetMySettingsData, GetMySettingsErrors, GetMySettingsResponses, GetPrintListData, GetPrintListErrors, GetPrintListResponses, GetProductBarcodeData, GetProductBarcodeErrors, GetProductBarcodeResponses, GetProductData, GetProductErrors, GetProductGroupData, GetProductGroupErrors, GetProductGroupOrderData, GetProductGroupOrderErrors, GetProductGroupOrderResponses, GetProductGroupResponses, GetProductNutritionData, GetProductNutritionErrors, GetProductNutritionResponses, GetProductPriceData, GetProductPriceErrors, GetProductPriceHistoryData, GetProductPriceHistoryErrors, GetProductPriceHistoryResponses, GetProductPriceResponses, GetProductQrCodeData, GetProductQrCodeErrors, GetProductQrCodeResponses, GetProductResponses, GetProductTransitionData, GetProductTransitionErrors, GetProductTransitionResponses, GetRoleData, GetRoleErrors, GetRoleResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStoreData, GetStoreErrors, GetStoreResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetUnitConversionData, GetUnitConversionErrors, GetUnitConversionResponses, GetUnitData, GetUnitErrors, GetUnitResponses, GetUserData, GetUserErrors, GetUserResponses, GetViewData, GetViewErrors, GetViewResponses, ImportProductsData, ImportProductsErrors, ImportProductsResponses, ImportTextsData, ImportTextsErrors, ImportTextsResponses, IssueTokenData, IssueTokenErrors, IssueTokenResponses, LanguageData, LanguageErrors, LanguageProgressData, LanguageProgressErrors, LanguageProgressResponses, LanguageResponses, LanguagesData, LanguagesErrors, LanguagesResponses, ListActionsData, ListActionsErrors, ListActionsResponses, ListBarcodeProvidersData, ListBarcodeProvidersErrors, ListBarcodeProvidersResponses, ListBookingTypesData, ListBookingTypesErrors, ListBookingTypesResponses, ListContainerTypesData, ListContainerTypesErrors, ListContainerTypesResponses, ListKeysData, ListKeysErrors, ListKeysResponses, ListKeyTypesData, ListKeyTypesErrors, ListKeyTypesResponses, ListLabelFormatsData, ListLabelFormatsErrors, ListLabelFormatsResponses, ListLocationsData, ListLocationsErrors, ListLocationsResponses, ListLookupSourcesData, ListLookupSourcesErrors, ListLookupSourcesResponses, ListOwnTokensData, ListOwnTokensErrors, ListOwnTokensResponses, ListPermissionsData, ListPermissionsErrors, ListPermissionsResponses, ListProductBarcodesData, ListProductBarcodesErrors, ListProductBarcodesResponses, ListProductGroupsData, ListProductGroupsErrors, ListProductGroupsResponses, ListProductsData, ListProductsErrors, ListProductsResponses, ListProductTransitionsData, ListProductTransitionsErrors, ListProductTransitionsResponses, ListRolesData, ListRolesErrors, ListRolesResponses, ListStatesData, ListStatesErrors, ListStatesResponses, ListStoresData, ListStoresErrors, ListStoresResponses, ListTextAreasData, ListTextAreasErrors, ListTextAreasResponses, ListTextsData, ListTextsErrors, ListTextsResponses, ListUnitConversionsData, ListUnitConversionsErrors, ListUnitConversionsResponses, ListUnitsData, ListUnitsErrors, ListUnitsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, ListUserTokensData, ListUserTokensErrors, ListUserTokensResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, LookUpBarcodeData, LookUpBarcodeErrors, LookUpBarcodeResponses, MaintainedLanguagesData, MaintainedLanguagesErrors, MaintainedLanguagesResponses, MeData, MeErrors, MeResponses, MetadataData, MetadataErrors, MetadataResponses, PatchProductPriceData, PatchProductPriceErrors, PatchProductPriceResponses, PatchProductsData, PatchProductsErrors, PatchProductsResponses, PrintLabelsData, PrintLabelsErrors, PrintLabelsResponses, PutViewData, PutViewErrors, PutViewResponses, RecordLookupSourceData, RecordLookupSourceErrors, RecordLookupSourceResponses, RedeemPairingCodeData, RedeemPairingCodeErrors, RedeemPairingCodeResponses, RemoveFromPrintListData, RemoveFromPrintListErrors, RemoveFromPrintListResponses, RemoveProductPictureData, RemoveProductPictureErrors, RemoveProductPictureResponses, RemoveStoreLogoData, RemoveStoreLogoErrors, RemoveStoreLogoResponses, RemoveUserPasswordData, RemoveUserPasswordErrors, RemoveUserPasswordResponses, ReorderBarcodeProvidersData, ReorderBarcodeProvidersErrors, ReorderBarcodeProvidersResponses, ReorderContainerTypesData, ReorderContainerTypesErrors, ReorderContainerTypesResponses, ReorderKeysData, ReorderKeysErrors, ReorderKeysResponses, ReorderLocationsData, ReorderLocationsErrors, ReorderLocationsResponses, ReorderStoresData, ReorderStoresErrors, ReorderStoresResponses, ReplaceProductPictureData, ReplaceProductPictureErrors, ReplaceProductPictureResponses, ReplaceStoreLogoData, ReplaceStoreLogoErrors, ReplaceStoreLogoResponses, ResetProductGroupOrderData, ResetProductGroupOrderErrors, ResetProductGroupOrderResponses, ResetTextsData, ResetTextsErrors, ResetTextsResponses, ResolveScanData, ResolveScanErrors, ResolveScanResponses, ResolveUnitConversionData, ResolveUnitConversionErrors, ResolveUnitConversionResponses, RevokeOwnTokenData, RevokeOwnTokenErrors, RevokeOwnTokenResponses, RevokeUserTokenData, RevokeUserTokenErrors, RevokeUserTokenResponses, SaveProductGroupOrderData, SaveProductGroupOrderErrors, SaveProductGroupOrderResponses, SaveTextsData, SaveTextsErrors, SaveTextsResponses, SetUserPasswordData, SetUserPasswordErrors, SetUserPasswordResponses, TakeLookupPictureData, TakeLookupPictureErrors, TakeLookupPictureResponses, TestBarcodeProviderData, TestBarcodeProviderErrors, TestBarcodeProviderResponses, TextsData, TextsErrors, TextsResponses, UpdateActionData, UpdateActionErrors, UpdateActionResponses, UpdateBarcodeProviderData, UpdateBarcodeProviderErrors, UpdateBarcodeProviderResponses, UpdateContainerTypeData, UpdateContainerTypeErrors, UpdateContainerTypeResponses, UpdateKeyData, UpdateKeyErrors, UpdateKeyResponses, UpdateKeyTypeData, UpdateKeyTypeErrors, UpdateKeyTypeResponses, UpdateLabelFormatData, UpdateLabelFormatErrors, UpdateLabelFormatResponses, UpdateLanguageData, UpdateLanguageErrors, UpdateLanguageResponses, UpdateLocationData, UpdateLocationErrors, UpdateLocationResponses, UpdatePrintListEntryData, UpdatePrintListEntryErrors, UpdatePrintListEntryResponses, UpdateProductBarcodeData, UpdateProductBarcodeErrors, UpdateProductBarcodeResponses, UpdateProductData, UpdateProductErrors, UpdateProductGroupData, UpdateProductGroupErrors, UpdateProductGroupResponses, UpdateProductResponses, UpdateProductTransitionData, UpdateProductTransitionErrors, UpdateProductTransitionResponses, UpdateProfileData, UpdateProfileErrors, UpdateProfileResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStoreData, UpdateStoreErrors, UpdateStoreResponses, UpdateUnitConversionData, UpdateUnitConversionErrors, UpdateUnitConversionResponses, UpdateUnitData, UpdateUnitErrors, UpdateUnitResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UploadData, UploadErrors, UploadResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,99 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Actions with their use counts
+ *
+ * Without sort parameter by name.
+ */
+export const listActions = <ThrowOnError extends boolean = false>(options?: Options<ListActionsData, ThrowOnError>): RequestResult<ListActionsResponses, ListActionsErrors, ThrowOnError> => (options?.client ?? client).get<ListActionsResponses, ListActionsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/actions',
+    ...options
+});
+
+/**
+ * Add an action
+ *
+ * 409 NAME_NOT_UNIQUE.
+ */
+export const createAction = <ThrowOnError extends boolean = false>(options: Options<CreateActionData, ThrowOnError>): RequestResult<CreateActionResponses, CreateActionErrors, ThrowOnError> => (options.client ?? client).post<CreateActionResponses, CreateActionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/actions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete an action that nothing uses
+ *
+ * 409 ACTION_IN_USE when transitions use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteAction = <ThrowOnError extends boolean = false>(options: Options<DeleteActionData, ThrowOnError>): RequestResult<DeleteActionResponses, DeleteActionErrors, ThrowOnError> => (options.client ?? client).delete<DeleteActionResponses, DeleteActionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/actions/{id}',
+    ...options
+});
+
+/**
+ * One action
+ */
+export const getAction = <ThrowOnError extends boolean = false>(options: Options<GetActionData, ThrowOnError>): RequestResult<GetActionResponses, GetActionErrors, ThrowOnError> => (options.client ?? client).get<GetActionResponses, GetActionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/actions/{id}',
+    ...options
+});
+
+/**
+ * Replace name, symbol, proposed state and active flag
+ *
+ * Deactivate an action in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateAction = <ThrowOnError extends boolean = false>(options: Options<UpdateActionData, ThrowOnError>): RequestResult<UpdateActionResponses, UpdateActionErrors, ThrowOnError> => (options.client ?? client).put<UpdateActionResponses, UpdateActionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/actions/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Sign in with user name and password; starts a web session (cookie GROCMAN_SESSION)
@@ -92,6 +185,175 @@ export const issueToken = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
+ * What is behind a barcode
+ *
+ * First the own products (KNOWN), then the active barcode services one after the other. Creates nothing. Can take as long as the time limits of the services together. Services that fail are part of the answer (attempts). 400 REQUIRED, BARCODE_INVALID or BARCODE_IS_LABEL on code for a text no barcode can be.
+ */
+export const lookUpBarcode = <ThrowOnError extends boolean = false>(options: Options<LookUpBarcodeData, ThrowOnError>): RequestResult<LookUpBarcodeResponses, LookUpBarcodeErrors, ThrowOnError> => (options.client ?? client).get<LookUpBarcodeResponses, LookUpBarcodeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/barcode-lookup/{code}',
+    ...options
+});
+
+/**
+ * The barcode services in the order they are asked
+ *
+ * Always all of them on one page.
+ */
+export const listBarcodeProviders = <ThrowOnError extends boolean = false>(options?: Options<ListBarcodeProvidersData, ThrowOnError>): RequestResult<ListBarcodeProvidersResponses, ListBarcodeProvidersErrors, ThrowOnError> => (options?.client ?? client).get<ListBarcodeProvidersResponses, ListBarcodeProvidersErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/barcode-providers',
+    ...options
+});
+
+/**
+ * Add a configured barcode service, asked last
+ *
+ * Any service that answers a GET with JSON. 400 VALIDATION_FAILED names the fields: SERVICE_ADDRESS_INVALID, BARCODE_PLACEHOLDER_MISSING, HEADER_NAME_INVALID, NOT_PRINTABLE_ASCII, JSON_PATH_INVALID, DUPLICATE, REQUIRED. 409 NAME_NOT_UNIQUE.
+ */
+export const createBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<CreateBarcodeProviderData, ThrowOnError>): RequestResult<CreateBarcodeProviderResponses, CreateBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).post<CreateBarcodeProviderResponses, CreateBarcodeProviderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set the order in which the services are asked
+ *
+ * The list names every service exactly once with the version read. 400 DUPLICATE; 409 ORDER_MISMATCH when it does not name exactly the current services (reload), 409 CONCURRENT_MODIFICATION. Returns all services in the new order.
+ */
+export const reorderBarcodeProviders = <ThrowOnError extends boolean = false>(options: Options<ReorderBarcodeProvidersData, ThrowOnError>): RequestResult<ReorderBarcodeProvidersResponses, ReorderBarcodeProvidersErrors, ThrowOnError> => (options.client ?? client).put<ReorderBarcodeProvidersResponses, ReorderBarcodeProvidersErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers/order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a configured barcode service
+ *
+ * 422 BARCODE_PROVIDER_NOT_DELETABLE for a shipped service: deactivate it instead. 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<DeleteBarcodeProviderData, ThrowOnError>): RequestResult<DeleteBarcodeProviderResponses, DeleteBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).delete<DeleteBarcodeProviderResponses, DeleteBarcodeProviderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers/{id}',
+    ...options
+});
+
+/**
+ * One barcode service
+ */
+export const getBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<GetBarcodeProviderData, ThrowOnError>): RequestResult<GetBarcodeProviderResponses, GetBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).get<GetBarcodeProviderResponses, GetBarcodeProviderErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/barcode-providers/{id}',
+    ...options
+});
+
+/**
+ * Replace the settings of a barcode service
+ *
+ * Secrets that are not sent stay; SECRET_REENTER on them when the address leads to another server. PROVIDER_VALUE_FIXED on a value a shipped service does not let change. 400 VALIDATION_FAILED names the fields: SERVICE_ADDRESS_INVALID, BARCODE_PLACEHOLDER_MISSING, HEADER_NAME_INVALID, NOT_PRINTABLE_ASCII, JSON_PATH_INVALID, DUPLICATE, REQUIRED. 409 NAME_NOT_UNIQUE. 409 CONCURRENT_MODIFICATION.
+ */
+export const updateBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<UpdateBarcodeProviderData, ThrowOnError>): RequestResult<UpdateBarcodeProviderResponses, UpdateBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).put<UpdateBarcodeProviderResponses, UpdateBarcodeProviderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Ask one service and show its raw answer
+ *
+ * With the stored settings, also when it is inactive; never from the cache. A failure of the service is part of the answer (result FAILED). 400 BARCODE_NOT_SEARCHABLE unless the barcode is an EAN-8, UPC-A, EAN-13 or GTIN-14 with the right check digit.
+ */
+export const testBarcodeProvider = <ThrowOnError extends boolean = false>(options: Options<TestBarcodeProviderData, ThrowOnError>): RequestResult<TestBarcodeProviderResponses, TestBarcodeProviderErrors, ThrowOnError> => (options.client ?? client).post<TestBarcodeProviderResponses, TestBarcodeProviderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/barcode-providers/{id}/test',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The product and the content of the package with this barcode
+ *
+ * 404 BARCODE_NOT_FOUND when no product has it. An inactive product is found. A client checks the text against the rule of the parameter first and percent-encodes it (a full stop stays as it is). Other texts are no barcodes and may not even reach this operation: /, \, ;, %, control characters, a lone full stop or an overlong text are answered by the web server with 400 or 414, without this code and partly without problem details. Those that do reach it are 404 BARCODE_NOT_FOUND too.
+ */
+export const findBarcode = <ThrowOnError extends boolean = false>(options: Options<FindBarcodeData, ThrowOnError>): RequestResult<FindBarcodeResponses, FindBarcodeErrors, ThrowOnError> => (options.client ?? client).get<FindBarcodeResponses, FindBarcodeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/barcodes/{code}',
+    ...options
+});
+
+/**
  * All booking types in one page
  *
  * Per booking type its key type (null: free for a key type, W22.3), whether a key is required, and the active keys in order with the default marked: everything a booking dialog needs. The list is fixed and short, so it is not paged.
@@ -104,6 +366,122 @@ export const listBookingTypes = <ThrowOnError extends boolean = false>(options?:
         }, { scheme: 'bearer', type: 'http' }],
     url: '/api/v1/booking-types',
     ...options
+});
+
+/**
+ * Container types, active or not, with their use count
+ *
+ * Without sort parameter in their order (sortOrder); equal positions (two container types created at the same moment) by id, like every sort.
+ */
+export const listContainerTypes = <ThrowOnError extends boolean = false>(options?: Options<ListContainerTypesData, ThrowOnError>): RequestResult<ListContainerTypesResponses, ListContainerTypesErrors, ThrowOnError> => (options?.client ?? client).get<ListContainerTypesResponses, ListContainerTypesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/container-types',
+    ...options
+});
+
+/**
+ * Add a container type at the end of the order
+ *
+ * 400 CAPACITY_INCOMPLETE when only one of capacity amount and unit is given, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE.
+ */
+export const createContainerType = <ThrowOnError extends boolean = false>(options: Options<CreateContainerTypeData, ThrowOnError>): RequestResult<CreateContainerTypeResponses, CreateContainerTypeErrors, ThrowOnError> => (options.client ?? client).post<CreateContainerTypeResponses, CreateContainerTypeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/container-types',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set the order of all container types
+ *
+ * 400 DUPLICATE on containerTypes when the list names one twice, 409 ORDER_MISMATCH when the list does not name exactly the current container types, 409 CONCURRENT_MODIFICATION when one was changed since it was read. Returns all container types in the new order.
+ */
+export const reorderContainerTypes = <ThrowOnError extends boolean = false>(options: Options<ReorderContainerTypesData, ThrowOnError>): RequestResult<ReorderContainerTypesResponses, ReorderContainerTypesErrors, ThrowOnError> => (options.client ?? client).put<ReorderContainerTypesResponses, ReorderContainerTypesErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/container-types/order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a container type that is not in use
+ *
+ * 409 CONTAINER_TYPE_IN_USE when stock entries or products use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteContainerType = <ThrowOnError extends boolean = false>(options: Options<DeleteContainerTypeData, ThrowOnError>): RequestResult<DeleteContainerTypeResponses, DeleteContainerTypeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteContainerTypeResponses, DeleteContainerTypeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/container-types/{id}',
+    ...options
+});
+
+/**
+ * One container type
+ */
+export const getContainerType = <ThrowOnError extends boolean = false>(options: Options<GetContainerTypeData, ThrowOnError>): RequestResult<GetContainerTypeResponses, GetContainerTypeErrors, ThrowOnError> => (options.client ?? client).get<GetContainerTypeResponses, GetContainerTypeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/container-types/{id}',
+    ...options
+});
+
+/**
+ * Replace every field of a container type but its position
+ *
+ * Deactivate a container type that is in use instead of deleting it. 400 CAPACITY_INCOMPLETE, UNIT_UNKNOWN; 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateContainerType = <ThrowOnError extends boolean = false>(options: Options<UpdateContainerTypeData, ThrowOnError>): RequestResult<UpdateContainerTypeResponses, UpdateContainerTypeErrors, ThrowOnError> => (options.client ?? client).put<UpdateContainerTypeResponses, UpdateContainerTypeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/container-types/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -157,7 +535,7 @@ export const metadata = <ThrowOnError extends boolean = false>(options: Options<
 /**
  * The active languages
  *
- * Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance. Sortable by code and name.
+ * Public: the sign-in page offers them. No versions; the maintenance list is /i18n/languages/maintenance.
  */
 export const languages = <ThrowOnError extends boolean = false>(options?: Options<LanguagesData, ThrowOnError>): RequestResult<LanguagesResponses, LanguagesErrors, ThrowOnError> => (options?.client ?? client).get<LanguagesResponses, LanguagesErrors, ThrowOnError>({ url: '/api/v1/i18n/languages', ...options });
 
@@ -186,8 +564,6 @@ export const createLanguage = <ThrowOnError extends boolean = false>(options: Op
 
 /**
  * All languages, active or not, with versions (W25.3)
- *
- * Sortable by code and name.
  */
 export const maintainedLanguages = <ThrowOnError extends boolean = false>(options?: Options<MaintainedLanguagesData, ThrowOnError>): RequestResult<MaintainedLanguagesResponses, MaintainedLanguagesErrors, ThrowOnError> => (options?.client ?? client).get<MaintainedLanguagesResponses, MaintainedLanguagesErrors, ThrowOnError>({
     security: [{
@@ -272,7 +648,7 @@ export const updateLanguage = <ThrowOnError extends boolean = false>(options: Op
 /**
  * Text keys with their texts per language (W25.1)
  *
- * Paged by key; sortable only by key. The search ignores case but not accents and looks at the key and the texts of the shown languages; it behaves the same on every database.
+ * Paged by key. The search ignores case but not accents and looks at the key and the texts of the shown languages; it behaves the same on every database.
  */
 export const listTexts = <ThrowOnError extends boolean = false>(options?: Options<ListTextsData, ThrowOnError>): RequestResult<ListTextsResponses, ListTextsErrors, ThrowOnError> => (options?.client ?? client).get<ListTextsResponses, ListTextsErrors, ThrowOnError>({
     security: [{
@@ -287,7 +663,7 @@ export const listTexts = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Save several texts, all or nothing (W25.1, Q-I18N-5)
  *
- * A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, REQUIRED (version), PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).
+ * A missing text is created without version, an existing one needs the version read (409 CONCURRENT_MODIFICATION when outdated, and when a text sent without version exists: someone created it meanwhile). Field errors per entry (texts[i].…): LANGUAGE_UNKNOWN, TEXT_KEY_UNKNOWN, TEXT_DUPLICATE, NOT_BLANK, PLACEHOLDER_MISMATCH, PLACEHOLDERS_NOT_ALLOWED, TEXT_PATTERN_INVALID (a brace outside {n}). Visible at the next load of the texts (W25.5).
  */
 export const saveTexts = <ThrowOnError extends boolean = false>(options: Options<SaveTextsData, ThrowOnError>): RequestResult<SaveTextsResponses, SaveTextsErrors, ThrowOnError> => (options.client ?? client).patch<SaveTextsResponses, SaveTextsErrors, ThrowOnError>({
     security: [
@@ -305,6 +681,21 @@ export const saveTexts = <ThrowOnError extends boolean = false>(options: Options
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * The areas of the text keys with their number of keys (W25.1)
+ *
+ * Every scope.area that has keys, sorted by scope and area; the values the filters scope and area of the text list take. Not paged: there are a few dozen.
+ */
+export const listTextAreas = <ThrowOnError extends boolean = false>(options?: Options<ListTextAreasData, ThrowOnError>): RequestResult<ListTextAreasResponses, ListTextAreasErrors, ThrowOnError> => (options?.client ?? client).get<ListTextAreasResponses, ListTextAreasErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/i18n/texts/areas',
+    ...options
 });
 
 /**
@@ -348,7 +739,7 @@ export const importTexts = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Reset texts to the shipped default (W25.2)
  *
- * A text without shipped default is removed (status MISSING).
+ * A text without shipped default is removed (status MISSING). Every entry needs the version read; 409 CONCURRENT_MODIFICATION when it is outdated or the text no longer exists.
  */
 export const resetTexts = <ThrowOnError extends boolean = false>(options: Options<ResetTextsData, ThrowOnError>): RequestResult<ResetTextsResponses, ResetTextsErrors, ThrowOnError> => (options.client ?? client).post<ResetTextsResponses, ResetTextsErrors, ThrowOnError>({
     security: [
@@ -585,6 +976,352 @@ export const updateKey = <ThrowOnError extends boolean = false>(options: Options
 });
 
 /**
+ * Label formats, shipped and own
+ *
+ * Without sort parameter in the order of their creation.
+ */
+export const listLabelFormats = <ThrowOnError extends boolean = false>(options?: Options<ListLabelFormatsData, ThrowOnError>): RequestResult<ListLabelFormatsResponses, ListLabelFormatsErrors, ThrowOnError> => (options?.client ?? client).get<ListLabelFormatsResponses, ListLabelFormatsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/label-formats',
+    ...options
+});
+
+/**
+ * Add a label format
+ *
+ * To copy a format, send its values with another name. Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label; the width needed for text grows with fontSize, so that the widest character and an ellipsis fit a line), MAX on gapHorizontal or gapVertical (wider or higher than the sheet, also with a single column or row); 409 NAME_NOT_UNIQUE.
+ */
+export const createLabelFormat = <ThrowOnError extends boolean = false>(options: Options<CreateLabelFormatData, ThrowOnError>): RequestResult<CreateLabelFormatResponses, CreateLabelFormatErrors, ThrowOnError> => (options.client ?? client).post<CreateLabelFormatResponses, CreateLabelFormatErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/label-formats',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a label format, also a shipped one
+ *
+ * A deleted shipped format does not come back. If it is the default format (labels.defaultFormatId), there is none from then on. 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteLabelFormat = <ThrowOnError extends boolean = false>(options: Options<DeleteLabelFormatData, ThrowOnError>): RequestResult<DeleteLabelFormatResponses, DeleteLabelFormatErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLabelFormatResponses, DeleteLabelFormatErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/label-formats/{id}',
+    ...options
+});
+
+/**
+ * One label format
+ */
+export const getLabelFormat = <ThrowOnError extends boolean = false>(options: Options<GetLabelFormatData, ThrowOnError>): RequestResult<GetLabelFormatResponses, GetLabelFormatErrors, ThrowOnError> => (options.client ?? client).get<GetLabelFormatResponses, GetLabelFormatErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/label-formats/{id}',
+    ...options
+});
+
+/**
+ * Replace every value of a label format, also of a shipped one
+ *
+ * Lengths in millimetres. 400 VALIDATION_FAILED with LABELS_TOO_WIDE on columns or LABELS_TOO_HIGH on rows (the labels do not fit the sheet), LABEL_TOO_NARROW on labelWidth or LABEL_TOO_LOW on labelHeight (the code with its quiet zone of 4/21 of its size on every side and the text do not fit the label; the width needed for text grows with fontSize, so that the widest character and an ellipsis fit a line), MAX on gapHorizontal or gapVertical (wider or higher than the sheet, also with a single column or row); 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateLabelFormat = <ThrowOnError extends boolean = false>(options: Options<UpdateLabelFormatData, ThrowOnError>): RequestResult<UpdateLabelFormatResponses, UpdateLabelFormatErrors, ThrowOnError> => (options.client ?? client).put<UpdateLabelFormatResponses, UpdateLabelFormatErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/label-formats/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * One sheet with the frames of all labels, as PDF
+ *
+ * To check on the own printer, at 100 %, whether the frames meet the labels (FM-QR-5).
+ */
+export const getLabelFormatTestPage = <ThrowOnError extends boolean = false>(options: Options<GetLabelFormatTestPageData, ThrowOnError>): RequestResult<GetLabelFormatTestPageResponses, GetLabelFormatTestPageErrors, ThrowOnError> => (options.client ?? client).get<GetLabelFormatTestPageResponses, GetLabelFormatTestPageErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/label-formats/{id}/test-page',
+    ...options
+});
+
+/**
+ * Labels of products as PDF, or their preview as JSON
+ *
+ * The PDF has the exact measures of the format and must be printed at 100 % (actual size). At most 500 items, 500 copies of each and 2000 labels in all. 400 VALIDATION_FAILED: UNKNOWN_ID or REFERENCE_INACTIVE on formatId, UNKNOWN_ID on items[i].productId (inactive products are printed), MAX on startPosition beyond the sheet, TOO_MANY_LABELS on items; without preview LABEL_TEXT_UNSAVED on items[i].labelText.
+ */
+export const printLabels = <ThrowOnError extends boolean = false>(options: Options<PrintLabelsData, ThrowOnError>): RequestResult<PrintLabelsResponses, PrintLabelsErrors, ThrowOnError> => (options.client ?? client).post<PrintLabelsResponses, PrintLabelsErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/labels',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Empty the own print list
+ *
+ * Needs no version: the list as a whole has none. Also 204 when the list is empty already, or when it is emptied or an entry is changed or removed at the same moment. 409 CONCURRENT_MODIFICATION only when products are added at the very same moment: repeat the request.
+ */
+export const clearPrintList = <ThrowOnError extends boolean = false>(options?: Options<ClearPrintListData, ThrowOnError>): RequestResult<ClearPrintListResponses, ClearPrintListErrors, ThrowOnError> => (options?.client ?? client).delete<ClearPrintListResponses, ClearPrintListErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/labels/print-list',
+    ...options
+});
+
+/**
+ * The own print list, complete
+ *
+ * Kept until it is emptied; printing does not change it. Deleted products disappear from it.
+ */
+export const getPrintList = <ThrowOnError extends boolean = false>(options?: Options<GetPrintListData, ThrowOnError>): RequestResult<GetPrintListResponses, GetPrintListErrors, ThrowOnError> => (options?.client ?? client).get<GetPrintListResponses, GetPrintListErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/labels/print-list',
+    ...options
+});
+
+/**
+ * Add products to the own print list; answers the whole list
+ *
+ * A product that is in the list already gets the copies in addition. The list holds at most 500 products with 500 copies each. 400 VALIDATION_FAILED: UNKNOWN_ID on items[i].productId, MAX on items[i].copies when the sum is too large, PRINT_LIST_FULL on items; nothing is added then. 409 CONCURRENT_MODIFICATION when the same products are changed or deleted meanwhile.
+ */
+export const addToPrintList = <ThrowOnError extends boolean = false>(options: Options<AddToPrintListData, ThrowOnError>): RequestResult<AddToPrintListResponses, AddToPrintListErrors, ThrowOnError> => (options.client ?? client).post<AddToPrintListResponses, AddToPrintListErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/labels/print-list/entries',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Take a product off the own print list
+ *
+ * 409 CONCURRENT_MODIFICATION.
+ */
+export const removeFromPrintList = <ThrowOnError extends boolean = false>(options: Options<RemoveFromPrintListData, ThrowOnError>): RequestResult<RemoveFromPrintListResponses, RemoveFromPrintListErrors, ThrowOnError> => (options.client ?? client).delete<RemoveFromPrintListResponses, RemoveFromPrintListErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/labels/print-list/entries/{id}',
+    ...options
+});
+
+/**
+ * Set the number of labels of an entry
+ *
+ * 409 CONCURRENT_MODIFICATION.
+ */
+export const updatePrintListEntry = <ThrowOnError extends boolean = false>(options: Options<UpdatePrintListEntryData, ThrowOnError>): RequestResult<UpdatePrintListEntryResponses, UpdatePrintListEntryErrors, ThrowOnError> => (options.client ?? client).put<UpdatePrintListEntryResponses, UpdatePrintListEntryErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/labels/print-list/entries/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Storage locations with their use counts
+ *
+ * Without sort parameter in their order (sortOrder).
+ */
+export const listLocations = <ThrowOnError extends boolean = false>(options?: Options<ListLocationsData, ThrowOnError>): RequestResult<ListLocationsResponses, ListLocationsErrors, ThrowOnError> => (options?.client ?? client).get<ListLocationsResponses, ListLocationsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/locations',
+    ...options
+});
+
+/**
+ * Add a storage location at the end of the order
+ *
+ * 409 NAME_NOT_UNIQUE.
+ */
+export const createLocation = <ThrowOnError extends boolean = false>(options: Options<CreateLocationData, ThrowOnError>): RequestResult<CreateLocationResponses, CreateLocationErrors, ThrowOnError> => (options.client ?? client).post<CreateLocationResponses, CreateLocationErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/locations',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set the order of all storage locations
+ *
+ * The list names every record exactly once with the version read. 400 VALIDATION_FAILED with DUPLICATE (a record twice) or a missing version; 409 ORDER_MISMATCH when the list does not name exactly the current records (one was created or deleted meanwhile: reload), 409 CONCURRENT_MODIFICATION when a record changed since it was read. Returns all records in the new order.
+ */
+export const reorderLocations = <ThrowOnError extends boolean = false>(options: Options<ReorderLocationsData, ThrowOnError>): RequestResult<ReorderLocationsResponses, ReorderLocationsErrors, ThrowOnError> => (options.client ?? client).put<ReorderLocationsResponses, ReorderLocationsErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/locations/order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a storage location that nothing uses
+ *
+ * 409 LOCATION_IN_USE when stock or products use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteLocation = <ThrowOnError extends boolean = false>(options: Options<DeleteLocationData, ThrowOnError>): RequestResult<DeleteLocationResponses, DeleteLocationErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLocationResponses, DeleteLocationErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/locations/{id}',
+    ...options
+});
+
+/**
+ * One storage location
+ */
+export const getLocation = <ThrowOnError extends boolean = false>(options: Options<GetLocationData, ThrowOnError>): RequestResult<GetLocationResponses, GetLocationErrors, ThrowOnError> => (options.client ?? client).get<GetLocationResponses, GetLocationErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/locations/{id}',
+    ...options
+});
+
+/**
+ * Replace name, description, type and active flag
+ *
+ * Deactivate a location in use instead of deleting it. Changing the type does not recalculate due dates of existing stock (W08.2). 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateLocation = <ThrowOnError extends boolean = false>(options: Options<UpdateLocationData, ThrowOnError>): RequestResult<UpdateLocationResponses, UpdateLocationErrors, ThrowOnError> => (options.client ?? client).put<UpdateLocationResponses, UpdateLocationErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/locations/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * The signed-in user with roles, effective permissions and pending password change
  */
 export const me = <ThrowOnError extends boolean = false>(options?: Options<MeData, ThrowOnError>): RequestResult<MeResponses, MeErrors, ThrowOnError> => (options?.client ?? client).get<MeResponses, MeErrors, ThrowOnError>({
@@ -658,6 +1395,8 @@ export const getMySettings = <ThrowOnError extends boolean = false>(options?: Op
 
 /**
  * Change several of the user's own settings, all or nothing, with the version read with each
+ *
+ * A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION always names entries (settings[i].version): those whose version is outdated or, when another request changed a setting at the same moment, every entry of this request whose value it would have changed. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.
  */
 export const changeMySettings = <ThrowOnError extends boolean = false>(options: Options<ChangeMySettingsData, ThrowOnError>): RequestResult<ChangeMySettingsResponses, ChangeMySettingsErrors, ThrowOnError> => (options.client ?? client).put<ChangeMySettingsResponses, ChangeMySettingsErrors, ThrowOnError>({
     security: [
@@ -680,7 +1419,7 @@ export const changeMySettings = <ThrowOnError extends boolean = false>(options: 
 /**
  * The own access tokens: name, created, last used, expiry; never the token itself
  *
- * current marks the token of this request. Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked.
+ * current marks the token of this request. Expired tokens are listed until revoked.
  */
 export const listOwnTokens = <ThrowOnError extends boolean = false>(options?: Options<ListOwnTokensData, ThrowOnError>): RequestResult<ListOwnTokensResponses, ListOwnTokensErrors, ThrowOnError> => (options?.client ?? client).get<ListOwnTokensResponses, ListOwnTokensErrors, ThrowOnError>({
     security: [{
@@ -799,9 +1538,774 @@ export const listPermissions = <ThrowOnError extends boolean = false>(options?: 
 });
 
 /**
- * List roles with their permissions and number of users
+ * Product groups with their use counts
  *
- * Sortable by name, id.
+ * Without sort parameter in the default order (sortOrder). The order of a store: GET /product-groups/order?storeId=.
+ */
+export const listProductGroups = <ThrowOnError extends boolean = false>(options?: Options<ListProductGroupsData, ThrowOnError>): RequestResult<ListProductGroupsResponses, ListProductGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListProductGroupsResponses, ListProductGroupsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/product-groups',
+    ...options
+});
+
+/**
+ * Add a product group at the end of the default order
+ *
+ * Stores with an own order show it after the groups they placed. 409 NAME_NOT_UNIQUE.
+ */
+export const createProductGroup = <ThrowOnError extends boolean = false>(options: Options<CreateProductGroupData, ThrowOnError>): RequestResult<CreateProductGroupResponses, CreateProductGroupErrors, ThrowOnError> => (options.client ?? client).post<CreateProductGroupResponses, CreateProductGroupErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/product-groups',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Reset a store to the default order
+ *
+ * Deletes the store's own order. Takes no version on purpose: resetting is the explicit wish to discard the own order, whatever it holds now, and the store is locked meanwhile. 404 for an unknown store.
+ */
+export const resetProductGroupOrder = <ThrowOnError extends boolean = false>(options: Options<ResetProductGroupOrderData, ThrowOnError>): RequestResult<ResetProductGroupOrderResponses, ResetProductGroupOrderErrors, ThrowOnError> => (options.client ?? client).delete<ResetProductGroupOrderResponses, ResetProductGroupOrderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/product-groups/order',
+    ...options
+});
+
+/**
+ * The order of all product groups that applies
+ *
+ * With storeId the store's own order if it has one (own = true), else the default order. Groups without a position in the store's own order (created after it was saved) follow the placed ones in default order. Inactive groups keep their place. 404 for an unknown store.
+ */
+export const getProductGroupOrder = <ThrowOnError extends boolean = false>(options?: Options<GetProductGroupOrderData, ThrowOnError>): RequestResult<GetProductGroupOrderResponses, GetProductGroupOrderErrors, ThrowOnError> => (options?.client ?? client).get<GetProductGroupOrderResponses, GetProductGroupOrderErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/product-groups/order',
+    ...options
+});
+
+/**
+ * Save the default order or a store's own order
+ *
+ * The list names every product group exactly once with the version of its entry in GET /product-groups/order (absent where that had none). For the default order (without storeId) that version is the product group's own version: a rename and a reorder of the same group conflict, and the later one gets 409. For a store's own order it is the version of the group's position there. 400 VALIDATION_FAILED with DUPLICATE, a missing id or, for the default order, a missing version; 409 ORDER_MISMATCH when a group was created or deleted meanwhile (reload), 409 CONCURRENT_MODIFICATION when the order or a group changed or the order was reset meanwhile; 404 for an unknown store. Returns the order now in force.
+ */
+export const saveProductGroupOrder = <ThrowOnError extends boolean = false>(options: Options<SaveProductGroupOrderData, ThrowOnError>): RequestResult<SaveProductGroupOrderResponses, SaveProductGroupOrderErrors, ThrowOnError> => (options.client ?? client).put<SaveProductGroupOrderResponses, SaveProductGroupOrderErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/product-groups/order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a product group that no product uses
+ *
+ * Its positions in the stores' own orders go with it. 409 PRODUCT_GROUP_IN_USE (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteProductGroup = <ThrowOnError extends boolean = false>(options: Options<DeleteProductGroupData, ThrowOnError>): RequestResult<DeleteProductGroupResponses, DeleteProductGroupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProductGroupResponses, DeleteProductGroupErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/product-groups/{id}',
+    ...options
+});
+
+/**
+ * One product group
+ */
+export const getProductGroup = <ThrowOnError extends boolean = false>(options: Options<GetProductGroupData, ThrowOnError>): RequestResult<GetProductGroupResponses, GetProductGroupErrors, ThrowOnError> => (options.client ?? client).get<GetProductGroupResponses, GetProductGroupErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/product-groups/{id}',
+    ...options
+});
+
+/**
+ * Replace name, description and active flag
+ *
+ * Deactivate a group in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateProductGroup = <ThrowOnError extends boolean = false>(options: Options<UpdateProductGroupData, ThrowOnError>): RequestResult<UpdateProductGroupResponses, UpdateProductGroupErrors, ThrowOnError> => (options.client ?? client).put<UpdateProductGroupResponses, UpdateProductGroupErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/product-groups/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * State transitions per product
+ *
+ * Without sort parameter by product. Transitions without a value of the sort property (such as fromState: fresh) come last.
+ */
+export const listProductTransitions = <ThrowOnError extends boolean = false>(options?: Options<ListProductTransitionsData, ThrowOnError>): RequestResult<ListProductTransitionsResponses, ListProductTransitionsErrors, ThrowOnError> => (options?.client ?? client).get<ListProductTransitionsResponses, ListProductTransitionsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/product-transitions',
+    ...options
+});
+
+/**
+ * Add a state transition to a product
+ *
+ * 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), STATE_UNCHANGED on toStateId, NOT_NULL (REPLACE and EARLIEST need dueDays) or DUE_DATE_KEPT (KEEP has none) on dueDays. 409 TRANSITION_EXISTS on actionId: the product has a transition for this action and from-state; CONCURRENT_MODIFICATION (also when a record it refers to was deleted meanwhile).
+ */
+export const createProductTransition = <ThrowOnError extends boolean = false>(options: Options<CreateProductTransitionData, ThrowOnError>): RequestResult<CreateProductTransitionResponses, CreateProductTransitionErrors, ThrowOnError> => (options.client ?? client).post<CreateProductTransitionResponses, CreateProductTransitionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/product-transitions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a state transition
+ *
+ * Stock keeps the state it has. 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteProductTransition = <ThrowOnError extends boolean = false>(options: Options<DeleteProductTransitionData, ThrowOnError>): RequestResult<DeleteProductTransitionResponses, DeleteProductTransitionErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProductTransitionResponses, DeleteProductTransitionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/product-transitions/{id}',
+    ...options
+});
+
+/**
+ * One state transition
+ */
+export const getProductTransition = <ThrowOnError extends boolean = false>(options: Options<GetProductTransitionData, ThrowOnError>): RequestResult<GetProductTransitionResponses, GetProductTransitionErrors, ThrowOnError> => (options.client ?? client).get<GetProductTransitionResponses, GetProductTransitionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/product-transitions/{id}',
+    ...options
+});
+
+/**
+ * Replace every field of a state transition
+ *
+ * The transition stays with its product. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), STATE_UNCHANGED on toStateId, NOT_NULL (REPLACE and EARLIEST need dueDays) or DUE_DATE_KEPT (KEEP has none) on dueDays. 409 TRANSITION_EXISTS on actionId: the product has a transition for this action and from-state; CONCURRENT_MODIFICATION (also when a record it refers to was deleted meanwhile).
+ */
+export const updateProductTransition = <ThrowOnError extends boolean = false>(options: Options<UpdateProductTransitionData, ThrowOnError>): RequestResult<UpdateProductTransitionResponses, UpdateProductTransitionErrors, ThrowOnError> => (options.client ?? client).put<UpdateProductTransitionResponses, UpdateProductTransitionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/product-transitions/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Copy a state transition to several products
+ *
+ * All products get it or none. Every product refused is named on productIds[i]: UNKNOWN_ID, REFERENCE_INACTIVE, DUPLICATE (named twice), TRANSITION_EXISTS (it has a transition for this action and from-state). An action, state or location of the transition that is inactive cannot be copied: REFERENCE_INACTIVE on actionId, fromStateId, toStateId or targetLocationId. 409 TRANSITION_EXISTS when nothing else is wrong, 400 otherwise; 409 CONCURRENT_MODIFICATION when a record was deleted meanwhile.
+ */
+export const copyProductTransition = <ThrowOnError extends boolean = false>(options: Options<CopyProductTransitionData, ThrowOnError>): RequestResult<CopyProductTransitionResponses, CopyProductTransitionErrors, ThrowOnError> => (options.client ?? client).post<CopyProductTransitionResponses, CopyProductTransitionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/product-transitions/{id}/copies',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Products, active or not, with their use counts
+ *
+ * Without sort parameter by name. Selection lists ask for active=true. Products without a value of the sort property come last. nutrition.warnings is absent in lists.
+ */
+export const listProducts = <ThrowOnError extends boolean = false>(options?: Options<ListProductsData, ThrowOnError>): RequestResult<ListProductsResponses, ListProductsErrors, ThrowOnError> => (options?.client ?? client).get<ListProductsResponses, ListProductsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products',
+    ...options
+});
+
+/**
+ * Change several products together, all or nothing
+ *
+ * 1 to 500 products, each once, with id, version and the changed fields: absent = unchanged, null = cleared; nutrition likewise value by value. The rules of updateProduct apply to what all changes make of the products together: two products can swap their names (their versions then count up by 2). The request is checked in stages, and a stage begins only when the one before found nothing, so that correcting its errors can bring up others. 1: the JSON types; only the first wrong value is named (INVALID). 2: every value by itself (required, digits, range, length of description); all violations are named. 3: ids, versions, names, label texts, references and the rules between fields, for all products; all violations are named. Errors are on products[i].<field>. Stage 3 has UNKNOWN_ID or DUPLICATE on id, CONCURRENT_MODIFICATION on version (changed since it was read), NAME_NOT_UNIQUE on name (also for two products of the request), and the other codes of updateProduct. The status is 409 when there are only conflicts (code CONCURRENT_MODIFICATION if a version is among them, else NAME_NOT_UNIQUE), otherwise 400. 409 CONCURRENT_MODIFICATION without errors: a record was deleted or a name taken in the same moment, try again. The answer has the nutrition warnings of every product (FM-NU-4).
+ */
+export const patchProducts = <ThrowOnError extends boolean = false>(options: Options<PatchProductsData, ThrowOnError>): RequestResult<PatchProductsResponses, PatchProductsErrors, ThrowOnError> => (options.client ?? client).patch<PatchProductsResponses, PatchProductsErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Create a product without picture, optionally with barcodes
+ *
+ * 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile). The barcodes are created in the same transaction, with the errors of createProductBarcode on barcodes[i].… and DUPLICATE for a code named twice.
+ */
+export const createProduct = <ThrowOnError extends boolean = false>(options: Options<CreateProductData, ThrowOnError>): RequestResult<CreateProductResponses, CreateProductErrors, ThrowOnError> => (options.client ?? client).post<CreateProductResponses, CreateProductErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The filtered products as CSV file
+ *
+ * Filters and sort order are those of listProducts; page and size have no effect: all products found are exported, at most 2000 (422 EXPORT_TOO_LARGE). Accept-Language chooses the separator.
+ *
+ * CSV as spreadsheets read and write it: UTF-8 with byte-order mark, lines end with CRLF, cells with separator, quote or line break are quoted and quotes doubled (RFC 4180). In languages with a decimal comma (German) the separator is a semicolon, else (English) a comma with decimal point.
+ *
+ * The first line names the columns, the same in every language: id, name, description, kind, labelText, active, productGroup, parentProduct, stockUnit, purchaseUnit, consumeUnit, defaultContainerType, defaultLocation, consumeLocation, defaultStore, stockTracked, checkStockInRecipes, freezable, openedCountsAsMissing, moveOnOpen, quickConsumeAmount, minStockAmount, tareWeight, dueType, neverExpires, defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing, chillMode, chillDays, keys, nutritionRefAmount, nutritionRefUnit, energyKcal, fat, saturatedFat, carbohydrates, sugar, fibre, protein, salt.
+ *
+ * Numbers have no digit groups. Truth values are true and false, enum values those of the API. Records are named by their name, or as #<id> where the name is not unique. keys holds the tags separated by |, a | or backslash within a name preceded by a backslash; a tag whose name occurs in several key types is written <key type>: <tag>. A text that a spreadsheet would run as a formula (it starts with = + - @, tab or CR) is preceded by an apostrophe.
+ *
+ */
+export const exportProducts = <ThrowOnError extends boolean = false>(options?: Options<ExportProductsData, ThrowOnError>): RequestResult<ExportProductsResponses, ExportProductsErrors, ThrowOnError> => (options?.client ?? client).get<ExportProductsResponses, ExportProductsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/export',
+    ...options
+});
+
+/**
+ * Import products from a CSV file (multipart part 'file'), all or nothing, or preview what the import would do
+ *
+ * CSV as spreadsheets read and write it: UTF-8 with byte-order mark, lines end with CRLF, cells with separator, quote or line break are quoted and quotes doubled (RFC 4180). In languages with a decimal comma (German) the separator is a semicolon, else (English) a comma with decimal point.
+ *
+ * The first line names the columns, the same in every language: id, name, description, kind, labelText, active, productGroup, parentProduct, stockUnit, purchaseUnit, consumeUnit, defaultContainerType, defaultLocation, consumeLocation, defaultStore, stockTracked, checkStockInRecipes, freezable, openedCountsAsMissing, moveOnOpen, quickConsumeAmount, minStockAmount, tareWeight, dueType, neverExpires, defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing, chillMode, chillDays, keys, nutritionRefAmount, nutritionRefUnit, energyKcal, fat, saturatedFat, carbohydrates, sugar, fibre, protein, salt.
+ *
+ * Numbers have no digit groups. Truth values are true and false, enum values those of the API. Records are named by their name, or as #<id> where the name is not unique. keys holds the tags separated by |, a | or backslash within a name preceded by a backslash; a tag whose name occurs in several key types is written <key type>: <tag>. A text that a spreadsheet would run as a formula (it starts with = + - @, tab or CR) is preceded by an apostrophe.
+ *
+ * The file has at most 2000 products (400 CSV_TOO_MANY_ROWS) and 10 MiB (413 PAYLOAD_TOO_LARGE). Separator and decimal mark are recognised from the header line; the byte-order mark is optional; the order of the columns and upper or lower case do not matter; an apostrophe before a formula is taken away; units may also be named by their abbreviation, every record as #<id>; true and false also as 1 and 0, WAHR and FALSCH.
+ *
+ * A row with id changes that product, also its name. A row without id changes the product with that name (ignoring case and accents), or creates one. Leave out the column id for a file from another installation. A column the file does not have leaves its field unchanged, a new product gets the default. An empty cell clears the field; where a value is required, a new product gets the default and an existing one is refused (NOT_NULL).
+ *
+ * Names count as they are after the import, with every row applied. parentProduct therefore names the product that has this name after the import, be it that another row creates it or gives it the name; a name that no product has then is refused (NAME_UNKNOWN), also the former name of a product that the file renames. The answer shows the old parent by its name before the import and the new one by its name after it: the same name twice is another product of that name. Rows with id are assigned first: when one of them gives a product another name, a row without id that has the former name creates a new product.
+ *
+ * Longest texts, surrounding white space not counted: name 100 characters (NAME_TOO_LONG); description 2000, labelText 100, a name of a record 255, the cell keys 32767 (TEXT_TOO_LONG).
+ *
+ * All rows are one transaction with the rules of patchProducts. With dryRun=true nothing is saved and the answer is always 200 for a readable file, with the changes, the errors and the nutrition warnings (FM-NU-4) of every row; warnings refuse nothing. Otherwise a file with any error is refused: errors names rows[i].<column>, i counting the products from 0, with the status 409 when there are only conflicts, else 400. Codes besides those of patchProducts: CSV_NUMBER_FORMAT, VALUE_NOT_ALLOWED, INVALID, NAME_UNKNOWN, NAME_AMBIGUOUS, TEXT_TOO_LONG; DUPLICATE on id or name for a product named twice. The import does not notice that a product was changed since the file was exported: dryRun shows what would be overwritten.
+ *
+ * 400 on file, also with dryRun: FILE_EMPTY, CSV_UNREADABLE (not UTF-8 or misplaced quotes), CSV_COLUMN_UNKNOWN, CSV_COLUMN_TWICE, CSV_COLUMN_MISSING (neither id nor name), CSV_SURPLUS_CELL, CSV_TOO_MANY_ROWS.
+ *
+ */
+export const importProducts = <ThrowOnError extends boolean = false>(options?: Options<ImportProductsData, ThrowOnError>): RequestResult<ImportProductsResponses, ImportProductsErrors, ThrowOnError> => (options?.client ?? client).post<ImportProductsResponses, ImportProductsErrors, ThrowOnError>({
+    ...formDataBodySerializer,
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/import',
+    ...options,
+    headers: {
+        'Content-Type': null,
+        ...options?.headers
+    }
+});
+
+/**
+ * Delete a product that nothing uses, with its picture, barcodes, conversions, state transitions and prices
+ *
+ * 409 PRODUCT_IN_USE when it has children, stock, bookings, recipes or shopping items (deactivate it instead), 409 CONCURRENT_MODIFICATION. Its state transitions (product-transitions) and prices do not keep it: they are deleted with it.
+ */
+export const deleteProduct = <ThrowOnError extends boolean = false>(options: Options<DeleteProductData, ThrowOnError>): RequestResult<DeleteProductResponses, DeleteProductErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProductResponses, DeleteProductErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}',
+    ...options
+});
+
+/**
+ * One product, active or not, with its nutrition warnings
+ */
+export const getProduct = <ThrowOnError extends boolean = false>(options: Options<GetProductData, ThrowOnError>): RequestResult<GetProductResponses, GetProductErrors, ThrowOnError> => (options.client ?? client).get<GetProductResponses, GetProductErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{id}',
+    ...options
+});
+
+/**
+ * Replace every field of a product; picture and barcodes stay
+ *
+ * The conversions of the barcodes follow the purchase unit, without one a stock unit of kind PACKAGE (FM-P-4). Deactivate a product in use instead of deleting it. 400 names every violated rule: NOT_NULL on stockUnitId (none given and no default), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew), PARENT_IS_SELF, PARENT_IS_CHILD, PRODUCT_HAS_CHILDREN (one level of parents only), DUPLICATE on keyIds, KEY_NOT_FOR_PRODUCTS, STOCK_NOT_TRACKED (minimum stock without tracked stock), NOT_NULL on chillDays, NOT_NULL on nutrition.refUnitId (none given and the default unit is missing or inactive), NEVER_EXPIRES on defaultDueDays, dueDaysAfterOpen, dueDaysAfterFreezing, dueDaysAfterThawing and on chillMode DAYS_BEFORE_DUE (neverExpires: such a product has no due date). Implausible nutrition values are saved and reported in nutrition.warnings of the answer. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION (also when a record the product refers to was deleted meanwhile).
+ */
+export const updateProduct = <ThrowOnError extends boolean = false>(options: Options<UpdateProductData, ThrowOnError>): RequestResult<UpdateProductResponses, UpdateProductErrors, ThrowOnError> => (options.client ?? client).put<UpdateProductResponses, UpdateProductErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Copy the picture the barcode lookup found
+ *
+ * The server takes its address from its own lookup of the barcode, loads the picture and stores it like an uploaded one, with its origin. 400 BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE on code; 409 CONCURRENT_MODIFICATION; 422 LOOKUP_NOT_FOUND, LOOKUP_WITHOUT_PICTURE, LOOKUP_PICTURE_NOT_LOADED, LOOKUP_PICTURE_UNUSABLE.
+ */
+export const takeLookupPicture = <ThrowOnError extends boolean = false>(options: Options<TakeLookupPictureData, ThrowOnError>): RequestResult<TakeLookupPictureResponses, TakeLookupPictureErrors, ThrowOnError> => (options.client ?? client).put<TakeLookupPictureResponses, TakeLookupPictureErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}/lookup-picture',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Record that the data of a product come from the lookup
+ *
+ * Call it after creating a product from a suggestion (code) or as a copy of another product (fromProductId): the licences of the services ask for their name. Exactly one of the two. Replaces an earlier record; with fromProductId nothing changes when that product has none. Returns the same as GET /lookup-sources. 400 REQUIRED on code without either, INVALID on fromProductId with both, BARCODE_NOT_OF_PRODUCT or BARCODE_NOT_SEARCHABLE on code, UNKNOWN_ID on fromProductId; 409 CONCURRENT_MODIFICATION; 422 LOOKUP_NOT_FOUND.
+ */
+export const recordLookupSource = <ThrowOnError extends boolean = false>(options: Options<RecordLookupSourceData, ThrowOnError>): RequestResult<RecordLookupSourceResponses, RecordLookupSourceErrors, ThrowOnError> => (options.client ?? client).put<RecordLookupSourceResponses, RecordLookupSourceErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}/lookup-source',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Where data and picture of a product were taken from
+ *
+ * At most one entry for each part, always on one page; empty when nothing was taken over. Replacing or removing the picture removes its entry.
+ */
+export const listLookupSources = <ThrowOnError extends boolean = false>(options: Options<ListLookupSourcesData, ThrowOnError>): RequestResult<ListLookupSourcesResponses, ListLookupSourcesErrors, ThrowOnError> => (options.client ?? client).get<ListLookupSourcesResponses, ListLookupSourcesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{id}/lookup-sources',
+    ...options
+});
+
+/**
+ * The nutrition values of an amount of a product
+ *
+ * FM-NU-5: the amount is converted into the reference unit of the nutrition values. When that is impossible the answer is 200 with computable false and the reason. 400 UNIT_UNKNOWN on unit, BARCODE_UNKNOWN or BARCODE_NOT_OF_PRODUCT on barcode; 404 for an unknown product.
+ */
+export const getProductNutrition = <ThrowOnError extends boolean = false>(options: Options<GetProductNutritionData, ThrowOnError>): RequestResult<GetProductNutritionResponses, GetProductNutritionErrors, ThrowOnError> => (options.client ?? client).get<GetProductNutritionResponses, GetProductNutritionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{id}/nutrition',
+    ...options
+});
+
+/**
+ * Remove the picture
+ *
+ * Returns the product. 409 CONCURRENT_MODIFICATION.
+ */
+export const removeProductPicture = <ThrowOnError extends boolean = false>(options: Options<RemoveProductPictureData, ThrowOnError>): RequestResult<RemoveProductPictureResponses, RemoveProductPictureErrors, ThrowOnError> => (options.client ?? client).delete<RemoveProductPictureResponses, RemoveProductPictureErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}/picture',
+    ...options
+});
+
+/**
+ * Upload the picture (multipart part 'file'): PNG, JPEG or GIF, scaled down to at most 1024 px edge length and stored as JPEG, or as PNG when it has transparency; the previous picture is deleted
+ *
+ * Returns the product with its new pictureFileId. 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG with several scans: pixels), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other uploads keep the picture decoder busy for too long (try again).
+ */
+export const replaceProductPicture = <ThrowOnError extends boolean = false>(options: Options<ReplaceProductPictureData, ThrowOnError>): RequestResult<ReplaceProductPictureResponses, ReplaceProductPictureErrors, ThrowOnError> => (options.client ?? client).put<ReplaceProductPictureResponses, ReplaceProductPictureErrors, ThrowOnError>({
+    ...formDataBodySerializer,
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{id}/picture',
+    ...options,
+    headers: {
+        'Content-Type': null,
+        ...options.headers
+    }
+});
+
+/**
+ * The QR code of a product as picture (FM-QR-1)
+ *
+ * Content grocman:p:<id>, error correction M, black on white with the quiet zone of 4 modules on every side. svg: one unit of the view box per module, scales to any size; png: 10 pixels per module.
+ */
+export const getProductQrCode = <ThrowOnError extends boolean = false>(options: Options<GetProductQrCodeData, ThrowOnError>): RequestResult<GetProductQrCodeResponses, GetProductQrCodeErrors, ThrowOnError> => (options.client ?? client).get<GetProductQrCodeResponses, GetProductQrCodeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{id}/qr-code',
+    ...options
+});
+
+/**
+ * The barcodes of a product
+ *
+ * Without sort parameter in creation order. Barcodes without a value of the sort property come last.
+ */
+export const listProductBarcodes = <ThrowOnError extends boolean = false>(options: Options<ListProductBarcodesData, ThrowOnError>): RequestResult<ListProductBarcodesResponses, ListProductBarcodesErrors, ThrowOnError> => (options.client ?? client).get<ListProductBarcodesResponses, ListProductBarcodesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{productId}/barcodes',
+    ...options
+});
+
+/**
+ * Add a barcode to a product
+ *
+ * With a content the conversion 1 purchase unit = content is kept with the barcode (scope BARCODE in /unit-conversions), if the purchase unit is of kind COUNT or PACKAGE. Without a purchase unit the stock unit takes its place, but only one of kind PACKAGE (a can, not a piece). A content in that same unit has no conversion. 400 names every violated rule: REQUIRED, BARCODE_INVALID, BARCODE_IS_LABEL on barcode, CONTENT_INCOMPLETE on amount or unitId (one without the other), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew). 409 BARCODE_NOT_UNIQUE on barcode, CONCURRENT_MODIFICATION (also when the unit or the store was deleted meanwhile).
+ */
+export const createProductBarcode = <ThrowOnError extends boolean = false>(options: Options<CreateProductBarcodeData, ThrowOnError>): RequestResult<CreateProductBarcodeResponses, CreateProductBarcodeErrors, ThrowOnError> => (options.client ?? client).post<CreateProductBarcodeResponses, CreateProductBarcodeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{productId}/barcodes',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a barcode with its conversion
+ *
+ * 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteProductBarcode = <ThrowOnError extends boolean = false>(options: Options<DeleteProductBarcodeData, ThrowOnError>): RequestResult<DeleteProductBarcodeResponses, DeleteProductBarcodeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProductBarcodeResponses, DeleteProductBarcodeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{productId}/barcodes/{id}',
+    ...options
+});
+
+/**
+ * One barcode of a product
+ */
+export const getProductBarcode = <ThrowOnError extends boolean = false>(options: Options<GetProductBarcodeData, ThrowOnError>): RequestResult<GetProductBarcodeResponses, GetProductBarcodeErrors, ThrowOnError> => (options.client ?? client).get<GetProductBarcodeResponses, GetProductBarcodeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{productId}/barcodes/{id}',
+    ...options
+});
+
+/**
+ * Replace every field of a barcode
+ *
+ * The barcode stays with its product. With a content the conversion 1 purchase unit = content is kept with the barcode (scope BARCODE in /unit-conversions), if the purchase unit is of kind COUNT or PACKAGE. Without a purchase unit the stock unit takes its place, but only one of kind PACKAGE (a can, not a piece). A content in that same unit has no conversion. 400 names every violated rule: REQUIRED, BARCODE_INVALID, BARCODE_IS_LABEL on barcode, CONTENT_INCOMPLETE on amount or unitId (one without the other), UNIT_UNKNOWN, UNKNOWN_ID, REFERENCE_INACTIVE (an inactive record chosen anew). 409 BARCODE_NOT_UNIQUE on barcode, CONCURRENT_MODIFICATION (also when the unit or the store was deleted meanwhile).
+ */
+export const updateProductBarcode = <ThrowOnError extends boolean = false>(options: Options<UpdateProductBarcodeData, ThrowOnError>): RequestResult<UpdateProductBarcodeResponses, UpdateProductBarcodeErrors, ThrowOnError> => (options.client ?? client).put<UpdateProductBarcodeResponses, UpdateProductBarcodeErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{productId}/barcodes/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The prices of a product with key figures
+ *
+ * Every entry of the period, not paged. Excluded entries are among them but do not count. Without from and to the setting shopping.priceHistoryPeriod counts back from today; with only one of them the other side is open (to = today: everything). A dish has no entries. 400 PERIOD_REVERSED on to, UNIT_UNKNOWN on unit; 422 CONVERSION_NOT_FOUND when the stock unit does not convert into unit.
+ */
+export const getProductPriceHistory = <ThrowOnError extends boolean = false>(options: Options<GetProductPriceHistoryData, ThrowOnError>): RequestResult<GetProductPriceHistoryResponses, GetProductPriceHistoryErrors, ThrowOnError> => (options.client ?? client).get<GetProductPriceHistoryResponses, GetProductPriceHistoryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{productId}/prices',
+    ...options
+});
+
+/**
+ * Enter a price by hand (source MANUAL)
+ *
+ * The price per stock unit is packPrice divided by packAmount converted into the stock unit. 400 names every violated rule: DATE_IN_FUTURE on date, UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE (an inactive record chosen anew), BARCODE_NOT_OF_PRODUCT on productBarcodeId; then PRICE_OUT_OF_RANGE on packPrice (per stock unit too small or too large to be stored). 422 CONVERSION_NOT_FOUND (packUnitId does not convert into the stock unit), DISH_HAS_NO_PRICES. 409 CONCURRENT_MODIFICATION (also when the store or the unit was deleted meanwhile).
+ */
+export const createProductPrice = <ThrowOnError extends boolean = false>(options: Options<CreateProductPriceData, ThrowOnError>): RequestResult<CreateProductPriceResponses, CreateProductPriceErrors, ThrowOnError> => (options.client ?? client).post<CreateProductPriceResponses, CreateProductPriceErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{productId}/prices',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a price entered by hand
+ *
+ * 422 PRICE_NOT_MANUAL (exclude it instead), DISH_HAS_NO_PRICES; 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteProductPrice = <ThrowOnError extends boolean = false>(options: Options<DeleteProductPriceData, ThrowOnError>): RequestResult<DeleteProductPriceResponses, DeleteProductPriceErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProductPriceResponses, DeleteProductPriceErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{productId}/prices/{id}',
+    ...options
+});
+
+/**
+ * One price entry of a product
+ *
+ * 422 DISH_HAS_NO_PRICES.
+ */
+export const getProductPrice = <ThrowOnError extends boolean = false>(options: Options<GetProductPriceData, ThrowOnError>): RequestResult<GetProductPriceResponses, GetProductPriceErrors, ThrowOnError> => (options.client ?? client).get<GetProductPriceResponses, GetProductPriceErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/products/{productId}/prices/{id}',
+    ...options
+});
+
+/**
+ * Change a price entered by hand, or exclude any entry
+ *
+ * Absent = unchanged, null = cleared. excluded can be changed for every source; any other property only for MANUAL entries, otherwise 422 PRICE_NOT_MANUAL. Another packAmount, packUnitId or productBarcodeId converts the content of the package (stockAmount) anew, into the present stock unit; any other change, also of packPrice, keeps it and its unit. The price per stock unit is packPrice divided by packAmount converted into the stock unit. 400 names every violated rule: DATE_IN_FUTURE on date, UNKNOWN_ID, UNIT_UNKNOWN, REFERENCE_INACTIVE (an inactive record chosen anew), BARCODE_NOT_OF_PRODUCT on productBarcodeId; then PRICE_OUT_OF_RANGE on packPrice (per stock unit too small or too large to be stored). 422 CONVERSION_NOT_FOUND (packUnitId does not convert into the stock unit), DISH_HAS_NO_PRICES. 409 CONCURRENT_MODIFICATION (also when the store or the unit was deleted meanwhile).
+ */
+export const patchProductPrice = <ThrowOnError extends boolean = false>(options: Options<PatchProductPriceData, ThrowOnError>): RequestResult<PatchProductPriceResponses, PatchProductPriceErrors, ThrowOnError> => (options.client ?? client).patch<PatchProductPriceResponses, PatchProductPriceErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/products/{productId}/prices/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List roles with their permissions and number of users
  */
 export const listRoles = <ThrowOnError extends boolean = false>(options?: Options<ListRolesData, ThrowOnError>): RequestResult<ListRolesResponses, ListRolesErrors, ThrowOnError> => (options?.client ?? client).get<ListRolesResponses, ListRolesErrors, ThrowOnError>({
     security: [{
@@ -880,6 +2384,21 @@ export const updateRole = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
+ * What a scanned code stands for (FM-QR-2, FM-QR-7)
+ *
+ * A barcode gives its product and package, as GET /barcodes/{code} does; the QR code of a label (grocman:p:<id>, grcy:p:<number> of an imported product) gives its product without package. White space and case do not matter; an inactive product is found. 404 BARCODE_NOT_FOUND: no label and no product's barcode, a new product can be offered if the text can be a barcode (rule of POST /products/{id}/barcodes); 404 LABEL_NOT_FOUND: a label (grocman:…, grcy:…) that names nothing known here. Codes of other records may be added: the answer then has another property in place of product, and a client that knows none of those present treats the code as an unknown label.
+ */
+export const resolveScan = <ThrowOnError extends boolean = false>(options: Options<ResolveScanData, ThrowOnError>): RequestResult<ResolveScanResponses, ResolveScanErrors, ThrowOnError> => (options.client ?? client).get<ResolveScanResponses, ResolveScanErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/scan',
+    ...options
+});
+
+/**
  * Global settings: those readable by every user (time zone, currency, week start, colour scheme), all of them with SETTINGS_ADMIN; secrets only as 'stored'
  */
 export const getSettings = <ThrowOnError extends boolean = false>(options?: Options<GetSettingsData, ThrowOnError>): RequestResult<GetSettingsResponses, GetSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetSettingsResponses, GetSettingsErrors, ThrowOnError>({
@@ -894,6 +2413,8 @@ export const getSettings = <ThrowOnError extends boolean = false>(options?: Opti
 
 /**
  * Change several global settings, all or nothing; each needs its permission (normally SETTINGS_ADMIN, otherwise 403) and the version read with it (otherwise 409)
+ *
+ * A 400 names the invalid entries in errors (settings[i].key, settings[i].value). A 409 CONCURRENT_MODIFICATION always names entries (settings[i].version): those whose version is outdated or, when another request changed a setting at the same moment, every entry of this request whose value it would have changed. The 400 comes first: with invalid and outdated entries in one request only the invalid ones are named, the outdated ones with the next attempt.
  */
 export const changeSettings = <ThrowOnError extends boolean = false>(options: Options<ChangeSettingsData, ThrowOnError>): RequestResult<ChangeSettingsResponses, ChangeSettingsErrors, ThrowOnError> => (options.client ?? client).put<ChangeSettingsResponses, ChangeSettingsErrors, ThrowOnError>({
     security: [
@@ -914,6 +2435,258 @@ export const changeSettings = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
+ * States of stock entries with their use counts
+ *
+ * Without sort parameter by name.
+ */
+export const listStates = <ThrowOnError extends boolean = false>(options?: Options<ListStatesData, ThrowOnError>): RequestResult<ListStatesResponses, ListStatesErrors, ThrowOnError> => (options?.client ?? client).get<ListStatesResponses, ListStatesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/states',
+    ...options
+});
+
+/**
+ * Add a state
+ *
+ * 409 NAME_NOT_UNIQUE.
+ */
+export const createState = <ThrowOnError extends boolean = false>(options: Options<CreateStateData, ThrowOnError>): RequestResult<CreateStateResponses, CreateStateErrors, ThrowOnError> => (options.client ?? client).post<CreateStateResponses, CreateStateErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/states',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a state that nothing uses
+ *
+ * 409 STATE_IN_USE when stock, actions or transitions use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteState = <ThrowOnError extends boolean = false>(options: Options<DeleteStateData, ThrowOnError>): RequestResult<DeleteStateResponses, DeleteStateErrors, ThrowOnError> => (options.client ?? client).delete<DeleteStateResponses, DeleteStateErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/states/{id}',
+    ...options
+});
+
+/**
+ * One state
+ */
+export const getState = <ThrowOnError extends boolean = false>(options: Options<GetStateData, ThrowOnError>): RequestResult<GetStateResponses, GetStateErrors, ThrowOnError> => (options.client ?? client).get<GetStateResponses, GetStateErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/states/{id}',
+    ...options
+});
+
+/**
+ * Replace name, colour and active flag
+ *
+ * Deactivate a state in use instead of deleting it. 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateState = <ThrowOnError extends boolean = false>(options: Options<UpdateStateData, ThrowOnError>): RequestResult<UpdateStateResponses, UpdateStateErrors, ThrowOnError> => (options.client ?? client).put<UpdateStateResponses, UpdateStateErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/states/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Stores with their use counts
+ *
+ * Without sort parameter in their order (sortOrder).
+ */
+export const listStores = <ThrowOnError extends boolean = false>(options?: Options<ListStoresData, ThrowOnError>): RequestResult<ListStoresResponses, ListStoresErrors, ThrowOnError> => (options?.client ?? client).get<ListStoresResponses, ListStoresErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stores',
+    ...options
+});
+
+/**
+ * Add a store without logo at the end of the order
+ *
+ * The receipt text is one line of at most 100 characters, counted as stored: trimmed, inner spaces collapsed (400 TEXT_NOT_SINGLE_LINE, TEXT_INVALID_CHARACTER, TEXT_TOO_LONG). 409 NAME_NOT_UNIQUE.
+ */
+export const createStore = <ThrowOnError extends boolean = false>(options: Options<CreateStoreData, ThrowOnError>): RequestResult<CreateStoreResponses, CreateStoreErrors, ThrowOnError> => (options.client ?? client).post<CreateStoreResponses, CreateStoreErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stores',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set the order of all stores
+ *
+ * The list names every record exactly once with the version read. 400 VALIDATION_FAILED with DUPLICATE (a record twice) or a missing version; 409 ORDER_MISMATCH when the list does not name exactly the current records (one was created or deleted meanwhile: reload), 409 CONCURRENT_MODIFICATION when a record changed since it was read. Returns all records in the new order.
+ */
+export const reorderStores = <ThrowOnError extends boolean = false>(options: Options<ReorderStoresData, ThrowOnError>): RequestResult<ReorderStoresResponses, ReorderStoresErrors, ThrowOnError> => (options.client ?? client).put<ReorderStoresResponses, ReorderStoresErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stores/order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a store that nothing uses, with its logo and its own product group order
+ *
+ * 409 STORE_IN_USE (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteStore = <ThrowOnError extends boolean = false>(options: Options<DeleteStoreData, ThrowOnError>): RequestResult<DeleteStoreResponses, DeleteStoreErrors, ThrowOnError> => (options.client ?? client).delete<DeleteStoreResponses, DeleteStoreErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stores/{id}',
+    ...options
+});
+
+/**
+ * One store
+ */
+export const getStore = <ThrowOnError extends boolean = false>(options: Options<GetStoreData, ThrowOnError>): RequestResult<GetStoreResponses, GetStoreErrors, ThrowOnError> => (options.client ?? client).get<GetStoreResponses, GetStoreErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stores/{id}',
+    ...options
+});
+
+/**
+ * Replace name, description, colour, receipt text and active flag; the logo stays
+ *
+ * Deactivate a store in use instead of deleting it. The receipt text is one line of at most 100 characters, counted as stored: trimmed, inner spaces collapsed (400 TEXT_NOT_SINGLE_LINE, TEXT_INVALID_CHARACTER, TEXT_TOO_LONG). 409 NAME_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateStore = <ThrowOnError extends boolean = false>(options: Options<UpdateStoreData, ThrowOnError>): RequestResult<UpdateStoreResponses, UpdateStoreErrors, ThrowOnError> => (options.client ?? client).put<UpdateStoreResponses, UpdateStoreErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stores/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Remove the logo: the name is shown on the colour again
+ *
+ * Returns the store. 409 CONCURRENT_MODIFICATION.
+ */
+export const removeStoreLogo = <ThrowOnError extends boolean = false>(options: Options<RemoveStoreLogoData, ThrowOnError>): RequestResult<RemoveStoreLogoResponses, RemoveStoreLogoErrors, ThrowOnError> => (options.client ?? client).delete<RemoveStoreLogoResponses, RemoveStoreLogoErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stores/{id}/logo',
+    ...options
+});
+
+/**
+ * Upload the logo (multipart part 'file'): PNG, JPEG or GIF, scaled down to at most 256 px edge length and stored as PNG; the previous logo is deleted
+ *
+ * Returns the store with its new logoFileId. 400 on field file: FILE_EMPTY, FILE_TYPE_NOT_ALLOWED (only PNG, JPEG, GIF; never SVG), IMAGE_TOO_LARGE (pixels), IMAGE_TOO_COMPLEX (JPEG with several scans: pixels), IMAGE_UNREADABLE; 413 PAYLOAD_TOO_LARGE beyond 10 MiB; 409 CONCURRENT_MODIFICATION, also when other uploads keep the picture decoder busy for too long (try again).
+ */
+export const replaceStoreLogo = <ThrowOnError extends boolean = false>(options: Options<ReplaceStoreLogoData, ThrowOnError>): RequestResult<ReplaceStoreLogoResponses, ReplaceStoreLogoErrors, ThrowOnError> => (options.client ?? client).put<ReplaceStoreLogoResponses, ReplaceStoreLogoErrors, ThrowOnError>({
+    ...formDataBodySerializer,
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/stores/{id}/logo',
+    ...options,
+    headers: {
+        'Content-Type': null,
+        ...options.headers
+    }
+});
+
+/**
  * Application version, database product and version, server time, default time zone
  */
 export const getSystemInfo = <ThrowOnError extends boolean = false>(options?: Options<GetSystemInfoData, ThrowOnError>): RequestResult<GetSystemInfoResponses, GetSystemInfoErrors, ThrowOnError> => (options?.client ?? client).get<GetSystemInfoResponses, GetSystemInfoErrors, ThrowOnError>({
@@ -927,9 +2700,210 @@ export const getSystemInfo = <ThrowOnError extends boolean = false>(options?: Op
 });
 
 /**
+ * Unit conversions of every scope
+ *
+ * Without sort parameter in creation order; fromUnit and toUnit sort by the unit's name ignoring case and accents (W07.3).
+ */
+export const listUnitConversions = <ThrowOnError extends boolean = false>(options?: Options<ListUnitConversionsData, ThrowOnError>): RequestResult<ListUnitConversionsResponses, ListUnitConversionsErrors, ThrowOnError> => (options?.client ?? client).get<ListUnitConversionsResponses, ListUnitConversionsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/unit-conversions',
+    ...options
+});
+
+/**
+ * Create a unit conversion, global or of a product
+ *
+ * With productId for that product (and its children, FM-U-3), without for all. The conversion of a barcode follows from its content, see /products/{productId}/barcodes. 400 UNIT_UNKNOWN, SAME_UNIT, UNKNOWN_ID on productId; 409 CONVERSION_EXISTS when there is one between the two units in the same scope, in either direction (FM-U-1), 409 CONCURRENT_MODIFICATION when a unit was deleted meanwhile.
+ */
+export const createUnitConversion = <ThrowOnError extends boolean = false>(options: Options<CreateUnitConversionData, ThrowOnError>): RequestResult<CreateUnitConversionResponses, CreateUnitConversionErrors, ThrowOnError> => (options.client ?? client).post<CreateUnitConversionResponses, CreateUnitConversionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/unit-conversions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Convert an amount with its calculation path
+ *
+ * FM-U-3: per pair of units the most specific conversion counts (barcode, product, parent product, global), then the shortest chain is used. A more specific conversion also replaces a less specific one that explains the same unit in another unit, when global conversions between measures (weight, volume, kitchen) convert the two; global conversions between measures are never replaced this way, one with a count or package unit is as soon as more specific ones connect its units (D32). The result is rounded once, half up, to four decimal places. A unit is named by its id or its abbreviation (API-C-9; that is why abbreviations are unique ignoring case and accents, and never digits only). 400 UNIT_UNKNOWN on from or to, UNKNOWN_ID on productId, BARCODE_UNKNOWN or BARCODE_NOT_OF_PRODUCT on barcode; 422 CONVERSION_NOT_FOUND when no chain connects the units (never estimated, never 1:1), 422 CONVERSION_OUT_OF_RANGE when the result cannot be stored as an amount.
+ */
+export const resolveUnitConversion = <ThrowOnError extends boolean = false>(options: Options<ResolveUnitConversionData, ThrowOnError>): RequestResult<ResolveUnitConversionResponses, ResolveUnitConversionErrors, ThrowOnError> => (options.client ?? client).get<ResolveUnitConversionResponses, ResolveUnitConversionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/unit-conversions/resolve',
+    ...options
+});
+
+/**
+ * Delete a unit conversion
+ *
+ * Amounts stored earlier are not affected. 409 CONCURRENT_MODIFICATION; 422 BARCODE_CONVERSION_READ_ONLY.
+ */
+export const deleteUnitConversion = <ThrowOnError extends boolean = false>(options: Options<DeleteUnitConversionData, ThrowOnError>): RequestResult<DeleteUnitConversionResponses, DeleteUnitConversionErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUnitConversionResponses, DeleteUnitConversionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/unit-conversions/{id}',
+    ...options
+});
+
+/**
+ * One unit conversion
+ */
+export const getUnitConversion = <ThrowOnError extends boolean = false>(options: Options<GetUnitConversionData, ThrowOnError>): RequestResult<GetUnitConversionResponses, GetUnitConversionErrors, ThrowOnError> => (options.client ?? client).get<GetUnitConversionResponses, GetUnitConversionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/unit-conversions/{id}',
+    ...options
+});
+
+/**
+ * Replace units, factor and note of a conversion
+ *
+ * The scope stays. 400 UNIT_UNKNOWN, SAME_UNIT; 409 CONVERSION_EXISTS, CONCURRENT_MODIFICATION; 422 BARCODE_CONVERSION_READ_ONLY.
+ */
+export const updateUnitConversion = <ThrowOnError extends boolean = false>(options: Options<UpdateUnitConversionData, ThrowOnError>): RequestResult<UpdateUnitConversionResponses, UpdateUnitConversionErrors, ThrowOnError> => (options.client ?? client).put<UpdateUnitConversionResponses, UpdateUnitConversionErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/unit-conversions/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Units, active or not, with their use count
+ *
+ * Without sort parameter in creation order (the shipped ones first). Sorting by name, namePlural or abbreviation ignores case and accents.
+ */
+export const listUnits = <ThrowOnError extends boolean = false>(options?: Options<ListUnitsData, ThrowOnError>): RequestResult<ListUnitsResponses, ListUnitsErrors, ThrowOnError> => (options?.client ?? client).get<ListUnitsResponses, ListUnitsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/units',
+    ...options
+});
+
+/**
+ * Create a unit
+ *
+ * 409 NAME_NOT_UNIQUE, ABBREVIATION_NOT_UNIQUE (ignoring case and accents).
+ */
+export const createUnit = <ThrowOnError extends boolean = false>(options: Options<CreateUnitData, ThrowOnError>): RequestResult<CreateUnitResponses, CreateUnitErrors, ThrowOnError> => (options.client ?? client).post<CreateUnitResponses, CreateUnitErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/units',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a unit that is not in use
+ *
+ * 409 UNIT_IN_USE when conversions, container types, products, stock or recipes use it (deactivate it instead), 409 CONCURRENT_MODIFICATION.
+ */
+export const deleteUnit = <ThrowOnError extends boolean = false>(options: Options<DeleteUnitData, ThrowOnError>): RequestResult<DeleteUnitResponses, DeleteUnitErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUnitResponses, DeleteUnitErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/units/{id}',
+    ...options
+});
+
+/**
+ * One unit
+ */
+export const getUnit = <ThrowOnError extends boolean = false>(options: Options<GetUnitData, ThrowOnError>): RequestResult<GetUnitResponses, GetUnitErrors, ThrowOnError> => (options.client ?? client).get<GetUnitResponses, GetUnitErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/units/{id}',
+    ...options
+});
+
+/**
+ * Replace every field of a unit
+ *
+ * Deactivate a unit that is in use instead of deleting it. 409 NAME_NOT_UNIQUE, ABBREVIATION_NOT_UNIQUE, CONCURRENT_MODIFICATION.
+ */
+export const updateUnit = <ThrowOnError extends boolean = false>(options: Options<UpdateUnitData, ThrowOnError>): RequestResult<UpdateUnitResponses, UpdateUnitErrors, ThrowOnError> => (options.client ?? client).put<UpdateUnitResponses, UpdateUnitErrors, ThrowOnError>({
+    security: [
+        { name: 'X-XSRF-TOKEN', type: 'apiKey' },
+        {
+            in: 'cookie',
+            name: 'GROCMAN_SESSION',
+            type: 'apiKey'
+        },
+        { scheme: 'bearer', type: 'http' }
+    ],
+    url: '/api/v1/units/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * List users
  *
- * Sortable by username, displayName, active, lastLoginAt (never signed in counts as the earliest), id.
+ * Sorting by lastLoginAt counts never signed in as the earliest sign-in.
  */
 export const listUsers = <ThrowOnError extends boolean = false>(options?: Options<ListUsersData, ThrowOnError>): RequestResult<ListUsersResponses, ListUsersErrors, ThrowOnError> => (options?.client ?? client).get<ListUsersResponses, ListUsersErrors, ThrowOnError>({
     security: [{
@@ -1044,7 +3018,7 @@ export const setUserPassword = <ThrowOnError extends boolean = false>(options: O
 /**
  * The access tokens of a user: name, created, last used, expiry; never the token itself
  *
- * Sortable by name, createdAt, lastUsedAt, expiresAt, id. Expired tokens are listed until revoked; current is always false. 404 for an unknown user.
+ * Expired tokens are listed until revoked; current is always false. 404 for an unknown user.
  */
 export const listUserTokens = <ThrowOnError extends boolean = false>(options: Options<ListUserTokensData, ThrowOnError>): RequestResult<ListUserTokensResponses, ListUserTokensErrors, ThrowOnError> => (options.client ?? client).get<ListUserTokensResponses, ListUserTokensErrors, ThrowOnError>({
     security: [{

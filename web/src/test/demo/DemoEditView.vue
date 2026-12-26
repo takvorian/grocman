@@ -2,8 +2,8 @@
 import { onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
-  calendarDate, decimal, FormActions, FormStatus, maxLength, patchBody, RecordUnavailable, required, useForm, useRoutedRecord,
-  type FormState,
+  calendarDate, decimal, FormActions, FormStatus, maxLength, navigateAfterSave, patchBody, RecordUnavailable, required,
+  useForm, useRoutedRecord, type FormState,
 } from '@/shared/form';
 import { fromApiNumber, toApiNumber } from '@/shared/format';
 import { useText } from '@/shared/i18n';
@@ -29,7 +29,6 @@ interface DemoForm {
 const { t } = useText();
 const route = useRoute();
 const router = useRouter();
-const id = Number(route.params.id);
 /** DECIMAL(15,4): the field and its rule share the limits. */
 const AMOUNT_DIGITS = { fractionDigits: 4, integerDigits: 11 };
 const AMOUNT = decimal(AMOUNT_DIGITS);
@@ -59,7 +58,8 @@ function toChange(changes: Partial<DemoForm>): DemoChange {
   };
 }
 
-const record = useRoutedRecord({ reload: load, onGone: () => form.reset() });
+const record = useRoutedRecord({ idParam: route.params.id, reload: load, onGone: () => form.reset() });
+const { id } = record;
 
 async function load(): Promise<void> {
   const item = await record.load(() => demoApi.get(id));
@@ -95,7 +95,7 @@ onMounted(load);
 
 async function submit(): Promise<void> {
   if (await form.submit() !== undefined) {
-    await router.push({ name: 'demoList' });
+    await navigateAfterSave(form, router, { name: 'demoList' });
   }
 }
 </script>

@@ -20,11 +20,3 @@ suspend fun awaitCondition(condition: () -> Boolean) = eventually {
         delay(POLL_MILLIS)
     }
 }
-
-/**
- * Lets coroutines that were queued behind the test body run (an unconfined dispatcher queues nested resumptions until
- * the current one suspends): the test body suspends briefly in real time.
- */
-suspend fun settle() = withContext(Dispatchers.Default) { delay(SETTLE_MILLIS) }
-
-private const val SETTLE_MILLIS = 20L

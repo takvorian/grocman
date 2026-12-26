@@ -16,6 +16,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ResolvableType;
@@ -50,6 +52,19 @@ class OpenApiContractTest {
     /** The contract describes the API; only these operations of the application lie outside it (E3). */
     private static final String API_PREFIX = "/api/";
     private static final List<String> OUTSIDE_THE_CONTRACT = List.of("get " + WebDelivery.APP_DOWNLOAD_PATH);
+    /**
+     * The words openapi-generator 7.28.0 escapes in Kotlin, plus {@code get} and {@code set}. For a property with an
+     * enum it names the enum after the property, and the serializer it writes for an escaped name does not compile
+     * ({@code object &#x60;Field&#x60;Serializer}): the Android client could not be built.
+     */
+    private static final Set<String> NO_NAMES_FOR_ENUMS = Set.of("abstract", "actual", "annotation", "as", "break",
+            "class", "companion", "const", "constructor", "continue", "contract", "crossinline", "data", "delegate",
+            "do", "dynamic", "else", "enum", "expect", "external", "false", "field", "file", "final", "finally", "for",
+            "fun", "get", "if", "import", "in", "infix", "init", "inline", "inner", "interface", "internal", "is",
+            "it", "lateinit", "noinline", "null", "object", "open", "operator", "out", "override", "package", "param",
+            "private", "property", "protected", "public", "receiver", "reified", "return", "sealed", "set", "setparam",
+            "super", "suspend", "tailrec", "this", "throw", "true", "try", "typealias", "typeof", "val", "value",
+            "var", "vararg", "when", "where", "while");
     private static final Path CONTRACT = Path.of("openapi", "openapi.json");
     private static final JsonMapper PRINTER = JsonMapper.builder()
             .enable(SerializationFeature.INDENT_OUTPUT)
@@ -85,6 +100,50 @@ class OpenApiContractTest {
                 .map(Map.Entry::getKey).toList();
 
         assertThat(admittingNull).isEmpty();
+    }
+
+    @Test // API-C-12: the Kotlin client generated from the contract must compile
+    void enumProperties_haveNamesTheKotlinClientCanUse() throws Exception {
+        JsonNode contract = PRINTER.readTree(mvc.perform(get("/v3/api-docs").with(TestUsers.withPermissions()))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+
+        assertThat(enumProperties(contract, "")).as("the rule finds enums").anyMatch(path -> path.endsWith("/kind"));
+        assertThat(unusableEnumProperties(contract)).as("rename these properties").isEmpty();
+    }
+
+    @ParameterizedTest // the rule itself: a plain property may have such a name, an enum or a list of enums may not
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            {"type": "string", "enum": ["NAME"]}                              | true
+            {"type": ["string", "null"], "enum": ["NAME", null]}              | true
+            {"type": "array", "items": {"type": "string", "enum": ["NAME"]}}  | true
+            {"type": "string"}                                                | false
+            {"type": "array", "items": {"type": "string"}}                    | false
+            """)
+    void anEnumNamedLikeAKotlinWord_isFound(String property, boolean found) {
+        JsonNode contract = PRINTER.readTree("{\"components\": {\"schemas\": {\"X\": {\"properties\": {\"field\": "
+                + property + "}}}}}");
+
+        assertThat(unusableEnumProperties(contract)).hasSize(found ? 1 : 0);
+    }
+
+    private static List<String> unusableEnumProperties(JsonNode contract) {
+        return enumProperties(contract, "").stream()
+                .filter(path -> NO_NAMES_FOR_ENUMS.contains(
+                        path.substring(path.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT)))
+                .toList();
+    }
+
+    /** The paths of all properties, however deep, whose value or elements are an enum. */
+    private static List<String> enumProperties(JsonNode node, String path) {
+        List<String> found = new ArrayList<>();
+        node.path("properties").properties().stream()
+                .filter(property -> property.getValue().has("enum") || property.getValue().path("items").has("enum"))
+                .forEach(property -> found.add(path + "/" + property.getKey()));
+        if (node.isArray()) {
+            node.values().forEach(element -> found.addAll(enumProperties(element, path)));
+        }
+        node.properties().forEach(child -> found.addAll(enumProperties(child.getValue(), path + "/" + child.getKey())));
+        return found;
     }
 
     /**

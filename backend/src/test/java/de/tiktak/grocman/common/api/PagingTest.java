@@ -13,6 +13,11 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
 
 /** API-C-4: page, size (default 50, at most 500), sort against a whitelist; page envelope. */
 class PagingTest {
@@ -64,6 +69,43 @@ class PagingTest {
         assertThatThrownBy(() -> Paging.toPageable(new PageQuery(0, 0, null), SORTABLE))
                 .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getViolations())
                         .containsExactly(new FieldViolation(Paging.SIZE, ErrorCodes.FIELD_MIN, 1)));
+    }
+
+    @Test // M1-B0 (3): the sort properties come from @SortableFields of the controller method handling the request
+    void sortableFields_comeFromTheHandlerOfTheRequest() throws NoSuchMethodException {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE,
+                new HandlerMethod(new Endpoints(), Endpoints.class.getMethod("list", PageQuery.class)));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            assertThat(Paging.toPageable(new PageQuery(null, null, List.of("code,desc"))).getSort())
+                    .isEqualTo(Sort.by(Sort.Order.desc("code"), Sort.Order.asc("id")));
+            assertThatThrownBy(() -> Paging.toPageable(new PageQuery(null, null, List.of("name"))))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getViolations())
+                            .containsExactly(new FieldViolation(Paging.SORT, ErrorCodes.FIELD_NOT_SORTABLE, "name")));
+
+            request.setAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE,
+                    new HandlerMethod(new Endpoints(), Endpoints.class.getMethod("undeclared", PageQuery.class)));
+            assertThatThrownBy(() -> Paging.toPageable(new PageQuery(null, null, null)))
+                    .isInstanceOf(IllegalStateException.class);
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+        assertThatThrownBy(() -> Paging.toPageable(new PageQuery(null, null, null)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    /** Controller methods of the test above. */
+    static class Endpoints {
+
+        @SortableFields({"code", "id"})
+        public void list(PageQuery query) {
+            // fixture
+        }
+
+        public void undeclared(PageQuery query) {
+            // fixture
+        }
     }
 
     @Test

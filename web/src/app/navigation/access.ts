@@ -23,9 +23,19 @@ export function visibleNavigation(routeExists: RouteCheck, holdsAny: PermissionC
   });
 }
 
+/** What a route needs is asked of the one shown, or of one a page wants to lead to (`router.resolve`). */
+type PermittedRoute = Pick<RouteLocationNormalized, 'matched' | 'meta'> & { name?: unknown };
+
 interface Located {
   entry: NavigationPage;
   group?: NavigationGroup;
+}
+
+/** The part of a page the address names (`partOf`), if any. */
+export function partShown(route: Pick<RouteLocationNormalized, 'name' | 'hash'>,
+  items: readonly NavigationItem[] = NAVIGATION): NavigationPage | undefined {
+  return items.flatMap((item) => (isGroup(item) ? item.children : [item])).find(({ partOf }) =>
+    partOf !== undefined && partOf.route === route.name && partOf.hash === route.hash);
 }
 
 function locate(routeName: unknown, items: readonly NavigationItem[]): Located | undefined {
@@ -46,35 +56,45 @@ function locate(routeName: unknown, items: readonly NavigationItem[]): Located |
 
 /**
  * Q-SEC-7: what a route needs. Each list is "one of these"; all lists must be met: the navigation entry of the route
- * (or the tab it belongs to, W23.1) and the `permissions` of every matched route record (so that sub-pages can add
- * their own).
+ * (or the tab it belongs to, W23.1, or the entry it is `under`) and the `permissions` of every matched route record (so
+ * that sub-pages can add their own).
  */
-export function requiredPermissions(route: RouteLocationNormalized,
+export function requiredPermissions(route: PermittedRoute,
   items: readonly NavigationItem[] = NAVIGATION, sections: readonly TabbedSection[] = TABBED_SECTIONS):
   (readonly Permission[])[] {
-  const fromTable = locate(route.name, items)?.entry.permissions ?? locateTab(route.name, sections)?.tab.permissions;
+  const fromTable = locate(route.name, items)?.entry.permissions ?? locateTab(route.name, sections)?.tab.permissions
+    ?? locate(route.meta.under, items)?.entry.permissions;
   const fromRoutes = route.matched.flatMap((record) => (record.meta.permissions === undefined
     ? [] : [record.meta.permissions]));
   return fromTable === undefined ? fromRoutes : [fromTable, ...fromRoutes];
 }
 
 /** Q-SEC-7: whether the user may open the route (navigation table and route records); else "no access" is shown. */
-export function routePermitted(route: RouteLocationNormalized, holdsAny: PermissionCheck,
+export function routePermitted(route: PermittedRoute, holdsAny: PermissionCheck,
   items: readonly NavigationItem[] = NAVIGATION): boolean {
   return requiredPermissions(route, items).every((permissions) => holdsAny(permissions));
 }
 
+function pathTo({ group, entry }: Located): TextKey[] {
+  return group === undefined ? [entry.key] : [group.key, entry.key];
+}
+
 /**
  * W00.1: the text keys of the path to a page: group and entry of the navigation; for a tab (W23.1) the section's
- * entry, the tab and a sub-page's own title; else the page's own title.
+ * entry, the tab and a sub-page's own title; for a page `under` an entry the entry and its own title; else the page's
+ * own title.
  */
 export function breadcrumbKeys(route: RouteLocationNormalized, items: readonly NavigationItem[] = NAVIGATION,
   sections: readonly TabbedSection[] = TABBED_SECTIONS): TextKey[] {
-  const located = locate(route.name, items);
-  if (located !== undefined) {
-    return located.group === undefined ? [located.entry.key] : [located.group.key, located.entry.key];
-  }
   const ownTitle = route.meta.titleKey === undefined ? [] : [route.meta.titleKey];
+  const located = locate(partShown(route, items)?.route ?? route.name, items);
+  if (located !== undefined) {
+    return pathTo(located);
+  }
+  const above = locate(route.meta.under, items);
+  if (above !== undefined) {
+    return [...pathTo(above), ...ownTitle];
+  }
   const tab = locateTab(route.name, sections);
   if (tab !== undefined) {
     const section = locate(tab.section.route, items)?.entry.key;

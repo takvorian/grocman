@@ -5,6 +5,7 @@ import { defineComponent, h } from 'vue';
 import { defineFeature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp } from '@/test/app';
+import { onPage, routeIs } from '@/test/events';
 import { jsonResponse, problemResponse, testUser, withPermissions } from '@/test/fakeServer';
 import { LANGUAGE_STORAGE_KEY } from '@/app/stores/language';
 import { DARK_SCHEME_CLASS } from '@/shared/composables/useColorScheme';
@@ -23,7 +24,7 @@ const features = [...FEATURES, testFeature];
 
 /** Clicks the visible label of a menu item, as a user does. */
 async function chooseMenuItem(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
-  const item = await screen.findByRole('menuitem', { name });
+  const item = await onPage(() => screen.queryByRole('menuitem', { name }));
   await user.click(within(item).getByText(name));
 }
 
@@ -57,7 +58,8 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     await renderApp('/', { user: withPermissions('STOCK_READ', 'MASTERDATA_READ', 'USER_ADMIN'), features });
     const links = navigation().getAllByRole('link').map((link) => link.textContent.trim());
     // Settings: registered by the settings feature (W23), opened with USER_ADMIN; the others have no feature yet.
-    expect(links).toEqual(['Start', 'Stock', 'Keys', 'Settings']);
+    expect(links).toEqual(['Start', 'Stock', 'Products', 'Units', 'Locations & containers', 'Actions & states', 'Stores',
+      'Product groups', 'Keys', 'Labels', 'Settings']);
     expect(navigation().getByText('Master data')).toBeInTheDocument();
     expect(navigation().queryByText('Recipes')).not.toBeInTheDocument();
   });
@@ -102,7 +104,7 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
         features: [...FEATURES, testFeature] });
       const user = userEvent.setup();
       await user.click(screen.getAllByRole('link', { name: 'Keys' })[0] as HTMLElement);
-      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/keys'));
+      await routeIs(router, (route) => expect(route.path).toBe('/keys'));
       expect(screen.getAllByRole('link', { name: 'Keys' })[0]).toHaveFocus(); // as before: the link stays focused
       (document.activeElement as HTMLElement).blur();
       await router.push('/stock');
@@ -129,7 +131,7 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     expect(opener).toHaveAttribute('aria-controls', drawer.id);
     await user.click(within(drawer).getByRole('link', { name: 'Stock' }));
 
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('stock'));
+    await routeIs(router, (route) => expect(route.name).toBe('stock'));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(document.activeElement).toBe(opener);
 
@@ -235,7 +237,7 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /User menu/ }));
     await chooseMenuItem(user, 'Profile');
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('profile'));
+    await routeIs(router, (route) => expect(route.name).toBe('profile'));
   });
 
   it('W01: signing out from the user menu leads to the sign-in page', async () => {
@@ -244,7 +246,7 @@ describe('shell (W00.1, W00.2, Q-SEC-7)', () => {
     await user.click(screen.getByRole('button', { name: /User menu/ }));
     await chooseMenuItem(user, 'Sign out');
 
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+    await routeIs(router, (route) => expect(route.name).toBe('login'));
     expect(server.requestsTo('POST', '/api/v1/auth/logout')).toHaveLength(1);
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });

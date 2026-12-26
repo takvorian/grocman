@@ -208,10 +208,10 @@ public final class SettingCodecs {
                 default -> throw wrongType();
             };
             if (number.compareTo(min) < 0) {
-                throw new InvalidSettingValueException(ErrorCodes.FIELD_MIN, min.toPlainString());
+                throw new InvalidSettingValueException(ErrorCodes.FIELD_MIN, min);
             }
             if (number.compareTo(max) > 0) {
-                throw new InvalidSettingValueException(ErrorCodes.FIELD_MAX, max.toPlainString());
+                throw new InvalidSettingValueException(ErrorCodes.FIELD_MAX, max);
             }
             BigDecimal stripped = number.stripTrailingZeros();
             if (stripped.scale() > maxScale) {
@@ -419,9 +419,16 @@ public final class SettingCodecs {
                 .filter(id -> id.equals(UTC) || REGION.matcher(id).matches()
                         && !EXCLUDED_AREAS.contains(id.substring(0, id.indexOf('/'))))
                 .collect(Collectors.toUnmodifiableSet());
+        /** M1-B0 (9): the zones to choose from, sorted. */
+        private static final List<String> SORTED_ZONES = ZONES.stream().sorted().toList();
 
         TimeZoneCodec() {
             super(SettingType.TIME_ZONE);
+        }
+
+        @Override
+        public List<String> allowedValues() {
+            return SORTED_ZONES;
         }
 
         @Override
@@ -451,9 +458,16 @@ public final class SettingCodecs {
         private static final Set<String> CODES = Currency.getAvailableCurrencies().stream()
                 .filter(currency -> currency.getDefaultFractionDigits() >= 0)
                 .map(Currency::getCurrencyCode).collect(Collectors.toUnmodifiableSet());
+        /** M1-B0 (9): the codes to choose from, sorted. */
+        private static final List<String> SORTED_CODES = CODES.stream().sorted().toList();
 
         CurrencyCodec() {
             super(SettingType.CURRENCY);
+        }
+
+        @Override
+        public List<String> allowedValues() {
+            return SORTED_CODES;
         }
 
         @Override

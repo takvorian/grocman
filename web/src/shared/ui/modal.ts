@@ -59,6 +59,11 @@ export function returnFocusToModal(): boolean {
   return true;
 }
 
+/** Whether the element is in the uppermost dialog: no question and no other dialog lies above it. */
+export function isTopModal(element: HTMLElement | null): boolean {
+  return element !== null && openStack.at(-1)?.panel.value?.contains(element) === true;
+}
+
 export interface ModalOptions {
   /** Whether the modal is shown. */
   open: () => boolean;

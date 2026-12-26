@@ -1,5 +1,8 @@
 package de.tiktak.grocman.testsupport;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContextInitializer;
@@ -50,6 +53,20 @@ public class TestDatabaseInitializer implements ApplicationContextInitializer<Co
             default -> throw new IllegalArgumentException("Unknown test database: " + database);
         };
         context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("testDatabase", properties));
+    }
+
+    /**
+     * A connection to the shared test database that may see the locks of every session; the caller closes it. On
+     * MariaDB this takes a right that the application's user does not have: root has the same password.
+     */
+    static Connection observe() throws SQLException {
+        return switch (System.getProperty(DATABASE_PROPERTY, "h2")) {
+            case "mariadb" -> DriverManager.getConnection(MariaDb.CONTAINER.getJdbcUrl(), "root",
+                    MariaDb.CONTAINER.getPassword());
+            case "postgres" -> DriverManager.getConnection(Postgres.CONTAINER.getJdbcUrl(),
+                    Postgres.CONTAINER.getUsername(), Postgres.CONTAINER.getPassword());
+            default -> DriverManager.getConnection("jdbc:h2:mem:" + SHARED_DATABASE, "sa", "");
+        };
     }
 
     /** The container's database, or the own database after creating it with {@code createCommand}. */

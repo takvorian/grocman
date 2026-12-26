@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 import { api, call, type UserResponse } from '@/api';
-import { FormActions, FormStatus, maxLength, required, useForm } from '@/shared/form';
+import { readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
+import { FormActions, FormStatus, maxLength, required, useForm, type LeaveRequests } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import { UiDialog, UiMultiSelect, UiSelectField, UiTextField } from '@/shared/ui';
 import { useLanguageOptions, useRoles } from './choices';
 import { DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, sameAs, usePasswordRules } from '@/shared/account';
 import { USERNAME_MAX_LENGTH } from './limits';
-import { nameAtField } from './uniqueName';
 
 /**
  * W24.1: a new user. With a password the user must change it at the first sign-in; without one it is a technical user
@@ -15,8 +15,12 @@ import { nameAtField } from './uniqueName';
  * (D11), shown at the field, a taken name too. The initial password is typed twice; its hint names the password rules
  * (D13).
  */
-defineProps<{ open: boolean }>();
-const emit = defineEmits<{ close: []; created: [user: UserResponse] }>();
+const props = defineProps<{
+  open: boolean;
+  /** Reads the list again: given up after a lost answer, the user may have been created. */
+  refresh: () => Promise<void>;
+}>();
+const emit = defineEmits<{ close: []; created: [user: UserResponse, save: LeaveRequests] }>();
 const { t } = useText();
 const languages = useLanguageOptions();
 const roles = useRoles();
@@ -48,14 +52,14 @@ const form = useForm({
   },
   labels: { username: textKey('web.users.username'), roleIds: textKey('web.users.roles') },
   unordered: ['roleIds'],
-  save: (values) => nameAtField('username', call(api.createUser({ body: {
+  save: (values) => call(api.createUser({ body: {
     username: values.username.trim(),
     displayName: values.displayName.trim(),
     roleIds: values.roleIds.map(Number),
     ...(values.email.trim() === '' ? {} : { email: values.email.trim() }),
     ...(values.language === '' ? {} : { language: values.language }),
     ...(values.password === '' ? {} : { password: values.password }),
-  } }))),
+  } })),
 });
 
 onMounted(() => roles.load());
@@ -63,6 +67,7 @@ onMounted(() => roles.load());
 async function close(): Promise<void> {
   if (await form.confirmDiscard()) {
     emit('close');
+    readAgainAfterLostAnswer(form.takeLostAnswer(), props.refresh);
   }
 }
 
@@ -70,7 +75,7 @@ async function submit(): Promise<void> {
   const user = await form.submit();
   if (user !== undefined) {
     form.load(EMPTY);
-    emit('created', user);
+    emit('created', user, form);
   }
 }
 </script>

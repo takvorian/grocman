@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions">
 import { computed } from 'vue';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useText } from '@/shared/i18n';
 import { useFormat } from '@/shared/format';
 import { UiButton, UiDecimalField, UiMultiSelect, UiSelectField, UiTextField, type ChoiceOption } from '@/shared/ui';
@@ -10,7 +11,10 @@ import {
 import type { FieldMessage } from '@/shared/ui';
 import type { ListView } from './useListView';
 
-/** W00.6, Q-UX-2: the search field and the filter controls a list declares, with "reset filters". */
+/**
+ * W00.6, Q-UX-2: the search field and the filter controls a list declares, with "reset filters", which goes when it is
+ * pressed and leaves the focus here (Q-UX-1).
+ */
 const props = defineProps<{ list: ListView<Row, F>; idPrefix: string }>();
 const { t } = useText();
 const format = useFormat();
@@ -95,17 +99,17 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
 </script>
 
 <template>
-  <div class="list-filters" role="search">
-    <UiTextField
-      v-if="list.options.search !== undefined"
-      :id="`${idPrefix}-search`"
-      class="list-filters__search"
-      type="search"
-      :label="t(list.options.search)"
-      :model-value="list.search.value"
-      :maxlength="SEARCH_MAX_LENGTH"
-      @update:model-value="list.setSearch"
-    />
+  <div class="list-filters" role="search" tabindex="-1" data-focus-home>
+    <div v-if="list.options.search !== undefined" class="list-filters__search">
+      <UiTextField
+        :id="`${idPrefix}-search`"
+        type="search"
+        :label="t(list.options.search)"
+        :model-value="list.search.value"
+        :maxlength="SEARCH_MAX_LENGTH"
+        @update:model-value="list.setSearch"
+      />
+    </div>
     <template v-for="[key, filter] in entries" :key="key">
       <UiTextField
         v-if="filter.kind === 'text'"
@@ -115,24 +119,26 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
         :maxlength="filter.maxLength"
         @update:model-value="set(key, $event)"
       />
-      <UiSelectField
-        v-else-if="filter.kind === 'choice'"
-        :id="`${idPrefix}-filter-${key}`"
-        :label="t(filter.label)"
-        :options="filter.options()"
-        :placeholder="t('web.list.all')"
-        :model-value="text(valueOf(key))"
-        @update:model-value="set(key, $event)"
-      />
-      <UiSelectField
-        v-else-if="filter.kind === 'boolean'"
-        :id="`${idPrefix}-filter-${key}`"
-        :label="t(filter.label)"
-        :options="booleanOptions(filter)"
-        :placeholder="t('web.list.all')"
-        :model-value="booleanText(valueOf(key))"
-        @update:model-value="setBoolean(key, $event)"
-      />
+      <div v-else-if="filter.kind === 'choice'" class="list-filters__choice">
+        <UiSelectField
+          :id="`${idPrefix}-filter-${key}`"
+          :label="t(filter.label)"
+          :options="filter.options()"
+          :placeholder="t('web.list.all')"
+          :model-value="text(valueOf(key))"
+          @update:model-value="set(key, $event)"
+        />
+      </div>
+      <div v-else-if="filter.kind === 'boolean'" class="list-filters__choice">
+        <UiSelectField
+          :id="`${idPrefix}-filter-${key}`"
+          :label="t(filter.label)"
+          :options="booleanOptions(filter)"
+          :placeholder="t('web.list.all')"
+          :model-value="booleanText(valueOf(key))"
+          @update:model-value="setBoolean(key, $event)"
+        />
+      </div>
       <UiMultiSelect
         v-else-if="filter.kind === 'multiChoice'"
         :id="`${idPrefix}-filter-${key}`"
@@ -190,7 +196,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
       variant="quiet"
       icon="resetFilters"
       :label="t('web.list.resetFilters')"
-      @click="list.resetFilters()"
+      @click="keepingFocus(() => list.resetFilters())"
     />
   </div>
 </template>
@@ -203,18 +209,28 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
   gap: var(--app-space-3);
 }
 
+/* Widths instead of flex bases: they make up the width the toolbar of the table compares with its own. */
 .list-filters > * {
-  flex: 0 1 12rem;
+  flex: 0 1 auto;
+  width: 10rem;
   min-width: 9rem;
 }
 
+/* As wide as the longest choice: the browser sizes its select by its options. */
+.list-filters__choice {
+  width: auto;
+  min-width: 10rem;
+  max-width: 18rem;
+}
+
 .list-filters__search {
-  flex: 1 1 16rem;
+  flex-grow: 1;
+  width: 16rem;
 }
 
 .list-filters__range {
   display: flex;
-  flex: 0 1 20rem;
+  width: 20rem;
   gap: var(--app-space-2);
   margin: 0;
   padding: 0;
@@ -232,7 +248,8 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
   position: relative;
 }
 
-.list-filters__multi details[open] > fieldset {
+/* The unfolded choices lie above the list (their z-index is LAYER.popups); the elements are UiMultiSelect's own. */
+.list-filters__multi :deep(details[open] > fieldset) {
   position: absolute;
   min-width: 100%;
   max-height: 20rem;
@@ -244,6 +261,7 @@ function rangeErrors(key: string, end: keyof DateRange): FieldMessage[] {
 
 .list-filters__reset {
   flex: none;
+  width: auto;
   min-width: 0;
 }
 </style>

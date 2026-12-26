@@ -2,7 +2,9 @@ import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, settle } from '@/test/app';
+import { routeIs } from '@/test/events';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
+import { switchLanguage } from '@/test/languageSwitch';
 import { LANGUAGE_STORAGE_KEY } from '@/app/stores/language';
 import { reportedMissingKeys } from '@/shared/i18n';
 
@@ -48,7 +50,7 @@ describe('sign-in (W01)', () => {
     await userEvent.setup().click(screen.getByLabelText('Stay signed in'));
     await signIn('alex', 'secret');
 
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/no-such-page?x=1'));
+    await routeIs(router, (route) => expect(route.fullPath).toBe('/no-such-page?x=1'));
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
   });
 
@@ -158,5 +160,21 @@ describe('sign-in (W01)', () => {
   it('a signed-in user who opens the sign-in page goes to the start page', async () => {
     const { router } = await renderApp('/login', { user: testUser() });
     expect(router.currentRoute.value.name).toBe('home');
+  });
+
+  it('M1-W0b (D) Q-I18N-3, W01.2: after a language switch the server\'s reason is replaced, and back it is', async () => {
+    const { server } = await renderApp('/login');
+    const user = userEvent.setup();
+    server.on('POST', '/api/v1/auth/login', () => problemResponse(400, 'VALIDATION_FAILED', 'An English reason.', {
+      errors: [{ field: 'username', code: 'SIZE', message: 'An English field message.' }] }));
+    await signIn('alex', 'secret');
+    expect(await screen.findByText('An English field message.')).toBeInTheDocument();
+    await switchLanguage(server, user, 'Deutsch');
+    expect(screen.queryByText(/An English/)).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Die Anmeldung ist fehlgeschlagen. Bitte noch einmal versuchen.');
+    await switchLanguage(server, user, 'English');
+    expect(screen.getByText('An English reason.')).toBeInTheDocument();
+    expect(screen.getByText('An English field message.')).toBeInTheDocument();
+    expect(reportedMissingKeys()).toEqual(new Set());
   });
 });

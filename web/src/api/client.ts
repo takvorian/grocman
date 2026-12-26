@@ -140,12 +140,36 @@ export async function callForText(operation: Promise<Outcome<unknown>>): Promise
   return { text: data, response };
 }
 
+/** A binary file the server answered (a PDF): its content and the response. */
+export interface FileResult {
+  file: Blob;
+  response: Response;
+}
+
+/**
+ * Like {@link callForText} for a binary file (W27.4: the PDF of the labels): pass `parseAs: 'blob'` to the operation. The
+ * file has the media type of the answer. JSON or HTML in place of the file (a preview, the page of a proxy) and an empty
+ * answer are UNEXPECTED_RESPONSE. Large files: {@link requestTimeout}.
+ */
+export async function callForFile(operation: Promise<Outcome<unknown>>, mediaType: string): Promise<FileResult> {
+  const { data, response } = await settle(operation, false, false);
+  if (!(data instanceof Blob) || data.size === 0 || mediaTypeOf(response) !== mediaType) {
+    throw ApiError.unexpected(response.status);
+  }
+  return { file: data, response };
+}
+
+/** The media type of an answer without its parameters. */
+function mediaTypeOf(response: Response): string | undefined {
+  return response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase();
+}
+
 /** The If-Match header with the version of an entity (API-C-6): for DELETE, which has no body for `version`. */
 export function ifMatch(version: number): Record<string, string> {
   return { [IF_MATCH_HEADER]: `"${version}"` };
 }
 
-/** `jsonOnly`: a success must carry JSON (every operation but a file download, see {@link callForText}). */
+/** `jsonOnly`: a success must carry JSON (every operation but a file, see {@link callForText} and {@link callForFile}). */
 async function settle<T>(operation: Promise<Outcome<T>>, acceptNotModified: boolean, jsonOnly = true):
   Promise<ConditionalResult<T>> {
   const { data, error, response } = await operation;
@@ -170,7 +194,7 @@ async function settle<T>(operation: Promise<Outcome<T>>, acceptNotModified: bool
   throw failure;
 }
 
-/** Every operation of the contract answers JSON, or nothing (204); the file export is read with callForText. */
+/** Every operation of the contract answers JSON, or nothing (204); files are read with callForText and callForFile. */
 function hasExpectedBody(response: Response): boolean {
   return response.status === NO_CONTENT_STATUS || response.headers.get('Content-Length') === '0'
     || JSON_CONTENT_TYPE.test(response.headers.get('Content-Type') ?? '');

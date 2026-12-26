@@ -1,5 +1,6 @@
 package de.tiktak.grocman.common.error;
 
+import de.tiktak.grocman.common.text.MessageNumbers;
 import de.tiktak.grocman.common.text.MessageResolver;
 import java.util.List;
 import java.util.Locale;
@@ -46,13 +47,27 @@ public class ProblemResponseFactory {
 
     /** 400 {@code VALIDATION_FAILED} listing the invalid fields (may be empty). */
     public ResponseEntity<ProblemResponse> validation(List<FieldViolation> violations, String instance) {
+        return problem(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_FAILED, List.of(), fieldErrors(violations),
+                instance, HttpHeaders.EMPTY);
+    }
+
+    /**
+     * The problem of an expected error ({@link GrocmanException}); the fields it names become {@code errors}, absent
+     * when it names none.
+     */
+    public ResponseEntity<ProblemResponse> problem(GrocmanException exception, String instance) {
+        List<FieldViolation> violations = exception.getFieldViolations();
+        return problem(exception.getStatus(), exception.getCode(), exception.getArgs(),
+                violations.isEmpty() ? null : fieldErrors(violations), instance, exception.getHeaders());
+    }
+
+    /** The violations with their texts in the language of the request, also for an answer that is no problem. */
+    public List<ProblemResponse.FieldErrorResponse> fieldErrors(List<FieldViolation> violations) {
         Locale locale = LocaleContextHolder.getLocale();
-        List<ProblemResponse.FieldErrorResponse> errors = violations.stream()
+        return violations.stream()
                 .map(violation -> new ProblemResponse.FieldErrorResponse(violation.field(), violation.code(),
                         fieldMessage(violation, locale)))
                 .toList();
-        return problem(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_FAILED, List.of(), errors, instance,
-                HttpHeaders.EMPTY);
     }
 
     public ResponseEntity<ProblemResponse> problem(HttpStatusCode status, String code, List<Object> args,
@@ -63,7 +78,8 @@ public class ProblemResponseFactory {
     public ResponseEntity<ProblemResponse> problem(HttpStatusCode status, String code, List<Object> args,
             List<ProblemResponse.FieldErrorResponse> errors, String instance, HttpHeaders extraHeaders) {
         Locale locale = LocaleContextHolder.getLocale();
-        String detail = messages.resolve(ERROR_KEY_PREFIX + code, locale, args.toArray());
+        String detail = messages.resolve(ERROR_KEY_PREFIX + code, locale, args.stream()
+                .map(arg -> MessageNumbers.localize(arg, locale)).toArray());
         String title = status instanceof HttpStatus known ? known.getReasonPhrase() : null;
         ProblemResponse body = new ProblemResponse(ProblemResponse.TYPE, title, status.value(), detail, instance, code,
                 errors);
@@ -77,7 +93,8 @@ public class ProblemResponseFactory {
     /** Text {@code server.validation.<code>}; a constraint without its own text gets the generic invalid-value text. */
     private String fieldMessage(FieldViolation violation, Locale locale) {
         String key = VALIDATION_KEY_PREFIX + violation.code();
-        Object[] args = violation.args().stream().map(ProblemResponseFactory::capEchoedValue).toArray();
+        Object[] args = violation.args().stream().map(ProblemResponseFactory::capEchoedValue)
+                .map(arg -> MessageNumbers.localize(arg, locale)).toArray();
         String message = messages.resolve(key, locale, args);
         return key.equals(message) ? messages.resolve(VALIDATION_KEY_PREFIX + ErrorCodes.FIELD_INVALID, locale) : message;
     }
