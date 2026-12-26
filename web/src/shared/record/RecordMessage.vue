@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, useId } from 'vue';
 import { keepingFocus } from '@/shared/composables/focusReturn';
+import { TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiMessage } from '@/shared/ui';
 import type { RecordChanges } from './recordChanges';
@@ -11,14 +12,18 @@ import type { RecordChanges } from './recordChanges';
  * been read again. While that runs the message stays with its button, which has the focus (Q-UX-1).
  */
 const props = defineProps<{
-  changes: Pick<RecordChanges, 'busy' | 'message' | 'dismiss'>;
+  changes: Pick<RecordChanges, 'busy' | 'stored' | 'dismiss'>;
   actions?: { readonly deactivateInstead: { readonly value: (() => Promise<void>) | undefined } };
 }>();
 const { t } = useText();
+const messages = useStoredMessages();
 const messageId = useId();
 /** The message whose offer the user has taken, until that is done: the change itself takes the message away at once. */
-const accepted = shallowRef<string>();
-const message = computed(() => props.changes.message.value ?? accepted.value);
+const accepted = shallowRef<StoredText>();
+const message = computed(() => {
+  const stored = props.changes.stored.value ?? accepted.value;
+  return stored === undefined ? undefined : messages.text(stored, TRY_AGAIN);
+});
 
 function dismiss(): void {
   accepted.value = undefined;
@@ -27,13 +32,13 @@ function dismiss(): void {
 
 function deactivate(): Promise<void> {
   return keepingFocus(async () => {
-    accepted.value = props.changes.message.value;
+    accepted.value = props.changes.stored.value;
     try {
       await props.actions?.deactivateInstead.value?.();
     } finally {
       accepted.value = undefined;
     }
-  }, () => (props.changes.message.value === undefined ? undefined : messageId));
+  }, () => (props.changes.stored.value === undefined ? undefined : messageId));
 }
 </script>
 

@@ -84,7 +84,7 @@ export interface RecordPanelState<R, V extends object> {
   /** A save, a change beside the form or one of the list runs: block the controls beside the form. */
   readonly busy: ComputedRef<boolean>;
   /** Why the last `change` was refused, shown by `RecordPanel` above the slot `beside`. */
-  readonly besideMessage: Pick<RecordChanges, 'busy' | 'message' | 'dismiss'>;
+  readonly besideMessage: Pick<RecordChanges, 'busy' | 'stored' | 'dismiss'>;
   /**
    * Changes a part of the record that has a request of its own (the logo of a store), given in the slot `beside`:
    * `request` gets the record, sends its version and answers it as saved. The form goes on with the new version and

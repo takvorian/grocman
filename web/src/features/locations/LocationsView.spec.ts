@@ -324,6 +324,17 @@ describe('deleting and deactivating (W08.3)', () => {
       expect(server.requestsTo('PUT', `${LOCATIONS_PATH}/3`)).toHaveLength(1);
     });
 
+    it('W00.7, Q-I18N-3: follows a language switch while it runs', async () => {
+      const { user, server, answers, message } = await pressDeactivate();
+      await switchLanguage(server, user, 'Deutsch');
+      expect(message).toHaveTextContent(/^Die Begründung des Servers liegt in dieser Sprache nicht vor/);
+      expect(within(message).getByRole('button', { name: 'Deaktivieren' })).toHaveAttribute('aria-busy', 'true');
+      await switchLanguage(server, user, 'English');
+      expect(message).toHaveTextContent(IN_USE);
+      answers.open();
+      await vi.waitFor(() => expect(screen.queryByText(IN_USE)).toBeNull());
+    });
+
     it('W00.7, Q-UX-1: refused as well, the reason takes the place of the message and the focus', async () => {
       const { answers, deactivate } = await pressDeactivate((server) => {
         server.on('PUT', `${LOCATIONS_PATH}/3`, () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed.'));
