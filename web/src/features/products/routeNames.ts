@@ -12,6 +12,7 @@ export const ProductTabName = {
   DATA: 'data',
   CONVERSIONS: 'conversions',
   BARCODES: 'barcodes',
+  PRICES: 'prices',
 } as const;
 
 /** The hash of the address that leads to the purchase unit in the master data. */

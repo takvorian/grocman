@@ -8,6 +8,7 @@ import FieldErrors from './FieldErrors.vue';
 import { installUiKit } from './install';
 import UiBadge from './UiBadge.vue';
 import UiButton from './UiButton.vue';
+import UiChartMarker from './UiChartMarker.vue';
 import UiCheckbox from './UiCheckbox.vue';
 import UiDialog from './UiDialog.vue';
 import UiDrawer from './UiDrawer.vue';
@@ -23,6 +24,7 @@ import UiSelectField from './UiSelectField.vue';
 import UiTabs from './UiTabs.vue';
 import UiTextArea from './UiTextArea.vue';
 import UiTextField from './UiTextField.vue';
+import UiTimeChart from './UiTimeChart.vue';
 
 const KIT = { plugins: [{ install: installUiKit }] };
 const OPTIONS = [{ value: 'a', label: 'A', short: 'A', lang: 'en' }];
@@ -33,6 +35,7 @@ const WRAPPERS: [string, Component, Record<string, unknown>][] = [
   ['FieldErrors', FieldErrors, { id: 'f', errors: [{ code: 'X', message: 'm' }] }],
   ['UiBadge', UiBadge, {}],
   ['UiButton', UiButton, { label: 'b' }],
+  ['UiChartMarker', UiChartMarker, {}],
   ['UiCheckbox', UiCheckbox, { id: 'c', label: 'c', modelValue: false }],
   ['UiDialog', UiDialog, { open: true, title: 't', closeLabel: 'c' }],
   ['UiDrawer', UiDrawer, { id: 'd', open: true, label: 'd', closeWhen: '(min-width: 1px)', fallbackFocusId: 'x' }],
@@ -48,6 +51,8 @@ const WRAPPERS: [string, Component, Record<string, unknown>][] = [
   ['UiTabs', UiTabs, { modelValue: 'a', tabs: OPTIONS, label: 't' }],
   ['UiTextArea', UiTextArea, { id: 'a', label: 'a', modelValue: '' }],
   ['UiTextField', UiTextField, { id: 't', label: 't', modelValue: '' }],
+  ['UiTimeChart', UiTimeChart, { label: 'c', description: 'd', legendLabel: 'l', series: [], period: {},
+    formatValue: String, formatDate: String }],
 ];
 
 describe('wrappers of the UI kit (D10, N9)', () => {
