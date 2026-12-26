@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
-import { onPage } from '@/test/events';
+import { onPage, pageBecomes } from '@/test/events';
 import { fakeTab, READER, renderLabels, scan, WRITER, type LabelPageOptions } from '@/test/labels/labelPages';
 import { FORMATS_PATH } from '@/test/labels/labelsServer';
 import { problem } from '@/test/masterData/masterDataServer';
@@ -33,10 +33,10 @@ describe('maintaining label formats (W27.5, FM-QR-5)', () => {
   it('W27.5: searched by name and by active', async () => {
     const { user } = await renderFormats();
     await user.type(screen.getByRole('searchbox', { name: 'Search name' }), 'a4');
-    await vi.waitFor(() => expect(rowsOf(table())).toHaveLength(2));
+    await pageBecomes(() => expect(rowsOf(table())).toHaveLength(2));
     await user.clear(screen.getByRole('searchbox', { name: 'Search name' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'Inactive only');
-    await vi.waitFor(() => expect(rowsOf(table()).map(([name]) => name)).toEqual(['Old sheets']));
+    await pageBecomes(() => expect(rowsOf(table()).map(([name]) => name)).toEqual(['Old sheets']));
   });
 
   it('W27.5: every field is saved with the version', async () => {

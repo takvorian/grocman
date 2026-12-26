@@ -105,11 +105,11 @@ describe('locations (W08.1)', () => {
     const { user, server } = await renderPage();
     const list = section('Locations');
     await user.type(list.getByRole('searchbox', { name: 'Search name' }), 'cafe');
-    await vi.waitFor(() => expect(names(locationTable())).toEqual(['Café shelf']));
+    await pageBecomes(() => expect(names(locationTable())).toEqual(['Café shelf']));
     await user.clear(list.getByRole('searchbox', { name: 'Search name' }));
     await user.selectOptions(list.getByRole('combobox', { name: 'Type' }), 'Normal');
     await user.selectOptions(list.getByRole('combobox', { name: 'Active' }), 'Active only');
-    await vi.waitFor(() => expect(names(locationTable())).toEqual(['Pantry']));
+    await pageBecomes(() => expect(names(locationTable())).toEqual(['Pantry']));
     expect(lastQuery(server, LOCATIONS_PATH)).toMatchObject({ type: 'NORMAL', active: 'true' });
   });
 
@@ -579,11 +579,11 @@ describe('container types (W08.4)', () => {
     const { user } = await renderPage();
     const search = section('Container types').getByRole('searchbox', { name: 'Search name' });
     await user.type(search, 'email');
-    await vi.waitFor(() => expect(names(containerTable())).toEqual(['Émail bowl']));
+    await pageBecomes(() => expect(names(containerTable())).toEqual(['Émail bowl']));
     await user.clear(search);
     await user.selectOptions(section('Container types').getByRole('combobox', { name: 'Active' }), 'Active only');
     await user.click(within(containerTable()).getByRole('button', { name: 'Empty weight (g)' }));
-    await vi.waitFor(() => expect(names(containerTable())).toEqual(['Screw jar', 'Clip jar 1 l', 'Émail bowl']));
+    await pageBecomes(() => expect(names(containerTable())).toEqual(['Screw jar', 'Clip jar 1 l', 'Émail bowl']));
   });
 
   it('W08.4: a new container type with its capacity; the numbers are typed in the user\'s language', async () => {

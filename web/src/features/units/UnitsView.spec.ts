@@ -134,11 +134,11 @@ describe('units (W07.1)', () => {
     await pageBecomes(() => expect(lastQuery(server, UNITS_PATH)).toMatchObject({ q: 'creme' }));
     await pageBecomes(() => expect(unitNames()).toEqual(['Crème pot']));
     await user.click(screen.getByRole('button', { name: 'Reset filters' }));
-    await vi.waitFor(() => expect(unitNames()).toHaveLength(7));
+    await pageBecomes(() => expect(unitNames()).toHaveLength(7));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'Kitchen measure');
-    await vi.waitFor(() => expect(unitNames()).toEqual(['Tablespoon', 'Pinch']));
+    await pageBecomes(() => expect(unitNames()).toEqual(['Tablespoon', 'Pinch']));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'Active only');
-    await vi.waitFor(() => expect(unitNames()).toEqual(['Tablespoon']));
+    await pageBecomes(() => expect(unitNames()).toEqual(['Tablespoon']));
     expect(lastQuery(server, UNITS_PATH)).toMatchObject({ kind: 'KITCHEN', active: 'true' });
   });
 

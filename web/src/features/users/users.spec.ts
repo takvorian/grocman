@@ -78,7 +78,7 @@ describe('users (W24.1)', () => {
     expect(screen.getByRole('link', { name: 'family' })).toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'false');
-    await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'family' })).toBeNull());
+    await pageBecomes(() => expect(screen.queryByRole('link', { name: 'family' })).toBeNull());
     const query = new URL(server.requestsTo('GET', '/api/v1/users').at(-1)?.url ?? '').searchParams;
     expect([query.get('q'), query.get('active')]).toEqual(['fam', 'false']);
   });

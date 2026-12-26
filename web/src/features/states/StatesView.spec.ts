@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { flushViewSaves } from '@/shared/list';
 import { renderApp, settle, type AppOptions } from '@/test/app';
-import { onPage, titleShown } from '@/test/events';
+import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import {
@@ -122,10 +122,10 @@ describe('the page of states and actions (W09.1)', () => {
     const { user, server } = await renderPage();
     const search = section(name).getByRole('searchbox', { name: 'Search name' });
     await user.type(search, text);
-    await vi.waitFor(() => expect(names(table())).toEqual([found]));
+    await pageBecomes(() => expect(names(table())).toEqual([found]));
     await user.clear(search);
     await user.selectOptions(section(name).getByRole('combobox', { name: 'Active' }), 'Inactive only');
-    await vi.waitFor(() => expect(names(table())).toEqual(inactive));
+    await pageBecomes(() => expect(names(table())).toEqual(inactive));
     expect(lastQuery(server, path)).toMatchObject({ active: 'false' });
   });
 

@@ -180,11 +180,11 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       // one request after typing six characters, not six
       expect(server.requestsTo('GET', DEMO_PATH).length).toBe(before + 1);
       await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Dairy');
-      await vi.waitFor(() => expect(listQuery(server).get('category')).toBe('Dairy'));
+      await pageBecomes(() => expect(listQuery(server).get('category')).toBe('Dairy'));
       await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'true');
-      await vi.waitFor(() => expect(listQuery(server).get('active')).toBe('true'));
+      await pageBecomes(() => expect(listQuery(server).get('active')).toBe('true'));
       await user.type(bestBefore('From'), '2026-12-03');
-      await vi.waitFor(() => expect(listQuery(server).get('from')).toBe('2026-12-03'));
+      await pageBecomes(() => expect(listQuery(server).get('from')).toBe('2026-12-03'));
       await user.type(screen.getByLabelText('Note'), 'x');
       await vi.waitFor(() => expect(listQuery(server).get('note')).toBe('x'), WAIT);
       expect(Object.fromEntries(listQuery(server))).toEqual({
@@ -192,7 +192,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
         note: 'x',
       });
       await user.click(screen.getAllByRole('button', { name: 'Reset filters' })[0] as HTMLElement);
-      await vi.waitFor(() => expect(Object.fromEntries(listQuery(server)))
+      await pageBecomes(() => expect(Object.fromEntries(listQuery(server)))
         .toEqual({ page: '0', size: '25', sort: 'name,asc' }));
       expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveValue('');
       expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('');
@@ -236,7 +236,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('The list could not be loaded.');
     failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('No entries match the search and the filters.')).toBeInTheDocument();
+    expect(await onPage(() => screen.queryByText('No entries match the search and the filters.'))).toBeInTheDocument();
     expect(server.requestsTo('GET', DEMO_PATH).length).toBeGreaterThanOrEqual(3);
   });
 
@@ -791,16 +791,16 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       const { user } = await renderDemo();
       const search = screen.getByRole('searchbox', { name: 'Search items' });
       await user.type(search, 'Item 01');
-      await vi.waitFor(() => expect(rowNames()).toEqual(['Item 01']));
+      await pageBecomes(() => expect(rowNames()).toEqual(['Item 01']));
       await user.click(screen.getByRole('button', { name: 'Reset filters' }));
-      await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Reset filters' })).toBeNull());
-      await vi.waitFor(() => expect(screen.getByRole('search')).toHaveFocus());
-      await vi.waitFor(() => expect(rowNames()).toHaveLength(25));
+      await pageBecomes(() => expect(screen.queryByRole('button', { name: 'Reset filters' })).toBeNull());
+      await pageBecomes(() => expect(screen.getByRole('search')).toHaveFocus());
+      await pageBecomes(() => expect(rowNames()).toHaveLength(25));
       await user.type(search, 'nothing like this');
-      await screen.findByText('No entries match the search and the filters.');
+      await onPage(() => screen.queryByText('No entries match the search and the filters.'));
       await user.click(within(screen.getByRole('table')).getByRole('button', { name: 'Reset filters' }));
-      await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Demo items' })).toHaveFocus());
-      await vi.waitFor(() => expect(rowNames()).toHaveLength(25));
+      await pageBecomes(() => expect(screen.getByRole('region', { name: 'Demo items' })).toHaveFocus());
+      await pageBecomes(() => expect(rowNames()).toHaveLength(25));
     });
 
   it('M1-W2a W00.6, Q-UX-1: "try again" keeps the focus while it fails and leaves it on the list once it works',

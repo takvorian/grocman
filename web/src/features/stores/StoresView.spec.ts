@@ -124,10 +124,10 @@ describe('stores (W10.1)', () => {
     const { user, server } = await renderPage();
     const search = part('Stores').getByRole('searchbox', { name: 'Search name' });
     await user.type(search, 'cafe');
-    await vi.waitFor(() => expect(names()).toEqual(['Café']));
+    await pageBecomes(() => expect(names()).toEqual(['Café']));
     await user.clear(search);
     await user.selectOptions(part('Stores').getByRole('combobox', { name: 'Active' }), 'Active only');
-    await vi.waitFor(() => expect(names()).toEqual(['ALDI', 'REWE', 'Market']));
+    await pageBecomes(() => expect(names()).toEqual(['ALDI', 'REWE', 'Market']));
     expect(lastQuery(server, STORES_PATH)).toMatchObject({ active: 'true' });
   });
 
