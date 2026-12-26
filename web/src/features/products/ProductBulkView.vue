@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, useId } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onScopeDispose, ref, useId } from 'vue';
 import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { confirmDiscard, trackUnsavedChanges, useStoredMessages } from '@/shared/form';
@@ -14,6 +14,7 @@ import { useBulkChoices } from './bulkChoices';
 import { useBulkParents } from './bulkParents';
 import { COLUMN_SETS, useBulkProducts } from './bulkProducts';
 import { useBulkSave } from './bulkSave';
+import BulkPrintLabels from './BulkPrintLabels.vue';
 import { useProductChoiceLists } from './productChoices';
 import { useCombinedFailure, useProductFilterChoices } from './productFilters';
 import { productRules } from './productForm';
@@ -22,8 +23,10 @@ import { ProductsRoute } from './routeNames';
 
 /**
  * W06: many products in one table, edited like a spreadsheet and saved together (FM-P-7). The fields, their rules and
- * choices are those of the product's page (W04).
+ * choices are those of the product's page (W04). Its CSV file is the server's (W06.5), read when it is first asked for.
  */
+const BulkExportDialog = defineAsyncComponent(() => import('./BulkExportDialog.vue'));
+const BulkImportDialog = defineAsyncComponent(() => import('./BulkImportDialog.vue'));
 const { t } = useText();
 const format = useFormat();
 const router = useRouter();
@@ -44,7 +47,7 @@ const failed = useCombinedFailure([
   { label: textKey('web.products.amounts.containerType'), list: lists.containerTypes },
   { label: textKey('web.products.storage.defaultLocation'), list: lists.locations },
 ]);
-const { columns, list } = useBulkProducts(choices, useProductFilterChoices({ group: lists.groups, tag: lists.tags,
+const { columns, list, exported } = useBulkProducts(choices, useProductFilterChoices({ group: lists.groups, tag: lists.tags,
   location: lists.locations, store: lists.stores, parent: lists.parents }));
 
 const rowKey = ({ id }: Product): number => id;
@@ -67,6 +70,9 @@ const grid = useEditableTable({
 const changedCells = edits.changeCount;
 /** W06.4: input that a value of someone else rules out. */
 const lostEntries = edits.lostCount;
+/** W06.4: cells in which saving would overwrite someone else: listed before the question about them comes. */
+const conflicts = edits.conflictCount;
+const doubts = edits.doubtCount;
 const hasInput = computed(() => edits.withInput.value.length > 0);
 const changedProducts = computed(() => edits.changed.value.length);
 const refusal = computed(() => (saving.outcome.value?.kind === 'refused' ? saving.outcome.value : undefined));
@@ -84,6 +90,18 @@ function save(): Promise<void> {
     await nextTick();
     document.getElementById(savedId)?.scrollIntoView?.({ block: 'nearest' }); // it can stand above what is on screen
   }, () => (refusal.value === undefined ? undefined : problemsId));
+}
+
+const exporting = ref(false);
+const importing = ref(false);
+
+/** W06.5: products were changed beside the table, which has no open changes now: it shows them as they are. */
+function readImported(): void {
+  saving.outcome.value = undefined;
+  grid.say(undefined);
+  grid.showChangedOnly(false);
+  void lists.parents.refresh();
+  void list.reload();
 }
 
 function readUnread(): Promise<void> {
@@ -105,6 +123,10 @@ function discard(): Promise<void> {
 <template>
   <UiPageHeader :title="t('web.products.bulk.title')">
     <template #actions>
+      <UiButton variant="secondary" icon="download" :label="t('web.products.bulk.export.open')" :disabled="exported === undefined"
+        @click="exporting = true" />
+      <UiButton variant="secondary" icon="upload" :label="t('web.products.bulk.import.open')" :disabled="saving.busy.value"
+        @click="importing = true" />
       <UiButton variant="secondary" :label="t('web.products.bulk.back')"
         @click="router.push({ name: ProductsRoute.LIST })" />
     </template>
@@ -126,13 +148,21 @@ function discard(): Promise<void> {
       <UiButton icon="check" :label="t('web.form.save')" :busy="saving.busy.value" :disabled="changedCells === 0 && grid.editing.value === undefined"
         @click="save" />
     </div>
-    <GridProblems v-if="refusal !== undefined || lostEntries > 0" :grid="grid" :heading-id="problemsId">
+    <GridProblems v-if="refusal !== undefined || lostEntries > 0 || conflicts > 0" :grid="grid" :heading-id="problemsId">
       <p v-if="refusal !== undefined" class="product-bulk__line">
         {{ lostEntries === 0 ? t('web.products.bulk.notSaved') : t('web.products.bulk.notSavedOthers') }}
       </p>
       <p v-if="lostEntries > 0" class="product-bulk__line">{{ t('web.products.bulk.lost', [format.number(lostEntries)]) }}</p>
+      <p v-if="refusal === undefined && conflicts > doubts" class="product-bulk__line">
+        {{ t('web.products.bulk.conflicts', [format.number(conflicts - doubts)]) }}
+      </p>
+      <p v-if="doubts > 0" class="product-bulk__line">{{ t('web.products.bulk.doubts', [format.number(doubts)]) }}</p>
       <p v-for="(reason, index) in refusal?.reasons" :key="index" class="product-bulk__line">
         {{ messages.text(reason) }}
+      </p>
+      <p v-if="refusal?.outdated && conflicts > 0" class="product-bulk__line">{{ t('web.products.bulk.conflictListed') }}</p>
+      <p v-else-if="refusal?.outdated && changedCells > 0 && !saving.unsavable.value" class="product-bulk__line">
+        {{ t('web.products.bulk.conflictNone') }}
       </p>
       <UiButton v-if="refusal?.unread !== undefined" variant="secondary" icon="reload"
         :label="t('web.record.failed.retry')" :busy="saving.busy.value" @click="readUnread" />
@@ -157,9 +187,13 @@ function discard(): Promise<void> {
     </UiMessage>
     <EditableTable :id="TABLE_ID" :grid="grid">
       <template #tools><ColumnSets :list="list" :sets="COLUMN_SETS" /></template>
-      <template #above><SetFieldBar :grid="grid" /></template>
+      <template #above><SetFieldBar :grid="grid" /><BulkPrintLabels :grid="grid" :save="save" /></template>
     </EditableTable>
   </div>
+  <BulkExportDialog v-if="exporting && exported !== undefined" :list="exported" :has-open-changes="hasInput"
+    @close="exporting = false" />
+  <BulkImportDialog v-if="importing" :columns="columns" :blocked="hasInput" @close="importing = false"
+    @imported="readImported" />
 </template>
 
 <style scoped>

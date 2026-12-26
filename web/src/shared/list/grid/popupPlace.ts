@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import { LAYER } from '@/shared/ui';
 
 /** The space in px a popup should find below its cell, or it opens above. */
@@ -18,9 +18,10 @@ export function showOption(list: HTMLElement | null, index: number): void {
 
 /**
  * Places what a cell unfolds (a list of choices, a message) beside it in the window, outside the scrolling region
- * that would cut it off, and keeps it there while something scrolls. `anchor` is read again each time.
+ * that would cut it off, and keeps it there while something scrolls or `moved` changes (its row got another place).
+ * `anchor` is read again each time.
  */
-export function usePopupPlace(anchor: () => HTMLElement | null | undefined): {
+export function usePopupPlace(anchor: () => HTMLElement | null | undefined, moved: () => unknown = () => undefined): {
   style: Ref<Record<string, string>>;
   place: () => void;
 } {
@@ -44,6 +45,7 @@ export function usePopupPlace(anchor: () => HTMLElement | null | undefined): {
     };
   }
 
+  watch(moved, place, { flush: 'post' });
   onMounted(() => {
     place();
     window.addEventListener('scroll', place, true);

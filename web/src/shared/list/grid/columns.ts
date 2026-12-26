@@ -31,6 +31,8 @@ export interface CellBlock {
 export interface GridOption extends ChoiceOption {
   /** Further texts that name the option in a pasted cell (the abbreviation of a unit). */
   aliases?: readonly string[];
+  /** What the same record is called in another state ("x (inactive)"): a pasted text can come from then. Never searched. */
+  otherLabels?: readonly string[];
 }
 
 interface ColumnBase<Row, S extends string> {

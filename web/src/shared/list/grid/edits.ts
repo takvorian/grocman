@@ -16,6 +16,11 @@ export interface CellChange<Row> {
   row: Row;
   column: string;
   value: GridValue;
+  /**
+   * The state the cell showed when this input began, if the row may have been read again since (an editor was open and
+   * covered the cell); absent: the state the row has now.
+   */
+  seen?: Row;
 }
 
 export interface LostInput {
@@ -38,15 +43,22 @@ export interface RowState<Row> {
   /** The rules refuse a cell. */
   readonly invalid: boolean;
   /**
-   * Cells whose value someone else has changed since the first change of the row, and which saving would replace or
-   * empty, whatever led to that (input, undo, another cell that rules the value out): their new value is that of `row`.
+   * Cells whose value someone else has changed since the user began the input that replaces or empties it, whatever led
+   * to that (input, undo, another cell that rules the value out): their new value is that of `row`.
    */
   readonly conflicts: ReadonlySet<string>;
+  /**
+   * Those of `conflicts` that are one only because a save got no answer: whether anybody else has saved the value of
+   * `row`, or the user did with that save, is not known.
+   */
+  readonly doubts: ReadonlySet<string>;
   /**
    * Input a value of someone else rules out: it would be possible in the state it was made against, but not in `row`.
    * It is no change and is not sent; it is kept to be named, until it is dismissed or possible again.
    */
   readonly lost: ReadonlyMap<string, LostInput>;
+  /** Cells the rules refuse because of what someone else has saved: the cells whose value in `row` leads to that. */
+  readonly brokenBy: ReadonlyMap<string, readonly string[]>;
   /** The row was deleted by someone else: its changes cannot be saved any more. */
   readonly gone: boolean;
 }
@@ -62,20 +74,41 @@ export interface GridEditsOptions<Row> {
   valuesOf(read: ReadCell): unknown;
 }
 
+/** What saves without an answer have sent for the cells of a row. */
+type SentValues = ReadonlyMap<string, readonly GridValue[]>;
+
+/** What was entered in a cell. */
+interface Entry<Row> {
+  value: GridValue;
+  /**
+   * The state the cell showed when this input began, that is when the cell last had none: what differs from it in the
+   * newest state is the work of someone else. Going on with the input keeps it; a value taken over from them ends it.
+   */
+  origin: Row;
+  /** The row as it was saved while this input was ruled out and named: what others had made of the cell is known since. */
+  known?: Row;
+  /**
+   * A save of this input got no answer, and the row read since holds another value: nobody knows whether someone else
+   * has replaced it on purpose, so saving it again asks, whatever the value is. What was sent for the cells of the row:
+   * such a value may be the user's own.
+   */
+  unsure?: SentValues;
+}
+
+/** `seen`: it was there when the input was made; `unknown`: a save without an answer may have left or brought it. */
+type ValueOrigin = 'seen' | 'others' | 'unknown';
+
 /** The input of one row; replaced as a whole, so that only this row is computed and drawn again. */
 interface RowInput<Row> {
   row: Row;
-  /** The state the first of the changes was made against; what differs from it in `row` is the work of someone else. */
-  base: Row;
-  values: ReadonlyMap<string, GridValue>;
+  /** Only what differs from `row`: an input that equals the value read is done, and never comes back by itself. */
+  entries: ReadonlyMap<string, Entry<Row>>;
   answers: ReadonlyMap<string, readonly StoredFieldMessage[]>;
-  /** The state input was made against that outlived a save of the row, being ruled out: by column. */
-  outlived: ReadonlyMap<string, Row>;
   gone: boolean;
 }
 
-/** One undoable step: what the cells held before, `undefined` = no input. */
-type Step = readonly { row: number; column: string; before: GridValue | undefined }[];
+/** One undoable step: what was entered in the cells before, `undefined` = nothing. */
+type Step<Row> = readonly { row: number; column: string; before: Entry<Row> | undefined }[];
 
 export interface GridEdits<Row> {
   /** The state of a row of the list; reactive to this row only. */
@@ -88,6 +121,10 @@ export interface GridEdits<Row> {
   readonly withInput: ComputedRef<readonly RowState<Row>[]>;
   readonly changeCount: ComputedRef<number>;
   readonly lostCount: ComputedRef<number>;
+  /** The cells in which saving replaces or empties a value of someone else. */
+  readonly conflictCount: ComputedRef<number>;
+  /** Those of them of which nobody knows who saved the value, because a save got no answer. */
+  readonly doubtCount: ComputedRef<number>;
   readonly canUndo: ComputedRef<boolean>;
   /** What was entered in a column, by row, also where another cell blocks it: for rules between the rows. */
   entered(column: string): ReadonlyMap<number, { row: Row; value: GridValue }>;
@@ -118,6 +155,8 @@ export interface GridEdits<Row> {
    * a conflict. Returns the cells that show a new value.
    */
   rebase(rows: readonly Row[]): readonly CellRef[];
+  /** A save of these cells got no answer: until the rows are read in a newer state, nobody knows what became of it. */
+  unanswered(rows: readonly RowState<Row>[]): void;
   markGone(rows: readonly number[]): void;
   /** Shows the messages of the server at their cells, in place of those of its last answer. */
   answered(messages: readonly (CellRef & { message: StoredFieldMessage })[]): void;
@@ -129,10 +168,12 @@ export interface GridEdits<Row> {
  */
 const MAX_READINGS = 4;
 
-const NO_INPUT = { values: new Map<string, GridValue>(), answers: new Map<string, readonly StoredFieldMessage[]>(),
-  outlived: new Map<string, never>(), gone: false };
+const NO_INPUT = { entries: new Map<string, never>(), answers: new Map<string, readonly StoredFieldMessage[]>(),
+  gone: false };
+const NO_CHANGES: ReadonlyMap<string, GridValue> = new Map<string, GridValue>();
 const NO_LOSS: ReadonlyMap<string, LostInput> = new Map<string, LostInput>();
 const NO_CONFLICTS: ReadonlySet<string> = new Set<string>();
+const NOT_BROKEN: ReadonlyMap<string, readonly string[]> = new Map<string, readonly string[]>();
 
 /** What is wrong with a text that is no value of its column; a decimal is explained by its own rules. */
 function unreadable<Row>(column: GridColumn<Row>, text: string): StoredFieldMessage | undefined {
@@ -155,7 +196,9 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
   /** The states answered since the list was loaded, until it is loaded again. */
   const newest = shallowReactive(new Map<number, Row>());
   const states = new Map<number, ComputedRef<RowState<Row> | undefined>>();
-  const steps = shallowRef<readonly Step[]>([]);
+  const steps = shallowRef<readonly Step<Row>[]>([]);
+  /** The cells that were sent without an answer, by row, until a newer state of the row is read. */
+  const sent = new Map<number, SentValues>();
 
   function blocksOf(read: ReadCell, row: Row): Map<string, CellBlock> {
     return new Map(columns.flatMap(({ key, blocked }) => {
@@ -185,8 +228,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
 
   function untouched(row: Row): RowState<Row> {
     const valueOf: ReadCell = (key) => columnOf.get(key)?.read(row) ?? '';
-    return { row, valueOf, changes: NO_INPUT.values, blocks: blocksOf(valueOf, row), errors: NO_INPUT.answers, invalid: false,
-      conflicts: NO_CONFLICTS, lost: NO_LOSS, gone: false };
+    return { row, valueOf, changes: NO_CHANGES, blocks: blocksOf(valueOf, row), errors: NO_INPUT.answers, invalid: false,
+      conflicts: NO_CONFLICTS, doubts: NO_CONFLICTS, lost: NO_LOSS, brokenBy: NOT_BROKEN, gone: false };
   }
 
   function isEmpty(key: string, value: GridValue): boolean {
@@ -195,25 +238,62 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     return empty !== undefined && sameValue(value, empty);
   }
 
-  function lostOf({ row, base, values, outlived }: RowInput<Row>, blocks: ReadonlyMap<string, CellBlock>):
-    ReadonlyMap<string, LostInput> {
-    return new Map([...values].flatMap(([key, value]) => {
+  function lostOf({ row, entries }: RowInput<Row>, blocks: ReadonlyMap<string, CellBlock>): ReadonlyMap<string, LostInput> {
+    return new Map([...entries].flatMap(([key, { value, origin }]) => {
       const column = columnOf.get(key);
-      const against = outlived.get(key) ?? base;
-      if (column === undefined || against === row || !blocks.has(key) || sameValue(value, column.read(row))) {
+      if (column === undefined || origin === row || !blocks.has(key) || sameValue(value, column.read(row))) {
         return [];
       }
       const possibleWith = (read: ReadCell, of: Row): boolean => column.blocked?.(read, of) === undefined;
-      const now = rawOf({ row, values });
-      const causes = columns.filter(({ key: cause, read }) => !sameValue(read(row), read(against))
-        && possibleWith((other) => (other === cause ? read(against) : now(other)), row)).map((cause) => cause.key);
-      return possibleWith(rawOf({ row: against, values }), against) ? [[key, { value, causes }] as const] : [];
+      const now = rawOf({ row, entries });
+      const causes = changedSince(origin, row).filter((cause) => possibleWith(withCell(now, cause, origin), row));
+      return possibleWith(rawOf({ row: origin, entries }), origin) ? [[key, { value, causes }] as const] : [];
+    }));
+  }
+
+  /** The cells someone else has changed between two states. */
+  function changedSince(origin: Row, row: Row): string[] {
+    return columns.filter(({ read }) => !sameValue(read(row), read(origin))).map(({ key }) => key);
+  }
+
+  /** The cells as `read` has them, but one as it was in another state. */
+  function withCell(read: ReadCell, key: string, origin: Row): ReadCell {
+    return (other) => (other === key ? columnOf.get(key)?.read(origin) ?? '' : read(other));
+  }
+
+  /**
+   * The inputs that lead to the value of a changed cell: its own, and for a cell that is emptied by others of the row
+   * theirs. The user knew the values of the states they were made against.
+   */
+  function sourcesOf({ row, entries }: RowInput<Row>, column: GridColumn<Row>, emptied: boolean): readonly Entry<Row>[] {
+    const own = entries.get(column.key);
+    if (own !== undefined && !emptied) {
+      return [own];
+    }
+    const now = rawOf({ row, entries });
+    const beside = [...entries].filter(([key]) => key !== column.key);
+    const causes = beside.filter(([key]) => column.blocked?.(withCell(now, key, row), row) === undefined);
+    return [...own === undefined ? [] : [own], ...(causes.length === 0 ? beside : causes).map(([, entry]) => entry)];
+  }
+
+  function brokenByOthers({ row, entries }: RowInput<Row>, refused: readonly GridColumn<Row>[]):
+    ReadonlyMap<string, readonly string[]> {
+    const now = rawOf({ row, entries });
+    const rules = options.rules(row);
+    const fits = (column: GridColumn<Row>, read: ReadCell): boolean =>
+      messagesOf(column, read(column.key), rules, { values: options.valuesOf(read) }).length === 0;
+    return new Map(refused.flatMap((column) => {
+      const own = entries.get(column.key);
+      const origins = new Set(own === undefined ? [...entries.values()].map(({ origin }) => origin) : [own.origin]);
+      const causes = [...origins].filter((origin) => origin !== row).flatMap((origin) => changedSince(origin, row)
+        .filter((cause) => !entries.has(cause) && fits(column, withCell(now, cause, origin))));
+      return causes.length === 0 ? [] : [[column.key, [...new Set(causes)]] as const];
     }));
   }
 
   function judge(input: RowInput<Row>): RowState<Row> {
     const loaded = untouched(input.row);
-    const raw: ReadCell = (key) => input.values.get(key) ?? loaded.valueOf(key);
+    const raw = rawOf(input);
     const possible = blocksOf(raw, input.row);
     const kept = new Map([...possible].filter(([key, { keeps }]) => keeps === true && !sameValue(raw(key), loaded.valueOf(key))));
     const refused = new Map([...kept].filter(([key]) => !isEmpty(key, raw(key))));
@@ -232,13 +312,29 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     if (changes.size === 0) {
       return lost.size === 0 ? loaded : { ...loaded, lost, gone: input.gone };
     }
-    const wrong = new Map([...errorsOf(input.row, valueOf, raw, blocks),
+    const broken = errorsOf(input.row, valueOf, raw, blocks);
+    const wrong = new Map([...broken,
       ...[...refused].map(([key, { reason }]) => [key, [{ code: 'BLOCKED', key: reason }]] as const)]);
-    const errors = new Map([...input.answers, ...wrong]);
-    return { row: input.row, valueOf, changes, blocks, errors, invalid: wrong.size > 0, lost, gone: input.gone,
-      conflicts: input.row === input.base ? NO_CONFLICTS
-        : new Set(columns.filter(({ key, read }) => changes.has(key) && !sameValue(read(input.row), read(input.base)))
-          .map(({ key }) => key)) };
+    const sources = new Map([...changes.keys()].map((key) => [key, columnOf.get(key)] as const).flatMap(([key, column]) =>
+      (column === undefined ? [] : [[key, sourcesOf(input, column, blocks.has(key) && !kept.has(key))
+        .map((source) => originOfValue(source, column, input.row))] as const])));
+    const cellsWith = (isIt: (origins: readonly ValueOrigin[]) => boolean): ReadonlySet<string> =>
+      new Set([...sources].filter(([, origins]) => isIt(origins)).map(([key]) => key));
+    return { row: input.row, valueOf, changes, blocks, errors: new Map([...input.answers, ...wrong]),
+      invalid: wrong.size > 0, lost, gone: input.gone,
+      brokenBy: brokenByOthers(input, columns.filter(({ key }) => broken.has(key))),
+      conflicts: cellsWith((origins) => origins.some((origin) => origin !== 'seen')),
+      doubts: cellsWith((origins) => origins.includes('unknown') && !origins.includes('others')) };
+  }
+
+  /** Who saved the value a cell has in the newest state, as far as the user who made this input can know. */
+  function originOfValue({ origin, known, unsure }: Entry<Row>, column: GridColumn<Row>, row: Row): ValueOrigin {
+    const value = column.read(row);
+    if (unsure === undefined) {
+      return sameValue(value, column.read(known ?? origin)) ? 'seen' : 'others';
+    }
+    return [column.read(known ?? origin), ...unsure.get(column.key) ?? []].some((own) => sameValue(value, own)) ? 'unknown'
+      : 'others';
   }
 
   /** `undefined` without input. */
@@ -273,58 +369,69 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     .filter((state) => state !== undefined && isNamed(state)) as RowState<Row>[]);
   const changed = computed(() => withInput.value.filter(({ changes }) => changes.size > 0));
 
-  /**
-   * The input of a row; one with nothing to name starts again from the newest state, if there is a newer one. What it
-   * was made against stays: an undo can bring back a value from then.
-   */
+  /** The input of a row; one with nothing to name starts again from the newest state, if there is a newer one. */
   function inputOf(row: Row): RowInput<Row> {
     const input = inputs.get(rowKey(row));
     const state = stateWithInput(rowKey(row));
     const isOpen = state !== undefined && isNamed(state);
     const latest = current(row);
     return input !== undefined && (isOpen || versionOf(input.row) >= versionOf(latest)) ? input
-      : { ...NO_INPUT, row: latest, base: input?.base ?? latest };
+      : { ...NO_INPUT, row: latest };
   }
 
   function without<V>(entries: ReadonlyMap<string, V>, keys: ReadonlySet<string>): ReadonlyMap<string, V> {
     return new Map([...entries].filter(([key]) => !keys.has(key)));
   }
 
-  function write(input: RowInput<Row>, values: ReadonlyMap<string, GridValue | undefined>): RowInput<Row> {
-    const next = new Map(input.values);
-    values.forEach((value, key) => {
-      if (value === undefined) {
+  function write(input: RowInput<Row>, entries: ReadonlyMap<string, Entry<Row> | undefined>): RowInput<Row> {
+    const next = new Map(input.entries);
+    entries.forEach((entry, key) => {
+      if (entry === undefined) {
         next.delete(key);
       } else {
-        next.set(key, value);
+        next.set(key, entry);
       }
     });
-    return { ...input, values: next, answers: without(input.answers, new Set(values.keys())) };
+    return { ...input, entries: next, answers: without(input.answers, new Set(entries.keys())) };
   }
 
-  type WritableStep = { row: number; column: string; before: GridValue | undefined }[];
+  function isSaved(row: Row, key: string, value: GridValue): boolean {
+    return sameValue(value, columnOf.get(key)?.read(row) ?? '');
+  }
 
-  function keep(step: Step): void {
+  /** What a cell holds once a value is entered: the value it has without input is none. */
+  function entryOf({ row, entries }: RowInput<Row>, key: string, value: GridValue, seen: Row = row): Entry<Row> | undefined {
+    const before = entries.get(key);
+    if (isSaved(row, key, value)) {
+      return undefined;
+    }
+    return before === undefined ? { value, origin: seen } : { ...before, value };
+  }
+
+  type WritableStep = { row: number; column: string; before: Entry<Row> | undefined }[];
+
+  function keep(step: Step<Row>): void {
     if (step.length > 0) {
       steps.value = [...steps.value, step];
     }
   }
 
-  function apply(changes: readonly CellChange<Row>[]): Step {
-    const byRow = new Map<number, { row: Row; values: Map<string, GridValue> }>();
-    for (const { row, column, value } of changes) {
-      const entry = byRow.get(rowKey(row)) ?? { row, values: new Map<string, GridValue>() };
-      entry.values.set(column, value);
+  function apply(changes: readonly CellChange<Row>[]): Step<Row> {
+    const byRow = new Map<number, { row: Row; values: Map<string, CellChange<Row>> }>();
+    for (const change of changes) {
+      const { row, column } = change;
+      const entry = byRow.get(rowKey(row)) ?? { row, values: new Map<string, CellChange<Row>>() };
+      entry.values.set(column, change);
       byRow.set(rowKey(row), entry);
     }
     const step: WritableStep = [];
     byRow.forEach(({ row, values }, id) => {
       const input = inputOf(row);
       const now = rawOf(input);
-      const written = new Map([...values].filter(([key, value]) => !sameValue(value, now(key))));
+      const written = new Map([...values].filter(([key, { value }]) => !sameValue(value, now(key))));
       if (written.size > 0) {
-        written.forEach((_value, column) => step.push({ row: id, column, before: input.values.get(column) }));
-        inputs.set(id, write(input, written));
+        written.forEach((_change, column) => step.push({ row: id, column, before: input.entries.get(column) }));
+        inputs.set(id, write(input, new Map([...written].map(([key, { value, seen }]) => [key, entryOf(input, key, value, seen)]))));
       }
     });
     return step;
@@ -342,20 +449,25 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     });
   }
 
-  function rawOf({ row, values }: Pick<RowInput<Row>, 'row' | 'values'>): ReadCell {
-    return (key) => values.get(key) ?? columnOf.get(key)?.read(row) ?? '';
+  function rawOf({ row, entries }: Pick<RowInput<Row>, 'row' | 'entries'>): ReadCell {
+    return (key) => entries.get(key)?.value ?? columnOf.get(key)?.read(row) ?? '';
   }
 
-  /** The changes that cannot be made in the state all of them lead to; taking back what a block keeps is possible. */
+  /**
+   * The changes that cannot be made in the state all of them lead to; taking back what a block keeps is possible. An
+   * input someone else has ruled out while its editor was open is kept: it is named as such, not dropped in silence.
+   */
   function blockedOf(changes: readonly CellChange<Row>[]): ReadonlySet<string> {
     const blocks = new Map<number, ReadonlyMap<string, CellBlock>>();
-    return new Set(changes.filter(({ row, column, value }) => {
+    return new Set(changes.filter(({ row, column, value, seen }) => {
       const id = rowKey(row);
       const input = inputOf(row);
       const ofRow = blocks.get(id) ?? blocksOf(rawOf(input), input.row);
       blocks.set(id, ofRow);
       const block = ofRow.get(column);
-      return block !== undefined
+      const wasPossible = seen !== undefined && seen !== input.row
+        && columnOf.get(column)?.blocked?.(rawOf({ row: seen, entries: input.entries }), seen) === undefined;
+      return block !== undefined && !wasPossible
         && !(block.keeps === true && (isEmpty(column, value) || sameValue(value, columnOf.get(column)?.read(input.row) ?? '')));
     }).map(cellKey));
   }
@@ -371,7 +483,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     const all = read();
     const rows = new Set(all.map(({ row }) => rowKey(row)));
     let changes = all;
-    let step: Step = [];
+    let step: Step<Row> = [];
     for (let round = 1; round <= MAX_READINGS + 2 * all.length; round += 1) {
       restore(rows, before);
       step = apply(changes.filter((change) => !refused.has(cellKey(change))));
@@ -393,23 +505,25 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
 
   /** Read by rules between rows; only what is entered counts, or the blocks would depend on themselves. */
   function entered(column: string): ReadonlyMap<number, { row: Row; value: GridValue }> {
-    return new Map([...inputs].flatMap(([id, { row, values }]) => {
-      const value = values.get(column);
-      return value === undefined ? [] : [[id, { row, value }] as const];
+    return new Map([...inputs].flatMap(([id, { row, entries }]) => {
+      const entry = entries.get(column);
+      return entry === undefined ? [] : [[id, { row, value: entry.value }] as const];
     }));
   }
 
   function undo(): readonly CellRef[] {
     const step = steps.value.at(-1) ?? [];
     steps.value = steps.value.slice(0, -1);
-    const byRow = new Map<number, Map<string, GridValue | undefined>>();
+    const byRow = new Map<number, Map<string, Entry<Row> | undefined>>();
     step.forEach(({ row, column, before }) => {
-      byRow.set(row, (byRow.get(row) ?? new Map<string, GridValue | undefined>()).set(column, before));
+      byRow.set(row, (byRow.get(row) ?? new Map<string, Entry<Row> | undefined>()).set(column, before));
     });
-    byRow.forEach((values, id) => {
+    byRow.forEach((entries, id) => {
       const input = inputs.get(id);
       if (input !== undefined) {
-        inputs.set(id, write(inputOf(input.row), values));
+        const now = inputOf(input.row);
+        inputs.set(id, write(now, new Map([...entries].map(([key, entry]) => // others may have agreed with it since
+          [key, entry === undefined || isSaved(now.row, key, entry.value) ? undefined : entry]))));
       }
     });
     return step.map(({ row, column }) => ({ row, column }));
@@ -417,8 +531,54 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
 
   /** The input of these rows is done with; what was changed elsewhere can still be undone. */
   function forget(ids: ReadonlySet<number>): void {
-    ids.forEach((id) => inputs.delete(id));
+    ids.forEach((id) => {
+      inputs.delete(id);
+      sent.delete(id);
+    });
     steps.value = steps.value.map((step) => step.filter(({ row }) => !ids.has(row))).filter((step) => step.length > 0);
+  }
+
+  /**
+   * The input that is done in a newer state of its row: what equals the value read, and what the user had ruled out by
+   * an input others now agree with. The latter comes back only by undoing that input, so it goes into the same step.
+   */
+  function withoutAgreed(input: RowInput<Row>, before: RowState<Row>, row: Row): ReadonlyMap<string, Entry<Row>> {
+    const id = rowKey(row);
+    const blocks = untouched(row).blocks;
+    const agreed = new Set([...input.entries].filter(([key, { value }]) => isSaved(row, key, value)).map(([key]) => key));
+    const emptied = [...input.entries].filter(([key]) => !agreed.has(key) && blocks.has(key) && before.blocks.has(key)
+      && before.changes.has(key) && isSaved(row, key, before.valueOf(key)));
+    const undone = steps.value.findLastIndex((step) => step.some((cell) => cell.row === id && agreed.has(cell.column)));
+    steps.value = steps.value.map((step, index) => (index !== undone ? step
+      : [...step, ...emptied.filter(([key]) => !step.some((cell) => cell.row === id && cell.column === key))
+        .map(([column, entry]) => ({ row: id, column, before: entry }))]));
+    const rest = without(input.entries, new Set([...agreed, ...emptied.map(([key]) => key)]));
+    return new Map([...rest].map(([key, entry]) => [key, dependsOn(agreed, key, entry, rest) && !blocks.has(key)
+      ? { ...entry, origin: row, known: entry.known ?? entry.origin } : entry]));
+  }
+
+  /** Whether an input was possible only with inputs that are done now: it would not be named once others rule it out. */
+  function dependsOn(agreed: ReadonlySet<string>, key: string, { origin }: Entry<Row>,
+    rest: ReadonlyMap<string, Entry<Row>>): boolean {
+    return agreed.size > 0 && columnOf.get(key)?.blocked?.(rawOf({ row: origin, entries: rest }), origin) !== undefined;
+  }
+
+  function allSent(before: SentValues | undefined, now: SentValues): SentValues {
+    return new Map([...before ?? [], ...[...now].map(([key, values]) => [key, [...before?.get(key) ?? [], ...values]] as const)]);
+  }
+
+  /** What was sent without an answer and is not what the row holds now; the same for what an undo brings back. */
+  function doubted(id: number, entries: ReadonlyMap<string, Entry<Row>>): ReadonlyMap<string, Entry<Row>> {
+    const columnsSent = sent.get(id);
+    if (columnsSent === undefined) {
+      return entries;
+    }
+    sent.delete(id);
+    const doubt = (key: string, entry: Entry<Row>): Entry<Row> => (columnsSent.has(key)
+      ? { ...entry, unsure: allSent(entry.unsure, columnsSent) } : entry);
+    steps.value = steps.value.map((step) => step.map((cell) => (cell.row !== id || cell.before === undefined ? cell
+      : { ...cell, before: doubt(cell.column, cell.before) })));
+    return new Map([...entries].map(([key, entry]) => [key, doubt(key, entry)]));
   }
 
   function rebaseRow(row: Row): CellRef[] {
@@ -430,9 +590,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     }
     const before = judge(input);
     const elsewhere = columns.filter(({ read }) => !sameValue(read(row), read(input.row)));
-    // what the user has made as it was is no input any more
-    const asBefore = elsewhere.filter(({ key, read }) => sameValue(input.values.get(key) ?? read(input.base), read(input.base)));
-    const next = { ...input, row, values: without(input.values, new Set(asBefore.map(({ key }) => key))) };
+    const next = { ...input, row, entries: doubted(id, withoutAgreed(input, before, row)) };
     const { changes, lost } = judge(next);
     // the server spoke of a value that the change of the user now empties, or of input that is ruled out
     const outdated = elsewhere.map(({ key }) => key).filter((key) => changes.has(key) && !before.changes.has(key));
@@ -446,6 +604,8 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     changed,
     withInput,
     lostCount: computed(() => withInput.value.reduce((count, { lost }) => count + lost.size, 0)),
+    conflictCount: computed(() => changed.value.reduce((count, { conflicts }) => count + conflicts.size, 0)),
+    doubtCount: computed(() => changed.value.reduce((count, { doubts }) => count + doubts.size, 0)),
     changeCount: computed(() => changed.value.reduce((count, { changes }) => count + changes.size, 0)),
     canUndo: computed(() => steps.value.length > 0),
     entered,
@@ -462,7 +622,7 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     dismiss({ row, column }) {
       const input = inputs.get(row);
       if (input !== undefined) {
-        keep([{ row, column, before: input.values.get(column) }]);
+        keep([{ row, column, before: input.entries.get(column) }]);
         inputs.set(row, write(input, new Map([[column, undefined]])));
       }
     },
@@ -470,16 +630,18 @@ export function useGridEdits<Row>(options: GridEditsOptions<Row>): GridEdits<Row
     accept(rows) {
       const named = rows.flatMap((row): RowInput<Row>[] => {
         const input = inputs.get(rowKey(row));
-        const lost = [...stateWithInput(rowKey(row))?.lost ?? []];
-        return input === undefined || lost.length === 0 ? [] : [{ ...NO_INPUT, row, base: row,
-          values: new Map(lost.map(([key, { value }]) => [key, value])),
-          outlived: new Map(lost.map(([key]) => [key, input.outlived.get(key) ?? input.base])) }];
+        const lost = new Set(stateWithInput(rowKey(row))?.lost.keys());
+        return input === undefined || lost.size === 0 ? [] : [{ ...NO_INPUT, row,
+          entries: new Map([...input.entries].filter(([key]) => lost.has(key))
+            .map(([key, entry]) => [key, { ...entry, known: row }])) }];
       });
       rows.forEach((row) => newest.set(rowKey(row), row));
       forget(new Set(rows.map(rowKey)));
       named.forEach((input) => inputs.set(rowKey(input.row), input));
     },
     rebase: (rows) => rows.flatMap(rebaseRow),
+    unanswered: (rows) => rows.forEach(({ row, changes }) => sent.set(rowKey(row),
+      allSent(sent.get(rowKey(row)), new Map([...changes].map(([key, value]) => [key, [value]]))))),
     markGone(rows) {
       rows.forEach((id) => {
         const input = inputs.get(id);

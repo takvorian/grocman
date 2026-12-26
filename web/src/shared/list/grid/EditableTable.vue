@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
-import { computed, ref, useId } from 'vue';
-import { keepingFocus } from '@/shared/composables/focusReturn';
+import { computed, ref, useId, watch } from 'vue';
+import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
 import { useStoredMessages } from '@/shared/form';
 import { useText } from '@/shared/i18n';
 import { UiButton, UiIcon, UiLiveRegion, UiMessage } from '@/shared/ui';
@@ -31,11 +31,10 @@ const { t } = useText();
 const messages = useStoredMessages();
 const id = useId();
 const hintId = `${id}-hint`;
-const { list, selection } = props.grid; // the same for the life of the table
+const { list, selection, ready } = props.grid; // the same for the life of the table
 const element = props.grid.element;
 const announcer = useLoadAnnouncer(list);
 
-const ready = computed(() => list.status.value === 'ready' || props.grid.changedOnly.value);
 const columnCount = computed(() => props.grid.columns.value.length + 1);
 /** The rows need only the part of the grid that knows nothing of the filters. */
 const rowGrid = computed(() => props.grid);
@@ -98,6 +97,31 @@ function onFocusin(event: FocusEvent): void {
 
 function onFocusout(event: FocusEvent): void {
   hasFocus.value = event.relatedTarget instanceof Node && element.value?.contains(event.relatedTarget) === true;
+}
+
+/**
+ * The browser takes the focus from a row it moves (an answer in another order), and tells an open editor that it was
+ * left, while the editor itself moves with its row. The table keeps that to itself and gives the focus back.
+ */
+let arranging = false;
+let hadFocus = false;
+const arrangement = [props.grid.rows, props.grid.columns, ready];
+watch(arrangement, () => {
+  arranging = true;
+  hadFocus = element.value?.contains(document.activeElement) === true;
+}, { flush: 'pre' });
+watch(arrangement, () => {
+  arranging = false;
+  if (hadFocus && isFocusLost()) {
+    props.grid.refocus();
+  }
+  hasFocus.value = element.value?.contains(document.activeElement) === true;
+}, { flush: 'post' });
+
+function keepsFocusout(event: FocusEvent): void {
+  if (arranging) {
+    event.stopPropagation();
+  }
 }
 
 const useKey = useGridKeys(props.grid);
@@ -167,7 +191,7 @@ function headTabindex(column: number): 0 | -1 {
       <table ref="element" role="grid" :aria-multiselectable="true" class="grid__table"
         :aria-label="t(list.options.title)" :aria-describedby="`${id}-keys`"
         :aria-busy="list.loading.value ? 'true' : 'false'" @mousedown="onMousedown" @click="onClick"
-        @focusin="onFocusin" @focusout="onFocusout" @keydown="onKeydown" @paste="onPaste" @copy="onCopy">
+        @focusin="onFocusin" @focusout.capture="keepsFocusout" @focusout="onFocusout" @keydown="onKeydown" @paste="onPaste" @copy="onCopy">
         <colgroup>
           <col class="grid__select-column">
           <col v-for="column in grid.columns.value" :key="column.key" :style="{ width: `${column.width}rem` }">
@@ -197,6 +221,7 @@ function headTabindex(column: number): 0 | -1 {
             <GridRow v-for="(row, index) in grid.rows.value" :key="grid.keyOf(row)" :grid="rowGrid" :row="row"
               :columns="rowColumns" :active="grid.active.value.row === index ? grid.active.value.column : undefined"
               :editing="grid.editing.value?.row === grid.keyOf(row) ? grid.editing.value.column : undefined"
+              :place="grid.editing.value?.row === grid.keyOf(row) ? index : undefined"
               :typed="grid.editing.value?.row === grid.keyOf(row) ? grid.editing.value.typed : undefined"
               :selected="selection.ids.value.has(grid.keyOf(row))" :locked="grid.locked.value"
               :described-by="hintId" />

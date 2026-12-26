@@ -16,7 +16,7 @@ import { LAYER, NOTICE_AREA_HEIGHT, OUTSIDE_MODALS, returnFocusToModal, UiMessag
  * and dismissing it puts the focus back into the modal. While leaving waits for a running save (M1-W0 (5)) the area
  * says so, without a dismiss button and politely (a status, it reports a state and must not interrupt the screen
  * reader): the message goes once the save has its answer. A page the user has left says here what was refused after
- * that (`pageNotices`).
+ * that (`pageNotices`), and politely what went well.
  */
 const { t, locale } = useText();
 const notices = useNoticeStore();
@@ -74,7 +74,8 @@ onUnmounted(() => {
           </UiMessage>
         </div>
         <div v-for="notice in left" :key="`left-${notice.id}`" class="notice-area__item">
-          <UiMessage tone="error" :dismiss-label="t('web.login.system.dismiss')"
+          <UiMessage :tone="notice.kind === 'failure' ? 'error' : 'info'"
+            :politeness="notice.kind === 'failure' ? 'assertive' : 'polite'" :dismiss-label="t('web.login.system.dismiss')"
             @dismiss="dismiss(() => dismissPageNotice(notice.id))">
             {{ leftText(notice.message) }}
           </UiMessage>

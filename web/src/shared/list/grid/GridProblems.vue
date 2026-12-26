@@ -24,8 +24,9 @@ const format = useFormat();
 const messages = useStoredMessages();
 const lostText = useLostInputText(() => props.grid);
 const id = useId();
-/** More are not read one by one; correcting some brings up the next. */
+/** More are not read one by one; correcting some brings up the next, and all are shown on request. */
 const SHOWN = 50;
+const showsAll = ref(false);
 
 interface Problem {
   key: string;
@@ -55,15 +56,16 @@ function problemsOf(state: RowState<Row>): Problem[] {
     const conflict = state.conflicts.has(column.key);
     const block = state.blocks.get(column.key);
     const theirs = inputText(column, column.read(state.row), props.grid.language.value, state.row);
-    const lost = lostText(state, column);
+    const lost = state.lost.has(column.key);
     const reasons = [
-      ...lost,
+      ...lostText(state, column),
       ...(errors === undefined ? [] : [errorText(errors)]),
-      ...((conflict || lost.length > 0) && block !== undefined ? [t(block.reason)] : []),
-      ...(conflict ? [t('web.grid.conflict', [theirs || t('web.grid.empty')])] : []),
+      ...((conflict || lost) && block !== undefined ? [t(block.reason)] : []),
+      ...(conflict ? [state.doubts.has(column.key) ? t('web.grid.unsure', [theirs || t('web.grid.empty')])
+        : t('web.grid.conflict', [theirs || t('web.grid.empty')])] : []),
     ];
     return reasons.length === 0 ? [] : [{ key: `${row}-${column.key}`, row, state, column,
-      takeable: conflict && block === undefined, lost: lost.length > 0,
+      takeable: conflict && block === undefined, lost,
       text: t('web.grid.problem.cell', [name, t(column.label), reasons.join(' ')]) }];
   });
 }
@@ -84,25 +86,28 @@ function open({ row, column }: Problem): void {
   void props.grid.goTo({ row, column: (column ?? props.grid.allColumns[0])?.key ?? '' });
 }
 
-/** The entry goes with its button: the focus stays in the list. */
-function takeTheirs({ state, column }: Problem): void {
-  if (column !== undefined) {
-    props.grid.edits.set([{ row: state.row, column: column.key, value: column.read(state.row) }]);
-  }
-  document.getElementById(props.headingId)?.focus();
-}
-
-/** With the last one the panel may go as well. */
-function dismiss({ row, column }: Problem): Promise<void> {
+/** The entry goes with its button: the focus stays in the list, or in the table when the panel goes with its last one. */
+function solving(change: () => void): Promise<void> {
   return keepingFocus(async () => {
-    props.grid.edits.dismiss({ row, column: column?.key ?? '' });
+    change();
     await nextTick();
   }, () => (document.getElementById(props.headingId) === null ? undefined : props.headingId));
 }
 
-function drop({ row }: Problem): void {
-  props.grid.edits.drop(row);
-  document.getElementById(props.headingId)?.focus();
+function takeTheirs({ state, column }: Problem): Promise<void> {
+  return solving(() => {
+    if (column !== undefined) {
+      props.grid.edits.set([{ row: state.row, column: column.key, value: column.read(state.row) }]);
+    }
+  });
+}
+
+function dismiss({ row, column }: Problem): Promise<void> {
+  return solving(() => props.grid.edits.dismiss({ row, column: column?.key ?? '' }));
+}
+
+function drop({ row }: Problem): Promise<void> {
+  return solving(() => props.grid.edits.drop(row));
 }
 </script>
 
@@ -111,10 +116,14 @@ function drop({ row }: Problem): void {
     <div :id="headingId" class="grid-problems__heading" tabindex="-1"><slot /></div>
     <p v-if="problems.length > 0" :id="`${id}-count`" class="grid-problems__count">
       {{ t('web.grid.problem.count', [format.number(problems.length)]) }}
-      <template v-if="problems.length > SHOWN">{{ t('web.grid.problem.more', [format.number(problems.length - SHOWN)]) }}</template>
+      <template v-if="problems.length > SHOWN">
+        <template v-if="!showsAll">{{ t('web.grid.problem.more', [format.number(problems.length - SHOWN)]) }}</template>
+        <UiButton variant="quiet" :label="showsAll ? t('web.grid.problem.showFewer') : t('web.grid.problem.showAll')"
+          @click="showsAll = !showsAll" />
+      </template>
     </p>
     <ul v-if="problems.length > 0" class="grid-problems__list" :aria-labelledby="`${id}-count`">
-      <li v-for="problem in problems.slice(0, SHOWN)" :key="problem.key">
+      <li v-for="problem in showsAll ? problems : problems.slice(0, SHOWN)" :key="problem.key">
         <button type="button" class="grid-problems__link" @click="open(problem)">{{ problem.text }}</button>
         <UiButton v-if="problem.takeable" variant="quiet" :label="t('web.grid.problem.take')"
           :aria-label="t('web.grid.problem.takeAt', [grid.nameOf(problem.state.row), problem.column === undefined ? '' : t(problem.column.label)])"

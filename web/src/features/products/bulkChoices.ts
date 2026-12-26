@@ -51,18 +51,23 @@ export function useBulkChoices(lists: ChoiceLists, parents: BulkParents): BulkCh
     return known === undefined ? label : t('web.products.choice.gone', [label]);
   }
 
-  function optionOf(name: ListName, { id, abbreviation, color }: NamedRecord): GridOption {
-    return { value: String(id), label: labelIn(name, String(id), []), ...(color === undefined ? {} : { color }),
+  function optionOf({ id, name, active: isActive, abbreviation, color }: NamedRecord): GridOption {
+    const inactive = t('web.products.choice.inactive', [name]);
+    return { value: String(id), label: isActive ? name : inactive, otherLabels: [isActive ? inactive : name],
+      ...(color === undefined ? {} : { color }),
       ...(abbreviation === undefined ? {} : { aliases: [abbreviation] }) };
   }
   /** Made once per list: hundreds of rows share them. */
   const active = perList((name) => computed(() => [...byId[name].value?.values() ?? []]
-    .filter((record) => record.active).map((record) => optionOf(name, record))));
+    .filter((record) => record.active).map(optionOf)));
 
   /** The active records, and what a product has although it is no longer offered. */
   function offered(name: ListName, saved: readonly RecordRef[]): readonly GridOption[] {
     const kept = saved.filter(({ id }) => byId[name].value?.get(String(id))?.active !== true)
-      .map((ref) => ({ value: String(ref.id), label: labelIn(name, String(ref.id), saved) }));
+      .map((ref) => {
+        const record = byId[name].value?.get(String(ref.id));
+        return record === undefined ? { value: String(ref.id), label: labelIn(name, String(ref.id), saved) } : optionOf(record);
+      });
     return kept.length === 0 ? active[name].value : [...active[name].value, ...kept];
   }
 
@@ -79,11 +84,15 @@ export function useBulkChoices(lists: ChoiceLists, parents: BulkParents): BulkCh
       && (record.active || saved.some((ref) => String(ref.id) === id)));
   }
 
+  /** Named as the open changes make them, and still found by what they are called as long as they are inactive. */
+  const added = computed(() => new Map([...parents.added.value].map(([id, option]) => [id,
+    { ...option, otherLabels: [t('web.products.choice.inactive', [option.label])] }])));
+
   /** FM-P-2: never the product itself nor one with a parent, as the open changes of all products make them. */
   function parentOptions(product: Product | undefined): readonly GridOption[] {
     const saved = String(product?.parentProduct?.id);
-    return [...offered('parents', savedIn('parentProductId', product)).filter(({ value }) => !parents.added.value.has(value)),
-      ...parents.added.value.values()]
+    return [...offered('parents', savedIn('parentProductId', product)).filter(({ value }) => !added.value.has(value)),
+      ...added.value.values()]
       .filter(({ value }) => value !== String(product?.id) && (value === saved || !parents.isRuledOut(value)));
   }
 
