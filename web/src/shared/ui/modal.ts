@@ -59,6 +59,16 @@ export function returnFocusToModal(): boolean {
   return true;
 }
 
+/**
+ * For `mousedown` in something outside the modals that stays usable (`OUTSIDE_MODALS`): while a modal is open, a press
+ * on what cannot take the focus, such as the text of a notice, leaves it where it is (Q-UX-1).
+ */
+export function keepFocusInModal(event: MouseEvent): void {
+  if (openStack.length > 0 && !(event.target instanceof Element && event.target.closest(FOCUSABLE) !== null)) {
+    event.preventDefault();
+  }
+}
+
 /** Whether the element is in the uppermost dialog: no question and no other dialog lies above it. */
 export function isTopModal(element: HTMLElement | null): boolean {
   return element !== null && openStack.at(-1)?.panel.value?.contains(element) === true;
