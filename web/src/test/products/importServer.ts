@@ -170,6 +170,11 @@ function withField(body: Body, path: string, value: unknown): Body {
   return { ...body, nutrition: Object.keys(nutrition).length === 0 ? undefined : nutrition };
 }
 
+/** In the order of `ProductColumn`, whatever order the file has. */
+function byColumn(errors: FileRow['errors']): Violation[] {
+  return FILE_COLUMNS.flatMap(([header]) => errors.get(header) ?? []);
+}
+
 interface NamedRecord {
   id: number;
   name: string;
@@ -284,7 +289,7 @@ export function installProductFile(server: FakeServer, path: string, state: Prod
       case 'tags': {
         const ids = (text.match(/(?:\\.|[^|\\])+/g) ?? []).map((name) => record(name.replace(/\\(.)/g, '$1').trim()));
         const unknown = ids.find((id) => typeof id === 'string');
-        return unknown === undefined ? { value: ids.sort() } : wrong(unknown);
+        return unknown === undefined ? { value: (ids as number[]).sort((left, right) => left - right) } : wrong(unknown);
       }
       default: {
         const id = record(text);
@@ -372,7 +377,7 @@ export function installProductFile(server: FakeServer, path: string, state: Prod
           ...options.violationsAfterName(body, current, products)]
           .forEach((violation) => refuse(row, headerOf(violation.field), violation.code, ...violation.args ?? []));
       }
-      const errors = [...row.errors.values()].map(({ field: header, code, args = [] }) => ({ field: header, code,
+      const errors = byColumn(row.errors).map(({ field: header, code, args = [] }) => ({ field: header, code,
         message: serverText(`server.validation.${code}`, ...args) }));
       if (body === undefined) {
         return { ...known, changes: [], errors, warnings: [] };
@@ -388,7 +393,7 @@ export function installProductFile(server: FakeServer, path: string, state: Prod
         warnings: body.nutrition === undefined ? [] : options.warningsOf(body.nutrition) };
     });
     return { answers,
-      found: rows.flatMap((row, index) => [...row.errors.values()].map((violation) => ({ ...violation, field: `rows[${index}].${violation.field}` }))),
+      found: rows.flatMap((row, index) => byColumn(row.errors).map((violation) => ({ ...violation, field: `rows[${index}].${violation.field}` }))),
       save: () => {
         const ids = new Map(bodies.filter((body) => body !== undefined && body.id < 0).map((body) => [body?.id, options.nextId()]));
         bodies.forEach((body, index) => {

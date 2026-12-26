@@ -152,7 +152,10 @@ or save again. The list also names values that a change of yours empties, for ex
 entered while you set "Never expires" to "Yes"; to keep those, take back your own change. A cell stays listed until it
 shows the value of the other user or is saved, even if you undo a step or enter something else. As long as there are
 such cells, "Save" asks first and says how many they are. What counts is the value the cell showed when you began
-your entry: a value you had already seen, or taken over, is replaced without a question.
+your entry: a value you had already seen, or taken over, is replaced without a question. That also holds if the table
+reads the product again while you are typing. An entry that others have saved as well is done: it is no open change any
+more, and does not come back if they change the value again. If a save gets no answer and a cell does not have your
+value afterwards, nobody can tell why, so "Save" asks in this case as well.
 
 The other way round, a value of someone else can rule out an entry of yours, for example days that you have entered
 while they set "Never expires" to "Yes". Such an entry is not sent. It is listed with what you had entered and the
@@ -173,13 +176,15 @@ a decimal point, in German by semicolons with a decimal comma. Both files can be
 2. The preview says how many products would be new, changed or unchanged and how many rows are refused. It names every
    changed field with its old and new value. Refused rows come first, with the cell and the reason. "Show rows" shows
    one kind of rows alone. Hints on implausible nutrition values refuse nothing.
-3. "Import" takes the whole file or nothing: as long as one row is refused, nothing can be imported. Correct the file
-   and choose it again.
+3. "Import" takes the whole file or nothing: as long as one row is refused, nothing can be imported. Correct the file,
+   save it and choose it again in the same dialog, also under the same name; "Check file" then reads the new content.
 
 A row changes the product with its number in the column `id`, or without a number the one with its name; otherwise it
 creates a product. A column missing from the file leaves its field unchanged, an empty cell clears it. If somebody
 changes products between the preview and "Import", the page shows the new preview first and imports nothing until you
 press "Import" again. If the answer of the server gets lost, the page reads the products again and says what it knows.
+"Cancel" ends a running check. A running import cannot be cancelled: leaving the page waits for it, and the next page
+says how it ended.
 
 **Print labels.** "Print labels" puts one label for each selected product on your print list and opens the page for
 printing. Products that are already on the list get one more. Labels show only what is saved: with open changes, the

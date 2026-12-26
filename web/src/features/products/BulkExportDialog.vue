@@ -6,14 +6,14 @@ import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
 import { downloadBlob, exportFileName } from '@/shared/list/csv';
 import { DIALOG_ACTIONS_CLASS, UiButton, UiDialog, UiMessage } from '@/shared/ui';
-import { exportProducts, type ExportQuery } from './bulkTransfer';
+import { exportProducts, type ExportedList } from './bulkTransfer';
 
 /**
  * W06.5: exports what the search and the filters of the table find, in its order, as the CSV file that can be imported
  * again. It is written by the server from the saved products: open changes are not in it, which is said beforehand.
  * Closing the dialog aborts a running export.
  */
-const props = defineProps<{ query: () => ExportQuery; found: number; hasOpenChanges: boolean }>();
+const props = defineProps<{ list: ExportedList; hasOpenChanges: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const { t, locale } = useText();
 const format = useFormat();
@@ -27,7 +27,7 @@ async function download(signal: AbortSignal): Promise<void> {
   failure.value = undefined;
   const language = locale.value;
   try {
-    const file = await exportProducts(props.query(), signal);
+    const file = await exportProducts(props.list.query, signal);
     downloadBlob(exportFileName(t('web.products.title'), format.today()), file);
     emit('close');
   } catch (error) {
@@ -43,7 +43,7 @@ async function download(signal: AbortSignal): Promise<void> {
 <template>
   <UiDialog open :title="t('web.products.bulk.export.title')" :close-label="t('web.dialog.close')" @close="close">
     <form class="bulk-export" novalidate @submit.prevent="run(download)">
-      <p>{{ t('web.products.bulk.export.found', [format.number(found)]) }}</p>
+      <p>{{ t('web.products.bulk.export.found', [format.number(list.found)]) }}</p>
       <p>{{ t('web.products.bulk.export.hint') }}</p>
       <UiMessage v-if="hasOpenChanges" tone="info" politeness="polite">{{ t('web.products.bulk.export.unsaved') }}</UiMessage>
       <div v-if="failure !== undefined" :id="MESSAGE_ID" tabindex="-1">

@@ -74,6 +74,29 @@ describe('the CSV file of products: export (W06.5)', () => {
     expect(button('Export CSV')).toHaveFocus();
   });
 
+  it('W06.5: before the list has answered there is no export', async () => {
+    const held = holdAnswers('GET', PRODUCTS_PATH);
+    const shown = renderBulk({ before: held.before });
+    await pageHas(() => screen.queryByRole('button', { name: 'Export CSV' }) ?? undefined);
+    expect(button('Export CSV')).toBeDisabled();
+    held.open();
+    await shown;
+    expect(button('Export CSV')).toBeEnabled();
+  });
+
+  it('W06.5: number and file belong to the rows the table shows, also when a later search got no answer', async () => {
+    const { user, server } = await renderBulk();
+    server.on('GET', PRODUCTS_PATH, () => problemResponse(422, 'REFUSED', 'Not now.'));
+    await user.type(screen.getByLabelText('Search name'), 'l');
+    await vi.waitFor(() => expect(server.requestsTo('GET', PRODUCTS_PATH).at(-1)?.url).toContain('q=l'));
+    await settle();
+    await user.click(button('Export CSV'));
+    expect(await dialog()).toHaveTextContent('Products that the search and the filters find now: 6');
+    await user.click(button('Download'));
+    await vi.waitFor(() => expect(server.requestsTo('GET', EXPORT_PATH)).toHaveLength(1));
+    expect(Object.fromEntries(new URL(server.requestsTo('GET', EXPORT_PATH)[0]?.url ?? '').searchParams)).toEqual({ sort: 'name,asc' });
+  });
+
   it('W06.5: open changes are not in the file, which is said beforehand; they stay open', async () => {
     const { user } = await renderBulk();
     await user.click(gridCell('Milk', 'Description'));
@@ -158,9 +181,9 @@ describe('the CSV file of products: import (W06.5)', () => {
     expect(said()).toContain('Nothing can be imported as long as a row is refused. Refused rows: 2.');
     expect(said()).toContain('New: 0, changed: 1, unchanged: 0, refused: 2');
     expect(importRows()).toHaveLength(2);
-    expect(importRows()[0]).toContain('Flour (row 3): RefusedTare (g) (column tareWeight): This is not a number. Write it with "." as decimal mark');
+    expect(importRows()[0]).toContain('Flour (row 3): RefusedActive (column active): ');
+    expect(importRows()[0]).toContain('Tare (g) (column tareWeight): This is not a number. Write it with "." as decimal mark');
     expect(importRows()[0]).toContain('Product group (column productGroup): There is no entry with this name.');
-    expect(importRows()[0]).toContain('Active (column active): ');
     expect(importRows()[1]).toMatch(/^Without a name \(row 4\): RefusedName \(column name\): /);
     expect(button('Import')).toBeDisabled();
     // all rows: what is refused comes first
@@ -225,6 +248,128 @@ describe('the CSV file of products: import (W06.5)', () => {
     await vi.waitFor(() => expect(said()).not.toBe(''));
     await start();
     expect([stored('Milk').tareWeight, read.mock.calls.length]).toEqual([4, 1]);
+  });
+
+  it('W06.5: a corrected file is chosen again under the same name: the field is empty after every check', async () => {
+    const { user, stored, start } = await renderBulk();
+    await checkFile(user, [HEAD, ['Milk', 'x']]);
+    const field = document.getElementById('bulk-import-file') as HTMLInputElement;
+    expect([field.value, field.files?.length]).toEqual(['', 0]); // else Chromium says nothing of the same file
+    expect(await dialog()).toHaveTextContent('Chosen file: products.csv. After correcting it, choose it here again.');
+    await chooseFile(user, [HEAD, ['Milk', '4']]);
+    expect(await dialog()).not.toHaveTextContent('Chosen file:');
+    await user.click(button('Check file'));
+    await vi.waitFor(() => expect(said()).toContain('changed: 1'));
+    await start();
+    expect(stored('Milk').tareWeight).toBe(4);
+  });
+
+  it('W06.5: "Check again" reads the file anew; one the browser refuses since it changed is chosen again', async () => {
+    const { user, imports } = await renderBulk();
+    await enableUploads();
+    await user.click(button('Import CSV'));
+    await dialog();
+    await chooseFile(user, [HEAD, ['Milk', 'x']]);
+    const field = document.getElementById('bulk-import-file') as HTMLInputElement;
+    const read = vi.spyOn(field.files?.[0] as File, 'arrayBuffer');
+    await user.click(button('Check file'));
+    await vi.waitFor(() => expect(said()).toContain('Refused rows: 1'));
+    read.mockResolvedValue(new TextEncoder().encode('name,tareWeight\nMilk,4').buffer);
+    await user.click(button('Check again'));
+    await vi.waitFor(() => expect(said()).toContain('changed: 1'));
+    read.mockRejectedValue(new DOMException('changed', 'NotReadableError'));
+    await user.click(button('Check again'));
+    await settle();
+    expect(screen.getByText(/^The file could not be read\. It may have been changed/)).toBeVisible();
+    expect(field.value).toBe('');
+    expect(screen.queryByRole('button', { name: 'Import' })).toBeNull();
+    await chooseFile(user, [HEAD, ['Milk', '5']]);
+    await user.click(button('Check file'));
+    await vi.waitFor(() => expect(importRows()).toEqual(['Milk (row 2): ChangedTare (g): now “5”, empty before']));
+    expect(imports()).toEqual([true, true, true]);
+  });
+
+  it('W06.5, W00.7: a running check is cancelled by the button and by Escape, and leaves no trace', async () => {
+    const { user, server } = await renderBulk();
+    await enableUploads();
+    const held = holdAnswers('POST', IMPORT_PATH);
+    held.before(server);
+    for (const cancel of [async () => user.click(button('Cancel')), async () => user.keyboard('{Escape}')]) {
+      await user.click(button('Import CSV'));
+      await dialog();
+      await chooseFile(user, [HEAD, ['Milk', '3']]);
+      const { length } = server.requestsTo('POST', IMPORT_PATH);
+      await user.click(button('Check file'));
+      await vi.waitFor(() => expect(server.requestsTo('POST', IMPORT_PATH)).toHaveLength(length + 1));
+      await cancel();
+      await pageHas(() => document.querySelector('[role="dialog"]') === null || undefined);
+      expect(server.requestsTo('POST', IMPORT_PATH).at(-1)?.signal.aborted).toBe(true);
+    }
+    held.open();
+    await settle();
+    expect(document.querySelector('[role="dialog"], [role="alert"]')).toBeNull();
+    await expectFocusOnPage();
+  });
+
+  it('W06.5: a row that names its product by its number only is called by its name, and shows no change it does not make', async () => {
+    const { user } = await renderBulk();
+    await checkFile(user, [['id', 'name', 'tareWeight'], ['1', '', '3'], ['99', '', '3']]);
+    expect(importRows()[0]).toMatch(/^Milk \(row 2\): RefusedName \(column name\): .*Tare \(g\): now “3”, empty before$/);
+    expect(importRows()[0]).not.toContain('emptied');
+    expect(importRows()[1]).toMatch(/^Without a name \(row 3\): Refused/);
+  });
+
+  it('W06.5, W06.4: with an entry someone else ruled out no file is taken', async () => {
+    const { user, state, allColumns } = await renderBulk();
+    await allColumns();
+    await user.click(gridCell('Flour', 'Minimum stock'));
+    await user.keyboard('3{Enter}');
+    Object.assign(state.products[1]!, { version: 4, stockTracked: false });
+    await user.click(button('Save'));
+    await settle();
+    expect(screen.getByText('Changed cells: 0, products: 0')).toBeVisible();
+    await user.click(button('Import CSV'));
+    expect(await dialog()).toHaveTextContent('The table still has open changes.');
+  });
+
+  it('W06.5: the same change to another product is another preview', async () => {
+    const { user, stored, state, imports, start } = await renderBulk();
+    await checkFile(user, [HEAD, ['Milk', '3']]);
+    Object.assign(stored('Milk'), { name: 'Old milk', version: 1 });
+    state.products.push({ ...completeProducts()[0], id: 77, name: 'Milk', tareWeight: undefined });
+    await start();
+    expect([imports(), stored('Milk').tareWeight]).toEqual([[true, true], undefined]);
+    expect(said()).toContain('products have been changed since the preview');
+  });
+
+  it('W06.5: after an import the table shows all products again, not only those that were changed', async () => {
+    const { user, start } = await renderBulk();
+    await user.click(gridCell('Milk', 'Description'));
+    await user.keyboard('New{Enter}');
+    await user.click(button('Show changed only'));
+    await user.click(button('Save'));
+    await settle();
+    expect(screen.queryByRole('rowheader', { name: 'Flour' })).toBeNull();
+    await checkFile(user, [HEAD, ['Milk', '3']]);
+    await start();
+    await user.click(await closeAtTheEnd(/^Close/));
+    expect(await pageHas(() => screen.queryByRole('rowheader', { name: 'Flour' }) ?? undefined)).toBeVisible();
+  });
+
+  it('W06.5: after a lost answer a file whose rows are refused now is not called imported', async () => {
+    const { user, server, start, stored } = await renderBulk();
+    await checkFile(user, [['id', 'tareWeight'], [String(4), '3']]);
+    const answer = server.handlerFor('POST', IMPORT_PATH);
+    server.on('POST', IMPORT_PATH, (request) => {
+      if (new URL(request.url).searchParams.get('dryRun') === 'true') {
+        return answer(request);
+      }
+      stored('Gouda').id = 404; // deleted
+      return new Response('', { status: 502 });
+    });
+    await start();
+    expect(said()).toContain('so it is not certain whether the file was imported.');
+    expect(said()).toContain('refused: 1');
   });
 
   it('W06.5: with open changes no file is taken: they stay, and the dialog says what to do', async () => {
@@ -344,6 +489,48 @@ describe('the CSV file of products: import (W06.5)', () => {
     held.open();
     await left;
     expect([router.currentRoute.value.path, stored('Milk').tareWeight]).toEqual(['/products', 3]);
+    expect(await pageHas(() => screen.queryByText('The CSV file of products was imported.') ?? undefined)).toBeVisible();
+  });
+
+  it.each([
+    { ends: 'imported', says: 'The CSV file of products was imported.', stores: 3 },
+    { ends: 'different', says: 'The CSV file of products was not imported. Please check the file again to see why.', stores: 30 },
+    { ends: 'refused', says: 'The CSV file of products was not imported. Please check the file again to see why.', stores: undefined },
+    { ends: 'lost', says: 'it is not known whether the CSV file of products was imported', stores: undefined },
+    { ends: 'raced', says: 'Rows that were imported differently from the preview: 1', stores: 3 },
+  ])('W06.5, W00.7: leaving waits from the press of "Import" on, also during the second check; the next page says how it ended ($ends)', async ({ ends, says, stores }) => {
+    const { user, server, router, stored } = await renderBulk();
+    await checkFile(user, [HEAD, ['Milk', '3']]);
+    const answer = server.handlerFor('POST', IMPORT_PATH);
+    server.on('POST', IMPORT_PATH, (request) => {
+      if (new URL(request.url).searchParams.get('dryRun') !== 'true') {
+        if (ends === 'refused') {
+          return problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed');
+        }
+        if (ends === 'lost') {
+          return new Response('', { status: 502 });
+        }
+        if (ends === 'raced') {
+          stored('Milk').tareWeight = 30;
+        }
+      }
+      return answer(request);
+    });
+    const held = holdAnswers('POST', IMPORT_PATH, (request) => new URL(request.url).searchParams.get('dryRun') === 'true');
+    held.before(server);
+    if (ends === 'different') {
+      Object.assign(stored('Milk'), { tareWeight: 30, version: 5 });
+    }
+    await user.click(button('Import'));
+    await vi.waitFor(() => expect(server.requestsTo('POST', IMPORT_PATH)).toHaveLength(2));
+    const left = router.push('/products');
+    await settle();
+    expect(router.currentRoute.value.path).toBe('/products/bulk');
+    held.open();
+    await left;
+    expect(router.currentRoute.value.path).toBe('/products');
+    expect(await pageHas(() => screen.queryByText(says, { exact: false }) ?? undefined)).toBeVisible();
+    expect(stored('Milk').tareWeight).toBe(stores);
   });
 
   const nextPage = () => within(screen.getByRole('dialog')).getByRole('button', { name: 'Next page' });

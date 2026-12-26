@@ -1,14 +1,17 @@
 <script setup lang="ts" generic="F extends FilterDefinitions, S extends string">
-import { computed, ref, shallowRef } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, call, ErrorCode, isApiError, type ApiError } from '@/api';
 import { routePermitted } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
 import { confirm } from '@/shared/composables/confirmation';
 import { keepingFocus } from '@/shared/composables/focusReturn';
+import { showPageNotice, type PageMessage } from '@/shared/composables/pageNotices';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
-import { confirmDiscard, TRY_AGAIN, useStoredMessages, type StoredText } from '@/shared/form';
-import { textKey, useText } from '@/shared/i18n';
+import {
+  confirmDiscard, leaveRequestCount, navigateAfterSave, trackUnsavedChanges, TRY_AGAIN, useStoredMessages, type StoredText,
+} from '@/shared/form';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { FilterDefinitions } from '@/shared/list';
 import type { EditableTableState } from '@/shared/list/grid';
 import { UiButton, UiMessage } from '@/shared/ui';
@@ -34,25 +37,32 @@ const permitted = computed(() => router.hasRoute(LABELS)
 const selected = computed(() => props.grid.rows.value.filter((row) => props.grid.selection.ids.value.has(row.id)));
 const busy = ref(false);
 interface Refusal {
-  headline: StoredText;
+  headline: { key: TextKey };
   reasons: readonly { name?: string; reason: StoredText }[];
 }
 const refusal = shallowRef<Refusal>();
 
-/** Whether nothing unsaved is left in the table. */
-async function settled(): Promise<boolean> {
+/** Leaving waits for the save and for the answer of the print list. */
+let running: Promise<unknown> | undefined;
+onScopeDispose(trackUnsavedChanges(() => false, () => running));
+
+/** Whether the user agrees that open changes are saved first. */
+async function maySave(): Promise<boolean> {
   const { edits } = props.grid;
   await props.grid.endEditing();
+  return edits.changeCount.value === 0 || confirm({ title: textKey('web.products.bulk.labels.saveTitle'),
+    message: textKey('web.products.bulk.labels.saveMessage'), args: [{ number: edits.changeCount.value }],
+    confirm: textKey('web.products.bulk.labels.saveConfirm'), cancel: textKey('web.form.keepEditing') });
+}
+
+/** Whether nothing unsaved is left in the table; else the page says why. */
+async function settled(): Promise<boolean> {
+  const { edits } = props.grid;
   if (edits.changeCount.value > 0) {
-    if (!await confirm({ title: textKey('web.products.bulk.labels.saveTitle'),
-      message: textKey('web.products.bulk.labels.saveMessage'), args: [{ number: edits.changeCount.value }],
-      confirm: textKey('web.products.bulk.labels.saveConfirm'), cancel: textKey('web.form.keepEditing') })) {
-      return false;
-    }
     await props.save();
-    if (edits.changeCount.value > 0) {
-      return false; // the page says why
-    }
+  }
+  if (edits.changeCount.value > 0) {
+    return false;
   }
   if (edits.withInput.value.length > 0) { // an entry someone else's value rules out
     if (!await confirmDiscard()) {
@@ -90,6 +100,24 @@ async function add(products: readonly Product[], language: string): Promise<bool
   }
 }
 
+/** What the page says, for a user who has left it before the answer. */
+function noticeOf(products: readonly Product[], failed: Refusal | undefined): PageMessage {
+  const names = failed?.reasons.flatMap(({ name }) => name ?? []) ?? [];
+  return failed === undefined ? { key: textKey('web.products.bulk.labels.leftDone'), args: [{ number: products.length }] }
+    : names[0] === undefined ? { key: failed.headline.key, args: [] }
+      : { key: textKey('web.products.bulk.labels.leftRefused'), args: [{ number: names.length }, names[0]] };
+}
+
+/** Whether everything is on the print list; `undefined`: nothing was sent. */
+async function saveAndAdd(products: readonly Product[]): Promise<boolean | undefined> {
+  busy.value = true;
+  try {
+    return await settled() ? await add(products, locale.value) : undefined;
+  } finally {
+    busy.value = false;
+  }
+}
+
 function print(): Promise<void> {
   return keepingFocus(async () => {
     if (busy.value || selected.value.length === 0) {
@@ -97,16 +125,24 @@ function print(): Promise<void> {
     }
     refusal.value = undefined;
     const products = selected.value;
-    if (!await settled()) {
+    if (!await maySave()) {
       return;
     }
-    busy.value = true;
+    const leaveRequests = leaveRequestCount();
+    const leaveRequested = (): boolean => leaveRequestCount() !== leaveRequests;
+    const adding = saveAndAdd(products);
+    running = adding;
+    let added: boolean | undefined;
     try {
-      if (await add(products, locale.value)) {
-        await router.push({ name: LABELS });
-      }
+      added = await adding;
     } finally {
-      busy.value = false;
+      running = undefined;
+    }
+    if (added === true && await navigateAfterSave({ leaveRequested }, router, { name: LABELS })) {
+      return;
+    }
+    if (added !== undefined && leaveRequested()) {
+      showPageNotice(noticeOf(products, refusal.value));
     }
   }, () => (refusal.value === undefined ? undefined : MESSAGE_ID));
 }

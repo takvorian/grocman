@@ -1,11 +1,12 @@
 import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineFeature, type Feature } from '@/app/features/feature';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle } from '@/test/app';
 import { appeared, pageHas } from '@/test/events';
-import { withPermissions } from '@/test/fakeServer';
+import { problemResponse, withPermissions } from '@/test/fakeServer';
+import { holdAnswers } from '@/test/pageActions';
 import { ENTRIES_PATH, household, installLabelsServer, type LabelsState } from '@/test/labels/labelsServer';
 import { gridCell, question, rowsShown, shownIn } from '@/test/products/bulkPages';
 import { button, expectFocusOnPage } from '@/test/products/productPages';
@@ -16,6 +17,8 @@ interface Options {
   features?: readonly Feature[];
   german?: boolean;
 }
+
+const message = async () => await appeared('#bulk-labels-message') as HTMLElement;
 
 /** The table and the labels of the whole application; products are changed as in the tests of the table. */
 async function renderBulk({ listed, features = FEATURES, german = false }: Options = {}) {
@@ -33,12 +36,10 @@ async function renderBulk({ listed, features = FEATURES, german = false }: Optio
       await events.click(screen.getByRole('checkbox', { name: german ? `${name} auswählen` : `Select ${name}` }));
     }
   };
-  return { ...app, state, user: events, select,
+  return { ...app, state, user: events, select, message,
     listedNow: () => state.entries.map(({ productId, copies }) => [productId, copies]),
     onLabels: () => pageHas(() => screen.queryByRole('table', { name: german ? 'Druckliste' : 'Print list' }) ?? undefined) };
 }
-
-const message = async () => await appeared('#bulk-labels-message') as HTMLElement;
 
 describe('labels of the selected products (W06.3, W27)', () => {
   it('W06.3, W27.1: the selection goes to the print list, one label each, also inactive ones, and leads to the labels', async () => {
@@ -116,6 +117,72 @@ describe('labels of the selected products (W06.3, W27)', () => {
     await user.click(button('Close message'));
     expect(document.getElementById('bulk-labels-message')).toBeNull();
     await expectFocusOnPage();
+  });
+
+  it.each([
+    { answers: 'added', says: 'The labels are on your print list. Products: 1', listed: [[1, 1]] },
+    { answers: 'refused', says: 'Nothing was added to the print list. Products that were refused: 1, the first of them: Milk', listed: [] },
+    { answers: 'lost', says: 'The labels may already be on the print list', listed: [] },
+    { answers: 'forbidden', says: 'Nothing was added to the print list.', listed: [] },
+  ])('W06.3, W00.7: leaving waits for the answer, the way the user chose wins, and the result is said there ($answers)', async ({ answers, says, listed }) => {
+    const { user, select, server, router, listedNow, state } = await renderBulk();
+    if (answers === 'lost') {
+      server.on('POST', ENTRIES_PATH, () => new Response('', { status: 502 }));
+    } else if (answers === 'forbidden') {
+      server.on('POST', ENTRIES_PATH, () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed'));
+    }
+    await select('Milk');
+    if (answers === 'refused') {
+      state.products.products.shift();
+    }
+    const held = holdAnswers('POST', ENTRIES_PATH);
+    held.before(server);
+    await user.click(button('Print labels'));
+    await vi.waitFor(() => expect(server.requestsTo('POST', ENTRIES_PATH)).toHaveLength(1));
+    const left = router.push('/products');
+    await settle();
+    expect(router.currentRoute.value.path).toBe('/products/bulk');
+    held.open();
+    await left;
+    await settle();
+    expect(router.currentRoute.value.path).toBe('/products');
+    expect(await pageHas(() => screen.queryByText(says, { exact: false }) ?? undefined)).toBeVisible();
+    expect(listedNow()).toEqual(listed);
+  });
+
+  it.each([
+    { fails: 'refused by the server', status: 400 },
+    { fails: 'without an answer', status: 502 },
+  ])('W06.3, D42: after a save that failed ($fails) nothing is put on the print list', async ({ status }) => {
+    const { user, select, server, router } = await renderBulk();
+    await user.click(gridCell('Milk', 'Short text for the label'));
+    await user.keyboard('Fresh{Enter}');
+    await select('Milk');
+    server.on('PATCH', PRODUCTS_PATH, () => (status === 400 ? problemResponse(400, 'VALIDATION_FAILED', 'No.') : new Response('', { status })));
+    await user.click(button('Print labels'));
+    await user.click(within(await question()).getByRole('button', { name: 'Save and go on' }));
+    await settle();
+    expect([server.requestsTo('POST', ENTRIES_PATH), router.currentRoute.value.path]).toEqual([[], '/products/bulk']);
+    expect(button('Print labels')).toBeEnabled();
+  });
+
+  it('W06.3, W06.4: the products read again after a refusal never replace what an open editor was opened on', async () => {
+    const { user, select, server, state, message } = await renderBulk({ listed: { 1: 500 } });
+    await select('Milk');
+    await user.selectOptions(screen.getByLabelText('Column set'), 'All fields');
+    const held = holdAnswers('GET', PRODUCTS_PATH);
+    held.before(server);
+    await user.click(button('Print labels'));
+    await message();
+    await user.click(gridCell('Milk', 'Tare (g)'));
+    await user.keyboard('4');
+    Object.assign(state.products.products[0]!, { version: 5, tareWeight: 30 });
+    held.open();
+    await settle();
+    await user.keyboard('0{Enter}');
+    await user.click(button('Save'));
+    expect(await question()).toHaveTextContent('saved in the meantime: 1');
+    expect(state.products.products[0]!.tareWeight).toBe(30);
   });
 
   it('W06.3, W00.7: a lost answer says where to look before trying again', async () => {

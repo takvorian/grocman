@@ -47,7 +47,7 @@ const failed = useCombinedFailure([
   { label: textKey('web.products.amounts.containerType'), list: lists.containerTypes },
   { label: textKey('web.products.storage.defaultLocation'), list: lists.locations },
 ]);
-const { columns, list, exportQuery } = useBulkProducts(choices, useProductFilterChoices({ group: lists.groups, tag: lists.tags,
+const { columns, list, exported } = useBulkProducts(choices, useProductFilterChoices({ group: lists.groups, tag: lists.tags,
   location: lists.locations, store: lists.stores, parent: lists.parents }));
 
 const rowKey = ({ id }: Product): number => id;
@@ -122,7 +122,8 @@ function discard(): Promise<void> {
 <template>
   <UiPageHeader :title="t('web.products.bulk.title')">
     <template #actions>
-      <UiButton variant="secondary" icon="download" :label="t('web.products.bulk.export.open')" @click="exporting = true" />
+      <UiButton variant="secondary" icon="download" :label="t('web.products.bulk.export.open')" :disabled="exported === undefined"
+        @click="exporting = true" />
       <UiButton variant="secondary" icon="upload" :label="t('web.products.bulk.import.open')" :disabled="saving.busy.value"
         @click="importing = true" />
       <UiButton variant="secondary" :label="t('web.products.bulk.back')"
@@ -157,6 +158,10 @@ function discard(): Promise<void> {
       <p v-for="(reason, index) in refusal?.reasons" :key="index" class="product-bulk__line">
         {{ messages.text(reason) }}
       </p>
+      <p v-if="refusal?.outdated && conflicts > 0" class="product-bulk__line">{{ t('web.products.bulk.conflictListed') }}</p>
+      <p v-else-if="refusal?.outdated && changedCells > 0 && !saving.unsavable.value" class="product-bulk__line">
+        {{ t('web.products.bulk.conflictNone') }}
+      </p>
       <UiButton v-if="refusal?.unread !== undefined" variant="secondary" icon="reload"
         :label="t('web.record.failed.retry')" :busy="saving.busy.value" @click="readUnread" />
       <p v-if="refusal?.stepwise" class="product-bulk__line product-bulk__hint">{{ t('web.products.bulk.stepwise') }}</p>
@@ -183,7 +188,7 @@ function discard(): Promise<void> {
       <template #above><SetFieldBar :grid="grid" /><BulkPrintLabels :grid="grid" :save="save" /></template>
     </EditableTable>
   </div>
-  <BulkExportDialog v-if="exporting" :query="exportQuery" :found="list.total.value" :has-open-changes="hasInput"
+  <BulkExportDialog v-if="exporting && exported !== undefined" :list="exported" :has-open-changes="hasInput"
     @close="exporting = false" />
   <BulkImportDialog v-if="importing" :columns="columns" :blocked="hasInput" @close="importing = false"
     @imported="readImported" />

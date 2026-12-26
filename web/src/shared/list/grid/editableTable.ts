@@ -19,10 +19,13 @@ export const SELECT_COLUMN = 0;
 
 /**
  * The cell being edited; `typed`: the character that started it, which replaces the value; `of`: its row, which may
- * leave the page before the input is kept (an answer to a search, another order, another page).
+ * leave the page before the input is kept (an answer to a search, another order, another page); `seen`: the state and
+ * `shown` the value the cell showed before the editor covered it, whatever is read of the row meanwhile.
  */
 export interface CellEditing<Row = unknown> extends CellRef {
   of: Row;
+  seen: Row;
+  shown: GridValue;
   typed?: string | undefined;
 }
 
@@ -289,7 +292,8 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
     startEditing(typed) {
       const cell = editable();
       if (cell !== undefined) {
-        editing.value = { row: rowKey(cell.row), column: cell.column.key, of: cell.row, typed };
+        editing.value = { row: rowKey(cell.row), column: cell.column.key, of: cell.row,
+          seen: cell.state.row, shown: cell.state.valueOf(cell.column.key), typed };
       }
     },
     commit(value, to) {
@@ -299,7 +303,9 @@ export function useEditableTable<Row, F extends FilterDefinitions, S extends str
       }
       editing.value = undefined;
       const row = rows.value.find((shown) => rowKey(shown) === cell.row) ?? cell.of;
-      change([{ row, column: cell.column, value }]);
+      if (!sameValue(value, cell.shown)) { // left as it was: nothing was entered, also if the row has another value now
+        change([{ row, column: cell.column, value, seen: cell.seen }]);
+      }
       move(active.value, to);
     },
     cancelEditing() {

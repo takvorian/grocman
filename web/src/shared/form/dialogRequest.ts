@@ -1,5 +1,5 @@
 import { readonly, ref, type Ref } from 'vue';
-import { keepingFocus } from '@/shared/composables/focusReturn';
+import { isFocusLost, keepingFocus } from '@/shared/composables/focusReturn';
 
 export interface DialogRequestOptions {
   /** The id of the element (`tabindex="-1"`) around the message that says why the request was refused. */
@@ -31,6 +31,21 @@ export interface DialogRequest {
 export function useDialogRequest(options: DialogRequestOptions): DialogRequest {
   const busy = ref(false);
   let running = new AbortController();
+  /** The button that started the request is disabled now, so the dialog hears no key until something takes the focus. */
+  const onKeydown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && isFocusLost()) {
+      close();
+    }
+  };
+
+  function close(): void {
+    if (busy.value && options.abortable !== true) {
+      return;
+    }
+    running.abort();
+    options.close();
+  }
+
   return {
     busy: readonly(busy),
     async run(action) {
@@ -41,6 +56,9 @@ export function useDialogRequest(options: DialogRequestOptions): DialogRequest {
         busy.value = true;
         const current = new AbortController();
         running = current;
+        if (options.abortable === true) {
+          document.addEventListener('keydown', onKeydown);
+        }
         try {
           await action(current.signal);
         } catch (error) {
@@ -48,16 +66,11 @@ export function useDialogRequest(options: DialogRequestOptions): DialogRequest {
             throw error;
           }
         } finally {
+          document.removeEventListener('keydown', onKeydown);
           busy.value = false;
         }
       }, () => (options.refused() ? options.messageId : undefined));
     },
-    close() {
-      if (busy.value && options.abortable !== true) {
-        return;
-      }
-      running.abort();
-      options.close();
-    },
+    close,
   };
 }

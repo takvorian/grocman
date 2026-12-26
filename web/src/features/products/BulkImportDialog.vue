@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { ErrorCode, isApiError, type ApiError, type ProductImportResponse } from '@/api';
+import { showPageNotice } from '@/shared/composables/pageNotices';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import {
-  serverFieldMessage, trackUnsavedChanges, TRY_AGAIN, useDialogRequest, useStoredMessages, type StoredFieldMessage,
+  leaveRequestCount, serverFieldMessage, trackUnsavedChanges, TRY_AGAIN, useDialogRequest, useStoredMessages, type StoredFieldMessage,
   type StoredText,
 } from '@/shared/form';
 import { useFormat } from '@/shared/format';
-import { textKey, useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import type { GridColumn } from '@/shared/list/grid';
 import { DIALOG_ACTIONS_CLASS, UiButton, UiDialog, UiFileField, UiMessage } from '@/shared/ui';
 import {
@@ -22,6 +23,8 @@ import type { Product } from './productsApi';
  * has saved since: if the products lead to anything else than the preview showed, the new preview is shown instead,
  * and nothing is imported. The answer is shown again. Not while the table has open changes (`blocked`): they were made
  * against states the import replaces.
+ * From "Import" to its answer everything is one running save: leaving waits for it, and a user who has left by then
+ * reads in the notice area how it ended. The check alone changes nothing: closing the dialog aborts it.
  */
 defineProps<{ columns: readonly GridColumn<Product>[]; blocked: boolean }>();
 const emit = defineEmits<{ close: []; imported: [] }>();
@@ -44,7 +47,9 @@ interface Result {
   differing: ReadonlySet<number>;
 }
 
+/** What the field holds: only until it is checked, or the browser would not take the same file, corrected, again. */
 const file = ref<File | null>(null);
+const chosen = shallowRef<File>();
 const fileErrors = shallowRef<readonly StoredFieldMessage[]>([]);
 /** The bytes that were checked: the same are imported, whatever happens to the file on the disk. */
 const checked = shallowRef<File>();
@@ -54,14 +59,31 @@ const failure = shallowRef<readonly StoredText[]>();
 const counts = computed(() => countsOf(result.value?.rows ?? []));
 const importable = computed(() => result.value?.imported === false && counts.value.refused === 0
   && counts.value.created + counts.value.changed > 0);
-/** Which of the two buttons shows the running request. */
-const isImporting = ref(false);
-const { busy, run, close } = useDialogRequest({ messageId: RESULT_ID, close: () => emit('close'),
-  refused: () => result.value !== undefined || failure.value !== undefined });
+const REQUEST = { messageId: RESULT_ID, close: () => emit('close'),
+  refused: () => result.value !== undefined || failure.value !== undefined };
+const checking = useDialogRequest({ ...REQUEST, abortable: true });
+const importing = useDialogRequest(REQUEST);
+const busy = computed(() => checking.busy.value || importing.busy.value);
+/** The check still running is aborted with the dialog; an import is not. */
+const close = (): void => (importing.busy.value ? importing.close() : checking.close());
+
+type Ending = 'done' | 'differing' | 'nothing' | 'unknown';
+/** How an import ended, for a page the user has left. */
+const LEFT: Record<Ending, TextKey> = {
+  done: textKey('web.products.bulk.import.left.done'),
+  differing: textKey('web.products.bulk.import.left.differing'),
+  nothing: textKey('web.products.bulk.import.left.nothing'),
+  unknown: textKey('web.products.bulk.import.left.unknown'),
+};
+const ending = ref<Ending>('nothing');
 let running: Promise<unknown> | undefined;
 onScopeDispose(trackUnsavedChanges(() => false, () => running)); // leaving waits for the answer
 
-watch(file, () => {
+watch(file, (now) => {
+  if (now === null) {
+    return; // emptied by the check
+  }
+  chosen.value = now;
   fileErrors.value = [];
   checked.value = result.value = failure.value = undefined;
 });
@@ -96,28 +118,35 @@ async function saying(action: (language: string) => Promise<void>): Promise<void
   }
 }
 
-async function read(chosen: File): Promise<File | undefined> {
+/** From the disk each time; browsers refuse a file that was changed since it was chosen, which must be chosen anew. */
+async function read(from: File): Promise<File | undefined> {
   try {
-    return new File([await chosen.arrayBuffer()], chosen.name, { type: chosen.type });
-  } catch { // moved, deleted or locked since it was chosen
+    return new File([await from.arrayBuffer()], from.name, { type: from.type });
+  } catch {
+    chosen.value = undefined;
     fileErrors.value = [{ code: 'UNREADABLE', key: textKey('web.products.bulk.import.unreadable') }];
     return undefined;
   }
 }
 
 async function check(): Promise<void> {
-  const chosen = file.value;
-  fileErrors.value = chosen === null ? [{ code: 'REQUIRED', key: textKey('web.products.bulk.import.fileRequired') }]
-    : chosen.size > IMPORT_MAX_BYTES ? [{ code: 'TOO_LARGE', key: textKey('web.products.bulk.import.fileTooLarge'),
+  const from = chosen.value;
+  fileErrors.value = from === undefined ? [{ code: 'REQUIRED', key: textKey('web.products.bulk.import.fileRequired') }]
+    : from.size > IMPORT_MAX_BYTES ? [{ code: 'TOO_LARGE', key: textKey('web.products.bulk.import.fileTooLarge'),
       args: [{ number: IMPORT_MAX_MEBIBYTES }] }] : [];
-  if (chosen === null || fileErrors.value.length > 0) {
+  if (from === undefined || fileErrors.value.length > 0) {
     document.getElementById(FILE_ID)?.focus();
     return;
   }
-  await run(() => saying(async (language) => {
+  await checking.run((signal) => saying(async (language) => {
     failure.value = undefined;
-    checked.value = await read(chosen);
-    result.value = checked.value === undefined ? undefined : previewed(await importProducts(checked.value, true), language);
+    try {
+      checked.value = await read(from);
+      result.value = checked.value === undefined ? undefined
+        : previewed(await importProducts(checked.value, true, signal), language);
+    } finally {
+      file.value = null;
+    }
   }));
 }
 
@@ -143,9 +172,13 @@ function refusedRows(error: ApiError, rows: readonly ImportRow[]): readonly Impo
 
 /** Nobody knows whether the file was imported: the table is read again, and the file is compared with the products. */
 async function afterLostAnswer(content: File, language: string): Promise<void> {
+  ending.value = 'unknown';
   emit('imported');
   const now = await importProducts(content, true);
   const { created, changed, refused } = countsOf(now.rows);
+  if (created + changed + refused === 0) {
+    ending.value = 'done';
+  }
   result.value = created + changed + refused === 0
     ? { ...previewed(now, language, { key: textKey('web.products.bulk.import.lostDone') }), imported: true }
     : previewed(now, language, { key: textKey('web.products.bulk.import.lost') });
@@ -155,6 +188,7 @@ async function send(content: File, preview: Result, language: string): Promise<v
   try {
     const { rows } = await importProducts(content, false);
     const differing = differingRows(rows, preview.rows);
+    ending.value = differing.size === 0 ? 'done' : 'differing';
     result.value = { rows, differing, language, imported: true, headline: differing.size === 0
       ? { key: textKey('web.products.bulk.import.done') }
       : { key: textKey('web.products.bulk.import.doneDiffering'), args: [{ number: differing.size }] } };
@@ -181,10 +215,9 @@ async function send(content: File, preview: Result, language: string): Promise<v
   }
 }
 
-async function start(): Promise<void> {
+async function importChecked(): Promise<void> {
   const [content, preview] = [checked.value, result.value];
-  isImporting.value = true;
-  await run(() => saying(async (language) => {
+  await importing.run(() => saying(async (language) => {
     if (content === undefined || preview === undefined) {
       return;
     }
@@ -194,14 +227,23 @@ async function start(): Promise<void> {
       result.value = previewed(now, language, { key: textKey('web.products.bulk.import.changedSince') });
       return;
     }
-    running = send(content, preview, language);
-    try {
-      await running;
-    } finally {
-      running = undefined;
-    }
+    await send(content, preview, language);
   }));
-  isImporting.value = false;
+}
+
+async function start(): Promise<void> {
+  const leaveRequests = leaveRequestCount();
+  ending.value = 'nothing';
+  running = importChecked();
+  try {
+    await running;
+  } finally {
+    running = undefined;
+  }
+  if (leaveRequestCount() !== leaveRequests) {
+    const differing = result.value?.differing.size ?? 0;
+    showPageNotice({ key: LEFT[ending.value], args: differing === 0 ? [] : [{ number: differing }] });
+  }
 }
 </script>
 
@@ -218,6 +260,7 @@ async function start(): Promise<void> {
         <UiFileField :id="FILE_ID" v-model="file" :label="t('web.products.bulk.import.file')" :accept="IMPORT_ACCEPT"
           :disabled="busy" :hint="t('web.products.bulk.import.hint', [format.number(IMPORT_MAX_MEBIBYTES)])"
           :errors="messages.fieldMessages(fileErrors, TRY_AGAIN)" />
+        <p v-if="file === null && chosen !== undefined" class="bulk-import__line">{{ t('web.products.bulk.import.chosen', [chosen.name]) }}</p>
         <p class="bulk-import__line">{{ t('web.products.bulk.import.allOrNothing') }}</p>
       </template>
       <div v-if="failure !== undefined || result !== undefined" :id="RESULT_ID" class="bulk-import__result" tabindex="-1">
@@ -234,11 +277,11 @@ async function start(): Promise<void> {
         :language="result.language" :differing="result.differing" />
       <div :class="['bulk-import__actions', DIALOG_ACTIONS_CLASS]">
         <UiButton variant="secondary" :label="result?.imported === true ? t('web.dialog.close') : t('web.form.cancel')"
-          :disabled="busy" @click="close" />
+          :disabled="importing.busy.value" @click="close" />
         <template v-if="result?.imported !== true">
-          <UiButton type="submit" :variant="result === undefined ? 'primary' : 'secondary'" :busy="busy && !isImporting" :disabled="busy"
+          <UiButton type="submit" :variant="result === undefined ? 'primary' : 'secondary'" :busy="checking.busy.value" :disabled="busy"
             :label="result === undefined ? t('web.products.bulk.import.check') : t('web.products.bulk.import.checkAgain')" />
-          <UiButton v-if="result !== undefined" icon="upload" :label="t('web.products.bulk.import.start')" :busy="isImporting"
+          <UiButton v-if="result !== undefined" icon="upload" :label="t('web.products.bulk.import.start')" :busy="importing.busy.value"
             :disabled="busy || !importable" @click="start" />
         </template>
       </div>

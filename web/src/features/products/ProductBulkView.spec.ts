@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fireEvent, screen, within } from '@testing-library/vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
 import { appeared, pageHas } from '@/test/events';
 import { problemResponse } from '@/test/fakeServer';
@@ -702,6 +702,117 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Milk').tareWeight).toBe(45);
   });
 
+  const holding = async (held: ReturnType<typeof holdAnswers>, user: { click: (element: Element) => Promise<void>; keyboard: (keys: string) => Promise<void> }) => {
+    await user.click(cell('Milk', 'Tare (g)'));
+    await user.keyboard('4');
+    held.open();
+    await settle();
+    await user.keyboard('0{Enter}');
+  };
+
+  it('W06.4: products read again after a lost answer never replace what an open editor was opened on', async () => {
+    const { enter, save, server, stored, state, user } = await renderBulk({ arrange: ({ products }) => {
+      products[0]!.tareWeight = 10;
+    } });
+    await enter('Milk', 'Description', 'New');
+    server.on('PATCH', PRODUCTS_PATH, () => {
+      saveTheirs(state, 30);
+      return new Response('', { status: 502 });
+    });
+    const held = holdAnswers('GET', `${PRODUCTS_PATH}/1`);
+    server.on('GET', `${PRODUCTS_PATH}/1`, server.handlerFor('GET', `${PRODUCTS_PATH}/1`));
+    held.before(server);
+    await save();
+    await holding(held, user);
+    await save();
+    expect(await question()).toHaveTextContent('saved in the meantime: 2'); // the tare, and the description sent without an answer
+    await answerQuestion(user, 'Keep editing');
+    expect(stored('Milk').tareWeight).toBe(30);
+  });
+
+  it('W06.4: the answer to a search never replaces what an open editor was opened on', async () => {
+    const { save, server, stored, state, user } = await renderBulk({ arrange: ({ products }) => {
+      products[0]!.tareWeight = 10;
+    } });
+    saveTheirs(state, 30);
+    const held = holdAnswers('GET', PRODUCTS_PATH);
+    held.before(server);
+    await fireEvent.update(screen.getByLabelText('Search name'), 'Milk');
+    await vi.waitFor(() => expect(server.requestsTo('GET', PRODUCTS_PATH).at(-1)?.url).toContain('q=Milk'));
+    await holding(held, user);
+    await save();
+    await answerQuestion(user, 'Keep editing');
+    expect(stored('Milk').tareWeight).toBe(30);
+    // an editor left as it was opened enters nothing
+    await user.click(within(screen.getByRole('region', { name: /^Cells of yours/ })).getByRole('button', { name: /^Take the other value/ }));
+    await settle();
+    expect([shown('Milk', 'Tare (g)'), count()]).toEqual(['30', 'Changed cells: 0, products: 0']);
+  });
+
+  it('W06.4: an editor left as it was opened enters nothing, though the cell was changed by someone else meanwhile', async () => {
+    const { server, state, user } = await renderBulk({ arrange: ({ products }) => {
+      products[0]!.tareWeight = 10;
+    } });
+    saveTheirs(state, 30);
+    const held = holdAnswers('GET', PRODUCTS_PATH);
+    held.before(server);
+    await fireEvent.update(screen.getByLabelText('Search name'), 'Milk');
+    await user.click(cell('Milk', 'Tare (g)'));
+    await user.keyboard('{F2}');
+    await vi.waitFor(() => expect(server.requestsTo('GET', PRODUCTS_PATH).at(-1)?.url).toContain('q=Milk'));
+    held.open();
+    await settle();
+    await user.keyboard('{Enter}');
+    expect([shown('Milk', 'Tare (g)'), count()]).toEqual(['30', 'Changed cells: 0, products: 0']);
+  });
+
+  it.each([{ read: 'at once' }, { read: 'only after the next save' }])('W06.4: after a lost answer a value that is as it was before is asked about: it may be someone\'s decision (read $read)', async ({ read }) => {
+    const { enter, save, server, stored, state, user } = await renderBulk({ arrange: ({ products }) => {
+      products[0]!.tareWeight = 10;
+    } });
+    await enter('Milk', 'Tare (g)', '20');
+    const answer = server.handlerFor('PATCH', PRODUCTS_PATH);
+    server.on('PATCH', PRODUCTS_PATH, async (request) => {
+      await answer(request);
+      saveTheirs(state, 10);
+      server.on('PATCH', PRODUCTS_PATH, answer);
+      return new Response('', { status: 502 });
+    });
+    const one = `${PRODUCTS_PATH}/1`;
+    const readOne = server.handlerFor('GET', one);
+    if (read !== 'at once') {
+      server.on('GET', one, () => new Response('', { status: 502 }));
+    }
+    await save();
+    if (read !== 'at once') {
+      server.on('GET', one, readOne);
+      await save(); // refused: the version sent is an old one
+    }
+    expect(stored('Milk').version).toBe(2);
+    await save();
+    expect(await question()).toHaveTextContent('saved in the meantime: 1');
+    await answerQuestion(user, 'Keep editing');
+    expect(stored('Milk').tareWeight).toBe(10);
+  });
+
+  it('W06.4: a value both users entered is done: it is not sent again when the other one changes it back', async () => {
+    const { enter, save, stored, state } = await renderBulk({ arrange: ({ products }) => {
+      products[0]!.tareWeight = 10;
+    } });
+    await enter('Milk', 'Tare (g)', '20');
+    await enter('Milk', 'Description', 'New');
+    saveTheirs(state, 20);
+    await save();
+    expect(count()).toBe('Changed cells: 1, products: 1');
+    // nothing of theirs is replaced: the page says so instead of naming cells there are none of
+    expect(problems()).toHaveTextContent('None of your changes replaces a value of theirs now. Save again to keep yours.');
+    expect(problems()).not.toHaveTextContent('listed here');
+    saveTheirs(state, 10);
+    await save();
+    await save();
+    expect(stored('Milk')).toMatchObject({ tareWeight: 10, description: 'New' });
+  });
+
   it('W06.4: what the question is about is listed above the table, also when no save was refused', async () => {
     const { enter, save, server, state, user } = await renderBulk();
     await enter('Milk', 'Tare (g)', '5');
@@ -945,7 +1056,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
   it('FM-P-7: more than 500 changed products are never split without asking', async () => {
     const many = Array.from({ length: 501 }, (_, index) => ({ ...completeProducts()[0], id: 1000 + index, keyIds: [], parentProductId: undefined,
       name: `Of many ${String(index).padStart(3, '0')}` }));
-    const { user, patches } = await renderBulk({ arrange: (state) => {
+    const { user, patches, state } = await renderBulk({ arrange: (state) => {
       state.products.push(...many);
       state.products.splice(1, 5);
     }, before: (server) => {
@@ -970,9 +1081,17 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     expect(patches()).toHaveLength(0);
     await user.click(button('Save'));
+    // someone else has changed two of them, one in each step
+    [state.products[0]!, state.products.at(-1)!].forEach((product) => Object.assign(product, { version: 9, labelText: 'Theirs' }));
+    await user.click(within(await question()).getByRole('button', { name: 'Save the first part' }));
+    await pageHas(() => screen.queryByRole('region', { name: /Nothing was saved/ }) ?? undefined);
+    await user.click(button('Save'));
+    expect(await question()).toHaveTextContent('about the first one only: products 500 of 502. Cells in this step');
+    expect(await question()).toHaveTextContent('in the meantime: 1 (of 1 in all steps)');
+    await user.click(within(await question()).getByRole('button', { name: 'Overwrite and save' }));
     await user.click(within(await question()).getByRole('button', { name: 'Save the first part' }));
     expect(await pageHas(() => screen.queryByText('Products with changes that are still open: 2') ?? undefined)).toBeVisible();
-    expect((await sent(patches()[0]) as { products: unknown[] }).products).toHaveLength(500);
+    expect((await sent(patches().at(-1)) as { products: unknown[] }).products).toHaveLength(500);
   }, 60_000);
 
   it('Q-I18N-3, W06.2: decimals in German; messages follow a language switch', async () => {

@@ -3,7 +3,7 @@ import {
   api, call, ErrorCode, isApiError, requestTimeout, type ApiError, type ProductPatchRequest,
 } from '@/api';
 import { confirm } from '@/shared/composables/confirmation';
-import { isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
+import { isAnswerLost, isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import { serverFieldMessage, type StoredFieldMessage, type StoredText } from '@/shared/form';
 import { toApiNumber } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
@@ -30,6 +30,8 @@ export type SaveOutcome =
   | { kind: 'saved'; products: number; left: number; warnings: readonly SavedWarnings[] }
   /** Nothing was saved. `stepwise`: the server found it, and may find more once this is corrected. */
   | { kind: 'refused'; reasons: readonly StoredText[]; stepwise: boolean;
+    /** Someone else has changed products, and the table shows their state now. */
+    outdated?: true;
     /** Products someone else has changed whose current state could not be read. */
     unread?: readonly number[] };
 
@@ -154,7 +156,7 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
     const args = [{ number: ids.length }];
     try {
       await readAgain(ids);
-      return { kind: 'refused', stepwise: true,
+      return { kind: 'refused', stepwise: true, outdated: true,
         reasons: [{ key: textKey('web.products.bulk.conflict'), args }, ...others] };
     } catch (error) {
       if (!isApiError(error)) {
@@ -202,6 +204,9 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
         await refused(error, rows, language);
         return;
       }
+      if (isAnswerLost(error)) {
+        edits.unanswered(states);
+      }
       readAgainAfterLostAnswer(error, () => readAfterLostAnswer(rows.map(({ id }) => id)));
       throw error;
     }
@@ -211,8 +216,11 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
   async function mayStart(states: readonly RowState<Product>[], all: number): Promise<boolean> {
     const overwritten = states.reduce((sum, { conflicts }) => sum + conflicts.size, 0);
     return (overwritten === 0 || await confirm({
-      title: textKey('web.products.bulk.overwrite.title'), message: textKey('web.products.bulk.overwrite.message'),
-      args: [{ number: overwritten }], confirm: textKey('web.products.bulk.overwrite.confirm'),
+      title: textKey('web.products.bulk.overwrite.title'),
+      ...(all <= MAX_PRODUCTS ? { message: textKey('web.products.bulk.overwrite.message'), args: [{ number: overwritten }] }
+        : { message: textKey('web.products.bulk.overwrite.messageFirst'),
+          args: [{ number: overwritten }, { number: edits.conflictCount.value }, { number: MAX_PRODUCTS }, { number: all }] }),
+      confirm: textKey('web.products.bulk.overwrite.confirm'),
       cancel: textKey('web.form.keepEditing'), destructive: true,
     })) && (all <= MAX_PRODUCTS || await confirm({
       title: textKey('web.products.bulk.tooMany.title'), message: textKey('web.products.bulk.tooMany.message'),

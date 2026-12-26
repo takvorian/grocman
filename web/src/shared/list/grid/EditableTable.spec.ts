@@ -221,7 +221,10 @@ describe('the editable table (W06)', () => {
     await renderGrid(Array.from({ length: 53 }, (_, index) => demoRow(index + 1)));
     demoTable.edits?.set(Array.from({ length: 53 }, (_, index) => ({ row: demoRow(index + 1), column: 'quantity', value: '-1' })));
     await settle();
-    expect(plainText(screen.getByText(/^Cells to check/))).toBe('Cells to check: 53 Not listed here: 3');
+    expect(plainText(screen.getByText(/^Cells to check/))).toBe('Cells to check: 53 Not listed here: 3Show all');
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getAllByRole('button', { name: /: / }).length).toBeGreaterThanOrEqual(53);
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveFocus();
   });
 
   it('W06.2: a grid with one cell in the Tab order; arrows, Home, End and Page keys move the focus', async () => {

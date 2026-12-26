@@ -10,6 +10,11 @@ import type { Product } from './productsApi';
 /** W06.5: the calls of the CSV file of products, and how what the server says of its rows is shown. */
 
 export type ExportQuery = Omit<NonNullable<ExportProductsData['query']>, 'page' | 'size'>;
+/** What the table shows: the query its rows answer, and how many products that finds. */
+export interface ExportedList {
+  query: ExportQuery;
+  found: number;
+}
 export type ImportRow = ImportRowResponse;
 export type ImportCounts = Pick<ProductImportResponse, 'created' | 'changed' | 'unchanged' | 'refused'>;
 type ImportChange = ImportRow['changes'][number];

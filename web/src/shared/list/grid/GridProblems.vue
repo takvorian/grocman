@@ -24,8 +24,9 @@ const format = useFormat();
 const messages = useStoredMessages();
 const lostText = useLostInputText(() => props.grid);
 const id = useId();
-/** More are not read one by one; correcting some brings up the next. */
+/** More are not read one by one; correcting some brings up the next, and all are shown on request. */
 const SHOWN = 50;
+const showsAll = ref(false);
 
 interface Problem {
   key: string;
@@ -114,10 +115,14 @@ function drop({ row }: Problem): Promise<void> {
     <div :id="headingId" class="grid-problems__heading" tabindex="-1"><slot /></div>
     <p v-if="problems.length > 0" :id="`${id}-count`" class="grid-problems__count">
       {{ t('web.grid.problem.count', [format.number(problems.length)]) }}
-      <template v-if="problems.length > SHOWN">{{ t('web.grid.problem.more', [format.number(problems.length - SHOWN)]) }}</template>
+      <template v-if="problems.length > SHOWN">
+        <template v-if="!showsAll">{{ t('web.grid.problem.more', [format.number(problems.length - SHOWN)]) }}</template>
+        <UiButton variant="quiet" :label="showsAll ? t('web.grid.problem.showFewer') : t('web.grid.problem.showAll')"
+          @click="showsAll = !showsAll" />
+      </template>
     </p>
     <ul v-if="problems.length > 0" class="grid-problems__list" :aria-labelledby="`${id}-count`">
-      <li v-for="problem in problems.slice(0, SHOWN)" :key="problem.key">
+      <li v-for="problem in showsAll ? problems : problems.slice(0, SHOWN)" :key="problem.key">
         <button type="button" class="grid-problems__link" @click="open(problem)">{{ problem.text }}</button>
         <UiButton v-if="problem.takeable" variant="quiet" :label="t('web.grid.problem.take')"
           :aria-label="t('web.grid.problem.takeAt', [grid.nameOf(problem.state.row), problem.column === undefined ? '' : t(problem.column.label)])"

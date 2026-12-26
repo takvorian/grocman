@@ -71,9 +71,21 @@ function goTo(target: number): void {
   });
 }
 
-function heading({ row, name, action, errors }: ImportRow): string {
+const NAME = 'name';
+
+/** A row that names its product by its number only has no name of its own: the product's is what it would replace. */
+function nameOf({ name, changes }: ImportRow): string {
+  return name || changes.find(({ column }) => column === NAME)?.oldValue || t('web.products.bulk.import.noName');
+}
+
+/** A cell that is refused changes nothing: what the server compares it with is no value of the file. */
+const changesOf = ({ changes, errors }: ImportRow): ImportRow['changes'] => changes
+  .filter(({ column }) => !errors.some(({ field }) => field === column));
+
+function heading(entry: ImportRow): string {
+  const { row, action, errors } = entry;
   const state = errors.length > 0 ? 'refused' : action === 'CREATED' ? 'created' : action === 'CHANGED' ? 'changed' : 'unchanged';
-  return t('web.products.bulk.import.row', [name || t('web.products.bulk.import.noName'), format.number(row),
+  return t('web.products.bulk.import.row', [nameOf(entry), format.number(row),
     t(KINDS[state].label)]);
 }
 
@@ -106,14 +118,14 @@ const errorsOf = ({ errors }: ImportRow): string[] => errors.map((error) => text
         <ul v-if="row.errors.length > 0" class="import-rows__errors">
           <li v-for="error in errorsOf(row)" :key="error">{{ error }}</li>
         </ul>
-        <details v-if="row.action === 'CREATED' && row.changes.length > 0">
-          <summary>{{ t('web.products.bulk.import.fields', [format.number(row.changes.length)]) }}</summary>
+        <details v-if="row.action === 'CREATED' && changesOf(row).length > 0">
+          <summary>{{ t('web.products.bulk.import.fields', [format.number(changesOf(row).length)]) }}</summary>
           <ul class="import-rows__changes">
-            <li v-for="change in row.changes" :key="change.column">{{ texts.changeText(change, true) }}</li>
+            <li v-for="change in changesOf(row)" :key="change.column">{{ texts.changeText(change, true) }}</li>
           </ul>
         </details>
-        <ul v-else-if="row.changes.length > 0" class="import-rows__changes">
-          <li v-for="change in row.changes" :key="change.column">{{ texts.changeText(change, false) }}</li>
+        <ul v-else-if="changesOf(row).length > 0" class="import-rows__changes">
+          <li v-for="change in changesOf(row)" :key="change.column">{{ texts.changeText(change, false) }}</li>
         </ul>
         <p v-if="row.warnings.length > 0" class="import-rows__line import-rows__warning">
           {{ t('web.products.bulk.import.warning') }}

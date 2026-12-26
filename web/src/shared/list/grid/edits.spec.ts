@@ -290,16 +290,96 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect([...edits.stateOf(ROW).lost.keys()]).toEqual(['quantity']);
   });
 
-  it('W06.4: an entry others agreed with for a while, and what depends on it, is still there when they change again', () => {
-    const { edits, set, changes } = table();
+  it('W06.4: an entry others agreed with is done; what depends on it is named when they change again', () => {
+    const { edits, changes } = table();
     const inactive = { ...ROW, active: false, quantity: '' };
     edits.set([{ row: inactive, column: 'active', value: true }, { row: inactive, column: 'quantity', value: '5' }]);
     edits.rebase([{ ...inactive, version: 1, active: true }]);
     expect(changes(inactive)).toEqual({ quantity: '5' });
     edits.rebase([{ ...inactive, version: 2 }]);
-    expect(changes(inactive)).toEqual({ quantity: '5', active: true });
-    set('active', false, inactive);
-    expect(edits.lostCount.value, 'ruled out by the user').toBe(0);
+    expect([changes(inactive), [...edits.stateOf(inactive).lost.keys()]], 'the value agreed on is theirs since; what it ruled in is named')
+      .toEqual([{}, ['quantity']]);
+  });
+
+  it('W06.4: a value both users agreed on never comes back by itself, and is what the next input is compared with', () => {
+    const { edits, set, changes } = table();
+    set('quantity', '20');
+    set('note', 'mine');
+    edits.rebase([{ ...ROW, version: 1, quantity: '20' }]);
+    edits.rebase([{ ...ROW, version: 2 }]);
+    expect(changes()).toEqual({ note: 'mine' });
+    edits.rebase([{ ...ROW, version: 3, quantity: '20' }]);
+    set('quantity', '40');
+    edits.rebase([{ ...ROW, version: 4 }]);
+    expect([changes(), [...edits.stateOf(ROW).conflicts]], 'made against the 20').toEqual([{ quantity: '40', note: 'mine' }, ['quantity']]);
+  });
+
+  it('W06.4: an undo brings no value back that others have saved as well', () => {
+    const { edits, set, changes } = table();
+    set('quantity', '20');
+    set('quantity', '30');
+    set('note', 'mine');
+    edits.rebase([{ ...ROW, version: 1, quantity: '20' }]);
+    edits.undo();
+    edits.undo(); // back to the 20, which is theirs now
+    edits.rebase([{ ...ROW, version: 2 }]);
+    expect(changes()).toEqual({});
+  });
+
+  it('W06.4: input is compared with what the cell showed when its editor opened, whatever was read meanwhile', () => {
+    const { edits } = table();
+    const theirs = { ...ROW, version: 1, quantity: '30' };
+    edits.set([{ row: theirs, column: 'quantity', value: '40', seen: ROW }]);
+    expect([...edits.stateOf(theirs).conflicts]).toEqual(['quantity']);
+    edits.set([{ row: theirs, column: 'quantity', value: '30', seen: ROW }]);
+    expect(edits.changeCount.value).toBe(0);
+    const inactive = { ...ROW, version: 2, active: false, quantity: '' };
+    expect(edits.set([{ row: inactive, column: 'quantity', value: '5', seen: ROW }])).toEqual({ blocked: 0 });
+    expect(edits.stateOf(inactive).lost.get('quantity'), 'ruled out meanwhile: named, not dropped').toEqual({ value: '5', causes: ['active'] });
+  });
+
+  it('W06.4: after a save without an answer, a cell that does not hold the value sent is a conflict whatever it holds', () => {
+    const { edits, set } = table();
+    const conflicts = () => [...edits.stateOf(ROW).conflicts];
+    set('quantity', '15');
+    set('quantity', '20');
+    set('note', 'mine');
+    edits.unanswered(edits.changed.value);
+    set('name', 'Later'); // not sent
+    edits.rebase([{ ...ROW, version: 0 }]);
+    expect(conflicts(), 'the state that was sent').toEqual([]);
+    edits.rebase([{ ...ROW, version: 2, note: 'mine' }]);
+    expect(conflicts()).toEqual(['quantity']);
+    edits.undo();
+    edits.undo();
+    edits.undo();
+    expect(conflicts(), 'also for an older value').toEqual(['quantity']);
+    set('quantity', '1'); // theirs is taken: what follows is made against it
+    set('quantity', '7');
+    expect(conflicts()).toEqual([]);
+  });
+
+  it('W06.4: an answered save leaves no doubt behind', () => {
+    const { edits, set } = table();
+    set('quantity', '20');
+    edits.unanswered(edits.changed.value);
+    edits.accept([{ ...ROW, version: 1, quantity: '20' }]);
+    set('quantity', '30');
+    edits.rebase([{ ...ROW, version: 2, quantity: '20' }]);
+    expect(edits.conflictCount.value).toBe(0);
+  });
+
+  it('W06.4, D35: a cell the user empties is a conflict by the input it had itself, or by the one that empties it', () => {
+    const own = table();
+    own.set('quantity', '20');
+    own.set('note', 'mine');
+    own.edits.rebase([{ ...ROW, version: 1, quantity: '30' }]);
+    own.set('active', false); // made against the 30, the 20 was not
+    expect([own.changes(), [...own.edits.stateOf(ROW).conflicts]]).toEqual([{ quantity: '', note: 'mine', active: false }, ['quantity']]);
+    const cause = table();
+    cause.set('active', false);
+    cause.edits.rebase([{ ...ROW, version: 1, quantity: '30' }]);
+    expect([...cause.edits.stateOf(ROW).conflicts]).toEqual(['quantity']);
   });
 
   it('W06.4: the newest state counts, whether the list has it or the last answer', () => {
