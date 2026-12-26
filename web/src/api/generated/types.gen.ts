@@ -254,6 +254,48 @@ export type BookingTypeResponse = {
     required: boolean;
 };
 
+export type ConsumptionLineRequest = {
+    /**
+     * Together with unit. With stockEntryId both may be absent: the whole entry. With productId only a preview may leave it out: it shows what there is.
+     */
+    amount?: number;
+    /**
+     * Only with productId: a barcode of the product, whose package counts for the conversion of the amount. It does not restrict the choice of the entries.
+     */
+    productBarcodeId?: number;
+    /**
+     * The product, when the entries are to be chosen: opened ones first, then by due date, purchase date and id, as many as it takes. Either this or stockEntryId (REQUIRED, INVALID).
+     */
+    productId?: number;
+    /**
+     * Only with productId: takes from stock in this state. Absent: only from fresh stock.
+     */
+    stateId?: number;
+    /**
+     * The entry to take from, and only from it. Its own package counts for the conversion.
+     */
+    stockEntryId?: number;
+    /**
+     * Id (digits only) or abbreviation; every unit that converts for the product.
+     */
+    unit?: string;
+};
+
+export type ConsumptionRequest = {
+    keyId?: number;
+    lines: Array<ConsumptionLineRequest>;
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    referenceId?: number;
+    /**
+     * What it belongs to, together with referenceId: RECIPE_STEP or COOKING, INVALID otherwise. It is only stored, not checked.
+     */
+    referenceType?: 'RECIPE_STEP' | 'COOKING' | 'SHOPPING_ITEM' | 'STOCKTAKING';
+};
+
 export type ContainerTypeCreateRequest = {
     active: boolean;
     capacityAmount?: number;
@@ -1180,6 +1222,10 @@ export type Problem = {
      */
     instance: string;
     /**
+     * The amounts that are not there: for INSUFFICIENT_STOCK and STOCK_AMOUNT_EXCEEDED of a consumption or spoilage, one per line concerned.
+     */
+    shortages?: Array<Shortage>;
+    /**
      * HTTP status code.
      */
     status: number;
@@ -1885,6 +1931,67 @@ export type SettingsUpdateRequest = {
     settings: Array<SettingChangeRequest>;
 };
 
+/**
+ * An amount of the request that is not there.
+ */
+export type Shortage = {
+    /**
+     * What can be booked instead, in the stock unit, exactly; 0 when there is nothing. What other lines of the same request take is not counted again.
+     */
+    available: ShortageQuantity;
+    /**
+     * available in the unit of the request, rounded to 4 places: for display, book available. Absent when the request names no unit or the amount cannot be shown in it.
+     */
+    availableAsEntered?: ShortageQuantity;
+    /**
+     * Path of the amount, as in errors, e.g. lines[0].amount.
+     */
+    field: string;
+    /**
+     * What was asked for, in the stock unit.
+     */
+    requested: ShortageQuantity;
+};
+
+/**
+ * An amount with its unit.
+ */
+export type ShortageQuantity = {
+    amount: number;
+    /**
+     * Abbreviation of the unit.
+     */
+    unit: string;
+    unitId: number;
+};
+
+export type SpoilageLineRequest = {
+    /**
+     * Together with unit; both absent: the whole entry.
+     */
+    amount?: number;
+    stockEntryId: number;
+    /**
+     * Id (digits only) or abbreviation; every unit that converts for the product.
+     */
+    unit?: string;
+};
+
+export type SpoilageRequest = {
+    keyId?: number;
+    lines: Array<SpoilageLineRequest>;
+    note?: string;
+    /**
+     * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
+     */
+    occurredAt?: string;
+    referenceId?: number;
+    /**
+     * What it belongs to, together with referenceId: RECIPE_STEP or COOKING, INVALID otherwise. It is only stored, not checked.
+     */
+    referenceType?: 'RECIPE_STEP' | 'COOKING' | 'SHOPPING_ITEM' | 'STOCKTAKING';
+};
+
 export type StateCreateRequest = {
     active: boolean;
     color: string;
@@ -2458,6 +2565,90 @@ export type ViewStateResponse = {
      */
     version?: number;
     viewKey: string;
+};
+
+export type WithdrawalPreviewEntryResponse = {
+    /**
+     * As it is now.
+     */
+    entry: StockEntryResponse;
+    /**
+     * What stays in the entry after all lines of the request.
+     */
+    rest: StockAmountResponse;
+    /**
+     * Absent: the line does not need this entry.
+     */
+    taken?: StockAmountResponse;
+    /**
+     * What taken is worth, rounded once to 4 places. Absent without a price.
+     */
+    value?: number;
+};
+
+export type WithdrawalPreviewLineResponse = {
+    /**
+     * As entered.
+     */
+    amount?: number;
+    /**
+     * What the line can take at most; what other lines take is not counted again. To book it, send its amount in the stock unit: that is exact.
+     */
+    available: StockAmountResponse;
+    /**
+     * available in unit, rounded to 4 places, for display. Absent without a unit or when it cannot be shown in it.
+     */
+    availableAsEntered?: number;
+    /**
+     * Every entry the line may take from, in the order in which they are to be used (FM-S-4), also those it does not need.
+     */
+    entries: Array<WithdrawalPreviewEntryResponse>;
+    /**
+     * What is not there: the booking would be refused. Absent: the stock suffices.
+     */
+    missing?: StockAmountResponse;
+    product: Ref;
+    /**
+     * The state it takes from. Absent: fresh.
+     */
+    state?: StockStateRef;
+    /**
+     * The amount asked for, in the stock unit. Absent as long as none is given.
+     */
+    stockAmount?: StockAmountResponse;
+    /**
+     * The entry the line names.
+     */
+    stockEntryId?: number;
+    unit?: UnitRef;
+};
+
+export type WithdrawalPreviewResponse = {
+    /**
+     * The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without keyId gets no key.
+     */
+    key?: BookingKeyRef;
+    /**
+     * The booking is refused without a key.
+     */
+    keyRequired: boolean;
+    lines: Array<WithdrawalPreviewLineResponse>;
+    occurredAt: string;
+};
+
+export type WithdrawalResponse = {
+    /**
+     * The entries taken from as they are now, in the order of the rows; a used up one has closedAt. Empty in a preview.
+     */
+    entries: Array<StockEntryResponse>;
+    /**
+     * Only with preview=true.
+     */
+    preview?: WithdrawalPreviewResponse;
+    /**
+     * One row per entry taken from; two lines that take from the same entry share its row. enteredAmount is the share of the entry in the amount entered; absent for a whole entry, for lines in different units and for a share below 0.0001. Absent in a preview.
+     */
+    transaction?: StockTransactionResponse;
 };
 
 export type ListActionsData = {
@@ -6893,6 +7084,46 @@ export type ReverseStockTransactionResponses = {
 
 export type ReverseStockTransactionResponse = ReverseStockTransactionResponses[keyof ReverseStockTransactionResponses];
 
+export type BookConsumptionData = {
+    body: ConsumptionRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be taken from which entry and what is missing; nothing is booked, and neither key nor Idempotency-Key is needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/consumptions';
+};
+
+export type BookConsumptionErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookConsumptionError = BookConsumptionErrors[keyof BookConsumptionErrors];
+
+export type BookConsumptionResponses = {
+    /**
+     * OK
+     */
+    200: WithdrawalResponse;
+};
+
+export type BookConsumptionResponse = BookConsumptionResponses[keyof BookConsumptionResponses];
+
 export type BookPurchaseData = {
     body: PurchaseRequest;
     headers?: {
@@ -6932,6 +7163,46 @@ export type BookPurchaseResponses = {
 };
 
 export type BookPurchaseResponse = BookPurchaseResponses[keyof BookPurchaseResponses];
+
+export type BookSpoilageData = {
+    body: SpoilageRequest;
+    headers?: {
+        /**
+         * Not needed with preview=true. A UUID the client makes for this action (FM-BK-6); required, 400 REQUIRED or INVALID on Idempotency-Key otherwise. The same request with the same key by the same user returns the first answer and books nothing; another request with it is refused with 409 IDEMPOTENCY_KEY_REUSED. Keys are kept for 30 days; a refused request leaves none behind, so it can be repeated.
+         */
+        'Idempotency-Key'?: string;
+        /**
+         * ANDROID: the booking gets the source ANDROID (FM-BK-1). Sent by the app; it counts only together with an access token, any other value is ignored. Without it the source of a token is API; a web session is always WEB.
+         */
+        'X-Grocman-Client'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * true: only show what would be taken from which entry and what is missing; nothing is booked, and neither key nor Idempotency-Key is needed.
+         */
+        preview?: boolean;
+    };
+    url: '/api/v1/stock/spoilages';
+};
+
+export type BookSpoilageErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type BookSpoilageError = BookSpoilageErrors[keyof BookSpoilageErrors];
+
+export type BookSpoilageResponses = {
+    /**
+     * OK
+     */
+    200: WithdrawalResponse;
+};
+
+export type BookSpoilageResponse = BookSpoilageResponses[keyof BookSpoilageResponses];
 
 export type ListStoresData = {
     body?: never;
