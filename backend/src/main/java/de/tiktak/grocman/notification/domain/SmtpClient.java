@@ -105,7 +105,7 @@ class SmtpClient implements AutoCloseable {
     private Outcome deliver(MailAccount account, MimeMessage message, Socket socket) throws MessagingException {
         try {
             InetAddress address = InetAddress.getByName(account.host());
-            // keeps the name as it was entered: an address would otherwise be looked up for the check of the certificate
+            // keeps the name as it was entered: an address would otherwise be looked up to check the certificate
             socket.connect(new InetSocketAddress(InetAddress.getByAddress(account.host(), address.getAddress()),
                     account.port()), Math.toIntExact(connectLimit.toMillis()));
         } catch (IOException noConnection) {

@@ -275,7 +275,8 @@ public class SettingsAdministration {
         String defaultCanonical = definition.defaultCanonical();
         return new SettingState(definition.key(), definition.type(), value,
                 defaultCanonical == null ? null : codec.toApi(defaultCanonical), codec.allowedValues(),
-                codec.enumName(), definition.isSecret(), storedValue.isPresent(), row == null ? null : row.getVersion(), changeable);
+                codec.enumName(), definition.isSecret(), storedValue.isPresent(),
+                row == null ? null : row.getVersion(), changeable);
     }
 
     private static String field(int index, String name) {
