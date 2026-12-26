@@ -153,7 +153,7 @@ Zwischenablage-Logik.
 |---|---|---|---|---|---|
 | M0 | Fundament | abgeschlossen (21.12.2026); CI auf GitHub grün (Lauf 50897229514); Praxistests offen | `m0` | 21.12.2026, Abschnitt 1 | 21.12.2026: `main` `11a6b22` (umgeschriebene Historie) |
 | M1 | Stammdaten | in Arbeit (seit 21.12.2026) | `m1` (ab `m0` `87f3779`) | – | – |
-| M2 | Bestand | offen | | | |
+| M2 | Bestand | begonnen (26.12.2026: M2-B1 läuft vorab) | `m2` (entsteht nach dem Review von M1) | – | – |
 | M3 | Grocy-Import | offen | | | |
 | M4 | Inventur | offen | | | |
 | M5 | Einkauf | offen | | | |
@@ -264,7 +264,7 @@ nach Vertrag. Die App bekommt in M2 nichts Neues (Buchungen der App: M8).
 
 | Paket | Inhalt | Kennungen | Status | Branch | Datum | Besonderheiten |
 |---|---|---|---|---|---|---|
-| M2-B1 | Modul `stock`: Bestandssatz, Vorgang und Zeile; Buchungskern (einziger Schreibweg zu Bestandssätzen), `Idempotency-Key`, Einkauf mit Vorschlägen und Vorschau, Storno, `GET /stock-entries`, `GET`/`PATCH /stock-entries/{id}`, Verwendungszähler für Stammdaten und Schlüssel | FM-S-1, FM-S-2, FM-U-5, FM-U-8 (Form der Mengen), FM-CH-1, FM-CT-2, FM-BK-1 bis FM-BK-7 (ohne FM-PR-2/FM-PR-5 und FM-BK-12), API-C-7, API-C-9, API-STOCK (Teil) | offen | | | |
+| M2-B1 | Modul `stock`: Bestandssatz, Vorgang und Zeile; Buchungskern (einziger Schreibweg zu Bestandssätzen), `Idempotency-Key`, Einkauf mit Vorschlägen und Vorschau, Storno, `GET /stock-entries`, `GET`/`PATCH /stock-entries/{id}`, Verwendungszähler für Stammdaten und Schlüssel | FM-S-1, FM-S-2, FM-U-5, FM-U-8 (Form der Mengen), FM-CH-1, FM-CT-2, FM-BK-1 bis FM-BK-7 (ohne FM-PR-2/FM-PR-5 und FM-BK-12), API-C-7, API-C-9, API-STOCK (Teil) | in Arbeit | Worktree des Implementierers (Basis `m1` `198ed161`) | 26.12.2026 | **Gestartet 26.12. 16:39**, vor dem Abschluss von M1, weil das Paket nur `backend/` (neues Modul `stock`), den Vertrag und den erzeugten Web-Client anfasst und M1 nur noch auf den Kamera-Scan (`web/`) wartet; der Branch `m2` entsteht nach dem Meilenstein-Review von M1 aus `m1`. Von mir festgelegt: `Idempotency-Key` ist bei jedem buchenden `POST` Pflicht, auch aus der Web-Sitzung (API-C-7); ein einziger Schreibweg zu Bestandssätzen, je Buchungstyp ein eigener kleiner Dienst (damit B2–B4 parallel laufen können); Storno gehört in dieses Paket, weil es bestimmt, was eine Zeile festhalten muss; der Wert eines Satzes darf nicht durch einen gerundeten Preis je Einheit wandern (wie D44) – was gespeichert wird, meldet der Implementierer, ich trage es als Abweichung ein; FM-PR-2/FM-PR-5 → M2-B5, FM-BK-12 → M2-B3 |
 | M2-B2 | Entnahmen: Verbrauch (Satzwahl „zuerst verbrauchen“, mehrere Zeilen, `INSUFFICIENT_STOCK`), Verderb, Öffnen (mit Umlagern an den Verbrauchsort), jeweils mit Vorschau | FM-S-4, FM-BK-8, FM-BK-9, FM-BK-10 | offen | | | |
 | M2-B3 | Umlagern, Trennen, Mischen, Zustand ändern; Gefrier-Regeln auch für den Einkauf | FM-BK-11 bis FM-BK-15, FM-ST-2 bis FM-ST-4, FM-CH-3, FM-CT-3, FM-CT-4 | offen | | | |
 | M2-B4 | Korrektur (Menge, Fälligkeit, gefundener Satz), Journal mit Filtern, Summen und CSV-Export | FM-BK-16, FM-BK-18, API-STOCK (`/stock/corrections`, `/stock-transactions`) | offen | | | |
