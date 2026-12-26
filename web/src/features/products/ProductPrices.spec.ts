@@ -237,6 +237,36 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
+  it('W04.9: while another unit is read, chart and figures are marked as busy, like the table', async () => {
+    const held = holdAnswers('GET', PATH, ({ url }) => !url.includes('unit=') && isHeld);
+    let isHeld = false;
+    const { user } = await open({ arrange: (_state, server) => held.before(server) });
+    await figureIs('Last price', '€0.90');
+    const overview = () => document.querySelector('.price-history__overview');
+    expect(overview()).toHaveAttribute('aria-busy', 'false');
+    isHeld = true;
+    await user.selectOptions(choice('Prices per'), 'Gram (stock unit)');
+    expect(overview()).toHaveAttribute('aria-busy', 'true');
+    expect(overview()).toContainElement(chart());
+    expect(overview()).toContainElement(document.querySelector<HTMLElement>('.price-figures'));
+    expect(table()).toHaveAttribute('aria-busy', 'true');
+    held.open();
+    await figureIs('Last price', '€0.0009');
+    expect(overview()).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it.each([
+    ['already the next day', '2026-07-14T21:00:00Z', 'Asia/Tokyo', '2025-07-15'],
+    ['still the day before', '2026-07-15T00:30:00Z', 'America/New_York', '2025-07-14'],
+  ])('Q-NF-5: the period ends today in the installation, where it is %s', async (_name, now, timeZone, from) => {
+    vi.setSystemTime(new Date(now));
+    const { server } = await open({ arrange: (_state, fake) => {
+      const setting = fake.settings.find(({ key }) => key === 'general.timeZone');
+      Object.assign(setting!, { value: timeZone });
+    } });
+    await vi.waitFor(() => expect(queries(server)[0]).toEqual({ from }));
+  });
+
   it('W04.9: one store alone has figures of its own, and its line looks as before', async () => {
     const { server, user } = await open();
     await perKilogram(user);
@@ -586,7 +616,7 @@ describe('the unit prices are shown in when the page opens (W04.9, FM-PR-6)', ()
     await open(inMillilitres((state) => void extra(state)));
     await figureIs('Last price', '€0.0009');
     expect(choice('Prices per')).toHaveDisplayValue('Millilitre (stock unit)');
-    expect(await hint()).toHaveTextContent('per package or in a larger unit');
+    expect(await hint()).toHaveTextContent('per “Package”');
   });
 
   it('kg stays kg, also when there is a tonne; prices from 0.10 tell enough', async () => {
@@ -636,13 +666,13 @@ describe('the unit prices are shown in when the page opens (W04.9, FM-PR-6)', ()
     expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)');
   });
 
-  it('it is decided once: prices that become small later change no unit', async () => {
-    const { user, prices, server } = await open({ prices: [price(101, '2026-01-10', 200, 1000), price(102, '2026-02-10', 1, 1000)] });
-    await figureIs('Highest price', '€0.20');
-    await chooseAction(user, region(), '01/10/2026, Without store, €200.00', 'Exclude as outlier');
-    await figureIs('Highest price', '€0.001');
-    expect(prices[0]!.excluded).toBe(true);
-    expect(lastQuery(server)).toEqual({ from: '2025-07-15' });
+  it('it is decided once: small prices that come later change no unit', async () => {
+    const { user, server } = await open({ prices: [price(101, '2026-01-10', 200, 1000), price(102, '2024-02-10', 1, 1000)] });
+    await figureIs('Lowest price', '€0.20');
+    await user.click(screen.getByRole('radio', { name: 'Everything' }));
+    await figureIs('Lowest price', '€0.001');
+    expect(lastQuery(server)).toEqual({ from: '1900-01-01' });
+    expect(await hint()).toBeInTheDocument();
     expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)');
   });
 
@@ -658,6 +688,116 @@ describe('the unit prices are shown in when the page opens (W04.9, FM-PR-6)', ()
     expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)');
     expect(choice('Prices per')).toBeValid();
     expect(await hint()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['three prices and a typing error', [1.05, 1.09, 1.14, 119], {}, '€119.00'],
+    ['only excluded prices', [1.09, 1.14], { excluded: true }, undefined],
+    ['a price of exactly 0.10 beside small ones', [1.09, 1.14, 100], {}, '€100.00'],
+    ['a price of 0.0999', [99.9], {}, '€99.90'],
+  ])('FM-PR-6, FM-PR-4: %s: one small price is enough, and kg is chosen', async (_name, values, extra, highest) => {
+    await open({ prices: values.map((value, index) => price(101 + index, `2026-01-1${index}`, value, 1000, extra)) });
+    await shown(values.length);
+    expect(choice('Prices per')).toHaveDisplayValue('Kilogram');
+    expect(figures()['Highest price']).toBe(highest);
+    expect(screen.queryByText(/Prices this small are rounded/)).not.toBeInTheDocument();
+  });
+
+  it.each([['exactly 0.10', 100], ['0', 0]])('FM-PR-6: a price of %s alone changes no unit and needs no note', async (_name, value) => {
+    const { server } = await open({ prices: [price(101, '2026-01-10', value, 1000)] });
+    await shown(1);
+    expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)');
+    expect(queries(server)).toEqual([{ from: '2025-07-15' }]);
+    expect(screen.queryByText(/Prices this small are rounded/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['fails', () => new Response(null, { status: 500 }), 'Kilogram'],
+    ['is refused', () => problem(422, 'CONVERSION_NOT_FOUND'), 'Gram (stock unit)'],
+  ])('when the second reading %s, the next answer finds the unit: %s', async (_name, answer, unitName) => {
+    let isFirst = true;
+    const { user } = await open({ arrange: (_state, server) => {
+      const own = server.handlerFor('GET', PATH);
+      server.on('GET', PATH, (request) => {
+        if (request.url.includes('unit=') && isFirst) {
+          isFirst = false;
+          return answer();
+        }
+        return own(request);
+      });
+    } });
+    await figureIs('Last price', '€0.0009');
+    await user.click(screen.getByRole('radio', { name: 'Everything' }));
+    await shown(5);
+    expect(choice('Prices per')).toHaveDisplayValue(unitName);
+  });
+
+  it('after a failed second reading the choice of the user still ends the search for a unit', async () => {
+    const { user, server } = await open({ arrange: (_state, fake) => {
+      const own = fake.handlerFor('GET', PATH);
+      let isFirst = true;
+      fake.on('GET', PATH, (request) => {
+        const isDown = isFirst && request.url.includes('unit=');
+        isFirst &&= !isDown;
+        return isDown ? new Response(null, { status: 500 }) : own(request);
+      });
+    } });
+    await figureIs('Last price', '€0.0009');
+    await user.selectOptions(choice('Prices per'), 'Kilogram');
+    await figureIs('Last price', '€0.90');
+    await user.selectOptions(choice('Prices per'), 'Gram (stock unit)');
+    await figureIs('Last price', '€0.0009');
+    await user.click(screen.getByRole('radio', { name: 'Everything' }));
+    await shown(5);
+    expect(lastQuery(server)).toEqual({ from: '1900-01-01' });
+  });
+
+  it('units that arrive after the prices are waited for', async () => {
+    const held = holdAnswers('GET', '/api/v1/units');
+    const { server } = await open({ arrange: (_state, fake) => held.before(fake) });
+    await vi.waitFor(() => expect(queries(server)).toHaveLength(1));
+    await settle();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    held.open();
+    await figureIs('Last price', '€0.90');
+    expect(choice('Prices per')).toHaveDisplayValue('Kilogram');
+  });
+
+  it('units that could not be read settle nothing either: the next answer finds kg', async () => {
+    let isDown = true;
+    const { user } = await open({ arrange: (_state, server) => {
+      const own = server.handlerFor('GET', '/api/v1/units');
+      server.on('GET', '/api/v1/units', (request) => (isDown ? new Response(null, { status: 503 }) : own(request)));
+    } });
+    await figureIs('Last price', '€0.0009');
+    isDown = false;
+    await user.click(screen.getByRole('radio', { name: 'Everything' }));
+    await figureIs('Last price', '€0.90');
+    await vi.waitFor(() => expect(choice('Prices per')).toHaveDisplayValue('Kilogram'));
+  });
+
+  const ROUNDED = 'Prices this small are rounded to four decimal places, so that different ones can look the same.';
+  it.each([
+    ['nothing but the rounding', KILOGRAM, undefined, ROUNDED],
+    ['the purchase unit', KILOGRAM, PACKAGE, `${ROUNDED} They compare better per “Package”: choose it at “Prices per”.`],
+    ['a larger unit', GRAM, undefined, `${ROUNDED} They compare better per “Kilogram”: choose it at “Prices per”.`],
+    ['a purchase unit that is the larger unit once', GRAM, KILOGRAM,
+      `${ROUNDED} They compare better per “Kilogram”: choose it at “Prices per”.`],
+    ['both', GRAM, PACKAGE, `${ROUNDED} They compare better per “Package” or per “Kilogram”: choose one at “Prices per”.`],
+  ])('the note about small prices names %s', async (_name, stockUnitId, purchaseUnitId, expected) => {
+    const { user } = await open({ prices: [price(101, '2026-01-10', 0.08, 1, { unitId: stockUnitId, packUnitId: stockUnitId })],
+      arrange: ({ products }) => Object.assign(products[1]!, { stockUnitId, purchaseUnitId }) });
+    await shown(1);
+    const inStockUnit = [...choice('Prices per').querySelectorAll('option')][0]!;
+    await user.selectOptions(choice('Prices per'), inStockUnit);
+    await figureIs('Last price', '€0.08');
+    expect((await hint()).textContent.trim()).toBe(expected);
+  });
+
+  it('Q-I18N-3: the note about small prices in German', async () => {
+    const { user } = await open({ german: true });
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Preise je' }), 'Gram (Bestandseinheit)');
+    expect(await screen.findByText(/Je „Package“ oder je „Kilogram“ lassen sie sich besser vergleichen/)).toBeInTheDocument();
   });
 });
 

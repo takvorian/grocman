@@ -250,6 +250,18 @@ watch(unitOptions, (options) => { // the purchase unit was changed
 const storeOptions = computed(() => prices.stores.value.map((store) => ({ value: String(store.id), label: store.name })));
 
 const isPerPackage = computed(() => units.records.value?.find((unit) => unit.id === history.value?.unit.id)?.kind === 'PACKAGE');
+/** Names only ways the choice "prices per" has. */
+const tooSmallNote = computed(() => {
+  const { stockUnit, purchaseUnit } = props.product;
+  const isPurchaseUnitOffered = purchaseUnit !== undefined && ![stockUnit.id, history.value?.unit.id].includes(purchaseUnit.id);
+  const larger = prices.largerUnits.value.find((unit) => unit.id !== purchaseUnit?.id);
+  const [first, second] = [...(isPurchaseUnitOffered ? [purchaseUnit.name] : []), ...(larger === undefined ? [] : [larger.name])];
+  if (first === undefined) {
+    return t('web.products.prices.tooSmall.only');
+  }
+  return second === undefined ? t('web.products.prices.tooSmall.oneWay', [first])
+    : t('web.products.prices.tooSmall.twoWays', [first, second]);
+});
 const nothingFound = computed(() => (prices.storeId.value !== '' ? t('web.products.prices.none.store')
   : prices.period.value === 'ALL' ? t('web.products.prices.none.ever') : t('web.products.prices.none.period')));
 const inChart = computed(() => history.value?.entries.filter(({ price }) => price !== undefined).length ?? 0);
@@ -331,7 +343,7 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
           </div>
           <div class="price-history__figures">
             <PriceFigures :history="history" />
-            <PageNote v-if="arePricesTooSmall(history)">{{ t('web.products.prices.tooSmall') }}</PageNote>
+            <PageNote v-if="arePricesTooSmall(history)">{{ tooSmallNote }}</PageNote>
           </div>
         </template>
       </div>
@@ -401,6 +413,11 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
   background: var(--app-surface);
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius);
+}
+
+/* As the rows of a table (DataTable). */
+.price-history__overview[aria-busy='true'] > * {
+  opacity: 0.6;
 }
 
 /* The figures stand beside the chart where both have room, else below it. */

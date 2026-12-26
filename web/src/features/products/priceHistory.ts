@@ -8,12 +8,13 @@ import {
   defaultPeriod, firstDay, periodQuery, rangeProblems, type PricePeriod, type PriceRange,
 } from './pricePeriod';
 import { loadPriceHistory, type PriceHistory, type PriceHistoryEntry } from './pricesApi';
-import { arePricesTooSmall, findLargerUnit } from './priceUnit';
+import { arePricesTooSmall, loadLargerUnits, thousandfold } from './priceUnit';
 import { CONVERSION_NOT_FOUND } from './productConversionsApi';
 import { loadSettings, type Product } from './productsApi';
 
 const CLIENT_ERROR_MIN = 400;
 const CLIENT_ERROR_MAX = 499;
+const UNPROCESSABLE = 422;
 
 export type PriceStore = NonNullable<PriceHistoryEntry['entry']['store']>;
 
@@ -26,6 +27,8 @@ export interface PriceHistoryState {
    * period entered is none.
    */
   readonly history: Readonly<ShallowRef<PriceHistory | undefined>>;
+  /** While prices of it are too small to be told apart: the units that show them larger. */
+  readonly largerUnits: Readonly<ShallowRef<readonly UnitResponse[]>>;
   /** The days it was asked for; an absent one is open. */
   readonly shownPeriod: Readonly<ShallowRef<{ from?: string | undefined; to?: string | undefined }>>;
   readonly loading: Readonly<Ref<boolean>>;
@@ -34,7 +37,7 @@ export interface PriceHistoryState {
   readonly range: Readonly<Ref<Readonly<PriceRange>>>;
   /**
    * The id of the unit; `''`: the stock unit. Until the user chooses one, prices too small to be told apart in the stock
-   * unit are shown in one 1,000 times as large, if there is one: decided once, with the first prices that count.
+   * unit are shown in one 1,000 times as large, if there is one: decided once, with the first prices read.
    */
   readonly unitId: Readonly<Ref<string>>;
   /** The id of the store; `''`: all. */
@@ -62,6 +65,7 @@ export function usePriceHistory(product: () => Product, units: ReferenceList<Uni
   const format = useFormat();
   const { locale } = useText();
   const history = shallowRef<PriceHistory>();
+  const largerUnits = shallowRef<readonly UnitResponse[]>([]);
   const shownPeriod = shallowRef<{ from?: string | undefined; to?: string | undefined }>({});
   const loading = ref(true);
   const period = ref<PricePeriod>();
@@ -89,23 +93,40 @@ export function usePriceHistory(product: () => Product, units: ReferenceList<Uni
     stores.value = [...known.values()];
   }
 
-  /** The same history in a larger unit, if the prices need it; when there is none, or it fails, the stock unit stays. */
-  async function inLargerUnit(answer: PriceHistory, ask: (unit: string) => Promise<PriceHistory>, signal: AbortSignal):
-    Promise<PriceHistory | undefined> {
-    if (isUnitDecided || !arePricesTooSmall(answer)) {
-      return undefined;
+  /**
+   * The history the tab shows, and whether that settles the unit: when a request failed, the next answer in the stock
+   * unit decides again; when the larger unit is refused (422), the product does not convert into it.
+   */
+  async function inTellingUnit(first: PriceHistory, ask: (unit: string) => Promise<PriceHistory>, signal: AbortSignal):
+    Promise<{ answer: PriceHistory; settlesUnit: boolean }> {
+    if (isUnitDecided || !arePricesTooSmall(first)) {
+      return { answer: first, settlesUnit: first.entries.some(({ price }) => price !== undefined) };
     }
     try {
       if (units.records.value === undefined) {
         await units.load();
       }
-      const larger = await findLargerUnit(units.records.value ?? [], answer.unit.id, signal);
-      return larger === undefined ? undefined : await ask(String(larger.id));
+      const larger = thousandfold(await loadLargerUnits(units.records.value ?? [], first.unit.id, signal));
+      return { answer: larger === undefined ? first : await ask(String(larger.id)),
+        settlesUnit: units.records.value !== undefined };
     } catch (error) {
       if (!isApiError(error)) {
         throw error;
       }
-      return undefined;
+      return { answer: first, settlesUnit: error.status === UNPROCESSABLE };
+    }
+  }
+
+  /** For the advice beside prices that are too small; without it when the units cannot be read. */
+  async function largerThanShown(answer: PriceHistory, signal: AbortSignal): Promise<UnitResponse[]> {
+    try {
+      return arePricesTooSmall(answer)
+        ? [...(await loadLargerUnits(units.records.value ?? [], answer.unit.id, signal)).keys()] : [];
+    } catch (error) {
+      if (!isApiError(error)) {
+        throw error;
+      }
+      return [];
     }
   }
 
@@ -117,11 +138,12 @@ export function usePriceHistory(product: () => Product, units: ReferenceList<Uni
         storeId: storeId.value === '' ? undefined : Number(storeId.value) };
       const ask = (unit: string) => loadPriceHistory(product().id, { ...query, unit: unit || undefined }, current.signal);
       const first = await ask(unitId.value);
-      const larger = await inLargerUnit(first, ask, current.signal);
-      const answer = larger ?? first;
+      const { answer, settlesUnit } = await inTellingUnit(first, ask, current.signal);
+      const larger = await largerThanShown(answer, current.signal);
       if (current === running) {
-        isUnitDecided ||= answer.statistics !== undefined;
-        unitId.value = larger === undefined ? unitId.value : String(larger.unit.id);
+        isUnitDecided ||= settlesUnit;
+        unitId.value = answer === first ? unitId.value : String(answer.unit.id);
+        largerUnits.value = larger;
         nameStores(answer.entries);
         shownPeriod.value = { from: firstDay(chosen, range.value, today),
           to: chosen === 'CUSTOM' && range.value.to !== '' ? range.value.to : today };
@@ -190,7 +212,7 @@ export function usePriceHistory(product: () => Product, units: ReferenceList<Uni
   });
 
   return {
-    history, shownPeriod, loading: readonly(loading), period: readonly(period), range: readonly(range),
+    history, largerUnits, shownPeriod, loading: readonly(loading), period: readonly(period), range: readonly(range),
     unitId: readonly(unitId), storeId: readonly(storeId), stores, fieldMessages,
     failure: computed(() => {
       if (refusal.value === undefined || Object.values(fieldMessages.value).some((messages) => messages.length > 0)) {

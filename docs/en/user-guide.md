@@ -62,16 +62,16 @@ To be written with milestone M8.
 The tabs "Master data", "Units & conversions" and "Barcodes": to be written with milestone M1.
 
 **Prices.** The tab "Prices" shows what a food cost, when and where: a chart with one line per store, the key figures
-beside it and every price recorded in the table below. The table contains everything the chart shows; while it is searched or
-filtered, the page says so and offers to show all prices again.
+beside it and every price recorded in the table below. The table contains everything the chart shows; while it is
+searched or filtered, the page says so and offers to show all prices again.
 
 - **Period:** 6 months, 1 year, everything, or days of your own with "From … to". Which one is chosen at first is set
   in the settings under shopping. If a period has no prices, the page offers those of all periods.
-- **Prices per:** the unit the prices are converted to, at first the stock unit. If the prices are below
-  €0.10 in it, for example per gram or millilitre, the page chooses kilogram or litre by itself, because prices this
-  small are rounded; your own choice always wins. Per kilogram or litre, packages of all sizes compare best. If the product has no conversion into the chosen unit, the page says so. Single prices that
-  cannot be converted are missing in the chart and do not count; the table shows them with the unit they were recorded
-  in.
+- **Prices per:** the unit the prices are converted to, at first the stock unit. If any price shown, also an excluded
+  one, is below €0.10 in it, for example per gram or millilitre, the page chooses kilogram or litre by itself, because
+  prices this small are rounded; your own choice always wins. Per kilogram or litre, packages of all sizes compare
+  best. If the product has no conversion into the chosen unit, the page says so. Single prices that cannot be converted
+  are missing in the chart and do not count; the table shows them with the unit they were recorded in.
 - **Store:** the chart, the key figures and the table for one store alone.
 - **Chart:** each store has its own colour, marker and kind of line, named in the legend. A ring around a marker
   means a special offer, a cross an excluded price. Pointing at a marker shows the price in full.
