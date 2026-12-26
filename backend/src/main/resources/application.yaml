@@ -114,9 +114,6 @@ logging:
     # D34 (f): the HTTP client logs addresses and headers at DEBUG, and both can hold the key of a barcode service.
     # Fixed here, so that a lower level for everything does not include it.
     org.apache.hc: WARN
-    # Q-SEC-9: the mail client logs the whole conversation with the mail server at DEBUG: addresses, user name, mails.
-    org.eclipse.angus.mail: WARN
-    jakarta.mail: WARN
 
 grocman:
   delivery:

@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 /** Rows of {@code setting} (FM-SET). */
-public interface SettingRepository extends JpaRepository<Setting, Long> {
+public interface SettingRepository extends JpaRepository<Setting, Long>, SettingVersions {
 
     /** Every row with a value except the remembered views, as projection for the in-memory snapshot. */
     @Query("select new de.tiktak.grocman.setting.domain.StoredSetting(s.settingKey, s.settingValue, s.scope, s.userId)"

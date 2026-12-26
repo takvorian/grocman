@@ -9,12 +9,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.UserContact;
 import de.tiktak.grocman.setting.domain.SettingsService;
+import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
+import jakarta.persistence.EntityManagerFactory;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 
 /** FM-SET "Benachrichtigungen", FM-N-2, Q-SEC-9: the settings through the API, and who receives mails by them. */
@@ -50,6 +58,12 @@ class NotificationSettingsIT {
 
     @Autowired
     private SettingsService settings;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     @BeforeEach
     @AfterEach
@@ -89,6 +103,9 @@ class NotificationSettingsIT {
         "notifications.smtpHost, smtp.example.org:587, HOST_NAME_INVALID",
         "notifications.smtpHost, http://smtp.example.org, HOST_NAME_INVALID",
         "notifications.senderAddress, GrocMan <grocman@example.org>, EMAIL",
+        "notifications.smtpHost, a..b, HOST_NAME_INVALID",
+        "notifications.smtpHost, :::, HOST_NAME_INVALID",
+        "notifications.senderAddress, a..b@example.org, EMAIL",
         "notifications.senderAddress, \"a@example.org\nBcc: b@example.org\", EMAIL",
         "notifications.senderName, \"GrocMan\nBcc: b@example.org\", TEXT_INVALID_CHARACTER",
         "notifications.smtpUsername, \"a\nb\", TEXT_INVALID_CHARACTER",
@@ -100,12 +117,18 @@ class NotificationSettingsIT {
                 .andExpect(jsonPath("$.errors[0].code").value(code));
     }
 
+    @ParameterizedTest // FM-SET
+    @CsvSource({"0, 400", "1, 200", "65535, 200", "65536, 400"})
+    void port_limits(int port, int status) throws Exception {
+        data.change(Map.of(PORT, port)).andExpect(status().is(status));
+    }
+
     @Test // Q-SEC-9: a stored password does not follow the settings to another server
     void storedPassword_staysWithItsServer() throws Exception {
         data.change(mailServer(SMTP_PORT, true)).andExpect(status().isOk());
 
         for (Map<String, Object> change : List.<Map<String, Object>>of(Map.of(HOST, "evil.example.org"),
-                Map.of(PORT, SMTP_PORT + 1), Map.of(SECURITY, "TLS"), Collections.singletonMap(HOST, null))) {
+                Map.of(PORT, SMTP_PORT + 1), withPassword(HOST, "evil.example.org", NotificationTestData.NO_VALUE), Map.of(SECURITY, "TLS"), Collections.singletonMap(HOST, null))) {
             data.change(change).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("settings[0].value"))
                     .andExpect(jsonPath("$.errors[0].code").value("STORED_SECRET_BOUND"));
@@ -117,12 +140,95 @@ class NotificationSettingsIT {
         // together with the password, entered again or deleted
         data.change(Map.of(HOST, "smtp.example.org", PASSWORD, "another")).andExpect(status().isOk());
         assertThat(settings.secret(definitions.smtpPassword())).contains("another");
-        Map<String, Object> withoutPassword = new LinkedHashMap<>();
-        withoutPassword.put(HOST, "other.example.org");
-        withoutPassword.put(PASSWORD, null);
-        data.change(withoutPassword).andExpect(status().isOk());
+        data.change(withPassword(HOST, "other.example.org", null)).andExpect(status().isOk());
         data.change(Map.of(HOST, "third.example.org")).andExpect(status().isOk());
         assertThat(settings.value(definitions.smtpHost())).isEqualTo("third.example.org");
+    }
+
+    @Test // Q-SEC-9, API-C-6: a change of the server also changes the version of the password, and answers it
+    void changeOfTheServer_raisesTheVersionOfThePassword() throws Exception {
+        assertThat(passwordVersion()).isNull();
+        for (int version = 0; version < 3; version++) {
+            data.change(Map.of(HOST, "smtp" + version + ".example.org")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.key == '" + PASSWORD + "')].version").value(version))
+                    .andExpect(jsonPath("$[?(@.key == '" + PASSWORD + "')].stored").value(false));
+            assertThat(passwordVersion()).isEqualTo(version);
+        }
+        data.change(Map.of(HOST, "smtp2.example.org", "notifications.senderName", "x")).andExpect(status().isOk());
+        assertThat(passwordVersion()).isEqualTo(2);
+        data.change(withPassword(HOST, "smtp3.example.org", null)).andExpect(status().isOk());
+        assertThat(passwordVersion()).isEqualTo(3);
+        data.change(withPassword(HOST, "smtp4.example.org", "new")).andExpect(status().isOk());
+        assertThat(passwordVersion()).isEqualTo(4);
+    }
+
+    /** Whether the row of the password exists before the race, and whether the host entry comes with a deletion. */
+    @ParameterizedTest // Q-SEC-9: a password stored at the same moment does not follow the server either
+    @CsvSource({"false, false, false", "false, false, true", "false, true, false", "false, true, true",
+        "true, false, false", "true, false, true", "true, true, false", "true, true, true"})
+    void passwordAndServer_changedAtOnce(boolean rowExists, boolean deletion, boolean passwordFirst)
+            throws Exception {
+        data.change(Map.of("notifications.senderName", "x")).andExpect(status().isOk());
+        if (rowExists) {
+            data.change(Map.of(HOST, "smtp.example.org")).andExpect(status().isOk());
+        }
+        String before = settings.value(definitions.smtpHost());
+        Map<String, Object> server = deletion ? withPassword(HOST, "other.example.org", null)
+                : Map.of(HOST, "other.example.org");
+        List<Integer> answers = new CopyOnWriteArrayList<>();
+        Runnable password = () -> answers.add(statusOf(Map.of(PASSWORD, "for the server of before")));
+        Runnable host = () -> answers.add(statusOf(server));
+
+        HeldTransactions.defaultIsolation(transactions).race(passwordFirst ? password : host,
+                passwordFirst ? host : password);
+
+        assertThat(answers).containsExactlyInAnyOrder(200, 409);
+        assertThat(settings.value(definitions.smtpHost())).isEqualTo(passwordFirst ? before : "other.example.org");
+        assertThat(settings.secret(definitions.smtpPassword()).isPresent()).isEqualTo(passwordFirst);
+    }
+
+    private int statusOf(Map<String, Object> values) {
+        try {
+            return data.change(values).andReturn().getResponse().getStatus();
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private Integer passwordVersion() throws Exception {
+        JsonNode version = data.read(SETTINGS, ADMIN).get(PASSWORD).get("version");
+        return version == null ? null : version.asInt();
+    }
+
+    private static Map<String, Object> withPassword(String key, Object value, Object password) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put(key, value);
+        values.put(PASSWORD, password);
+        return values;
+    }
+
+    @Test // FM-N-2: as many statements for many users as for few
+    void mailRecipients_areFoundTogether() throws Exception {
+        long few = statementsForRecipients(2);
+        assertThat(statementsForRecipients(12)).isEqualTo(few).isPositive();
+    }
+
+    private long statementsForRecipients(int count) throws Exception {
+        List<Long> ids = new ArrayList<>();
+        for (int user = 0; user < count; user++) {
+            ids.add(data.createUser("Many", "many@example.org", null));
+        }
+        data.change(Map.of(RECIPIENTS, ids.stream().map(String::valueOf).collect(Collectors.joining(","))))
+                .andExpect(status().isOk());
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            assertThat(recipients.mailRecipients(NotificationType.EXPIRED)).hasSize(count);
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
     }
 
     @Test // FM-N-2

@@ -51,13 +51,15 @@ class SettingCodecsTest {
 
     @Test
     void textWithAPattern_keepsTheRulesOfTexts() {
-        SettingCodec<String> letters = SettingCodecs.text(5, Pattern.compile("[a-z]*"), ErrorCodes.FIELD_EMAIL);
+        SettingCodec<String> letters = SettingCodecs.text(5, Pattern.compile("[a-z]*").asMatchPredicate(),
+                ErrorCodes.FIELD_EMAIL);
 
         assertThat(letters.type()).isEqualTo(SettingType.TEXT);
         assertThat(letters.canonicalize("abc")).isEqualTo("abc");
         assertThat(letters.parse("")).isEmpty();
         assertInvalid(letters, "ab1", ErrorCodes.FIELD_EMAIL);
-        assertInvalid(letters, "abc\n", ErrorCodes.FIELD_EMAIL);
+        assertThat(letters.canonicalize(" abc\n")).isEqualTo("abc");
+        assertInvalid(letters, "a\nc", ErrorCodes.FIELD_EMAIL);
         assertInvalid(letters, "abcdef", ErrorCodes.FIELD_TEXT_TOO_LONG, 5);
         assertThatThrownBy(() -> letters.parse("1")).isInstanceOf(InvalidSettingValueException.class);
     }

@@ -12,6 +12,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.ExecutionException;
@@ -26,7 +27,6 @@ import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
-import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
 import org.eclipse.angus.mail.smtp.SMTPTransport;
 import org.slf4j.Logger;
@@ -44,19 +44,34 @@ import org.springframework.stereotype.Component;
  * leaves this class but the kind of a failure.
  *
  * <p>Q-SEC-9: the answers of a server may repeat the user name. They go neither into the log nor to the caller; the log
- * has the kind of the failure, the reply code and the class of the exception. The library's own log is held at WARN
- * ({@code application.yaml}).
+ * has the kind of the failure, the reply code and the class of the exception. The library writes the whole conversation
+ * into loggers of its own; {@link #SILENCED} drops every record of them, whatever level is set.
  */
 @Component
 class SmtpClient implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(SmtpClient.class);
+    /**
+     * The loggers of {@code java.util.logging} the library writes to (it names those of a transport after the package of
+     * its class). A filter decides after the level and drops the record before any handler, the bridge to the
+     * application's log included. Kept here, because the JVM forgets a logger nobody holds, and its filter with it.
+     */
+    private static final List<java.util.logging.Logger> SILENCED = silenced(Transport.class.getPackageName(),
+            Transport.class.getPackageName() + ".protocol", SMTPTransport.class.getPackageName(),
+            SMTPTransport.class.getPackageName() + ".protocol", "org.eclipse.angus.mail.auth",
+            "org.eclipse.angus.mail.util.socket");
     private static final Duration CONNECT_LIMIT = Duration.ofSeconds(8);
     /** Shorter than the 30 s after which a client of the API gives up. */
     private static final Duration TOTAL_LIMIT = Duration.ofSeconds(25);
     private static final String STARTTLS = "STARTTLS";
     private static final int OK = 250;
+    private static final int READY_FOR_TLS = 220;
     private static final int AUTHENTICATION_REQUIRED = 530;
+    /** Replies from here on refuse for now, those from {@link #PERMANENT} on for good (RFC 5321, 4.2.1). */
+    private static final int TEMPORARY = 400;
+    private static final int PERMANENT = 500;
+    /** Of the library: the server has closed the connection. */
+    private static final int BROKEN_OFF = -1;
 
     private final SSLSocketFactory encryption;
     private final Duration connectLimit;
@@ -64,8 +79,8 @@ class SmtpClient implements AutoCloseable {
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     @Autowired
-    SmtpClient() {
-        this((SSLSocketFactory) SSLSocketFactory.getDefault(), CONNECT_LIMIT, TOTAL_LIMIT);
+    SmtpClient(SmtpEnvironment environment) {
+        this(SmtpCertificates.socketFactory(environment.trustedCertificatesFile()), CONNECT_LIMIT, TOTAL_LIMIT);
     }
 
     /** @param encryption decides which certificates are trusted; tests trust the one of their server */
@@ -98,6 +113,7 @@ class SmtpClient implements AutoCloseable {
             Thread.currentThread().interrupt();
             return Outcome.failed(MailStatus.NOT_SENT, 0, stopped);
         } catch (ExecutionException defect) {
+            LOG.error("Sending a mail failed because of a defect", withoutMessages(defect.getCause()));
             return Outcome.failed(MailStatus.NOT_SENT, 0, defect.getCause());
         }
     }
@@ -126,7 +142,7 @@ class SmtpClient implements AutoCloseable {
             transport.sendMessage(message, message.getAllRecipients());
             return new Outcome(MailStatus.SENT, transport.getLastReturnCode(), "");
         } catch (MessagingException failure) {
-            return Outcome.failed(sendFailure(failure), transport.getLastReturnCode(), failure);
+            return Outcome.failed(sendFailure(transport, failure), transport.getLastReturnCode(), failure);
         } finally {
             closeQuietly(transport);
         }
@@ -178,10 +194,8 @@ class SmtpClient implements AutoCloseable {
         if (cause(failure, SSLException.class).isPresent() || lacksStartTls(account, transport)) {
             return MailStatus.ENCRYPTION_FAILED;
         }
-        if (cause(failure, AuthenticationFailedException.class).isPresent()) {
-            return MailStatus.AUTHENTICATION_FAILED;
-        }
-        return cause(failure, IOException.class).isPresent() ? MailStatus.SERVER_UNREACHABLE : MailStatus.NOT_SENT;
+        return kind(transport, failure, cause(failure, AuthenticationFailedException.class).isPresent()
+                ? MailStatus.AUTHENTICATION_FAILED : MailStatus.NOT_SENT);
     }
 
     /** STARTTLS is demanded, but the server does not offer it after a successful greeting. */
@@ -190,16 +204,41 @@ class SmtpClient implements AutoCloseable {
                 && !transport.supportsExtension(STARTTLS);
     }
 
-    private static MailStatus sendFailure(MessagingException failure) {
+    private static MailStatus sendFailure(SMTPTransport transport, MessagingException failure) {
         if (cause(failure, SMTPAddressFailedException.class).isPresent()) {
-            return MailStatus.RECIPIENT_REFUSED;
+            return kind(transport, failure, MailStatus.RECIPIENT_REFUSED);
         }
-        if (cause(failure, SMTPSenderFailedException.class).isPresent()) {
-            return MailStatus.SENDER_REFUSED;
+        return kind(transport, failure, cause(failure, SMTPSenderFailedException.class).isPresent()
+                ? MailStatus.SENDER_REFUSED : MailStatus.NOT_SENT);
+    }
+
+    /** What holds at every step of the conversation; {@code refused}: what a refusal for good means at this one. */
+    private static MailStatus kind(SMTPTransport transport, Exception failure, MailStatus refused) {
+        int reply = transport.getLastReturnCode();
+        if (reply == BROKEN_OFF || cause(failure, IOException.class).isPresent()) {
+            return MailStatus.SERVER_UNREACHABLE;
         }
-        return cause(failure, SMTPSendFailedException.class)
-                .filter(refused -> refused.getReturnCode() == AUTHENTICATION_REQUIRED).isPresent()
-                ? MailStatus.AUTHENTICATION_FAILED : MailStatus.NOT_SENT;
+        if (reply >= TEMPORARY && reply < PERMANENT) {
+            return MailStatus.TEMPORARILY_REFUSED;
+        }
+        return reply == AUTHENTICATION_REQUIRED ? MailStatus.AUTHENTICATION_FAILED : refused;
+    }
+
+    private static List<java.util.logging.Logger> silenced(String... names) {
+        List<java.util.logging.Logger> loggers = Stream.of(names).map(java.util.logging.Logger::getLogger).toList();
+        loggers.forEach(logger -> logger.setFilter(record -> false));
+        return loggers;
+    }
+
+    /**
+     * Q-SEC-9: a copy for the log with the classes and stack frames of a defect and its causes. The messages are left
+     * out: one of the library may quote the server.
+     */
+    private static Throwable withoutMessages(Throwable defect) {
+        Throwable copy = new Throwable(defect.getClass().getName(),
+                defect.getCause() == null ? null : withoutMessages(defect.getCause()));
+        copy.setStackTrace(defect.getStackTrace());
+        return copy;
     }
 
     private static <T extends Throwable> Optional<T> cause(Throwable failure, Class<T> type) {
@@ -224,7 +263,8 @@ class SmtpClient implements AutoCloseable {
             try {
                 super.startTLS();
             } catch (MessagingException refused) {
-                throw new MessagingException(STARTTLS, new SSLException(refused));
+                boolean forGood = getLastReturnCode() == READY_FOR_TLS || getLastReturnCode() >= PERMANENT;
+                throw forGood ? new MessagingException(STARTTLS, new SSLException(refused)) : refused;
             }
         }
     }

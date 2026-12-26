@@ -390,6 +390,7 @@ public final class ErrorCodes {
     /** 422: the mail server refused the address of the recipient, or no mail can be sent to it. */
     public static final String MAIL_RECIPIENT_REFUSED = "MAIL_RECIPIENT_REFUSED";
     /** 422: the mail server did not finish in time; the mail may have been sent nevertheless. */
+    public static final String MAIL_TEMPORARILY_REFUSED = "MAIL_TEMPORARILY_REFUSED";
     public static final String MAIL_TIMEOUT = "MAIL_TIMEOUT";
     /** 422: the mail server refused the mail for another reason, or the connection broke off. */
     public static final String MAIL_NOT_SENT = "MAIL_NOT_SENT";

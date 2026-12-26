@@ -12,6 +12,7 @@ import java.util.Currency;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -32,11 +33,11 @@ public final class SettingCodecs {
     }
 
     /**
-     * Like {@link #text(int)}, but the whole text must match {@code pattern}, else the field error {@code errorCode}
-     * ({@code common.error.ErrorCodes.FIELD_…}, without arguments).
+     * Like {@link #text(int)}, but without white space at its ends, and the rest must fulfil {@code rule}, else the
+     * field error {@code errorCode} ({@code common.error.ErrorCodes.FIELD_…}, without arguments).
      */
-    public static SettingCodec<String> text(int maxLength, Pattern pattern, String errorCode) {
-        return new PatternCodec(maxLength, pattern, errorCode);
+    public static SettingCodec<String> text(int maxLength, Predicate<String> rule, String errorCode) {
+        return new CheckedTextCodec(maxLength, rule, errorCode);
     }
 
     /**
@@ -139,21 +140,21 @@ public final class SettingCodecs {
         }
     }
 
-    private static final class PatternCodec extends TextCodec {
+    private static final class CheckedTextCodec extends TextCodec {
 
-        private final Pattern pattern;
+        private final Predicate<String> rule;
         private final String errorCode;
 
-        PatternCodec(int maxLength, Pattern pattern, String errorCode) {
+        CheckedTextCodec(int maxLength, Predicate<String> rule, String errorCode) {
             super(SettingType.TEXT, maxLength);
-            this.pattern = pattern;
+            this.rule = rule;
             this.errorCode = errorCode;
         }
 
         @Override
         String canonicalize(Object apiValue) {
-            String text = super.canonicalize(apiValue);
-            if (!pattern.matcher(text).matches()) {
+            String text = super.canonicalize(requireText(apiValue).strip());
+            if (!rule.test(text)) {
                 throw new InvalidSettingValueException(errorCode);
             }
             return text;

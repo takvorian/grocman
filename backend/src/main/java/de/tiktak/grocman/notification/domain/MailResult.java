@@ -12,4 +12,9 @@ public record MailResult(MailStatus status, @Nullable String address) {
     public boolean isSent() {
         return status == MailStatus.SENT;
     }
+
+    /** Whether trying again later can help, without anybody changing anything ({@link MailStatus#isTemporary}). */
+    public boolean isTemporary() {
+        return status.isTemporary();
+    }
 }

@@ -80,9 +80,21 @@ class MailTextsTest {
         assertThat(message.getMessageID()).matches("<[0-9a-f-]{36}@example\\.org>");
     }
 
+    @Test // FM-N-4, Q-NF-5: which day it is depends on a time zone only the caller knows
+    void pointInTime_isNoArgument() {
+        assertThatThrownBy(() -> MailText.of("line", 1, Instant.EPOCH)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("line");
+    }
+
+    @Test // FM-N-4: what the later package decides on
+    void temporaryFailures() {
+        assertThat(MailStatus.values()).filteredOn(status -> new MailResult(status, null).isTemporary())
+                .containsExactly(MailStatus.SERVER_UNREACHABLE, MailStatus.TEMPORARILY_REFUSED, MailStatus.TIMEOUT);
+    }
+
     @ParameterizedTest // FM-N-4: refused here, before anything else could come of it
     @ValueSource(strings = {"nobody", "@example.org", "jörg@example.org", "a b@example.org", "a@", "a@exa mple.org",
-        "a@example.org\r\nRCPT TO:<eve@example.org>", "a,b@example.org"})
+        "a@example.org\r\nRCPT TO:<eve@example.org>", "a,b@example.org", "a..b@example.org", "a@b..example.org", "<a@example.org>", "a@-.example.org"})
     void address_nothingCanBeSentTo(String email) {
         assertThatThrownBy(() -> MailMessage.address(email, "A")).isInstanceOf(AddressException.class);
     }

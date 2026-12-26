@@ -45,6 +45,7 @@ public class TestMailService {
             case AUTHENTICATION_FAILED -> ErrorCodes.MAIL_AUTHENTICATION_FAILED;
             case SENDER_REFUSED -> ErrorCodes.MAIL_SENDER_REFUSED;
             case RECIPIENT_REFUSED -> ErrorCodes.MAIL_RECIPIENT_REFUSED;
+            case TEMPORARILY_REFUSED -> ErrorCodes.MAIL_TEMPORARILY_REFUSED;
             case TIMEOUT -> ErrorCodes.MAIL_TIMEOUT;
             case NOT_SENT -> ErrorCodes.MAIL_NOT_SENT;
         };

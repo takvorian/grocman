@@ -27,8 +27,8 @@ public class NotificationController {
             description = "With the saved settings, in the user's language; answers when the mail server has answered, "
                     + "after at most 25 seconds. 422 with the kind of the failure: MAIL_NOT_CONFIGURED, "
                     + "MAIL_ADDRESS_MISSING (the user has none), MAIL_SERVER_UNREACHABLE, MAIL_ENCRYPTION_FAILED, "
-                    + "MAIL_AUTHENTICATION_FAILED, MAIL_SENDER_REFUSED, MAIL_RECIPIENT_REFUSED, MAIL_TIMEOUT or "
-                    + "MAIL_NOT_SENT.")
+                    + "MAIL_AUTHENTICATION_FAILED, MAIL_SENDER_REFUSED, MAIL_RECIPIENT_REFUSED, "
+                    + "MAIL_TEMPORARILY_REFUSED, MAIL_TIMEOUT or MAIL_NOT_SENT.")
     public TestMailResponse sendTestMail() {
         return new TestMailResponse(testMails.sendToCurrentUser());
     }

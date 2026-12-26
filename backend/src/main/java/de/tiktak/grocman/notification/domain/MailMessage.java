@@ -41,6 +41,16 @@ final class MailMessage extends MimeMessage {
         return message;
     }
 
+    /** Whether {@link #address} takes it: a setting is checked with the rules of sending. Asks no name server. */
+    static boolean isAddress(String email) {
+        try {
+            address(email, "");
+            return true;
+        } catch (AddressException none) {
+            return false;
+        }
+    }
+
     /**
      * An address with the name shown beside it. A domain with other characters than ASCII gets its ASCII form; such
      * characters before the {@code @} are refused, because the client would cut them down to other characters.
@@ -53,7 +63,8 @@ final class MailMessage extends MimeMessage {
             throw new AddressException("No @");
         }
         try {
-            String ascii = email.substring(0, at + 1) + IDN.toASCII(email.substring(at + 1));
+            String ascii = email.substring(0, at + 1) + IDN.toASCII(email.substring(at + 1),
+                    IDN.USE_STD3_ASCII_RULES);
             if (!PRINTABLE_ASCII.matcher(ascii).matches()) {
                 throw new AddressException("Not in printable ASCII");
             }

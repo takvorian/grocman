@@ -3,7 +3,7 @@ package de.tiktak.grocman.notification.config;
 import de.tiktak.grocman.notification.domain.NotificationChannel;
 import de.tiktak.grocman.notification.domain.NotificationSettings;
 import de.tiktak.grocman.notification.domain.NotificationType;
-import de.tiktak.grocman.notification.domain.SmtpDefaults;
+import de.tiktak.grocman.notification.domain.SmtpEnvironment;
 import de.tiktak.grocman.notification.domain.SmtpSecurity;
 import de.tiktak.grocman.setting.domain.SettingDefinition;
 import java.time.LocalTime;
@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Configuration;
 
 /** Wiring of the notification module: its settings (FM-SET "Benachrichtigungen"). */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(SmtpDefaults.class)
+@EnableConfigurationProperties(SmtpEnvironment.class)
 public class NotificationConfig {
 
     @Bean

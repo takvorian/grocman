@@ -9,7 +9,9 @@ import de.tiktak.grocman.security.domain.CurrentUser;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.setting.persistence.SettingRepository;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -154,35 +156,56 @@ public class SettingsAdministration {
         if (!conflicts.isEmpty()) {
             throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, conflicts);
         }
-        requireBoundSecretsEnteredAgain(newValues, rows, owner);
+        Set<String> changed = newValues.stream()
+                .filter(newValue -> changesEffectiveValue(newValue, rows.get(newValue.definition().key())))
+                .map(newValue -> newValue.definition().key()).collect(Collectors.toSet());
+        Map<SettingDefinition<?>, Optional<Setting>> ledElsewhere = secretsSentTo(changed);
+        requireEnteredAgain(ledElsewhere, newValues, changed);
         List<NewValue> written = newValues.stream()
                 .filter(newValue -> write(newValue, rows.get(newValue.definition().key()), owner)).toList();
-        SettingRows.flush(repository, conflicts(written, newValue -> true));
+        written.forEach(newValue -> ledElsewhere.remove(newValue.definition()));
+        SettingRows.write(repository, () -> ledElsewhere.forEach(this::raiseVersion),
+                conflicts(written, newValue -> true));
         settings.reloadAfterCommit();
     }
 
-    /** Q-SEC-9: refuses to lead a stored secret to another server ({@link SettingDefinition#sentTo}). */
-    private void requireBoundSecretsEnteredAgain(List<NewValue> newValues, Map<String, Setting> rows, long owner) {
-        List<SettingDefinition<?>> kept = registry.ofScope(SettingScope.GLOBAL).stream()
-                .filter(definition -> !definition.destinationKeys().isEmpty())
-                .filter(definition -> newValues.stream().noneMatch(newValue -> newValue.definition() == definition))
-                .toList();
-        if (owner != Setting.GLOBAL_OWNER || kept.isEmpty()) {
-            return;
+    /** The secrets sent to a server that a change of the settings {@code changed} names anew, with their rows. */
+    private Map<SettingDefinition<?>, Optional<Setting>> secretsSentTo(Set<String> changed) {
+        List<SettingDefinition<?>> secrets = registry.ofScope(SettingScope.GLOBAL).stream()
+                .filter(definition -> !Collections.disjoint(definition.destinationKeys(), changed)).toList();
+        Map<SettingDefinition<?>, Optional<Setting>> found = new LinkedHashMap<>();
+        if (!secrets.isEmpty()) {
+            Map<String, Setting> rows = rows(Setting.GLOBAL_OWNER, secrets);
+            secrets.forEach(secret -> found.put(secret, Optional.ofNullable(rows.get(secret.key()))));
         }
-        Map<String, Setting> secretRows = rows(owner, kept);
-        Set<String> bound = kept.stream()
-                .filter(secret -> storedValue(secret, secretRows.get(secret.key())).isPresent())
-                .flatMap(secret -> secret.destinationKeys().stream()).collect(Collectors.toSet());
+        return found;
+    }
+
+    /** Q-SEC-9: refuses to lead a stored secret to another server ({@link SettingDefinition#sentTo}). */
+    private void requireEnteredAgain(Map<SettingDefinition<?>, Optional<Setting>> secrets, List<NewValue> newValues,
+            Set<String> changed) {
+        Set<SettingDefinition<?>> entered = newValues.stream().map(NewValue::definition).collect(Collectors.toSet());
+        Set<String> bound = secrets.entrySet().stream().filter(secret -> !entered.contains(secret.getKey()))
+                .filter(secret -> storedValue(secret.getKey(), secret.getValue().orElse(null)).isPresent())
+                .flatMap(secret -> secret.getKey().destinationKeys().stream()).filter(changed::contains)
+                .collect(Collectors.toSet());
         List<FieldViolation> violations = newValues.stream()
                 .filter(newValue -> bound.contains(newValue.definition().key()))
-                .filter(newValue -> changesEffectiveValue(newValue, rows.get(newValue.definition().key())))
                 .map(newValue -> new FieldViolation(field(newValue.index(), VALUE_FIELD),
                         ErrorCodes.FIELD_STORED_SECRET_BOUND))
                 .toList();
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
+    }
+
+    /**
+     * Q-SEC-9: whoever stores the secret at the same moment, or has read it before the server changed, must not store
+     * it for the new server without knowing: both requests write the row of the secret, so that they meet there.
+     */
+    private void raiseVersion(SettingDefinition<?> secret, Optional<Setting> row) {
+        row.ifPresentOrElse(repository::raiseVersion,
+                () -> repository.save(Setting.global(secret.key(), null)));
     }
 
     private boolean changesEffectiveValue(NewValue newValue, @Nullable Setting row) {

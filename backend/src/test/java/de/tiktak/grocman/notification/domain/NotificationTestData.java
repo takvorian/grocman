@@ -36,6 +36,8 @@ public class NotificationTestData {
     public static final RequestPostProcessor ADMIN = TestUsers.withPermissions(Permission.SETTINGS_ADMIN);
     public static final String SMTP_USERNAME = "smtp-account-4711";
     public static final String SMTP_PASSWORD = "Smtp-S3cret-0815";
+    /** An entry with this value is sent without the property {@code value}. */
+    public static final Object NO_VALUE = new Object();
     private static final String SETTINGS = "/api/v1/settings";
     private static final String GROUP = "notifications.";
 
@@ -98,7 +100,9 @@ public class NotificationTestData {
         values.forEach((key, value) -> {
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("key", key);
-            entry.put("value", value);
+            if (value != NO_VALUE) {
+                entry.put("value", value);
+            }
             JsonNode version = current.get(key).get("version");
             entry.put("version", version == null ? null : version.asLong());
             entries.add(entry);

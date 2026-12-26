@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
 import org.jspecify.annotations.Nullable;
@@ -41,6 +42,8 @@ public final class SmtpTestServer implements AutoCloseable {
     private final Map<String, String> replies = new ConcurrentHashMap<>();
     private final List<String> commands = new CopyOnWriteArrayList<>();
     private final CountDownLatch closed = new CountDownLatch(1);
+    private final CountDownLatch clientGone = new CountDownLatch(1);
+    private final List<Socket> clients = new CopyOnWriteArrayList<>();
 
     /** @param tls certificate for STARTTLS or TLS; {@code null}: no encryption */
     public SmtpTestServer(@Nullable SSLContext tls, boolean tlsFromTheStart) throws IOException {
@@ -72,10 +75,16 @@ public final class SmtpTestServer implements AutoCloseable {
         return List.copyOf(commands);
     }
 
+    /** Waits until a client left alone with {@link #SILENCE} has closed its connection. */
+    public boolean clientLeft(long seconds) throws InterruptedException {
+        return clientGone.await(seconds, TimeUnit.SECONDS);
+    }
+
     private void acceptAll() {
         while (!listener.isClosed()) {
             try {
                 Socket client = listener.accept();
+                clients.add(client);
                 Thread.ofVirtual().start(() -> serve(client));
             } catch (IOException stopped) {
                 return;
@@ -124,7 +133,7 @@ public final class SmtpTestServer implements AutoCloseable {
         String reply = replies.getOrDefault(command, "250 ok");
         OutputStream output = client.getOutputStream();
         switch (reply) {
-            case SILENCE -> closed.await();
+            case SILENCE -> awaitEnd(client);
             case HANG_UP -> {
                 return false;
             }
@@ -137,6 +146,14 @@ public final class SmtpTestServer implements AutoCloseable {
             default -> send(output, reply);
         }
         return true;
+    }
+
+    private void awaitEnd(Socket client) throws IOException {
+        try {
+            client.getInputStream().transferTo(OutputStream.nullOutputStream());
+        } finally {
+            clientGone.countDown();
+        }
     }
 
     private static void send(OutputStream output, String line) throws IOException {
@@ -155,5 +172,8 @@ public final class SmtpTestServer implements AutoCloseable {
     public void close() throws IOException {
         closed.countDown();
         listener.close();
+        for (Socket client : clients) {
+            client.close();
+        }
     }
 }

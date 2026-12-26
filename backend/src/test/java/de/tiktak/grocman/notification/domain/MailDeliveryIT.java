@@ -137,6 +137,21 @@ class MailDeliveryIT {
         assertThat(text(mailbox.getReceivedMessages()[1])).isEqualTo(longAscii);
     }
 
+    @Test // FM-N-4, FM-SET: a sender whose domain has an umlaut is stored as typed and converted when sending
+    void internationalSender() throws Exception {
+        data.change(mailServer(port(), false)).andExpect(status().isOk());
+        data.change(Map.of("notifications.senderAddress", " a@müller.example.org ")).andExpect(status().isOk());
+        long user = data.createUser("Ann", "ann@example.org", null);
+
+        testMail(user, "en").andExpect(status().isOk());
+
+        MimeMessage received = mailbox.getReceivedMessages()[0];
+        assertThat(((InternetAddress) received.getFrom()[0]).getAddress()).isEqualTo("a@xn--mller-kva.example.org");
+        assertThat(received.getMessageID()).endsWith("@xn--mller-kva.example.org>");
+        assertThat(data.read("/api/v1/settings", NotificationTestData.ADMIN).get("notifications.senderAddress")
+                .get("value").asString()).isEqualTo("a@müller.example.org");
+    }
+
     @Test // FM-N-4: what prevents a mail is a result, no exception
     void usersNoMailCanBeSentTo() throws Exception {
         data.change(mailServer(port(), false)).andExpect(status().isOk());
@@ -168,10 +183,6 @@ class MailDeliveryIT {
         assertThat(mails.isConfigured()).isFalse();
         data.change(Map.of("notifications.senderAddress", "grocman@example.org")).andExpect(status().isOk());
         assertThat(mails.isConfigured()).isTrue();
-
-        // the pattern of the setting is wider than what a mail can carry
-        data.change(Map.of("notifications.senderAddress", "a..b@example.org")).andExpect(status().isOk());
-        refused(testMail(user, "en"), "MAIL_SENDER_REFUSED");
     }
 
     @Test // FM-N-4: nothing listens there
@@ -213,6 +224,7 @@ class MailDeliveryIT {
 
     @ParameterizedTest // FM-N-4, W23.2
     @CsvSource({"RCPT, 550 unknown, MAIL_RECIPIENT_REFUSED", "MAIL, 550 not yours, MAIL_SENDER_REFUSED",
+        "RCPT, 451 greylisted, MAIL_TEMPORARILY_REFUSED",
         "., 554 spam, MAIL_NOT_SENT"})
     void refusals_haveTheirCodes(String command, String reply, String code) throws Exception {
         long user = data.createUser("Ann", "ann@example.org", null);

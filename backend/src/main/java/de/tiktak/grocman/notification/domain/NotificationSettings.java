@@ -8,6 +8,8 @@ import java.time.LocalTime;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -28,7 +30,7 @@ public class NotificationSettings {
     /** Empty: no mail is sent. */
     public static final SettingDefinition<String> SENDER_ADDRESS = SettingDefinition.global(
             "notifications.senderAddress",
-            SettingCodecs.text(Limits.ADDRESS, Limits.ADDRESS_OR_EMPTY, ErrorCodes.FIELD_EMAIL), "");
+            SettingCodecs.text(Limits.ADDRESS, orEmpty(MailMessage::isAddress), ErrorCodes.FIELD_EMAIL), "");
 
     /** The name shown beside the sender address. */
     public static final SettingDefinition<String> SENDER_NAME = SettingDefinition.global(
@@ -57,12 +59,15 @@ public class NotificationSettings {
     private final Map<NotificationType, SettingDefinition<Set<NotificationChannel>>> channels =
             new EnumMap<>(NotificationType.class);
 
-    public NotificationSettings(SmtpDefaults defaults) {
-        smtpHost = SettingDefinition.global("notifications.smtpHost",
-                SettingCodecs.text(Limits.HOST, Limits.HOST_OR_EMPTY, ErrorCodes.FIELD_HOST_NAME_INVALID),
-                defaults.host());
-        smtpPort = SettingDefinition.global("notifications.smtpPort", SettingCodecs.integer(1, Limits.HIGHEST_PORT),
-                defaults.port().longValue());
+    /** @throws IllegalStateException when a variable of the environment is not valid; it stops the start */
+    public NotificationSettings(SmtpEnvironment defaults) {
+        smtpHost = fromEnvironment("GROCMAN_SMTP_HOST must be the name or the IP address of the mail server, without "
+                + "port and protocol", () -> SettingDefinition.global("notifications.smtpHost",
+                SettingCodecs.text(Limits.HOST, orEmpty(MailHosts::isValid), ErrorCodes.FIELD_HOST_NAME_INVALID),
+                defaults.host()));
+        smtpPort = fromEnvironment("GROCMAN_SMTP_PORT must be a number from 1 to " + Limits.HIGHEST_PORT,
+                () -> SettingDefinition.global("notifications.smtpPort",
+                        SettingCodecs.integer(1, Limits.HIGHEST_PORT), defaults.port().longValue()));
         smtpSecurity = SettingDefinition.global("notifications.smtpSecurity",
                 SettingCodecs.enumValue(SmtpSecurity.class), defaults.security());
         smtpPassword = SettingDefinition.secret("notifications.smtpPassword", Limits.PASSWORD)
@@ -71,6 +76,19 @@ public class NotificationSettings {
             channels.put(type, SettingDefinition.global(channelsKey(type),
                     SettingCodecs.enumSet(NotificationChannel.class), defaultChannels(type)));
         }
+    }
+
+    /** The value itself is not printed: an address pasted by mistake may hold a password. */
+    private static <T> SettingDefinition<T> fromEnvironment(String rule, Supplier<SettingDefinition<T>> definition) {
+        try {
+            return definition.get();
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalStateException(rule, invalid);
+        }
+    }
+
+    private static Predicate<String> orEmpty(Predicate<String> rule) {
+        return rule.or(String::isEmpty);
     }
 
     private static String channelsKey(NotificationType type) {
@@ -83,7 +101,10 @@ public class NotificationSettings {
         };
     }
 
-    /** As in the sketch W23. */
+    /**
+     * As in the sketch W23, where "expiring" has two rows: the best-before date without the app, the use-by date with
+     * it. There is one event for both, so it uses all channels: nobody shall miss a use-by date.
+     */
     private static Set<NotificationChannel> defaultChannels(NotificationType type) {
         return switch (type) {
             case TO_CHILL, EXPIRING -> Set.of(NotificationChannel.UI, NotificationChannel.EMAIL,
@@ -94,7 +115,7 @@ public class NotificationSettings {
     }
 
     private static SettingCodec<String> singleLine(int maxLength) {
-        return SettingCodecs.text(maxLength, Limits.SINGLE_LINE, ErrorCodes.FIELD_TEXT_INVALID_CHARACTER);
+        return SettingCodecs.text(maxLength, Limits.SINGLE_LINE.asMatchPredicate(), ErrorCodes.FIELD_TEXT_INVALID_CHARACTER);
     }
 
     /** Name or IP address of the mail server; empty: no mail is sent. */
@@ -130,11 +151,6 @@ public class NotificationSettings {
         static final int ADDRESS = 254;
         static final int SENDER_NAME = 100;
         static final String PRODUCT_NAME = "GrocMan";
-        /** Nothing, a host name or IPv4 address, or an IPv6 address. */
-        static final Pattern HOST_OR_EMPTY = Pattern.compile("|[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9.])?"
-                + "|[0-9A-Fa-f]*:[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*");
-        static final Pattern ADDRESS_OR_EMPTY = Pattern.compile(
-                "|[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?");
         static final Pattern SINGLE_LINE = Pattern.compile("[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]*");
 
         private Limits() {

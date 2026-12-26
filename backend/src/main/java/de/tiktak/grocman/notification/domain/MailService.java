@@ -63,24 +63,19 @@ public class MailService {
     }
 
     private MailStatus send(MailAccount account, UserContact user, MailContent content) {
-        InternetAddress sender;
-        try {
-            sender = MailMessage.address(account.senderAddress(), account.senderName());
-        } catch (AddressException noAddress) {
-            return MailStatus.SENDER_REFUSED;
-        }
         InternetAddress recipient;
         try {
             recipient = MailMessage.address(user.email(), user.displayName());
         } catch (AddressException noAddress) {
             return MailStatus.RECIPIENT_REFUSED;
         }
-        return client.send(account, message(sender, recipient, texts.language(user), content));
+        return client.send(account, message(account, recipient, texts.language(user), content));
     }
 
-    private MailMessage message(InternetAddress sender, InternetAddress recipient, Locale language,
+    private MailMessage message(MailAccount account, InternetAddress recipient, Locale language,
             MailContent content) {
         try {
+            InternetAddress sender = MailMessage.address(account.senderAddress(), account.senderName());
             return MailMessage.of(sender, recipient, texts.subject(content, language), texts.body(content, language),
                     clock.instant());
         } catch (MessagingException defect) {
