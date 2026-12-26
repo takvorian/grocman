@@ -621,8 +621,10 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   column's `blocked` rule with the reason; a paste or a value set for a selection is judged by the state it produces as
   a whole. Nothing of another user is replaced or emptied without the question at saving: a cell is a conflict while
   saving would replace or empty a value read again that differs from the state the row's change was made against,
-  whatever wrote the cell (undo included); own input that such a value rules out is listed, never sent and never dropped
-  silently. Copy and paste are exact inverses (multi-line texts and names with separators are quoted). Example
+  whatever wrote the cell (undo included); a value of someone else that has stood against an input stays a conflict for
+  that cell, also when they set it back to what it was at first, and only taking their value or a successful save ends
+  it (D51); own input that such a value rules out is listed, never sent and never dropped silently. Copy and paste are
+  exact inverses (multi-line texts and names with separators are quoted). Example
   `features/products/ProductBulkView.vue`, demo `src/test/demo/DemoGridView.vue`.
 - In the editable table the active cell, the selection and an open editor belong to their row and column by key
   (`shared/list/grid/activeCell.ts`), never to a position: rows that arrive move no input to another record; when the
@@ -831,10 +833,13 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - Buttons while an action runs (Q-UX-1): a button whose own action runs is `:busy` (`aria-busy`, `aria-disabled`; it
   takes no press, stays in the Tab order and keeps the focus), never `:disabled`: a disabled button loses the focus to
   the page. A button beside it that may have the focus when the other action starts (a shortcut such as Ctrl+Enter) is
-  `:blocked`: the same without the sign of being busy. A control that is disabled because of the action of another
-  control stays `:disabled`; if it can hold the focus then, its component calls `returnFocusWhenDisabled(control,
-  disabled)` (`@/shared/composables/focusReturn`) inside an element with `data-focus-home`. Tests check with
-  `expectReady` and `expectBusyWithFocus` (`test/pageActions.ts`), because `toBeEnabled()` does not see a busy button.
+  `:blocked`: the same without the sign of being busy. A page with several actions that exclude each other (saving a
+  product, adding its barcode to another one) blocks with one computed state for all of them, and the action itself
+  refuses as well, because Enter in a field reaches it without the button. A control that is disabled because of the
+  action of another control stays `:disabled`; if it can hold the focus then, its component calls
+  `returnFocusWhenDisabled(control, disabled)` (`@/shared/composables/focusReturn`) inside an element with
+  `data-focus-home`. Tests check with `expectReady` and `expectBusyWithFocus` (`test/pageActions.ts`), because
+  `toBeEnabled()` does not see a busy button.
 - Further rules of the follow-ups of M1: products reach the print list only through `addToPrintList` of
   `@/shared/labels`. In the editable table a conflict that exists only because the answer to an own save was lost is
   never called someone else's change (`mayBeOwn`, `mayBeOwnSave` in `shared/list/grid/edits.ts`); what was sent without
@@ -1065,10 +1070,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   by their key, never written out: only what the test types itself is written, made unique by `uniqueName` /
   `uniqueMark`. ESLint (`e2e/eslint/no-written-text.js`, tested with snippets in `rules.test.js`) refuses written texts
   where a text of the page is expected; a text arriving through a parameter, a loop, an object property or another file
-  it cannot see: reviews reject it. Expected numbers and dates come from `numberIn` / `dateIn`
-  (`e2e/support/formats.ts`), never from `Intl`.
-- Never wait for a time: wait for what the user sees. No retries: a test that fails now and then has a defect, in the
-  test or in the application; find it.
+  it cannot see: reviews reject it. The arguments of a key helper (`field`, `button`, `dialog`, `region`) are never
+  written out either: `t(…)`, or the constant or property the test made them in. Expected numbers and dates come from
+  `numberIn` / `dateIn` (`e2e/support/formats.ts`), never from `Intl`.
+- Never wait for a time: wait for what the user sees. Lines have at most 120 characters (ESLint). No retries: a test
+  that fails now and then has a defect, in the test or in the application; find it.
 
 ## Build and test
 
