@@ -44,8 +44,11 @@ const MIN_ROWS = 4;
 const MIN_SPREAD = 1 / 8;
 /** Bars and gaps of the shortest code, a Code 128 of two characters: a row with fewer has none. */
 const MIN_BARS = 31;
-/** An edge may lie so many modules from its place: honest ones were measured up to 0.51, those of a wrong digit from 0.62. */
-const MAX_MISFIT = 0.55;
+/**
+ * An edge may lie so many modules from its place. Measured: honest ones 0.06, 99 of 100 below 0.33; those of a digit that a
+ * scratch made from 0.62, except where the scratch has exactly the width that the other digit needs.
+ */
+const MAX_MISFIT = 0.5;
 /** A row is judged in areas of so many pixels, */
 const AREA = 8;
 /** together with so many areas to each side: they hold a bar and a gap even of a large code. */
@@ -82,8 +85,8 @@ const FORMATS: readonly BarFormat[] = [
 ];
 
 /** What one reader finds in a row read from left to right, with the light around it that its format demands. */
-function readingOf({ reader, ends, modulesPerBar, quiet, isValid, isFitted }: BarFormat, row: BitArray, rowNumber: number):
-  RowReading | undefined {
+function readingOf({ reader, ends, modulesPerBar, quiet, isValid, isFitted }: BarFormat, row: BitArray, depths: Float32Array,
+  rowNumber: number): RowReading | undefined {
   try {
     const result = reader.decodeRow(rowNumber, row, HINTS);
     const text = result.getText();
@@ -92,7 +95,7 @@ function readingOf({ reader, ends, modulesPerBar, quiet, isValid, isFitted }: Ba
     const [start, end] = [left - ends[0] * module, right + ends[1] * module];
     const isAlone = isLight(row, start - quiet[0] * module, start - QUIET_TOLERANCE * module)
       && isLight(row, end + QUIET_TOLERANCE * module, end + quiet[1] * module);
-    const fits = isFitted !== true || misfitOf(text, row, start - module, end + module, module) <= MAX_MISFIT;
+    const fits = isFitted !== true || misfitOf(text, depths, start - module, end + module, module) <= MAX_MISFIT;
     return isAlone && fits && (isValid?.(text) ?? true) ? { text, format: result.getBarcodeFormat(), row: rowNumber, width: end - start }
       : undefined;
   } catch { // how the library says that there is nothing
@@ -112,9 +115,10 @@ function shadesOf({ data, width, height }: GreyPicture, y: number): Float32Array
 
 /**
  * Dark and light by the surroundings: half way between the lightest and the darkest pixel near by. The library judges a
- * row as a whole and finds hardly anything on a table of another shade, or judges squares, which lose thin bars.
+ * row as a whole and finds hardly anything on a table of another shade, or judges squares, which lose thin bars. Fills
+ * `depths` with how far each pixel is above (light) or below (dark) that middle.
  */
-function darkIn(shades: Float32Array, dark: BitArray): void {
+function darkIn(shades: Float32Array, dark: BitArray, depths: Float32Array): void {
   const count = Math.ceil(shades.length / AREA);
   const [darkest, lightest] = [new Float32Array(count).fill(Infinity), new Float32Array(count)];
   shades.forEach((shade, x) => {
@@ -123,6 +127,7 @@ function darkIn(shades: Float32Array, dark: BitArray): void {
     lightest[area] = Math.max(lightest[area] ?? 0, shade);
   });
   dark.clear();
+  depths.fill(1);
   for (let area = 0; area < count; area += 1) {
     let [low, high] = [Infinity, 0];
     for (let near = Math.max(0, area - NEAR_AREAS); near <= Math.min(count - 1, area + NEAR_AREAS); near += 1) {
@@ -133,6 +138,7 @@ function darkIn(shades: Float32Array, dark: BitArray): void {
     for (let x = area * AREA; x < end; x += 1) {
       const shade = shades[x] ?? 0;
       const sharpened = 2 * shade - ((shades[x - 1] ?? shade) + (shades[x + 1] ?? shade)) / 2;
+      depths[x] = sharpened - (low + high) / 2;
       if (sharpened < (low + high) / 2) {
         dark.set(x);
       }
@@ -144,12 +150,14 @@ function darkIn(shades: Float32Array, dark: BitArray): void {
 function readingsIn(picture: GreyPicture): RowReading[] {
   const readings: RowReading[] = [];
   const row = new BitArray(picture.width);
+  const depths = new Float32Array(picture.width);
   for (let y = Math.floor(ROW_STEP / 2); y < picture.height; y += ROW_STEP) {
-    darkIn(shadesOf(picture, y), row);
+    darkIn(shadesOf(picture, y), row, depths);
     const directions = barsBetween(row, 0, picture.width - 1) < MIN_BARS ? 0 : 2;
     for (let direction = 0; direction < directions; direction += 1) {
-      readings.push(...FORMATS.map((format) => readingOf(format, row, y)).filter((reading) => reading !== undefined));
+      readings.push(...FORMATS.map((format) => readingOf(format, row, depths, y)).filter((reading) => reading !== undefined));
       row.reverse();
+      depths.reverse();
     }
   }
   return readings;

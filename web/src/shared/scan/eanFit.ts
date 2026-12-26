@@ -1,4 +1,3 @@
-import type BitArray from '@zxing/library/es2015/core/common/BitArray';
 import AbstractUPCEANReader from '@zxing/library/es2015/core/oned/AbstractUPCEANReader';
 
 const L_PATTERNS = AbstractUPCEANReader.L_PATTERNS;
@@ -22,12 +21,16 @@ function widthsOf(text: string): number[] {
   return [SIDE, ...bars.slice(0, half), MIDDLE, ...bars.slice(half), SIDE].flat();
 }
 
-/** Where dark and light change from `from` to `to`. */
-function edgesIn(row: BitArray, from: number, to: number): number[] {
+/**
+ * Where dark (below 0) and light change from `from` to `to`, between two pixels as their shades say: in a small code a pixel is
+ * half a module.
+ */
+function edgesIn(depths: Float32Array, from: number, to: number): number[] {
   const edges: number[] = [];
-  for (let x = Math.max(1, Math.floor(from)); x <= Math.min(row.getSize() - 1, to); x += 1) {
-    if (row.get(x) !== row.get(x - 1)) {
-      edges.push(x);
+  for (let x = Math.max(1, Math.floor(from)); x <= Math.min(depths.length - 1, to); x += 1) {
+    const [before, after] = [depths[x - 1] ?? 0, depths[x] ?? 0];
+    if (before < 0 !== after < 0) {
+      edges.push(x - after / (after - before));
     }
   }
   return edges;
@@ -46,8 +49,8 @@ const without = (values: readonly number[], part: readonly number[]): number[] =
  * makes one digit into another, the same in every row. What a slanted view or a bottle does to the distances is smooth
  * along the code and taken off first (least squares).
  */
-export function misfitOf(text: string, row: BitArray, from: number, to: number, module: number): number {
-  const edges = edgesIn(row, from, to);
+export function misfitOf(text: string, depths: Float32Array, from: number, to: number, module: number): number {
+  const edges = edgesIn(depths, from, to);
   const places = [0];
   widthsOf(text).forEach((width, index) => places.push((places[index] ?? 0) + width));
   if (edges.length !== places.length) {
