@@ -7,18 +7,26 @@ import static de.tiktak.grocman.stock.api.StockClient.decimal;
 import static de.tiktak.grocman.stock.api.StockClient.id;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.tiktak.grocman.common.error.BusinessRuleException;
 import de.tiktak.grocman.common.error.ErrorCodes;
+import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.GrocmanException;
+import de.tiktak.grocman.common.error.ValidationException;
+import de.tiktak.grocman.masterdata.domain.LocationService;
+import de.tiktak.grocman.masterdata.domain.ProductService;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.ParallelRequests;
+import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 @IntegrationTest
 class BookingRacesIT {
 
+    private static final String H2 = "h2";
     private static final BookingHead HEAD = new BookingHead(null, null, null, BookingSource.SYSTEM);
 
     @Autowired
@@ -43,6 +52,12 @@ class BookingRacesIT {
     private StockLedger ledger;
     @Autowired
     private ReversalService reversals;
+    @Autowired
+    private PurchaseService purchases;
+    @Autowired
+    private ProductService products;
+    @Autowired
+    private LocationService locations;
     @Autowired
     private EntityManager entityManager;
     @Autowired
@@ -145,5 +160,36 @@ class BookingRacesIT {
         } catch (Exception failed) {
             throw new IllegalStateException(failed);
         }
+    }
+
+    private void buy(JsonNode product, @Nullable Long locationId) {
+        purchases.book(new PurchaseDraft(HEAD, List.of(new PurchaseDraft.Line(id(product), null, BigDecimal.ONE, "g",
+                locationId, null, null, null, null, null, false, null, null, null)), true));
+    }
+
+    @Test // FM-P-8: the purchase locks its products, so either the purchase or the deletion sees the other
+    void productDeletion_racingWithAPurchase() throws Exception {
+        JsonNode deleted = stock.product();
+        held.race(() -> products.delete(id(deleted), 0), () -> assertThatThrownBy(() -> buy(deleted, null))
+                .isInstanceOfSatisfying(ValidationException.class, refused -> assertThat(refused.getViolations())
+                        .extracting(FieldViolation::code).containsExactly(ErrorCodes.FIELD_UNKNOWN_ID)));
+
+        JsonNode bought = stock.product();
+        held.race(() -> buy(bought, null),
+                () -> assertRefused(() -> products.delete(id(bought), 0), ErrorCodes.PRODUCT_IN_USE));
+    }
+
+    @Test // FM-L-1, Q-NF-2: a location is not locked; its foreign key decides
+    void locationDeletion_racingWithAPurchase() throws Exception {
+        assumeFalse(H2.equals(System.getProperty(TestDatabaseInitializer.DATABASE_PROPERTY, H2)),
+                "The foreign keys of H2 do not see uncommitted rows of other transactions");
+        JsonNode product = stock.product();
+        long deleted = id(stock.location());
+        held.race(() -> locations.delete(deleted, 0),
+                () -> assertRefused(() -> buy(product, deleted), ErrorCodes.CONCURRENT_MODIFICATION));
+
+        long used = id(stock.location());
+        held.race(() -> buy(product, used),
+                () -> assertRefused(() -> locations.delete(used, 0), ErrorCodes.LOCATION_IN_USE));
     }
 }
