@@ -111,4 +111,12 @@ describe('wrappers of the UI kit (D10, N9)', () => {
     expect(status.queryByRole('alert')).toBeNull();
     status.unmount();
   });
+
+  it('W05.1: a class given to a field that had no attributes yet reaches its input, and goes again', async () => {
+    const page = render(UiSelectField, { global: KIT, props: { id: 's', modelValue: 'a', options: OPTIONS, label: 's' } });
+    await page.rerender({ class: 'marked' });
+    expect(page.getByRole('combobox')).toHaveClass('marked');
+    await page.rerender({ class: undefined });
+    expect(page.getByRole('combobox')).not.toHaveClass('marked');
+  });
 });

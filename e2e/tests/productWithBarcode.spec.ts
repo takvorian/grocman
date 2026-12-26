@@ -26,7 +26,7 @@ test('Q-QA-5 W04.2 W04.4: a new product gets a barcode with content and is found
     await field('web.products.amounts.stockUnit').selectOption({ label: gram.name });
     await field('web.products.amounts.purchaseUnit').selectOption({ label: pack.name });
     await field('web.products.store').selectOption({ label: store.name });
-    await page.getByRole('button', { name: t('web.record.create'), exact: true }).click();
+    await page.getByRole('button', { name: t('web.form.save'), exact: true }).click();
     await expect(app.heading(name)).toBeVisible();
   });
 

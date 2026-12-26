@@ -624,6 +624,16 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   whatever wrote the cell (undo included); own input that such a value rules out is listed, never sent and never dropped
   silently. Copy and paste are exact inverses (multi-line texts and names with separators are quoted). Example
   `features/products/ProductBulkView.vue`, demo `src/test/demo/DemoGridView.vue`.
+- Creating a product (W05, D45) is one page, `features/products/ProductCreation.vue` (route `products/new`, and as a
+  dialog above any other page through `createProductInDialog({ name, barcode })` from
+  `@/shared/composables/productCreation`: the caller keeps its state and gets the new product, an existing one the
+  barcode belongs to, or `undefined`; never a route with a return address). What a barcode lookup gave belongs to its
+  barcode and goes with it (`barcodeBound.ts`: untouched values, marks, result, origin; content, nutrition values and
+  the choice of the picture also when corrected), and comes back exactly with the same barcode; a field is the user's
+  while it is not empty and differs from what the page put there last (`givenValues.ts`), never by an input event. After
+  a lost answer a product counts as created only if the server has it with every value sent (`creationRequest.ts`).
+  Picture and origin are requests after the product (`followUps.ts`): what is missing is named and can be tried again,
+  by the same user only. Scans go through `scannerInput`; Enter never saves.
 - How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({
   reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`,
   `record.run(…)` for other actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record

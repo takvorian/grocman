@@ -10,6 +10,11 @@ export type NoConversionReason = 'NO_CONTENT' | 'SAME_UNIT' | 'MEASURE' | 'NO_PA
 /** A barcode with the conversion the server keeps with it, or why there is none. */
 export type BarcodeRow = Barcode & { conversion?: Conversion | undefined; reason?: NoConversionReason | undefined };
 
+interface Identified { readonly id: number }
+type WithUnit = { readonly unit?: Identified | undefined };
+/** The units of a product, saved or as its form has them. */
+export type PackageUnits = { readonly purchaseUnit?: Identified | undefined; readonly stockUnit: Identified };
+
 const MEASURES: readonly UnitResponse['kind'][] = ['WEIGHT', 'VOLUME', 'KITCHEN'];
 
 /**
@@ -17,7 +22,7 @@ const MEASURES: readonly UnitResponse['kind'][] = ['WEIGHT', 'VOLUME', 'KITCHEN'
  * the kinds the units have now. The server looks at the kinds only when the product or the barcode is saved: where they
  * would allow a conversion today, a kind was changed since.
  */
-function reasonOf({ unit }: Barcode, { purchaseUnit, stockUnit }: Product, units: readonly UnitResponse[]):
+export function reasonOf({ unit }: WithUnit, { purchaseUnit, stockUnit }: PackageUnits, units: readonly UnitResponse[]):
   NoConversionReason {
   if (unit === undefined) {
     return 'NO_CONTENT';

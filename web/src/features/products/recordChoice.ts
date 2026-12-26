@@ -1,6 +1,7 @@
 import { computed, watch, type ComputedRef } from 'vue';
 import type { ApiError, Ref as RecordRef } from '@/api';
 import type { Form, Validator } from '@/shared/form';
+import { valueAt } from '@/shared/form/paths';
 import { textKey, useText } from '@/shared/i18n';
 import { useOfferedRecords, type OfferedRecord, type ReferenceList } from '@/shared/record';
 import type { ChoiceOption } from '@/shared/ui';
@@ -33,7 +34,7 @@ export interface RecordChoice {
 export function useRecordChoice(form: Pick<Form<object, unknown>, 'values' | 'set' | 'touch'>, path: string,
   list: ReferenceList<RecordRef & { active: boolean }>, saved: () => RecordRef | undefined): RecordChoice {
   const labelOf = useOfferedLabel();
-  const chosen = (): string => String((form.values as Record<string, unknown>)[path]);
+  const chosen = (): string => String(valueAt(form.values, path));
   const offered = useOfferedRecords(list, () => [saved()].filter((record) => record !== undefined),
     () => [chosen()].filter((id) => id !== ''));
 

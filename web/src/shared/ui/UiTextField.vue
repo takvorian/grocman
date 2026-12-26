@@ -85,6 +85,17 @@ const passed = usePassedAttributes();
   color: var(--app-text-muted);
 }
 
+/* PREFILLED_FIELD_CLASS: what is in the field was filled in for the user (W05.1); the hint says from where. */
+.ui-text-field .ui-field-prefilled {
+  background: var(--app-prefilled-background);
+  border-color: var(--app-prefilled);
+}
+
+.ui-text-field:has(.ui-field-prefilled) .ui-field-hint,
+.ui-checkbox-field.ui-field-prefilled .ui-field-hint {
+  color: var(--app-prefilled);
+}
+
 .ui-field-hint {
   color: var(--app-text-muted);
   font-size: 0.8125rem;
