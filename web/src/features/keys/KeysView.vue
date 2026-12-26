@@ -145,8 +145,8 @@ onMounted(refreshBookingTypes);
       :booking-types="bookingTypes" :can-write="canWrite" @changed="refreshAll" />
     <p v-else class="keys__choose">{{ t('web.keys.choose') }}</p>
   </div>
-  <KeyTypeCreateDialog v-if="canWrite" :open="creating" :booking-types="bookingTypes" @close="creating = false"
-    @created="created" />
+  <KeyTypeCreateDialog v-if="canWrite" :open="creating" :booking-types="bookingTypes" :refresh="refreshAll"
+    @close="creating = false" @created="created" />
 </template>
 
 <style scoped>

@@ -1,9 +1,23 @@
-import { inject, provide, readonly, ref, type InjectionKey, type Ref } from 'vue';
+import {
+  getCurrentInstance, inject, provide, readonly, ref, type ComponentInternalInstance, type InjectionKey, type Ref,
+} from 'vue';
 import type { LeaveRequests } from '@/shared/form';
 import type { ChosenRecord } from './chosenRecord';
 import { useRecordChanges, type RecordChanges } from './recordChanges';
 
 const REFRESH: InjectionKey<() => Promise<void>> = Symbol('refresh of the record section');
+
+/** The components that have their section. */
+const owners = new WeakSet<ComponentInternalInstance>();
+
+/** A second section would take over the create dialog of the first, which would then read the wrong list again. */
+function requireOnlySection(): void {
+  const owner = getCurrentInstance();
+  if (owner === null || owners.has(owner)) {
+    throw new Error('useRecordSection: one per component; a page with two lists has a component for each');
+  }
+  owners.add(owner);
+}
 
 /** For the create dialog in the component of a section: reads its records again. */
 export function useSectionRefresh(): (() => Promise<void>) | undefined {
@@ -52,6 +66,7 @@ export interface RecordSection<R> {
  */
 export function useRecordSection<R extends { id: number }>({ chosen, reload }: RecordSectionOptions<R>):
   RecordSection<R> {
+  requireOnlySection();
   const revision = ref(0);
   const creating = ref(false);
   const changes = useRecordChanges({ refresh });

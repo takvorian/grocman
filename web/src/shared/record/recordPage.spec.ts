@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { effectScope, nextTick } from 'vue';
 import { ApiError } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
-import { renderApp, settle } from '@/test/app';
+import { renderApp, settle, withSetup } from '@/test/app';
 import { DEMO_TEXTS } from '@/test/demo/demoServer';
 import { testUser } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { recordDemoFeature, resetThings, things, type Place, type Thing } from '@/test/record/recordDemo';
 import ListAndPanel from './ListAndPanel.vue';
-import type { useRecordSection } from './recordSection';
+import { useRecordSection } from './recordSection';
 import { useReferenceList } from './referenceList';
 
 async function renderRecords(path = '/records') {
@@ -679,6 +679,15 @@ describe('the order of all records (W08.1, W10.3)', () => {
     type Saved = ReturnType<typeof useRecordSection<Thing>>['orderSaved'];
     expectTypeOf<readonly Place[]>().not.toExtend<Parameters<Saved>[0]>();
     expectTypeOf<readonly Thing[]>().toExtend<Parameters<Saved>[0]>();
+  });
+
+  it('W07.1, W00.7: a second section in one component is refused: its create dialog would read the wrong list', () => {
+    const chosen = { showCreated: vi.fn(), takeOwnChanges: vi.fn() } as unknown as
+      Parameters<typeof useRecordSection<Thing>>[0]['chosen'];
+    const section = () => useRecordSection<Thing>({ chosen, reload: () => Promise.resolve() });
+    withSetup(section);
+    withSetup(section); // each in a component of its own
+    expect(() => withSetup(() => [section(), section()])).toThrow('useRecordSection: one per component');
   });
 
   it('W08.1: without records the list says so', async () => {

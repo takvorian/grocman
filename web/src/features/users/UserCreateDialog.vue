@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 import { api, call, type UserResponse } from '@/api';
+import { readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import { FormActions, FormStatus, maxLength, required, useForm, type LeaveRequests } from '@/shared/form';
 import { textKey, useText } from '@/shared/i18n';
 import { UiDialog, UiMultiSelect, UiSelectField, UiTextField } from '@/shared/ui';
@@ -14,7 +15,11 @@ import { USERNAME_MAX_LENGTH } from './limits';
  * (D11), shown at the field, a taken name too. The initial password is typed twice; its hint names the password rules
  * (D13).
  */
-defineProps<{ open: boolean }>();
+const props = defineProps<{
+  open: boolean;
+  /** Reads the list again: given up after a lost answer, the user may have been created. */
+  refresh: () => Promise<void>;
+}>();
 const emit = defineEmits<{ close: []; created: [user: UserResponse, save: LeaveRequests] }>();
 const { t } = useText();
 const languages = useLanguageOptions();
@@ -62,6 +67,7 @@ onMounted(() => roles.load());
 async function close(): Promise<void> {
   if (await form.confirmDiscard()) {
     emit('close');
+    readAgainAfterLostAnswer(form.takeLostAnswer(), props.refresh);
   }
 }
 
