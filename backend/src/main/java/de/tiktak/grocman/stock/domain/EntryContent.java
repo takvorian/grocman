@@ -43,6 +43,8 @@ public record EntryContent(
 
     /** Decimal places of amounts and weights ({@code DECIMAL(15,4)}). */
     static final int AMOUNT_SCALE = 4;
+    /** Their places before the decimal point. */
+    static final int AMOUNT_INTEGER_DIGITS = 11;
 
     public EntryContent {
         amount = stored(amount);

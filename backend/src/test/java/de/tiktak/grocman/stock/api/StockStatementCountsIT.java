@@ -13,6 +13,7 @@ import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -151,5 +152,32 @@ class StockStatementCountsIT {
             assertThat(page).hasSize(size);
             page.forEach(entry -> assertThat(entry.get("stockAmount").has("second")).isTrue());
         });
+    }
+
+    /** Consumes one gram more than all but the last of {@code entriesEach} entries of each product hold. */
+    private Map<String, Object> consumptionOf(int count, int entriesEach) throws Exception {
+        List<Map<String, Object>> consumed = new ArrayList<>();
+        List<Map<String, Object>> bought = new ArrayList<>();
+        for (Map<String, Object> line : lines(count, 0)) {
+            bought.addAll(Collections.nCopies(entriesEach, line));
+            consumed.add(body("productId", line.get("productId"), "productBarcodeId", line.get("productBarcodeId"),
+                    "amount", 100 * (entriesEach - 1) + 1, "unit", "g"));
+        }
+        stock.purchaseLines(bought);
+        return body("lines", consumed);
+    }
+
+    private long statementsOfConsumption(Map<String, Object> request, boolean preview) {
+        return statementsOf(() -> stock.expect(stock.post(WithdrawalClient.CONSUMPTIONS + "?preview=" + preview,
+                request, newKey(), stock.user()), 200));
+    }
+
+    @Test // Q-NF-1, FM-BK-8, FM-S-4: neither per line nor per entry
+    void consumption_loadsNothingPerLineOrEntry() throws Exception {
+        assertNothingPerLine(count -> statementsOfConsumption(consumptionOf(count, 2), false));
+        assertNothingPerLine(entries -> statementsOfConsumption(consumptionOf(2, entries), false));
+        long few = statementsOfConsumption(consumptionOf(FEW, 2), true);
+        assertThat(statementsOfConsumption(consumptionOf(MANY, 2), true)).isEqualTo(few);
+        assertThat(statementsOfConsumption(consumptionOf(FEW, MANY), true)).isEqualTo(few);
     }
 }

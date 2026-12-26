@@ -1,0 +1,66 @@
+package de.tiktak.grocman.stock.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tiktak.grocman.masterdata.domain.Unit;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+/** FM-U-5: the amount entered is shared among the entries it was taken from, without a rest. */
+class PlannedWithdrawalTest {
+
+    private final Unit unit = Mockito.mock(Unit.class);
+    private final Unit otherUnit = Mockito.mock(Unit.class);
+    private final StockEntry entry = Mockito.mock(StockEntry.class);
+
+    private List<PlannedWithdrawal.Portion> portions(@Nullable String entered, String requested, String... taken) {
+        List<StockChoice.Take> takes = new ArrayList<>();
+        for (String amount : taken) {
+            takes.add(new StockChoice.Take(entry, new BigDecimal(amount)));
+        }
+        return new PlannedWithdrawal(new PlannedWithdrawal.Asked("lines[0].", null, null, null, null,
+                entered == null ? null : new BigDecimal(entered), entered == null ? null : unit),
+                new BigDecimal(requested), new BigDecimal(requested), takes).portions();
+    }
+
+    private static List<@Nullable String> entered(List<PlannedWithdrawal.Portion> portions) {
+        return portions.stream().map(portion -> portion.entered() == null ? null
+                : portion.entered().amount().toPlainString()).toList();
+    }
+
+    private PlannedWithdrawal.Portion portion(String amount, @Nullable String entered, Unit enteredUnit) {
+        return new PlannedWithdrawal.Portion(entry, new BigDecimal(amount),
+                entered == null ? null : new EnteredAmount(new BigDecimal(entered), enteredUnit));
+    }
+
+    @Test // FM-U-5: a third each: the rounded shares are together exactly what was entered
+    void shares_addUpToTheAmountEntered() {
+        assertThat(entered(portions("1", "300", "100", "100", "100"))).containsExactly("0.3333", "0.3334", "0.3333");
+    }
+
+    @Test // FM-U-5: an entry that is not needed has no row; a share below the last decimal place is not recorded
+    void portions_leaveOutWhatIsNotTaken() {
+        assertThat(entered(portions("1", "1000", "0.01", "0", "999.99"))).containsExactly(null, "1.0000");
+    }
+
+    @Test // FM-BK-9: nobody entered an amount for a whole entry
+    void wholeEntry_hasNoAmountEntered() {
+        assertThat(entered(portions(null, "5", "5"))).containsExactly((String) null);
+    }
+
+    @Test // FM-BK-1, FM-U-5: one row per entry; amounts entered in different units have no sum
+    void portionsOfOneEntry_addUp() {
+        PlannedWithdrawal.Portion sum = portion("500", "0.5", unit).plus(portion("250", "0.25", unit));
+
+        assertThat(sum.amount()).isEqualByComparingTo("750");
+        assertThat(sum.entered().amount()).isEqualByComparingTo("0.75");
+        assertThat(portion("1", "1", unit).plus(portion("1", "1", otherUnit)).entered()).isNull();
+        assertThat(portion("1", null, unit).plus(portion("1", "1", unit)).entered()).isNull();
+        assertThat(portion("1", "1", unit).plus(portion("1", null, unit)).entered()).isNull();
+        assertThat(portion("1", "99999999999", unit).plus(portion("1", "1", unit)).entered()).isNull();
+    }
+}

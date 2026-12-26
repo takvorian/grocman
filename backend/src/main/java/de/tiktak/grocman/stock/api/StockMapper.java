@@ -69,7 +69,7 @@ public class StockMapper {
         return key == null ? null : new BookingKeyRef(key.id(), key.name(), key.color());
     }
 
-    private static @Nullable StockStateRef toRef(@Nullable StateView state) {
+    static @Nullable StockStateRef toRef(@Nullable StateView state) {
         return state == null ? null : new StockStateRef(state.id(), state.name(), state.color());
     }
 }

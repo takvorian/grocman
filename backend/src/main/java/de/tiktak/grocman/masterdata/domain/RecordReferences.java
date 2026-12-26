@@ -8,6 +8,7 @@ import de.tiktak.grocman.masterdata.persistence.ContainerTypeRepository;
 import de.tiktak.grocman.masterdata.persistence.LocationRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductBarcodeRepository;
 import de.tiktak.grocman.masterdata.persistence.ProductRepository;
+import de.tiktak.grocman.masterdata.persistence.StateRepository;
 import de.tiktak.grocman.masterdata.persistence.StoreRepository;
 import de.tiktak.grocman.masterdata.persistence.UnitRepository;
 import java.util.Collection;
@@ -38,15 +39,18 @@ public class RecordReferences {
     private final StoreRepository stores;
     private final ContainerTypeRepository containerTypes;
     private final UnitRepository units;
+    private final StateRepository states;
 
     RecordReferences(ProductRepository products, ProductBarcodeRepository barcodes, LocationRepository locations,
-            StoreRepository stores, ContainerTypeRepository containerTypes, UnitRepository units) {
+            StoreRepository stores, ContainerTypeRepository containerTypes, UnitRepository units,
+            StateRepository states) {
         this.products = products;
         this.barcodes = barcodes;
         this.locations = locations;
         this.stores = stores;
         this.containerTypes = containerTypes;
         this.units = units;
+        this.states = states;
     }
 
     /** The ids a request names, to be read together by {@link #preload}. */
@@ -67,6 +71,11 @@ public class RecordReferences {
     /** The products by id, without a lock. */
     public Map<Long, Product> findProducts(Collection<Long> ids) {
         return byId(products.findAllById(Set.copyOf(ids)));
+    }
+
+    /** The states by id, also inactive ones: stock in a state that is no longer offered is still there (FM-ST-2). */
+    public Map<Long, State> findStates(Collection<Long> ids) {
+        return byId(states.findAllById(Set.copyOf(ids)));
     }
 
     /**
@@ -111,8 +120,8 @@ public class RecordReferences {
         return barcode;
     }
 
-    private static Map<Long, Product> byId(List<Product> found) {
-        return found.stream().collect(Collectors.toMap(Product::getId, Function.identity()));
+    private static <T extends BaseEntity> Map<Long, T> byId(List<T> found) {
+        return found.stream().collect(Collectors.toMap(BaseEntity::getId, Function.identity()));
     }
 
     private static Set<Long> referenced(Collection<Product> products,

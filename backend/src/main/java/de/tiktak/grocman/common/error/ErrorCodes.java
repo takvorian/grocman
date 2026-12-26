@@ -394,6 +394,9 @@ public final class ErrorCodes {
     public static final String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
     /** Field: no stock is kept of this product (FM-P-3). */
     public static final String FIELD_PRODUCT_NOT_STOCK_TRACKED = "PRODUCT_NOT_STOCK_TRACKED";
+    // M2-B2: withdrawals (STOCK_AMOUNT_EXCEEDED and STOCK_ENTRY_CLOSED name their fields there, too).
+    /** 422, also field: only {0} {1} of the product {2} are in stock; the problem has {@code shortages} (FM-BK-8). */
+    public static final String INSUFFICIENT_STOCK = "INSUFFICIENT_STOCK";
 
     private ErrorCodes() {
     }
