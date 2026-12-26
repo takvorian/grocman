@@ -5,6 +5,7 @@ import type { Permission } from '@/api';
 import { flushViewSaves } from '@/shared/list';
 import { renderApp, settle, type AppOptions } from '@/test/app';
 import { withPermissions } from '@/test/fakeServer';
+import { problem } from '@/test/masterData/masterDataServer';
 import { answerDeletion, chooseAction, holdAnswers, lastQuery, plain, replace, rowsOf, sent } from '@/test/pageActions';
 import { household as products, installProductsServer, type ProductsState } from '@/test/products/productsServer';
 import { reportRejectionsToWindow } from '@/test/rejections';
@@ -525,6 +526,22 @@ describe('the same state change for further products (W09.3)', () => {
     await user.click(dialog.getByRole('button', { name: 'Copy' }));
     expect(await screen.findByText('The state change has been copied. Products: 1 (Flour)')).toBeInTheDocument();
     expect(rows.at(-1)).toMatchObject({ productId: 2, toStateId: 2, dueDays: 365, yieldFactor: 0.1 });
+  });
+
+  it('W09.3, W00.7: a conflict while the copies are written offers "reload", which shows the current values', async () => {
+    const { user, rows } = await renderPage('/states', { before: (server) => {
+      server.on('POST', `${TRANSITIONS_PATH}/31/copies`, () => problem(409, 'CONCURRENT_MODIFICATION'));
+    } });
+    const dialog = await openCopy(user, COOK_MILK);
+    await user.click(dialog.getByRole('checkbox', { name: 'Flour' }));
+    await user.click(dialog.getByRole('button', { name: 'Copy' }));
+    const reload = await dialog.findByRole('button', { name: 'Reload' });
+    Object.assign(rows[0]!, theirs);
+    await user.click(reload);
+    await vi.waitFor(() => expect(values(dialog)).toEqual(['365 days after the action', 'Stays where it is', '0.1']));
+    expect(dialog.getByRole('checkbox', { name: 'Flour' })).not.toBeChecked();
+    expect(rows).toHaveLength(3);
+    await focusStays();
   });
 
   it('W09.3: deleted before opening, the dialog closes and the list says so', async () => {
