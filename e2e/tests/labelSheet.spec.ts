@@ -5,10 +5,15 @@ import { expect, test } from '../support/test';
 import { uniqueMark } from '../support/unique';
 
 const PDF_TYPE = 'application/pdf';
+/** How long the new tab may take to show the file. */
+const TAB_TIMEOUT = 20_000;
 /** A4 in points. */
 const A4 = { width: 595.28, height: 841.89 };
 const POINT_TOLERANCE = 0.1;
-const MILLIMETRE_TOLERANCE = 0.05;
+/** Everything the application places: exact, but for the rounding of the preview to 0.001 mm. */
+const PLACE_TOLERANCE = 0.05;
+/** The application centres the ink of a text, a PDF only tells its width with the free space beside the letters. */
+const TEXT_CENTRE_TOLERANCE = 0.15;
 
 interface LabelFormat {
   id: number;
@@ -21,44 +26,81 @@ interface LabelFormat {
   marginTop: number;
   gapHorizontal: number;
   gapVertical: number;
+  qrSize: number;
 }
 
-/** The file as the browser gets it: the answer to the request the button sends. */
-async function createdPdf(page: Page, create: () => Promise<void>): Promise<PdfPage[]> {
+/** What the application says about the inside of a label, in millimetres from its upper left corner. */
+interface Preview {
+  codeY: number;
+  codeSize: number;
+  sheets: { labels: { position: number; lines: { baseline: number }[] }[] }[];
+}
+
+/** A label that must be on a sheet: its number, counted from 1 in rows, and its text. */
+interface ExpectedLabel {
+  position: number;
+  text: string;
+}
+
+/** The file as the browser gets it, and the address the new tab shows (W27.4). */
+async function createdPdf(page: Page, create: () => Promise<void>): Promise<{ address: string; pages: PdfPage[] }> {
   const answer = page.waitForResponse((response) => response.headers()['content-type']?.startsWith(PDF_TYPE) === true);
+  const address = page.waitForEvent('popup').then(addressShownIn);
   await create();
-  return await readPdf(await (await answer).body());
+  return { address: await address, pages: await readPdf(await (await answer).body()) };
+}
+
+/** A browser without a viewer for PDFs, as the headless one, saves what its tab is told to show. */
+function addressShownIn(tab: Page): Promise<string> {
+  return Promise.any([
+    tab.waitForEvent('download', { timeout: TAB_TIMEOUT }).then((download) => download.url()),
+    tab.waitForURL(/^blob:/, { timeout: TAB_TIMEOUT }).then(() => tab.url()),
+  ]).catch(() => tab.url());
+}
+
+function expectAt(actual: number, expected: number, what: string, tolerance = PLACE_TOLERANCE): void {
+  expect(Math.abs(actual - expected), `${what}: ${actual} mm, expected ${expected} mm`).toBeLessThan(tolerance);
 }
 
 /**
- * On which labels of a sheet, counted from 1 in rows, a text stands. The same text begins at the same place of every
- * label, so any two are apart by exactly what the format says: a sheet drawn too large or too small fails here.
+ * Every label stands where the format puts it on the sheet: nothing is compared with another label of the same file, so
+ * a sheet with wrong margins fails like one of the wrong scale. Heights inside a label are those of the preview.
  */
-function labelsWith(text: string, { texts }: PdfPage, format: LabelFormat): number[] {
-  const across = format.labelWidth + format.gapHorizontal;
-  const down = format.labelHeight + format.gapVertical;
-  const places = texts.filter((placed) => placed.text === text).map(({ left, top }) => {
-    const [x, y] = [left - format.marginLeft, top - format.marginTop];
-    const [column, row] = [Math.floor(x / across), Math.floor(y / down)];
-    return { label: row * format.columns + column + 1, x: x - column * across, y: y - row * down };
-  });
-  for (const { label, x, y } of places) {
-    expect(Math.abs(x - (places[0]?.x ?? 0)), `${text} on label ${label}, across`).toBeLessThan(MILLIMETRE_TOLERANCE);
-    expect(Math.abs(y - (places[0]?.y ?? 0)), `${text} on label ${label}, down`).toBeLessThan(MILLIMETRE_TOLERANCE);
+function expectLabels({ texts, shapes: codes }: PdfPage, labels: readonly ExpectedLabel[], format: LabelFormat, preview: Preview): void {
+  expect(texts.map(({ text }) => text)).toEqual(labels.map(({ text }) => text));
+  expect(codes).toHaveLength(labels.length);
+  const baseline = preview.sheets[0]?.labels[0]?.lines[0]?.baseline ?? NaN;
+  for (const [index, { position }] of labels.entries()) {
+    const labelLeft = format.marginLeft + ((position - 1) % format.columns) * (format.labelWidth + format.gapHorizontal);
+    const labelTop = format.marginTop + Math.floor((position - 1) / format.columns) * (format.labelHeight + format.gapVertical);
+    const labelCentre = labelLeft + format.labelWidth / 2;
+    const [text, code] = [texts[index], codes[index]] as [PdfPage['texts'][number], PdfPage['shapes'][number]];
+    expectAt(text.left + text.width / 2, labelCentre, `label ${position}, centre of the text`, TEXT_CENTRE_TOLERANCE);
+    expectAt(text.baseline, labelTop + baseline, `label ${position}, baseline of the text`);
+    expectAt(code.width, format.qrSize, `label ${position}, width of the code`);
+    expectAt(code.height, format.qrSize, `label ${position}, height of the code`);
+    expectAt(code.left + code.width / 2, labelCentre, `label ${position}, centre of the code`);
+    expectAt(code.top, labelTop + preview.codeY, `label ${position}, upper edge of the code`);
   }
-  return places.map(({ label }) => label).sort((one, other) => one - other);
 }
 
-const from = (first: number, count: number): number[] => Array.from({ length: count }, (_, index) => first + index);
+/** The outlines of the codes that belong to a text, each once. */
+function codesOf(text: string, pages: readonly PdfPage[]): string[] {
+  return [...new Set(pages.flatMap(({ texts, shapes }) => shapes.filter((_, index) => texts[index]?.text === text)
+    .map(({ outline }) => outline)))];
+}
 
-test('Q-QA-5 W27.1 W27.4 FM-QR-3 FM-QR-5: a sheet of labels becomes a PDF true to scale', async ({ app, administrator, masterData, page, users }) => {
+const labelsFrom = (first: number, count: number, text: string): ExpectedLabel[] =>
+  Array.from({ length: count }, (_, index) => ({ position: first + index, text }));
+
+test('Q-QA-5 W27.1 W27.4 FM-QR-3 FM-QR-5 FM-QR-6: a sheet of labels becomes a PDF true to scale', async ({ app, administrator, masterData, page, users }) => {
   await users.signedIn({ permissions: ['MASTERDATA_READ', 'MASTERDATA_WRITE'], language: 'de' });
   const german = app.in('de');
   const { t } = german;
   const gram = await masterData.unit('Gram', 'WEIGHT');
   const mark = uniqueMark();
   const [lentils, rice] = [{ name: `Lentils ${mark}`, labelText: `L${mark}` }, { name: `Rice ${mark}`, labelText: `R${mark}` }];
-  const [first] = await Promise.all([lentils, rice].map(({ name, labelText }) => masterData.product(name, gram, { labelText })));
+  const products = await Promise.all([lentils, rice].map(({ name, labelText }) => masterData.product(name, gram, { labelText })));
   // The shipped format carries the name the installation gave it, in its own language.
   const formatName = app.t('common.labelFormat.A4_70_X_37');
   const format = (await administrator.getAll<LabelFormat>('/label-formats')).find(({ name }) => name === formatName) as LabelFormat;
@@ -72,8 +114,8 @@ test('Q-QA-5 W27.1 W27.4 FM-QR-3 FM-QR-5: a sheet of labels becomes a PDF true t
   const createPdf = () => createdPdf(page, () => german.button('web.labels.pdf.create').click());
 
   await test.step('"Print label" of a product puts it on the print list (W04.8)', async () => {
-    await page.goto(`/products/${first?.id}?tab=qrCode`);
-    await expect(page.getByRole('img', { name: t('web.products.qrCode.alt', [lentils.name]), exact: true })).toBeVisible();
+    await page.goto(`/products/${products[0]?.id}?tab=qrCode`);
+    await german.expectPicture(t('web.products.qrCode.alt', [lentils.name]));
     await german.button('web.products.qrCode.print').click();
     await expect(german.heading(t('web.labels.title'))).toBeVisible();
     await expect(heading(1, 1)).toBeVisible();
@@ -104,17 +146,23 @@ test('Q-QA-5 W27.1 W27.4 FM-QR-3 FM-QR-5: a sheet of labels becomes a PDF true t
   });
 
   await test.step('the PDF has the size of the sheet, and every label its place (W27.4, FM-QR-3)', async () => {
-    const pages = await createPdf();
+    const { address, pages } = await createPdf();
+    expect(address).toMatch(/^blob:/);
+    await expect(page.getByRole('link', { name: t('web.labels.pdf.link') })).toHaveAttribute('href', address);
     expect(pages).toHaveLength(2);
     for (const { width, height } of pages) {
       expect(Math.abs(width - A4.width), `width ${width}`).toBeLessThan(POINT_TOLERANCE);
       expect(Math.abs(height - A4.height), `height ${height}`).toBeLessThan(POINT_TOLERANCE);
     }
+    const preview = await administrator.post<Preview>('/labels?preview=true', { formatId: format.id, startPosition: start,
+      items: products.map(({ id }) => ({ productId: id, copies: 1 })) });
     const [one, two] = pages as [PdfPage, PdfPage];
-    expect(labelsWith(lentils.labelText, one, format)).toEqual([start]);
-    expect(labelsWith(rice.labelText, one, format)).toEqual(from(start + 1, onFirstSheet - 1));
-    expect(labelsWith(lentils.labelText, two, format)).toEqual([]);
-    expect(labelsWith(rice.labelText, two, format)).toEqual(from(1, total - onFirstSheet));
+    expectLabels(one, [{ position: start, text: lentils.labelText }, ...labelsFrom(start + 1, onFirstSheet - 1, rice.labelText)],
+      format, preview);
+    expectLabels(two, labelsFrom(1, total - onFirstSheet, rice.labelText), format, preview);
+    const [codeOfLentils, codeOfRice] = [codesOf(lentils.labelText, pages), codesOf(rice.labelText, pages)];
+    expect([codeOfLentils.length, codeOfRice.length], 'one code per product').toEqual([1, 1]);
+    expect(codeOfLentils).not.toEqual(codeOfRice);
   });
 
   await test.step('the list is kept or emptied, as the user says (W27.6)', async () => {

@@ -69,6 +69,8 @@ npx playwright test signIn --debug
 npx playwright test --ui
 ```
 
+Only one run at a time works against a kept stack too: do not start a second `npx playwright test` beside another one.
+
 After `--keep` with another port, set `GROCMAN_E2E_URL` for these calls, e.g. `http://127.0.0.1:18095`. In CI the report, the
 traces and `stack.log` of a failed or cancelled run are the artifact `e2e-reports`.
 
@@ -98,7 +100,13 @@ reruns need no registration.
   `toBe` or `toEqual`: reviews have to find those.
 - Whoever creates or orders product groups on a page does it in `withProductGroupsAlone` (`e2e/support/exclusive.ts`): an
   order names every group there is, so a group of another test would make the server refuse it.
-- The contents of a PDF are read with `readPdf` (`e2e/support/pdf.ts`): pages with their size, texts with their place.
+  It must not be used inside itself, and `masterData.productGroup` uses it already.
+- The contents of a PDF are read with `readPdf` (`e2e/support/pdf.ts`): pages with their size, texts and drawn shapes with
+  their place. `labelSheet.spec.ts` measures size and place of every text and QR code on the sheet against the numbers of
+  the format (heights inside a label against the preview), and that labels of one product carry the same code and those of
+  another product a different one. It does not decode the codes, nor check the quiet zone, the font or a printout.
+- A menu of a table row is opened with `app.chooseRowAction`: when the table's own region scrolls, the menu closes, so the
+  helper waits until the scrolling to the button is over. Scrolling the page does not close it.
 - Expected numbers, prices and dates come from `numberIn`, `priceIn` and `dateIn` in `e2e/support/formats.ts`, not from `Intl`.
 - Never wait for a time. Wait for what the user sees (`await expect(…).toBeVisible()`).
 - The administrator signs in only in `e2e/tests/administrator.setup.ts`; no test changes this user.

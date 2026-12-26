@@ -53,7 +53,7 @@ test('Q-QA-5 W07.1 W07.2 FM-U-1: a new unit gets a global conversion', async ({ 
     to: crate.abbreviation })).toMatchObject({ result: 2 });
 });
 
-test('Q-QA-5 W08.1 W08.4 FM-L-1: a cooled location and a container type are offered for products', async ({ app, masterData, page, users }) => {
+test('Q-QA-5 W08.1 W08.4 FM-L-1: a product gets a new cooled location and a new container type', async ({ app, masterData, page, users }) => {
   await users.signedIn({ ...WRITER, language: 'de' });
   const german = app.in('de');
   const { t } = german;
@@ -93,11 +93,21 @@ test('Q-QA-5 W08.1 W08.4 FM-L-1: a cooled location and a container type are offe
     await expect(row.getByRole('cell', { name: `1 ${litre.abbreviation}`, exact: true })).toBeVisible();
   });
 
-  await test.step('a new product can have both (W04.2)', async () => {
+  await test.step('a new product is saved with both (W04.2)', async () => {
+    const jam = uniqueName('Jam');
     await page.goto('/products/new');
+    await german.field('web.products.name').fill(jam);
+    await german.field('web.products.amounts.stockUnit').selectOption({ label: litre.name });
     await german.button('web.lookup.allFields').click();
     await german.field('web.products.storage.defaultLocation').selectOption({ label: fridge });
     await german.field('web.products.amounts.containerType').selectOption({ label: jar });
+    await german.button('web.form.save').click();
+    await expect(german.heading(jam)).toBeVisible();
+    await page.reload();
+    await expect(german.field('web.products.storage.defaultLocation').getByRole('option', { selected: true })).toHaveText(fridge);
+    await expect(german.field('web.products.amounts.containerType').getByRole('option', { selected: true })).toHaveText(jar);
+    const { content } = await new Api(page.request).get<Page<unknown>>('/products', { q: jam });
+    expect(content).toMatchObject([{ name: jam, defaultLocation: { name: fridge }, defaultContainerType: { name: jar } }]);
   });
 });
 

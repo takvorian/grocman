@@ -71,6 +71,9 @@ npx playwright test signIn --debug
 npx playwright test --ui
 ```
 
+Auch gegen einen behaltenen Stack geht nur ein Lauf zur selben Zeit: kein zweites `npx playwright test` neben einem
+anderen starten.
+
 Nach `--keep` mit einem anderen Port für diese Aufrufe `GROCMAN_E2E_URL` setzen, z. B. `http://127.0.0.1:18095`. In der CI sind
 Bericht, Traces und `stack.log` eines fehlgeschlagenen oder abgebrochenen Laufs das Artefakt `e2e-reports`.
 
@@ -101,7 +104,13 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
   einer anderen Datei kommt, und keinen, der mit `toBe` oder `toEqual` verglichen wird: Die muss das Review finden.
 - Wer auf einer Seite Produktgruppen anlegt oder ordnet, tut es in `withProductGroupsAlone` (`e2e/support/exclusive.ts`):
   Eine Reihenfolge nennt alle vorhandenen Gruppen, mit der Gruppe eines anderen Tests würde der Server sie ablehnen.
-- Den Inhalt eines PDFs liest `readPdf` (`e2e/support/pdf.ts`): Seiten mit ihrer Größe, Texte mit ihrem Ort.
+  Der Aufruf darf nicht in sich selbst stehen, und `masterData.productGroup` verwendet ihn bereits.
+- Den Inhalt eines PDFs liest `readPdf` (`e2e/support/pdf.ts`): Seiten mit ihrer Größe, Texte und gezeichnete Formen mit
+  ihrem Ort. `labelSheet.spec.ts` misst Größe und Ort jedes Textes und QR-Codes auf dem Bogen an den Zahlen des Formats
+  (Höhen innerhalb eines Etiketts an der Vorschau) und prüft, dass Etiketten eines Lebensmittels denselben Code tragen und
+  die eines anderen einen anderen. Er liest die Codes nicht aus und prüft weder Ruhezone noch Schrift noch einen Ausdruck.
+- Das Menü einer Tabellenzeile öffnet `app.chooseRowAction`: Es schließt sich, wenn der eigene Bereich der Tabelle rollt,
+  deshalb wartet der Helfer, bis das Rollen zum Knopf vorbei ist. Rollen der Seite schließt es nicht.
 - Erwartete Zahlen, Preise und Daten kommen aus `numberIn`, `priceIn` und `dateIn` in `e2e/support/formats.ts`, nicht aus `Intl`.
 - Nie eine Zeit lang warten, sondern auf das, was der Benutzer sieht (`await expect(…).toBeVisible()`).
 - Der Administrator meldet sich nur in `e2e/tests/administrator.setup.ts` an; kein Test ändert diesen Benutzer.

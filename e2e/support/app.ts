@@ -4,7 +4,9 @@ import type { TestUser } from './users';
 
 /**
  * Brings an element into view and waits until the browser has told the page that it scrolled, which it does with the
- * next frame. A click in the same frame, faster than any hand, opens a menu that this late event closes at once.
+ * next frame. The menu of a row closes when the table's own region scrolls, as it does sideways to reach the column of
+ * the menus: a click in the same frame, faster than any hand, opens a menu that this late event closes at once.
+ * Scrolling the page itself never closes it.
  */
 async function scrolledTo(element: Locator): Promise<void> {
   await element.scrollIntoViewIfNeeded();
@@ -110,6 +112,14 @@ export class App {
   /** The named part of a page: a section, a list. */
   region(key: string, args: readonly string[] = []): Locator {
     return this.page.getByRole('region', { name: this.t(key, args), exact: true });
+  }
+
+  /** A picture is there once its file has arrived; a broken one stands on the page as well. */
+  async expectPicture(name: string): Promise<void> {
+    const picture = this.page.getByRole('img', { name, exact: true });
+    await expect(picture).toBeVisible();
+    await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth),
+      { message: `the picture "${name}" has loaded` }).toBeGreaterThan(0);
   }
 
   /** The row of a list whose first column says this. */

@@ -18,7 +18,22 @@ test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barc
   const fromSearch = t('web.lookup.mark.lookup');
   const aboutKilojoules = t('web.products.nutrition.energyKjAfterSaving');
   const energy = german.field('web.products.nutrition.energyKcal');
-  const protein = german.field('web.products.nutrition.protein');
+  const energyField = 'energyKcal';
+  const corrected = { ...nutrients, [energyField]: correctedEnergy };
+  const others = Object.keys(nutrients).filter((nutrient) => nutrient !== energyField);
+  const nutrientField = (nutrient: string) => german.field(`web.products.nutrition.${nutrient}`);
+
+  async function expectNutrition(values: typeof nutrients): Promise<void> {
+    for (const [nutrient, value] of Object.entries(values)) {
+      await expect(nutrientField(nutrient)).toHaveValue(numberIn('de', value));
+    }
+  }
+
+  async function expectOthersMarked(): Promise<void> {
+    for (const nutrient of others) {
+      await expect(nutrientField(nutrient)).toHaveAccessibleDescription(fromSearch);
+    }
+  }
 
   await test.step('search for the barcode (W05.1)', async () => {
     await page.goto('/products');
@@ -35,9 +50,9 @@ test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barc
     await expect(german.field('web.products.name')).toHaveAccessibleDescription(fromSearch);
     await expect(german.field('web.products.description')).toHaveValue(brand);
     await german.button('web.lookup.nutrition.show').click();
-    await expect(energy).toHaveValue(numberIn('de', nutrients.energyKcal));
+    await expectNutrition(nutrients);
     await expect(energy).toHaveAccessibleDescription(`${fromSearch} · ${aboutKilojoules}`);
-    await expect(protein).toHaveValue(numberIn('de', nutrients.protein));
+    await expectOthersMarked();
     await expect(german.field('web.products.barcodes.amount')).toHaveValue(numberIn('de', 500));
     await expect(german.field('web.products.barcodes.unit')).toHaveValue(String(gram.id));
   });
@@ -45,7 +60,7 @@ test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barc
   await test.step('correct a value, choose the units and save (W05.2, W05.3)', async () => {
     await energy.fill(numberIn('de', correctedEnergy));
     await expect(energy).toHaveAccessibleDescription(aboutKilojoules);
-    await expect(protein).toHaveAccessibleDescription(fromSearch);
+    await expectOthersMarked();
     await german.field('web.products.amounts.stockUnit').selectOption({ label: gram.name });
     await german.field('web.products.amounts.purchaseUnit').selectOption({ label: pack.name });
     await expect(page.getByText(t('web.lookup.package.conversion',
@@ -57,9 +72,8 @@ test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barc
 
   await test.step('the product shows nutrition values, picture and origin (W04.2, D34 b)', async () => {
     await expect(german.field('web.products.name')).toHaveValue(name);
-    await expect(energy).toHaveValue(numberIn('de', correctedEnergy));
-    await expect(protein).toHaveValue(numberIn('de', nutrients.protein));
-    await expect(page.getByRole('img', { name: t('web.products.picture.alt', [name]), exact: true })).toBeVisible();
+    await expectNutrition(corrected);
+    await german.expectPicture(t('web.products.picture.alt', [name]));
     const origins = german.region('web.products.sources.title').getByRole('listitem');
     await expect(origins).toHaveCount(2);
     for (const [index, part] of ['DATA', 'PICTURE'].entries()) {
@@ -80,7 +94,7 @@ test('Q-QA-5 W05.1 W05.3 FM-P-4 FM-P-5 FM-NU-3: a product is created by its barc
 
   const { product } = await new Api(page.request).get<{ product: NamedRecord }>(`/barcodes/${barcode}`);
   expect(await new Api(page.request).get(`/products/${product.id}`)).toMatchObject({ name, description: brand,
-    nutrition: { ...nutrients, energyKcal: correctedEnergy, refAmount: 100, refUnit: { id: gram.id } } });
+    nutrition: { ...corrected, refAmount: 100, refUnit: { id: gram.id } } });
 });
 
 test('Q-QA-5 W05.5 FM-BC-3: "Save & next" goes on with the next barcode, also one no service knows', async ({ app, masterData, page, t, users }) => {
