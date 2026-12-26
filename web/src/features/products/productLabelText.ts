@@ -1,5 +1,6 @@
 import { watch } from 'vue';
 import { ApiError, ErrorCode, isApiError } from '@/api';
+import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import { maxLength } from '@/shared/form';
 import { LABEL_TEXT_MAX_LENGTH, saveLabelText, type LabelledProduct } from '@/shared/labels';
 import { useInlineEditing, type InlineEditing } from '@/shared/list';
@@ -20,7 +21,7 @@ export interface ProductLabelTextOptions {
   read: (id: number) => Promise<Product>;
   /** The product was saved: the form goes on with the new version and keeps its input. */
   saved: (before: Product, saved: Product) => void;
-  /** The text to save is that of the product already: an answer was lost. */
+  /** The product holds the text already whose answer was lost: noticed when the page reads it or the user saves again. */
   found: (product: Product) => void;
   /** The page reads the product again. */
   refresh: () => Promise<void>;
@@ -48,7 +49,22 @@ export function useProductLabelText({ changes, newest, read, saved, found, refre
     });
   }
 
+  /** What was sent, until its answer or a newer state of the product says what became of it. */
+  let unanswered: { version: number; text: string } | undefined;
+  /** The user need not save the text again to go on: the page reads the product after a lost answer. */
+  watch(newest, (product) => {
+    if (product === undefined || unanswered === undefined || product.version === unanswered.version) {
+      return;
+    }
+    const { text } = unanswered;
+    unanswered = undefined;
+    if (same(product.labelText, text)) {
+      found(product);
+    }
+  });
+
   async function sendNow(before: Product, text: string): Promise<Product> {
+    unanswered = { version: before.version, text: text.trim() };
     let answer: Product | undefined;
     let refusal: ApiError | undefined;
     await changes.run(async () => {
@@ -61,6 +77,9 @@ export function useProductLabelText({ changes, newest, read, saved, found, refre
       },
       show: () => undefined,
     });
+    if (!isAnswerLost(refusal)) {
+      unanswered = undefined;
+    }
     if (answer !== undefined) {
       return answer;
     }

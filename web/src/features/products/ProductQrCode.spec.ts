@@ -10,18 +10,19 @@ import { holdAnswers, replace } from '@/test/pageActions';
 import { button, expectFocusOnPage, READER, text } from '@/test/products/productPages';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
+type QrCodePage = Awaited<ReturnType<typeof renderQrCode>>;
 const FIELD = 'Label text of Milk';
 const EDIT = 'Change the label text of Milk';
 const UNSAVED = /a label always shows the text that is saved/;
 const part = () => within(screen.getByRole('region', { name: 'QR code' }));
 const words = () => part().getByText(/^On a label of the format/);
 const wordsAre = (expected: RegExp) => vi.waitFor(() => expect(words()).toHaveTextContent(expected));
-const change = async (user: Awaited<ReturnType<typeof renderQrCode>>['user'], value: string) => {
+const change = async (user: QrCodePage['user'], value: string) => {
   await user.click(await screen.findByRole('button', { name: EDIT }));
   await replace(user, text(FIELD), value);
 };
 /** What was sent for the product. */
-const bodies = (server: Awaited<ReturnType<typeof renderQrCode>>['server']) =>
+const bodies = (server: QrCodePage['server']) =>
   Promise.all(server.requestsTo('PATCH', PRODUCTS_PATH).map(async (request) =>
     ((await request.clone().json()) as { products: unknown[] }).products[0]));
 
@@ -254,7 +255,19 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
   });
 
   /** The label text is saved, its answer lost, while the master data have input; `meanwhile`, then it is saved again. */
-  async function saveAgainAfterLostAnswer(meanwhile: (app: Awaited<ReturnType<typeof renderQrCode>>) => Promise<unknown>) {
+  async function saveAgainAfterLostAnswer(meanwhile: (app: QrCodePage) => Promise<unknown>) {
+    const app = await loseAnswer();
+    const { user } = app;
+    await meanwhile(app);
+    await settle();
+    await user.click(button('Save'));
+    await vi.waitFor(() => expect(button(EDIT)).toBeInTheDocument());
+    await saveMasterData(app);
+    return app;
+  }
+
+  /** The description has input, the label text was saved, its answer was lost. */
+  async function loseAnswer(afterwards: (stored: ReturnType<QrCodePage['stored']>) => unknown = () => undefined) {
     const app = await renderQrCode(1, 'Milk');
     const { user, server } = app;
     await user.click(screen.getByRole('tab', { name: 'Master data' }));
@@ -264,21 +277,54 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     const save = server.handlerFor('PATCH', PRODUCTS_PATH);
     server.on('PATCH', PRODUCTS_PATH, async (request) => {
       await save(request);
+      afterwards(app.stored());
       throw new TypeError('connection lost');
     });
     await change(user, 'Fresh milk');
     await user.click(button('Save'));
     await vi.waitFor(() => expect(text(FIELD)).toHaveAttribute('aria-invalid', 'true'));
-    await meanwhile(app);
-    await settle();
-    await user.click(button('Save'));
-    await vi.waitFor(() => expect(button(EDIT)).toBeInTheDocument());
+    return app;
+  }
+
+  async function saveMasterData({ user, server }: QrCodePage) {
     expect(server.requestsTo('PATCH', PRODUCTS_PATH)).toHaveLength(1);
     await user.click(screen.getByRole('tab', { name: 'Master data' }));
     await vi.waitFor(() => expect(text('Description')).toHaveValue('Whole milk of the farm'));
     await user.click(button('Save'));
-    return app;
   }
+
+  it.each([['without saving the text again', () => Promise.resolve()],
+    ['after "Cancel" at the text', async (user: QrCodePage['user']) => {
+      await user.click(button('Cancel'));
+      await vi.waitFor(() => expect(button(EDIT)).toBeInTheDocument());
+      expect(part().getByText('Fresh milk', { selector: '.label-text__value' })).toBeInTheDocument();
+    }],
+  ] as const)('W04.8, W00.7: the page notices itself that a text whose answer was lost was saved: no conflict for the '
+    + 'master data %s', async (_case, before) => {
+    const app = await loseAnswer();
+    await settle(); // the page has read the product again
+    await before(app.user);
+    await saveMasterData(app);
+    await vi.waitFor(() => expect(app.stored()).toMatchObject({ description: 'Whole milk of the farm', labelText: 'Fresh milk' }));
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('W04.8, W00.7: noticed by the page, too: what someone else changed besides is a conflict', async () => {
+    const app = await loseAnswer();
+    await settle();
+    Object.assign(app.stored(), { description: 'Theirs', version: app.stored().version + 1 });
+    await saveMasterData(app);
+    expect(await screen.findByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    expect(app.stored().description).toBe('Theirs');
+  });
+
+  it('W04.8, W00.7: someone else changed the product before the page read it again: the form keeps its version', async () => {
+    const app = await loseAnswer((stored) => Object.assign(stored, { description: 'Theirs', version: stored.version + 1 }));
+    await settle();
+    await saveMasterData(app);
+    expect(await screen.findByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    expect(app.stored().description).toBe('Theirs');
+  });
 
   it('W04.8, W00.7: a text whose answer was lost is the user\'s own change, no conflict for the master data', async () => {
     const { stored } = await saveAgainAfterLostAnswer(() => settle());
