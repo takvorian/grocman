@@ -775,6 +775,16 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Milk').tareWeight).toBe(stores);
   });
 
+  it('Q-UX-1: a table that cannot be read again gives the focus of its cell to the table as a whole', async () => {
+    const { server, user } = await renderBulk();
+    server.on('GET', PRODUCTS_PATH, () => new Response('', { status: 503 }));
+    await fireEvent.update(screen.getByLabelText('Search name'), 'Milk');
+    await user.click(cell('Milk', 'Tare (g)'));
+    await pageHas(() => (screen.queryAllByRole('rowheader').length === 0 ? true : undefined));
+    await settle();
+    expect(document.activeElement).toHaveAttribute('data-focus-home');
+  });
+
   it('Q-UX-1, W06.4: a table that cannot be read again keeps the focus, and says what was typed and not entered', async () => {
     const { server, user } = await renderBulk();
     await user.click(cell('Milk', 'Tare (g)'));
@@ -1098,10 +1108,11 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(router.currentRoute.value.path).toBe('/products');
   });
 
-  it('FM-P-7: more than 500 changed products are never split without asking', async () => {
+  /** 502 products on two pages, each with a new text for its label. */
+  async function renderMany() {
     const many = Array.from({ length: 501 }, (_, index) => ({ ...completeProducts()[0], id: 1000 + index, keyIds: [], parentProductId: undefined,
       name: `Of many ${String(index).padStart(3, '0')}` }));
-    const { user, patches, state } = await renderBulk({ arrange: (state) => {
+    const app = await renderBulk({ arrange: (state) => {
       state.products.push(...many);
       state.products.splice(1, 5);
     }, before: (server) => {
@@ -1109,6 +1120,7 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
         productGroupId: false, parentProductId: false, keyIds: false, description: false, active: false,
         stockTracked: false, checkStockInRecipes: false, freezable: false } } });
     }, all: false });
+    const { user } = app;
     const selectAll = async () => {
       await user.click(screen.getByRole('checkbox', { name: 'Select all rows on this page' }));
       await user.click(button('Apply to selection'));
@@ -1120,6 +1132,25 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     await settle();
     await selectAll();
     expect(count()).toBe('Changed cells: 502, products: 502');
+    return app;
+  }
+
+  it('FM-P-7, W06.4: after a lost answer to the first step, the question about the next first step names what is not known', async () => {
+    const { user, server, state } = await renderMany();
+    server.on('PATCH', PRODUCTS_PATH, () => {
+      Object.assign(state.products[0]!, { version: 9, description: 'Theirs' });
+      return new Response('', { status: 502 });
+    });
+    await user.click(button('Save'));
+    await user.click(within(await question()).getByRole('button', { name: 'Save the first part' }));
+    await pageHas(() => screen.queryByText(/^Cells of yours whose save got no answer/) ?? undefined);
+    await user.click(button('Save'));
+    expect(await question()).toHaveTextContent('about the first one only: products 500 of 502.');
+    expect(await question()).toHaveTextContent('in the meantime: 0. Cells in this step in which it is not known who saved the value, because the answer to an earlier save was lost: 1 (both together in all steps: 1)');
+  }, 60_000);
+
+  it('FM-P-7: more than 500 changed products are never split without asking', async () => {
+    const { user, patches, state } = await renderMany();
     await user.click(button('Save'));
     expect(await question()).toHaveTextContent('so it takes several steps');
     expect(await question()).toHaveTextContent('If a later step is refused, the earlier ones stay saved.');

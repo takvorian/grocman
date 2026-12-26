@@ -234,7 +234,9 @@ describe('the editable table (W06)', () => {
     await settle();
     await fireEvent.keyDown(grid(), { key: 'Delete' });
     await fireEvent.paste(grid(), { clipboardData: { getData: () => '40' } });
+    await fireEvent.keyDown(grid(), { key: ' ', shiftKey: true });
     expect(open()).toEqual({});
+    expect(screen.getByText('Selected on this page: 0')).toBeVisible();
     await user.keyboard('{Shift>}');
     await user.click(screen.getByRole('checkbox', { name: 'Select Item 4' }));
     await user.keyboard('{/Shift}');
