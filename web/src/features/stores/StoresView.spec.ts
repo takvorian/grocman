@@ -316,7 +316,8 @@ describe('the logo of a store (W10.1, FM-L-2)', () => {
     });
 
   it('W10.1: replaced by another file, then removed after a question; the store shows its name again', async () => {
-    const { user, server } = await renderMarket();
+    const removal = holdAnswers('DELETE', LOGO);
+    const { user, server } = await renderMarket({ before: removal.before });
     await user.upload(await input('Upload a logo'), picture());
     await user.upload(await input('Replace the logo'), picture('photo.jpg', 'JPEG', 'image/jpeg'));
     await vi.waitFor(() => expect(logoOf('Market')).toHaveAttribute('src', '/api/v1/files/101'));
@@ -329,6 +330,10 @@ describe('the logo of a store (W10.1, FM-L-2)', () => {
     await user.click(screen.getByRole('button', { name: 'Remove logo' }));
     question = await screen.findByRole('alertdialog', { name: 'Remove the logo?' });
     await user.click(within(question).getByRole('button', { name: 'Remove logo' }));
+    await vi.waitFor(() => expect(server.requestsTo('DELETE', LOGO)).toHaveLength(1));
+    await settle();
+    expectBusyWithFocus(screen.getByRole('button', { name: 'Remove logo' }));
+    removal.open();
     await vi.waitFor(() => expect(logoOf('Market')).toBeNull());
     expect(server.requestsTo('DELETE', LOGO)[0]?.headers.get('If-Match')).toBe('"2"');
     await input('Upload a logo');

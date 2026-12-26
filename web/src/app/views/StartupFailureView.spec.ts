@@ -89,6 +89,16 @@ describe('start without a reachable server (F1)', () => {
     await vi.waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
+  it('F1, Q-UX-1: when "try again" leads to the sign-in page, its heading takes the focus', async () => {
+    let failing = true;
+    await renderApp('/', { before: (fake) => fake.on('GET', '/api/v1/me', () => (failing ? offline()
+      : problemResponse(401, 'UNAUTHENTICATED', 'Sign in.'))) });
+    failing = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByLabelText('User name')).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+  });
+
   it('F1: only 401 means "not signed in": the sign-in page with the server texts', async () => {
     const { router } = await renderApp('/');
     expect(router.currentRoute.value.name).toBe('login');

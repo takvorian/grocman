@@ -433,21 +433,18 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     set('quantity', '20');
     edits.unanswered(edits.changed.value);
     edits.discard();
-    const read = { ...ROW, version: 1, quantity: '20' };
+    const read = { ...ROW, version: 1, quantity: '22' };
     if (how === 'by the page') {
       edits.rebase([read]);
     }
     set('quantity', '30', read);
     expect(edits.isUnanswered(1)).toBe(false);
     edits.unanswered(edits.changed.value); // only this one is open now
-    const theirs = { ...ROW, version: 2, quantity: '20', note: 'theirs' };
-    expect(edits.mayBeOwnSave({ ...theirs, note: ROW.note })).toBe(true);
-    edits.rebase([{ ...theirs, quantity: '21' }]);
-    expect([...edits.stateOf(ROW).doubts]).toEqual([]);
-    edits.discard();
-    set('quantity', '40', { ...theirs, quantity: '21' });
-    edits.rebase([{ ...theirs, version: 3, quantity: '20' }]);
-    expect([[...edits.stateOf(ROW).conflicts], [...edits.stateOf(ROW).doubts]], 'read since').toEqual([['quantity'], []]);
+    set('quantity', '40', read);
+    expect(edits.mayBeOwnSave({ ...read, version: 2, quantity: '30' })).toBe(true);
+    expect(edits.mayBeOwnSave({ ...read, version: 2, quantity: '20' })).toBe(false);
+    edits.rebase([{ ...read, version: 2, quantity: '20' }]);
+    expect([[...edits.stateOf(ROW).conflicts], [...edits.stateOf(ROW).doubts]]).toEqual([['quantity'], []]);
   });
 
   it('W06.4, D48: whether a newer state may be the work of saves without an answer alone', () => {
