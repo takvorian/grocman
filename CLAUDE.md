@@ -841,6 +841,19 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   an answer is kept with the row's version until a newer state of the row is read, also across "Discard changes". Tests
   that wait for a navigation, a title or a state of the page use `routeIs`, `titleShown`, `onPage`, `pageHas` and
   `pageBecomes` (`test/events.ts`), never a deadline of their own.
+- Scanning with the camera (W04.4, W05.1, W27.1, FM-QR-2, D49): only `<CameraScan :check @read>` from `@/shared/scan`,
+  never a camera or a decoder of its own. `check` is the `CodeCheck` of the place (`barcodeCheck` where a barcode is
+  asked for, `anyCode` where a label counts too), and `read` gets the code once the dialog has closed: hand it to what
+  takes a scan of the hand scanner at that place. Without a secure context (https or localhost) there is no button.
+  `camera.ts` is the only place that calls `getUserMedia`, and every way out of the dialog ends in `stop()` of
+  `useCameraScan`. `decoder.ts` uses the `BarcodeDetector` of the browser only if it reads every format needed, else the
+  lazily loaded `libraryDecoder.ts` (deep imports of `@zxing/library` only inside `shared/scan`, so that they stay in
+  its chunk). Rather nothing than a wrong code: a code counts only when two frames in a row give the same, rows count
+  only when their edges fit the number read (`barFit.ts`, `MAX_MISFIT` in `barsReader.ts`), ITF is read only with 14
+  digits and a right check digit, and UPC-E is not read at all. Whoever changes the reader or its limits simulates
+  damaged codes again, with a fresh seed. Tests use `installFakeCamera()` (`test/scan/fakeCamera.ts`) and drawn codes
+  (`test/scan/drawnCodes.ts`). The licence check understands SPDX expressions (`OR`, `AND`;
+  `web/scripts/dependencyRules.mjs`): never add an exception for one package.
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
