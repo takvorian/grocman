@@ -63,17 +63,19 @@ Die Reiter „Stammdaten“, „Einheiten & Umrechnungen“ und „Barcodes“: 
 
 **Preise.** Der Reiter „Preise“ zeigt, was ein Lebensmittel wann und wo gekostet hat: ein Diagramm mit einer Linie je
 Einkaufsstätte, daneben die Kennzahlen und darunter jeder erfasste Preis in der Tabelle. Die Tabelle enthält alles, was
-das Diagramm zeigt.
+das Diagramm zeigt; solange sie durchsucht oder gefiltert ist, sagt die Seite das und bietet an, wieder alle Preise zu
+zeigen.
 
 - **Zeitraum:** 6 Monate, 1 Jahr, alles oder eigene Tage mit „Von … bis“. Welcher zuerst gewählt ist, steht in den
-  Einstellungen unter Einkauf.
-- **Preise je:** die Einheit, auf die die Preise umgerechnet werden, zuerst die Bestandseinheit. Je Kilogramm oder Liter
-  lassen sich Packungen aller Größen am besten vergleichen. Hat das Lebensmittel keine Umrechnung in die gewählte
+  Einstellungen unter Einkauf. Gibt es in einem Zeitraum keine Preise, bietet die Seite die aller Zeiträume an.
+- **Preise je:** die Einheit, auf die die Preise umgerechnet werden, zuerst die Bestandseinheit. Liegen die Preise
+  darin unter 0,10 €, etwa je Gramm oder Milliliter, wählt die Seite von selbst Kilogramm oder Liter, weil so kleine
+  Preise gerundet sind; Ihre eigene Wahl geht immer vor. Je Kilogramm oder Liter lassen sich Packungen aller Größen am besten vergleichen. Hat das Lebensmittel keine Umrechnung in die gewählte
   Einheit, sagt die Seite das. Einzelne Preise, die sich nicht umrechnen lassen, fehlen im Diagramm und zählen nicht;
   die Tabelle zeigt sie in der Einheit, in der sie erfasst wurden.
 - **Einkaufsstätte:** Diagramm, Kennzahlen und Tabelle für eine Einkaufsstätte allein.
-- **Diagramm:** Jede Einkaufsstätte hat eine eigene Farbe, Markierung und Linienart; die Legende nennt sie. Eine hohle
-  Markierung ist ein Aktionspreis, ein Kreuz ein ausgeschlossener Preis. Zeigen Sie auf eine Markierung, erscheint der
+- **Diagramm:** Jede Einkaufsstätte hat eine eigene Farbe, Markierung und Linienart; die Legende nennt sie. Ein Ring um
+  eine Markierung bedeutet einen Aktionspreis, ein Kreuz einen ausgeschlossenen Preis. Zeigen Sie auf eine Markierung, erscheint der
   Preis mit allen Angaben.
 - **Kennzahlen:** der letzte, niedrigste, höchste und mittlere Preis und die Veränderung vom ersten zum letzten Preis
   des Zeitraums. Die Veränderung in Geld ist gerundet; deshalb kann 0,00 € neben einem Prozentwert stehen, der nicht 0

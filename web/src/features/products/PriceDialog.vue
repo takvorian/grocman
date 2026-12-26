@@ -9,16 +9,16 @@ import { UiCheckbox, UiDateField, UiDecimalField, UiSelectField, UiTextArea } fr
 import { loadAllUnits } from '@/shared/units';
 import { loadBarcodes, type Barcode } from './barcodesApi';
 import { AMOUNT, PRICE, PRICE_NOTE_MAX_LENGTH } from './limits';
-import { changePrice, createPrice, loadPrice, type Price } from './pricesApi';
+import { changePrice, createPrice, DISH_HAS_NO_PRICES, loadPrice, type Price } from './pricesApi';
 import { loadStores, type Product } from './productsApi';
 import { useRecordChoice } from './recordChoice';
 
 /**
  * W04.9, FM-PR-3, D44 (a): a price entered by hand, new or corrected: what a package cost and what it held. A chosen
- * barcode fills in the content of its package. One instance per opening (`useRecordEditing`).
+ * barcode fills in the content of its package. `dish`: someone else made the product a dish, which has no prices. One instance per opening (`useRecordEditing`).
  */
 const props = defineProps<{ product: Product; price?: Price | undefined }>();
-const emit = defineEmits<{ close: []; saved: [price: Price]; changed: []; gone: [] }>();
+const emit = defineEmits<{ close: []; saved: [price: Price]; changed: []; gone: []; dish: [] }>();
 const { t } = useText();
 const format = useFormat();
 
@@ -99,6 +99,9 @@ async function noticingRefusal(request: () => Promise<Price>): Promise<Price> {
   } catch (error) {
     if (isApiError(error)) {
       [unitChoice, storeChoice, barcodeChoice].forEach((choice) => choice.refused(error));
+      if (error.code === DISH_HAS_NO_PRICES) {
+        emit('dish');
+      }
     }
     throw error;
   }

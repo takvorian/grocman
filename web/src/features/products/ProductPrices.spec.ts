@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushViewSaves } from '@/shared/list/viewMemory';
 import { settle } from '@/test/app';
 import { appeared, pageHas } from '@/test/events';
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
@@ -7,6 +8,7 @@ import { switchLanguage } from '@/test/languageSwitch';
 import {
   answerDeletion, chooseAction, holdAnswers, openMenu, plain, replace, rowsOf, sent, type User,
 } from '@/test/pageActions';
+import { problem } from '@/test/masterData/masterDataServer';
 import { reportRejectionsToWindow } from '@/test/rejections';
 import { installPricesServer, type StoredPrice } from '@/test/products/pricesServer';
 import {
@@ -62,14 +64,14 @@ function flourInPackages({ products, barcodes, locations }: ProductsState): void
 
 async function open(options: Options = {}, id = 2, name = 'Flour') {
   const prices = options.prices ?? flourPrices();
-  const app = await renderProduct(id, name, { ...options, arrange: (state, server) => {
+  const app = await renderProduct(id, name, { ...options, arrange: (state, server, lookup) => {
     flourInPackages(state);
     installPricesServer(server, state, prices, { today: TODAY });
     if (options.period !== undefined) {
       server.settings.push({ key: 'shopping.priceHistoryPeriod', type: 'ENUM', secret: false, stored: true, changeable: false,
         value: options.period });
     }
-    options.arrange?.(state, server);
+    options.arrange?.(state, server, lookup);
   } });
   await app.router.push(`/products/${id}?tab=prices`);
   await appeared('.price-history, .product-prices');
@@ -86,6 +88,16 @@ const shown = (count: number) => pageHas(() => (document.querySelectorAll('.pric
 const figures = () => Object.fromEntries([...document.querySelectorAll('.price-figures__figure')].map((figure) =>
   [figure.querySelector('dt')?.textContent, plain(figure.querySelector('dd')?.textContent)]));
 const figureIs = (name: string, value: string) => vi.waitFor(() => expect(figures()[name]).toBe(value));
+const axis = () => [...document.querySelectorAll('.ui-time-chart__label')].map((label) => plain(label.textContent));
+/** The prices are read in the stock unit first; these are too small to compare, so kilogram takes its place. */
+const IN_KILOGRAM = { unit: String(KILOGRAM) };
+async function pointAt(marker: Element | null | undefined): Promise<string> {
+  const [x, y] = (/translate\((\S+) (\S+)\)/.exec(marker?.getAttribute('transform') ?? '') ?? []).slice(1).map(Number);
+  await fireEvent(chart(), new MouseEvent('pointermove', { clientX: x!, clientY: y! }));
+  return plain(document.querySelector('.ui-time-chart__tooltip')?.textContent);
+}
+const showColumns = (server: FakeServer, ...keys: string[]) => server.views.set('products.prices', { version: 1,
+  content: { columns: Object.fromEntries(keys.map((key) => [key, true])) } });
 const markers = (kind = '') => document.querySelectorAll(`.ui-time-chart__point${kind === '' ? '' : `--${kind}`}`).length;
 const chart = () => screen.getByRole('img');
 const legend = () => within(screen.getByRole('list', { name: 'Legend' })).getAllByRole('listitem')
@@ -120,12 +132,10 @@ async function openEntry(user: User, entry: string) {
 
 describe('the price history of a product (W04.9, FM-PR)', () => {
   it('W04.9, FM-PR-6: chart, key figures and table show one answer for the last year, the latest price first', async () => {
-    const { server, user } = await open();
+    const { server } = await open();
     await shown(4);
-    expect(queries(server)).toEqual([{ from: '2025-07-15' }]);
-    await perKilogram(user);
+    expect(queries(server)).toEqual([{ from: '2025-07-15' }, { from: '2025-07-15', ...IN_KILOGRAM }]);
     await figureIs('Last price', '€0.90');
-    expect(lastQuery(server)).toEqual({ from: '2025-07-15', unit: String(KILOGRAM) });
     expect(figures()).toEqual({ 'Last price': '€0.90', 'Lowest price': '€0.90', 'Highest price': '€1.50',
       'Mean price': '€1.15', 'Change in the period': '-€0.10 (-10%)', 'Prices that count': '4 of 4' });
     await shown(4);
@@ -140,9 +150,9 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     async () => {
       await open();
       await shown(4);
-      expect(chart()).toHaveAccessibleName('Price history of “Flour” per Gram');
+      expect(chart()).toHaveAccessibleName('Price history of “Flour” per Kilogram');
       expect(chart()).toHaveAccessibleDescription('The table below contains the same prices as text.');
-      expect(legend()).toEqual(['ALDI', 'REWE', 'Without store', 'Hollow marker: special offer']);
+      expect(legend()).toEqual(['ALDI', 'REWE', 'Without store', 'Ring around the marker: special offer']);
       const lines = [...document.querySelectorAll('.ui-time-chart__line')];
       expect(new Set(lines.map((line) => line.getAttribute('stroke-dasharray'))).size).toBe(3);
       expect((lines[0]?.parentElement as HTMLElement).style.getPropertyValue('--ui-chart-color')).toBe('#00529B');
@@ -155,21 +165,20 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     const { user } = await open();
     await perKilogram(user);
     await figureIs('Last price', '€0.90');
-    const marker = document.querySelector('.ui-time-chart__point--marked');
-    const [x, y] = (/translate\((\S+) (\S+)\)/.exec(marker?.getAttribute('transform') ?? '') ?? []).slice(1).map(Number);
-    await fireEvent(chart(), new MouseEvent('pointermove', { clientX: x!, clientY: y! }));
-    expect(plain(document.querySelector('.ui-time-chart__tooltip')?.textContent))
+    expect(await pointAt(document.querySelector('.ui-time-chart__point--marked')))
       .toBe('€1.20 per Kilogram03/10/2026REWE€1.20 for 1,000 gSpecial offer');
+    const [, may] = document.querySelectorAll('.ui-time-chart__point'); // of ALDI: half a kilogram
+    expect(await pointAt(may)).toBe('€1.50 per Kilogram05/10/2026ALDI€0.75 for 500 g');
   });
 
   it('W04.9, FM-PR-6: the period is the one of the setting; everything, half a year and own days are asked for', async () => {
     const { server, user } = await open({ period: 'SIX_MONTHS' });
     await shown(3);
-    expect(queries(server)).toEqual([{ from: '2026-01-15' }]);
+    expect(queries(server)).toEqual([{ from: '2026-01-15' }, { from: '2026-01-15', ...IN_KILOGRAM }]);
     expect(screen.getByRole('radio', { name: '6 months' })).toBeChecked();
     await user.click(screen.getByRole('radio', { name: 'Everything' }));
     await shown(5);
-    expect(lastQuery(server)).toEqual({ from: '1900-01-01' });
+    expect(lastQuery(server)).toEqual({ from: '1900-01-01', ...IN_KILOGRAM });
     expect(screen.getByRole('radio', { name: 'Everything' })).toHaveFocus();
     await user.click(screen.getByRole('radio', { name: '1 year' }));
     await shown(4);
@@ -179,7 +188,7 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     await fireEvent.update(screen.getByLabelText('First day'), '2026-03-01');
     await fireEvent.update(screen.getByLabelText('Last day'), '2026-05-31');
     await shown(2);
-    expect(lastQuery(server)).toEqual({ from: '2026-03-01', to: '2026-05-31' });
+    expect(lastQuery(server)).toEqual({ from: '2026-03-01', to: '2026-05-31', ...IN_KILOGRAM });
   });
 
   it('W04.9, Q-UX-1: the period is chosen with the arrow keys', async () => {
@@ -191,16 +200,28 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     expect(screen.getByRole('radio', { name: 'Everything' })).toHaveFocus();
   });
 
-  it('W04.9: a reversed period is said at the last day and not sent', async () => {
+  it.each([
+    ['reversed', 'Last day', '2025-01-01', 'The last day must not be before the first one.'],
+    ['before 1900', 'First day', '1899-12-31', /1900/],
+  ])('W04.9: a period %s is said at its field and not sent, and nothing of other days stays beside it',
+    async (_name, label, day, message) => {
     const { server, user } = await open();
     await shown(4);
     await user.click(screen.getByRole('radio', { name: 'From … to' }));
     await settle();
     const before = queries(server).length;
-    await fireEvent.update(screen.getByLabelText('Last day'), '2025-01-01');
+    const valid = screen.getByLabelText<HTMLInputElement>(label).value;
+    await fireEvent.update(screen.getByLabelText(label), day);
     await settle();
-    expect(screen.getByLabelText('Last day')).toHaveAccessibleDescription('The last day must not be before the first one.');
+    expect(screen.getByLabelText(label)).toHaveAccessibleDescription(message);
     expect(queries(server)).toHaveLength(before);
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(figures()).toEqual({});
+    expect(screen.queryByText('Loading the prices')).not.toBeInTheDocument();
+    await fireEvent.update(screen.getByLabelText(label), valid);
+    await shown(4);
+    expect(markers()).toBe(4);
   });
 
   it('W04.9: one store alone has figures of its own, and its line looks as before', async () => {
@@ -299,11 +320,49 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
   });
 
   it('W04.9: without prices the page says so, to a writer also how to add one', async () => {
-    const { view } = await open({ prices: [] });
-    expect(await screen.findByText(/There are no prices in this selection\./)).toHaveTextContent('“Record price” adds one.');
+    const { view } = await open({ prices: [], period: 'ALL' });
+    expect(await screen.findByText(/No price has been recorded yet\./)).toHaveTextContent('“Record price” adds one.');
     view.unmount();
-    await open({ prices: [], permissions: READER });
-    expect(await screen.findByText(/There are no prices in this selection\./)).not.toHaveTextContent('Record price');
+    await open({ prices: [], period: 'ALL', permissions: READER });
+    expect(await screen.findByText(/No price has been recorded yet\./)).not.toHaveTextContent('Record price');
+  });
+
+  it('W04.9: when only the period has no prices the page says so and leads to the older ones', async () => {
+    const { server, user } = await open({ prices: [price(105, '2024-03-01', 4, 1000, { storeId: ALDI })] });
+    expect(await screen.findByText(/There are no prices in this period\./)).toBeInTheDocument();
+    await user.click(button('Show prices of all periods'));
+    await figureIs('Last price', '€4.00');
+    expect(screen.getByRole('radio', { name: 'Everything' })).toBeChecked();
+    expect(lastQuery(server)).toEqual({ from: '1900-01-01', ...IN_KILOGRAM });
+    await expectFocusOnPage();
+    await user.click(screen.getByRole('radio', { name: '1 year' }));
+    await user.selectOptions(choice('Store'), 'ALDI');
+    expect(await screen.findByText(/The chosen store has no prices in this period\./)).toBeInTheDocument();
+  });
+
+  it('W04.9, FM-PR-6: the chart follows the unit: its axis has the prices of that unit', async () => {
+    const { user } = await open();
+    await figureIs('Last price', '€0.90');
+    expect(axis()).toEqual(expect.arrayContaining(['€0.80', '€1.00', '€1.60']));
+    await user.selectOptions(choice('Prices per'), 'Gram (stock unit)');
+    await figureIs('Last price', '€0.0009');
+    expect(axis()).toEqual(expect.arrayContaining(['€0.0008', '€0.001', '€0.0016']));
+    expect(axis()).not.toContain('€1.00');
+  });
+
+  it('FM-PR-4: an excluded special offer is a cross on no line, as every excluded price', async () => {
+    await open({ prices: [price(101, '2026-01-10', 1, 1000), price(102, '2026-02-10', 1, 1000, { discounted: true, excluded: true })] });
+    await shown(2);
+    expect([markers('apart'), markers('marked')]).toEqual([1, 0]);
+    expect(legend()).toHaveLength(2);
+    expect(document.querySelectorAll('tbody .ui-chart-marker__mark')).toHaveLength(0);
+  });
+
+  it('D44 (j): the content of a package is shown in the stock unit, not in that of the package', async () => {
+    await open({ prices: [price(101, '2026-01-10', 2, 1500, { packAmount: 1.5, packUnitId: KILOGRAM })],
+      arrange: (_state, server) => showColumns(server, 'content', 'recorded') });
+    await shown(1);
+    expect(rows()[0]).toContain('1.5 kg | €2.00 | €1.3333 | €0.0013 per Gram | 1,500 g');
   });
 
   it('W04.9: readers see everything and are offered no change', async () => {
@@ -353,6 +412,33 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     await shown(4);
     expect(markers()).toBe(4);
     expect(queries(server)).toHaveLength(before);
+  });
+
+  it('W04.9: a filtered table is no longer the text of the chart: the page says so and offers the whole one', async () => {
+    const { user } = await open();
+    await shown(4);
+    expect(screen.queryByRole('button', { name: 'Show all prices in the table' })).not.toBeInTheDocument();
+    await user.selectOptions(choice('Special offer'), 'Yes');
+    await shown(1);
+    expect(chart()).toHaveAccessibleDescription('The table below is filtered and contains only a part of these prices as text.');
+    await user.click(button('Show all prices in the table'));
+    await shown(4);
+    expect(chart()).toHaveAccessibleDescription('The table below contains the same prices as text.');
+    await expectFocusOnPage();
+    await user.type(screen.getByRole('searchbox'), 'large');
+    expect(button('Show all prices in the table')).toBeInTheDocument();
+  });
+
+  it('W04.9, Q-UX-2: the next product opens with all its prices: columns and order are remembered, filters are not', async () => {
+    const { user, server } = await open({ arrange: (_state, fake) => fake.views.set('products.prices', { version: 1,
+      content: { sort: 'date,asc', filters: { discounted: true } } }) });
+    await shown(4);
+    expect(rows()[0]).toContain('01/10/2026');
+    expect(choice('Special offer')).toHaveDisplayValue('All');
+    await user.selectOptions(choice('Special offer'), 'Yes');
+    await shown(1);
+    await flushViewSaves();
+    expect(server.views.get('products.prices')?.content).toEqual({ sort: 'date,asc' });
   });
 
   it('FM-PR-8, W04.9: a product changed by someone else is read again: a purchase unit it lost is no longer chosen', async () => {
@@ -428,7 +514,127 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
       fake.on('GET', '/api/v1/settings', () => new Response(null, { status: 503 }));
     } });
     await shown(4);
+    expect(lastQuery(server)).toEqual({ from: '2025-07-15', ...IN_KILOGRAM });
+  });
+});
+
+describe('the unit prices are shown in when the page opens (W04.9, FM-PR-6)', () => {
+  const LITRE = 60;
+  const TONNE = 61;
+  const MILLILITRE = 3;
+  const unit = (id: number, name: string, kind: 'WEIGHT' | 'VOLUME', active = true) => ({ id, version: 0, name, namePlural: name,
+    abbreviation: name.slice(0, 2).toLowerCase(), kind, decimals: 3, active });
+  const per1000 = (id: number, fromUnitId: number, toUnitId: number) => ({ id, version: 0, scope: 'GLOBAL' as const, fromUnitId,
+    factor: 1000, toUnitId });
+  const inMillilitres = (extra: (state: ProductsState) => void = () => undefined) => ({
+    prices: [price(101, '2026-01-10', 0.89, 1000, { unitId: MILLILITRE, packUnitId: MILLILITRE })],
+    arrange: (state: ProductsState) => {
+      state.products[1]!.stockUnitId = MILLILITRE;
+      state.locations.units.units.push(unit(LITRE, 'Litre', 'VOLUME'));
+      extra(state);
+    } });
+  const hint = () => screen.findByText(/Prices this small are rounded/);
+
+  it('g becomes kg: before anything is drawn, and the field names it', async () => {
+    const held = holdAnswers('GET', PATH, ({ url }) => url.includes('unit='));
+    const { server } = await open({ arrange: (_state, fake) => held.before(fake) });
+    await vi.waitFor(() => expect(queries(server)).toHaveLength(2));
+    await settle();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.getByText('Loading the prices')).toBeInTheDocument();
+    held.open();
+    await figureIs('Last price', '€0.90');
+    expect(choice('Prices per')).toHaveDisplayValue('Kilogram');
+    expect(Object.fromEntries(new URL(server.requestsTo('GET', '/api/v1/unit-conversions')
+      .find(({ url }) => url.includes('unitId='))!.url).searchParams)).toMatchObject({ scope: 'GLOBAL', unitId: String(GRAM) });
+  });
+
+  it.each([
+    ['1 l = 1000 ml', per1000(70, LITRE, MILLILITRE)],
+    ['1 ml = 0.001 l', { ...per1000(70, MILLILITRE, LITRE), factor: 0.001 }],
+  ])('ml becomes l by %s', async (_name, conversion) => {
+    await open(inMillilitres(({ locations }) => locations.units.conversions.push(conversion)));
+    await figureIs('Last price', '€0.89');
+    expect(choice('Prices per')).toHaveDisplayValue('Litre');
+    expect(screen.queryByText(/Prices this small are rounded/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['no conversion', () => undefined],
+    ['another factor', ({ locations }: ProductsState) => locations.units.conversions.push({ ...per1000(70, LITRE, MILLILITRE), factor: 100 })],
+    ['a conversion of a product only', ({ locations }: ProductsState) => locations.units.conversions.push(
+      { ...per1000(70, LITRE, MILLILITRE), scope: 'PRODUCT', productId: 2 })],
+    ['an inactive unit', ({ locations }: ProductsState) => {
+      locations.units.conversions.push(per1000(70, LITRE, MILLILITRE));
+      locations.units.units.at(-1)!.active = false;
+    }],
+    ['a unit of another kind', ({ locations }: ProductsState) => locations.units.conversions.push(per1000(70, KILOGRAM, MILLILITRE))],
+  ])('with %s ml stays, and the page says how to compare', async (_name, extra) => {
+    await open(inMillilitres((state) => void extra(state)));
+    await figureIs('Last price', '€0.0009');
+    expect(choice('Prices per')).toHaveDisplayValue('Millilitre (stock unit)');
+    expect(await hint()).toHaveTextContent('per package or in a larger unit');
+  });
+
+  it('kg stays kg, also when there is a tonne; prices from 0.10 tell enough', async () => {
+    const { server } = await open({ prices: [price(101, '2026-01-10', 0.1, 1, { unitId: KILOGRAM, packUnitId: KILOGRAM })],
+      arrange: ({ products, locations }) => {
+        products[1]!.stockUnitId = KILOGRAM;
+        locations.units.units.push(unit(TONNE, 'Tonne', 'WEIGHT'));
+        locations.units.conversions.push(per1000(70, TONNE, KILOGRAM));
+      } });
+    await figureIs('Last price', '€0.10');
+    expect(choice('Prices per')).toHaveDisplayValue('Kilogram (stock unit)');
+    expect(queries(server)).toEqual([{ from: '2025-07-15' }]);
+    expect(screen.queryByText(/Prices this small are rounded/)).not.toBeInTheDocument();
+  });
+
+  it('a product in pieces stays in pieces', async () => {
+    const PIECE = 8;
+    await open({ prices: [price(101, '2026-01-10', 0.05, 1, { unitId: PIECE, packUnitId: PIECE })],
+      arrange: ({ products, locations }) => {
+        products[1]!.stockUnitId = PIECE;
+        locations.units.units.push({ ...unit(LITRE, 'Thousand', 'WEIGHT'), kind: 'COUNT' });
+        locations.units.conversions.push(per1000(70, LITRE, PIECE));
+      } });
+    await figureIs('Last price', '€0.05');
+    expect(choice('Prices per')).toHaveDisplayValue('Piece (stock unit)');
+    expect(await hint()).toBeInTheDocument();
+  });
+
+  it('the choice of the user wins, also for the next period', async () => {
+    const { user, server } = await open();
+    await figureIs('Last price', '€0.90');
+    await user.selectOptions(choice('Prices per'), 'Gram (stock unit)');
+    await figureIs('Last price', '€0.0009');
+    await user.click(screen.getByRole('radio', { name: 'Everything' }));
+    await shown(5);
+    expect(lastQuery(server)).toEqual({ from: '1900-01-01' });
+    expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)');
+  });
+
+  it('it is decided once: prices that become small later change no unit', async () => {
+    const { user, prices, server } = await open({ prices: [price(101, '2026-01-10', 200, 1000), price(102, '2026-02-10', 1, 1000)] });
+    await figureIs('Highest price', '€0.20');
+    await chooseAction(user, region(), '01/10/2026, Without store, €200.00', 'Exclude as outlier');
+    await figureIs('Highest price', '€0.001');
+    expect(prices[0]!.excluded).toBe(true);
     expect(lastQuery(server)).toEqual({ from: '2025-07-15' });
+    expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)');
+  });
+
+  it.each([
+    ['refused', () => problem(422, 'CONVERSION_NOT_FOUND')],
+    ['lost', () => new Response(null, { status: 503 })],
+  ])('when the second reading is %s, the stock unit stays without a message', async (_name, answer) => {
+    await open({ arrange: (_state, server) => {
+      const own = server.handlerFor('GET', PATH);
+      server.on('GET', PATH, (request) => (request.url.includes('unit=') ? answer() : own(request)));
+    } });
+    await figureIs('Last price', '€0.0009');
+    expect(choice('Prices per')).toHaveDisplayValue('Gram (stock unit)');
+    expect(choice('Prices per')).toBeValid();
+    expect(await hint()).toBeInTheDocument();
   });
 });
 
@@ -514,13 +720,29 @@ describe('recording and changing prices (W04.9, FM-PR-3, FM-PR-4)', () => {
     await expectFocusOnPage();
   });
 
-  it('DISH_HAS_NO_PRICES: a product that became a dish meanwhile is refused with the text of the server', async () => {
+  it('DISH_HAS_NO_PRICES: a product that became a dish meanwhile is read again, and the tab says what that of a dish says', async () => {
     const { user, state } = await open();
-    const { element, field, save } = await openNew(user);
-    state.products[1]!.kind = 'DISH';
+    const { field, save } = await openNew(user);
+    Object.assign(state.products[1]!, { kind: 'DISH', version: 1 });
     await user.type(field('Package price'), '1');
     await user.click(save);
-    expect(await within(element).findByText(/dish/i)).toBeInTheDocument();
+    expect(await screen.findByText(/A cooked dish has no prices/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Record price' })).not.toBeInTheDocument();
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Prices' })).toHaveFocus();
+  });
+
+  it.each(['Exclude as outlier', 'Delete'])('DISH_HAS_NO_PRICES: "%s" finds it out as well', async (action) => {
+    const { user, state } = await open();
+    await shown(4);
+    Object.assign(state.products[1]!, { kind: 'DISH', version: 1 });
+    await chooseAction(user, region(), ENTRY_103, action);
+    if (action === 'Delete') {
+      await answerDeletion(user, ENTRY_103);
+    }
+    expect(await screen.findByText(/A cooked dish has no prices/)).toBeInTheDocument();
+    await expectFocusOnPage();
   });
 
   it.each([
@@ -553,6 +775,53 @@ describe('recording and changing prices (W04.9, FM-PR-3, FM-PR-4)', () => {
     expect(rows()).toHaveLength(4);
     await user.click(screen.getByRole('radio', { name: 'Everything' }));
     await shown(6);
+    expect(screen.queryByText(/The price was saved/)).not.toBeInTheDocument();
+  });
+
+  it('W04.9: a price saved while no prices can be shown is not saved without a word', async () => {
+    const { user, prices } = await open();
+    await shown(4);
+    await user.selectOptions(choice('Prices per'), 'Package (purchase unit)');
+    await vi.waitFor(() => expect(choice('Prices per')).toBeInvalid());
+    const { field, select, save } = await openNew(user);
+    await user.selectOptions(select('Unit'), 'Gram');
+    await user.type(field('Package price'), '1');
+    await user.click(save);
+    expect(await screen.findByText(/The price was saved\. The prices cannot be shown at the moment/)).toBeInTheDocument();
+    expect(prices).toHaveLength(6);
+    await perKilogram(user);
+    await shown(5);
+    expect(screen.queryByText(/The price was saved/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a filter', (user: User) => user.selectOptions(choice('Special offer'), 'Yes')],
+    ['the search', (user: User) => user.type(screen.getByRole('searchbox'), 'large')],
+  ])('W04.9: a price that %s of the table hides is saved, and the page says why it is not there', async (_name, narrow) => {
+    const { user } = await open();
+    await shown(4);
+    await narrow(user);
+    await shown(1);
+    const { field, select, save } = await openNew(user);
+    await user.selectOptions(select('Unit'), 'Gram');
+    await user.type(field('Package price'), '1');
+    await user.click(save);
+    expect(await screen.findByText(/The price was saved\. The table does not show it/)).toBeInTheDocument();
+    await user.click(button('Show all prices in the table'));
+    await shown(5);
+    expect(screen.queryByText(/The price was saved/)).not.toBeInTheDocument();
+  });
+
+  it('W04.9: a price that is shown needs no word about it, also in a filtered table', async () => {
+    const { user } = await open();
+    await user.selectOptions(choice('Special offer'), 'No');
+    await shown(3);
+    const { field, select, save } = await openNew(user);
+    await user.selectOptions(select('Unit'), 'Gram');
+    await user.type(field('Package price'), '1');
+    await user.click(save);
+    await shown(4);
+    await settle();
     expect(screen.queryByText(/The price was saved/)).not.toBeInTheDocument();
   });
 

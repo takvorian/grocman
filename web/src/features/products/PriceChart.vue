@@ -9,10 +9,12 @@ import type { PriceHistory, PriceHistoryEntry } from './pricesApi';
 import { markerKind, styleIndexOf } from './priceStyle';
 
 /**
- * W04.9, FM-PR-6: a line per store in its colour, one for the prices without a store. Special offers have hollow markers;
- * an excluded price (FM-PR-4) is a cross on no line. Prices that do not convert are not here: the page says so.
+ * W04.9, FM-PR-6: a line per store in its colour, one for the prices without a store. Special offers have a ring
+ * around their marker; an excluded price (FM-PR-4) is a cross on no line. Prices that do not convert are not here: the page says so.
  */
-const props = defineProps<{ history: PriceHistory; stores: readonly PriceStore[]; period: ChartPeriod; productName: string }>();
+const props = defineProps<{ history: PriceHistory; stores: readonly PriceStore[]; period: ChartPeriod; productName: string;
+  /** The table shows only a part of these prices. */
+  isTableFiltered: boolean }>();
 const { t } = useText();
 const format = useFormat();
 
@@ -49,8 +51,10 @@ const isDiscounted = computed(() => priced.value.some(({ entry }) => entry.disco
 
 <template>
   <UiTimeChart :label="t('web.products.prices.chart.label', [productName, history.unit.name])"
-    :description="t('web.products.prices.chart.description')" :legend-label="t('web.products.prices.chart.legend')"
-    :series="series" :period="period" :value-decimals="PRICE.fractionDigits" :format-value="format.price" :format-date="format.date">
+    :description="isTableFiltered ? t('web.products.prices.chart.descriptionFiltered')
+      : t('web.products.prices.chart.description')"
+    :legend-label="t('web.products.prices.chart.legend')" :series="series" :period="period"
+    :value-decimals="PRICE.fractionDigits" :format-value="format.price" :format-date="format.date">
     <template #legend>
       <li v-if="isDiscounted"><UiChartMarker :kind="DISCOUNTED" /> {{ t('web.products.prices.chart.discounted') }}</li>
       <li v-if="isExcluded"><UiChartMarker :kind="EXCLUDED" /> {{ t('web.products.prices.chart.excluded') }}</li>

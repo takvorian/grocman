@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
-import type { UnitResponse } from '@/api';
+import { isApiError } from '@/api';
 import { keepingFocus } from '@/shared/composables/focusReturn';
 import { TRY_AGAIN, useStoredMessages } from '@/shared/form';
 import { useFormat } from '@/shared/format';
-import { enumKey, textKey, useText } from '@/shared/i18n';
+import { enumKey, textKey, useText, type TextKey } from '@/shared/i18n';
 import { PRICE_SOURCES } from '@/shared/i18n/dynamicKeys';
 import {
   booleanFilter, choiceFilter, containsText, DataTable, listColumns, pageLocally, useListView,
@@ -24,7 +24,8 @@ import PriceDialog from './PriceDialog.vue';
 import PriceFigures from './PriceFigures.vue';
 import { usePriceHistory } from './priceHistory';
 import { isPricePeriod } from './pricePeriod';
-import { deletePrice, setPriceExcluded, type Price, type PriceHistoryEntry } from './pricesApi';
+import { deletePrice, DISH_HAS_NO_PRICES, setPriceExcluded, type Price, type PriceHistoryEntry } from './pricesApi';
+import { arePricesTooSmall, MEASURES } from './priceUnit';
 import { markerKind, styleIndexOf } from './priceStyle';
 import type { ProductPage } from './productPage';
 import type { Product } from './productsApi';
@@ -43,7 +44,8 @@ const id = useId();
 const headingId = `${id}-heading`;
 const unitFieldId = `${id}-unit`;
 
-const prices = usePriceHistory(() => props.product);
+const units = useReferenceList(loadAllUnits);
+const prices = usePriceHistory(() => props.product, units);
 const { history } = prices;
 
 /** In rem: long names and notes wrap (Q-UX-1). */
@@ -91,8 +93,21 @@ const sourceOptions = () => PRICE_SOURCES.map((source: Source) => ({ value: sour
 const rowName = ({ entry }: PriceHistoryEntry): string => t('web.products.prices.entryName',
   [format.date(entry.date), storeName(entry), format.price(entry.packPrice)]);
 
+interface TableFilters {
+  source: string;
+  discounted: boolean | null;
+  excluded: boolean | null;
+}
+const isFound = ({ entry }: PriceHistoryEntry, search: string): boolean =>
+  [storeName(entry), entry.barcode?.barcode ?? '', entry.note ?? ''].some((text) => containsText(text, search));
+const passes = ({ entry }: PriceHistoryEntry, { source, discounted, excluded }: TableFilters): boolean =>
+  (source === '' || entry.source === source) && (discounted === null || entry.discounted === discounted)
+    && (excluded === null || entry.excluded === excluded);
+
+/** The table is the text of the chart, so each product opens with the whole of it: its filters are not remembered. */
 const list = useListView({
   viewKey: 'products.prices',
+  rememberFilters: false,
   title: textKey('web.products.prices.entries'),
   columns,
   rowKey: ({ entry }) => entry.id,
@@ -111,10 +126,8 @@ const list = useListView({
   /** The latest first, also among those of one day. */
   load: async (query) => pageLocally([...await prices.entries()].reverse(), query, {
     columns: columns.value,
-    matches: ({ entry }, search) => [storeName(entry), entry.barcode?.barcode ?? '', entry.note ?? '']
-      .some((text) => containsText(text, search)),
-    passes: ({ entry }, { source, discounted, excluded }) => (source === '' || entry.source === source)
-      && (discounted === null || entry.discounted === discounted) && (excluded === null || entry.excluded === excluded),
+    matches: isFound,
+    passes,
   }, locale.value),
 });
 
@@ -129,10 +142,24 @@ const changes = useRecordChanges({ refresh });
 const editing = useRecordEditing<{ price?: Price }>(refresh);
 guardTabDialog(useTemplateRef<{ confirmDiscard(): Promise<boolean> }>('dialog'));
 
-/** What was saved is not among the prices shown: another period or store. */
-const isSavedElsewhere = ref(false);
+/** Why a price that was saved is not to be seen, while that is so. */
+const notShown = ref<TextKey>();
+function reasonNotShown(id: number): TextKey | undefined {
+  if (history.value === undefined) {
+    return textKey('web.products.prices.saved.nothingShown');
+  }
+  const row = history.value.entries.find(({ entry }) => entry.id === id);
+  if (row === undefined) {
+    return textKey('web.products.prices.saved.elsewhere');
+  }
+  return isFound(row, list.search.value.trim()) && passes(row, list.filters) ? undefined
+    : textKey('web.products.prices.saved.filtered');
+}
+watch(() => [list.search.value, { ...list.filters }], () => {
+  notShown.value = undefined;
+});
 function edit(entry: { price?: Price }): void {
-  isSavedElsewhere.value = false;
+  notShown.value = undefined;
   editing.open(entry);
 }
 /** The dialog gives the focus back to the menu of the row, and the row can be gone once the prices are read (Q-UX-1). */
@@ -142,12 +169,24 @@ async function closed(reading: Promise<unknown>): Promise<void> {
 }
 async function saved(price: Price): Promise<void> {
   await closed(editing.saved());
-  isSavedElsewhere.value = history.value !== undefined && !history.value.entries.some(({ entry }) => entry.id === price.id);
+  notShown.value = reasonNotShown(price.id);
+}
+
+/** FM-PR-8: the page reads a product again that someone else made a dish, and the tab says that it has no prices. */
+async function noticingDish<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    if (isApiError(error, DISH_HAS_NO_PRICES)) {
+      props.page.productChanged();
+    }
+    throw error;
+  }
 }
 
 function exclude(price: Price, excluded: boolean): Promise<void> {
   return changes.run(async () => {
-    await setPriceExcluded(props.product.id, price, excluded);
+    await noticingDish(() => setPriceExcluded(props.product.id, price, excluded));
     await refresh();
     announcer.announce(excluded ? t('web.products.prices.nowExcluded') : t('web.products.prices.nowIncluded'));
   });
@@ -164,15 +203,15 @@ function actions(row: PriceHistoryEntry): MenuEntry[] {
     exclusion,
     { kind: 'action', id: 'delete', label: t('web.products.prices.delete'), icon: 'delete',
       select: () => void changes.remove({ name: rowName(row), version: entry.version,
-        send: (headers) => deletePrice(props.product.id, entry.id, headers), done: refresh, refresh }) },
+        send: (headers) => noticingDish(() => deletePrice(props.product.id, entry.id, headers)), done: refresh, refresh }) },
   ];
 }
 
 /** Another period, unit or store: the table starts at its first page. */
-function choose(change: () => void): void {
-  isSavedElsewhere.value = false;
+function choose(change: () => void): Promise<void> {
+  notShown.value = undefined;
   change();
-  void list.reload({ toFirstPage: true });
+  return list.reload({ toFirstPage: true });
 }
 
 const periods = computed(() => [
@@ -181,9 +220,10 @@ const periods = computed(() => [
   { value: 'ALL', label: t('web.products.prices.period.all') },
   { value: 'CUSTOM', label: t('web.products.prices.period.custom') },
 ]);
+const ALL = 'ALL';
 function choosePeriod(period: string): void {
   if (isPricePeriod(period)) {
-    choose(() => prices.choosePeriod(period));
+    void choose(() => prices.choosePeriod(period));
   }
 }
 const fieldErrors = computed(() => ({ from: messages.fieldMessages(prices.fieldMessages.value.from, TRY_AGAIN),
@@ -194,8 +234,6 @@ const fieldErrors = computed(() => ({ from: messages.fieldMessages(prices.fieldM
  * The stock unit, the purchase unit and the measures, in which packages of every size compare. Which of them the product
  * converts into only the server knows (D44 (d)); it says so when one is chosen.
  */
-const units = useReferenceList(loadAllUnits);
-const MEASURES: readonly UnitResponse['kind'][] = ['WEIGHT', 'VOLUME'];
 const unitOptions = computed(() => {
   const { stockUnit, purchaseUnit } = props.product;
   const own = [{ value: '', label: t('web.products.prices.stockUnit', [stockUnit.name]) },
@@ -206,12 +244,14 @@ const unitOptions = computed(() => {
 });
 watch(unitOptions, (options) => { // the purchase unit was changed
   if (units.records.value !== undefined && !options.some(({ value }) => value === prices.unitId.value)) {
-    choose(() => prices.chooseUnit(''));
+    void choose(() => prices.chooseUnit(''));
   }
 });
 const storeOptions = computed(() => prices.stores.value.map((store) => ({ value: String(store.id), label: store.name })));
 
 const isPerPackage = computed(() => units.records.value?.find((unit) => unit.id === history.value?.unit.id)?.kind === 'PACKAGE');
+const nothingFound = computed(() => (prices.storeId.value !== '' ? t('web.products.prices.none.store')
+  : prices.period.value === 'ALL' ? t('web.products.prices.none.ever') : t('web.products.prices.none.period')));
 const inChart = computed(() => history.value?.entries.filter(({ price }) => price !== undefined).length ?? 0);
 /** D44 (d): without a way into the unit, or with a price too large or too small to be shown. */
 const apart = computed(() => (history.value?.entries.length ?? 0) - inChart.value);
@@ -228,9 +268,9 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
     <UiMessage v-if="editing.gone.value" :dismiss-label="t('web.list.dismiss')" @dismiss="editing.dismiss()">
       {{ t('web.products.prices.gone') }}
     </UiMessage>
-    <UiMessage v-if="isSavedElsewhere" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
-      @dismiss="isSavedElsewhere = false">
-      {{ t('web.products.prices.savedElsewhere') }}
+    <UiMessage v-if="notShown !== undefined" tone="info" politeness="polite" :dismiss-label="t('web.list.dismiss')"
+      @dismiss="notShown = undefined">
+      {{ t(notShown) }}
     </UiMessage>
     <RecordMessage :changes="changes" />
     <UiLiveRegion :announcer="announcer" />
@@ -268,20 +308,31 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
       {{ t('web.products.prices.loading') }}
     </p>
     <template v-else-if="history !== undefined">
-      <div class="price-history__overview" :aria-busy="prices.loading.value">
-        <PageNote v-if="history.entries.length === 0" placeholder>
-          {{ t('web.products.prices.none') }} <template v-if="page.canWrite">{{ t('web.products.prices.noneWriter') }}</template>
-        </PageNote>
+      <div class="price-history__overview" role="group" :aria-labelledby="headingId" tabindex="-1" data-focus-home
+        :aria-busy="prices.loading.value">
+        <div v-if="history.entries.length === 0" class="price-history__none">
+          <PageNote placeholder>
+            {{ nothingFound }} <template v-if="page.canWrite">{{ t('web.products.prices.none.writer') }}</template>
+          </PageNote>
+          <UiButton v-if="prices.period.value !== 'ALL'" variant="secondary" :label="t('web.products.prices.none.showAll')"
+            @click="keepingFocus(() => choose(() => prices.choosePeriod(ALL)))" />
+        </div>
         <template v-else>
           <div class="price-history__chart">
             <PriceChart v-if="inChart > 0" :history="history" :stores="prices.stores.value" :period="prices.shownPeriod.value"
-              :product-name="product.name" />
+              :product-name="product.name" :is-table-filtered="list.narrowed.value" />
+            <UiButton v-if="inChart > 0 && list.narrowed.value" class="price-history__reset" variant="secondary"
+              icon="resetFilters" :label="t('web.products.prices.chart.wholeTable')"
+              @click="keepingFocus(() => list.resetFilters())" />
             <PageNote v-if="apart > 0">
               {{ t('web.products.prices.apart', [history.unit.name, format.number(apart)]) }}
             </PageNote>
             <PageNote v-if="history.statistics?.count === 1">{{ t('web.products.prices.single') }}</PageNote>
           </div>
-          <PriceFigures :history="history" />
+          <div class="price-history__figures">
+            <PriceFigures :history="history" />
+            <PageNote v-if="arePricesTooSmall(history)">{{ t('web.products.prices.tooSmall') }}</PageNote>
+          </div>
         </template>
       </div>
       <PageNote v-if="isPerPackage">{{ t('web.products.prices.perPackage', [history.unit.name]) }}</PageNote>
@@ -300,7 +351,7 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
 
     <PriceDialog v-if="editing.entry.value !== undefined" :key="editing.opening.value" ref="dialog" :product="product"
       :price="editing.entry.value.price" @close="editing.close()" @saved="saved" @changed="refresh()"
-      @gone="closed(editing.deleted())" />
+      @gone="closed(editing.deleted())" @dish="page.productChanged()" />
   </section>
 </template>
 
@@ -363,6 +414,22 @@ onMounted(() => props.page.arrived(head.value?.heading ?? null));
   flex-direction: column;
   gap: var(--app-space-3);
   min-width: 0;
+}
+
+.price-history__none,
+.price-history__figures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+
+.price-history__none {
+  align-items: center;
+}
+
+.price-history__reset {
+  align-self: flex-start;
 }
 
 .price-history__apart {

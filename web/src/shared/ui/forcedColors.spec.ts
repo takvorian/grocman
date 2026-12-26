@@ -38,9 +38,9 @@ describe('forced colours (N4, Q-UX-6)', () => {
       .toMatch(/__input:focus-visible \+ \.ui-icon-choice__tile\s*\{[^}]*outline-color:\s*CanvasText;/);
   });
 
-  it('W04.9, N4: lines and markers of a chart keep an edge in a system colour, hollow markers stay hollow', () => {
+  it('W04.9, N4: lines and markers of a chart keep an edge in a system colour, so does the ring of a marked point', () => {
     expect(forcedColorsBlock('UiTimeChart.vue')).toMatch(/\.ui-time-chart__casing,[^{]*\{[^}]*stroke:\s*CanvasText;/);
-    expect(forcedColorsBlock('UiTimeChart.vue')).toMatch(/--marked \.ui-time-chart__marker\s*\{[^}]*fill:\s*Canvas;/);
-    expect(forcedColorsBlock('UiChartMarker.vue')).toMatch(/__shape--hollow\s*\{[^}]*fill:\s*Canvas;/);
+    expect(forcedColorsBlock('UiTimeChart.vue')).toMatch(/\.ui-time-chart__mark,[^{]*\{[^}]*stroke:\s*CanvasText;/);
+    expect(forcedColorsBlock('UiChartMarker.vue')).toMatch(/\.ui-chart-marker__mark,[^{]*\{[^}]*stroke:\s*CanvasText;/);
   });
 });

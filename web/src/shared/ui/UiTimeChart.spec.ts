@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fireEvent, render, screen, within } from '@testing-library/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import UiChartMarker from './UiChartMarker.vue';
 import UiTimeChart from './UiTimeChart.vue';
-import { APART_SHAPE, seriesStyle, type ChartSeries } from './timeChart';
+import { APART_SHAPE, MARK_RADIUS, seriesStyle, type ChartSeries } from './timeChart';
 
 const SERIES: ChartSeries[] = [
   { key: '1', label: 'ALDI', styleIndex: 1, color: '#FF0000', points: [
@@ -118,12 +120,28 @@ describe('the line chart (W04.9)', () => {
   });
 
   it.each([['regular', false], ['marked', true]] as const)('W04.9: a %s marker alone is decoration beside its text',
-    (kind, isHollow) => {
+    (kind, isMarked) => {
       const { container } = render(UiChartMarker, { props: { styleIndex: 2, kind } });
       expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
-      expect(container.querySelector('.ui-chart-marker__shape--hollow') !== null).toBe(isHollow);
+      expect(container.querySelector('.ui-chart-marker__mark') !== null).toBe(isMarked);
       expect(container.querySelector('.ui-chart-marker__stroke')).toBeNull();
     });
+
+  it.each([undefined, '#FFFFE0', '#050505'])('W04.9: the ring of a marked point is the same for a series of the colour %s', (color) => {
+    const { container } = draw([{ ...SERIES[0]!, color }]);
+    const ring = markers(container, 'marked')[0]?.querySelector('circle.ui-time-chart__mark');
+    expect(ring).toHaveAttribute('r', String(MARK_RADIUS));
+    expect(container.querySelectorAll('.ui-time-chart__mark')).toHaveLength(1);
+    const { container: legend } = render(UiChartMarker, { props: { kind: 'marked', color } });
+    expect(legend.querySelector('circle.ui-chart-marker__mark')).toHaveAttribute('r', String(MARK_RADIUS));
+  });
+
+  it.each(['UiTimeChart.vue', 'UiChartMarker.vue'])('W04.9: the ring has the colour of the text, never that of the series (%s)', (file) => {
+    const source = readFileSync(resolve(import.meta.dirname, file), 'utf8');
+    const [, rule = ''] = /__mark \{([^}]*)\}/.exec(source) ?? [];
+    expect(rule).toMatch(/stroke: var\(--app-text\);/);
+    expect(rule).toMatch(/fill: none;/);
+  });
 
   it('FM-PR-4: the marker of a point set apart is the cross', () => {
     const { container } = render(UiChartMarker, { props: { kind: 'apart' } });

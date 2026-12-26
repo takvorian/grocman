@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, useId, useTemplateRef } from 'vue';
+import { nextTick, onMounted, useId, useTemplateRef, watch } from 'vue';
+import { isFocusLost } from '@/shared/composables/focusReturn';
 import { useText } from '@/shared/i18n';
 import { PageNote, SectionHead } from '@/shared/record';
 import PriceHistory from './PriceHistory.vue';
@@ -16,6 +17,13 @@ onMounted(() => {
     props.page.arrived(head.value.heading);
   }
 });
+/** Someone else made it a dish: the dialog or the row that had the focus is gone (Q-UX-1). */
+watch(() => props.product.kind, async () => {
+  await nextTick();
+  if (isFocusLost()) {
+    head.value?.heading?.focus();
+  }
+}, { flush: 'post' });
 </script>
 
 <template>

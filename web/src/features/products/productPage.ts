@@ -14,6 +14,8 @@ export interface ProductPage {
   readonly choices: ProductChoices | undefined;
   /** A tab changed its conversions or barcodes: the numbers in the tabs are read again. */
   entriesChanged(): void;
+  /** The server told a tab that someone else changed the product: it is read again. */
+  productChanged(): void;
   /**
    * Q-UX-1: a tab calls it once it is mounted. A link or "back" that led here went with the tab before, and the focus
    * with it: it goes to `target` then. A focus that is somewhere (on the tab the user pressed) stays, and the tab the

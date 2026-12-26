@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { isHexColor } from './color';
 import { usePassedAttributes } from './passedAttributes';
-import { APART_SHAPE, seriesStyle, type ChartPointKind } from './timeChart';
+import { APART_SHAPE, MARK_RADIUS, seriesStyle, type ChartPointKind } from './timeChart';
 
 /**
  * W04.9: how a series, or a kind of its points, looks in `UiTimeChart`, for a legend or a table: decoration beside a
@@ -20,7 +20,7 @@ const CROSS = APART_SHAPE;
 
 <template>
   <svg v-bind="passed" class="ui-chart-marker" :class="{ 'ui-chart-marker--line': line }" :style="colors"
-    :viewBox="line ? '-14 -7 28 14' : '-7 -7 14 14'" aria-hidden="true" focusable="false">
+    :viewBox="line ? '-14 -10 28 20' : '-10 -10 20 20'" aria-hidden="true" focusable="false">
     <template v-if="line">
       <line class="ui-chart-marker__casing" x1="-14" x2="14" y1="0" y2="0" :stroke-dasharray="style.dash" />
       <line class="ui-chart-marker__stroke" x1="-14" x2="14" y1="0" y2="0" :stroke-dasharray="style.dash" />
@@ -28,7 +28,8 @@ const CROSS = APART_SHAPE;
     <path v-if="kind === 'apart'" class="ui-chart-marker__cross" :d="CROSS" />
     <template v-else>
       <path class="ui-chart-marker__casing" :d="style.shape" />
-      <path class="ui-chart-marker__shape" :class="{ 'ui-chart-marker__shape--hollow': kind === 'marked' }" :d="style.shape" />
+      <circle v-if="kind === 'marked'" class="ui-chart-marker__mark" :r="MARK_RADIUS" />
+      <path class="ui-chart-marker__shape" :d="style.shape" />
     </template>
   </svg>
 </template>
@@ -36,8 +37,8 @@ const CROSS = APART_SHAPE;
 <style>
 .ui-chart-marker {
   flex: none;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 1.25rem;
+  height: 1.25rem;
   vertical-align: middle;
 }
 
@@ -63,8 +64,11 @@ const CROSS = APART_SHAPE;
   stroke-width: 2;
 }
 
-.ui-chart-marker__shape--hollow {
-  fill: var(--app-surface);
+/* In the colour of the text, for the colour of a store can be that of the page. */
+.ui-chart-marker__mark {
+  fill: none;
+  stroke: var(--app-text);
+  stroke-width: 1.5;
 }
 
 .ui-chart-marker__cross {
@@ -76,12 +80,9 @@ const CROSS = APART_SHAPE;
 /* SVG keeps its colours in forced colours, the page behind it does not. */
 @media (forced-colors: active) {
   .ui-chart-marker__casing,
+  .ui-chart-marker__mark,
   .ui-chart-marker__cross {
     stroke: CanvasText;
-  }
-
-  .ui-chart-marker__shape--hollow {
-    fill: Canvas;
   }
 }
 </style>

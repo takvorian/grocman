@@ -1,12 +1,14 @@
 import { computed, onScopeDispose, readonly, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
-import { ErrorCode, isApiError, type ApiError } from '@/api';
+import { ErrorCode, isApiError, type ApiError, type UnitResponse } from '@/api';
 import { serverFieldMessage, type StoredFieldMessage, type StoredText } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { textKey, useText } from '@/shared/i18n';
+import type { ReferenceList } from '@/shared/record';
 import {
   defaultPeriod, firstDay, periodQuery, rangeProblems, type PricePeriod, type PriceRange,
 } from './pricePeriod';
 import { loadPriceHistory, type PriceHistory, type PriceHistoryEntry } from './pricesApi';
+import { arePricesTooSmall, findLargerUnit } from './priceUnit';
 import { CONVERSION_NOT_FOUND } from './productConversionsApi';
 import { loadSettings, type Product } from './productsApi';
 
@@ -19,7 +21,10 @@ export type PriceStore = NonNullable<PriceHistoryEntry['entry']['store']>;
 export type PriceHistoryField = 'from' | 'to' | 'unit';
 
 export interface PriceHistoryState {
-  /** What was read last, for the choices made then; `undefined` before the first answer and after a failure. */
+  /**
+   * What was read last, for the choices made then; `undefined` before the first answer, after a failure and while the
+   * period entered is none.
+   */
   readonly history: Readonly<ShallowRef<PriceHistory | undefined>>;
   /** The days it was asked for; an absent one is open. */
   readonly shownPeriod: Readonly<ShallowRef<{ from?: string | undefined; to?: string | undefined }>>;
@@ -27,7 +32,10 @@ export interface PriceHistoryState {
   /** `undefined` until the setting is read. */
   readonly period: Readonly<Ref<PricePeriod | undefined>>;
   readonly range: Readonly<Ref<Readonly<PriceRange>>>;
-  /** The id of the unit; `''`: the stock unit. */
+  /**
+   * The id of the unit; `''`: the stock unit. Until the user chooses one, prices too small to be told apart in the stock
+   * unit are shown in one 1,000 times as large, if there is one: decided once, with the first prices that count.
+   */
   readonly unitId: Readonly<Ref<string>>;
   /** The id of the store; `''`: all. */
   readonly storeId: Readonly<Ref<string>>;
@@ -50,7 +58,7 @@ export interface PriceHistoryState {
  * W04.9, FM-PR-6: the price history of a product with the choices that decide what is read. Chart, key figures and table
  * show this one answer, so they never tell different things.
  */
-export function usePriceHistory(product: () => Product): PriceHistoryState {
+export function usePriceHistory(product: () => Product, units: ReferenceList<UnitResponse>): PriceHistoryState {
   const format = useFormat();
   const { locale } = useText();
   const history = shallowRef<PriceHistory>();
@@ -60,6 +68,7 @@ export function usePriceHistory(product: () => Product): PriceHistoryState {
   const range = ref<PriceRange>({ from: '', to: '' });
   const unitId = ref('');
   const storeId = ref('');
+  let isUnitDecided = false;
   const stores = shallowRef<readonly PriceStore[]>([]);
   const refusal = shallowRef<{ error: ApiError; language: string }>();
   /** Of the settings; a reading of the history does not end it. */
@@ -80,13 +89,39 @@ export function usePriceHistory(product: () => Product): PriceHistoryState {
     stores.value = [...known.values()];
   }
 
+  /** The same history in a larger unit, if the prices need it; when there is none, or it fails, the stock unit stays. */
+  async function inLargerUnit(answer: PriceHistory, ask: (unit: string) => Promise<PriceHistory>, signal: AbortSignal):
+    Promise<PriceHistory | undefined> {
+    if (isUnitDecided || !arePricesTooSmall(answer)) {
+      return undefined;
+    }
+    try {
+      if (units.records.value === undefined) {
+        await units.load();
+      }
+      const larger = await findLargerUnit(units.records.value ?? [], answer.unit.id, signal);
+      return larger === undefined ? undefined : await ask(String(larger.id));
+    } catch (error) {
+      if (!isApiError(error)) {
+        throw error;
+      }
+      return undefined;
+    }
+  }
+
   async function read(chosen: PricePeriod, current: AbortController): Promise<void> {
     const language = locale.value;
     const today = format.today();
     try {
-      const answer = await loadPriceHistory(product().id, { ...periodQuery(chosen, range.value, today),
-        storeId: storeId.value === '' ? undefined : Number(storeId.value), unit: unitId.value || undefined }, current.signal);
+      const query = { ...periodQuery(chosen, range.value, today),
+        storeId: storeId.value === '' ? undefined : Number(storeId.value) };
+      const ask = (unit: string) => loadPriceHistory(product().id, { ...query, unit: unit || undefined }, current.signal);
+      const first = await ask(unitId.value);
+      const larger = await inLargerUnit(first, ask, current.signal);
+      const answer = larger ?? first;
       if (current === running) {
+        isUnitDecided ||= answer.statistics !== undefined;
+        unitId.value = larger === undefined ? unitId.value : String(larger.unit.id);
         nameStores(answer.entries);
         shownPeriod.value = { from: firstDay(chosen, range.value, today),
           to: chosen === 'CUSTOM' && range.value.to !== '' ? range.value.to : today };
@@ -112,6 +147,13 @@ export function usePriceHistory(product: () => Product): PriceHistoryState {
     if (period.value !== undefined) { // else `start` reads it in a moment
       running.abort();
       running = new AbortController();
+      if (!isRangeValid()) { // what was shown belongs to other days than the fields name
+        history.value = undefined;
+        refusal.value = undefined;
+        loading.value = false;
+        latest = Promise.resolve();
+        return latest;
+      }
       loading.value = true;
       latest = read(period.value, running);
     }
@@ -135,9 +177,7 @@ export function usePriceHistory(product: () => Product): PriceHistoryState {
 
   function change(set: () => void): void {
     set();
-    if (isRangeValid()) {
-      void load();
-    }
+    void load();
   }
 
   const fieldMessages = computed(() => {
@@ -171,6 +211,7 @@ export function usePriceHistory(product: () => Product): PriceHistoryState {
     }),
     chooseUnit: (id) => change(() => {
       unitId.value = id;
+      isUnitDecided = true;
     }),
     chooseStore: (id) => change(() => {
       storeId.value = id;

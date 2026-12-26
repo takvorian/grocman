@@ -3,17 +3,17 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTempla
 import { isHexColor } from './color';
 import { usePassedAttributes } from './passedAttributes';
 import {
-  APART_SHAPE, layOut, nearestPoint, seriesStyle, valueTicksOf, type ChartPeriod, type ChartSeries, type PlacedPoint,
+  APART_SHAPE, layOut, MARK_RADIUS, nearestPoint, seriesStyle, valueTicksOf, type ChartPeriod, type ChartSeries, type PlacedPoint,
 } from './timeChart';
 import UiChartMarker from './UiChartMarker.vue';
 
 /**
  * W04.9: values over calendar dates as lines, one per series, each with its colour, its marker shape and its dashes and
- * named in the legend, so that no line needs its colour to be told apart. A `marked` point has a hollow marker; a point
+ * named in the legend, so that no line needs its colour to be told apart. A `marked` point has a ring around its marker; a point
  * set `apart` is a cross beside the line and stands at the edge when it lies outside the range of the others. To
  * assistive technology the drawing is one picture (`label`, `description`): whoever uses the chart shows its values as
  * a table too and says so in the description. Pointing at a marker shows its `description`. Slot `legend`: further
- * entries (`<li>`), such as what a hollow marker means.
+ * entries (`<li>`), such as what a ring means.
  */
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
@@ -114,11 +114,12 @@ const CROSS = APART_SHAPE;
             <path v-if="placed.point.kind === 'apart'" class="ui-time-chart__cross" :d="CROSS" />
             <template v-else>
               <path class="ui-time-chart__casing" :d="seriesStyle(entry.styleIndex).shape" />
+              <circle v-if="placed.point.kind === 'marked'" class="ui-time-chart__mark" :r="MARK_RADIUS" />
               <path class="ui-time-chart__marker" :d="seriesStyle(entry.styleIndex).shape" />
             </template>
           </g>
         </g>
-        <circle v-if="shown !== undefined" class="ui-time-chart__pointed" :cx="shown.x" :cy="shown.y" r="9" />
+        <circle v-if="shown !== undefined" class="ui-time-chart__pointed" :cx="shown.x" :cy="shown.y" r="11" />
       </svg>
       <div v-if="shown !== undefined" class="ui-time-chart__tooltip" :style="tooltipStyle" aria-hidden="true">
         <span v-for="(text, index) in shown.point.description" :key="index">{{ text }}</span>
@@ -193,8 +194,11 @@ const CROSS = APART_SHAPE;
   stroke-width: 2;
 }
 
-.ui-time-chart__point--marked .ui-time-chart__marker {
-  fill: var(--app-surface);
+/* In the colour of the text, for the colour of a store can be that of the page. */
+.ui-time-chart__mark {
+  fill: none;
+  stroke: var(--app-text);
+  stroke-width: 1.5;
 }
 
 .ui-time-chart__cross {
@@ -248,12 +252,9 @@ const CROSS = APART_SHAPE;
   .ui-time-chart__grid,
   .ui-time-chart__tick,
   .ui-time-chart__casing,
+  .ui-time-chart__mark,
   .ui-time-chart__cross {
     stroke: CanvasText;
-  }
-
-  .ui-time-chart__point--marked .ui-time-chart__marker {
-    fill: Canvas;
   }
 
   .ui-time-chart__pointed {

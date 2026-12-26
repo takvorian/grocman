@@ -9,6 +9,9 @@ export type PriceHistory = PriceHistoryResponse;
 /** A price in the unit of the history, or without `price` when it does not convert into it. */
 export type PriceHistoryEntry = PriceHistoryEntryResponse;
 
+/** 422 (FM-PR-8): the product is a dish. */
+export const DISH_HAS_NO_PRICES = 'DISH_HAS_NO_PRICES';
+
 export interface PriceQuery {
   from?: string | undefined;
   to?: string | undefined;

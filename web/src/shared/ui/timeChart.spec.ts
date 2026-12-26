@@ -52,7 +52,17 @@ describe('the geometry of the line chart (W04.9)', () => {
     expect(ticksBetween('2026-05-01', '2026-05-01', 5)).toEqual(['2026-05-01']);
     expect(ticksBetween('2025-07-15', '2026-07-15', 5)).toEqual(['2025-10-01', '2026-01-01', '2026-04-01', '2026-07-01']);
     expect(ticksBetween('2016-07-15', '2026-07-15', 3)).toEqual(['2020-01-01', '2025-01-01']);
-    expect(ticksBetween('1900-01-01', '9999-12-31', 3).length).toBeGreaterThan(0);
+  });
+
+  it('W04.9: for every period the fields allow there is a tick, and never more than fit', () => {
+    const days = ['1900-01-01', '1999-12-31', '2024-02-29', '2025-07-15', '2026-05-01', '2026-06-30', '2027-01-02', '2031-08-09',
+      '2050-01-01', '2126-05-01', '2500-12-31', '5000-06-15', '9999-01-01', '9999-12-31'];
+    days.forEach((first, index) => days.slice(index).forEach((last) => [2, 3, 5, 8, 12].forEach((count) => {
+      const ticks = ticksBetween(first, last, count);
+      expect(ticks.length, `${first} to ${last}`).toBeLessThanOrEqual(count);
+      expect(ticks.length, `${first} to ${last}`).toBeGreaterThan(0);
+      expect(ticks.every((tick) => tick >= first && tick <= last), `${first} to ${last}`).toBe(true);
+    })));
   });
 
   it('W04.9: nothing to show has no axes, a single price stands in the middle', () => {
@@ -70,6 +80,12 @@ describe('the geometry of the line chart (W04.9)', () => {
     expect(placed?.line).toBe('50,100 100,0');
     expect(values.map(({ value }) => value)).toEqual([1, 1.2, 1.4, 1.6, 1.8, 2]);
     expect(dates[0]).toEqual({ date: '2026-01-01', x: 0 });
+  });
+
+  it('W04.9: a period that goes on after the last point leaves room for it', () => {
+    const { series: [placed] } = layOut([series('a', point('2026-01-11', 1), point('2026-01-21', 2))], AREA,
+      { from: '2026-01-01', to: '2026-02-10' }, TICKS);
+    expect(placed?.points.map(({ x }) => x)).toEqual([25, 50]);
   });
 
   it('FM-PR-4: a point set apart is on no line and does not stretch the axis: far off, it stands at the edge', () => {
