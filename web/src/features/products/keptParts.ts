@@ -1,9 +1,9 @@
 import type { MissingPart } from './followUps';
 
 /**
- * W05.5: what products still lack when the session ends between creating them and taking the rest over: kept in memory
- * for the user who created them, until they open the creation of a product again in this tab. Nobody else gets anything of
- * it.
+ * W05.5, W05.6: what products still lack when the session ends between creating them and taking the rest over, or when the
+ * dialog that names it closes: kept in memory for the user who created them, until the page below the dialog, or the
+ * creation of a product opened again in this tab, takes it. Nobody else gets anything of it.
  */
 const keptOf = new Map<number, readonly MissingPart[]>();
 

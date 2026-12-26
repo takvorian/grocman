@@ -8,8 +8,10 @@ import {
 } from '@/test/products/creationPage';
 import { chocolate, CHOCOLATE, GRAMS, JUICE, LOOKUP_PATH, UNKNOWN } from '@/test/products/lookupServer';
 import { button, check, choice, section, text } from '@/test/products/productPages';
+import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
 const scan = handScanner();
+const ENERGY = 'Energy (kcal)';
 const PICTURE = 'Take over the picture from Open Food Facts';
 const nothingFound = () => {
   expect(section('Barcode').queryByText(/found at Open Food Facts/)).toBeNull();
@@ -99,6 +101,73 @@ describe('what the search gave belongs to its barcode (W05.1, W05.3)', () => {
     expect(choice('Unit')).toHaveDisplayValue('Not specified');
   });
 
+  /** The nutrition values corrected and folded away again. */
+  async function correctEnergy(user: Awaited<ReturnType<typeof open>>['user'], energy: string) {
+    await user.click(button('Show nutrition values'));
+    await replace(user, text(ENERGY), energy);
+    await user.click(button('Hide nutrition values'));
+  }
+  const saved = async ({ user, router, server }: Awaited<ReturnType<typeof open>>) => {
+    const arrived = arrivalAt(router, '/products/100');
+    await user.click(button('Save'));
+    await arrived;
+    return await sent(created(server)[0]) as Record<string, unknown>;
+  };
+
+  it('W05.1, W05.2, FM-NU: corrected nutrition values go with their barcode; those of the other one are filled in', async () => {
+    const app = await openWithChocolate();
+    await correctEnergy(app.user, '110');
+    await searchFor(app.user, JUICE);
+    await valued(name, 'Apple juice');
+    expect(await saved(app)).toMatchObject({ name: 'Apple juice',
+      nutrition: { refAmount: 100, refUnitId: 3, energyKcal: 46, sugar: 10 } });
+    expect(app.state.products.at(-1)?.nutrition).toEqual({ refAmount: 100, refUnitId: 3, energyKcal: 46, sugar: 10 });
+    expect(app.lookup.sources).toEqual([{ productId: 100, code: JUICE }]);
+  });
+
+  it('W05.1, W05.2, FM-NU: nor do they stay beside a barcode that was not searched for', async () => {
+    const app = await openWithChocolate();
+    await correctEnergy(app.user, '110');
+    await replace(app.user, code(), JUICE);
+    await app.user.type(name(), 'Something else');
+    expect(await saved(app)).not.toHaveProperty('nutrition');
+    expect(app.lookup.sources).toEqual([]);
+  });
+
+  it('W05.1, W05.2: so do those entered for a barcode that was never searched for', async () => {
+    const { user } = await open();
+    await user.type(code(), UNKNOWN);
+    await correctEnergy(user, '110');
+    await replace(user, code(), JUICE);
+    await user.click(button('Show nutrition values'));
+    expect(text(ENERGY)).toHaveValue('');
+  });
+
+  it('W05.1, W05.2: corrected nutrition values come back with their barcode, an emptied one stays empty', async () => {
+    const { user } = await openWithChocolate();
+    await correctEnergy(user, '110');
+    await user.click(button('Show nutrition values'));
+    await user.clear(text('Fat (g)'));
+    await user.type(code(), '9');
+    expect(text(ENERGY)).toHaveValue('');
+    await user.type(code(), '{Backspace}');
+    expect(text(ENERGY)).toHaveValue('110');
+    expect(text('Fat (g)')).toHaveValue('');
+    expect(text('of which sugars (g)')).toHaveValue('57');
+  });
+
+  it('W05.1, W05.2: nutrition values entered before the barcode become those of the first one', async () => {
+    const { user } = await open();
+    await correctEnergy(user, '110');
+    await user.type(code(), UNKNOWN);
+    await user.click(button('Show nutrition values'));
+    expect(text(ENERGY)).toHaveValue('110');
+    await user.click(button('Search'));
+    await pageShows('No service knows this barcode.');
+    await replace(user, code(), JUICE);
+    expect(text(ENERGY)).toHaveValue('');
+  });
+
   it('W05.1: typing another barcode ends the search for the first; its answer changes nothing', async () => {
     const answers = holdAnswers('GET', `${LOOKUP_PATH}/${CHOCOLATE}`);
     const { user } = await open({ before: answers.before });
@@ -185,6 +254,87 @@ describe('what counts as entered by the user (W05.1)', () => {
     await settle();
     expect(text('of which sugars (g)')).toHaveValue('55');
     expect(text('Fat (g)')).toHaveValue('30');
+  });
+});
+
+describe('the defaults of a group the search chose (W05.2)', () => {
+  const days = () => text('Days after the purchase');
+
+  /** Location and shelf life came from the group, and the user has emptied both. */
+  async function openEmptied(options: Parameters<typeof openWithChocolate>[0] = {}) {
+    const app = await openWithChocolate(options);
+    expect(days()).toHaveValue('180');
+    await app.user.selectOptions(choice('Default location'), 'No location');
+    await app.user.clear(days());
+    return app;
+  }
+  const bothEmpty = async () => {
+    await settle();
+    expect(choice('Product group')).toHaveDisplayValue('Bread');
+    expect(choice('Default location')).toHaveDisplayValue('No location');
+    expect(days()).toHaveValue('');
+  };
+
+  it('W05.1, W05.2: a scan into the field of the barcode, which waits, changes no field', async () => {
+    const { user, router, server } = await openEmptied();
+    await user.click(code());
+    await scan(user, JUICE);
+    await pageShows(`Scanned: ${JUICE}.`);
+    expect(code()).toHaveValue(CHOCOLATE);
+    await bothEmpty();
+    await user.click(button('Forget ' + JUICE));
+    const arrived = arrivalAt(router, '/products/100');
+    await user.click(button('Save'));
+    await arrived;
+    const body = await sent(created(server)[0]);
+    expect(body).not.toHaveProperty('defaultLocationId');
+    expect(body).not.toHaveProperty('defaultDueDays');
+  });
+
+  it('W05.1, W05.2: nor does a typing error in the barcode that is put right', async () => {
+    const { user } = await openEmptied();
+    await user.type(code(), '9');
+    await settle();
+    expect(choice('Product group')).toHaveDisplayValue('No group');
+    await user.type(code(), '{Backspace}');
+    await bothEmpty();
+  });
+
+  it('W05.1, W05.2: defaults that were left as they are come back with the barcode, still marked', async () => {
+    const { user } = await openWithChocolate();
+    await user.type(code(), '9');
+    await waitFor(() => expect(days()).toHaveValue(''));
+    await user.type(code(), '{Backspace}');
+    await settle();
+    expect(days()).toHaveValue('180');
+    expect(days()).toHaveAccessibleDescription('✓ As for “Flour”');
+    expect(choice('Default location')).toHaveAccessibleDescription('✓ As for “Flour”');
+  });
+
+  it('W05.2: a typing error while they are still being read does not lose them', async () => {
+    const answers = holdAnswers('GET', PRODUCTS_PATH);
+    const { user } = await open({ before: answers.before });
+    await searchFor(user, CHOCOLATE);
+    await valued(name, 'Milk chocolate');
+    await user.type(code(), '9');
+    await settle();
+    await user.type(code(), '{Backspace}');
+    answers.open();
+    await valued(days, '180');
+  });
+
+  it('W05.2: another group, from another barcode or chosen by the user, gives its own once', async () => {
+    const { user } = await openEmptied({ arrange: (_state, _server, { known }) => {
+      known.set(JUICE, { ...chocolate(), name: 'Shake', productGroup: { id: 3, name: 'Dairy' } });
+    } });
+    await searchFor(user, JUICE);
+    await valued(name, 'Shake');
+    await valued(days, '7');
+    expect(days()).toHaveAccessibleDescription('✓ As for “Milk”');
+    await user.clear(days());
+    await user.selectOptions(choice('Product group'), 'Bread');
+    await valued(days, '180');
+    expect(days()).toHaveAccessibleDescription('✓ As for “Flour”');
   });
 });
 

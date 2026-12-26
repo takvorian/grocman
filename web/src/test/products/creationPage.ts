@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/vue';
-import { expect, vi } from 'vitest';
+import { expect } from 'vitest';
 import { settle } from '@/test/app';
-import { pageHas } from '@/test/events';
+import { appeared, pageHas } from '@/test/events';
 import type { FakeServer } from '@/test/fakeServer';
 import { plain, replace, type User } from '@/test/pageActions';
 import { CHOCOLATE, LOOKUP_PATH } from './lookupServer';
@@ -26,7 +26,8 @@ export async function open(options: ProductPageOptions = {}) {
     server.settings.push(...defaultSettings(1, 1));
     options.arrange?.(state, server, lookup);
   } });
-  await vi.waitFor(() => expect(optionsOf('Stock unit')).toContain('Gram'));
+  await appeared('.product-creation');
+  await pageHas(() => optionsOf('Stock unit').includes('Gram') || undefined);
   await settle();
   return app;
 }

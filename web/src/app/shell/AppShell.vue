@@ -97,6 +97,7 @@ function keepFocus(): void {
         :aria-busy="leaveWaitsForSave ? 'true' : undefined">
         <!-- W23.1: the tab bar of a tabbed section (settings) above the pages of its tabs. -->
         <AppSectionTabs />
+        <ProductCreationHost />
         <NoAccessView v-if="!permitted" />
         <!-- W00.7: a page belongs to its path: /users/5 → /users/6 mounts the page anew (the query does not). -->
         <RouterView v-else v-slot="{ Component, route: shown }">
@@ -104,7 +105,6 @@ function keepFocus(): void {
         </RouterView>
       </main>
     </div>
-    <ProductCreationHost />
   </div>
 </template>
 

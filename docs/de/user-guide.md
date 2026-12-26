@@ -72,9 +72,9 @@ Handscanner oder die Tastatur füllt.
   jederzeit abbrechen. Sie füllt nur Felder aus, die Sie nicht selbst ausgefüllt haben; jedes davon ist mit „Aus der
   Barcode-Suche“ gekennzeichnet und änderbar. Heißt eines Ihrer Lebensmittel ähnlich, kann der Barcode stattdessen dort
   ergänzt werden.
-- **Anderer Barcode.** Was die Suche ausgefüllt hat, gehört zu ihrem Barcode, ebenso der Inhalt der Packung und die
-  Auswahl des Bildes: Ändern oder leeren Sie den Barcode, verschwinden sie von der Seite. Was Sie sonst eingegeben
-  haben, bleibt. Berichtigen Sie den Barcode wieder, kommen sie zurück.
+- **Anderer Barcode.** Was die Suche ausgefüllt hat, gehört zu ihrem Barcode, ebenso die Auswahl des Bildes: Ändern oder
+  leeren Sie den Barcode, verschwinden sie von der Seite. Was Sie sonst eingegeben haben, bleibt, außer Inhalt und
+  Nährwerten, die zum Barcode gehören. Berichtigen Sie den Barcode wieder, kommt alles zurück, wie es war.
 - **Ohne Barcode.** Lassen Sie das Feld leer und machen Sie mit dem Namen weiter.
 - **Stammdaten.** Die Seite zeigt die wichtigsten Felder, „Alle Felder anzeigen“ die übrigen. Lagerorte und Haltbarkeit
   kommen vom zuletzt angelegten aktiven Lebensmittel derselben Gruppe (Gerichte zählen nicht), sonst aus den

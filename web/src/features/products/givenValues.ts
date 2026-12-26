@@ -25,7 +25,7 @@ export interface GivenValues<T extends object, R> {
   give(origin: Origin, blocks: readonly ValueBlock[]): string[];
   /** Takes back what an origin gave and the user left as it was, except at the paths `kept`; what went. */
   revoke(origin: Origin, kept?: readonly string[]): TakenBack[];
-  /** Empties fields, whoever filled them in; what went. */
+  /** Gives fields back what a new product has, whoever changed them; what went. */
   reset(paths: readonly string[]): TakenBack[];
   /** Puts back what was taken back, unless a field has got another value since. */
   restore(values: readonly TakenBack[]): void;
@@ -112,7 +112,8 @@ export function useGivenValues<T extends object, R>(inner: Form<T, R>, base: () 
       gone.forEach((path) => given.delete(path));
       return taken;
     },
-    reset: (paths) => paths.filter((path) => !isEmpty(valueAt(inner.values, path))).map(takeBack),
+    reset: (paths) => paths.filter((path) => !sameValues(valueAt(inner.values, path), valueAt(base(), path), NO_SETS))
+      .map(takeBack),
     restore(values) {
       for (const { path, value, entry } of values) {
         if (sameValues(valueAt(inner.values, path), valueAt(base(), path), NO_SETS)) {

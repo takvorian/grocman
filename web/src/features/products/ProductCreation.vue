@@ -48,7 +48,7 @@ const { t } = useText();
 const announcer = useAnnouncer();
 const request = useCreationRequest();
 const lookup = useBarcodeLookup((found) => suggested.prepare(found));
-const followUps = useFollowUps();
+const followUps = useFollowUps({ handsOver: () => props.called });
 
 const SAVE_KEYS = 'Control+Enter';
 const root = useTemplateRef<HTMLElement>('root');
@@ -61,6 +61,8 @@ const done = shallowRef<{ product: RecordRef; attached: string | undefined }>();
 /** Created by an attempt whose answer was lost, without what the user has entered since (W05.5). */
 const earlier = shallowRef<Earlier>();
 
+/** Set by a save that found such a product. */
+let hasFoundEarlier = false;
 /** Set when a save starts: what follows it. */
 let opensProduct = true;
 let takeover: Takeover | undefined;
@@ -84,11 +86,12 @@ const given = useGivenValues(plainForm, emptyValues);
 const { form } = given;
 const unitChoice = useRecordChoice(form, PACKAGE.unitId, choices.lists.units, () => undefined);
 useContentPair(form, PACKAGE.amount, PACKAGE.unitId);
-const latestOfGroup = useGroupDefaults(given, choices);
+const group = useGroupDefaults(given, choices);
 
 const code = computed(() => barcodeOf(form.values.barcodes[0].barcode));
 const suggestion = computed(() => lookup.answer.value?.suggestion);
-const barcodeBound = useBarcodeBound({ code: () => code.value, given, lookup, takePicture, search: () => void search() });
+const barcodeBound = useBarcodeBound({ code: () => code.value, given, group, lookup, takePicture,
+  search: () => void search() });
 
 const nutrition = computed(() => (given.originOf('nutrition.refUnitId') === 'lookup'
   && given.originOf('nutrition.refAmount') !== undefined ? suggestion.value?.nutrition : undefined));
@@ -97,7 +100,7 @@ provideFieldMarks({
   of(path) {
     switch (given.originOf(path)) {
       case 'lookup': return { hint: t('web.lookup.mark.lookup'), class: PREFILLED_FIELD_CLASS };
-      case 'group': return { hint: t('web.lookup.mark.group', [latestOfGroup.value?.name ?? '']), class: PREFILLED_FIELD_CLASS };
+      case 'group': return { hint: t('web.lookup.mark.group', [group.latest.value?.name ?? '']), class: PREFILLED_FIELD_CLASS };
       default: return {};
     }
   },
@@ -244,10 +247,14 @@ async function save(values: CreationForm): Promise<Product> {
   const created = await choices.saving(sendRequest(values));
   if (created.isEarlier) {
     earlier.value = created;
+    hasFoundEarlier = true;
     throw ApiError.aborted(); // the notice says it, not the form
   }
   if (opensProduct && created.takeover !== undefined) {
-    (await followUps.run(created.product, created.takeover, false)).forEach(noticeMissing);
+    const missing = await followUps.run(created.product, created.takeover, false);
+    if (!followUps.isInterrupted()) { // else they are kept for the user; the next one must not read them
+      missing.forEach(noticeMissing);
+    }
   }
   return created.product;
 }
@@ -278,11 +285,11 @@ async function submit(stays: boolean): Promise<void> {
   lookup.cancel();
   opensProduct = !stays;
   takeover = plannedTakeover();
-  earlier.value = undefined;
+  hasFoundEarlier = false;
   const planned = takeover;
   const product = await form.submit();
   if (product === undefined) {
-    if (earlier.value !== undefined) {
+    if (hasFoundEarlier && earlier.value !== undefined) {
       await goOnFromEarlier(earlier.value);
     } else if (form.errorsOf(PACKAGE.barcode).some((error) => error.code === BARCODE_NOT_UNIQUE) && lookup.answer.value?.product === undefined) {
       void lookup.search(code.value); // taken meanwhile: says by which product
@@ -298,6 +305,7 @@ async function submit(stays: boolean): Promise<void> {
   if (planned !== undefined) {
     void followUps.run(product, planned, true);
   }
+  earlier.value = undefined; // the input has become a product of its own
   done.value = { product: { id: product.id, name: product.name }, attached: undefined };
   await goOn();
 }

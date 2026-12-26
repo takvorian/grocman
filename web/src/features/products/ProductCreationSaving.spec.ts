@@ -1,10 +1,10 @@
 import { screen, waitFor } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
 import { settle } from '@/test/app';
-import { arrivalAt } from '@/test/events';
+import { appeared, arrivalAt } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
-import { holdAnswers, replace } from '@/test/pageActions';
+import { holdAnswers, replace, sent } from '@/test/pageActions';
 import {
   code, created, focused, handScanner, name, open, openWithChocolate, pageShows, searchFor, valued,
 } from '@/test/products/creationPage';
@@ -169,6 +169,100 @@ describe('a save whose answer is lost (W05.5)', () => {
     expect(name()).toHaveValue('Chocolate bar');
   });
 
+  it('W05.5: (d) the notice stays when what was entered is refused, until the product is opened or the input discarded', async () => {
+    const line = connection();
+    const { user, server } = await open({ before: line.before });
+    await user.type(name(), 'Barley');
+    line.is('stored');
+    await user.click(button('Save & next'));
+    await unreachable();
+    line.is('good');
+    await user.type(text('Description'), 'Pearled');
+    await user.click(button('Save & next'));
+    await pageShows('“Barley” has already been created by your earlier attempt to save.');
+    await user.click(button('Save & next'));
+    await waitFor(() => expect(name()).toHaveAccessibleDescription(/already used/));
+    expect(created(server)).toHaveLength(2);
+    expect(name()).toHaveFocus();
+    expect(screen.getByText(/“Barley” has already been created/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to “Barley”' })).toHaveAttribute('href', '/products/100');
+    await replace(user, name(), 'Pearl barley');
+    await user.click(button('Save & next'));
+    await pageShows('“Pearl barley” has been created.');
+    expect(screen.queryByText(/“Barley” has already been created/)).toBeNull();
+  });
+
+  it('W05.5: (d) the product of the earlier attempt gets the picture and origin of its own barcode', async () => {
+    const line = connection();
+    const { user, state, lookup } = await openWithChocolate({ before: line.before });
+    line.is('stored');
+    await user.click(button('Save & next'));
+    await unreachable();
+    line.is('good');
+    await searchFor(user, JUICE);
+    await valued(name, 'Apple juice');
+    await user.click(button('Save & next'));
+    await pageShows('“Milk chocolate” has already been created by your earlier attempt');
+    await waitFor(() => expect(lookup.sources).toEqual([{ productId: 100, code: CHOCOLATE }]));
+    await waitFor(() => expect(state.products.at(-1)?.pictureFileId).toBeDefined());
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('W05.5: the uncertainty ends with a definite answer: an equal product somebody creates later is not "created"', async () => {
+    const line = connection();
+    const { user, state } = await open({ before: line.before, arrange: olderRice });
+    await user.type(name(), 'Barley');
+    line.is('offline');
+    await user.click(button('Save & next'));
+    await unreachable();
+    line.is('good');
+    await replace(user, name(), 'Rice');
+    await user.click(button('Save & next'));
+    await waitFor(() => expect(name()).toHaveAccessibleDescription(/already used/));
+    state.products.push({ ...state.products[1]!, id: 60, name: 'Barley', defaultLocationId: 1,
+      productGroupId: undefined, defaultDueDays: undefined }); // what was sent first
+    await replace(user, name(), 'Barley');
+    await user.click(button('Save & next'));
+    await waitFor(() => expect(name()).toHaveAccessibleDescription(/already used/));
+    expect(screen.queryByText(/“Barley” has/)).toBeNull();
+  });
+
+  it('W05.5: a request that was still on its way when the page asked is found by the next save', async () => {
+    let arrives: (() => Response | Promise<Response>) | undefined;
+    const { user, server } = await open({ before: (fake) => {
+      const create = fake.handlerFor('POST', PRODUCTS_PATH);
+      fake.on('POST', PRODUCTS_PATH, (request) => {
+        if (arrives !== undefined) {
+          return create(request);
+        }
+        const late = request.clone();
+        arrives = () => create(late);
+        throw new TypeError('no connection');
+      });
+    } });
+    await user.type(name(), 'Barley');
+    await user.click(button('Save & next'));
+    await unreachable();
+    await arrives?.();
+    await user.click(button('Save & next'));
+    await pageShows('“Barley” has been created.');
+    expect(created(server)).toHaveLength(1);
+  });
+
+  it('W05.5, FM-NU-2: the reference the server adds to nutrition values does not make it another product', async () => {
+    const line = connection();
+    const { user, server, state } = await open({ before: line.before });
+    await user.type(name(), 'Barley');
+    await user.click(button('Show nutrition values'));
+    await user.type(text('Fat (g)'), '2');
+    line.is('lost');
+    await user.click(button('Save & next'));
+    await pageShows('“Barley” has been created.');
+    const body = await sent(created(server)[0]) as { nutrition: object };
+    expect(body.nutrition).toEqual({ fat: 2 });
+    expect(state.products.at(-1)?.nutrition).toEqual({ refAmount: 100, refUnitId: 1, fat: 2 });
+  });
+
   it('W05.5: a product is the one that was sent only with the same content of its barcode', async () => {
     const line = connection();
     const { user, server, state } = await openWithChocolate({ before: line.before });
@@ -206,6 +300,18 @@ describe('after "save & next" (W05.5)', () => {
     expect(name()).toHaveValue('');
     expect(name()).not.toHaveAttribute('aria-invalid', 'true');
     expect(screen.queryByText('Please fill in this field.')).toBeNull();
+  });
+
+  it('W05.5: nothing of the last products comes back with a barcode typed for the next one', async () => {
+    const { user } = await openWithChocolate();
+    await replace(user, code(), JUICE);
+    await user.type(name(), 'Mine');
+    await user.click(button('Save & next'));
+    await pageShows('“Mine” has been created.');
+    await focused(code);
+    await user.type(code(), CHOCOLATE);
+    expect(name()).toHaveValue('');
+    expect(screen.queryByText('✓ From the barcode search')).toBeNull();
   });
 
   it('W05.5: saving ends a search that still runs; its answer does not reach the next product', async () => {
@@ -331,10 +437,11 @@ describe('the session ends before picture and origin (W05.5)', () => {
       await pageShows(`Scanned: ${waiting.join(', ')}.`);
     }
     await app.user.click(button(action));
-    await app.user.type(await screen.findByLabelText('User name'), 'somebody');
+    await appeared('input[type="password"]');
+    await app.user.type(screen.getByLabelText('User name'), 'somebody');
     await app.user.type(screen.getByLabelText('Password'), 'something');
     await app.user.click(button('Sign in'));
-    await screen.findByRole('textbox', { name: 'Barcode' });
+    await appeared('.product-creation');
     await settle();
     return app;
   }
@@ -343,6 +450,7 @@ describe('the session ends before picture and origin (W05.5)', () => {
     const { user, state, lookup } = await signInAgain(action, me);
     await pageShows('“Milk chocolate” has been created, but without the picture: Your session had ended.');
     await pageShows('where its data come from could not be recorded: Your session had ended.');
+    expect(screen.getAllByText(/but without the picture/)).toHaveLength(1); // not in the notice area as well
     await user.click(screen.getAllByRole('button', { name: 'Try again' })[0]!);
     await waitFor(() => expect(lookup.sources).toEqual([{ productId: 100, code: CHOCOLATE }]));
     await user.click(await screen.findByRole('button', { name: 'Try again' }));
@@ -350,9 +458,11 @@ describe('the session ends before picture and origin (W05.5)', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
-  it('W05.5: another user is told nothing of it', async () => {
-    await signInAgain('Save & next', other);
+  it.each(['Save', 'Save & next'])('W05.5, H10: after "%s" another user is told nothing of it', async (action) => {
+    await signInAgain(action, other);
     expect(document.body).not.toHaveTextContent('Milk chocolate');
+    expect(document.body).not.toHaveTextContent('without the picture');
+    expect(document.body).not.toHaveTextContent('web.lookup.');
   });
 
   it('W05.5: nor of the barcodes that waited', async () => {

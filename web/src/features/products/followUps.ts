@@ -78,9 +78,10 @@ export function noticeMissing({ product, part, reason }: MissingPart): void {
 /**
  * W05.3, W05.5: picture and origin of a new product, requests of their own after it was created. The product stays
  * whatever becomes of them: a part that failed is said, and can be asked for again without creating anything twice, also
- * after signing in again when the session ended meanwhile.
+ * after signing in again when the session ended meanwhile. `handsOver`: what is still missing when this goes is kept for
+ * what comes after it (a dialog: the page below).
  */
-export function useFollowUps(): FollowUps {
+export function useFollowUps({ handsOver }: { handsOver: () => boolean }): FollowUps {
   const { locale } = useText();
   const active = shallowRef(0);
   const session = useSessionStore();
@@ -88,6 +89,7 @@ export function useFollowUps(): FollowUps {
   const missing = shallowRef<readonly MissingPart[]>(userId === undefined ? [] : takeKeptParts(userId));
   const completed = shallowRef<readonly CompletedPart[]>([]);
   let isGone = false;
+  let isHandedOver = false;
   let hasSessionEnded = false;
   const isInterrupted = (): boolean => hasSessionEnded || session.user?.id !== userId;
 
@@ -98,7 +100,8 @@ export function useFollowUps(): FollowUps {
   }
   onScopeDispose(() => {
     isGone = true;
-    if (isInterrupted()) {
+    isHandedOver = isInterrupted() || handsOver();
+    if (isHandedOver) {
       keep(missing.value);
     }
   });
@@ -145,6 +148,13 @@ export function useFollowUps(): FollowUps {
     }
   }
 
+  /** Unless it is offered elsewhere by now. */
+  function listAgain(part: MissingPart): void {
+    if (!isHandedOver) {
+      list([part]);
+    }
+  }
+
   function dismiss(part: CompletedPart): void {
     missing.value = missing.value.filter((entry) => entry !== part);
     completed.value = completed.value.filter((entry) => entry !== part);
@@ -178,7 +188,7 @@ export function useFollowUps(): FollowUps {
       if (again === undefined) {
         completed.value = [...completed.value, part];
       } else {
-        list([again]);
+        listAgain(again);
       }
     },
     dismiss,

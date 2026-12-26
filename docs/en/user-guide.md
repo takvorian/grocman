@@ -71,9 +71,9 @@ scanner or the keyboard enters it.
   are asked, and the page says what each of them answered. The search can be stopped at any time. It only fills in
   fields you have not filled in yourself; each of them is marked "From the barcode search" and can be changed. If one of
   your products has a similar name, the barcode can be added to it instead.
-- **Another barcode.** What the search filled in belongs to its barcode, and so do the content of the package and the
-  choice of the picture: change or clear the barcode, and they go from the page. What you entered elsewhere stays. Put
-  the barcode right again, and they come back.
+- **Another barcode.** What the search filled in belongs to its barcode, and so does the choice of the picture: change or
+  clear the barcode, and they go from the page. What you entered elsewhere stays, except content and nutrition values,
+  which belong to the barcode. Put the barcode right again, and everything comes back as it was.
 - **Without a barcode.** Leave the field empty and go on with the name.
 - **Master data.** The page shows the most important fields, "Show all fields" the others. Locations and shelf life come
   from the active food created last in the same group (dishes do not count), or else from the settings. What you enter

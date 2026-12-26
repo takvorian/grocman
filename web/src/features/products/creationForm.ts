@@ -85,13 +85,15 @@ export function suggestedValues({ name, brand, productGroup, content, nutrition 
 }
 
 const NUTRIENT_PATHS = NUTRIENTS.map(({ field }) => `nutrition.${field}`);
+/** The nutrition table: the values and what they refer to. */
+export const NUTRITION_PATHS: readonly string[] = ['nutrition.refAmount', 'nutrition.refUnitId', ...NUTRIENT_PATHS];
 
 /** What a suggestion can fill in, in the order of the page, with the fields of each. */
 const SUGGESTED_PARTS: readonly { label: TextKey; paths: readonly string[] }[] = [
   { label: textKey('web.products.name'), paths: ['name'] },
   { label: textKey('web.products.group'), paths: ['productGroupId'] },
   { label: textKey('web.products.description'), paths: ['description'] },
-  { label: textKey('web.products.nutrition.title'), paths: ['nutrition.refAmount', 'nutrition.refUnitId', ...NUTRIENT_PATHS] },
+  { label: textKey('web.products.nutrition.title'), paths: NUTRITION_PATHS },
   { label: textKey('web.products.barcodes.content'), paths: [PACKAGE.amount, PACKAGE.unitId] },
 ];
 
