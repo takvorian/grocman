@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
 import type { FakeServer } from '@/test/fakeServer';
-import { appeared, pageHas } from '@/test/events';
+import { appeared, attributeSet, pageHas } from '@/test/events';
 import { answerDeletion, chooseAction, holdAnswers, plain, replace, rowsOf, sent, type User } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, listPart, READER, renderProduct, type ProductPageOptions,
@@ -398,7 +398,7 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
     await settle();
     state.barcodes.push({ id: 90, version: 0, productId: 3, barcode: '4000000000099' });
     await save();
-    await vi.waitFor(() => expect(code).toBeInvalid());
+    await attributeSet(code, 'aria-invalid', 'true'); // the answer takes as long as it takes: wait for the mark itself
     expect(await within(element).findByRole('link', { name: 'Go to “Cheese”' })).toBeInTheDocument();
     await replace(user, code, '4000000000098');
     expect(within(element).queryByRole('link', { name: 'Go to “Cheese”' })).not.toBeInTheDocument();
