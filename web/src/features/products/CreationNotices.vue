@@ -58,7 +58,8 @@ const hasNotices = computed(() => props.done !== undefined || props.earlier !== 
     <UiMessage v-if="earlier !== undefined">
       <span :id="EARLIER_NOTICE_ID" class="creation-notices__row" tabindex="-1">
         <span>{{ t('web.lookup.earlier.text', [earlier.name]) }}</span>
-        <UiButton v-if="called" :label="t('web.lookup.use', [earlier.name])" @click="emit('use', earlier)" />
+        <UiButton v-if="called" :label="t('web.lookup.use', [earlier.name])" :blocked="busy"
+          @click="emit('use', earlier)" />
         <template v-else>
           <RouterLink :to="{ name: ProductsRoute.DETAIL, params: { id: earlier.id } }">
             {{ t('web.products.barcodes.toOwner', [earlier.name]) }}
