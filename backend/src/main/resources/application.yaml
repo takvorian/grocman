@@ -35,6 +35,8 @@ spring:
       hibernate.order_updates: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+    # Liquibase would ask config.liquibase.com at every start whether to send usage data.
+    analytics-enabled: false
   # API-C-1: BigDecimal as plain JSON number, unknown properties rejected. Dates (YYYY-MM-DD) and instants (ISO 8601)
   # are Jackson 3 defaults.
   jackson:
