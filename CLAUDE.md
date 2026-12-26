@@ -634,6 +634,15 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   a lost answer a product counts as created only if the server has it with every value sent (`creationRequest.ts`).
   Picture and origin are requests after the product (`followUps.ts`): what is missing is named and can be tried again,
   by the same user only. Scans go through `scannerInput`; Enter never saves.
+- The price tab (W04.9, D46, `features/products/PriceHistory.vue`): chart, key figures and table show one answer of
+  `getProductPriceHistory` (`usePriceHistory`); nothing is calculated from prices in the client, and the request always
+  names a first day ("everything" is 1900-01-01). Prices too small to tell apart (any shown price above 0 and below
+  0.10) are read once per opening in the unit 1,000 times as large (`priceUnit.ts`); the user's choice of unit always
+  wins. Values over time are drawn only with `UiTimeChart` (`@/shared/ui`, geometry in `timeChart.ts`): each series has
+  a fixed `styleIndex` (marker shape and dashes besides its colour) that does not depend on filters, a mark that must
+  show on any colour is drawn in the text colour, and the page shows the same values as a table and says so in
+  `description`. A table that is the text version of something else on the page sets `rememberFilters: false` in
+  `useListView` (sort, page size and columns are still remembered) and says when it is filtered.
 - How to build an edit page: load the resource in `onMounted` from the route parameter through `useRoutedRecord({
   reload, onGone })` (`@/shared/form`: `record.load(() => call(api.getX(…)))`, `record.guard(…)` in `save`,
   `record.run(…)` for other actions on the record) and show `<RecordUnavailable v-if="record.unavailable.value" :record
