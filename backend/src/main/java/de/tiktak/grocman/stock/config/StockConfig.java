@@ -6,14 +6,9 @@ import de.tiktak.grocman.stock.persistence.StockBookingRepository;
 import de.tiktak.grocman.stock.persistence.StockEntryRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
-/**
- * What the stock uses of the master data (FM-P-8, W08): a used record is deactivated instead of deleted. Scheduling is
- * for {@code IdempotencyCleanUp}.
- */
+/** What the stock uses of the master data (FM-P-8, W08): a used record is deactivated instead of deleted. */
 @Configuration(proxyBeanMethods = false)
-@EnableScheduling
 public class StockConfig {
 
     @Bean

@@ -38,7 +38,6 @@ public class UnitService {
     private static final Map<String, String> SORT_ALIASES = Map.of(NAME_FIELD, "normalizedName", NAME_PLURAL_FIELD,
             "normalizedNamePlural", ABBREVIATION_FIELD, "normalizedAbbreviation");
 
-
     private final UnitRepository units;
     private final RecordUses usages;
 
