@@ -4,6 +4,7 @@ import { useReading } from '@/shared/composables/useReading';
 import { useFormat } from '@/shared/format';
 import { enumKey, useText } from '@/shared/i18n';
 import { ReferenceFailure } from '@/shared/record';
+import { UiExternalLink } from '@/shared/ui';
 import { loadLookupSources, recordedSources, type LookupSource } from './lookupApi';
 import type { Product } from './productsApi';
 
@@ -19,12 +20,12 @@ const placeId = useId();
 
 const sources = useReading((signal) => loadLookupSources(props.product.id, signal));
 const content = computed(() => sources.value.value ?? []);
-/** Taking or removing a picture changes the product and what comes from a service. */
 /** The place stays after a failure: it takes the focus from "try again", also when there is nothing to show. */
 const hasFailed = ref(false);
 watch(sources.failed, (failed) => {
   hasFailed.value ||= failed;
 });
+/** Taking or removing a picture changes the product and what comes from a service. */
 watch([() => props.product.version, recordedSources], () => void sources.load(), { immediate: true });
 
 const licenceText = ({ part, licence }: LookupSource): string => (part === 'PICTURE'
@@ -41,10 +42,9 @@ const licenceText = ({ part, licence }: LookupSource): string => (part === 'PICT
       <li v-for="source in content" :key="`${source.barcode}-${source.part}`">
         <span>{{ t('web.products.sources.entry', [t(enumKey('LookupPart', source.part)), source.service,
           format.dateTime(source.takenAt), source.barcode]) }}</span>
-        <a v-if="source.productAddress !== undefined" :href="source.productAddress" target="_blank"
-          rel="noopener noreferrer">{{ t('web.lookup.source.page', [source.service]) }}</a>
-        <a v-if="source.licence !== undefined" :href="source.licence.address" target="_blank" rel="noopener noreferrer">{{
-          licenceText(source) }}</a>
+        <UiExternalLink v-if="source.productAddress !== undefined" :address="source.productAddress">{{
+          t('web.lookup.source.page', [source.service]) }}</UiExternalLink>
+        <UiExternalLink v-if="source.licence !== undefined" :address="source.licence.address">{{ licenceText(source) }}</UiExternalLink>
       </li>
     </ul>
   </section>

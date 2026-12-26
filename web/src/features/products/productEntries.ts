@@ -1,7 +1,7 @@
 import type { ShallowRef } from 'vue';
 import { useReading } from '@/shared/composables/useReading';
-import { countBarcodes } from './barcodesApi';
 import { countTransitions } from '@/shared/transitions/transitions';
+import { countBarcodes } from './barcodesApi';
 import { countConversions } from './productConversionsApi';
 
 /** W04.1: how many entries the tabs of a product have; `undefined` while unknown: the tab then shows no number. */
