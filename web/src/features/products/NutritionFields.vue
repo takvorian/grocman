@@ -4,6 +4,7 @@ import type { Form } from '@/shared/form';
 import { useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
 import { UiDecimalField } from '@/shared/ui';
+import { useMarkedFields } from './givenValues';
 import { AMOUNT } from './limits';
 import NutritionWarnings from './NutritionWarnings.vue';
 import type { ProductChoices } from './productChoices';
@@ -18,6 +19,7 @@ import ReferenceSelect from './ReferenceSelect.vue';
 const props = defineProps<{ form: Form<ProductForm, Product>; choices: ProductChoices; product?: Product }>();
 const { t } = useText();
 const format = useFormat();
+const { bind } = useMarkedFields(() => props.form);
 
 const saved = computed(() => props.product?.nutrition);
 const energyHint = computed(() => {
@@ -38,13 +40,16 @@ const warnings = computed(() => {
 function pathOf(field: (typeof NUTRIENTS)[number]['field']): string {
   return `nutrition.${field}`;
 }
+
+const hintOf = (field: (typeof NUTRIENTS)[number]['field']): string | undefined =>
+  (field === 'energyKcal' ? energyHint.value : undefined);
 </script>
 
 <template>
   <NutritionWarnings :warnings="warnings" />
   <p class="nutrition__note">{{ t('web.products.nutrition.note') }}</p>
   <div class="nutrition__grid">
-    <UiDecimalField v-bind="form.bind('nutrition.refAmount')" :label="t('web.products.nutrition.refAmount')"
+    <UiDecimalField v-bind="bind('nutrition.refAmount')" :label="t('web.products.nutrition.refAmount')"
       :fraction-digits="AMOUNT.fractionDigits" :min="0" />
     <div>
       <ReferenceSelect :form="form" :choices="choices" name="nutrition.refUnitId"
@@ -52,9 +57,8 @@ function pathOf(field: (typeof NUTRIENTS)[number]['field']): string {
     </div>
   </div>
   <div class="nutrition__grid">
-    <UiDecimalField v-for="{ field, label } in NUTRIENTS" :key="field" v-bind="form.bind(pathOf(field))"
-      :label="t(label)" :fraction-digits="AMOUNT.fractionDigits" :min="0"
-      :hint="field === 'energyKcal' ? energyHint : undefined" />
+    <UiDecimalField v-for="{ field, label } in NUTRIENTS" :key="field" v-bind="bind(pathOf(field), hintOf(field))"
+      :label="t(label)" :fraction-digits="AMOUNT.fractionDigits" :min="0" />
   </div>
 </template>
 

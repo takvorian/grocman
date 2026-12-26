@@ -8,6 +8,9 @@ const WHITE_SPACE = /[\p{Zs}\t\n\v\f\r]+/gu;
 /** Printable ASCII with a letter or digit, without the characters that do not arrive safely in the path of an address. */
 const BARCODE = /^(?=.*[0-9A-Za-z])(?!.*[/\\;%])[!-~]+$/;
 
+const GTIN = /^\d{12,14}$/;
+const GTIN_LENGTH = 14;
+
 /** Codes on the labels this application and Grocy print; they name a record, not a package. */
 const OWN_LABEL = /^(grocman|grcy):/i;
 
@@ -15,6 +18,14 @@ const OWN_LABEL = /^(grocman|grcy):/i;
 export function barcodeOf(text: string): string {
   return text.replaceAll(WHITE_SPACE, '');
 }
+
+/** Two codes with the same key are the same barcode (backend `BarcodeCodes.key`): case is ignored, a GTIN has 14 digits. */
+export function barcodeKey(text: string): string {
+  const code = barcodeOf(text);
+  return GTIN.test(code) ? code.padStart(GTIN_LENGTH, '0') : code.toUpperCase();
+}
+
+export const isSameBarcode = (left: string, right: string): boolean => barcodeKey(left) === barcodeKey(right);
 
 /** Whether a code (`barcodeOf`) can be a barcode: only such a one may stand in the path of a request. */
 export function isBarcode(code: string): boolean {

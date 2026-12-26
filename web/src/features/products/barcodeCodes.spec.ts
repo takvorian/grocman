@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barcodeOf, isBarcode, validBarcode } from './barcodeCodes';
+import { barcodeOf, isBarcode, isSameBarcode, validBarcode } from './barcodeCodes';
 
 describe('the codes of packages (FM-P-4, D40 (a))', () => {
   it('FM-P-4: white space is no part of a code, wherever it stands', () => {
@@ -21,6 +21,13 @@ describe('the codes of packages (FM-P-4, D40 (a))', () => {
   it.each(['grocman:p:1', 'GRCY:p:1:x'])('FM-P-4, D40: %s is the code of a printed label, no barcode', (code) => {
     expect(isBarcode(code)).toBe(false);
     expect(validBarcode(code, { values: {} })).toMatchObject({ code: 'BARCODE_IS_LABEL' });
+  });
+
+  it.each([
+    ['milk-2', 'MILK-2', true], ['012345678905', '0012345678905', true], ['0012345678905', '00012345678905', true],
+    ['01234567', '1234567', false], ['4001234567893', '4001234567894', false], [' 400 123', '400123', true],
+  ])('FM-P-4: %s and %s: the same barcode? %s', (left, right, same) => {
+    expect(isSameBarcode(left, right)).toBe(same);
   });
 
   it('an empty field is not an invalid code', () => {

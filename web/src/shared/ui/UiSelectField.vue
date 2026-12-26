@@ -16,13 +16,18 @@ const props = withDefaults(defineProps<{
   options: readonly ChoiceOption[];
   placeholder?: string;
   errors?: readonly FieldMessage[];
+  /** A hint below the field, read with it (like UiTextField). */
+  hint?: string;
   required?: boolean;
   disabled?: boolean;
-}>(), { placeholder: undefined, errors: () => [], required: false, disabled: false });
+}>(), { placeholder: undefined, errors: () => [], hint: undefined, required: false, disabled: false });
 const emit = defineEmits<{ blur: [] }>();
 const value = defineModel<string>({ required: true });
 const errorsId = computed(() => `${props.id}-errors`);
+const hintId = computed(() => `${props.id}-hint`);
 const invalid = computed(() => props.errors.length > 0);
+const describedBy = computed(() => [props.hint === undefined ? undefined : hintId.value,
+  invalid.value ? errorsId.value : undefined].filter((id) => id !== undefined).join(' ') || undefined);
 const passed = usePassedAttributes();
 </script>
 
@@ -38,7 +43,7 @@ const passed = usePassedAttributes();
       :required="props.required"
       :disabled="props.disabled"
       :aria-invalid="invalid ? 'true' : undefined"
-      :aria-describedby="invalid ? errorsId : undefined"
+      :aria-describedby="describedBy"
       @blur="emit('blur')"
     >
       <option v-if="props.placeholder !== undefined" value="">{{ props.placeholder }}</option>
@@ -46,6 +51,7 @@ const passed = usePassedAttributes();
         {{ option.label }}
       </option>
     </select>
+    <small v-if="props.hint !== undefined" :id="hintId" class="ui-field-hint">{{ props.hint }}</small>
     <FieldErrors :id="errorsId" :errors="props.errors" />
   </div>
 </template>

@@ -26,6 +26,8 @@ describe('a new product (FM-P-1, W04.2)', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('New product');
     await vi.waitFor(() => expect(choice('Stock unit')).toHaveDisplayValue('Kilogram'));
     expect(choice('Default location')).toHaveDisplayValue('Pantry');
+    expect(screen.queryByRole('checkbox', { name: 'Active' })).toBeNull();
+    await user.click(button('Show all fields'));
     expect(check('Active')).toBeChecked();
     expect(check('Can be frozen')).toBeChecked();
     expect(screen.queryByLabelText('Upload a picture')).toBeNull();
@@ -33,7 +35,7 @@ describe('a new product (FM-P-1, W04.2)', () => {
     await user.type(text('Name'), 'Rice');
     await user.selectOptions(choice('Default location'), 'No location');
     const arrived = arrivalAt(router, '/products/100');
-    await user.click(button('Create'));
+    await user.click(button('Save'));
     await arrived;
     await screen.findByRole('heading', { level: 1, name: 'Rice' });
     expect(await posted()).toEqual({ name: 'Rice', kind: 'FOOD', keyIds: [], active: true, stockTracked: true,
@@ -49,7 +51,7 @@ describe('a new product (FM-P-1, W04.2)', () => {
     expect(choice('Stock unit')).toHaveDisplayValue('Please choose');
     expect(choice('Default location')).toHaveDisplayValue('No location');
     await user.type(text('Name'), 'Rice');
-    await user.click(button('Create'));
+    await user.click(button('Save'));
     await vi.waitFor(() => expect(choice('Stock unit')).toHaveFocus());
     expect(choice('Stock unit')).toHaveAttribute('aria-invalid', 'true');
     expect(server.requestsTo('POST', PRODUCTS_PATH)).toHaveLength(0);
@@ -84,11 +86,11 @@ describe('a new product (FM-P-1, W04.2)', () => {
       await vi.waitFor(() => expect(choice(label)).toHaveDisplayValue(record));
       await user.type(text('Name'), 'Rice');
       deactivate(state);
-      await user.click(button('Create'));
+      await user.click(button('Save'));
       await vi.waitFor(() => expect(choice(label)).toHaveDisplayValue(`${record} (inactive)`));
       await vi.waitFor(() => expect(choice(label)).toHaveAccessibleDescription(/no longer available/));
       await settle();
-      await user.click(button('Create'));
+      await user.click(button('Save'));
       await settle();
       expect(choice(label)).toHaveAttribute('aria-invalid', 'true');
       expect(choice(label)).toHaveFocus();
@@ -118,7 +120,7 @@ describe('a new product (FM-P-1, W04.2)', () => {
     const { user } = await renderNew(withDefaults(1, 0));
     await user.type(text('Name'), 'milk');
     await user.type(text('Description'), 'Fresh');
-    await user.click(button('Create'));
+    await user.click(button('Save'));
     await vi.waitFor(() => expect(text('Name')).toHaveAccessibleDescription(/This name is already used/));
     expect(text('Description')).toHaveValue('Fresh');
     expect(text('Name')).toHaveFocus();

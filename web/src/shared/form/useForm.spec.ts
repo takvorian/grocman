@@ -213,6 +213,8 @@ describe('form building block (W00.7)', () => {
     expect(await screen.findByText('The internal code is invalid.')).toBeInTheDocument();
     server.on('PATCH', ITEM_PATH, () => new Response('<html>proxy</html>', { status: 502 }));
     await user.type(field('Note'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('The server could not process this. Your input is kept; please try again.')).toBeInTheDocument();
     server.on('PATCH', ITEM_PATH, () => jsonResponse({ type: 'about:blank', status: 422, code: 'RULE', detail:
       'Not possible now.', instance: '/x' }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } }));
     await user.click(screen.getByRole('button', { name: 'Save' }));

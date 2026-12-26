@@ -39,7 +39,7 @@ export function deleteBarcode(productId: number, id: number, headers: Record<str
 }
 
 /** The product that has a code (`isBarcode`; the client percent-encodes it); `undefined` when none has. */
-export async function findBarcode(code: string, signal: AbortSignal): Promise<BarcodeOwner | undefined> {
+export async function findBarcode(code: string, signal?: AbortSignal): Promise<BarcodeOwner | undefined> {
   try {
     return await call(api.findBarcode({ path: { code }, signal }));
   } catch (error) {

@@ -10,6 +10,7 @@ import { AppLogo, UiButton, UiDrawer } from '@/shared/ui';
 import AppHeader from './AppHeader.vue';
 import AppNavigation from './AppNavigation.vue';
 import AppSectionTabs from './AppSectionTabs.vue';
+import ProductCreationHost from './ProductCreationHost.vue';
 
 /**
  * W00.1: navigation on the left, header, content. Below 1,024 px the navigation moves into a drawer opened from the
@@ -96,6 +97,7 @@ function keepFocus(): void {
         :aria-busy="leaveWaitsForSave ? 'true' : undefined">
         <!-- W23.1: the tab bar of a tabbed section (settings) above the pages of its tabs. -->
         <AppSectionTabs />
+        <ProductCreationHost />
         <NoAccessView v-if="!permitted" />
         <!-- W00.7: a page belongs to its path: /users/5 → /users/6 mounts the page anew (the query does not). -->
         <RouterView v-else v-slot="{ Component, route: shown }">
