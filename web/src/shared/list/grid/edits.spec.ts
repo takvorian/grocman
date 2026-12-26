@@ -232,6 +232,25 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
       expect([edits.stateOf(ROW).valueOf('quantity'), conflicts()]).toEqual(['5', ['quantity']]);
     });
 
+    it('W06.4, D43 f: also for an earlier input that an undo brings back afterwards', () => {
+      const { edits, set } = table();
+      set('quantity', '5');
+      set('quantity', '7');
+      edits.rebase([theirs(1, '9')]);
+      edits.rebase([theirs(2, '1')]);
+      edits.undo();
+      expect([edits.stateOf(ROW).valueOf('quantity'), [...edits.stateOf(ROW).conflicts]]).toEqual(['5', ['quantity']]);
+    });
+
+    it('W06.4, D43 f: also when their value came while the editor of the cell was open', () => {
+      const { edits } = table();
+      edits.rebase([theirs(1, '9')]);
+      edits.set([{ row: theirs(1, '9'), column: 'quantity', value: '5', seen: ROW }]);
+      expect([...edits.stateOf(ROW).conflicts]).toEqual(['quantity']);
+      edits.rebase([theirs(2, '1')]);
+      expect([...edits.stateOf(ROW).conflicts]).toEqual(['quantity']);
+    });
+
     it('W06.4, D43 f, D35: also in a cell that a change of the user empties', () => {
       const { edits, set } = table();
       set('active', false);

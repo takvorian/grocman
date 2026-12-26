@@ -99,6 +99,8 @@ describe('rather no barcode than a wrong one (W04.4, W05.1, W27.1, FM-P-4)', () 
   });
 
   it('FM-P-4: the shortest code, a Code 128 of two characters, is read', () => {
+    // The bars of a row are counted with the light margin on each side, which every format demands: these 31 count as 33, so
+    // `MIN_BARS` 31, 32 and 33 behave alike, and what this test guards is the real boundary, 34.
     expect(readCodes(barsPicture(code128('AB')))).toEqual(['AB']);
   });
 
