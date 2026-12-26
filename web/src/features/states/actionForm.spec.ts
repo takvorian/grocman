@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ACTION_ICON_NAMES, actionBody } from './actionForm';
+import { ACTION_ICON_NAMES } from '@/shared/transitions';
+import { actionBody } from './actionForm';
 
 interface Contract {
   components: { schemas: { ActionResponse: { properties: { icon: { enum: string[] } } } } };

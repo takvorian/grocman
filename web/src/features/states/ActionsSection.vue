@@ -7,9 +7,10 @@ import {
   ListAndPanel, PageNote, RecordLink, RecordMessage, RecordSection, useChosenRecord, useRecordActions,
   useRecordSection, type RecordPanelHandle, type ReferenceList,
 } from '@/shared/record';
+import { ACTION_ICON_NAMES } from '@/shared/transitions';
 import { UiButton, UiIcon } from '@/shared/ui';
 import ActionCreateDialog from './ActionCreateDialog.vue';
-import { ACTION_ICON_NAMES, actionBody, actionValues } from './actionForm';
+import { actionBody, actionValues } from './actionForm';
 import ActionPanel from './ActionPanel.vue';
 import { proposedStateNow, useStateLabel } from './offeredStates';
 import ProposedState from './ProposedState.vue';
@@ -22,6 +23,8 @@ const props = defineProps<{
   states: ReferenceList<State>;
   /** Counts the changes of the states: the actions name them, so they are read again. */
   statesRevision: number;
+  /** Counts the changes of the state changes (W09.2): they use the actions. */
+  usesRevision: number;
 }>();
 /** `changed`: they count as uses of the states. `statesOutdated`: the server knows newer states than the page. */
 const emit = defineEmits<{ changed: []; statesOutdated: [] }>();
@@ -89,7 +92,7 @@ const list = useListView({
     signal, headers: listHeaders(query),
   })),
 });
-watch(() => props.statesRevision, () => list.reload());
+watch(() => [props.statesRevision, props.usesRevision], () => list.reload());
 </script>
 
 <template>
@@ -120,7 +123,7 @@ watch(() => props.statesRevision, () => list.reload());
       </template>
       <template #panel>
         <ActionPanel v-if="chosen.param.value !== undefined" :key="chosen.param.value" ref="panel"
-          :id-param="chosen.param.value" :can-write="canWrite" :states="states" :revision="revision"
+          :id-param="chosen.param.value" :can-write="canWrite" :states="states" :revision="revision + usesRevision"
           :changes="section.changes" :chosen-here="chosen.chosenHere.value" @changed="section.refresh()"
           @states-outdated="emit('statesOutdated')" />
         <PageNote v-else placeholder>{{ canWrite ? t('web.states.action.choose')

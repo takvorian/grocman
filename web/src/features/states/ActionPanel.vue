@@ -5,10 +5,11 @@ import { enumKey, useText } from '@/shared/i18n';
 import {
   RecordPanel, useRecordPanel, type RecordPanelProps, type RecordPanelState, type ReferenceList,
 } from '@/shared/record';
+import { ACTION_ICON_NAMES } from '@/shared/transitions';
 import { UiIcon } from '@/shared/ui';
 import ActionFields from './ActionFields.vue';
 import {
-  ACTION_ICON_NAMES, actionBody, actionRules, actionValues, NEW_ACTION, savingAction, type ActionForm,
+  actionBody, actionRules, actionValues, NEW_ACTION, savingAction, type ActionForm,
 } from './actionForm';
 import { useOfferedStates, type OfferedState } from './offeredStates';
 import ProposedState from './ProposedState.vue';
