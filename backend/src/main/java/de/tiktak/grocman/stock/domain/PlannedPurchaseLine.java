@@ -26,7 +26,7 @@ record PlannedPurchaseLine(Product product, @Nullable ProductBarcode barcode, @N
         return amount != null && unit != null;
     }
 
-    PlannedPurchaseLine withStockAmount(BigDecimal converted) {
+    PlannedPurchaseLine withStockAmount(@Nullable BigDecimal converted) {
         return new PlannedPurchaseLine(product, barcode, amount, unit, converted, location, dueDate, chillFrom,
                 purchasedOn, price, store, openedOn, containerType, tareWeight, note);
     }

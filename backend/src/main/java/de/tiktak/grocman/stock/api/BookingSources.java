@@ -6,8 +6,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * The source of a booking request (FM-BK-1). A web session is {@code WEB} and an access token {@code API}, whatever the
- * client says; only a token request may say that it comes from the app.
+ * The source of a booking request (FM-BK-1): {@code WEB} for a web session and {@code API} for an access token, never
+ * taken from the body. A header only distinguishes the app from scripts among the tokens; any token may send it, so
+ * nothing but the display may depend on it.
  */
 @Component
 public class BookingSources {

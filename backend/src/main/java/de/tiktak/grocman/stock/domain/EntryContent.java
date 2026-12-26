@@ -65,15 +65,18 @@ public record EntryContent(
 
     /**
      * What a reversal makes of an entry that now has this content (FM-BK-3): the content before the booking. The
-     * container type and the tare can be changed without a booking (FM-S-2); where the booking left them alone, such
-     * a change stays.
+     * container type and the tare can be changed without a booking (FM-S-2); where the booking left both alone, such a
+     * change stays, and where it changed one of them, both come back.
      *
      * @param before the content before the booking that is reversed
      * @param after the content after it
      */
     EntryContent restored(EntryContent before, EntryContent after) {
-        return before.withContainer(
-                Objects.equals(before.containerType, after.containerType) ? containerType : before.containerType,
-                Objects.equals(before.tareWeight, after.tareWeight) ? tareWeight : before.tareWeight);
+        return before.hasContainerOf(after) ? before.withContainer(containerType, tareWeight) : before;
+    }
+
+    /** Container type and tare belong together: a tare is one of its container (FM-CT-2). */
+    private boolean hasContainerOf(EntryContent other) {
+        return Objects.equals(containerType, other.containerType) && Objects.equals(tareWeight, other.tareWeight);
     }
 }

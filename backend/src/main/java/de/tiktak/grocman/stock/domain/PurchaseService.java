@@ -51,8 +51,6 @@ public class PurchaseService {
      * locked already).
      *
      * @throws de.tiktak.grocman.common.error.ValidationException 400 with every violated rule
-     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code CONVERSION_NOT_FOUND},
-     *     {@code CONVERSION_OUT_OF_RANGE}
      * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION}
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)

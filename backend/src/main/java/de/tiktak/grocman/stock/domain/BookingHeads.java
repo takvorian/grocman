@@ -8,6 +8,7 @@ import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingTypeService;
 import de.tiktak.grocman.key.domain.BookingTypeSetup;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +21,8 @@ class BookingHeads {
 
     static final String KEY_FIELD = "keyId";
     static final String OCCURRED_AT_FIELD = "occurredAt";
+    /** How far the clock of a client may be ahead: a time within it means now. */
+    static final Duration CLOCK_TOLERANCE = Duration.ofMinutes(5);
 
     private final BookingTypeService bookingTypes;
     private final BookingKeyService keys;
@@ -38,16 +41,20 @@ class BookingHeads {
                 null, null);
     }
 
-    /** FM-BK-5: now unless the request names a time, which must not lie in the future. */
+    /**
+     * FM-BK-5: now unless the request names an earlier time. A time up to {@link #CLOCK_TOLERANCE} ahead comes from a
+     * client whose clock is fast and is stored as now; a later one is refused.
+     */
     Instant occurredAt(BookingHead head, List<FieldViolation> violations) {
         Instant now = TimePrecision.toStored(clock.instant());
-        if (head.occurredAt() == null) {
+        Instant named = head.occurredAt();
+        if (named == null) {
             return now;
         }
-        if (head.occurredAt().isAfter(now)) {
+        if (named.isAfter(now.plus(CLOCK_TOLERANCE))) {
             violations.add(new FieldViolation(OCCURRED_AT_FIELD, ErrorCodes.FIELD_DATE_IN_FUTURE));
         }
-        return head.occurredAt();
+        return named.isAfter(now) ? now : named;
     }
 
     /** FM-BK-4: what a preview proposes: the key asked for, else the default key. */

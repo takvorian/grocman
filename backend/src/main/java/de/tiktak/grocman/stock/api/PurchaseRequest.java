@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
 public record PurchaseRequest(
         @NotEmpty @Size(max = PurchaseRequest.MAX_LINES) List<@NotNull @Valid PurchaseLineRequest> lines,
         @Nullable Long keyId,
-        @Schema(description = "When it was bought; absent: now. Never in the future (DATE_IN_FUTURE).")
+        @Schema(description = "When it was bought; absent: now. Up to 5 minutes ahead (a fast clock) counts as "
+                + "now, later is DATE_IN_FUTURE.")
         @Nullable Instant occurredAt,
         @Nullable @Size(max = StockTransaction.NOTE_MAX_LENGTH) @StorableText String note,
         @Schema(description = "Absent or true: what a line leaves out gets the proposal the preview shows. false: it "

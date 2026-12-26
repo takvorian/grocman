@@ -37,6 +37,11 @@ public interface StockEntryRepository extends JpaRepository<StockEntry, Long>, J
         "content.state", "content.location", "content.containerType", "store"})
     Optional<StockEntry> findWithReferencesById(long id);
 
+    /** Likewise for several; entries already read keep their state and get the records they refer to. */
+    @EntityGraph(attributePaths = {"product", "product.stockUnit", "product.purchaseUnit", "product.consumeUnit",
+        "content.state", "content.location", "content.containerType", "store"})
+    List<StockEntry> findWithReferencesByIdIn(Collection<Long> ids);
+
     /** The products of the entries, which never change. */
     @Query("select distinct e.product.id from StockEntry e where e.id in :ids")
     Set<Long> findProductIds(@Param("ids") Collection<Long> ids);

@@ -2,13 +2,16 @@ package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
+import de.tiktak.grocman.stock.domain.BookingAnswer;
 import de.tiktak.grocman.stock.domain.BookingHead;
 import de.tiktak.grocman.stock.domain.BookingRequests;
 import de.tiktak.grocman.stock.domain.ReversalService;
 import de.tiktak.grocman.stock.domain.StockQueries;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
@@ -63,14 +66,16 @@ public class StockTransactionController {
                     + "first; reverse them first. 422 REVERSAL_NOT_REVERSIBLE (a reversal), REVERSAL_UNIT_CHANGED "
                     + "(the product has another stock unit now). 409 ALREADY_REVERSED. 400 on keyId as for every "
                     + "booking." + StockApi.CONFLICT_RULE)
-    public BookingResponse reverse(@PathVariable long id, @Valid @RequestBody ReversalRequest request,
+    @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
+            content = @Content(schema = @Schema(implementation = BookingResponse.class)))
+    public BookingAnswer<BookingResponse> reverse(@PathVariable long id, @Valid @RequestBody ReversalRequest request,
             @Parameter(description = StockApi.IDEMPOTENCY_RULE, required = true,
                     schema = @Schema(type = "string", format = StockApi.UUID_FORMAT))
             @RequestHeader(name = StockApi.IDEMPOTENCY_KEY, required = false) @Nullable String idempotencyKey,
             @Parameter(description = StockApi.CLIENT_RULE)
             @RequestHeader(name = BookingSources.CLIENT_HEADER, required = false) @Nullable String client) {
         BookingHead head = new BookingHead(request.keyId(), null, request.note(), sources.of(client));
-        return requests.once(idempotencyKey, PATH + "/" + id + "/reversal", request, BookingResponse.class,
+        return requests.once(idempotencyKey, PATH + "/" + id + "/reversal", request,
                 () -> mapper.toResponse(reversals.reverse(id, head)));
     }
 }

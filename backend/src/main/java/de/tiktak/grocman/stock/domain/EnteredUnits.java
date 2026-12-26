@@ -2,43 +2,57 @@ package de.tiktak.grocman.stock.domain;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.masterdata.domain.Product;
+import de.tiktak.grocman.masterdata.domain.ReferencedUnits;
+import de.tiktak.grocman.masterdata.domain.Resolution;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UnitReference;
-import de.tiktak.grocman.masterdata.domain.UnitService;
-import de.tiktak.grocman.masterdata.domain.UnitSummary;
-import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.springframework.stereotype.Component;
 
-/** The unit a user entered an amount in, by id or abbreviation (API-C-9), for every booking type. */
-@Component
-class EnteredUnits {
+/**
+ * Amount and unit as a user entered them (API-C-9, FM-U-5), for every booking type. The units of all lines are read
+ * together before, with {@code UnitService.findReferenced} (Q-NF-1).
+ */
+final class EnteredUnits {
 
-    private final UnitService units;
-    private final EntityManager entityManager;
-
-    EnteredUnits(UnitService units, EntityManager entityManager) {
-        this.units = units;
-        this.entityManager = entityManager;
+    private EnteredUnits() {
     }
 
     /** An inactive unit is accepted only where the product uses it itself. */
-    @Nullable Unit find(String field, String value, Product product, List<FieldViolation> violations) {
-        try {
-            UnitSummary found = units.requireReferenced(new UnitReference(field, value));
-            Unit unit = entityManager.getReference(Unit.class, found.id());
-            if (!found.active() && !isUnitOf(product, unit)) {
-                violations.add(new FieldViolation(field, ErrorCodes.FIELD_REFERENCE_INACTIVE));
-            }
-            return unit;
-        } catch (ValidationException unknown) {
-            violations.addAll(unknown.getViolations());
-            return null;
+    static @Nullable Unit find(ReferencedUnits named, String field, String value, Product product,
+            List<FieldViolation> violations) {
+        Unit unit = named.find(new UnitReference(field, value), violations);
+        if (unit != null && !unit.isActive() && !isUnitOf(product, unit)) {
+            violations.add(new FieldViolation(field, ErrorCodes.FIELD_REFERENCE_INACTIVE));
         }
+        return unit;
+    }
+
+    /**
+     * The amount in the stock unit (FM-U-5). One that does not convert is refused like any other wrong entry, at the
+     * unit or the amount of its line.
+     *
+     * @param path what stands before the names of the fields, e.g. {@code lines[2].}
+     * @return {@code null} after adding {@code CONVERSION_NOT_FOUND} or {@code CONVERSION_OUT_OF_RANGE}
+     */
+    static @Nullable BigDecimal stockAmount(Resolution resolution, String path, Product product,
+            List<FieldViolation> violations) {
+        return switch (resolution) {
+            case Resolution.Resolved resolved -> resolved.result().result();
+            case Resolution.NoPath noPath -> {
+                violations.add(new FieldViolation(path + "unit", ErrorCodes.CONVERSION_NOT_FOUND,
+                        noPath.fromUnit().name(), noPath.toUnit().name(), product.getName()));
+                yield null;
+            }
+            case Resolution.OutOfRange outOfRange -> {
+                violations.add(new FieldViolation(path + "amount", ErrorCodes.CONVERSION_OUT_OF_RANGE,
+                        outOfRange.fromUnit().name(), outOfRange.toUnit().name()));
+                yield null;
+            }
+        };
     }
 
     private static boolean isUnitOf(Product product, Unit unit) {

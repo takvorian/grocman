@@ -48,7 +48,7 @@ public class StockEntryDetails {
         BigDecimal tareWeight = entry.getContent().tareWeight();
         if (changes.containerTypeId().isPresent()) {
             type = containerType(changes.containerTypeId().value(), current);
-            tareWeight = type == null ? tareWeight : type.getTareWeight();
+            tareWeight = type == null || type.equals(current) ? tareWeight : type.getTareWeight();
         }
         entry.changeDetails(changes.note().orElse(entry.getNote()), type, changes.tareWeight().orElse(tareWeight));
         ReferenceDeletions.translate(() -> entries.saveAndFlush(entry), REFERENCE_FOREIGN_KEYS);

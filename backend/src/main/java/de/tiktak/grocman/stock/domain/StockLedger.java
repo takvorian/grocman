@@ -68,7 +68,8 @@ class StockLedger {
     }
 
     /**
-     * Locks the entries and their products until the end of the transaction and reads them as they are then.
+     * Locks the entries and their products until the end of the transaction and reads them as they are then, together
+     * with everything their views show, so that a booking type loads nothing per entry (Q-NF-1).
      *
      * @return in the order of their ids; entries that do not exist are missing
      */
@@ -79,7 +80,9 @@ class StockLedger {
         }
         Set<Long> ids = Set.copyOf(entryIds);
         references.lockProducts(entries.findProductIds(ids));
-        return entries.findLockedByIdIn(ids);
+        List<StockEntry> locked = entries.findLockedByIdIn(ids);
+        entries.findWithReferencesByIdIn(ids);
+        return locked;
     }
 
     /**
@@ -91,6 +94,7 @@ class StockLedger {
      * @throws de.tiktak.grocman.common.error.ConflictException 409 {@code CONCURRENT_MODIFICATION} when a record the
      *     booking refers to was deleted meanwhile
      * @throws IllegalStateException when a changed entry was not locked
+     * @throws IllegalArgumentException for a new entry without a positive amount
      */
     BookedTransaction book(TransactionDraft draft, List<EntryChange> changes) {
         ReadCommitted.require("Booking stock (FM-BK-1)");
@@ -103,7 +107,11 @@ class StockLedger {
 
     private void requireAllowed(EntryChange change, boolean reversal) {
         switch (change) {
-            case EntryChange.Create create -> requireNotNegative(create.entry().content());
+            case EntryChange.Create create -> {
+                if (create.entry().content().amount().signum() <= 0) {
+                    throw new IllegalArgumentException("A new stock entry has an amount (FM-S-2)");
+                }
+            }
             case EntryChange.Change changed -> {
                 if (entityManager.getLockMode(changed.entry()) != LockModeType.PESSIMISTIC_WRITE) {
                     throw new IllegalStateException("A booking locks the entries it changes with lock()");

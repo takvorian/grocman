@@ -2,12 +2,15 @@ package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
+import de.tiktak.grocman.stock.domain.BookingAnswer;
 import de.tiktak.grocman.stock.domain.BookingRequests;
 import de.tiktak.grocman.stock.domain.PurchaseDraft;
 import de.tiktak.grocman.stock.domain.PurchaseService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
@@ -45,10 +48,13 @@ public class PurchaseController {
             description = "All lines or none. 400 names every violated rule on lines[i].…: REQUIRED (amount, unit and "
                     + "location without a proposal; keyId when the key type requires one), UNKNOWN_ID, UNIT_UNKNOWN, "
                     + "REFERENCE_INACTIVE, BARCODE_NOT_OF_PRODUCT, PRODUCT_NOT_STOCK_TRACKED, NEVER_EXPIRES, "
-                    + "DATE_IN_FUTURE. 422 CONVERSION_NOT_FOUND, CONVERSION_OUT_OF_RANGE (the amount in the stock "
-                    + "unit). With preview=true the answer has only preview; amount, unit, location and key may then "
-                    + "be missing." + StockApi.CONFLICT_RULE)
-    public PurchaseResponse book(@Valid @RequestBody PurchaseRequest request,
+                    + "DATE_IN_FUTURE, CONVERSION_NOT_FOUND on unit (it does not convert into the stock unit), "
+                    + "CONVERSION_OUT_OF_RANGE on amount (too large or too small in the stock unit). "
+                    + "With preview=true the answer has only preview; amount, unit, location and key may then be "
+                    + "missing." + StockApi.CONFLICT_RULE)
+    @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
+            content = @Content(schema = @Schema(implementation = PurchaseResponse.class)))
+    public BookingAnswer<PurchaseResponse> book(@Valid @RequestBody PurchaseRequest request,
             @Parameter(description = "true: only show what would be booked, with all proposals; nothing is booked and "
                     + "Idempotency-Key is not needed.")
             @RequestParam(defaultValue = "false") boolean preview,
@@ -58,8 +64,8 @@ public class PurchaseController {
             @Parameter(description = StockApi.CLIENT_RULE)
             @RequestHeader(name = BookingSources.CLIENT_HEADER, required = false) @Nullable String client) {
         PurchaseDraft draft = mapper.toDraft(request, sources.of(client));
-        return preview ? mapper.toResponse(purchases.preview(draft))
-                : requests.once(idempotencyKey, PATH, request, PurchaseResponse.class,
+        return preview ? BookingAnswer.of(mapper.toResponse(purchases.preview(draft)))
+                : requests.once(idempotencyKey, PATH, request,
                         () -> mapper.toResponse(purchases.book(draft)));
     }
 }

@@ -15,7 +15,7 @@ public interface StockBookingRepository extends JpaRepository<StockBooking, Long
 
     /** The rows of a transaction in the order they were booked, with the records they show. */
     @EntityGraph(attributePaths = {"product", "unit", "enteredUnit", "before.state", "before.location",
-        "after.state", "after.location"})
+        "before.containerType", "after.state", "after.location", "after.containerType"})
     @Query("select b from StockBooking b where b.transaction.id = :transactionId order by b.id")
     List<StockBooking> findByTransaction(@Param("transactionId") long transactionId);
 

@@ -2,7 +2,6 @@ package de.tiktak.grocman.stock.persistence;
 
 import de.tiktak.grocman.stock.domain.IdempotencyRecord;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
@@ -16,15 +15,12 @@ public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRe
 
     Optional<IdempotencyRecord> findByUserIdAndRequestKey(long userId, String requestKey);
 
-    /** The records of a user from before {@code limit}, oldest first. */
-    @Query("select r.id from IdempotencyRecord r where r.userId = :userId and r.createdAt < :limit order by r.id")
-    List<Long> findIdsOlderThan(@Param("userId") long userId, @Param("limit") Instant limit, Limit most);
+    /** The records of all users from before {@code limit}, by ascending id. */
+    @Query("select r.id from IdempotencyRecord r where r.createdAt < :limit order by r.id")
+    List<Long> findIdsOlderThan(@Param("limit") Instant limit, Limit most);
 
-    /**
-     * Removes records by id only: a condition on the user would make MariaDB wait for the records that other bookings
-     * of the user are just writing, and two of them for each other.
-     */
+    /** Removes one record, by its id only: a condition on anything else could make it wait for other records. */
     @Modifying
-    @Query("delete from IdempotencyRecord r where r.id in :ids")
-    void deleteByIds(@Param("ids") Collection<Long> ids);
+    @Query("delete from IdempotencyRecord r where r.id = :id")
+    void removeById(@Param("id") long id);
 }

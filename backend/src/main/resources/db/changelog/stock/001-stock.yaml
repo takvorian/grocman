@@ -589,12 +589,16 @@ databaseChangeLog:
               - column:
                   name: updated_by
                   type: BIGINT
-              # No foreign key: technical records, deleted after BookingRequests.RETENTION.
+              # Technical records: they go with their user, and IdempotencyCleanUp removes those of all users that are
+              # older than BookingRequests.RETENTION.
               - column:
                   name: user_id
                   type: BIGINT
                   constraints:
                     nullable: false
+                    foreignKeyName: fk_idempotency_record_user
+                    references: user_account(id)
+                    deleteCascade: true
               - column:
                   name: request_key
                   type: VARCHAR(36)
@@ -618,7 +622,5 @@ databaseChangeLog:
             indexName: ix_idempotency_record_created_at
             tableName: idempotency_record
             columns:
-              - column:
-                  name: user_id
               - column:
                   name: created_at

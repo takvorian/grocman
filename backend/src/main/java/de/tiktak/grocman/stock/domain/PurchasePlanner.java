@@ -12,15 +12,18 @@ import de.tiktak.grocman.masterdata.domain.Location;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.ProductBarcode;
 import de.tiktak.grocman.masterdata.domain.RecordReferences;
+import de.tiktak.grocman.masterdata.domain.ReferencedUnits;
 import de.tiktak.grocman.masterdata.domain.Resolution;
 import de.tiktak.grocman.masterdata.domain.ShelfLife;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UnitConversionResolver;
+import de.tiktak.grocman.masterdata.domain.UnitService;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -43,11 +46,11 @@ import org.springframework.stereotype.Component;
 class PurchasePlanner {
 
     private final RecordReferences references;
-    private final EnteredUnits units;
+    private final UnitService units;
     private final UnitConversionResolver resolver;
     private final InstallationCalendar calendar;
 
-    PurchasePlanner(RecordReferences references, EnteredUnits units, UnitConversionResolver resolver,
+    PurchasePlanner(RecordReferences references, UnitService units, UnitConversionResolver resolver,
             InstallationCalendar calendar) {
         this.references = references;
         this.units = units;
@@ -59,9 +62,8 @@ class PurchasePlanner {
      * @param products those of the lines that exist, by id; locked when the plan is booked
      * @param booking whether the plan is booked: then nothing may be missing
      * @param violations what the caller has found so far; all violations are reported together
-     * @throws ValidationException 400 with every violated rule
-     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code CONVERSION_NOT_FOUND},
-     *     {@code CONVERSION_OUT_OF_RANGE}
+     * @throws ValidationException 400 with every violated rule, also for amounts that do not convert into the stock
+     *     unit ({@code CONVERSION_NOT_FOUND}, {@code CONVERSION_OUT_OF_RANGE})
      */
     List<PlannedPurchaseLine> plan(PurchaseDraft draft, Map<Long, Product> products, Instant occurredAt,
             boolean booking, List<FieldViolation> violations) {
@@ -70,23 +72,38 @@ class PurchasePlanner {
                 ids(lines, PurchaseDraft.Line::locationId), ids(lines, PurchaseDraft.Line::storeId),
                 ids(lines, PurchaseDraft.Line::containerTypeId), ids(lines, PurchaseDraft.Line::productBarcodeId)));
         LocalDate day = calendar.dayOf(occurredAt);
-        List<PlannedPurchaseLine> planned = new ArrayList<>();
+        Rules rules = new Rules(day, draft.useDefaults(), booking, units.findReferenced(
+                lines.stream().map(PurchaseDraft.Line::unit).filter(Objects::nonNull).toList()));
+        List<LineAt> planned = new ArrayList<>();
         for (int index = 0; index < lines.size(); index++) {
             PurchaseDraft.Line line = lines.get(index);
             String path = "lines[" + index + "].";
             Product product = products.get(line.productId());
             if (isPurchasable(product, path, violations)) {
-                planned.add(plan(line, product, path, new Rules(day, draft.useDefaults(), booking), violations));
+                List<FieldViolation> found = new ArrayList<>();
+                PlannedPurchaseLine next = plan(line, product, path, rules, found);
+                if (found.isEmpty()) {
+                    planned.add(new LineAt(path, next)); // an amount is only converted when everything else is right
+                }
+                violations.addAll(found);
             }
         }
+        List<PlannedPurchaseLine> converted = converted(planned, violations);
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
-        return converted(planned);
+        return converted;
     }
 
-    /** @param day the day of the booking for the household */
-    private record Rules(LocalDate day, boolean useDefaults, boolean booking) {
+    /** @param path what stands before the names of its fields, e.g. {@code lines[2].} */
+    private record LineAt(String path, PlannedPurchaseLine line) {
+    }
+
+    /**
+     * @param day the day of the booking for the household
+     * @param named the units the lines name
+     */
+    private record Rules(LocalDate day, boolean useDefaults, boolean booking, ReferencedUnits named) {
 
         <T> @Nullable T orDefault(@Nullable T given, @Nullable T proposal) {
             return given == null && useDefaults ? proposal : given;
@@ -118,7 +135,7 @@ class PurchasePlanner {
         ProductBarcode barcode = references.barcode(path + "productBarcodeId", line.productBarcodeId(), product,
                 violations);
         Unit unit = line.unit() == null ? rules.orDefault(null, usualUnit(product))
-                : units.find(path + "unit", line.unit(), product, violations);
+                : EnteredUnits.find(rules.named(), path + "unit", line.unit(), product, violations);
         Location location = references.location(path + "locationId", line.locationId(), violations);
         Location usual = product.getDefaultLocation();
         Location chosen = line.locationId() != null ? location
@@ -187,18 +204,17 @@ class PurchasePlanner {
     }
 
     /** FM-U-5: the amounts in the stock units, all with one reading of the conversions. */
-    private List<PlannedPurchaseLine> converted(List<PlannedPurchaseLine> lines) {
-        List<PlannedPurchaseLine> complete = lines.stream().filter(PlannedPurchaseLine::isConvertible).toList();
-        if (complete.isEmpty()) {
-            return lines;
-        }
-        List<Resolution> resolutions = resolver.tryResolveEach(complete.stream()
-                .map(line -> new ConversionQuery(line.amount(), line.unit().getId(),
-                        line.product().getStockUnit().getId())).toList(),
-                complete.stream().map(line -> ConversionContexts.withBarcode(line.product(),
-                        line.barcode() == null ? null : line.barcode().getId())).toList());
-        Iterator<Resolution> next = resolutions.iterator();
-        return lines.stream().map(line -> !line.isConvertible() ? line : line.withStockAmount(
-                UnitConversionResolver.require(next.next(), line.product()::getName).result())).toList();
+    private List<PlannedPurchaseLine> converted(List<LineAt> planned, List<FieldViolation> violations) {
+        List<PlannedPurchaseLine> complete = planned.stream().map(LineAt::line)
+                .filter(PlannedPurchaseLine::isConvertible).toList();
+        Iterator<Resolution> resolutions = complete.isEmpty() ? Collections.emptyIterator()
+                : resolver.tryResolveEach(complete.stream()
+                        .map(line -> new ConversionQuery(line.amount(), line.unit().getId(),
+                                line.product().getStockUnit().getId())).toList(),
+                        complete.stream().map(line -> ConversionContexts.withBarcode(line.product(),
+                                line.barcode() == null ? null : line.barcode().getId())).toList()).iterator();
+        return planned.stream().map(next -> next.line().isConvertible()
+                ? next.line().withStockAmount(EnteredUnits.stockAmount(resolutions.next(), next.path(),
+                        next.line().product(), violations)) : next.line()).toList();
     }
 }
