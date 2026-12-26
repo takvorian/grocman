@@ -318,6 +318,25 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
   });
 
+  it('W04.8, W00.7: when the other text cannot be read, that is said; the text stays and can be saved again', async () => {
+    const { user, stored, server } = await renderQrCode(1, 'Milk');
+    await change(user, 'Mine');
+    Object.assign(stored(), { labelText: 'Theirs', version: stored().version + 1 });
+    await user.click(button('Deactivate')); // refused: the page knows the other text now
+    await wordsAre(/: Mine$/);
+    await settle();
+    const read = server.handlerFor('GET', `${PRODUCTS_PATH}/1`);
+    server.on('GET', `${PRODUCTS_PATH}/1`, () => problem(500, 'INTERNAL_ERROR'));
+    await user.click(button('Save'));
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
+    expect(text(FIELD)).toHaveValue('Mine');
+    expect(screen.queryByRole('heading', { name: 'Not found' })).toBeNull();
+    server.on('GET', `${PRODUCTS_PATH}/1`, read);
+    await user.click(button('Save'));
+    expect(await screen.findByRole('button', { name: 'Keep mine' })).toBeInTheDocument();
+    expect(stored().labelText).toBe('Theirs');
+  });
+
   it('W04.8: a product deleted meanwhile shows "not found"', async () => {
     const { user, state } = await renderQrCode(1, 'Milk');
     await change(user, 'Fresh milk');
