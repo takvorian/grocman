@@ -1003,9 +1003,11 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 
 - The tests in `e2e/` (Playwright, Chromium only; a package of its own with its own lockfile, pinned versions and
   licence check) use the complete image in a real browser against a stack of their own: `deploy/docker-compose.e2e.yml`
-  (`grocman-e2e-app`, `grocman-e2e-db`, the database in memory, port 18090 on localhost only, project and names apart
-  from the test stack). They cover the main flows of a milestone; rules and special cases are tested in `backend/` and
-  `web/`.
+  (`grocman-e2e-app`, `grocman-e2e-db`, `grocman-e2e-product-service`, `grocman-e2e-gateway`; the database in memory,
+  port 18090 on localhost only, project and names apart from the test stack). The stack has no way to the internet:
+  application, database and the stand-in for a barcode service are in a network marked `internal`, and only the gateway,
+  which passes TCP on to the application unchanged, publishes the port. They cover the main flows of a milestone; rules
+  and special cases are tested in `backend/` and `web/`.
 - Only `scripts/e2e.sh [--keep] [image] [-- arguments of playwright test]` starts them: it never builds the image,
   starts the stack, waits until the application is healthy, runs the tests, removes the stack (also after a failure,
   Ctrl+C or a closed terminal) and ends with the exit code of the tests; `--stop` removes a stack that was kept or left
@@ -1019,6 +1021,20 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
 - A test creates what it needs under names of its own (`e2e/support/unique.ts`) and never relies on other tests or an
   empty database; tests run in parallel and against a kept stack. Data the flow is not about comes from the API
   (`e2e/support/masterData.ts`).
+- Barcodes are looked up only at the stand-in `grocman-e2e-product-service` (fixed, made-up answers in
+  `e2e/product-service/`): the set-up project `barcodeServices.setup.ts` deactivates the shipped services and adds the
+  stand-in before every flow, and no test activates a shipped service. Barcodes for a lookup come from
+  `e2e/support/productService.ts` (`lentilsOfService`, `oatDrinkOfService`, `barcodeUnknownToService`). No test, and
+  nobody working on the tests, opens a connection to an address outside the machine, not even to prove that none is
+  possible: isolation is shown from the configuration of the network and the routes.
+- Helpers of `e2e/support`: a PDF is read with `readPdf` (`pdf.ts`: texts and drawn shapes of every page in millimetres
+  from the top left corner; a sheet of labels is compared with the numbers of its format as the API gives them, never
+  with other labels of the same sheet); a picture counts only when it has loaded (`app.expectPicture`); row menus are
+  opened only through `app.chooseRowAction` (a scroll event of the table's own region right after the click closes the
+  menu); expected prices come from `priceIn`. Whoever creates or orders product groups on a page does it inside
+  `withProductGroupsAlone` (`exclusive.ts`; not nested): an order names every group there is. A new helper of
+  `support/app.ts` that takes a text of the page as its first argument is entered in `FIRST_ARGUMENT` of
+  `e2e/eslint/no-written-text.js`.
 - Elements are found by role and accessible name, never by CSS class; names are texts of the application and are given
   by their key, never written out: only what the test types itself is written, made unique by `uniqueName` /
   `uniqueMark`. ESLint (`e2e/eslint/no-written-text.js`, tested with snippets in `rules.test.js`) refuses written texts
@@ -1038,7 +1054,7 @@ Android SDK) are not in git; if the main checkout has `.tools/env.ps1` / `.tools
 | Backend | in `backend/`: `./gradlew clean check` (all), `./gradlew test` (unit + `*IT` on H2), `./gradlew integrationTestMariadb integrationTestPostgres`, `./gradlew updateOpenApi`, `./gradlew bootRun --args='--spring.profiles.active=dev'` | JDK 25; Docker for Testcontainers; IDE test runs need `-Duser.timezone=Europe/Berlin`; profile `dev` signs in as `admin` / `development` (password change forced) |
 | Web | in `web/`: `npm ci`, `npm run check` (generated client up to date, dependency licences, lint, type check, tests with coverage, build to `web/dist`, bundle check), `npm run dev` (proxies `/api` to `GROCMAN_BACKEND_URL`, default `http://localhost:8080`), `npm test`, `npm run generate:api` | Node 24; tests run in `Europe/Berlin` |
 | Android | in `android/`: `./gradlew check` (compile with warnings as errors, Lint, unit + Robolectric/Compose UI tests, Kover ≥ 90 %, build-logic tests), `./gradlew assembleDebug` (APK in `app/build/outputs/apk/debug/`), `./gradlew :app:testDebugUnitTest --tests '*SessionManagerTest'` (one class), `./gradlew :app:contractSmokeTest -PgrocmanServer=http://localhost:<port>` (API layer against a backend started with profile `dev`; changes the password of `admin`) | JDK 21; Android SDK with platform 37.2 and build-tools 37.0.0 (`ANDROID_HOME` or `local.properties`, not in git); release signing only from the environment (`GROCMAN_KEYSTORE_FILE`, `GROCMAN_KEYSTORE_PASSWORD`, `GROCMAN_KEY_ALIAS`, `GROCMAN_KEY_PASSWORD`; `GROCMAN_VERSION_CODE`, `GROCMAN_VERSION_NAME`) |
-| End-to-end | from the repository root, after `npm run build` in `web/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk none grocman:local`, then `sh scripts/e2e.sh` (another image: `sh scripts/e2e.sh grocman:mine`; one flow: `sh scripts/e2e.sh -- signIn --workers 1`; `--keep` leaves the stack running for `npx playwright test … --headed` in `e2e/`, `--stop` removes it); in `e2e/`: `npm ci`, `npm run check` (licences, lint and the tests of its rule, types, list of tests; needs no stack) | Node 24, Docker with Compose; http://127.0.0.1:18090 (`GROCMAN_E2E_HTTP_PORT`), containers `grocman-e2e-app` / `grocman-e2e-db`, beside the test stack; the image is never built by the script: build it again after a change |
+| End-to-end | from the repository root, after `npm run build` in `web/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk none grocman:local`, then `sh scripts/e2e.sh` (another image: `sh scripts/e2e.sh grocman:mine`; one flow: `sh scripts/e2e.sh -- signIn --workers 1`; `--keep` leaves the stack running for `npx playwright test … --headed` in `e2e/`, `--stop` removes it); in `e2e/`: `npm ci`, `npm run check` (licences, lint and the tests of its rule, types, list of tests; needs no stack) | Node 24, Docker with Compose; http://127.0.0.1:18090 (`GROCMAN_E2E_HTTP_PORT`), containers `grocman-e2e-app` / `grocman-e2e-db` / `grocman-e2e-product-service` / `grocman-e2e-gateway` (the images `mariadb` and `nginx` are pulled at the first run), beside the test stack; the image is never built by the script: build it again after a change |
 | Stack | complete image from the repository root, after `npm run build` in `web/`, `./gradlew assembleDebug` in `android/` and `./gradlew bootJar` in `backend/`: `sh scripts/build-image.sh --apk debug grocman:local` (`--apk debug` needs the debug APK; without the Android build use `--apk none`, the download then answers 404; `--apk release` takes the signed APK; `docker build -f backend/Dockerfile .`), smoke test `bash scripts/smoke-test-image.sh grocman:local [apk]`; backup image from the repository root: `docker build -t grocman-backup:local deploy/backup`, its tests: `bash deploy/backup/test.sh` (runs inside that image, no database); test stack from the repository root: `docker compose -f deploy/docker-compose.dev.yml up -d --build` (after the same three builds), stop with `docker compose -f deploy/docker-compose.dev.yml down` (`-v` also deletes the data); docs check: `sh scripts/check-docs.sh`; workflow lint (Git Bash and Linux): `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/repo" -w /repo rhysd/actionlint:1.7.12` | `deploy/docker-compose.dev.yml`: app http://localhost:18080 (web UI, `admin` / `admin-dev`), Adminer :18081, Mailpit :18025; same container names as production, so only one of the two stacks can run |
 
 ## Git
