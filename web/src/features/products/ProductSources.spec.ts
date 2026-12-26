@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
-import { arrivalAt } from '@/test/events';
+import { arrivalAt, onPage, pageBecomes, titleShown } from '@/test/events';
 import { settle } from '@/test/app';
 import { problem } from '@/test/masterData/masterDataServer';
 import { button, expectFocusOnPage, READER, renderProduct, renderProducts } from '@/test/products/productPages';
@@ -9,7 +9,7 @@ import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
 const TITLE = 'Taken over from barcode services';
 const SOURCE = /\/lookup-source$/;
-const block = (name = TITLE) => screen.findByRole('region', { name });
+const block = (name = TITLE) => onPage(() => screen.queryByRole('region', { name }));
 const missing = /where its data come from could not be recorded/;
 
 describe('where the data of a product come from (D34 (b), FM-P-5)', () => {
@@ -92,7 +92,7 @@ describe('the origin of a copy (W04.7, D34 (b))', () => {
       lookup.sources.push({ productId: 1, code: CHOCOLATE });
       options.arrange?.(state, server, lookup);
     } });
-    await vi.waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Milk (copy)'));
+    await pageBecomes(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Milk (copy)'));
     await settle();
     const arrived = arrivalAt(app.router, '/products/100');
     await app.user.click(button('Create'));
@@ -114,7 +114,7 @@ describe('the origin of a copy (W04.7, D34 (b))', () => {
       const answer = server.handlerFor('PUT', `${PRODUCTS_PATH}/100/lookup-source`);
       server.on('PUT', SOURCE, (request) => (fails ? problem(409, 'CONCURRENT_MODIFICATION') : answer(request)));
     } });
-    await screen.findByRole('heading', { level: 1, name: 'Milk (copy)' });
+    await titleShown('Milk (copy)');
     expect(await screen.findByText(missing)).toBeInTheDocument();
     expect(state.products.at(-1)?.name).toBe('Milk (copy)');
     fails = false;
@@ -135,7 +135,7 @@ describe('the origin of a copy (W04.7, D34 (b))', () => {
         return answer;
       });
     } });
-    await screen.findByRole('heading', { level: 1, name: 'Milk (copy)' });
+    await titleShown('Milk (copy)');
     expect(await screen.findByText(/recorded: The original no longer exists, so its origin can no longer be taken over\.$/))
       .toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
@@ -153,7 +153,7 @@ describe('the origin of a copy (W04.7, D34 (b))', () => {
         const answer = server_.handlerFor('PUT', `${PRODUCTS_PATH}/100/lookup-source`);
         server_.on('PUT', SOURCE, (request) => (fails ? problem(409, 'CONCURRENT_MODIFICATION') : answer(request)));
       } });
-      await screen.findByRole('heading', { level: 1, name: 'Milk (copy)' });
+      await titleShown('Milk (copy)');
       expect(await screen.findByText(missing)).toBeInTheDocument();
       fails = false;
       await user.click(button('Try again'));

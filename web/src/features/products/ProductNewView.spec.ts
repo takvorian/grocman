@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { settle } from '@/test/app';
-import { arrivalAt } from '@/test/events';
+import { arrivalAt, pageBecomes, titleShown } from '@/test/events';
 import { holdAnswers, replace, sent } from '@/test/pageActions';
 import {
   button, check, choice, expectFocusOnPage, optionsOf, READER, renderProducts, text, type ProductPageOptions,
@@ -11,7 +11,7 @@ import { completeProducts, defaultSettings, PRODUCTS_PATH, type ProductsState } 
 
 async function renderNew(options: ProductPageOptions = {}, path = '/products/new') {
   const app = await renderProducts(path, options);
-  await vi.waitFor(() => expect(optionsOf('Stock unit')).toContain('Gram'));
+  await pageBecomes(() => expect(optionsOf('Stock unit')).toContain('Gram'));
   await settle();
   return { ...app, posted: () => sent(app.server.requestsTo('POST', PRODUCTS_PATH).at(-1)) };
 }
@@ -37,7 +37,7 @@ describe('a new product (FM-P-1, W04.2)', () => {
     const arrived = arrivalAt(router, '/products/100');
     await user.click(button('Save'));
     await arrived;
-    await screen.findByRole('heading', { level: 1, name: 'Rice' });
+    await titleShown('Rice');
     expect(await posted()).toEqual({ name: 'Rice', kind: 'FOOD', keyIds: [], active: true, stockTracked: true,
       checkStockInRecipes: true, freezable: true, stockUnitId: 2, openedCountsAsMissing: false, moveOnOpen: false,
       dueType: 'BEST_BEFORE', neverExpires: false, chillMode: 'NONE', useDefaults: false });
@@ -150,7 +150,7 @@ describe('a new product (FM-P-1, W04.2)', () => {
     { path: '/products/1', permissions: WRITE_ONLY },
   ])('Q-SEC-7: $path with only $permissions shows "no access" and requests nothing', async ({ path, permissions }) => {
     const { server } = await renderProducts(path, { permissions });
-    expect(await screen.findByRole('heading', { level: 1, name: 'No access' })).toBeInTheDocument();
+    expect(await titleShown('No access')).toBeInTheDocument();
     expect(server.requestsTo('GET', '/api/v1/units')).toHaveLength(0);
   });
 });
@@ -158,14 +158,14 @@ describe('a new product (FM-P-1, W04.2)', () => {
 describe('the copy of a product (W04.7)', () => {
   it('W04.7: a new product with the same master data under its own name, without picture', async () => {
     const { user, posted, state, router } = await renderNew({}, '/products/1/copy');
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Copy of “Milk”');
+    expect(await titleShown(/^Copy/)).toHaveTextContent('Copy of “Milk”');
     expect(screen.getByText(/not the picture, the barcodes or the stock/)).toBeInTheDocument();
     expect(text('Name')).toHaveValue('Milk (copy)');
     await replace(user, text('Name'), 'Oat milk');
     const arrived = arrivalAt(router, '/products/100');
     await user.click(button('Create'));
     await arrived;
-    await screen.findByRole('heading', { level: 1, name: 'Oat milk' });
+    await titleShown('Oat milk');
     expect(state.products[0]?.pictureFileId).toBe(7);
     const own = ['id', 'version', 'pictureFileId', 'stockEntries', 'labelText'];
     const master = Object.fromEntries(Object.entries(state.products[0]!).filter(([field]) => !own.includes(field)));
@@ -184,7 +184,7 @@ describe('the copy of a product (W04.7)', () => {
       const arrived = arrivalAt(router, '/products/100');
       await user.click(button('Create'));
       await arrived;
-      await screen.findByRole('heading', { level: 1, name: `${complete.name} (copy)` });
+      await titleShown(`${complete.name} (copy)`);
       const own = ['id', 'version', 'stockEntries', 'labelText'];
       const master = Object.fromEntries(Object.entries(complete).filter(([field]) => !own.includes(field)));
       expect(await posted()).toEqual({ ...master, name: `${complete.name} (copy)`, useDefaults: false });
@@ -226,7 +226,7 @@ describe('the copy of a product (W04.7)', () => {
     const arrived = arrivalAt(router, '/products/100');
     await user.click(button('Create'));
     await arrived;
-    await screen.findByRole('heading', { level: 1, name: 'Milk (copy)' });
+    await titleShown('Milk (copy)');
     expect(state.products.at(-1)).toMatchObject({ keyIds: [82] });
     expect(state.products.at(-1)?.defaultStoreId).toBeUndefined();
   });
@@ -237,6 +237,6 @@ describe('the copy of a product (W04.7)', () => {
     await user.click(button('Cancel'));
     await arrived;
     await router.push('/products/999/copy');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(await titleShown('Not found')).toBeInTheDocument();
   });
 });

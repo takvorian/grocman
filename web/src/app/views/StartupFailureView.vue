@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useStartupStore } from '@/app/stores/startup';
+import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useText } from '@/shared/i18n';
 import { AppLogo, UiButton } from '@/shared/ui';
 import BarePage from './BarePage.vue';
@@ -18,7 +19,7 @@ const busy = ref(false);
 async function retry(): Promise<void> {
   busy.value = true;
   try {
-    await startup.retry(router);
+    await keepingFocus(() => startup.retry(router)); // to the heading of the page that takes the place of this one
   } finally {
     busy.value = false;
   }

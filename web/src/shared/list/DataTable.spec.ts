@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compileStyle } from 'vue/compiler-sfc';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, routeIs } from '@/test/events';
+import { chooseFrom } from '@/test/pageActions';
 import { flushViewSaves } from './viewMemory';
 import { LAYER } from '@/shared/ui';
 import { demoFeature } from '@/test/demo/demoFeature';
@@ -36,8 +38,8 @@ async function renderDemo(items: DemoItem[] = manyItems(), options: AppOptions =
       options.before?.(server);
     },
   });
-  await screen.findByRole('table');
-  await vi.waitFor(() => expect(screen.queryByText(/^(Loading entries|Einträge werden geladen)/)).toBeNull());
+  await onPage(() => screen.queryByRole('table'));
+  await pageBecomes(() => expect(screen.queryByText(/^(Loading entries|Einträge werden geladen)/)).toBeNull());
   return { ...app, user: userEvent.setup() };
 }
 
@@ -88,10 +90,9 @@ function columnHeads(): string[] {
   return screen.getAllByRole('columnheader').map((head) => head.textContent.trim()).filter((head) => head !== 'Actions');
 }
 
-/** Clicks the visible label of a menu item, as a user does. */
-async function chooseMenuItem(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
-  const item = await screen.findByRole('menuitem', { name });
-  await user.click(within(item).getByText(name));
+/** Chooses an entry of a row's menu, which has then left the page: the next menu can hold entries of the same names. */
+async function chooseRowAction(user: ReturnType<typeof userEvent.setup>, row: string, entry: string): Promise<void> {
+  await chooseFrom(user, screen.getByRole('button', { name: `Actions for ${row}` }), entry);
 }
 
 afterEach(() => {
@@ -179,11 +180,11 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       // one request after typing six characters, not six
       expect(server.requestsTo('GET', DEMO_PATH).length).toBe(before + 1);
       await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Dairy');
-      await vi.waitFor(() => expect(listQuery(server).get('category')).toBe('Dairy'));
+      await pageBecomes(() => expect(listQuery(server).get('category')).toBe('Dairy'));
       await user.selectOptions(screen.getByRole('combobox', { name: 'Active' }), 'true');
-      await vi.waitFor(() => expect(listQuery(server).get('active')).toBe('true'));
+      await pageBecomes(() => expect(listQuery(server).get('active')).toBe('true'));
       await user.type(bestBefore('From'), '2026-12-03');
-      await vi.waitFor(() => expect(listQuery(server).get('from')).toBe('2026-12-03'));
+      await pageBecomes(() => expect(listQuery(server).get('from')).toBe('2026-12-03'));
       await user.type(screen.getByLabelText('Note'), 'x');
       await vi.waitFor(() => expect(listQuery(server).get('note')).toBe('x'), WAIT);
       expect(Object.fromEntries(listQuery(server))).toEqual({
@@ -191,7 +192,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
         note: 'x',
       });
       await user.click(screen.getAllByRole('button', { name: 'Reset filters' })[0] as HTMLElement);
-      await vi.waitFor(() => expect(Object.fromEntries(listQuery(server)))
+      await pageBecomes(() => expect(Object.fromEntries(listQuery(server)))
         .toEqual({ page: '0', size: '25', sort: 'name,asc' }));
       expect(screen.getByRole('searchbox', { name: 'Search items' })).toHaveValue('');
       expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('');
@@ -235,7 +236,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('The list could not be loaded.');
     failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('No entries match the search and the filters.')).toBeInTheDocument();
+    expect(await onPage(() => screen.queryByText('No entries match the search and the filters.'))).toBeInTheDocument();
     expect(server.requestsTo('GET', DEMO_PATH).length).toBeGreaterThanOrEqual(3);
   });
 
@@ -519,8 +520,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
 
   async function signOutNow(user: ReturnType<typeof userEvent.setup>): Promise<void> {
     await user.click(screen.getByRole('button', { name: /User menu/ }));
-    await user.click(within(await screen.findByRole('menuitem', { name: 'Sign out' })).getByText('Sign out'));
-    await screen.findByRole('button', { name: 'Sign in' });
+    await user.click(within(await onPage(() => screen.queryByRole('menuitem', { name: 'Sign out' }))).getByText('Sign out'));
+    await onPage(() => screen.queryByRole('button', { name: 'Sign in' }));
   }
 
   it('Q-UX-2: a view change right before signing out is saved before the session ends', async () => {
@@ -597,9 +598,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await user.click(screen.getByRole('button', { name: 'Columns' }));
     expect(screen.queryByRole('checkbox', { name: 'Actions' })).toBeNull();
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
-    await chooseMenuItem(user, 'Edit item');
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/demo/2'));
+    await chooseRowAction(user, 'Item 02', 'Edit item');
+    await routeIs(router, (route) => expect(route.fullPath).toBe('/demo/2'));
   });
 
   it('W00.6: showRowActions takes the column of row actions away and brings it back while the page is open',
@@ -618,13 +618,11 @@ describe('list building block (W00.6, Q-UX-2)', () => {
 
   it('W00.7: delete asks with the name, sends If-Match with the version and reloads the list', async () => {
     const { user, server } = await renderDemo(manyItems(3));
-    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
-    await chooseMenuItem(user, 'Delete');
+    await chooseRowAction(user, 'Item 02', 'Delete');
     const question = await screen.findByRole('alertdialog', { name: 'Delete “Item 02”?' });
     await user.click(within(question).getByRole('button', { name: 'Cancel' }));
     expect(server.requestsTo('DELETE', `${DEMO_PATH}/2`)).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
-    await chooseMenuItem(user, 'Delete');
+    await chooseRowAction(user, 'Item 02', 'Delete');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() => expect(rowNames()).toEqual(['Item 01', 'Item 03']));
     expect(server.requestsTo('DELETE', `${DEMO_PATH}/2`)[0]?.headers.get('If-Match')).toBe('"0"');
@@ -635,8 +633,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     const { user, server } = await renderDemo(items);
     (items[0] as DemoItem).version = 5; // changed by someone else after the list was loaded
     const remove = async (name: string) => {
-      await user.click(screen.getByRole('button', { name: `Actions for ${name}` }));
-      await chooseMenuItem(user, 'Delete');
+      await chooseRowAction(user, name, 'Delete');
       await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     };
     await remove('Item 01');
@@ -794,16 +791,16 @@ describe('list building block (W00.6, Q-UX-2)', () => {
       const { user } = await renderDemo();
       const search = screen.getByRole('searchbox', { name: 'Search items' });
       await user.type(search, 'Item 01');
-      await vi.waitFor(() => expect(rowNames()).toEqual(['Item 01']));
+      await pageBecomes(() => expect(rowNames()).toEqual(['Item 01']));
       await user.click(screen.getByRole('button', { name: 'Reset filters' }));
-      await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Reset filters' })).toBeNull());
-      await vi.waitFor(() => expect(screen.getByRole('search')).toHaveFocus());
-      await vi.waitFor(() => expect(rowNames()).toHaveLength(25));
+      await pageBecomes(() => expect(screen.queryByRole('button', { name: 'Reset filters' })).toBeNull());
+      await pageBecomes(() => expect(screen.getByRole('search')).toHaveFocus());
+      await pageBecomes(() => expect(rowNames()).toHaveLength(25));
       await user.type(search, 'nothing like this');
-      await screen.findByText('No entries match the search and the filters.');
+      await onPage(() => screen.queryByText('No entries match the search and the filters.'));
       await user.click(within(screen.getByRole('table')).getByRole('button', { name: 'Reset filters' }));
-      await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Demo items' })).toHaveFocus());
-      await vi.waitFor(() => expect(rowNames()).toHaveLength(25));
+      await pageBecomes(() => expect(screen.getByRole('region', { name: 'Demo items' })).toHaveFocus());
+      await pageBecomes(() => expect(rowNames()).toHaveLength(25));
     });
 
   it('M1-W2a W00.6, Q-UX-1: "try again" keeps the focus while it fails and leaves it on the list once it works',

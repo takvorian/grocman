@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { flushViewSaves } from '@/shared/list';
-import { appeared } from '@/test/events';
+import { appeared, onPage, pageBecomes, pageHas, titleShown } from '@/test/events';
 import { answerDeletion, chooseAction, lastQuery, plain, replace, rowsOf, sent } from '@/test/pageActions';
 import {
   expectFocusOnPage, READER, renderProduct, renderProducts, type ProductPageOptions,
@@ -14,7 +14,7 @@ const COPY_TITLE = 'Copy the state change to other products';
 async function renderTab(id = 1, options: ProductPageOptions = {}) {
   const app = await renderProducts(`/products/${id}?tab=transitions`, { transitions: householdTransitions(), ...options });
   await appeared('.product-transitions table');
-  await vi.waitFor(() => expect(within(table()).queryByText(/^(Loading entries|Einträge werden geladen)$/)).toBeNull());
+  await pageBecomes(() => expect(within(table()).queryByText(/^(Loading entries|Einträge werden geladen)$/)).toBeNull());
   return app;
 }
 const table = () => screen.getByRole('table', { name: /State changes|Zustandswechsel/ });
@@ -23,10 +23,10 @@ const options = (field: HTMLElement) => within(field).getAllByRole('option').map
 
 async function openDialog(press: () => Promise<void>, name: string) {
   await press();
-  const dialog = within(await screen.findByRole('dialog', { name }));
+  const dialog = within(await onPage(() => screen.queryByRole('dialog', { name })));
   if (name !== COPY_TITLE) {
-    await vi.waitFor(() => expect(options(dialog.getByRole('combobox', { name: 'Action' }))).toContain('Pickle'));
-    await vi.waitFor(() => expect(options(dialog.getByRole('combobox', { name: 'To state' }))).toContain('sliced'));
+    await pageBecomes(() => expect(options(dialog.getByRole('combobox', { name: 'Action' }))).toContain('Pickle'));
+    await pageBecomes(() => expect(options(dialog.getByRole('combobox', { name: 'To state' }))).toContain('sliced'));
   }
   return dialog;
 }
@@ -53,12 +53,27 @@ describe('the tab "state changes" of a product (W04.5)', () => {
     await vi.waitFor(() => expect(rowsOf(table())).toHaveLength(1));
     await flushViewSaves();
     await router.push('/products/3?tab=transitions');
-    await screen.findByRole('heading', { level: 1, name: 'Cheese' });
+    await titleShown('Cheese');
     await appeared('.product-transitions table');
     await vi.waitFor(() => expect(lastQuery(server, TRANSITIONS_PATH)).toMatchObject({ productId: '3', sort: 'toState,asc' }));
     expect(lastQuery(server, TRANSITIONS_PATH)).not.toHaveProperty('actionId');
     expect(screen.getByRole('combobox', { name: 'Action' })).toHaveValue('');
     await vi.waitFor(() => expect(rowsOf(table())).toHaveLength(1));
+  });
+
+  it('W04.5, Q-UX-2: a filter stored before filters stopped being remembered does not come back; the order does', async () => {
+    const { user, server } = await renderTab(1, { before: (fake) => fake.views.set('products.transitions', { version: 1,
+      content: { sort: 'toState,asc', filters: { action: '2', state: '3' } } }) });
+    expect(rowsOf(table())).toHaveLength(2);
+    expect(lastQuery(server, TRANSITIONS_PATH)).toMatchObject({ sort: 'toState,asc' });
+    expect(Object.keys(lastQuery(server, TRANSITIONS_PATH))).not.toEqual(expect.arrayContaining(['actionId']));
+    expect(screen.getByRole('combobox', { name: 'Action' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'State before or after' })).toHaveValue('');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Action' }), 'Pickle');
+    // the tab has filters but no search
+    expect(await pageHas(() => within(table()).queryByText('No entries match the filters.') ?? undefined)).toBeVisible();
+    await flushViewSaves();
+    expect(server.views.get('products.transitions')?.content).toEqual({ sort: 'toState,asc' });
   });
 
   it('W04.5, W00.2: the tab opened with a click; its focus stays on the tab', async () => {
@@ -92,7 +107,7 @@ describe('the tab "state changes" of a product (W04.5)', () => {
     await user.selectOptions(dialog.getByRole('combobox', { name: 'Action' }), 'Cook');
     await user.click(dialog.getByRole('button', { name: 'Save' }));
     const action = dialog.getByRole('combobox', { name: 'Action' });
-    await vi.waitFor(() => expect(action).toHaveAccessibleDescription(/already has a transition/));
+    await vi.waitFor(() => expect(action).toHaveAccessibleDescription(/already has a state change/));
     expect(action).toHaveFocus();
   });
 

@@ -1,12 +1,12 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
-import { arrivalAt } from '@/test/events';
+import { arrivalAt, onPage, pageBecomes, titleShown } from '@/test/events';
 import { settle } from '@/test/app';
 import { ENTRIES_PATH, PRINT_PATH } from '@/test/labels/labelsServer';
 import { renderQrCode } from '@/test/labels/productLabels';
 import { switchLanguage } from '@/test/languageSwitch';
 import { problem } from '@/test/masterData/masterDataServer';
-import { holdAnswers, replace } from '@/test/pageActions';
+import { expectReady, holdAnswers, replace } from '@/test/pageActions';
 import { button, expectFocusOnPage, READER, text } from '@/test/products/productPages';
 import { PRODUCTS_PATH } from '@/test/products/productsServer';
 
@@ -16,9 +16,9 @@ const EDIT = 'Change the label text of Milk';
 const UNSAVED = /a label always shows the text that is saved/;
 const part = () => within(screen.getByRole('region', { name: 'QR code' }));
 const words = () => part().getByText(/^On a label of the format/);
-const wordsAre = (expected: RegExp) => vi.waitFor(() => expect(words()).toHaveTextContent(expected));
+const wordsAre = (expected: RegExp) => pageBecomes(() => expect(words()).toHaveTextContent(expected));
 const change = async (user: QrCodePage['user'], value: string) => {
-  await user.click(await screen.findByRole('button', { name: EDIT }));
+  await user.click(await onPage(() => screen.queryByRole('button', { name: EDIT })));
   await replace(user, text(FIELD), value);
 };
 /** What was sent for the product. */
@@ -58,7 +58,7 @@ describe('the QR code of a product (W04.8)', () => {
     const { server } = await renderQrCode(1, 'Milk', { labels: (labels) => {
       labels.formats.splice(0);
     } });
-    await vi.waitFor(() => expect(part().queryByText(/format/i)).toBeInTheDocument());
+    await pageBecomes(() => expect(part().queryByText(/format/i)).toBeInTheDocument());
     expect(part().getByRole('img', { name: 'QR code of “Milk”' })).toBeInTheDocument();
     expect(server.requestsTo('POST', PRINT_PATH)).toHaveLength(0);
   });
@@ -135,7 +135,7 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     Object.assign(stored(), { name: 'Oat milk', version: stored().version + 1 });
     await change(user, 'Fresh milk');
     await user.click(button('Save'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Oat milk' })).toBeInTheDocument();
+    expect(await titleShown('Oat milk')).toBeInTheDocument();
     await vi.waitFor(() => expect(stored().labelText).toBe('Fresh milk'));
     await user.click(screen.getByRole('tab', { name: 'Master data' }));
     await vi.waitFor(() => expect(text('Name')).toHaveValue('Oat milk'));
@@ -261,7 +261,7 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     await meanwhile(app);
     await settle();
     await user.click(button('Save'));
-    await vi.waitFor(() => expect(button(EDIT)).toBeInTheDocument());
+    await pageBecomes(() => expect(button(EDIT)).toBeInTheDocument());
     await saveMasterData(app);
     return app;
   }
@@ -271,7 +271,7 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     const app = await renderQrCode(1, 'Milk');
     const { user, server } = app;
     await user.click(screen.getByRole('tab', { name: 'Master data' }));
-    await vi.waitFor(() => expect(text('Description')).toBeInTheDocument());
+    await pageBecomes(() => expect(text('Description')).toBeInTheDocument());
     await user.type(text('Description'), ' of the farm');
     await user.click(screen.getByRole('tab', { name: 'QR code' }));
     const save = server.handlerFor('PATCH', PRODUCTS_PATH);
@@ -282,14 +282,14 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     });
     await change(user, 'Fresh milk');
     await user.click(button('Save'));
-    await vi.waitFor(() => expect(text(FIELD)).toHaveAttribute('aria-invalid', 'true'));
+    await pageBecomes(() => expect(text(FIELD)).toHaveAttribute('aria-invalid', 'true'));
     return app;
   }
 
   async function saveMasterData({ user, server }: QrCodePage) {
     expect(server.requestsTo('PATCH', PRODUCTS_PATH)).toHaveLength(1);
     await user.click(screen.getByRole('tab', { name: 'Master data' }));
-    await vi.waitFor(() => expect(text('Description')).toHaveValue('Whole milk of the farm'));
+    await pageBecomes(() => expect(text('Description')).toHaveValue('Whole milk of the farm'));
     await user.click(button('Save'));
   }
 
@@ -384,7 +384,7 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     await user.click(await screen.findByRole('button', { name: 'Keep mine' }));
     state.products.splice(0, 1);
     await user.click(button('Save'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(await titleShown('Not found')).toBeInTheDocument();
   });
 
   it('W04.8: a product deleted while the page looks for the other text shows "not found", too', async () => {
@@ -396,7 +396,7 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     await settle();
     state.products.splice(0, 1);
     await user.click(button('Save'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(await titleShown('Not found')).toBeInTheDocument();
   });
 
   it('W04.8, W00.7: when the other text cannot be read, that is said; the text stays and can be saved again', async () => {
@@ -423,7 +423,7 @@ describe('the label text beside the master data (W04.8, W00.7)', () => {
     await change(user, 'Fresh milk');
     state.products.splice(0, 1);
     await user.click(button('Save'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(await titleShown('Not found')).toBeInTheDocument();
     await vi.waitFor(() => expect(document.title).toBe('Not found – GrocMan')); // W00.2: not the name it had
   });
 });
@@ -442,12 +442,12 @@ describe('"print label" (W04.8, W27)', () => {
   it('D42 (s): with an unsaved label text it waits and says why; after saving or cancelling it is possible', async () => {
     const { user, labels } = await renderQrCode(1, 'Milk');
     await user.click(button(EDIT));
-    expect(button('Print label')).toBeEnabled();
+    expectReady(button('Print label'));
     await replace(user, text(FIELD), 'Fresh milk');
     expect(button('Print label')).toBeDisabled();
     expect(part().getByText(UNSAVED)).toBeInTheDocument();
     await user.click(button('Cancel'));
-    expect(button('Print label')).toBeEnabled();
+    expectReady(button('Print label'));
     expect(part().queryByText(UNSAVED)).toBeNull();
     expect(labels.entries).toHaveLength(0);
   });
@@ -516,7 +516,7 @@ describe('"print label" (W04.8, W27)', () => {
     const { user, state } = await renderQrCode(1, 'Milk');
     state.products.splice(0, 1);
     await user.click(button('Print label'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(await titleShown('Not found')).toBeInTheDocument();
     await expectFocusOnPage();
   });
 
@@ -554,8 +554,8 @@ describe('"print label" (W04.8, W27)', () => {
     const { user, server } = await renderQrCode(1, 'Milk');
     await switchLanguage(server, user, 'Deutsch');
     expect(screen.getByRole('img', { name: 'QR-Code von „Milk“' })).toBeInTheDocument();
-    expect(button('Etikett drucken')).toBeEnabled();
-    await vi.waitFor(() => expect(screen.getByText(/^Auf einem Etikett des Formats/)).toBeInTheDocument());
+    expectReady(button('Etikett drucken'));
+    await pageBecomes(() => expect(screen.getByText(/^Auf einem Etikett des Formats/)).toBeInTheDocument());
   });
 
   it('W04.8, W00.7: a preview that could not be loaded says so and is loaded by "try again"', async () => {
@@ -564,7 +564,7 @@ describe('"print label" (W04.8, W27)', () => {
       const answer = server.handlerFor('POST', PRINT_PATH);
       server.on('POST', PRINT_PATH, (request) => (fails ? new Response('', { status: 503 }) : answer(request)));
     } });
-    expect(await part().findByText('The preview of the label could not be loaded.')).toBeInTheDocument();
+    expect(await onPage(() => part().queryByText('The preview of the label could not be loaded.'))).toBeInTheDocument();
     fails = false;
     await user.click(part().getByRole('button', { name: 'Try again' }));
     await wordsAre(/A4 · 24 labels/);

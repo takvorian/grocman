@@ -70,6 +70,7 @@ const grid = useEditableTable({
 const changedCells = edits.changeCount;
 /** W06.4: input that a value of someone else rules out. */
 const lostEntries = edits.lostCount;
+const lostDoubts = edits.lostDoubtCount;
 /** W06.4: cells in which saving would overwrite someone else: listed before the question about them comes. */
 const conflicts = edits.conflictCount;
 const doubts = edits.doubtCount;
@@ -152,7 +153,10 @@ function discard(): Promise<void> {
       <p v-if="refusal !== undefined" class="product-bulk__line">
         {{ lostEntries === 0 ? t('web.products.bulk.notSaved') : t('web.products.bulk.notSavedOthers') }}
       </p>
-      <p v-if="lostEntries > 0" class="product-bulk__line">{{ t('web.products.bulk.lost', [format.number(lostEntries)]) }}</p>
+      <p v-if="lostEntries > lostDoubts" class="product-bulk__line">
+        {{ t('web.products.bulk.lost', [format.number(lostEntries - lostDoubts)]) }}
+      </p>
+      <p v-if="lostDoubts > 0" class="product-bulk__line">{{ t('web.products.bulk.lostUnsure', [format.number(lostDoubts)]) }}</p>
       <p v-if="refusal === undefined && conflicts > doubts" class="product-bulk__line">
         {{ t('web.products.bulk.conflicts', [format.number(conflicts - doubts)]) }}
       </p>
@@ -162,7 +166,7 @@ function discard(): Promise<void> {
       </p>
       <p v-if="refusal?.outdated && conflicts > 0" class="product-bulk__line">{{ t('web.products.bulk.conflictListed') }}</p>
       <p v-else-if="refusal?.outdated && changedCells > 0 && !saving.unsavable.value" class="product-bulk__line">
-        {{ t('web.products.bulk.conflictNone') }}
+        {{ refusal.outdated === 'others' ? t('web.products.bulk.conflictNone') : t('web.products.bulk.conflictNoneUnsure') }}
       </p>
       <UiButton v-if="refusal?.unread !== undefined" variant="secondary" icon="reload"
         :label="t('web.record.failed.retry')" :busy="saving.busy.value" @click="readUnread" />

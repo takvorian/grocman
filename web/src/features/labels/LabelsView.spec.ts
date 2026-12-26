@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
+import { onPage, pageBecomes } from '@/test/events';
 import { jsonResponse, problemResponse } from '@/test/fakeServer';
 import {
   button, copiesOf, fakeTab, listRows, placeNames, READER, renderPrint, scan, search, searchField,
@@ -19,7 +20,7 @@ const failures = () => screen.getAllByRole('listitem').map(({ textContent }) => 
 const heading = () => plain(screen.getByRole('heading', { name: /^Print list/ }).textContent);
 const editText = async (user: Awaited<ReturnType<typeof renderPrint>>['user'], name: string, text: string) => {
   await user.click(button(`Change the label text of ${name}`));
-  const field = await screen.findByRole('textbox', { name: `Label text of ${name}` });
+  const field = await onPage(() => screen.queryByRole('textbox', { name: `Label text of ${name}` }));
   await replace(user, field, text);
   return field;
 };
@@ -491,8 +492,8 @@ describe('"add by …" (W27.1, FM-QR-4)', () => {
   async function openDialog(options: Parameters<typeof renderPrint>[0] = {}) {
     const app = await renderPrint(options);
     await app.user.click(button('Add by …'));
-    const dialog = within(await screen.findByRole('dialog', { name: 'Add products by …' }));
-    await vi.waitFor(() => expect(within(dialog.getByRole('combobox', { name: 'Tag' })).getAllByRole('option').length)
+    const dialog = within(await onPage(() => screen.queryByRole('dialog', { name: 'Add products by …' })));
+    await pageBecomes(() => expect(within(dialog.getByRole('combobox', { name: 'Tag' })).getAllByRole('option').length)
       .toBeGreaterThan(1));
     return { ...app, dialog };
   }

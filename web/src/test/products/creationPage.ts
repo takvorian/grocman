@@ -1,7 +1,7 @@
-import { screen, waitFor } from '@testing-library/vue';
+import { screen } from '@testing-library/vue';
 import { expect } from 'vitest';
 import { settle } from '@/test/app';
-import { appeared, pageHas } from '@/test/events';
+import { appeared, pageBecomes, pageHas } from '@/test/events';
 import type { FakeServer } from '@/test/fakeServer';
 import { plain, replace, type User } from '@/test/pageActions';
 import { CHOCOLATE, LOOKUP_PATH } from './lookupServer';
@@ -19,7 +19,7 @@ export const pageShows = (expected: string) => pageHas(() => plain(document.body
 /** A value the page fills in; its mark, set together with it, is the change of the page waited for. */
 export const valued = (field: () => HTMLElement, value: string) => pageHas(() =>
   screen.queryByRole('textbox', { name: 'Name' }) !== null && (field() as HTMLInputElement).value === value || undefined);
-export const focused = (field: () => HTMLElement) => waitFor(() => expect(field()).toHaveFocus());
+export const focused = (field: () => HTMLElement) => pageBecomes(() => expect(field()).toHaveFocus());
 
 export async function open(options: ProductPageOptions = {}) {
   const app = await renderProducts('/products/new', { ...options, arrange: (state, server, lookup) => {

@@ -5,6 +5,7 @@ import { effectScope, nextTick } from 'vue';
 import { ApiError } from '@/api';
 import { useSessionStore } from '@/app/stores/session';
 import { renderApp, settle, withSetup } from '@/test/app';
+import { onPage } from '@/test/events';
 import { DEMO_TEXTS } from '@/test/demo/demoServer';
 import { testUser } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
@@ -18,11 +19,11 @@ async function renderRecords(path = '/records') {
     before: (server) => {
       server.extraTexts = DEMO_TEXTS;
     } });
-  await screen.findByRole('link', { name: 'first 1' });
+  await onPage(() => screen.queryByRole('link', { name: 'first 1' }));
   return { ...app, user: userEvent.setup({ delay: null }) };
 }
 
-const heading = (name: string) => screen.findByRole('heading', { level: 2, name });
+const heading = (name: string) => onPage(() => screen.queryByRole('heading', { level: 2, name }));
 const nameField = () => screen.getByRole('textbox', { name: 'Name' });
 const order = () => within(screen.getByRole('list', { name: 'Demo items' })).getAllByRole('button', { name: /^Move “[^”]*”$/ })
   .map((handle) => handle.getAttribute('aria-label')?.slice('Move “'.length, -1));
@@ -611,7 +612,7 @@ describe('the order of all records (W08.1, W10.3)', () => {
     .map((row) => row.textContent.trim());
   const openStore = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(screen.getByRole('button', { name: 'Other store' }));
-    await screen.findByRole('list', { name: 'Order of the store' });
+    await onPage(() => screen.queryByRole('list', { name: 'Order of the store' }));
   };
 
   it('W10.3: rows with a link and facts; versions of the places never reach the panel of the record', async () => {

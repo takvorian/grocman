@@ -28,6 +28,8 @@ export interface PictureUpload {
   /** The value of the file field: empty again once the file was sent or refused, so the same one can be chosen again. */
   readonly file: Readonly<Ref<File | null>>;
   readonly uploading: Readonly<Ref<boolean>>;
+  /** The picture is being removed. */
+  readonly removing: Readonly<Ref<boolean>>;
   /** Why the file was refused, for the file field. */
   readonly errors: ComputedRef<readonly FieldMessage[]>;
   choose(file: File | null): Promise<void>;
@@ -42,6 +44,7 @@ export function usePictureUpload<R>(options: PictureUploadOptions<R>): PictureUp
   const messages = useStoredMessages();
   const file = ref<File | null>(null);
   const uploading = ref(false);
+  const removing = ref(false);
   const refused = shallowRef<readonly StoredFieldMessage[]>([]);
   const tooLarge: StoredFieldMessage = { code: 'PAYLOAD_TOO_LARGE', key: options.tooLarge };
 
@@ -56,6 +59,7 @@ export function usePictureUpload<R>(options: PictureUploadOptions<R>): PictureUp
   return {
     file,
     uploading,
+    removing,
     errors: computed(() => messages.fieldMessages(refused.value, TRY_AGAIN)),
     async choose(chosen) {
       file.value = chosen;
@@ -81,7 +85,12 @@ export function usePictureUpload<R>(options: PictureUploadOptions<R>): PictureUp
       const { title, message, confirm: confirmKey } = options.question;
       if (await confirm({ title, message, args: [name], confirm: confirmKey, cancel: textKey('web.confirm.cancel'),
         destructive: true })) {
-        await options.panel.change((record) => options.remove(record), field);
+        removing.value = true;
+        try {
+          await options.panel.change((record) => options.remove(record), field);
+        } finally {
+          removing.value = false;
+        }
       }
     },
   };

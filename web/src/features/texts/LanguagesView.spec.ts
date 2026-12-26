@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { jsonResponse, problemResponse, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { chooseFrom, closeMenu, openMenu } from '@/test/pageActions';
@@ -19,8 +20,8 @@ async function renderLanguages(options: AppOptions = {}, setUp?: (backend: Texts
       setUp?.(backend);
     },
   });
-  await screen.findByRole('table', { name: /^(Languages|Sprachen)$/ }, WAIT);
-  await vi.waitFor(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThanOrEqual(2), WAIT);
+  await onPage(() => screen.queryByRole('table', { name: /^(Languages|Sprachen)$/ }));
+  await pageBecomes(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThanOrEqual(2));
   return { ...app, backend: backend as TextsBackend, user: userEvent.setup({ delay: null }) };
 }
 
@@ -138,7 +139,7 @@ describe('W25.3 languages', () => {
     await user.click(within(dialog).getByLabelText('Aktiv'));
     await user.click(within(dialog).getByRole('button', { name: 'Speichern' }));
     await vi.waitFor(() => expect(language.current).toBe('en'), WAIT);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Languages' })).toBeInTheDocument();
+    expect(await titleShown('Languages')).toBeInTheDocument();
     expect(within(row('de')).getByText('Inactive')).toBeInTheDocument();
   });
 

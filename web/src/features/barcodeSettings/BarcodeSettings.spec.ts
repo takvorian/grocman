@@ -6,7 +6,7 @@ import {
   household, installServicesServer, SERVICES_ORDER_PATH, SERVICES_PATH, type ServicesState,
 } from '@/test/barcodeSettings/servicesServer';
 import { renderApp, settle, type AppOptions } from '@/test/app';
-import { pageHas } from '@/test/events';
+import { onPage, pageHas } from '@/test/events';
 import { problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { invalid, problem } from '@/test/masterData/masterDataServer';
@@ -31,9 +31,9 @@ async function renderPage({ state = household(), service, ...options }: PageOpti
       options.before?.(server);
     },
   });
-  await screen.findByRole('link', { name: 'Open Food Facts' });
+  await onPage(() => screen.queryByRole('link', { name: 'Open Food Facts' }));
   if (service !== undefined) {
-    await screen.findByRole('heading', { name: `Service “${service.name}”` });
+    await onPage(() => screen.queryByRole('heading', { name: `Service “${service.name}”` }));
   }
   return { ...app, state, user: userEvent.setup({ delay: null }) };
 }
@@ -59,12 +59,12 @@ const everythingOnPage = () => [document.documentElement.outerHTML,
 
 async function openTest(user: User, name: string) {
   await chooseAction(user, row(name), name, 'Test with barcode');
-  return within(await screen.findByRole('dialog', { name: `Test “${name}” with a barcode` }));
+  return within(await onPage(() => screen.queryByRole('dialog', { name: `Test “${name}” with a barcode` })));
 }
 
 async function openCreateDialog(user: User) {
   await user.click(screen.getByRole('button', { name: 'Add service' }));
-  return within(await screen.findByRole('dialog', { name: 'Add service' }));
+  return within(await onPage(() => screen.queryByRole('dialog', { name: 'Add service' })));
 }
 
 describe('barcode services (W23.3)', () => {
@@ -682,7 +682,7 @@ describe('test with a barcode (W23.3, FM-BC-6)', () => {
     const dialog = await openTest(user, OWN.name);
     await user.keyboard(`${BARCODE}{Enter}`);
     await waitFor(() => expect(dialog.getByRole('status')).toHaveTextContent('Asking the service …'));
-    expect(dialog.getByRole('button', { name: 'Test' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Test' })).toHaveAttribute('aria-disabled', 'true');
     await sentTo(server, 'POST', `${OWN_PATH}/test`);
     await user.click(dialog.getByRole('button', { name: 'Close dialog' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

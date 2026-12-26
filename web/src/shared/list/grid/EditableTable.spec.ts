@@ -54,9 +54,9 @@ function holdList(): () => Promise<void> {
 }
 
 /** What Ctrl+C puts on the clipboard. */
-async function copied(): Promise<string> {
+async function copied(from = document.activeElement as Element): Promise<string> {
   const setData = vi.fn();
-  await fireEvent.copy(document.activeElement as Element, { clipboardData: { setData } });
+  await fireEvent.copy(from, { clipboardData: { setData } });
   return setData.mock.calls[0]?.[1] as string;
 }
 
@@ -224,6 +224,77 @@ describe('the editable table (W06)', () => {
     expect(open()).toEqual({ 'Item 5': { quantity: '40' } });
   });
 
+  it.each([
+    { by: 'the column chooser', hide: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByRole('button', { name: 'Columns' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Category' }));
+    } },
+    { by: 'a set of columns', hide: (user: ReturnType<typeof userEvent.setup>) =>
+      user.selectOptions(screen.getByLabelText('Column set'), 'Edit item') },
+  ])('W06.1, D48: when the column of the active cell is hidden ($by), no other cell takes the keys', async ({ hide }) => {
+    const { user } = await renderGrid();
+    await user.click(cell('Item 1', CATEGORY));
+    await hide(user);
+    expect(screen.queryByRole('columnheader', { name: 'Category' })).toBeNull();
+    await fireEvent.keyDown(grid(), { key: 'Delete' });
+    await fireEvent.keyDown(grid(), { key: '4' });
+    await fireEvent.keyDown(grid(), { key: ' ', shiftKey: true });
+    await fireEvent.paste(grid(), { clipboardData: { getData: () => '40' } });
+    expect(open()).toEqual({});
+    expect(screen.queryByRole('textbox', { name: /, Item 1$/ })).toBeNull();
+    expect(await copied(grid())).toBeUndefined();
+  });
+
+  it('W06.2, D48: Ctrl+C copies nothing while no cell is chosen, though one is in the Tab order', async () => {
+    const { user } = await renderGrid();
+    expect(cell('Item 1', 1)).toHaveAttribute('tabindex', '0');
+    expect(await copied(grid())).toBeUndefined();
+    await user.click(cell('Item 2', QUANTITY));
+    expect(await copied(grid())).toBe('2');
+  });
+
+  it('Q-UX-1, D48: rows that arrive do not pull a focus into the table that was not there', async () => {
+    const { user } = await renderGrid([1, 2, 3, 4].map((id) => demoRow(id)));
+    const answer = await turning(user);
+    await user.click(cell('Item 1', QUANTITY));
+    (document.activeElement as HTMLElement).blur(); // the user pressed the mouse beside every control
+    await answer();
+    expect(row('Item 1').previousElementSibling).toBe(row('Item 2'));
+    expect(document.body).toHaveFocus();
+  });
+
+  it('W06.4, Q-UX-1: the message at a cell shows only while the table has the focus, also after the rows changed', async () => {
+    const inactive = { active: false, quantity: '' };
+    const { user } = await renderGrid([demoRow(1, inactive), demoRow(2), demoRow(5, inactive)]);
+    const hint = () => document.querySelector('.cell-hint') as HTMLElement;
+    await user.click(cell('Item 1', QUANTITY));
+    expect(hint()).toHaveTextContent('Active');
+    expect(hint()).not.toHaveClass('visually-hidden');
+    const answer = await searching(user, '', 'Item 5');
+    expect(hint(), 'the focus is in the search').toHaveClass('visually-hidden');
+    await user.click(cell('Item 1', QUANTITY));
+    expect(hint()).not.toHaveClass('visually-hidden');
+    await answer(); // the row leaves with the focus; that of Item 5 is reached by Tab, and is blocked as well
+    expect(described(cell('Item 5', QUANTITY))).toBe('Active');
+    expect(hint()).toHaveClass('visually-hidden');
+    await user.tab();
+    expect(cell('Item 5', QUANTITY)).toHaveFocus();
+    expect(hint()).not.toHaveClass('visually-hidden');
+  });
+
+  it.each([{ on: 'the button to apply' }, { on: 'the value' }])('Q-UX-1, W06.3: when the selected row leaves the page, the focus stays at the bar ($on)', async ({ on }) => {
+    const { user } = await renderGrid();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Item 1' }));
+    await user.selectOptions(screen.getByLabelText('Field'), 'Note');
+    const answer = await searching(user, '', 'Item 5');
+    const apply = screen.getByRole('button', { name: 'Apply to selection' });
+    const from = on === 'the value' ? screen.getByLabelText('New value') : apply;
+    from.focus();
+    await answer();
+    expect(apply).toBeDisabled();
+    expect(on === 'the value' ? from : screen.getByRole('form', { name: 'Set a field for the selection' })).toHaveFocus();
+  });
+
   it('W06.1: a row that comes back is not chosen again, nor does a range begin at it', async () => {
     const { user } = await renderGrid();
     await user.click(screen.getByRole('checkbox', { name: 'Select Item 2' }));
@@ -292,6 +363,22 @@ describe('the editable table (W06)', () => {
     expect(list.style.top).toBe('347px');
     await user.keyboard(' {Enter}');
     expect(open()).toEqual({ 'Item 1': { tags: ['7'] } });
+  });
+
+  it.each([
+    { column: 'one choice', index: CATEGORY, unfolded: () => screen.getByRole('listbox', { name: 'Category, Item 1' }) },
+    { column: 'a long text', index: 6, unfolded: () => screen.getByRole('textbox', { name: 'Note, Item 1' }) },
+  ])('W06.1, W06.2: what the editor of $column unfolds stays beside its cell when its row moves', async ({ index, unfolded }) => {
+    const { user } = await renderGrid([1, 2, 3, 4].map((id) => demoRow(id)));
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Note' }));
+    const answer = await turning(user);
+    await user.click(cell('Item 1', index));
+    await user.keyboard('{F2}');
+    expect(unfolded().style.top).toBe('2px');
+    vi.spyOn(cell('Item 1', index), 'getBoundingClientRect').mockReturnValue({ ...new DOMRect(), bottom: 345, left: 7, right: 9, top: 300 });
+    await answer();
+    expect(unfolded().style.top).toBe('347px');
   });
 
   it('W06.2: an editor left as it was opened says nothing when its row leaves the page', async () => {
@@ -680,6 +767,21 @@ describe('the editable table (W06)', () => {
     expect([cell('Item 1', QUANTITY).textContent.trim(), listed()]).toEqual(['65', expect.anything()]);
     await user.click(screen.getByRole('button', { name: /^Take the other value/ }));
     expect([cell('Item 1', QUANTITY).textContent.trim(), listed()]).toEqual(['99', null]);
+  });
+
+  it('W06.4, D48: what a save without an answer had sent is not said to be of someone else', async () => {
+    await renderGrid();
+    const { edits } = demoTable;
+    edits?.set([{ row: demoRow(1), column: 'active', value: false }]);
+    edits?.unanswered(edits.changed.value);
+    edits?.undo();
+    edits?.set([{ row: demoRow(1), column: 'quantity', value: '5' }]);
+    edits?.rebase([demoRow(1, { version: 1, active: false, quantity: '' })]);
+    await settle();
+    expect(screen.getByRole('button', { name: 'Item 1, Quantity: Your entry can no longer apply: 5. The answer to your save was lost. “Active” is now: No. Active' })).toBeVisible();
+    edits?.rebase([demoRow(1, { version: 2, active: false, quantity: '' })]); // still what was sent
+    await settle();
+    expect(screen.queryByText(/Someone else/)).toBeNull();
   });
 
   it('W06.4: another user\'s value can be taken over, the changes of a deleted row dropped', async () => {

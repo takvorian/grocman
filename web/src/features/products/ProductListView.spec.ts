@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
-import { arrivalAt } from '@/test/events';
+import { arrivalAt, onPage, pageBecomes } from '@/test/events';
 import { answerDeletion, chooseAction, lastQuery, plain, rowsOf, sent } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, optionsOf, READER, renderProducts, type ProductPageOptions,
@@ -12,7 +12,7 @@ const names = () => within(table()).queryAllByRole('rowheader').map((cell) => pl
 
 async function renderList(options: ProductPageOptions = {}) {
   const app = await renderProducts('/products', options);
-  await screen.findByRole('link', { name: 'Milk' });
+  await onPage(() => screen.queryByRole('link', { name: 'Milk' }));
   return app;
 }
 
@@ -49,16 +49,16 @@ describe('the list of products (W00.6, FM-P)', () => {
       ['Parent product', 'Cheese', 'parentProductId', '3', ['Gouda']],
       ['Kind', 'Cooked dish', 'kind', 'DISH', []],
     ] as const) {
-      await within(choice(filter)).findByRole('option', { name: option });
+      await onPage(() => within(choice(filter)).queryByRole('option', { name: option }));
       await user.selectOptions(choice(filter), option);
-      await vi.waitFor(() => expect(names()).toEqual(shown));
+      await pageBecomes(() => expect(names()).toEqual(shown));
       expect(queries().some((query) => query.get(parameter) === value)).toBe(true);
       await user.selectOptions(choice(filter), within(choice(filter)).getAllByRole('option')[0] as HTMLElement);
-      await vi.waitFor(() => expect(names()).toHaveLength(6));
+      await pageBecomes(() => expect(names()).toHaveLength(6));
     }
     expect(optionsOf('Product group')).toContain('Household (inactive)');
     await user.type(screen.getByRole('searchbox', { name: 'Search name' }), 'creme');
-    await vi.waitFor(() => expect(names()).toEqual(['Crème']));
+    await pageBecomes(() => expect(names()).toEqual(['Crème']));
   });
 
   it('W00.6, W00.7: filters whose choices could not be loaded are named; "try again" loads them', async () => {

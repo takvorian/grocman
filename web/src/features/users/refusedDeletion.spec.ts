@@ -2,8 +2,9 @@ import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, settle } from '@/test/app';
+import { onPage, pageBecomes, routeIs, titleShown } from '@/test/events';
 import { problemResponse, testUser } from '@/test/fakeServer';
-import { sent } from '@/test/pageActions';
+import { expectBusyWithFocus, expectReady, sent } from '@/test/pageActions';
 import { reportRejectionsToWindow } from '@/test/rejections';
 import { defaultState, installUsersServer, type UsersState } from '@/test/usersServer';
 
@@ -50,8 +51,8 @@ async function open(page: EditPage, answer: (request: Request, original: Answer)
       server.on('GET', page.api, (request) => (away ? Promise.reject(new TypeError('offline')) : read(request)));
     },
   });
-  const field = await screen.findByRole('textbox', { name: page.field });
-  await vi.waitFor(() => expect(field).toHaveValue(page.shown));
+  const field = await onPage(() => screen.queryByRole('textbox', { name: page.field }));
+  await pageBecomes(() => expect(field).toHaveValue(page.shown));
   const user = userEvent.setup();
   return {
     ...app, state, field, user,
@@ -61,7 +62,7 @@ async function open(page: EditPage, answer: (request: Request, original: Answer)
     },
     async confirmDeletion() {
       await user.click(screen.getByRole('button', { name: 'Delete' }));
-      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+      await user.click(within(await onPage(() => screen.queryByRole('alertdialog'))).getByRole('button', { name: 'Delete' }));
     },
   };
 }
@@ -95,6 +96,20 @@ describe.each([['W24.1: a user', USER_PAGE], ['W24.3: a role', ROLE_PAGE]])(
       expect(await screen.findByRole('button', { name: 'Reload' })).toBeInTheDocument();
       expect(await sent(app.server.requestsTo(page.save, page.api)[0])).toMatchObject({ version: 0 });
       expect(app.field).toHaveValue(`${page.shown} typed`);
+    });
+
+    it(`Q-UX-1, ${name}: while the deletion runs its button is busy and has the focus`, async () => {
+      let refuse: () => void = () => undefined;
+      const app = await open(page, () => new Promise((resolve) => {
+        refuse = () => resolve(problemResponse(409, 'IN_USE', 'It cannot be deleted.'));
+      }));
+      await app.confirmDeletion();
+      await vi.waitFor(() => expect(app.server.requestsTo('DELETE', page.api)).toHaveLength(1));
+      await settle();
+      expectBusyWithFocus(screen.getByRole('button', { name: 'Delete' }));
+      refuse();
+      await screen.findByText('It cannot be deleted.');
+      await vi.waitFor(() => expectReady(screen.getByRole('button', { name: 'Delete' })));
     });
 
     it.each([[409, 'IN_USE'], [422, 'NOT_DELETABLE']])(
@@ -142,12 +157,12 @@ describe.each([['W24.1: a user', USER_PAGE], ['W24.3: a role', ROLE_PAGE]])(
       });
       await app.user.type(app.field, ' typed');
       await app.confirmDeletion();
-      expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+      expect(await titleShown('Not found')).toBeInTheDocument();
       await settle();
       expect(document.body).not.toHaveFocus();
       const list = app.router.resolve(page.path.replace(/\/\d+$/, '')).name;
       await app.user.click(screen.getByRole('link', { name: 'Back to the list' }));
-      await vi.waitFor(() => expect(app.router.currentRoute.value.name).toBe(list));
+      await routeIs(app.router, (route) => expect(route.name).toBe(list));
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   });

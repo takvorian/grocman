@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
-import { expect, vi } from 'vitest';
-import { appeared, pageHas } from '@/test/events';
+import { expect } from 'vitest';
+import { appeared, pageBecomes, pageHas } from '@/test/events';
 import { plain, type User } from '@/test/pageActions';
 import { enableUploads, fileOf } from '@/test/uploads';
 import { button } from './productPages';
@@ -34,5 +34,5 @@ export async function checkFile(user: User, content: string | readonly (readonly
   await dialog();
   await chooseFile(user, content);
   await user.click(button(german ? 'Datei prüfen' : 'Check file'));
-  await vi.waitFor(() => expect(said()).not.toBe(''));
+  await pageBecomes(() => expect(said()).not.toBe(''));
 }

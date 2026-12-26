@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
+import { onPage } from '@/test/events';
 import { withPermissions } from '@/test/fakeServer';
 import { defaultState, installUsersServer, ISSUED_TOKEN, type UsersState } from '@/test/usersServer';
 
@@ -15,7 +16,7 @@ async function renderTokens() {
       state = installUsersServer(server);
     },
   });
-  await screen.findByRole('rowheader', { name: 'Script PC' });
+  await onPage(() => screen.queryByRole('rowheader', { name: 'Script PC' }));
   return { ...app, state, user: userEvent.setup() };
 }
 

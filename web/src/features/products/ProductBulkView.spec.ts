@@ -4,7 +4,7 @@ import { fireEvent, screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
 import { appeared, pageHas } from '@/test/events';
-import { problemResponse } from '@/test/fakeServer';
+import { problemResponse, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { holdAnswers, plain, sent } from '@/test/pageActions';
 import { button, READER, renderProducts, type ProductPageOptions } from '@/test/products/productPages';
@@ -850,6 +850,142 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(stored('Milk').tareWeight).toBe(10);
   });
 
+  /** The next save is stored but gets no answer, nor does the reading after it. */
+  const loseSave = (server: FakeServer, id = 1): void => {
+    const [answer, one] = [server.handlerFor('PATCH', PRODUCTS_PATH), `${PRODUCTS_PATH}/${id}`];
+    const readOne = server.handlerFor('GET', one);
+    server.on('GET', one, () => new Response('', { status: 502 }));
+    server.on('PATCH', PRODUCTS_PATH, async (request) => {
+      await answer(request);
+      server.on('PATCH', PRODUCTS_PATH, (next) => {
+        server.on('GET', one, readOne);
+        return answer(next);
+      });
+      return new Response('', { status: 502 });
+    });
+  };
+  const LOST = {
+    en: { conflict: 'The answer to an earlier save of yours was lost, so it is not known who has changed products since: 1. The table now shows',
+      cell: 'Milk, Tare (g): The answer to your save was lost. The value is now: 20', others: /someone else/i,
+      entry: 'The answer to your save was lost. “Never expires” is now: Yes.',
+      ruledOut: 'Entries of yours that can no longer apply, because a value that is saved now rules them out: 1.' },
+    de: { conflict: 'Die Antwort auf ein früheres Speichern von Ihnen ging verloren; deshalb ist nicht bekannt, wer seitdem Lebensmittel geändert hat: 1. Die Tabelle zeigt jetzt',
+      cell: 'Milk, Tara (g): Die Antwort auf Ihr Speichern ging verloren. Der Wert ist jetzt: 20', others: /jemand anderes/i,
+      entry: 'Die Antwort auf Ihr Speichern ging verloren. „Läuft nicht ab“ ist jetzt: Ja.',
+      ruledOut: 'Eingaben von Ihnen, die nicht mehr möglich sind, weil ein jetzt gespeicherter Wert sie ausschließt: 1.' },
+  };
+
+  it.each(['en', 'de'] as const)('W06.4, D48: a conflict with the user\'s own save that got no answer is not blamed on others (%s)', async (language) => {
+    const { enter, save, server, stored } = await renderBulk({ german: language === 'de' });
+    const tare = language === 'de' ? 'Tara (g)' : 'Tare (g)';
+    await enter('Milk', tare, '20');
+    loseSave(server);
+    await save();
+    await enter('Milk', tare, '30');
+    await save();
+    expect(problems()).toHaveTextContent(LOST[language].conflict);
+    expect(screen.getByRole('button', { name: LOST[language].cell })).toBeVisible();
+    expect(screen.queryByText(LOST[language].others)).toBeNull();
+    expect(stored('Milk').tareWeight).toBe(20);
+  });
+
+  /** Discards the input; the list is not read again. */
+  async function discardAll(user: Awaited<ReturnType<typeof renderBulk>>['user'], label = 'Discard changes'): Promise<void> {
+    await user.click(button(label));
+    await answerQuestion(user, label);
+  }
+
+  it.each(['en', 'de'] as const)('W06.4, D48: nor is it after the changes were discarded (%s)', async (language) => {
+    const german = language === 'de';
+    const { enter, save, server, stored, user } = await renderBulk({ german });
+    const tare = german ? 'Tara (g)' : 'Tare (g)';
+    await enter('Milk', tare, '20');
+    loseSave(server);
+    await save();
+    await discardAll(user, german ? 'Änderungen verwerfen' : 'Discard changes');
+    await enter('Milk', tare, '30');
+    await save();
+    expect(problems()).toHaveTextContent(LOST[language].conflict);
+    expect(screen.getByRole('button', { name: LOST[language].cell })).toBeVisible();
+    await save();
+    expect(await question()).toHaveTextContent(german ? 'Jetzt gespeicherte Werte ersetzen?' : 'Replace the values that are saved now?');
+    expect(screen.queryByText(LOST[language].others)).toBeNull();
+    expect(stored('Milk').tareWeight).toBe(20);
+  });
+
+  it('W06.4, D48: a value of someone else is theirs also after the changes were discarded', async () => {
+    const { enter, save, server, state, user } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '20');
+    loseSave(server);
+    await save();
+    await discardAll(user);
+    await enter('Milk', 'Tare (g)', '30');
+    Object.assign(state.products[0]!, { version: 9, tareWeight: 50 });
+    await save();
+    expect(problems()).toHaveTextContent('Someone else has changed or deleted products in the meantime: 1.');
+    expect(problems()).not.toHaveTextContent(/your save was lost|save of yours was lost/);
+    await save();
+    expect(await question()).toHaveTextContent('Overwrite the changes of others?');
+  });
+
+  it('W06.4, D48: a conflict with an own save without an answer that replaces nothing speaks of nobody else', async () => {
+    const { enter, save, server } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '20');
+    loseSave(server);
+    await save();
+    await enter('Milk', 'Days after the purchase', '5');
+    await save();
+    expect(problems()).toHaveTextContent('None of your changes replaces another value now. Save again to keep them.');
+    expect(problems()).not.toHaveTextContent('of theirs');
+  });
+
+  it('W06.4, D48: beside it, what others have changed is still called theirs', async () => {
+    const { enter, save, server, state } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '20');
+    loseSave(server);
+    await save();
+    await enter('Milk', 'Tare (g)', '30');
+    await enter('Flour', 'Tare (g)', '6');
+    Object.assign(state.products[1]!, { version: 4, tareWeight: 9 });
+    await save();
+    expect(problems()).toHaveTextContent('Someone else has changed or deleted products in the meantime: 1.');
+    expect(problems()).toHaveTextContent(LOST.en.conflict);
+  });
+
+  it('W06.4, D48: nor while the current state cannot be read either', async () => {
+    const { enter, save, server } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '20');
+    loseSave(server);
+    await save();
+    await enter('Milk', 'Tare (g)', '30');
+    const answer = server.handlerFor('PATCH', PRODUCTS_PATH);
+    server.on('PATCH', PRODUCTS_PATH, async (request) => {
+      const answered = await answer(request);
+      server.on('GET', `${PRODUCTS_PATH}/1`, () => new Response('', { status: 502 }));
+      return answered;
+    });
+    await save();
+    expect(problems()).toHaveTextContent('it is not known who has changed products since: 1. Their current state could not be read.');
+    expect(screen.queryByText(/someone else/i)).toBeNull();
+  });
+
+  it.each(['en', 'de'] as const)('W06.4, D48, D35: input ruled out by the user\'s own save without an answer is not blamed on others (%s)', async (language) => {
+    const german = language === 'de';
+    const { save, server, user } = await renderBulk({ german, arrange: ({ products }) =>
+      Object.assign(products[1]!, { neverExpires: false, defaultDueDays: undefined }) });
+    await user.click(cell('Flour', german ? 'Läuft nicht ab' : 'Never expires'));
+    await paste(german ? 'Ja' : 'Yes');
+    loseSave(server, 2);
+    await save();
+    await user.click(button(german ? 'Rückgängig' : 'Undo'));
+    await user.click(cell('Flour', german ? 'Tage ab Einkauf' : 'Days after the purchase'));
+    await paste('5');
+    await save();
+    expect(problems()).toHaveTextContent(LOST[language].entry);
+    expect(problems()).toHaveTextContent(LOST[language].ruledOut);
+    expect(screen.queryByText(LOST[language].others)).toBeNull();
+  });
+
   it('W06.4: a value both users entered is done: it is not sent again when the other one changes it back', async () => {
     const { enter, save, stored, state } = await renderBulk({ arrange: ({ products }) => {
       products[0]!.tareWeight = 10;
@@ -901,6 +1037,27 @@ describe('bulk editing of products (W06, FM-P-7)', () => {
     expect(within(problems()).getAllByRole('button')[0]).toHaveTextContent(listed);
     await user.click(within(problems()).getAllByRole('button')[0]!);
     expect(described(cell('Flour', 'To be chilled from'))).toContain('Someone else has changed');
+  });
+
+  it('W06.4: the other reasons of a refusal stay while the current state is read again', async () => {
+    const { enter, save, server, user } = await renderBulk();
+    await enter('Milk', 'Tare (g)', '5');
+    const answer = server.handlerFor('GET', `${PRODUCTS_PATH}/1`);
+    server.on('GET', `${PRODUCTS_PATH}/1`, () => new Response('', { status: 502 }));
+    server.on('PATCH', PRODUCTS_PATH, () => problemResponse(409, 'CONCURRENT_MODIFICATION', 'Changed.', { errors: [
+      { field: 'products[0].version', code: 'CONCURRENT_MODIFICATION', message: 'Changed.' },
+      { field: 'products', code: 'OTHER', message: 'Something else is wrong as well.' }] }));
+    await save();
+    for (const read of [false, true]) {
+      expect(problems()).toHaveTextContent('Something else is wrong as well.');
+      if (read) {
+        server.on('GET', `${PRODUCTS_PATH}/1`, answer);
+      }
+      await user.click(within(problems()).getByRole('button', { name: 'Try again' }));
+      await settle();
+    }
+    expect(problems()).not.toHaveTextContent('could not be read');
+    expect(problems()).toHaveTextContent('Something else is wrong as well.');
   });
 
   it('W06.2, FM-P-2: an inactive parent is known by its record: pasted by its name, or as it was called while inactive', async () => {

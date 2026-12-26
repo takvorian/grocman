@@ -6,6 +6,7 @@ import { defineFeature } from '@/app/features/feature';
 import { installationCurrency, installationTimeZone, installationWeekStart, useFormat } from '@/shared/format';
 import { reportedMissingKeys } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
+import { onPage } from '@/test/events';
 import { jsonResponse, problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import {
   generalSettings, installSettingsServer, type SettingsServer, type ValueCheck,
@@ -35,7 +36,7 @@ async function openGeneral(options: { settings?: Parameters<typeof generalSettin
     before: (server: FakeServer) => {
       settingsServer = installSettingsServer(server, generalSettings(options.settings), { check: options.check });
     } });
-  await screen.findByRole('heading', { name: 'General settings' });
+  await onPage(() => screen.queryByRole('heading', { name: 'General settings' }));
   return { ...app, settings: settingsServer as SettingsServer, user: userEvent.setup() };
 }
 
@@ -61,7 +62,7 @@ async function switchLanguage(user: ReturnType<typeof userEvent.setup>, server: 
     return jsonResponse(server.user);
   });
   await user.click(screen.getByRole('radio', { name }));
-  await screen.findByRole('button', { name: name === 'Deutsch' ? 'Speichern' : 'Save' });
+  await onPage(() => screen.queryByRole('button', { name: name === 'Deutsch' ? 'Speichern' : 'Save' }));
 }
 
 afterEach(() => {

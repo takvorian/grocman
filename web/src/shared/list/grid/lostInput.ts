@@ -7,7 +7,7 @@ import type { RowState } from './edits';
 
 /**
  * W06.4: what is to say of input that a value of someone else rules out: what was entered, unless it is still in its
- * cell, and whose value it is.
+ * cell, and whose value it is. One that a save without an answer had sent may be the user's own: that is said instead.
  */
 export function useLostInputText<Row, F extends FilterDefinitions, S extends string>(
   grid: () => EditableTable<Row, F, S>): (state: RowState<Row>, column: GridColumn<Row, S>) => string[] {
@@ -20,6 +20,9 @@ export function useLostInputText<Row, F extends FilterDefinitions, S extends str
       inputText(of, value, language.value, state.row) || t('web.grid.empty');
     return [...lost === undefined ? [] : [t('web.grid.lost', [text(column, lost.value)])],
       ...allColumns.filter(({ key }) => causes.includes(key))
-        .map((cause) => t('web.grid.lostBecause', [t(cause.label), text(cause, cause.read(state.row))]))];
+        .map((cause) => {
+          const args = [t(cause.label), text(cause, cause.read(state.row))];
+          return state.mayBeOwn.has(cause.key) ? t('web.grid.lostUnsure', args) : t('web.grid.lostBecause', args);
+        })];
   };
 }

@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { downloadText } from '@/shared/list/csv';
 import { renderApp, settle } from '@/test/app';
+import { onPage, titleShown } from '@/test/events';
 import { problemResponse, withPermissions } from '@/test/fakeServer';
+import { expectReady } from '@/test/pageActions';
 import { installTextsBackend, TEXTS_PATH, type TextsBackend } from '@/test/textsServer';
 
 vi.mock('@/shared/list/csv', async (original) => ({ ...await original<object>(), downloadText: vi.fn() }));
@@ -19,13 +21,13 @@ async function renderTexts() {
       backend = installTextsBackend(server);
     },
   });
-  await screen.findByRole('table', { name: 'Texts' }, WAIT);
+  await onPage(() => screen.queryByRole('table', { name: 'Texts' }));
   return { ...app, backend: backend as TextsBackend, user: userEvent.setup({ delay: null }) };
 }
 
 async function openImport(user: ReturnType<typeof userEvent.setup>, language: string): Promise<HTMLElement> {
   await user.click(screen.getByRole('button', { name: 'Import' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Import texts' });
+  const dialog = await onPage(() => screen.queryByRole('dialog', { name: 'Import texts' }));
   await user.selectOptions(within(dialog).getByLabelText('Language'), language);
   return dialog;
 }
@@ -93,7 +95,7 @@ describe('W25.4 export and import', () => {
       'texts_en.properties', { type: 'text/plain' }));
     await user.click(within(dialog).getByRole('button', { name: 'Import' }));
     expect(await within(dialog).findByText('Changed or added: 1')).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Imported words' }, WAIT)).toBeInTheDocument();
+    expect(await titleShown('Imported words')).toBeInTheDocument();
   });
 
   it('W25.4, D19: the language comes from the file name or the user, never by default; the dialog says it overwrites',
@@ -155,7 +157,7 @@ describe('W25.4 export and import', () => {
     dialog = await screen.findByRole('dialog', { name: 'Export texts' });
     await user.click(within(dialog).getByRole('button', { name: 'Download' }));
     expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Download' })).toBeEnabled();
+    expectReady(within(dialog).getByRole('button', { name: 'Download' }));
   });
 
   it('W25.4: a file with errors is not applied, and the dialog lists every rejected text with its reason', async () => {
