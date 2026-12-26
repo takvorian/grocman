@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { onTestFinished, vi, type Mock } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, type AppOptions } from '@/test/app';
+import { onPage } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { plain, rowsOf, type User } from '@/test/pageActions';
 import { household, installLabelsServer, type LabelsState } from './labelsServer';
@@ -42,8 +43,8 @@ export async function renderLabels(path: string, options: LabelPageOptions = {})
 export async function renderPrint(options: LabelPageOptions = {}) {
   const app = await renderLabels('/labels', options);
   const german = options.german === true;
-  await screen.findByRole('table', { name: german ? 'Druckliste' : 'Print list' });
-  await screen.findByRole('group', { name: german ? 'Erstes freies Etikett wählen' : 'Choose the first free label' });
+  await onPage(() => screen.queryByRole('table', { name: german ? 'Druckliste' : 'Print list' }));
+  await onPage(() => screen.queryByRole('group', { name: german ? 'Erstes freies Etikett wählen' : 'Choose the first free label' }));
   return app;
 }
 

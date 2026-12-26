@@ -19,6 +19,8 @@ const props = defineProps<{
   called: boolean;
   /** Something is being saved. */
   busy: boolean;
+  /** The product the barcode is being added to. */
+  attaching: number | undefined;
 }>();
 const emit = defineEmits<{ again: []; cancel: []; attach: [product: RecordRef]; use: [product: RecordRef] }>();
 const { t } = useText();
@@ -95,8 +97,8 @@ function attemptText({ service, result, failure }: LookupAttemptResponse): strin
       </ul>
       <div v-if="answer.similarProducts.length > 0" class="lookup-result__similar">
         <p>{{ t('web.lookup.similar.question') }}</p>
-        <UiButton v-for="product in answer.similarProducts" :key="product.id" variant="secondary" :disabled="busy"
-          :label="t('web.lookup.similar.attach', [product.name])" @click="emit('attach', product)" />
+        <UiButton v-for="product in answer.similarProducts" :key="product.id" variant="secondary"
+          :busy="attaching === product.id" :disabled="busy" :label="t('web.lookup.similar.attach', [product.name])" @click="emit('attach', product)" />
       </div>
     </template>
     <div v-if="canRepeat" class="lookup-result__row">

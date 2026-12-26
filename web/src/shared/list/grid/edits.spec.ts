@@ -387,6 +387,104 @@ describe('the open changes of an editable table (W06.2, W06.4)', () => {
     expect([[...edits.stateOf(ROW).conflicts].sort(), [...edits.stateOf(ROW).doubts]]).toEqual([['active', 'quantity'], ['active']]);
   });
 
+  it('W06.4: a cell somebody else has changed as well as a save without an answer may have is called theirs', () => {
+    const { edits, set } = table();
+    set('quantity', '20');
+    edits.unanswered(edits.changed.value);
+    set('quantity', '30');
+    set('active', false); // not sent: what empties the cell has not seen the 20, the 30 may stand on it
+    edits.rebase([{ ...ROW, version: 1, quantity: '20' }]);
+    expect([...edits.stateOf(ROW).conflicts]).toEqual(['quantity']);
+    expect([...edits.stateOf(ROW).doubts]).toEqual([]);
+  });
+
+  it('W06.4: a second save without an answer, after the row was read, leaves the first one possible', () => {
+    const { edits, set } = table();
+    set('quantity', '20');
+    edits.unanswered(edits.changed.value);
+    edits.rebase([{ ...ROW, version: 1, note: 'theirs' }]);
+    set('quantity', '30');
+    edits.unanswered(edits.changed.value);
+    edits.rebase([{ ...ROW, version: 2, quantity: '20', note: 'theirs' }]); // the first one arrived late
+    expect([[...edits.stateOf(ROW).conflicts], [...edits.stateOf(ROW).doubts]]).toEqual([['quantity'], ['quantity']]);
+  });
+
+  it('W06.4, D48: discarding the input does not forget what a save without an answer sent', () => {
+    const { edits, set } = table();
+    const state = () => [[...edits.stateOf(ROW).conflicts], [...edits.stateOf(ROW).doubts]];
+    const loseAndDiscard = (value: string) => {
+      set('quantity', value);
+      edits.unanswered(edits.changed.value);
+      edits.discard();
+    };
+    loseAndDiscard('20');
+    loseAndDiscard('25');
+    set('quantity', '30');
+    expect(edits.isUnanswered(1)).toBe(true);
+    expect(edits.mayBeOwnSave({ ...ROW, version: 1, quantity: '20' })).toBe(true);
+    edits.rebase([{ ...ROW, version: 1, quantity: '20' }]);
+    expect(state(), 'the first of two').toEqual([['quantity'], ['quantity']]);
+    edits.rebase([{ ...ROW, version: 2, quantity: '50' }]);
+    expect(state(), 'nobody here entered that').toEqual([['quantity'], []]);
+  });
+
+  it.each(['by the list', 'by the page'])('W06.4, D48: after discarding, a newer state read %s settles what was sent', (how) => {
+    const { edits, set } = table();
+    set('quantity', '20');
+    edits.unanswered(edits.changed.value);
+    edits.discard();
+    const read = { ...ROW, version: 1, quantity: '22' };
+    if (how === 'by the page') {
+      edits.rebase([read]);
+    }
+    set('quantity', '30', read);
+    expect(edits.isUnanswered(1)).toBe(false);
+    edits.unanswered(edits.changed.value); // only this one is open now
+    set('quantity', '40', read);
+    expect(edits.mayBeOwnSave({ ...read, version: 2, quantity: '30' })).toBe(true);
+    expect(edits.mayBeOwnSave({ ...read, version: 2, quantity: '20' })).toBe(false);
+    edits.rebase([{ ...read, version: 2, quantity: '20' }]);
+    expect([[...edits.stateOf(ROW).conflicts], [...edits.stateOf(ROW).doubts]]).toEqual([['quantity'], []]);
+  });
+
+  it('W06.4, D48: whether a newer state may be the work of saves without an answer alone', () => {
+    const { edits, set } = table();
+    const read = (values: Partial<DemoRow>) => ({ ...ROW, version: 1, ...values });
+    set('quantity', '20');
+    expect(edits.mayBeOwnSave(read({ quantity: '20' })), 'nothing was lost').toBe(false);
+    edits.unanswered(edits.changed.value);
+    set('quantity', '30');
+    expect(edits.isUnanswered(1)).toBe(true);
+    expect(edits.mayBeOwnSave(read({ quantity: '20' }))).toBe(true);
+    expect(edits.mayBeOwnSave(read({ quantity: '21' }))).toBe(false);
+    expect(edits.mayBeOwnSave(read({ quantity: '20', note: 'theirs' }))).toBe(false);
+    expect(edits.mayBeOwnSave(demoRow(2, { version: 1 })), 'another row').toBe(false);
+    edits.rebase([read({ quantity: '20' })]);
+    expect(edits.isUnanswered(1), 'read since').toBe(false);
+    expect(edits.mayBeOwnSave(read({ version: 2, quantity: '1' })), 'as it was before').toBe(true);
+    edits.accept([read({ version: 2, quantity: '30' })]);
+    set('quantity', '40', read({ version: 2, quantity: '30' }));
+    expect(edits.mayBeOwnSave(read({ version: 3, quantity: '20' })), 'answered since').toBe(false);
+  });
+
+  it('W06.4, D48: input ruled out by what a save without an answer had sent is counted apart, also after another save', () => {
+    const { edits, set } = table();
+    set('active', false);
+    edits.unanswered(edits.changed.value);
+    set('active', true);
+    set('quantity', '5');
+    const saved = { ...ROW, version: 1, active: false, quantity: '' };
+    edits.rebase([saved]);
+    expect([edits.lostCount.value, edits.lostDoubtCount.value]).toEqual([1, 1]);
+    set('note', 'mine', saved);
+    edits.accept([{ ...saved, version: 2, note: 'mine' }]);
+    expect([edits.lostCount.value, edits.lostDoubtCount.value]).toEqual([1, 1]);
+    const other = table();
+    other.set('quantity', '5');
+    other.edits.rebase([saved]);
+    expect([other.edits.lostCount.value, other.edits.lostDoubtCount.value], 'nothing was lost').toEqual([1, 0]);
+  });
+
   it('W06.4: an answered save leaves no doubt behind', () => {
     const { edits, set } = table();
     set('quantity', '20');

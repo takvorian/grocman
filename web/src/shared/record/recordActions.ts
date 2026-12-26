@@ -1,4 +1,4 @@
-import { computed, ref, watch, type ComputedRef } from 'vue';
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import type { DeletionRequest } from '@/shared/composables/deletion';
 import { useText } from '@/shared/i18n';
 import type { MenuEntry } from '@/shared/ui';
@@ -35,6 +35,8 @@ export interface RecordActions<R> {
   readonly entries: (record: R) => MenuEntry[];
   /** Deactivates the record whose deletion was just refused as "in use"; `undefined` when there is none. */
   readonly deactivateInstead: ComputedRef<(() => Promise<void>) | undefined>;
+  /** One of these actions runs (the question before a deletion included): the button that started it is busy. */
+  readonly running: Readonly<Ref<boolean>>;
 }
 
 /** W07.4, W08.3: deleting, deactivating and activating the records of a list from their row menus. */
@@ -51,15 +53,28 @@ export function useRecordActions<R extends ActionableRecord>(options: RecordActi
     }
   }, { flush: 'sync' });
 
+  const running = ref(false);
+  async function run(action: () => Promise<unknown>): Promise<void> {
+    if (changes.busy.value) {
+      return; // dropped by `changes` anyway, and it must not end what runs
+    }
+    running.value = true;
+    try {
+      await action();
+    } finally {
+      running.value = false;
+    }
+  }
+
   function setActive(read: () => R | Promise<R>, active: boolean): Promise<void> {
-    return changes.run(async () => {
+    return run(() => changes.run(async () => {
       const before = await read();
       const saved = await activation?.save(before, active);
       if (saved !== undefined) {
         chosen.takeOwnChanges([before], [saved]);
       }
       await refresh();
-    });
+    }));
   }
 
   function deletionOf(record: R): DeletionRequest {
@@ -80,7 +95,7 @@ export function useRecordActions<R extends ActionableRecord>(options: RecordActi
   }
 
   function remove(record: R): void {
-    void changes.remove(deletionOf(record));
+    void run(() => changes.remove(deletionOf(record)));
   }
 
   function entries(record: R): MenuEntry[] {
@@ -97,6 +112,7 @@ export function useRecordActions<R extends ActionableRecord>(options: RecordActi
 
   return {
     entries,
+    running,
     deactivateInstead: computed(() => {
       const id = refusedId.value;
       return id === undefined || activation === undefined ? undefined

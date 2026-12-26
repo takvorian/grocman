@@ -85,15 +85,19 @@ einem Scan mit dem Handscanner.
 
 Die Seite eines Lebensmittels zeigt seinen Namen, seine Kennzeichen und in Reitern alles, was dazugehört. Die Zahl an
 einem Reiter sagt, wie viele Einträge er hat. „Kopieren“ öffnet ein neues Lebensmittel mit denselben Stammdaten, ohne
-Bild, Barcodes, Bestand und Kurztext; stammen Daten von einem Barcode-Dienst, wird das auch für die Kopie festgehalten.
-Gelingt das nicht, sagt es die Seite und bietet einen neuen Versuch an; ist das Original gelöscht, lässt es sich nicht
-mehr nachholen.
+Bild, Umrechnungen, Barcodes, Zustandswechsel, Preise, Bestand und Kurztext; stammen Daten von einem Barcode-Dienst,
+wird das auch für die Kopie festgehalten. Gelingt das nicht, sagt es die Seite und bietet einen neuen Versuch an; ist
+das Original gelöscht, lässt es sich nicht mehr nachholen.
 
 - **Stammdaten.** Alle Felder und das Bild. Stammen Daten oder Bild von einem Barcode-Dienst, nennt ein kleiner Block am
   Ende den Dienst, den Tag und die Lizenz, mit Links zu deren Seiten.
+- **Einheiten & Umrechnungen.** Was eine Einheit dieses Lebensmittels enthält, zum Beispiel 1 Packung = 500 g; mehr dazu
+  weiter unten.
+- **Barcodes.** Die Barcodes dieses Lebensmittels und was in ihren Packungen ist; mehr dazu weiter unten.
 - **Zustandswechsel.** Was eine Aktion wie Einfrieren oder Auftauen aus diesem Lebensmittel macht (siehe W09).
   „Zustandswechsel hinzufügen“ legt einen an; das Menü einer Zeile bearbeitet ihn, übernimmt ihn für weitere
   Lebensmittel („Auch für …“) oder löscht ihn. Ein inaktives Lebensmittel bekommt keine neuen.
+- **Preise.** Was das Lebensmittel wann und wo gekostet hat; mehr dazu weiter unten.
 - **QR-Code.** Der Code, der für dieses Lebensmittel steht, der Kurztext für sein Etikett und eine Vorschau im
   Vorgabeformat. Klicken Sie auf den Stift, um den Text zu ändern: Die Vorschau folgt beim Tippen und sagt, wenn der Text
   gekürzt wird. Ohne Text zeigt das Etikett den Namen. „Etikett drucken“ setzt ein Etikett auf Ihre Druckliste und öffnet
@@ -104,7 +108,49 @@ mehr nachholen.
 Der Kurztext wird für sich gespeichert: Was Sie in den Stammdaten eingegeben und noch nicht gespeichert haben, bleibt. Hat
 jemand anderes den Kurztext inzwischen geändert, wählen Sie zwischen dessen Text und Ihrem.
 
-Die Reiter „Einheiten & Umrechnungen“ und „Barcodes“: Wird mit Meilenstein M1 geschrieben.
+**Einheiten & Umrechnungen.** Die erste Tabelle führt die Umrechnungen dieses Lebensmittels auf, zum Beispiel „1 Stück =
+60 g“. „Neue Umrechnung“ legt eine an: Wählen Sie die beiden Einheiten und geben Sie an, wie viele der zweiten eine der
+ersten ergeben. Sie gilt für dieses und die untergeordneten Lebensmittel, in beide Richtungen. Das Menü einer Zeile
+bearbeitet oder löscht sie. Weiter unten stehen, nur zum Lesen, die Umrechnungen, die vom übergeordneten Lebensmittel
+geerbt sind, falls es eines gibt, und die globalen, die für alle Lebensmittel gelten, etwa 1 kg = 1.000 g; Links führen
+dorthin, wo sie geändert werden.
+
+- **Welche gilt.** Die speziellere geht vor: zuerst die Umrechnung des Barcodes, um den es geht, dann die des
+  Lebensmittels, dann die des übergeordneten Lebensmittels und zuletzt die globale. Sagen die globalen Umrechnungen, dass
+  eine Packung 500 g enthält, und dieses Lebensmittel 400 g, zählen hier 400 g. Umrechnungen werden verkettet: Aus
+  „1 Packung = 500 g“ und „1 kg = 1.000 g“ ergibt sich, wie viele Packungen ein Kilogramm sind.
+- **Zeilen mit Barcode.** Sie ergeben sich aus dem Inhalt dieses Barcodes und werden hier nur angezeigt. Klicken Sie auf
+  den Barcode, um zu ihm zu kommen, und ändern Sie dort seinen Inhalt.
+- **Umrechnung prüfen.** Geben Sie eine Menge und zwei Einheiten ein, und „Umrechnen“ zeigt das Ergebnis und den Rechenweg
+  Schritt für Schritt, mit der Ebene, von der jede Umrechnung stammt. Meinen Sie die Packung eines bestimmten Barcodes,
+  wählen Sie auch ihn. Es wird nichts geändert. Gibt es keine Umrechnung, öffnet „Umrechnung anlegen“ eine neue, in der
+  beide Einheiten schon eingetragen sind.
+
+**Barcodes.** Die Tabelle zeigt jeden Barcode mit seinem Inhalt, der Umrechnung, die sich daraus ergibt, oder dem Grund,
+warum es keine gibt, der Einkaufsstätte, dem letzten Preis und einem Hinweis. Ein Lebensmittel kann mehrere Barcodes
+haben, zum Beispiel für Packungen verschiedener Größe.
+
+- **Einen hinzufügen.** „Barcode hinzufügen“ öffnet den Dialog. Tippen Sie den Barcode ein oder scannen Sie ihn mit einem
+  Handscanner: Das geht, wo immer der Fokus steht, und der nächste Scan ersetzt ihn. Wenn Sie die Eingabetaste drücken
+  oder das Feld verlassen und nach jedem Scan sieht die Seite nach, ob eines Ihrer Lebensmittel den Barcode schon hat.
+  Barcode-Dienste werden hier nicht gefragt, sondern beim Anlegen eines Lebensmittels (W05). Die Eingabetaste speichert
+  in keinem Feld.
+- **„Dieser Barcode gehört zu …“.** Ein Barcode gehört nur zu einem Lebensmittel. Der Dialog nennt das Lebensmittel, das
+  ihn hat, und ein Link führt dorthin. Soll der Barcode umziehen, löschen Sie ihn zuerst dort. Groß- und
+  Kleinschreibung machen keinen Unterschied, und ein Barcode aus 12 Ziffern ist mit einer oder zwei Nullen davor
+  derselbe. Der Code eines gedruckten QR-Etiketts ist kein Barcode und wird abgelehnt.
+- **Inhalt.** Menge und Einheit sagen, was eine Packung mit diesem Barcode enthält; geben Sie beides an oder keines von
+  beiden. Hat das Lebensmittel eine Einkaufseinheit wie „Packung“, wird aus dem Inhalt die Umrechnung „1 Packung =
+  Inhalt“. Sie gehört zu diesem Barcode: Sie ändert sich mit dem Inhalt, wird mit dem Barcode gelöscht und gilt nicht für
+  andere Packungen. Ohne Einkaufseinheit geht das nur, wenn die Bestandseinheit selbst eine Packungseinheit ist, etwa
+  Dose oder Glas.
+- **Wenn sich der Inhalt nicht umrechnen lässt.** Hat das Lebensmittel keine Einkaufseinheit und lässt sich der Inhalt
+  nicht in seine Bestandseinheit umrechnen, sagt das ein Hinweis unter der Tabelle und führt zur Einkaufseinheit und zu
+  den Umrechnungen.
+- **Einkaufsstätte, letzter Preis, Hinweis.** Alle drei sind freiwillig. Der Preis ist der einer Packung.
+
+Das Menü einer Zeile bearbeitet oder löscht einen Barcode. Für Änderungen in beiden Reitern ist das Recht nötig,
+Stammdaten zu ändern; ohne es lassen sie sich ansehen, und Umrechnungen lassen sich prüfen.
 
 **Preise.** Der Reiter „Preise“ zeigt, was ein Lebensmittel wann und wo gekostet hat: ein Diagramm mit einer Linie je
 Einkaufsstätte, daneben die Kennzahlen und darunter jeder erfasste Preis in der Tabelle. Die Tabelle enthält alles, was

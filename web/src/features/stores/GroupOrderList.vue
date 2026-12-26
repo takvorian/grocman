@@ -82,14 +82,22 @@ function saved(before: readonly GroupPlace[], after: readonly GroupPlace[]): voi
   }
 }
 
-function reset({ id, name }: { id: number; name: string }): Promise<void> {
-  return changes.run(async () => {
+/** The question included: the button keeps the focus, which returns to it from there (Q-UX-1). */
+const resetting = ref(false);
+async function reset({ id, name }: { id: number; name: string }): Promise<void> {
+  if (changes.busy.value) {
+    return;
+  }
+  resetting.value = true;
+  await changes.run(async () => {
     if (await confirm({ title: textKey('web.stores.order.resetTitle'),
       message: textKey('web.stores.order.resetMessage'), args: [name], confirm: textKey('web.stores.order.reset'),
       cancel: textKey('web.confirm.cancel'), destructive: true })) {
       await resetGroupOrder(id);
       await refresh();
     }
+  }).finally(() => {
+    resetting.value = false;
   });
 }
 </script>
@@ -101,7 +109,7 @@ function reset({ id, name }: { id: number; name: string }): Promise<void> {
         : canWrite ? t('web.stores.order.followsDefault') : t('web.stores.order.followsDefaultToView') }}
     </span>
     <UiButton v-if="canWrite && own === true" variant="secondary" icon="undo" :label="t('web.stores.order.reset')"
-      :disabled="changes.busy.value" @click="reset(store)" />
+      :busy="resetting" :disabled="changes.busy.value" @click="reset(store)" />
   </div>
   <RecordOrderList ref="list" :label="store === undefined ? t('web.stores.order.defaultTitle')
     : t('web.stores.order.storeTitle', [store.name])" :load="load" :save="save" :saved="saved" :changes="changes"

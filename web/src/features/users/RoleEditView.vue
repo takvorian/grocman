@@ -128,7 +128,7 @@ function removeRole(): void {
     <UiPageHeader :title="title">
       <template #actions>
         <UiButton v-if="role?.deletable === true" variant="danger" icon="delete" :label="t('web.roles.delete')"
-          :disabled="deletion.busy.value" @click="removeRole" />
+          :busy="deletion.busy.value" @click="removeRole" />
       </template>
     </UiPageHeader>
     <UsersNav />

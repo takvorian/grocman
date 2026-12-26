@@ -40,7 +40,8 @@ const upload = usePictureUpload<Product>({
           :errors="upload.errors.value" @update:model-value="upload.choose" />
         <span class="product-picture__status" role="status">{{ upload.uploading.value ? t('web.products.picture.uploading') : '' }}</span>
         <UiButton v-if="product.pictureFileId !== undefined" variant="secondary" icon="delete"
-          :label="t('web.products.picture.remove')" :disabled="panel.busy.value" @click="upload.remove(product.name)" />
+          :label="t('web.products.picture.remove')" :busy="upload.removing.value" :disabled="panel.busy.value"
+          @click="upload.remove(product.name)" />
       </div>
     </div>
   </ProductSection>

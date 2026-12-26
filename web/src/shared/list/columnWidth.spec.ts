@@ -4,6 +4,7 @@ import { defineComponent, h, type Component } from 'vue';
 import { defineFeature } from '@/app/features/feature';
 import { textKey } from '@/shared/i18n';
 import { renderApp } from '@/test/app';
+import { onPage } from '@/test/events';
 import { testUser } from '@/test/fakeServer';
 import { listColumns, type ColumnType } from './columns';
 import DataTable from './DataTable.vue';
@@ -36,7 +37,7 @@ async function renderList(compact?: boolean) {
   });
   await renderApp('/widths', { user: testUser(),
     features: [defineFeature({ name: 'widths', routes: [{ path: 'widths', name: 'widths', component }] })] });
-  await screen.findByRole('rowheader', { name: 'One' });
+  await onPage(() => screen.queryByRole('rowheader', { name: 'One' }));
   const table = screen.getByRole('table');
   const cells = [...within(table).getAllByRole('row')[1]!.children].map((cell) => cell.firstElementChild as HTMLElement);
   return { table, cells: Object.fromEntries(columns.map((column, index) => [column.key, cells[index]!])) };

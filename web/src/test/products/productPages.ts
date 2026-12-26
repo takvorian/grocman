@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { expect } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { titleShown } from '@/test/events';
 import { withPermissions, type FakeServer } from '@/test/fakeServer';
 import { installLookupServer, type LookupState } from './lookupServer';
 import { household as householdStates, installStatesServer, type StatesState } from '@/test/states/statesServer';
@@ -45,7 +46,7 @@ export async function renderProducts(path: string, options: ProductPageOptions =
 
 export async function renderProduct(id: number, name: string, options: ProductPageOptions = {}) {
   const app = await renderProducts(`/products/${id}`, options);
-  await screen.findByRole('heading', { level: 1, name });
+  await titleShown(name);
   return { ...app, path: `${PRODUCTS_PATH}/${id}`, stored: () => app.state.products.find((product) => product.id === id) as
     StoredProduct };
 }

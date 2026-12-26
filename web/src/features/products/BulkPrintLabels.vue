@@ -1,17 +1,18 @@
 <script setup lang="ts" generic="F extends FilterDefinitions, S extends string">
 import { computed, onScopeDispose, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, call, ErrorCode, isApiError, type ApiError } from '@/api';
+import { ErrorCode, isApiError, type ApiError } from '@/api';
 import { routePermitted } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
 import { confirm } from '@/shared/composables/confirmation';
-import { keepingFocus } from '@/shared/composables/focusReturn';
+import { keepingFocus, returnFocusWhenDisabled } from '@/shared/composables/focusReturn';
 import { showPageNotice, type PageMessage } from '@/shared/composables/pageNotices';
 import { isAnswerLost } from '@/shared/composables/lostAnswer';
 import {
   confirmDiscard, leaveRequestCount, navigateAfterSave, trackUnsavedChanges, TRY_AGAIN, useStoredMessages, type StoredText,
 } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
+import { addToPrintList } from '@/shared/labels';
 import type { FilterDefinitions } from '@/shared/list';
 import type { EditableTableState } from '@/shared/list/grid';
 import { UiButton, UiMessage } from '@/shared/ui';
@@ -36,6 +37,9 @@ const permitted = computed(() => router.hasRoute(LABELS)
   && routePermitted({ ...router.resolve({ name: LABELS }), name: LABELS }, session.holdsAny));
 const selected = computed(() => props.grid.rows.value.filter((row) => props.grid.selection.ids.value.has(row.id)));
 const busy = ref(false);
+const root = ref<HTMLElement | null>(null);
+const isDisabled = computed(() => selected.value.length === 0 || props.grid.locked.value);
+returnFocusWhenDisabled(() => root.value, () => isDisabled.value); // an answer without the selected products
 interface Refusal {
   headline: { key: TextKey };
   reasons: readonly { name?: string; reason: StoredText }[];
@@ -84,7 +88,7 @@ function refused(error: ApiError, products: readonly Product[], language: string
 
 async function add(products: readonly Product[], language: string): Promise<boolean> {
   try {
-    await call(api.addToPrintList({ body: { items: products.map(({ id }) => ({ productId: id, copies: 1 })) } }));
+    await addToPrintList(products.map(({ id }) => ({ productId: id, copies: 1 })));
     return true;
   } catch (error) {
     if (!isApiError(error) || error.code === ErrorCode.UNAUTHENTICATED) {
@@ -149,9 +153,10 @@ function print(): Promise<void> {
 </script>
 
 <template>
-  <div v-if="permitted" class="bulk-labels">
+  <div v-if="permitted" ref="root" class="bulk-labels" role="group" :aria-label="t('web.products.bulk.labels.print')"
+    tabindex="-1" data-focus-home>
     <UiButton variant="secondary" :label="t('web.products.bulk.labels.print')" :busy="busy"
-      :disabled="selected.length === 0 || grid.locked.value" @click="print" />
+      :disabled="isDisabled" @click="print" />
     <div v-if="refusal !== undefined" :id="MESSAGE_ID" tabindex="-1">
       <UiMessage :dismiss-label="t('web.list.dismiss')" @dismiss="refusal = undefined">
         {{ messages.text(refusal.headline) }}

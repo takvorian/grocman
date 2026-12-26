@@ -6,7 +6,7 @@ import { textKey } from '@/shared/i18n';
 import { DIALOG_ACTIONS_CLASS } from '@/shared/ui';
 import { settle } from '@/test/app';
 import { callerFeature } from '@/test/creation/callerFeature';
-import { appeared, pageHas } from '@/test/events';
+import { appeared, pageBecomes, pageHas, routeIs } from '@/test/events';
 import { withPermissions } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { holdAnswers, replace } from '@/test/pageActions';
@@ -101,7 +101,7 @@ describe('the creation called by another page (W05.6)', () => {
     const missing = /“Milk” has been created, but where its data come from could not be recorded/;
     const close = async (user: Awaited<ReturnType<typeof openPlain>>['user']) => {
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await pageBecomes(() => expect(screen.queryByRole('dialog')).toBeNull());
     };
     /** The dialog names what the end of a session has left of "Milk". */
     async function openWithMissing(before?: ProductPageOptions['before']) {
@@ -174,7 +174,7 @@ describe('the creation called by another page (W05.6)', () => {
     await pageHas(() => optionsOf('Stock unit').includes('Gram') || undefined);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Stock unit' }), 'Gram');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(router.currentRoute.value.path).toBe('/products/100'));
+    await routeIs(router, (route) => expect(route.path).toBe('/products/100'));
     expect(state.products.at(-1)?.name).toBe('Rice');
   });
 });

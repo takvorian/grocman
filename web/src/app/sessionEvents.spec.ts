@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp, settle } from '@/test/app';
+import { routeIs } from '@/test/events';
 import { problemResponse, testUser, withPermissions } from '@/test/fakeServer';
 import { api, call } from '@/api';
 
@@ -11,7 +12,7 @@ describe('session answers of any request (W01)', () => {
 
     await expect(call(api.me())).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
 
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+    await routeIs(router, (route) => expect(route.name).toBe('login'));
     expect(session.signedIn).toBe(false);
     expect(router.currentRoute.value.query).toEqual({ redirect: '/' });
   });
@@ -31,7 +32,7 @@ describe('session answers of any request (W01)', () => {
 
     await expect(call(api.getSystemInfo())).rejects.toBeDefined();
 
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('passwordChange'));
+    await routeIs(router, (route) => expect(route.name).toBe('passwordChange'));
     expect(router.currentRoute.value.query).toEqual({ redirect: '/' });
   });
 
@@ -43,7 +44,7 @@ describe('session answers of any request (W01)', () => {
 
     await Promise.allSettled([call(api.me()), call(api.me()), call(api.me()), call(api.me())]);
 
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+    await routeIs(router, (route) => expect(route.name).toBe('login'));
     await settle();
     expect(push).toHaveBeenCalledTimes(1);
     expect(server.requestsTo('GET', '/api/v1/i18n/en').length - textsBefore).toBe(1); // sign-in texts once
@@ -58,7 +59,7 @@ describe('session answers of any request (W01)', () => {
 
     await Promise.allSettled([1, 2, 3, 4].map(() => call(api.getSystemInfo())));
 
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('passwordChange'));
+    await routeIs(router, (route) => expect(route.name).toBe('passwordChange'));
     await settle();
     expect(server.requestsTo('GET', '/api/v1/me').length - readsBefore).toBe(1);
     expect(push).toHaveBeenCalledTimes(1);

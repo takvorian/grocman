@@ -81,16 +81,19 @@ window closes, and the page goes on exactly as after a scan with a hand scanner.
 
 ### W04 Food – detail
 
-The page of a food shows its name, its tags and, in tabs, everything that belongs to it. The number beside a tab says how
-many entries it has. "Copy" opens a new food with the same master data, without picture, barcodes, stock and label text;
-where data came from a barcode service, that is recorded for the copy too. If that fails, the page says so and offers to
-try again; it cannot be made up for once the original has been deleted.
+The page of a food shows its name, its tags and, in tabs, everything that belongs to it. The number beside a tab says
+how many entries it has. "Copy" opens a new food with the same master data, without picture, conversions, barcodes,
+state changes, prices, stock and label text; where data came from a barcode service, that is recorded for the copy too.
+If that fails, the page says so and offers to try again; it cannot be made up for once the original has been deleted.
 
 - **Master data.** All fields and the picture. If data or picture came from a barcode service, a small block at the end
   names the service, the day and the licence, with links to their pages.
+- **Units & conversions.** What a unit of this food holds, for example 1 package = 500 g; more on this below.
+- **Barcodes.** The barcodes of this food and what is in their packages; more on this below.
 - **State changes.** What an action such as freezing or thawing makes of this food (see W09). "Add state change" creates
   one; the menu of a row edits it, copies it to other foods ("Also for …") or deletes it. An inactive food gets no new
   ones.
+- **Prices.** What the food cost, when and where; more on this below.
 - **QR code.** The code that stands for this food, the short text for its label and a preview on the default format. Click
   the pencil to change the text: the preview follows as you type and says when the text is shortened. Without a text the
   label shows the name. "Print label" puts one label on your print list and opens "Print QR labels" (W27). While a
@@ -100,7 +103,43 @@ try again; it cannot be made up for once the original has been deleted.
 The label text is saved on its own: what you have entered in the master data and not saved yet stays. If someone else has
 changed the label text meanwhile, you choose between their text and yours.
 
-The tabs "Units & conversions" and "Barcodes": to be written with milestone M1.
+**Units & conversions.** The first table lists the conversions of this food, for example "1 piece = 60 g". "New
+conversion" creates one: choose the two units and say how many of the second make up one of the first. It applies to this
+food and the foods below it, in both directions. The menu of a row edits or deletes it. Further down, for reading only,
+stand the conversions inherited from the parent food, if there is one, and the global ones that apply to every food,
+such as 1 kg = 1,000 g; links lead to where they are changed.
+
+- **Which one applies.** The more specific one wins: first the conversion of the barcode in question, then that of the
+  food, then that of the parent food, and last the global one. If the global conversions say that a package holds 500 g
+  and this food says 400 g, 400 g counts here. Conversions are chained: from "1 package = 500 g" and "1 kg = 1,000 g"
+  follows how many packages make a kilogram.
+- **Rows with a barcode.** They follow from the content of that barcode and are only shown here. Click the barcode to get
+  to it, and change its content there.
+- **Test a conversion.** Enter an amount and two units, and "Convert" shows the result and the calculation step by step,
+  with the level each conversion comes from. If you mean the package of one particular barcode, choose it too. Nothing is
+  changed. If there is no conversion, "Create conversion" opens a new one with both units filled in.
+
+**Barcodes.** The table shows each barcode with its content, the conversion that follows from it, or why there is none,
+the store, the last price and a note. A food can have several barcodes, for example for packages of different sizes.
+
+- **Adding one.** "Add barcode" opens the dialog. Type the barcode, or scan it with a hand scanner: it may be scanned
+  wherever the focus is, and the next scan replaces it. When you press Enter or leave the field, and after every scan, the
+  page looks whether one of your foods already has the barcode. Barcode services are not asked here; they are when you
+  create a food (W05). Enter in a field never saves.
+- **"This barcode belongs to …".** A barcode belongs to one food only. The dialog names the food that has it, and a link
+  leads there. To move the barcode, delete it there first. Upper and lower case make no difference, and a
+  barcode of 12 digits is the same one with one or two zeros in front. The code of a printed QR label is not a barcode
+  and is refused.
+- **Content.** Amount and unit say what one package with this barcode holds; give both or neither. If the food has a
+  purchase unit such as "package", the content becomes the conversion "1 package = content". It belongs to this barcode:
+  it changes with the content, is deleted with the barcode and does not apply to other packages. Without a purchase unit
+  this works only if the stock unit itself is a package unit, such as a can or a jar.
+- **When the content cannot be converted.** If the food has no purchase unit and the content cannot be converted into its
+  stock unit, a note below the table says so and leads to the purchase unit and to the conversions.
+- **Store, last price, note.** All three are optional. The price is that of one package.
+
+The menu of a row edits or deletes a barcode. Changes in both tabs need the permission to change master data; without it
+they can be viewed, and conversions can be tested.
 
 **Prices.** The tab "Prices" shows what a food cost, when and where: a chart with one line per store, the key figures
 beside it and every price recorded in the table below. The table contains everything the chart shows; while it is

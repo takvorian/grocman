@@ -2,6 +2,7 @@ import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/app';
+import { onPage } from '@/test/events';
 import { testUser } from '@/test/fakeServer';
 import { confirm } from '@/shared/composables/confirmation';
 import { clearPageNotices, showPageNotice } from '@/shared/composables/pageNotices';
@@ -29,7 +30,7 @@ const MESSAGE = 'The language could not be changed. Please try again.';
 async function withNotice() {
   const app = await renderApp('/', { user: testUser() });
   app.notices.show(textKey('web.login.languageFailed'));
-  const notice = (await screen.findByText(MESSAGE)).closest('[style]') ?? document.body;
+  const notice = (await onPage(() => screen.queryByText(MESSAGE))).closest('[style]') ?? document.body;
   return { app, notice, user: userEvent.setup() };
 }
 

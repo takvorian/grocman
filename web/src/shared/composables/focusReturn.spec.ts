@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { keepingFocus, rememberFocus } from './focusReturn';
+import { effectScope, nextTick, ref } from 'vue';
+import { keepingFocus, rememberFocus, returnFocusWhenDisabled } from './focusReturn';
 
 function page(html: string): void {
   document.body.innerHTML = html;
@@ -35,6 +36,32 @@ describe('where the focus goes after an action (Q-UX-1, W00.7)', () => {
       await restore();
       expect(byId('list')).toHaveFocus();
     }
+  });
+
+  it.each([{ at: 'row', then: 'list' }, { at: 'other', then: 'other' }])('Q-UX-1: a control disabled by an answer gives its focus to the list around it; one elsewhere ($at) stays', async ({ at, then }) => {
+    page(LIST);
+    const disabled = ref(false);
+    const scope = effectScope();
+    scope.run(() => returnFocusWhenDisabled(() => byId('row'), () => disabled.value));
+    byId(at).focus();
+    disabled.value = true;
+    byId('row').setAttribute('disabled', '');
+    await nextTick();
+    await nextTick();
+    expect(byId(then)).toHaveFocus();
+    scope.stop();
+  });
+
+  it('Q-UX-1: a control disabled while nothing has the focus takes it nowhere: the user has clicked on the page', async () => {
+    page(LIST);
+    const disabled = ref(false);
+    const scope = effectScope();
+    scope.run(() => returnFocusWhenDisabled(() => byId('row'), () => disabled.value));
+    disabled.value = true;
+    await nextTick();
+    await nextTick();
+    expect(document.body).toHaveFocus();
+    scope.stop();
   });
 
   it('M1-W0b (C2) Q-UX-1: to the heading of the page when the list is gone too', async () => {

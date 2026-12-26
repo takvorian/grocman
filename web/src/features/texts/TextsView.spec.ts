@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, routeIs, titleShown } from '@/test/events';
 import { jsonResponse, problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { installTextsBackend, SERVER_REFUSED, TEXTS_PATH, type TextsBackend } from '@/test/textsServer';
 
@@ -18,8 +19,8 @@ async function renderTexts(options: AppOptions & { setUp?: (backend: TextsBacken
       options.before?.(server);
     },
   });
-  await screen.findByRole('table', { name: 'Texts' }, WAIT);
-  await vi.waitFor(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThan(0), WAIT);
+  await onPage(() => screen.queryByRole('table', { name: 'Texts' }));
+  await pageBecomes(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThan(0));
   return { ...app, backend: backend as TextsBackend, user: userEvent.setup({ delay: null }) };
 }
 
@@ -55,8 +56,8 @@ function languageSwitch(server: FakeServer, user: ReturnType<typeof userEvent.se
   });
   return async (name) => {
     await user.click(screen.getByRole('radio', { name }));
-    await screen.findByRole('heading', { level: 1,
-      name: name === 'Deutsch' ? 'Sprachen & Texte' : 'Languages & texts' });
+    await onPage(() => screen.queryByRole('heading', { level: 1,
+      name: name === 'Deutsch' ? 'Sprachen & Texte' : 'Languages & texts' }));
   };
 }
 
@@ -408,7 +409,7 @@ describe('W25 text table', () => {
       await user.clear(field);
       await user.type(field, 'Words & tongues');
       await user.keyboard('{Control>}{Enter}{/Control}');
-      expect(await screen.findByRole('heading', { level: 1, name: 'Words & tongues' }, WAIT)).toBeInTheDocument();
+      expect(await titleShown('Words & tongues')).toBeInTheDocument();
       // a text change reloads the texts (conditionally), not the languages
       const after = server.requestsTo('GET', '/api/v1/i18n/en');
       expect(after).toHaveLength(textRequests + 1);
@@ -429,7 +430,7 @@ describe('W25 text table', () => {
     const navigation = screen.getByRole('navigation', { name: 'Languages and texts' });
     expect(within(navigation).getByRole('link', { name: 'Texts' })).toHaveAttribute('aria-current', 'page');
     await user.click(within(navigation).getByRole('link', { name: 'Languages' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsTextsLanguages'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsTextsLanguages'));
   });
 });
 
@@ -642,9 +643,9 @@ describe('W25 text table: editing while the server answers', () => {
     const { user } = await renderTexts({ setUp: (backend) => {
       backend.put('web.texts.title', 'en', 'Our words', 'Languages & texts');
     } });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Our words' })).toBeInTheDocument();
+    expect(await titleShown('Our words')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reset web.texts.title in English' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Reset' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Languages & texts' }, WAIT)).toBeInTheDocument();
+    expect(await titleShown('Languages & texts')).toBeInTheDocument();
   });
 });

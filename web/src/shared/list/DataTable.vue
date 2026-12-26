@@ -96,7 +96,8 @@ function cellClass(column: ListColumn<Row, S>): string | undefined {
           variant="secondary"
           icon="download"
           :label="t('web.list.export')"
-          :disabled="list.exporting.status === 'running' || status !== 'ready'"
+          :busy="list.exporting.status === 'running'"
+          :disabled="status !== 'ready'"
           @click="keepingFocus(() => list.exportCsv())"
         />
       </div>

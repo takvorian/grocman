@@ -248,7 +248,7 @@ async function removeUser(): Promise<void> {
     <UiPageHeader :title="user === undefined ? t('web.users.edit') : t('web.users.editTitle', [user.username])">
       <template #actions>
         <UiButton v-if="user !== undefined" variant="danger" icon="delete" :label="t('web.users.delete')"
-          :disabled="deletion.busy.value" @click="removeUser" />
+          :busy="deletion.busy.value" @click="removeUser" />
       </template>
     </UiPageHeader>
     <UsersNav />

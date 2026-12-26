@@ -6,7 +6,7 @@ import { confirm, type ConfirmationRequest } from '@/shared/composables/confirma
 import { isAnswerLost, isRefusal, readAgainAfterLostAnswer } from '@/shared/composables/lostAnswer';
 import { serverFieldMessage, type StoredFieldMessage, type StoredText } from '@/shared/form';
 import { toApiNumber } from '@/shared/format';
-import { textKey, useText } from '@/shared/i18n';
+import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { loadAllPages } from '@/shared/list';
 import type { CellRef, GridEdits, GridValue, RowState } from '@/shared/list/grid';
 import { listOf, type ChoiceLists } from './productChoices';
@@ -30,10 +30,13 @@ export type SaveOutcome =
   | { kind: 'saved'; products: number; left: number; warnings: readonly SavedWarnings[] }
   /** Nothing was saved. `stepwise`: the server found it, and may find more once this is corrected. */
   | { kind: 'refused'; reasons: readonly StoredText[]; stepwise: boolean;
-    /** Someone else has changed products, and the table shows their state now. */
-    outdated?: true;
-    /** Products someone else has changed whose current state could not be read. */
-    unread?: readonly number[] };
+    /**
+     * Products were changed, and the table shows their state now: by `others`, or, since a save got no answer, nobody
+     * knows by whom (`unknown`).
+     */
+    outdated?: 'others' | 'unknown';
+    /** Products that were changed and whose current state could not be read; what else was refused. */
+    unread?: { ids: readonly number[]; others: readonly StoredText[] } };
 
 const IDS: ReadonlySet<string> = new Set(REFERENCE_FIELDS);
 const TEXTS: ReadonlySet<string> = new Set(['description', 'labelText']);
@@ -137,11 +140,14 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
   let running: Promise<unknown> | undefined;
   const unsavable = computed(() => edits.changed.value.some(({ invalid, gone }) => invalid || gone));
 
-  async function readAgain(ids: readonly number[]): Promise<void> {
+  /** Returns how many of them nobody else need have changed: a save of the user that got no answer may have. */
+  async function readAgain(ids: readonly number[]): Promise<number> {
     const { products, gone } = await readCurrent(ids);
+    const perhapsOwn = products.filter((product) => edits.mayBeOwnSave(product)).length;
     edits.rebase(products);
     edits.markGone(gone);
     void lists.parents.refresh(); // which products can be a parent may have changed with them
+    return perhapsOwn;
   }
 
   /** Nobody knows whether the save went through: a product that has all of its changes now was saved. */
@@ -153,17 +159,20 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
 
   /** Says what a conflict means now; the failure to read belongs to it, or nothing would say that nothing was saved. */
   async function conflictWith(ids: readonly number[], others: readonly StoredText[]): Promise<SaveOutcome> {
-    const args = [{ number: ids.length }];
+    const reasons = (perhapsOwn: number, theirs: TextKey, unknown: TextKey): StoredText[] => [
+      ...perhapsOwn === ids.length ? [] : [{ key: theirs, args: [{ number: ids.length - perhapsOwn }] }],
+      ...perhapsOwn === 0 ? [] : [{ key: unknown, args: [{ number: perhapsOwn }] }], ...others];
     try {
-      await readAgain(ids);
-      return { kind: 'refused', stepwise: true, outdated: true,
-        reasons: [{ key: textKey('web.products.bulk.conflict'), args }, ...others] };
+      const perhapsOwn = await readAgain(ids);
+      return { kind: 'refused', stepwise: true, outdated: perhapsOwn === ids.length ? 'unknown' : 'others',
+        reasons: reasons(perhapsOwn, textKey('web.products.bulk.conflict'), textKey('web.products.bulk.conflictUnsure')) };
     } catch (error) {
       if (!isApiError(error)) {
         throw error;
       }
-      return { kind: 'refused', stepwise: false, unread: ids,
-        reasons: [{ key: textKey('web.products.bulk.conflictUnread'), args }, ...others] };
+      return { kind: 'refused', stepwise: false, unread: { ids, others },
+        reasons: reasons(ids.filter((id) => edits.isUnanswered(id)).length, textKey('web.products.bulk.conflictUnread'),
+          textKey('web.products.bulk.conflictUnreadUnsure')) };
     }
   }
 
@@ -252,7 +261,7 @@ export function useBulkSave(edits: GridEdits<Product>, fields: ReadonlySet<strin
       }
       busy.value = true;
       try {
-        outcome.value = await conflictWith(now.unread, now.reasons.slice(1));
+        outcome.value = await conflictWith(now.unread.ids, now.unread.others);
       } finally {
         busy.value = false;
       }

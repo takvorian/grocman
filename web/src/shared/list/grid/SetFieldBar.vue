@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row, F extends FilterDefinitions, S extends string">
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
+import { returnFocusWhenDisabled } from '@/shared/composables/focusReturn';
 import { useStoredMessages, type StoredFieldMessage } from '@/shared/form';
 import { NOT_A_DECIMAL, useFormat } from '@/shared/format';
 import { useText } from '@/shared/i18n';
@@ -88,6 +89,9 @@ const value = computed<GridValue | undefined>(() => {
   }
 });
 const possible = computed(() => count.value > 0 && value.value !== undefined && !props.grid.locked.value);
+const root = ref<HTMLElement | null>(null);
+// an answer without the selected rows
+returnFocusWhenDisabled(() => root.value?.querySelector('[type="submit"]'), () => !possible.value);
 
 watch(field, () => {
   text.value = '';
@@ -128,7 +132,7 @@ async function apply(): Promise<void> {
 </script>
 
 <template>
-  <form class="set-field" :aria-label="t('web.grid.set.title')" @submit.prevent="apply">
+  <form ref="root" class="set-field" :aria-label="t('web.grid.set.title')" tabindex="-1" data-focus-home @submit.prevent="apply">
     <span class="set-field__count">{{ t('web.grid.set.selected', [format.number(count)]) }}</span>
     <UiSelectField :id="`${id}-field`" v-model="field" class="set-field__field" :label="t('web.grid.set.field')"
       :options="fields" :placeholder="t('web.grid.set.chooseField')" />

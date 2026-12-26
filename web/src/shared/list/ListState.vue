@@ -18,7 +18,7 @@ const { t } = useText();
       @click="keepingFocus(() => list.reload())" />
   </span>
   <span v-else-if="list.narrowed.value" class="list-state">
-    {{ t('web.list.noMatch') }}
+    {{ list.options.search === undefined ? t('web.list.noMatchFilters') : t('web.list.noMatch') }}
     <UiButton variant="secondary" icon="resetFilters" :label="t('web.list.resetFilters')"
       @click="keepingFocus(() => list.resetFilters())" />
   </span>

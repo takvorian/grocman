@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { flushViewSaves } from '@/shared/list';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import {
@@ -32,8 +33,8 @@ async function renderPage(path = '/states', options: PageOptions = {}) {
       options.before?.(server);
     },
   });
-  await screen.findByRole('link', { name: 'cooked' });
-  await screen.findByRole('link', { name: 'Cook' });
+  await onPage(() => screen.queryByRole('link', { name: 'cooked' }));
+  await onPage(() => screen.queryByRole('link', { name: 'Cook' }));
   return { ...app, state, user: userEvent.setup({ delay: null }) };
 }
 
@@ -41,7 +42,7 @@ type Kind = 'State' | 'Action';
 
 async function renderChosen(kind: Kind, id: number, name: string, options: PageOptions = {}) {
   const app = await renderPage(`/states?${kind.toLowerCase()}=${id}`, options);
-  await screen.findByRole('heading', { name: `${kind} “${name}”` });
+  await onPage(() => screen.queryByRole('heading', { name: `${kind} “${name}”` }));
   return app;
 }
 
@@ -65,7 +66,7 @@ async function focusStays(): Promise<void> {
 
 async function openDialog(user: User, name: 'New state' | 'New action') {
   await user.click(screen.getByRole('button', { name }));
-  return within(await screen.findByRole('dialog', { name }));
+  return within(await onPage(() => screen.queryByRole('dialog', { name })));
 }
 
 describe('the page of states and actions (W09.1)', () => {
@@ -121,16 +122,16 @@ describe('the page of states and actions (W09.1)', () => {
     const { user, server } = await renderPage();
     const search = section(name).getByRole('searchbox', { name: 'Search name' });
     await user.type(search, text);
-    await vi.waitFor(() => expect(names(table())).toEqual([found]));
+    await pageBecomes(() => expect(names(table())).toEqual([found]));
     await user.clear(search);
     await user.selectOptions(section(name).getByRole('combobox', { name: 'Active' }), 'Inactive only');
-    await vi.waitFor(() => expect(names(table())).toEqual(inactive));
+    await pageBecomes(() => expect(names(table())).toEqual(inactive));
     expect(lastQuery(server, path)).toMatchObject({ active: 'false' });
   });
 
   it('W09.1, W00.3: the page in German', async () => {
     await renderPage('/states?action=1', { user: { ...withPermissions(...WRITER), language: 'de' }, storedLanguage: 'de' });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Aktionen & Zustände' })).toBeInTheDocument();
+    expect(await titleShown('Aktionen & Zustände')).toBeInTheDocument();
     expect(rowsOf(screen.getByRole('table', { name: 'Zustände' }))[0]).toEqual(['cooked', 'cooked', '6', 'Ja']);
     expect(await screen.findByRole('heading', { name: 'Aktion „Cook“' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Kochen' })).toBeChecked();
@@ -164,7 +165,7 @@ describe('the page of states and actions (W09.1)', () => {
   it('W09, W00.2: without the permission to read, the address shows "no access" and nothing is requested', async () => {
     const { server } = await renderApp('/states', { user: testUser({ permissions: ['STOCK_READ'] }),
       before: (fake) => void installStatesServer(fake, household()) });
-    expect(await screen.findByRole('heading', { level: 1, name: /access/i })).toBeInTheDocument();
+    expect(await titleShown(/access/i)).toBeInTheDocument();
     expect(server.requestsTo('GET', STATES_PATH)).toHaveLength(0);
   });
 });

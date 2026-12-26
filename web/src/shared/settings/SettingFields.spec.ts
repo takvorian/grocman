@@ -7,6 +7,7 @@ import { defineFeature } from '@/app/features/feature';
 import { useNoticeStore } from '@/app/stores/notices';
 import { reportedMissingKeys, textKey } from '@/shared/i18n';
 import { renderApp, settle } from '@/test/app';
+import { onPage } from '@/test/events';
 import { problemResponse, withPermissions } from '@/test/fakeServer';
 import { installSettingsServer, type SettingsServer } from '@/test/settings/settingsServer';
 import SettingEntriesForm from './SettingEntriesForm.vue';
@@ -84,7 +85,7 @@ async function open(locked: readonly string[] = []) {
       locked.forEach((key) => server.lockedSettings.add(key));
       server.extraTexts = { en: EXTRA_TEXTS, de: EXTRA_TEXTS };
     } });
-  await screen.findByRole('group', { name: '–' });
+  await onPage(() => screen.queryByRole('group', { name: '–' }));
   return { ...app, settings: settingsServer as SettingsServer, user: userEvent.setup() };
 }
 
