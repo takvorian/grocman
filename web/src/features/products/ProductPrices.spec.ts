@@ -370,6 +370,32 @@ describe('the price history of a product (W04.9, FM-PR)', () => {
     expect(lastQuery(server)).toEqual({ from: '2025-07-15' });
   });
 
+  it('FM-PR-8: a stock unit changed by someone else is followed by chart, figures and table', async () => {
+    const { user, state } = await open();
+    await shown(4);
+    Object.assign(state.products[1]!, { version: 1, stockUnitId: KILOGRAM });
+    await user.click(button('Delete'));
+    await answerDeletion(user, 'Flour');
+    await figureIs('Last price', '€0.90');
+    expect(chart()).toHaveAccessibleName('Price history of “Flour” per Kilogram');
+    await vi.waitFor(() => expect(rows()[0]).toContain('€0.90 | €0.90'));
+  });
+
+  it('W04.9: of the prices of one day the one recorded last comes first', async () => {
+    await open({ prices: [price(101, '2026-06-01', 1, 500), price(102, '2026-06-01', 2, 500)] });
+    await shown(2);
+    expect(rows().map((row) => row.split(' | ')[3])).toEqual(['€2.00', '€1.00']);
+  });
+
+  it('W00.6: another choice above starts the table at its first page', async () => {
+    const { user } = await open({ prices: Array.from({ length: 60 }, (_, index) => price(200 + index, '2026-07-01', index + 1, 500)) });
+    await shown(25);
+    await user.click(button('Next page'));
+    await screen.findByText('Page 2 of 3');
+    await user.click(screen.getByRole('radio', { name: '6 months' }));
+    expect(await screen.findByText('Page 1 of 3')).toBeInTheDocument();
+  });
+
   it('W04.9: a failure to load is said with a way to try again; the choices stay', async () => {
     let isDown = true;
     const { user } = await open({ arrange: (_state, server) => {
@@ -666,7 +692,31 @@ describe('recording and changing prices (W04.9, FM-PR-3, FM-PR-4)', () => {
     await expectFocusOnPage();
   });
 
-  it('W00.7: input in the dialog is not lost by leaving the tab unasked', async () => {
+  it('W04.9: while a price is being changed no other change starts', async () => {
+    const held = holdAnswers('PATCH', `${PATH}/103`);
+    const { user } = await open({ arrange: (_state, server) => held.before(server) });
+    await shown(4);
+    await chooseAction(user, region(), ENTRY_103, 'Exclude as outlier');
+    const menus = () => within(region()).getAllByRole('button', { name: /^Actions for/ });
+    await vi.waitFor(() => menus().forEach((menu) => expect(menu).toBeDisabled()));
+    held.open();
+    await vi.waitFor(() => menus().forEach((menu) => expect(menu).toBeEnabled()));
+    await expectFocusOnPage();
+  });
+
+  it('W00.7: going to another tab with input in the dialog asks first', async () => {
+    const { user, router } = await open();
+    const { field } = await openNew(user);
+    await user.type(field('Package price'), '1');
+    void router.push('/products/2?tab=barcodes');
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await settle();
+    expect(router.currentRoute.value.query.tab).toBe('prices');
+    expect(field('Package price')).toHaveValue('1');
+  });
+
+  it('W00.7: input in the dialog is not lost by giving up unasked', async () => {
     const { user } = await open();
     const { field, inside } = await openNew(user);
     await user.type(field('Package price'), '1');

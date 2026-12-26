@@ -91,6 +91,27 @@ describe('the line chart (W04.9)', () => {
     expect(last).toHaveAttribute('text-anchor', 'end');
   });
 
+  it('W04.9, Q-UX: it follows its frame when that becomes narrower, for example at 768 px', async () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly callback: () => void) {}
+      observe(): void {
+        resized = this.callback;
+      }
+      disconnect(): void {
+        resized = () => undefined;
+      }
+    });
+    const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(900);
+    draw();
+    await nextTick();
+    width.mockReturnValue(420);
+    resized();
+    await nextTick();
+    expect(drawing()).toHaveAttribute('width', '420');
+    vi.unstubAllGlobals();
+  });
+
   it('W04.9: without any value it has no axes', () => {
     const { container } = draw([]);
     expect(container.querySelectorAll('.ui-time-chart__drawing text')).toHaveLength(0);
