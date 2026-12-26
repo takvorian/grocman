@@ -30,6 +30,9 @@ export const PRODUCT_TABS: readonly [ProductTab, ...ProductTab[]] = [
   { name: ProductTabName.TRANSITIONS, label: textKey('web.products.tab.transitions'),
     component: defineAsyncComponent(() => import('./ProductTransitions.vue')),
     count: (_product, { transitions }) => transitions.value },
+  // no number: only the whole history would tell it, too much to read for every view of a product
+  { name: ProductTabName.PRICES, label: textKey('web.products.tab.prices'),
+    component: defineAsyncComponent(() => import('./ProductPrices.vue')) },
   { name: ProductTabName.QR_CODE, label: textKey('web.products.tab.qrCode'),
     component: defineAsyncComponent(() => import('./ProductQrCode.vue')) },
 ];

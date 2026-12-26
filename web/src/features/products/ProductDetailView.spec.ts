@@ -29,7 +29,7 @@ describe('the page of a product (W04.1)', () => {
   it('W04.1, W00.1: name, tags, the tabs with the number of their entries and the path to the page', async () => {
     await renderProduct(1, 'Milk');
     await vi.waitFor(() => expect(screen.getAllByRole('tab').map((tab) => plain(tab.textContent)))
-      .toEqual(['Master data', 'Units & conversions (1)', 'Barcodes (2)', 'State changes (0)', 'QR code']));
+      .toEqual(['Master data', 'Units & conversions (1)', 'Barcodes (2)', 'State changes (0)', 'Prices', 'QR code']));
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Master data');
     expect(within(screen.getByRole('list', { name: 'Tags' })).getByText('Organic')).toHaveStyle({ backgroundColor: '#2E7D32' });
     const path = within(screen.getByRole('navigation', { name: 'Path' }));
