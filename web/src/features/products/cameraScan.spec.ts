@@ -2,10 +2,11 @@ import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
 import { appeared, removed } from '@/test/events';
-import { plain, replace, type User } from '@/test/pageActions';
+import { holdAnswers, plain, replace, type User } from '@/test/pageActions';
 import { code, focused, lookupsOf, name, open, pageShows, valued } from '@/test/products/creationPage';
 import { CHOCOLATE } from '@/test/products/lookupServer';
-import { button, renderProduct, type ProductPageOptions } from '@/test/products/productPages';
+import { button, choice, renderProduct, type ProductPageOptions } from '@/test/products/productPages';
+import { PRODUCTS_PATH } from '@/test/products/productsServer';
 import { type FakeCamera, installFakeCamera, patiently } from '@/test/scan/fakeCamera';
 
 const MILK = '4001234567893';
@@ -15,9 +16,11 @@ const cameraDialog = () => screen.findByRole('dialog', { name: 'Scan with the ca
 
 /** The user opens the camera with the keyboard or the mouse and holds the code in front of it. */
 async function scanWith(user: User, camera: FakeCamera, scanned: string): Promise<void> {
-  camera.sees([scanned]);
+  camera.sees([]);
   await user.click(button('Scan with camera'));
-  await removed(await cameraDialog());
+  const dialog = await cameraDialog();
+  camera.sees([scanned]);
+  await removed(dialog);
   await settle();
 }
 
@@ -61,6 +64,18 @@ describe('the camera in the dialog of a barcode (W04.4)', () => {
     expect(field).toHaveValue('');
     expect(button('Scan with camera')).toHaveFocus();
     expect(camera.isOff()).toBe(true);
+  });
+
+  it('W04.4: while the barcode is being saved the camera cannot be opened', async () => {
+    installFakeCamera();
+    const answers = holdAnswers('POST', `${PRODUCTS_PATH}/2/barcodes`);
+    const { user, dialog, field } = await openDialog({ arrange: (_state, server) => answers.before(server) });
+    await replace(user, field, NEW);
+    expect(button('Scan with camera')).toBeEnabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await patiently(() => expect(button('Scan with camera')).toBeDisabled());
+    answers.open();
+    await removed(dialog);
   });
 
   it('W04.4: without https or localhost there is no button', async () => {
@@ -114,6 +129,65 @@ describe('the camera on the page that creates a product (W05.1)', () => {
     await valued(name, 'Milk chocolate');
     expect(lookupsOf(server, CHOCOLATE)).toHaveLength(1);
     expect(camera.isOff()).toBe(true);
+  });
+
+  it('W05.1: while the product is being saved the camera cannot be opened', async () => {
+    installFakeCamera();
+    const answers = holdAnswers('POST', PRODUCTS_PATH);
+    const { user } = await open({ before: answers.before });
+    await replace(user, name(), 'My chocolate');
+    await user.selectOptions(choice('Stock unit'), 'Gram');
+    expect(button('Scan with camera')).toBeEnabled();
+    await user.click(button('Save & next'));
+    await patiently(() => expect(button('Scan with camera')).toBeDisabled());
+    answers.open();
+    await patiently(() => expect(button('Scan with camera')).toBeEnabled());
+  });
+
+  describe('a question above the camera (W00.7, Q-UX-1)', () => {
+    async function leaveWithInput() {
+      const camera = installFakeCamera();
+      const app = await open();
+      await replace(app.user, name(), 'My chocolate');
+      await app.user.click(button('Scan with camera'));
+      const dialog = await cameraDialog();
+      await patiently(() => expect(camera.detect).toHaveBeenCalled());
+      const leaving = app.router.push('/products');
+      const question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+      await patiently(() => expect(question).toContainElement(document.activeElement as HTMLElement));
+      camera.sees([CHOCOLATE]);
+      const readings = camera.detect.mock.calls.length;
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      expect(camera.detect.mock.calls.length).toBeLessThanOrEqual(readings + 1); // one may have begun before
+      expect(dialog).toBeInTheDocument();
+      expect(question).toContainElement(document.activeElement as HTMLElement);
+      expect(camera.isOff()).toBe(false);
+      return { ...app, camera, dialog, question, leaving };
+    }
+
+    it('W05.1: no code is taken meanwhile; Escape answers the question, and reading goes on', async () => {
+      const { user, server, question, dialog, leaving, router } = await leaveWithInput();
+      expect(lookupsOf(server, CHOCOLATE)).toHaveLength(0);
+      await user.keyboard('{Escape}');
+      await leaving;
+      expect(question).not.toBeInTheDocument();
+      expect(router.currentRoute.value.path).toBe('/products/new');
+      await removed(dialog); // the code is still in front of the camera
+      await patiently(() => expect(lookupsOf(server, CHOCOLATE)).toHaveLength(1));
+      expect(name()).toHaveValue('My chocolate');
+    });
+
+    it('W05.1: a camera that ends meanwhile leaves the focus in the question; leaving turns it off', async () => {
+      const { user, camera, question, dialog, leaving } = await leaveWithInput();
+      camera.tracks[0]?.dispatchEvent(new Event('ended'));
+      await settle();
+      expect(question).toContainElement(document.activeElement as HTMLElement);
+      await user.click(within(question).getByRole('button', { name: 'Discard changes' }));
+      await leaving;
+      await settle();
+      expect(dialog).not.toBeInTheDocument();
+      expect(camera.isOff()).toBe(true);
+    });
   });
 
   it('W05.1: the code of a label is refused at the camera', async () => {

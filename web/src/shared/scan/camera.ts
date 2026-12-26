@@ -95,7 +95,7 @@ async function camerasOf(devices: MediaDevices): Promise<Camera[]> {
 }
 
 /**
- * W04.4: opens a camera, the one facing away from the user when `id` names none. The camera is on until `signal`
+ * W04.4: opens a camera, the one facing away from the user when `id` names none or one that is gone. The camera is on until `signal`
  * aborts: that stops every track, whenever it happens, also when the user allows the camera only afterwards.
  */
 export async function openCamera(signal: AbortSignal, id: string): Promise<OpenCamera> {
@@ -105,7 +105,12 @@ export async function openCamera(signal: AbortSignal, id: string): Promise<OpenC
   try {
     stream = await devices.getUserMedia({ audio: false, video: { ...PICTURE, ...wanted } });
   } catch (error) {
-    throw new CameraError(await problemOf(error), { cause: error });
+    const problem = await problemOf(error);
+    if (problem === 'NO_CAMERA' && id !== '') { // unplugged since it was chosen: another one may be there
+      signal.throwIfAborted();
+      return openCamera(signal, '');
+    }
+    throw new CameraError(problem, { cause: error });
   }
   if (signal.aborted) {
     stopTracks(stream);

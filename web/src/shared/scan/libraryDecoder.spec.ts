@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { barsPicture, code128, ean13, ean8, itf, outOfFocus, qrPicture, sideways, upcE, upsideDown } from '@/test/scan/drawnCodes';
-import { createLibraryDecoder, createPictureReader, toGrey, type GreyPicture } from './libraryDecoder';
+import { barsPicture, code128, ean13, ean8, itf, outOfFocus, qrPicture, sideways, stacked, upcE, upsideDown } from '@/test/scan/drawnCodes';
+import type { GreyPicture } from './greyPicture';
+import { createLibraryDecoder, readCodes, toGrey } from './libraryDecoder';
 import { upcAOf } from './upcEReader';
 
 const EAN_13 = '4001234567891';
 const LABEL = 'grocman:p:42';
-const read = createPictureReader();
 
 function imageOf({ data, width, height }: GreyPicture): ImageData {
   const colours = new Uint8ClampedArray(width * height * 4);
@@ -24,13 +24,13 @@ describe('codes read by the library (W04.4, FM-P-4, FM-QR-2)', () => {
     ['Code 128', 'ABC123', code128('ABC123')],
   ])('FM-P-4: %s upright, sideways and upside down', (_format, code, bars) => {
     const picture = barsPicture(bars);
-    expect(read(picture)).toEqual([code]);
-    expect(read(sideways(picture))).toEqual([code]);
-    expect(read(upsideDown(picture))).toEqual([code]);
+    expect(readCodes(picture)).toEqual([code]);
+    expect(readCodes(sideways(picture))).toEqual([code]);
+    expect(readCodes(upsideDown(picture))).toEqual([code]);
   });
 
   it('FM-P-4: a UPC-E of number system 1, whose bars are the other way round', () => {
-    expect(read(barsPicture(upcE('12345670')))).toEqual(['12345670']);
+    expect(readCodes(barsPicture(upcE('12345670')))).toEqual(['12345670']);
   });
 
   it.each([
@@ -39,31 +39,31 @@ describe('codes read by the library (W04.4, FM-P-4, FM-QR-2)', () => {
     expect(upcAOf(short)).toBe(long);
   });
 
-  it('FM-P-4: a UPC-E with a wrong check digit or bars right behind it, as in the half of a longer code, is none', () => {
-    expect(read(barsPicture(upcE('01234567')))).toEqual([]);
-    expect(read(barsPicture(`${upcE('01234565')}0110011`))).toEqual([]);
+  it('FM-P-4: a UPC-E with a wrong check digit or more bars before or right behind its end, as in the half of a longer code, is none', () => {
+    expect(readCodes(barsPicture(upcE('01234567')))).toEqual([]);
+    expect(readCodes(barsPicture(`${upcE('01234565')}0110011`))).toEqual([]);
+    const digits = upcE('01234565').slice(0, -6);
+    expect(readCodes(barsPicture(`${digits}0011010101`))).toEqual([]); // bars between the digits and the end
   });
 
   it('FM-QR-2: the QR code of a label, however it is turned', () => {
     const picture = qrPicture(LABEL);
-    expect([picture, sideways(picture), upsideDown(picture)].map(read)).toEqual([[LABEL], [LABEL], [LABEL]]);
+    expect([picture, sideways(picture), upsideDown(picture)].map(readCodes)).toEqual([[LABEL], [LABEL], [LABEL]]);
   });
 
   it('W04.4: a picture as cameras deliver it: out of focus, with grain, on a table of another shade', () => {
-    expect(read(outOfFocus(barsPicture(ean13(EAN_13)), 2, 25))).toEqual([EAN_13]);
-    expect(read(outOfFocus(qrPicture(LABEL), 3, 25))).toEqual([LABEL]);
+    expect(readCodes(outOfFocus(barsPicture(ean13(EAN_13), 160, 4), 3, 25))).toEqual([EAN_13]);
+    expect(readCodes(outOfFocus(qrPicture(LABEL), 3, 25))).toEqual([LABEL]);
   });
 
   it('FM-QR-2: a barcode and a QR code in one picture are both read', () => {
-    const [bars, label] = [barsPicture(ean13(EAN_13)), qrPicture(LABEL)];
-    const data = new Uint8ClampedArray([...bars.data, ...label.data]);
-    expect(read({ data, width: bars.width, height: 2 * bars.height })).toEqual([EAN_13, LABEL]);
+    expect(readCodes(stacked(barsPicture(ean13(EAN_13)), qrPicture(LABEL)))).toEqual([EAN_13, LABEL]);
   });
 
   it('W04.4: a picture without a code, one with a wrong check digit and a part of an ITF code give nothing', () => {
-    expect(read({ data: new Uint8ClampedArray(640 * 480).fill(200), width: 640, height: 480 })).toEqual([]);
-    expect(read(barsPicture(ean13('4001234567893')))).toEqual([]);
-    expect(read(barsPicture(itf('123456')))).toEqual([]);
+    expect(readCodes({ data: new Uint8ClampedArray(640 * 480).fill(200), width: 640, height: 480 })).toEqual([]);
+    expect(readCodes(barsPicture(ean13('4001234567893')))).toEqual([]);
+    expect(readCodes(barsPicture(itf('123456')))).toEqual([]);
   });
 
   it('W04.4: the picture of the camera is read in shades of grey, a large one made smaller', async () => {

@@ -68,8 +68,11 @@ einem Scan mit dem Handscanner.
 - **Codes:** EAN-13, EAN-8, UPC-A, UPC-E, Code 128, ITF-14 und QR-Codes. Ein Code, der an der Stelle nicht passt, etwa
   Ihr eigenes Etikett, wo ein Barcode verlangt ist, wird genannt, und die Kamera läuft weiter.
 - **Mehrere Kameras:** Zuerst wird die verwendet, die von Ihnen weg zeigt; eine andere wählen Sie unter dem Bild.
-- **Wieder aus:** Die Kamera ist nur an, solange das Fenster offen und sein Reiter sichtbar ist. Das Bild verlässt Ihren
-  Browser nie.
+- **Nicht gelesen?** Lieber wird nichts gelesen als ein falscher Code. Halten Sie den Code gerade, nicht schräg, und so
+  nah, dass er einen guten Teil des Bildes füllt; die hellen Flächen links und rechts der Striche müssen zu sehen sein.
+  Von den ITF-Codes auf Umkartons zählen nur solche mit 14 Ziffern und richtiger Prüfziffer.
+- **Wieder aus:** Die Kamera ist nur an, solange das Fenster offen ist. Sie hält an, solange sein Reiter verborgen ist,
+  und startet wieder, wenn Sie zurückkehren. Das Bild verlässt Ihren Browser nie.
 - **Keine Schaltfläche?** Browser erlauben die Kamera nur auf Seiten, die über HTTPS oder auf demselben Rechner über
   `localhost` geöffnet wurden. Was Ihr Administrator tun kann, steht im Betriebshandbuch. Gibt es kein Bild, sagt das
   Fenster, warum und was hilft.
@@ -337,8 +340,9 @@ Ein Etikett trägt einen QR-Code, der für das Lebensmittel steht, und einen kur
 der Code das Lebensmittel. „Stammdaten“ → „Etiketten“ sammelt, was gedruckt werden soll:
 
 1. Füllen Sie die Druckliste: nach dem Namen suchen, einen Barcode oder den Code eines Etiketts eingeben (ein
-   Handscanner funktioniert überall auf der Seite, die Kamera über ihre Schaltfläche) oder „Hinzufügen nach …“ für alles aus einer Produktgruppe, einem
-   Lagerort oder mit einem Kennzeichen, alles ohne Barcode oder alles, was seit einem Datum neu ist.
+   Handscanner funktioniert überall auf der Seite, die Kamera über ihre Schaltfläche) oder „Hinzufügen nach …“ für alles
+   aus einer Produktgruppe, einem Lagerort oder mit einem Kennzeichen, alles ohne Barcode oder alles, was seit einem
+   Datum neu ist.
 2. Prüfen Sie Kurztext und Anzahl der Etiketten. Der Kurztext wird am Lebensmittel gespeichert; ohne ihn wird der Name
    gedruckt. Zum Ändern ist das Recht „Stammdaten bearbeiten“ nötig.
 3. Wählen Sie das Format. Ist der Bogen angebrochen, klicken Sie in der Vorschau auf sein erstes freies Etikett.

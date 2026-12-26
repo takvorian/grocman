@@ -9,9 +9,11 @@ import { type FakeCamera, installFakeCamera, patiently } from '@/test/scan/fakeC
 const cameraDialog = () => screen.findByRole('dialog', { name: 'Scan with the camera' });
 
 async function scanWith(user: User, camera: FakeCamera, code: string): Promise<void> {
-  camera.sees([code]);
+  camera.sees([]);
   await user.click(button('Scan with camera'));
-  await removed(await cameraDialog());
+  const dialog = await cameraDialog();
+  camera.sees([code]);
+  await removed(dialog);
   await settle();
 }
 

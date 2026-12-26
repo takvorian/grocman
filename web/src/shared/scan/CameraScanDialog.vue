@@ -4,7 +4,7 @@ import { isFocusLost } from '@/shared/composables/focusReturn';
 import { scannerInput, wouldPress } from '@/shared/composables/scannerInput';
 import { useStoredMessages } from '@/shared/form';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
-import { UiButton, UiDialog, UiMessage, UiSelectField } from '@/shared/ui';
+import { isTopModal, UiButton, UiDialog, UiMessage, UiSelectField } from '@/shared/ui';
 import type { CameraProblem } from './camera';
 import { CODE_MAX_LENGTH } from './codeText';
 import { useCameraScan, type CodeCheck } from './useCameraScan';
@@ -35,7 +35,7 @@ const PROBLEM_TEXTS: Record<CameraProblem, TextKey> = {
 const LASTING: readonly CameraProblem[] = ['INSECURE', 'UNSUPPORTED'];
 
 const scan = useCameraScan({
-  video, check: (code) => props.check(code), read: (code) => emit('read', code),
+  video, check: (code) => props.check(code), isCovered: () => !isTopModal(content.value), read: (code) => emit('read', code),
 });
 const { isLive, problem, refused, cameras, camera } = scan;
 const canRetry = computed(() => problem.value !== undefined && !LASTING.includes(problem.value));
@@ -48,7 +48,7 @@ const shortened = (code: string): string => (code.length > CODE_MAX_LENGTH ? `${
 /** "Try again" goes with its problem. */
 watch(problem, async () => {
   await nextTick();
-  if (isFocusLost()) {
+  if (isFocusLost() && isTopModal(content.value)) {
     content.value?.focus();
   }
 });
@@ -60,6 +60,9 @@ const KEYS_OF_DIALOG: readonly string[] = ['Escape', 'Tab'];
 /** Before the page behind sees the key: it may listen for scans everywhere. */
 function keyPressed(event: KeyboardEvent): void {
   const { key, target } = event;
+  if (!isTopModal(content.value)) {
+    return; // the key belongs to the question above
+  }
   const isHere = target === document.body
     || (target instanceof Node && content.value?.closest('[role="dialog"]')?.contains(target) === true);
   if (!isHere) {

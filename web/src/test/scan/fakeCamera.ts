@@ -27,7 +27,12 @@ export interface FakeCameraOptions {
   /** `null`: the browser has no decoder of its own. */
   formats?: string[] | null;
   permission?: PermissionState;
+  /** `false`: an older browser, which says only how long the video has been playing. */
+  announcesFrames?: boolean;
 }
+
+/** A new picture comes after so many milliseconds. */
+const FRAME_MS = 15;
 
 function define(target: object, property: string, value: unknown): void {
   const before = Object.getOwnPropertyDescriptor(target, property);
@@ -43,11 +48,14 @@ function define(target: object, property: string, value: unknown): void {
 
 export function installFakeCamera({
   secure = true, cameras = ['Back camera'], formats = [...NEEDED_FORMATS, 'upc_a'], permission = 'prompt',
+  announcesFrames = true,
 }: FakeCameraOptions = {}) {
   const tracks: FakeTrack[] = [];
   /** What the next readings see, one entry each; then the last one for ever. */
   let readings: string[][] = [[]];
   const requests: MediaTrackConstraints[] = [];
+  let framesLeft = Infinity;
+  let time = 0;
   const devices = cameras.map((label, index) => ({ kind: 'videoinput', deviceId: `camera${index + 1}`, label }));
 
   /** Two tracks: every one of them must be stopped. */
@@ -58,8 +66,10 @@ export function installFakeCamera({
   }
   const getUserMedia = vi.fn(({ video }: { video: MediaTrackConstraints }): Promise<unknown> => {
     requests.push(video);
-    return Promise.resolve(streamOf((video.deviceId as ConstrainDOMStringParameters | undefined)?.exact as string | undefined
-      ?? 'camera1'));
+    const wanted = (video.deviceId as ConstrainDOMStringParameters | undefined)?.exact as string | undefined;
+    return devices.some(({ deviceId }) => deviceId === (wanted ?? deviceId))
+      ? Promise.resolve(streamOf(wanted ?? devices[0]?.deviceId ?? ''))
+      : Promise.reject(new DOMException('gone', 'OverconstrainedError'));
   });
   const detect = vi.fn(() => {
     const codes = (readings.length > 1 ? readings.shift() : readings[0]) ?? [];
@@ -72,6 +82,30 @@ export function installFakeCamera({
   define(navigator, 'permissions', { query: () => Promise.resolve({ state: permission }) });
   define(HTMLMediaElement.prototype, 'play', () => Promise.resolve());
   define(HTMLMediaElement.prototype, 'readyState', HTMLMediaElement.HAVE_ENOUGH_DATA);
+  if (announcesFrames) {
+    define(HTMLVideoElement.prototype, 'requestVideoFrameCallback', function announce(this: HTMLVideoElement, seen: () => void) {
+      const waiting = window.setInterval(() => {
+        if (framesLeft > 0 && this.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+          framesLeft -= 1;
+          clearInterval(waiting);
+          seen();
+        }
+      }, FRAME_MS);
+      return waiting;
+    });
+    define(HTMLVideoElement.prototype, 'cancelVideoFrameCallback', (id: number) => clearInterval(id));
+  } else {
+    Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: () => {
+      if (framesLeft > 0) {
+        framesLeft -= 1;
+        time += FRAME_MS;
+      }
+      return time;
+    } });
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLMediaElement.prototype, 'currentTime');
+    });
+  }
   define(HTMLVideoElement.prototype, 'videoWidth', 1280);
   define(HTMLVideoElement.prototype, 'videoHeight', 720);
   if (formats !== null) {
@@ -86,6 +120,15 @@ export function installFakeCamera({
     /** What the camera sees from now on; several: one reading each, then the last. */
     sees(...pictures: string[][]): void {
       readings = [...pictures];
+    },
+    /** The camera delivers so many more pictures and then stalls, still showing the last. */
+    stallsAfter(frames: number): void {
+      framesLeft = frames;
+    },
+    /** The device has this camera no longer; what it delivered ends. */
+    unplugs(deviceId: string): void {
+      devices.splice(devices.findIndex((device) => device.deviceId === deviceId), 1);
+      tracks.filter((track) => track.deviceId === deviceId).forEach((track) => track.dispatchEvent(new Event('ended')));
     },
     /** The browser refuses the camera with an error of this name. */
     refuses(name: string): void {

@@ -67,8 +67,11 @@ window closes, and the page goes on exactly as after a scan with a hand scanner.
 - **Codes:** EAN-13, EAN-8, UPC-A, UPC-E, Code 128, ITF-14 and QR codes. A code that does not fit the place, such as
   your own label where a barcode is asked for, is named, and the camera goes on.
 - **Several cameras:** the one facing away from you is used first; choose another one below the picture.
-- **Off again:** the camera is on only while the window is open and its tab is visible. The picture never leaves your
-  browser.
+- **Not read?** Nothing is read rather than a wrong code. Hold the code straight, not at a slant, so close that it fills
+  a good part of the picture, with the light areas on both sides of the bars in view. Of the ITF codes on outer packages
+  only those with 14 digits and a right check digit count.
+- **Off again:** the camera is on only while the window is open. It stops while its tab is hidden and starts again when
+  you return. The picture never leaves your browser.
 - **No button?** Browsers allow the camera only on pages opened through HTTPS or on the same machine through
   `localhost`. The operations guide says what your administrator can do. If there is no picture, the window says why and
   what helps.
@@ -311,8 +314,8 @@ A label carries a QR code that stands for the food, and a short text. Scanned on
 "Master data" → "Labels" collects what is to be printed:
 
 1. Fill the print list: search by name, enter a barcode or the code of a label (a hand scanner works anywhere on the
-   page, the camera through its button), or use "Add by …" for everything of a product group, a storage location or a tag, everything without a barcode
-   or everything new since a date.
+   page, the camera through its button), or use "Add by …" for everything of a product group, a storage location or a
+   tag, everything without a barcode or everything new since a date.
 2. Check the label text and the number of labels. The label text is saved with the food; without one, the name is
    printed. Changing it needs the permission "Edit master data".
 3. Choose the format. If the sheet was used in part, click its first free label in the preview.

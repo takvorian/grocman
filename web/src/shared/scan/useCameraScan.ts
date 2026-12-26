@@ -4,8 +4,9 @@ import type { ValidationMessage } from '@/shared/form';
 import { CameraError, openCamera, type Camera, type CameraProblem } from './camera';
 import { codeOf } from './codeText';
 import { createDecoder } from './decoder';
+import { framesOf } from './frames';
 
-/** The least time between two readings: they must not see the same picture, and the device has other things to do. */
+/** The least time between two readings: the hand has moved, and the device has other things to do. */
 export const MIN_PAUSE_MS = 200;
 /** A slow device rests longer: reading takes at most a third of its time. */
 const REST_PER_READING = 2;
@@ -24,6 +25,8 @@ export interface RefusedCode {
 export interface CameraScanOptions {
   video: Readonly<ShallowRef<HTMLVideoElement | null>>;
   check: CodeCheck;
+  /** A question or another dialog lies above the picture: nothing is read until it has gone. */
+  isCovered: () => boolean;
   /** Called once, when the camera is off already. */
   read: (code: string) => void;
 }
@@ -45,12 +48,12 @@ export interface CameraScan {
 const pause = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /**
- * W04.4, W05.1, W27.1: reads codes with the camera while its component is shown. A code counts when two readings in a row
- * have it; one that is none for this place is named, and the camera stays on. The camera is off, every track of it, as soon
+ * W04.4, W05.1, W27.1: reads codes with the camera while its component is shown. A code counts when two readings in a row,
+ * of two different pictures, have it; one that is none for this place is named, and the camera stays on. The camera is off, every track of it, as soon
  * as a code was taken, the component goes for whatever reason, the tab is hidden (it comes back with the tab) or a problem
  * arises: each of these aborts the one signal the camera depends on. Nothing of the picture is kept.
  */
-export function useCameraScan({ video, check, read }: CameraScanOptions): CameraScan {
+export function useCameraScan({ video, check, isCovered, read }: CameraScanOptions): CameraScan {
   const isLive = ref(false);
   const problem = ref<CameraProblem>();
   const refused = shallowRef<RefusedCode>();
@@ -119,23 +122,33 @@ export function useCameraScan({ video, check, read }: CameraScanOptions): Camera
 
   async function readCodes(signal: AbortSignal, picture: HTMLVideoElement): Promise<void> {
     const decoder = await createDecoder();
-    const opened = performance.now();
+    const nextFrame = framesOf(picture, signal);
+    giveUpWithoutPicture(signal);
     let before: readonly string[] = [];
     while (!signal.aborted) {
+      await nextFrame(); // nothing between this and the reading: another picture could come
       const start = performance.now();
-      if (picture.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && picture.videoWidth > 0) {
+      if (!signal.aborted && picture.videoWidth > 0) {
         isLive.value = true;
-        const codes = (await decoder.read(picture)).filter((code) => codeOf(code) !== '');
-        if (signal.aborted) {
-          return;
+        const codes = isCovered() ? [] : (await decoder.read(picture)).filter((code) => codeOf(code) !== '');
+        if (!signal.aborted && !isCovered()) {
+          judge(codes.filter((code) => before.includes(code)));
         }
-        judge(codes.filter((code) => before.includes(code)));
         before = codes;
-      } else if (start - opened > PICTURE_LIMIT_MS) {
-        throw new CameraError('FAILED');
       }
       await pause(Math.max(MIN_PAUSE_MS, REST_PER_READING * (performance.now() - start)));
     }
+  }
+
+  function giveUpWithoutPicture(signal: AbortSignal): void {
+    const opened = performance.now();
+    const watch = setInterval(() => {
+      if (signal.aborted || isLive.value) {
+        clearInterval(watch);
+      } else if (performance.now() - opened > PICTURE_LIMIT_MS) {
+        failed(new CameraError('FAILED'));
+      }
+    }, MIN_PAUSE_MS);
   }
 
   /** A package can show a second code, such as the address of its maker: the one that counts here wins. */

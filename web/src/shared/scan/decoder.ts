@@ -1,4 +1,5 @@
 import { CameraError } from './camera';
+import { isItf14 } from './itf14';
 
 /** Reads the codes in the current picture of a video; none is an empty list. */
 export interface CodeDecoder {
@@ -19,11 +20,6 @@ interface BarcodeDetectorClass {
 const NEEDED_FORMATS: readonly string[] = ['ean_13', 'ean_8', 'upc_e', 'code_128', 'itf', 'qr_code'];
 const UPC_A = 'upc_a';
 const ITF = 'itf';
-/**
- * ITF-14, the code of outer packages. The format has no check of its own, and a part of the bars is a valid shorter
- * code: every reading of a tilted code would find one.
- */
-export const ITF_LENGTH = 14;
 
 /** The browser's own decoder, if it has one for all formats. */
 async function browserDecoder(): Promise<CodeDecoder | undefined> {
@@ -39,7 +35,7 @@ async function browserDecoder(): Promise<CodeDecoder | undefined> {
     const detector = new BarcodeDetector({ formats: [...NEEDED_FORMATS, UPC_A].filter((format) => supported.includes(format)) });
     return {
       read: async (picture) => (await detector.detect(picture))
-        .filter(({ rawValue, format }) => format !== ITF || rawValue.length >= ITF_LENGTH).map(({ rawValue }) => rawValue),
+        .filter(({ rawValue, format }) => format !== ITF || isItf14(rawValue)).map(({ rawValue }) => rawValue),
     };
   } catch {
     return undefined;

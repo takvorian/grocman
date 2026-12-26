@@ -55,18 +55,36 @@ async function expectClosed(user: User, camera: FakeCamera): Promise<void> {
 
 describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
   it('W04.4: a code read twice is handed over once; the camera is off, the focus back, and it is announced', async () => {
-    const { user, read, camera } = await open({}, (device) => device.sees([MILK]));
+    const { user, read, camera } = await open();
     const element = dialog();
     let atHandover: unknown;
     read.mockImplementation(() => {
       atHandover = { off: camera.isOff(), dialog: screen.queryByRole('dialog'), focused: document.activeElement === openButton() };
     });
+    const before = camera.detect.mock.calls.length;
+    camera.sees([MILK]);
     await removed(element);
     await settle();
     expect(read.mock.calls).toEqual([[MILK]]);
     expect(atHandover).toEqual({ off: true, dialog: null, focused: true });
     await expectClosed(user, camera);
     await patiently(() => expect(screen.getByRole('status')).toHaveTextContent(`Code read: ${MILK}`));
+    expect(camera.detect.mock.calls.length - before).toBeLessThanOrEqual(3); // one of them may have begun before
+  });
+
+  it.each([
+    ['a browser that announces every picture', true], ['an older browser', false],
+  ])('W04.4: a camera that stalls never confirms its last picture: %s', async (_what, announcesFrames) => {
+    const { read, camera } = await open({ announcesFrames }, (device) => {
+      device.stallsAfter(1);
+      device.sees([MILK]);
+    });
+    await readTimes(camera, 1);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(camera.detect).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+    camera.stallsAfter(Infinity);
+    await patiently(() => expect(read).toHaveBeenCalledWith(MILK));
     expect(camera.detect).toHaveBeenCalledTimes(2);
   });
 
@@ -112,6 +130,16 @@ describe('reading a code with the camera (W04.4, FM-QR-2)', () => {
     expect(camera.isOff()).toBe(false);
     camera.sees(['grocman:p:7']);
     await patiently(() => expect(read).toHaveBeenCalledWith('grocman:p:7'));
+  });
+
+  it('W04.4: a code that was refused is no longer named once the camera starts anew', async () => {
+    const { camera } = await open({}, (device) => device.sees([ADDRESS]));
+    await inDialog().findByText(/^Read, but not used/);
+    camera.sees([]);
+    camera.hideTab(true);
+    camera.hideTab(false);
+    await live();
+    expect(inDialog().queryByText(/^Read, but not used/)).toBeNull();
   });
 
   it('FM-QR-2: of two codes in the picture the one that counts wins; a long address is shortened', async () => {
@@ -240,6 +268,24 @@ describe('several cameras (W04.4)', () => {
     expect(camera.tracks.map(({ stop }) => stop.mock.calls.length)).toEqual([1, 1, 0, 0]);
     expect(choice).toHaveValue('camera2');
     expect(choice).toHaveFocus();
+  });
+
+  it('W04.4: "Try again" after the chosen camera was unplugged takes another one and offers only those that are there', async () => {
+    const { user, camera, read } = await open({ cameras: ['Back', 'Desk', 'Front'] });
+    await live();
+    const choice = () => inDialog().getByRole('combobox', { name: 'Camera' });
+    await user.selectOptions(choice(), 'Desk');
+    await live();
+    camera.unplugs('camera2');
+    await settle();
+    expect(inDialog().getByRole('alert')).toHaveTextContent(/^The camera no longer delivers a picture/);
+    await user.click(again() as HTMLElement);
+    await live();
+    expect(camera.requests.at(-1)).toMatchObject({ facingMode: { ideal: 'environment' } });
+    expect(within(choice()).getAllByRole('option').map((option) => plain(option.textContent))).toEqual(['Back', 'Front']);
+    expect(choice()).toHaveValue('camera1');
+    camera.sees([MILK]);
+    await patiently(() => expect(read).toHaveBeenCalledWith(MILK));
   });
 
   it('W04.4: a single camera needs no choice, and the dialog is a modal of the UI kit', async () => {
@@ -375,11 +421,16 @@ describe('the decoder (W04.4)', () => {
     expect(camera.isOff()).toBe(true);
   });
 
-  it('W04.4: a short ITF code is a part of a longer one and does not count', async () => {
+  it('W04.4: an ITF code of another length or with a wrong check digit does not count', async () => {
     const { read, camera } = await open({}, (device) => device.detect.mockImplementation(() =>
       Promise.resolve([{ rawValue: '123456', format: 'itf' }])));
     await readTimes(camera, 3);
     expect(read).not.toHaveBeenCalled();
+    for (const rawValue of ['10012345678901', '0010012345678902']) { // a wrong check digit, too long
+      camera.detect.mockImplementation(() => Promise.resolve([{ rawValue, format: 'itf' }]));
+      await readTimes(camera, camera.detect.mock.calls.length + 3);
+      expect(read).not.toHaveBeenCalled();
+    }
     camera.detect.mockImplementation(() => Promise.resolve([{ rawValue: '10012345678902', format: 'itf' }]));
     await patiently(() => expect(read).toHaveBeenCalledWith('10012345678902'));
   });
