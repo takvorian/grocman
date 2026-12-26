@@ -20,7 +20,7 @@ sh scripts/e2e.sh
 Pakete von `e2e/` und den Browser, wenn sie fehlen, startet den Stack `deploy/docker-compose.e2e.yml`, wartet, bis die
 Anwendung bereit ist, führt die Tests aus, entfernt den Stack und endet mit dem Exit-Code der Tests. Jeder Start ist eine
 frische Installation: Die Datenbank liegt im Arbeitsspeicher. Der Stack hat ein eigenes Projekt, eigene Container
-(`grocman-e2e-app`, `grocman-e2e-db`) und einen eigenen Port und kann deshalb neben dem Test-Stack laufen.
+(`grocman-e2e-…`) und einen eigenen Port und kann deshalb neben dem Test-Stack laufen.
 Auf einem Rechner ist nur ein Lauf zur selben Zeit möglich; ihn zeigt der Container `grocman-e2e-lock` an, der nie gestartet
 wird. Nach einem gewaltsam beendeten Lauf einmal `--stop` aufrufen.
 
@@ -33,6 +33,20 @@ wird. Nach einem gewaltsam beendeten Lauf einmal `--stop` aufrufen.
 
 `GROCMAN_E2E_HTTP_PORT` ändert den Port (Standard 18090). Lint, Typen und Lizenzen prüft `npm run check` in `e2e/` ohne
 Stack.
+
+## Keine Anfrage ins Internet
+
+Anwendung und Datenbank liegen in einem Docker-Netz ohne Weg nach außen; nur der Container `grocman-e2e-gateway`
+veröffentlicht den Port und reicht Verbindungen an die Anwendung weiter. Barcodes werden bei einem Ersatzdienst im selben
+Netz gesucht: `grocman-e2e-product-service`, ein nginx, der mit den Dateien aus `e2e/product-service/` antwortet. Vor allen
+Abläufen deaktiviert `e2e/tests/barcodeServices.setup.ts` die mitgelieferten Dienste, trägt den Ersatzdienst so ein, wie
+es ein Administrator täte, und prüft, dass kein anderer Dienst aktiv ist. Kein Test darf einen mitgelieferten Dienst
+aktivieren.
+
+Der Ersatzdienst kennt die 13-stelligen Barcodes, die mit `21` (Linsen mit Bild) oder `22` (Haferdrink) beginnen; jeder
+andere Barcode ist ihm unbekannt. `lentilsOfService()`, `oatDrinkOfService()` und `barcodeUnknownToService()` in
+`e2e/support/productService.ts` geben jedem Test einen eigenen Barcode und das, was der Ersatzdienst dazu sagt.
+`docker logs grocman-e2e-product-service` zeigt, wonach er gefragt wurde.
 
 ## Einen Fehler untersuchen
 
@@ -57,6 +71,9 @@ npx playwright test signIn --debug
 npx playwright test --ui
 ```
 
+Auch gegen einen behaltenen Stack geht nur ein Lauf zur selben Zeit: kein zweites `npx playwright test` neben einem
+anderen starten.
+
 Nach `--keep` mit einem anderen Port für diese Aufrufe `GROCMAN_E2E_URL` setzen, z. B. `http://127.0.0.1:18095`. In der CI sind
 Bericht, Traces und `stack.log` eines fehlgeschlagenen oder abgebrochenen Laufs das Artefakt `e2e-reports`.
 
@@ -68,10 +85,10 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
 | Fixture | Zweck |
 |---|---|
 | `users` | `signedIn({ permissions, language })` legt einen Benutzer mit eigener Rolle an und meldet die Seite an; `create` und `createNew` für Tests der Anmeldung |
-| `app` | Der Rahmen jeder Seite auf Englisch: Navigation, Sprache, Abmelden; `app.in('de')` auf Deutsch |
+| `app` | Der Rahmen jeder Seite auf Englisch: Navigation, Sprache, Abmelden, und ihre Teile nach Textschlüssel (`field`, `button`, `dialog`, `region`, `tab`, `row`); `app.in('de')` auf Deutsch |
 | `t` | Der englische Text eines Schlüssels: `t('web.login.submit')`, mit Platzhaltern `t('web.home.welcome', [name])` |
 | `texts` | Die Texte aller Sprachen, auch die Meldungen des Servers (`server.…`) |
-| `masterData` | Einheiten, Lagerorte, Produktgruppen, Einkaufsstätten, Lebensmittel und Barcodes, über die API angelegt |
+| `masterData` | Einheiten, Umrechnungen, Lagerorte, Produktgruppen, Einkaufsstätten, Lebensmittel und Barcodes, über die API angelegt; `shippedUnit('GRAM')` findet eine Einheit der Installation |
 | `administrator` | Die API mit der Sitzung des Administrators, um Daten vorzubereiten und zurückzulesen |
 
 - Der Name eines Tests beginnt mit seinen Kennungen: `Q-QA-5 W04.4: …`.
@@ -85,7 +102,16 @@ Worker und Wiederholungen müssen nirgends eingetragen werden.
   Arrays, Verkettungen, Bedingungen, `new RegExp` und hinter einer Konstante derselben Datei. Nicht erkennen kann es einen
   Text, der über einen Parameter, eine Schleife, eine Eigenschaft eines Objekts, das Ergebnis einer Funktion oder eine Konstante
   einer anderen Datei kommt, und keinen, der mit `toBe` oder `toEqual` verglichen wird: Die muss das Review finden.
-- Erwartete Zahlen und Daten kommen aus `numberIn` und `dateIn` in `e2e/support/formats.ts`, nicht aus `Intl`.
+- Wer auf einer Seite Produktgruppen anlegt oder ordnet, tut es in `withProductGroupsAlone` (`e2e/support/exclusive.ts`):
+  Eine Reihenfolge nennt alle vorhandenen Gruppen, mit der Gruppe eines anderen Tests würde der Server sie ablehnen.
+  Der Aufruf darf nicht in sich selbst stehen, und `masterData.productGroup` verwendet ihn bereits.
+- Den Inhalt eines PDFs liest `readPdf` (`e2e/support/pdf.ts`): Seiten mit ihrer Größe, Texte und gezeichnete Formen mit
+  ihrem Ort. `labelSheet.spec.ts` misst Größe und Ort jedes Textes und QR-Codes auf dem Bogen an den Zahlen des Formats
+  (Höhen innerhalb eines Etiketts an der Vorschau) und prüft, dass Etiketten eines Lebensmittels denselben Code tragen und
+  die eines anderen einen anderen. Er liest die Codes nicht aus und prüft weder Ruhezone noch Schrift noch einen Ausdruck.
+- Das Menü einer Tabellenzeile öffnet `app.chooseRowAction`: Es schließt sich, wenn der eigene Bereich der Tabelle rollt,
+  deshalb wartet der Helfer, bis das Rollen zum Knopf vorbei ist. Rollen der Seite schließt es nicht.
+- Erwartete Zahlen, Preise und Daten kommen aus `numberIn`, `priceIn` und `dateIn` in `e2e/support/formats.ts`, nicht aus `Intl`.
 - Nie eine Zeit lang warten, sondern auf das, was der Benutzer sieht (`await expect(…).toBeVisible()`).
 - Der Administrator meldet sich nur in `e2e/tests/administrator.setup.ts` an; kein Test ändert diesen Benutzer.
 - Es gibt keine Wiederholungen: Ein Test, der ab und zu fehlschlägt, hat einen Fehler.

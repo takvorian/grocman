@@ -8,6 +8,7 @@ const FORMATS: Record<Language, { group: string; decimal: string; date: (day: st
   de: { group: '.', decimal: ',', date: (day, month, year) => `${day}.${month}.${year}` },
   en: { group: ',', decimal: '.', date: (day, month, year) => `${month}/${day}/${year}` },
 };
+const CENT_DIGITS = 2;
 const THOUSANDS = /\B(?=(\d{3})+$)/g;
 
 /** `1234.5` as `1.234,5` in German and `1,234.5` in English. */
@@ -16,6 +17,13 @@ export function numberIn(language: Language, value: number): string {
   const [whole = '', fraction] = String(value).split('.');
   const grouped = whole.replace(THOUSANDS, group);
   return fraction === undefined ? grouped : grouped + decimal + fraction;
+}
+
+/** A price in euros, the currency of a fresh installation: `1.5` as `1,50 €` in German and `€1.50` in English. */
+export function priceIn(language: Language, value: number): string {
+  const [whole = '', cents = ''] = String(value).split('.');
+  const amount = numberIn(language, Number(whole)) + FORMATS[language].decimal + cents.padEnd(CENT_DIGITS, '0');
+  return language === 'de' ? `${amount} €` : `€${amount}`;
 }
 
 /** The date `YYYY-MM-DD` as `04.03.2026` in German and `03/04/2026` in English. */
