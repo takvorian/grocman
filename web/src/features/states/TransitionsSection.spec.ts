@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { flushViewSaves } from '@/shared/list';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes } from '@/test/events';
 import { withPermissions } from '@/test/fakeServer';
 import { problem } from '@/test/masterData/masterDataServer';
 import { answerDeletion, chooseAction, holdAnswers, lastQuery, plain, replace, rowsOf, sent } from '@/test/pageActions';
@@ -44,17 +45,17 @@ async function renderPage(path = '/states', { arrange, german = false, permissio
       options.before?.(server);
     },
   });
-  await screen.findByRole('link', { name: 'cooked' });
-  await screen.findByRole('link', { name: 'Cook' });
+  await onPage(() => screen.queryByRole('link', { name: 'cooked' }));
+  await onPage(() => screen.queryByRole('link', { name: 'Cook' }));
   if (data.rows.length > 0) {
-    await screen.findAllByRole('link', { name: 'Milk' });
+    await pageBecomes(() => screen.getAllByRole('link', { name: 'Milk' }));
   }
   return { ...app, ...data, user: userEvent.setup({ delay: null }) };
 }
 
 async function renderChosen(id: number, name: string, options: PageOptions = {}) {
   const app = await renderPage(`/states?transition=${id}`, options);
-  await screen.findByRole('heading', { name });
+  await onPage(() => screen.queryByRole('heading', { name }));
   return app;
 }
 
@@ -69,17 +70,17 @@ const usesOf = (kind: 'States' | 'Actions', name: string) => rowsOf(screen.getBy
 
 async function openNew(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'New state change' }));
-  const dialog = within(await screen.findByRole('dialog', { name: 'New state change' }));
-  await vi.waitFor(() => expect(optionsOf(field(dialog, 'Product'))).toContain('Flour'));
-  await vi.waitFor(() => expect(optionsOf(field(dialog, 'Action'))).toContain('Cook'));
-  await vi.waitFor(() => expect(optionsOf(field(dialog, 'To state'))).toContain('cooked'));
+  const dialog = within(await onPage(() => screen.queryByRole('dialog', { name: 'New state change' })));
+  await pageBecomes(() => expect(optionsOf(field(dialog, 'Product'))).toContain('Flour'));
+  await pageBecomes(() => expect(optionsOf(field(dialog, 'Action'))).toContain('Cook'));
+  await pageBecomes(() => expect(optionsOf(field(dialog, 'To state'))).toContain('cooked'));
   return dialog;
 }
 
 async function openCopy(user: ReturnType<typeof userEvent.setup>, name: string) {
   await chooseAction(user, table(), name, 'Also for …');
-  const dialog = within(await screen.findByRole('dialog', { name: 'Copy the state change to other products' }));
-  await dialog.findByRole('checkbox', { name: 'Flour' });
+  const dialog = within(await onPage(() => screen.queryByRole('dialog', { name: 'Copy the state change to other products' })));
+  await onPage(() => dialog.queryByRole('checkbox', { name: 'Flour' }));
   return dialog;
 }
 

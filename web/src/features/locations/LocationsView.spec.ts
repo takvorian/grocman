@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import {
@@ -32,15 +33,15 @@ async function renderPage(path = '/locations', options: PageOptions = {}) {
       options.before?.(server);
     },
   });
-  await screen.findByRole('link', { name: 'Fridge' });
-  await screen.findByRole('link', { name: 'Screw jar' });
+  await onPage(() => screen.queryByRole('link', { name: 'Fridge' }));
+  await onPage(() => screen.queryByRole('link', { name: 'Screw jar' }));
   return { ...app, state, user: userEvent.setup({ delay: null }) };
 }
 
 async function renderChosen(kind: 'Location' | 'Container type', id: number, name: string, options: PageOptions = {}) {
   const parameter = kind === 'Location' ? 'location' : 'containerType';
   const app = await renderPage(options.path ?? `/locations?${parameter}=${id}`, options);
-  await screen.findByRole('heading', { name: `${kind} “${name}”` });
+  await onPage(() => screen.queryByRole('heading', { name: `${kind} “${name}”` }));
   return app;
 }
 
@@ -57,10 +58,10 @@ const orderOf = (list: HTMLElement) => within(list).getAllByRole('button', { nam
 async function openOrder(user: User, part: 'Locations' | 'Container types') {
   const head = screen.getAllByRole('button', { name: 'Change order' })[part === 'Locations' ? 0 : 1]!;
   await user.click(head);
-  return screen.findByRole('list', { name: `${part} in their order` });
+  return onPage(() => screen.queryByRole('list', { name: `${part} in their order` }));
 }
 
-const readyToMove = (name: string) => vi.waitFor(() => expect(screen.getByRole('button', { name }))
+const readyToMove = (name: string) => pageBecomes(() => expect(screen.getByRole('button', { name }))
   .not.toHaveAttribute('aria-disabled'));
 
 describe('locations (W08.1)', () => {
@@ -202,7 +203,7 @@ describe('locations (W08.1)', () => {
   it('W08, W00.2: without the permission to read, the address shows "no access" and nothing is requested', async () => {
     const { server } = await renderApp('/locations', { user: testUser({ permissions: ['STOCK_READ'] }),
       before: (fake) => void installLocationsServer(fake, household()) });
-    expect(await screen.findByRole('heading', { level: 1, name: /access/i })).toBeInTheDocument();
+    expect(await titleShown(/access/i)).toBeInTheDocument();
     expect(server.requestsTo('GET', LOCATIONS_PATH)).toHaveLength(0);
   });
 });

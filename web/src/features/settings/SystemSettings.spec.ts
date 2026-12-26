@@ -2,6 +2,7 @@ import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, settle } from '@/test/app';
+import { titleShown } from '@/test/events';
 import { installationSettings, problemResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { generalSettings, installSettingsServer, SYSTEM_INFO } from '@/test/settings/settingsServer';
 
@@ -50,7 +51,7 @@ describe('settings: system (W23.1, FM-SET)', () => {
   it('FM-SET: version, database, server time (to the second, in the installation\'s time zone) and time zone',
     async () => {
       await openSystem();
-      expect(await screen.findByRole('heading', { name: 'System', level: 1 })).toBeInTheDocument();
+      expect(await titleShown('System')).toBeInTheDocument();
       await settle();
       expect(shown()).toEqual({
         Version: '0.1.0-test',

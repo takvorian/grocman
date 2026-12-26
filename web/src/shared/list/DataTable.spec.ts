@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compileStyle } from 'vue/compiler-sfc';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { flushViewSaves } from './viewMemory';
 import { LAYER } from '@/shared/ui';
 import { demoFeature } from '@/test/demo/demoFeature';
@@ -36,8 +37,8 @@ async function renderDemo(items: DemoItem[] = manyItems(), options: AppOptions =
       options.before?.(server);
     },
   });
-  await screen.findByRole('table');
-  await vi.waitFor(() => expect(screen.queryByText(/^(Loading entries|Einträge werden geladen)/)).toBeNull());
+  await onPage(() => screen.queryByRole('table'));
+  await pageBecomes(() => expect(screen.queryByText(/^(Loading entries|Einträge werden geladen)/)).toBeNull());
   return { ...app, user: userEvent.setup() };
 }
 
@@ -90,7 +91,7 @@ function columnHeads(): string[] {
 
 /** Clicks the visible label of a menu item, as a user does. */
 async function chooseMenuItem(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
-  const item = await screen.findByRole('menuitem', { name });
+  const item = await onPage(() => screen.queryByRole('menuitem', { name }));
   await user.click(within(item).getByText(name));
 }
 
@@ -519,8 +520,8 @@ describe('list building block (W00.6, Q-UX-2)', () => {
 
   async function signOutNow(user: ReturnType<typeof userEvent.setup>): Promise<void> {
     await user.click(screen.getByRole('button', { name: /User menu/ }));
-    await user.click(within(await screen.findByRole('menuitem', { name: 'Sign out' })).getByText('Sign out'));
-    await screen.findByRole('button', { name: 'Sign in' });
+    await user.click(within(await onPage(() => screen.queryByRole('menuitem', { name: 'Sign out' }))).getByText('Sign out'));
+    await onPage(() => screen.queryByRole('button', { name: 'Sign in' }));
   }
 
   it('Q-UX-2: a view change right before signing out is saved before the session ends', async () => {
@@ -599,7 +600,7 @@ describe('list building block (W00.6, Q-UX-2)', () => {
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Actions for Item 02' }));
     await chooseMenuItem(user, 'Edit item');
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/demo/2'));
+    await routeIs(router, (route) => expect(route.fullPath).toBe('/demo/2'));
   });
 
   it('W00.6: showRowActions takes the column of row actions away and brings it back while the page is open',

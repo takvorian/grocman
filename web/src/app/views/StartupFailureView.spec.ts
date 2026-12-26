@@ -1,7 +1,8 @@
 import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { renderApp } from '@/test/app';
+import { routeIs } from '@/test/events';
 import { problemResponse, testUser } from '@/test/fakeServer';
 import { reportedMissingKeys } from '@/shared/i18n';
 
@@ -51,7 +52,7 @@ describe('start without a reachable server (F1)', () => {
     failing = false;
     await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
 
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/does/not/exist?x=1'));
+    await routeIs(router, (route) => expect(route.fullPath).toBe('/does/not/exist?x=1'));
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'User menu of Alex' })).toBeInTheDocument();
   });

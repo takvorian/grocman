@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
+import { onPage } from '@/test/events';
 import { fakeTab, READER, renderLabels, scan, WRITER, type LabelPageOptions } from '@/test/labels/labelPages';
 import { FORMATS_PATH } from '@/test/labels/labelsServer';
 import { problem } from '@/test/masterData/masterDataServer';
@@ -12,7 +13,7 @@ const DEFAULT_LABEL = 'Default label format';
 
 async function renderFormats(path = '/labels/formats', options: LabelPageOptions = {}) {
   const app = await renderLabels(path, options);
-  await screen.findByRole('link', { name: 'Four big ones' });
+  await onPage(() => screen.queryByRole('link', { name: 'Four big ones' }));
   return app;
 }
 
@@ -218,7 +219,7 @@ describe('maintaining label formats (W27.5, FM-QR-5)', () => {
 
 describe('the settings tab "Labels" (W23.1, W27.5)', () => {
   const ADMIN: LabelPageOptions = { permissions: [...WRITER, 'SETTINGS_ADMIN'] };
-  const choice = () => screen.findByRole('combobox', { name: DEFAULT_LABEL });
+  const choice = () => onPage(() => screen.queryByRole('combobox', { name: DEFAULT_LABEL }));
   const optionsOf = (field: HTMLElement) => within(field).getAllByRole('option').map(({ textContent }) => textContent?.trim());
 
   it('W23.1, W04.4: a scan does not change the default format', async () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { jsonResponse, problemResponse, testUser, withPermissions } from '@/test/fakeServer';
 import { invalid } from '@/test/masterData/masterDataServer';
 import {
@@ -31,13 +32,13 @@ async function renderUnits(path = '/units', options: UnitsOptions = {}) {
       options.before?.(server);
     },
   });
-  await screen.findByRole('link', { name: 'Kilogram' });
+  await onPage(() => screen.queryByRole('link', { name: 'Kilogram' }));
   return { ...app, state, user: userEvent.setup({ delay: null }) };
 }
 
 async function renderUnit(id: number, name: string, options: UnitsOptions = {}) {
   const app = await renderUnits(`/units?unit=${id}`, options);
-  await screen.findByRole('heading', { name: `Unit “${name}”` });
+  await onPage(() => screen.queryByRole('heading', { name: `Unit “${name}”` }));
   return app;
 }
 
@@ -57,13 +58,13 @@ function equations(table: HTMLElement): string[] {
 
 async function openNewUnit(user: User) {
   await user.click(screen.getByRole('button', { name: 'New unit' }));
-  return within(await screen.findByRole('dialog', { name: 'New unit' }));
+  return within(await onPage(() => screen.queryByRole('dialog', { name: 'New unit' })));
 }
 
 async function openNewConversion(user: User, button = 'New conversion') {
   await user.click(screen.getByRole('button', { name: button }));
-  const dialog = within(await screen.findByRole('dialog', { name: 'New global conversion' }));
-  await vi.waitFor(() => expect(dialog.queryByRole('option', { name: 'Loading units' })).toBeNull());
+  const dialog = within(await onPage(() => screen.queryByRole('dialog', { name: 'New global conversion' })));
+  await pageBecomes(() => expect(dialog.queryByRole('option', { name: 'Loading units' })).toBeNull());
   return dialog;
 }
 
@@ -76,7 +77,7 @@ const asksForChoices = (request: Request) => new URL(request.url).searchParams.g
  */
 async function editEntries(user: User): Promise<Record<string, () => void>> {
   const entries: Record<string, () => void> = {};
-  await vi.waitFor(() => expect(equations(globalConversions())).toHaveLength(2));
+  await pageBecomes(() => expect(equations(globalConversions())).toHaveLength(2));
   for (const button of within(globalConversions()).getAllByRole('button', { name: /^Actions for/ })) {
     entries[plain(button.getAttribute('aria-label')).replace('Actions for ', '')] = () => {
       button.click();
@@ -404,7 +405,7 @@ describe('units (W07.1)', () => {
     Object.assign(state.units[4]!, { name: 'Big spoon', namePlural: 'Big spoons', version: 4 });
     await chooseAction(user, unitConversions(), '1 Tablespoon = 15 ml', 'Delete');
     await answerDeletion(user, '1 Tablespoon = 15 ml');
-    expect(await screen.findByText('The unit is not used yet.')).toBeInTheDocument(); // the answer is shown
+    expect(await onPage(() => screen.queryByText('The unit is not used yet.'))).toBeInTheDocument(); // the answer is shown
   }
 
   it('H4, N6, W07.1: a form without input follows what someone else changed when the page refreshes', async () => {
@@ -1113,7 +1114,7 @@ describe('permissions (W07, Q-SEC-7)', () => {
     const { server } = await renderApp('/units', { user: withPermissions('STOCK_READ'), before: (fake) => {
       installUnitsServer(fake, shippedUnits());
     } });
-    expect(await screen.findByRole('heading', { level: 1, name: /access/i })).toBeInTheDocument();
+    expect(await titleShown(/access/i)).toBeInTheDocument();
     expect(server.requestsTo('GET', UNITS_PATH)).toHaveLength(0);
     expect(screen.queryByRole('link', { name: 'Units' })).toBeNull();
   });

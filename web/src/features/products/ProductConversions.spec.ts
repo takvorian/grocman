@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
-import { appeared, pageHas } from '@/test/events';
+import { appeared, pageBecomes, pageHas, titleShown } from '@/test/events';
 import { answerDeletion, chooseAction, holdAnswers, plain, replace, rowsOf, sent, type User } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, listPart, optionsOf, READER, renderProduct, section, text, type ProductPageOptions,
@@ -30,7 +30,7 @@ async function open(id: number, name: string, options: ProductPageOptions & { un
   await app.router.push(`/products/${id}?tab=conversions`);
   await listed(GLOBAL, 'Kilogram');
   if (options.unitsFail !== true) {
-    await vi.waitFor(() => expect(optionsOf('From unit').length).toBeGreaterThan(3));
+    await pageBecomes(() => expect(optionsOf('From unit').length).toBeGreaterThan(3));
   }
   return app;
 }
@@ -46,7 +46,7 @@ async function convert(user: User, { amount, from, to, barcode }:
   }
   for (const [name, value] of [['From unit', from], ['To unit', to], ['Package with the barcode', barcode]] as const) {
     if (value !== undefined) {
-      await vi.waitFor(() => expect(within(field(name)).getByRole('option', { name: value })).toBeInTheDocument());
+      await pageBecomes(() => expect(within(field(name)).getByRole('option', { name: value })).toBeInTheDocument());
       await user.selectOptions(field(name), value);
     }
   }
@@ -75,7 +75,7 @@ describe('the conversions of a product (W04.3)', () => {
     await listed('Inherited from “Cheese”', 'Package');
     expect(part('Inherited from “Cheese”').queryByRole('button', { name: /^Actions for/ })).not.toBeInTheDocument();
     await user.click(part('Inherited from “Cheese”').getByRole('link', { name: 'Conversions of “Cheese”' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Cheese' })).toBeInTheDocument();
+    expect(await titleShown('Cheese')).toBeInTheDocument();
     await listed(OWN, 'Package');
   });
 
@@ -324,6 +324,6 @@ describe('the test of a conversion (W04.3, FM-U-3, FM-U-4)', () => {
     const { user, router } = await open(2, 'Flour');
     await user.type(text('Amount'), '5');
     await router.push('/products/3');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Cheese' })).toBeInTheDocument();
+    expect(await titleShown('Cheese')).toBeInTheDocument();
   });
 });

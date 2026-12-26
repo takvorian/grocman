@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse, Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { problemResponse, testUser, withPermissions } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { chooseFrom, closeMenu, openMenu } from '@/test/pageActions';
@@ -21,14 +22,14 @@ async function renderKeys(path = '/keys', options: AppOptions & { state?: KeysSt
       options.before?.(server);
     },
   });
-  await screen.findByRole('link', { name: 'Purchase kind' });
+  await onPage(() => screen.queryByRole('link', { name: 'Purchase kind' }));
   return { ...app, state, user: userEvent.setup() };
 }
 
 /** Opens a key type as a user does (its name in the list) and waits for its keys. */
 async function openType(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
   await user.click(screen.getByRole('link', { name }));
-  await screen.findByRole('heading', { name: `Key type “${name}”` });
+  await onPage(() => screen.queryByRole('heading', { name: `Key type “${name}”` }));
 }
 
 async function renderType(name: string, options: Parameters<typeof renderKeys>[1] = {}) {
@@ -194,7 +195,7 @@ describe('keys page (W22)', () => {
     await settle();
     expect(app.router.currentRoute.value.name).toBe('keys'); // waits for the save
     save.open();
-    await vi.waitFor(() => expect(app.router.currentRoute.value.name).toBe('home'));
+    await routeIs(app.router, (route) => expect(route.name).toBe('home'));
     await settle();
     expect(app.router.currentRoute.value.fullPath).toBe('/');
   });
@@ -231,7 +232,7 @@ describe('keys page (W22)', () => {
       fail = () => reject(new TypeError('offline'));
     }));
     save.open();
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+    await routeIs(router, (route) => expect(route.name).toBe('home'));
     await settle();
     fail();
     await settle();
@@ -940,9 +941,9 @@ describe('key types and keys deleted by someone else while the page is open (W22
   }
 
   async function expectTypeGone(): Promise<void> {
-    expect(await screen.findByText('This key type no longer exists.')).toBeInTheDocument();
+    expect(await onPage(() => screen.queryByText('This key type no longer exists.'))).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
-    await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'Spoilage reason' })).toBeNull());
+    await pageBecomes(() => expect(screen.queryByRole('link', { name: 'Spoilage reason' })).toBeNull());
     expect(screen.queryByRole('list', { name: /^Keys of “/ })).toBeNull();
   }
 

@@ -2,6 +2,7 @@ import { screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, settle } from '@/test/app';
+import { routeIs } from '@/test/events';
 import { jsonResponse, problemResponse, testUser } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import { LANGUAGE_STORAGE_KEY } from '@/app/stores/language';
@@ -49,7 +50,7 @@ describe('sign-in (W01)', () => {
     await userEvent.setup().click(screen.getByLabelText('Stay signed in'));
     await signIn('alex', 'secret');
 
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/no-such-page?x=1'));
+    await routeIs(router, (route) => expect(route.fullPath).toBe('/no-such-page?x=1'));
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
   });
 

@@ -2,9 +2,9 @@ import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { settle } from '@/test/app';
-import { arrivalAt } from '@/test/events';
+import { arrivalAt, pageBecomes, titleShown } from '@/test/events';
 import { switchLanguage } from '@/test/languageSwitch';
-import { answerDeletion, holdAnswers, lastQuery, plain, replace, sent } from '@/test/pageActions';
+import { answerDeletion, expectReady, holdAnswers, lastQuery, plain, replace, sent } from '@/test/pageActions';
 import {
   button, check, choice, expectFocusOnPage, optionsOf, READER, renderProduct, renderProducts, section, text, WRITER,
 } from '@/test/products/productPages';
@@ -13,9 +13,9 @@ import { PRODUCT_TABS, type ProductTab } from './productTabs';
 
 /** The fields are complete once the choices are loaded. */
 async function choicesLoaded(): Promise<void> {
-  await vi.waitFor(() => expect(optionsOf('Stock unit')).toContain('Gram'));
-  await vi.waitFor(() => expect(optionsOf('Parent product').length).toBeGreaterThan(2));
-  await vi.waitFor(() => expect(check('Organic')).toBeInTheDocument());
+  await pageBecomes(() => expect(optionsOf('Stock unit')).toContain('Gram'));
+  await pageBecomes(() => expect(optionsOf('Parent product').length).toBeGreaterThan(2));
+  await pageBecomes(() => expect(check('Organic')).toBeInTheDocument());
   await settle();
 }
 
@@ -73,7 +73,7 @@ describe('the page of a product (W04.1)', () => {
 
   it('W04.1, W00.7: a product that does not exist says so', async () => {
     await renderProducts('/products/999');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(await titleShown('Not found')).toBeInTheDocument();
   });
 
   it('W04.1, W00.7: a product that cannot be loaded says so and is loaded by "try again"', async () => {
@@ -83,10 +83,10 @@ describe('the page of a product (W04.1)', () => {
       const answer = server.handlerFor('GET', path);
       server.on('GET', path, (request) => (fails ? new Response('', { status: 503 }) : answer(request)));
     } });
-    await screen.findByRole('heading', { level: 1, name: 'Could not be loaded' });
+    await titleShown('Could not be loaded');
     fails = false;
     await user.click(button('Try again'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Flour' })).toBeInTheDocument();
+    expect(await titleShown('Flour')).toBeInTheDocument();
     await expectFocusOnPage();
   });
 
@@ -98,7 +98,7 @@ describe('the page of a product (W04.1)', () => {
       answers.before(server);
     } });
     await router.push('/products/8');
-    await screen.findByRole('heading', { level: 1, name: 'Vinegar' });
+    await titleShown('Vinegar');
     answers.open();
     await settle();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Vinegar');
@@ -133,7 +133,7 @@ describe('the master data of a product (W04.2)', () => {
     await user.type(text('Tare (g)'), '345.5');
     await user.click(check('Basic supply'));
     await user.click(button('Save'));
-    await screen.findByRole('heading', { level: 1, name: 'Whole milk' });
+    await titleShown('Whole milk');
     expect(await lastPut()).toMatchObject({ version: 0, name: 'Whole milk', kind: 'FOOD', labelText: 'Milk 3.5',
       defaultContainerTypeId: 1, tareWeight: 345.5, keyIds: [81, 82] });
     expect(stored()).toEqual({ ...before, name: 'Whole milk', defaultContainerTypeId: 1, tareWeight: 345.5,
@@ -207,7 +207,7 @@ describe('the master data of a product (W04.2)', () => {
     await user.type(text('Description'), 'x');
     await user.click(button('Save'));
     await user.click(await screen.findByRole('button', { name: 'Reload' }));
-    await screen.findByRole('heading', { level: 1, name: 'Rye flour' });
+    await titleShown('Rye flour');
     await vi.waitFor(() => expect(text('Description')).toHaveValue(''));
     expect(stored().description).toBeUndefined();
     await expectFocusOnPage();
@@ -517,7 +517,7 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     expect(check('Active')).not.toBeChecked();
     expect(text('Description')).toHaveValue('Whole milk 1 l');
     await expectFocusOnPage();
-    await vi.waitFor(() => expect(button('Save')).toBeEnabled());
+    await vi.waitFor(() => expectReady(button('Save')));
     await user.click(button('Save'));
     await vi.waitFor(() => expect(stored()).toMatchObject({ active: false, description: 'Whole milk 1 l', version: 2 }));
   });
@@ -565,7 +565,7 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
       expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
       expect(text('Description')).toHaveValue('Whole milk 1 l');
       await expectFocusOnPage();
-      await vi.waitFor(() => expect(button('Save')).toBeEnabled());
+      await vi.waitFor(() => expectReady(button('Save')));
       await user.click(button('Save')); // the form is of the state before: it must not replace the other change unseen
       await user.click(await screen.findByRole('button', { name: 'Reload' }));
       await vi.waitFor(() => expect(text('Tare (g)')).toHaveValue('5'));
@@ -578,7 +578,7 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     Object.assign(stored(), { tareWeight: 5, version: 4 });
     await user.click(button('Deactivate'));
     await screen.findByText(/^The product was not changed/);
-    await vi.waitFor(() => expect(button('Save')).toBeEnabled());
+    await vi.waitFor(() => expectReady(button('Save')));
     await user.click(button('Save'));
     await user.click(await screen.findByRole('button', { name: 'Reload' }));
     await vi.waitFor(() => expect(text('Tare (g)')).toHaveValue('5'));
@@ -609,7 +609,7 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     Object.assign(stored(), { name: 'Milk B', version: 5 });
     await vi.waitFor(() => expect(button('Deactivate')).toBeEnabled());
     await user.click(button('Deactivate'));
-    await screen.findByRole('heading', { level: 1, name: 'Milk B' });
+    await titleShown('Milk B');
     release();
     await settle();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Milk B');
@@ -625,7 +625,7 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
       await user.click(button('Delete'));
       await answerDeletion(user, 'Flour');
       await screen.findByText(/^“Flour” was changed meanwhile/);
-      await screen.findByRole('heading', { level: 1, name: 'Rye flour' });
+      await titleShown('Rye flour');
       await user.click(button('Delete'));
       await answerDeletion(user, 'Rye flour');
       await vi.waitFor(() => expect(state.products.some(({ id }) => id === 2)).toBe(false));
@@ -642,7 +642,7 @@ describe('deleting a product (W04.7, FM-P-8)', () => {
     await settle();
     expect(screen.queryByText(/The list shows/)).toBeNull(); // the page has no list
     reread.open();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(await titleShown('Not found')).toBeInTheDocument();
     await expectFocusOnPage();
   });
 

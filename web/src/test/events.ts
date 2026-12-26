@@ -1,4 +1,6 @@
-import type { Router } from 'vue-router';
+import { screen } from '@testing-library/vue';
+import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
+import { settle } from './app';
 
 /**
  * Waiting for the event itself instead of a deadline: a lazily loaded module (a page, the menu) takes as long as it
@@ -48,6 +50,30 @@ export function pageHas<T>(read: () => T | undefined): Promise<T> {
   });
 }
 
+/** Resolves with what the query finds, once it finds it: `onPage(() => screen.queryByRole('link', { name: 'Milk' }))`. */
+export function onPage<T>(find: () => T | null): Promise<T> {
+  return pageHas(() => find() ?? undefined);
+}
+
+/** How often {@link pageBecomes} looks, in ms: what is typed into a field is no change of the document. */
+const LOOK_AGAIN_MS = 50;
+
+/** Resolves once the assertion holds, tried again and again without a deadline of its own. */
+export function pageBecomes(assertion: () => unknown): Promise<void> {
+  return new Promise((resolve) => {
+    const check = (): void => {
+      try {
+        assertion();
+      } catch {
+        setTimeout(check, LOOK_AGAIN_MS);
+        return;
+      }
+      resolve();
+    };
+    check();
+  });
+}
+
 /** Resolves with the first element that matches the selector, once it is on the page (a component loaded lazily). */
 export function appeared(selector: string): Promise<Element> {
   return pageHas(() => document.querySelector(selector) ?? undefined);
@@ -56,4 +82,33 @@ export function appeared(selector: string): Promise<Element> {
 /** Resolves once the element has left the page (a menu: its closing transition has ended). */
 export async function removed(element: Element): Promise<void> {
   await pageHas(() => !element.isConnected || undefined);
+}
+
+/** Resolves once the assertion holds for the current route, tried at once and at the end of every navigation. */
+export async function routeIs(router: Router, assertion: (route: RouteLocationNormalizedLoaded) => void): Promise<void> {
+  await new Promise<void>((resolve) => {
+    let remove = (): void => undefined;
+    const check = (): boolean => {
+      try {
+        assertion(router.currentRoute.value);
+      } catch {
+        return false;
+      }
+      remove();
+      resolve();
+      return true;
+    };
+    if (!check()) {
+      remove = router.afterEach(() => void check());
+    }
+  });
+  await settle(); // the page of the route is drawn
+}
+
+/** The heading of the page, once it has this name: its component is loaded and has read what it names. */
+export function titleShown(name: string | RegExp): Promise<HTMLElement> {
+  return pageHas(() => {
+    const [title, ...others] = screen.queryAllByRole('heading', { level: 1, name });
+    return others.length === 0 ? title : undefined;
+  });
 }

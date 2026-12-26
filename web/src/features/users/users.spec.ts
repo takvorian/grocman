@@ -2,9 +2,11 @@ import { cleanup, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, routeIs, titleShown } from '@/test/events';
 import { testUser, withPermissions } from '@/test/fakeServer';
 import { DIALOG_ACTIONS_CLASS } from '@/shared/ui';
 import { switchLanguage } from '@/test/languageSwitch';
+import { expectReady } from '@/test/pageActions';
 import {
   ADMIN_ROLE_ID, ADMIN_USER_ID, defaultState, INVALID_USERNAME, installUsersServer, SHORT_PASSWORD, user as listedUser,
   type UsersState,
@@ -30,13 +32,13 @@ async function renderUsers(path = '/settings/users', options: AppOptions = {}) {
 
 async function renderUserList() {
   const app = await renderUsers();
-  await screen.findByRole('link', { name: 'admin' });
+  await onPage(() => screen.queryByRole('link', { name: 'admin' }));
   return app;
 }
 
 async function renderUser(id: number) {
   const app = await renderUsers(`/settings/users/${id}`);
-  await screen.findByRole('heading', { level: 1, name: /^User “/ });
+  await titleShown(/^User “/);
   return app;
 }
 
@@ -197,7 +199,7 @@ describe('users (W24.1)', () => {
     await user.clear(within(dialog).getByLabelText('User name'));
     await user.type(within(dialog).getByLabelText('User name'), 'robin');
     await user.click(within(dialog).getByRole('button', { name: 'Create user' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsUsersEdit'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsUsersEdit'));
     expect(await lastBody(server, 'POST', '/api/v1/users')).toEqual({ username: 'robin', displayName: 'Robin Example',
       email: 'robin@example.org', language: 'de', roleIds: [3], password: 'first-password-1' });
     expect(state.users.at(-1)?.mustChangePassword).toBe(true);
@@ -223,7 +225,7 @@ describe('users (W24.1)', () => {
     await user.clear(within(dialog).getByLabelText('User name'));
     await user.type(within(dialog).getByLabelText('User name'), 'script');
     await user.click(within(dialog).getByRole('button', { name: 'Create user' }));
-    await screen.findByRole('heading', { level: 1, name: 'User “script”' });
+    await titleShown('User “script”');
     expect(await lastBody(server, 'POST', '/api/v1/users')).toEqual({ username: 'script', displayName: 'Script',
       roleIds: [2] });
     expect(screen.getByText(/Technical user without a password/)).toBeInTheDocument();
@@ -252,7 +254,7 @@ describe('users (W24.1)', () => {
     await user.click(screen.getByRole('link', { name: 'Start' }));
     expect(router.currentRoute.value.name).not.toBe('home'); // waits for the save
     answer();
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'));
+    await routeIs(router, (route) => expect(route.name).toBe('home'));
     await settle();
     expect(router.currentRoute.value.name).toBe('home');
   });
@@ -301,7 +303,7 @@ describe('users (W24.1)', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Language' }), '');
     await user.click(screen.getByRole('checkbox', { name: 'Guests' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsUsers'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsUsers'));
     expect(await lastBody(server, 'PATCH', '/api/v1/users/2')).toEqual({ displayName: 'The family', email: null,
       language: null, roleIds: [3, 2], version: 0 }); // in the order of the choices (by name)
   });
@@ -402,7 +404,7 @@ describe('users (W24.1)', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(server.requestsTo('PATCH', `/api/v1/users/${ADMIN_USER_ID}`)).toHaveLength(2));
     expect(await screen.findByText(/This is the last active administrator/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expectReady(screen.getByRole('button', { name: 'Save' }));
   });
 
   it('W24.4: removing the password or deleting the last administrator is refused with the server\'s reason',
@@ -437,10 +439,10 @@ describe('users (W24.1)', () => {
     const { user, router } = await renderUserList();
     await user.click(within(rowOf('family')).getByRole('button', { name: 'Actions for family' }));
     await user.click(within(await screen.findByRole('menuitem', { name: 'Edit' })).getByText('Edit'));
-    await screen.findByRole('heading', { level: 1, name: 'User “family”' });
+    await titleShown('User “family”');
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsUsers'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsUsers'));
   });
 
   it('W00.7, W24.1: a 409 in the password dialog discards the page\'s unsaved input only after asking', async () => {
@@ -476,8 +478,8 @@ describe('the own account in the user administration (W24.1, W24.4)', () => {
     const app = await renderUsers(path, { user: SELF });
     // a second administrator, so that the server accepts what the signed-in one gives up (W24.4)
     app.state.users.push(listedUser(4, 'second', { roles: [{ id: ADMIN_ROLE_ID, name: 'Administrator' }] }));
-    await screen.findByRole(path.endsWith('/users') ? 'table' : 'heading', path.endsWith('/users') ? {}
-      : { level: 1, name: 'User “admin”' });
+    await onPage(() => screen.queryByRole(path.endsWith('/users') ? 'table' : 'heading', path.endsWith('/users') ? {}
+      : { level: 1, name: 'User “admin”' }));
     return app;
   }
 
@@ -486,7 +488,7 @@ describe('the own account in the user administration (W24.1, W24.4)', () => {
     await user.clear(screen.getByLabelText('Display name'));
     await user.type(screen.getByLabelText('Display name'), 'Chief');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settingsUsers'));
+    await routeIs(router, (route) => expect(route.name).toBe('settingsUsers'));
     expect(screen.getByRole('button', { name: 'User menu of Chief' })).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).toBeNull(); // nothing to ask: the access stays
   });
@@ -516,7 +518,7 @@ describe('the own account in the user administration (W24.1, W24.4)', () => {
     const question = await screen.findByRole('alertdialog', { name: 'Deactivate your own account?' });
     expect(question).toHaveTextContent(/You will be signed out at once/);
     await user.click(within(question).getByRole('button', { name: 'Deactivate my account' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+    await routeIs(router, (route) => expect(route.name).toBe('login'));
   });
 
   it('W24.1: setting the own password here asks first: it signs out (the profile does not)', async () => {
@@ -540,7 +542,7 @@ describe('the own account in the user administration (W24.1, W24.4)', () => {
     await user.click(within(question).getByRole('button', { name: 'Continue' }));
     await user.click(within(await screen.findByRole('alertdialog', { name: /Delete/ }))
       .getByRole('button', { name: 'Delete' }));
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+    await routeIs(router, (route) => expect(route.name).toBe('login'));
     expect(state.users.some((entry) => entry.id === ADMIN_USER_ID)).toBe(false);
   });
 });

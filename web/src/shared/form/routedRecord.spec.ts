@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, ErrorCode } from '@/api';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, withSetup } from '@/test/app';
+import { routeIs, titleShown } from '@/test/events';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { demoItem, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import { testUser } from '@/test/fakeServer';
@@ -28,14 +29,14 @@ describe('routed record of an edit page (W00.7)', () => {
   it('W00.7: an edit page of a record that does not exist says so, with the way back; no notice, no uncaught error',
     async () => {
       const { notices, errors, user, router } = await renderDemo('/demo/99', [demoItem(7)]);
-      expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toHaveFocus();
+      expect(await titleShown('Not found')).toHaveFocus();
       expect(screen.getByText(GONE_TEXT)).toBeInTheDocument();
       expect(screen.queryByText('Loading the item')).toBeNull();
       expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
       expect(notices.notices).toEqual([]);
       expect(errors).not.toHaveBeenCalled();
       await user.click(screen.getByRole('link', { name: 'Back to the list' }));
-      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('demoList'));
+      await routeIs(router, (route) => expect(route.name).toBe('demoList'));
     });
 
   it('W00.7: saving a record deleted meanwhile ends in the same state, and leaving does not ask about the input',
@@ -48,11 +49,11 @@ describe('routed record of an edit page (W00.7)', () => {
       await user.type(name, 'Margarine');
       items.splice(0, 1); // someone else deleted it
       await user.click(screen.getByRole('button', { name: 'Save' }));
-      expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+      expect(await titleShown('Not found')).toBeInTheDocument();
       expect(notices.notices).toEqual([]);
       expect(errors).not.toHaveBeenCalled();
       await user.click(screen.getByRole('link', { name: 'Back to the list' }));
-      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('demoList'));
+      await routeIs(router, (route) => expect(route.name).toBe('demoList'));
       expect(screen.queryByRole('dialog')).toBeNull(); // no question about unsaved changes
     });
 

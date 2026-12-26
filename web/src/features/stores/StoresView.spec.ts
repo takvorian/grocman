@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes, titleShown } from '@/test/events';
 import { testUser, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import {
-  answerDeletion, chooseAction, holdAnswers, lastQuery, plain, replace, rowsOf, sent, type User,
+  answerDeletion, chooseAction, expectReady, holdAnswers, lastQuery, plain, replace, rowsOf, sent, type User,
 } from '@/test/pageActions';
 import { reportRejectionsToWindow } from '@/test/rejections';
 import {
@@ -35,20 +36,20 @@ async function renderPage(path = '/stores', options: PageOptions = {}) {
       options.before?.(server);
     },
   });
-  await screen.findByRole('link', { name: 'REWE' });
-  await screen.findByRole('link', { name: 'Fruit' });
+  await onPage(() => screen.queryByRole('link', { name: 'REWE' }));
+  await onPage(() => screen.queryByRole('link', { name: 'Fruit' }));
   return { ...app, state, user: userEvent.setup({ delay: null }) };
 }
 
 async function renderStore(id: number, name: string, options: PageOptions = {}) {
   const app = await renderPage(`/stores?store=${id}`, options);
-  await screen.findByRole('heading', { name: `Store “${name}”` });
+  await onPage(() => screen.queryByRole('heading', { name: `Store “${name}”` }));
   return app;
 }
 
 async function renderGroup(id: number, name: string, options: PageOptions = {}) {
   const app = await renderPage(`/stores?group=${id}`, options);
-  await screen.findByRole('heading', { name: `Product group “${name}”` });
+  await onPage(() => screen.queryByRole('heading', { name: `Product group “${name}”` }));
   return app;
 }
 
@@ -61,20 +62,20 @@ const save = (title: string) => panel(title).getByRole('button', { name: 'Save' 
 /** The names in the order list, read from the handles. */
 const orderOf = (list: HTMLElement) => within(list).getAllByRole('button', { name: /^Move “[^”]*”$/ })
   .map((handle) => (handle.getAttribute('aria-label') ?? '').slice('Move “'.length, -1));
-const readyToMove = (name: string) => vi.waitFor(() => expect(screen.getByRole('button', { name }))
+const readyToMove = (name: string) => pageBecomes(() => expect(screen.getByRole('button', { name }))
   .not.toHaveAttribute('aria-disabled'));
-const groupOrder = (of?: string) => screen.findByRole('list', { name: of === undefined
-  ? 'Product groups in the default order' : `Product groups in the order for “${of}”` });
+const groupOrder = (of?: string) => onPage(() => screen.queryByRole('list', { name: of === undefined
+  ? 'Product groups in the default order' : `Product groups in the order for “${of}”` }));
 const source = () => screen.getByRole('combobox', { name: 'Order for' });
 const row = (list: HTMLElement, name: string) => within(list).getByRole('link', { name }).closest('li') as HTMLElement;
 
 async function chooseSource(user: User, name: string): Promise<HTMLElement> {
-  await within(source()).findByRole('option', { name });
+  await onPage(() => within(source()).queryByRole('option', { name }));
   await user.selectOptions(source(), name);
   return groupOrder(name);
 }
 
-const alertOf = async (text: string | RegExp) => (await screen.findByText(text)).closest('[role="alert"]') as HTMLElement;
+const alertOf = async (text: string | RegExp) => (await onPage(() => screen.queryByText(text))).closest('[role="alert"]') as HTMLElement;
 
 /** Q-UX-1: whatever happened, the focus is somewhere on the page. */
 async function expectFocusOnPage(): Promise<void> {
@@ -288,7 +289,7 @@ describe('stores (W10.1)', () => {
 
 describe('the logo of a store (W10.1, FM-L-2)', () => {
   const LOGO = `${STORES_PATH}/3/logo`;
-  const input = (label: 'Upload a logo' | 'Replace the logo') => screen.findByLabelText(label);
+  const input = (label: 'Upload a logo' | 'Replace the logo') => onPage(() => screen.queryByLabelText(label));
   const picture = (name = 'logo.png', content = 'PNG', type = 'image/png') => fileOf(content, name, type);
   const logoOf = (name: string) => screen.queryByRole('img', { name: `Logo of ${name}` });
 
@@ -404,7 +405,7 @@ describe('the logo of a store (W10.1, FM-L-2)', () => {
     await user.upload(await input('Upload a logo'), picture());
     await vi.waitFor(() => expect(logoOf('Market')).not.toBeNull());
     expect(nameOf('Store “Market”')).toHaveValue('Market 2');
-    await vi.waitFor(() => expect(save('Store “Market”')).toBeEnabled());
+    await vi.waitFor(() => expectReady(save('Store “Market”')));
     await user.click(save('Store “Market”'));
     await screen.findByRole('heading', { name: 'Store “Market 2”' });
     expect(state.stores[2]).toMatchObject({ name: 'Market 2', logoFileId: 100, version: 2 });
@@ -1036,7 +1037,7 @@ describe('the page (W10, W00.2)', () => {
     'W10, W00.2: without the permission to read, %s shows "no access" and nothing is requested', async (path) => {
       const { server } = await renderApp(path, { user: testUser({ permissions: ['STOCK_READ'] }),
         before: (fake) => void installStoresServer(fake, household()) });
-      expect(await screen.findByRole('heading', { level: 1, name: /access/i })).toBeInTheDocument();
+      expect(await titleShown(/access/i)).toBeInTheDocument();
       expect(server.requestsTo('GET', STORES_PATH)).toHaveLength(0);
       expect(server.requestsTo('GET', GROUP_ORDER_PATH)).toHaveLength(0);
     });

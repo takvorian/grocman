@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { settle } from '@/test/app';
+import { onPage, pageBecomes } from '@/test/events';
 import {
   button, copiesOf, fakeTab, listRows, placeNames, renderLabels, renderPrint, search, statuses,
 } from '@/test/labels/labelPages';
@@ -20,7 +21,7 @@ const previews = async (server: Awaited<ReturnType<typeof renderPrint>>['server'
   .requestsTo('POST', PRINT_PATH).filter(({ url }) => url.includes('preview=true')).map(sent));
 const pdfs = (server: Awaited<ReturnType<typeof renderPrint>>['server']) => server
   .requestsTo('POST', PRINT_PATH).filter(({ url }) => !url.includes('preview=true'));
-const question = () => screen.findByRole('alertdialog', { name: 'Empty the print list now?' });
+const question = () => onPage(() => screen.queryByRole('alertdialog', { name: 'Empty the print list now?' }));
 
 describe('format and start position (W27.2)', () => {
   it('W27.2: the active formats with their measures; without a default the first one', async () => {
@@ -271,8 +272,8 @@ describe('PDF and test print (W27.4)', () => {
   /** What must be true after a click whose change was not saved. */
   async function expectNoPdf({ open, tab }: ReturnType<typeof fakeTab>, server: Parameters<typeof pdfs>[0],
     focused?: string) {
-    const alert = (await screen.findByText(NOT_SAVED)).closest('[role=alert]') as HTMLElement;
-    await vi.waitFor(() => expect(focused === undefined ? alert.parentElement : button(focused)).toHaveFocus());
+    const alert = (await onPage(() => screen.queryByText(NOT_SAVED))).closest('[role=alert]') as HTMLElement;
+    await pageBecomes(() => expect(focused === undefined ? alert.parentElement : button(focused)).toHaveFocus());
     expect(tab.close).toHaveBeenCalledTimes(open.mock.calls.length);
     await settle();
     expect(pdfs(server)).toHaveLength(0);
@@ -353,7 +354,7 @@ describe('PDF and test print (W27.4)', () => {
     const hold = holdAnswers('PATCH', PRODUCTS_PATH);
     const app = await renderPrint({ listed: LISTED, before: hold.before });
     await app.user.click(button('Change the label text of Milk'));
-    await replace(app.user, await screen.findByRole('textbox', { name: 'Label text of Milk' }), 'New');
+    await replace(app.user, await onPage(() => screen.queryByRole('textbox', { name: 'Label text of Milk' })), 'New');
     await app.user.click(button('Save'));
     return { ...app, tab, hold };
   }
@@ -499,7 +500,7 @@ describe('emptying the list (W27.6)', () => {
       return problem(409, 'CONCURRENT_MODIFICATION');
     });
     await app.user.click(button('Empty list'));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Empty the print list?' });
+    const dialog = await onPage(() => screen.queryByRole('alertdialog', { name: 'Empty the print list?' }));
     expect(dialog).toHaveTextContent('Products on it: 2.');
     await app.user.click(within(dialog).getByRole('button', { name: 'Empty list' }));
     return app;

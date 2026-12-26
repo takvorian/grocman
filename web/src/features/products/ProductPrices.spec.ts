@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushViewSaves } from '@/shared/list/viewMemory';
 import { settle } from '@/test/app';
-import { appeared, pageHas } from '@/test/events';
+import { appeared, onPage, pageBecomes, pageHas } from '@/test/events';
 import { jsonResponse, type FakeServer } from '@/test/fakeServer';
 import { switchLanguage } from '@/test/languageSwitch';
 import {
@@ -87,7 +87,7 @@ const shown = (count: number) => pageHas(() => (document.querySelectorAll('.pric
   && screen.queryByRole('table') !== null ? true : undefined));
 const figures = () => Object.fromEntries([...document.querySelectorAll('.price-figures__figure')].map((figure) =>
   [figure.querySelector('dt')?.textContent, plain(figure.querySelector('dd')?.textContent)]));
-const figureIs = (name: string, value: string) => vi.waitFor(() => expect(figures()[name]).toBe(value));
+const figureIs = (name: string, value: string) => pageBecomes(() => expect(figures()[name]).toBe(value));
 const axis = () => [...document.querySelectorAll('.ui-time-chart__label')].map((label) => plain(label.textContent));
 /** The prices are read in the stock unit first; these are too small to compare, so kilogram takes its place. */
 const IN_KILOGRAM = { unit: String(KILOGRAM) };
@@ -110,10 +110,10 @@ const ENTRY_103 = '05/10/2026, ALDI, €0.75';
 const ENTRY_104 = '06/10/2026, Without store, €0.90';
 
 async function dialogOf(name: string) {
-  const element = await screen.findByRole('dialog', { name });
+  const element = await onPage(() => screen.queryByRole('dialog', { name }));
   const inside = within(element);
   const select = (label: string) => inside.getByRole('combobox', { name: label });
-  await vi.waitFor(() => {
+  await pageBecomes(() => {
     expect(within(select('Unit')).getAllByRole('option').length).toBeGreaterThan(3);
     expect(within(select('Store')).getAllByRole('option').length).toBeGreaterThan(2);
     expect(within(select('Barcode')).getAllByRole('option').length).toBeGreaterThan(2);
@@ -576,7 +576,7 @@ describe('the unit prices are shown in when the page opens (W04.9, FM-PR-6)', ()
       state.locations.units.units.push(unit(LITRE, 'Litre', 'VOLUME'));
       extra(state);
     } });
-  const hint = () => screen.findByText(/Prices this small are rounded/);
+  const hint = () => onPage(() => screen.queryByText(/Prices this small are rounded/));
 
   it('g becomes kg: before anything is drawn, and the field names it', async () => {
     const held = holdAnswers('GET', PATH, ({ url }) => url.includes('unit='));
@@ -1123,6 +1123,24 @@ describe('recording and changing prices (W04.9, FM-PR-3, FM-PR-4)', () => {
     await vi.waitFor(() => expect(rows()[1]).toMatch(/\| Yes \| –$/));
     expect(queries(server)).toHaveLength(before + 1);
     await expectFocusOnPage();
+  });
+
+  it('W04.9, Q-UX-1: while a price is being saved the focus stays on "Save"; then it goes back to the page', async () => {
+    const held = holdAnswers('POST', PATH);
+    const { user, server } = await open({ arrange: (_state, fake) => held.before(fake) });
+    const { field, select, save } = await openNew(user);
+    await user.type(field('Package price'), '1');
+    await user.selectOptions(select('Unit'), 'Gram');
+    save.focus();
+    await user.keyboard('{Enter}');
+    await vi.waitFor(() => expect(server.requestsTo('POST', PATH)).toHaveLength(1));
+    await settle();
+    expect(save).toHaveFocus();
+    await user.keyboard('{Enter}');
+    held.open();
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expectFocusOnPage();
+    expect(server.requestsTo('POST', PATH)).toHaveLength(1);
   });
 
   it('W04.9: while a price is being changed no other change starts', async () => {

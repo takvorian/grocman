@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it, vi } from 'vitest';
-import { arrivalAt } from '@/test/events';
+import { arrivalAt, onPage } from '@/test/events';
 import { answerDeletion, chooseAction, lastQuery, plain, rowsOf, sent } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, optionsOf, READER, renderProducts, type ProductPageOptions,
@@ -12,7 +12,7 @@ const names = () => within(table()).queryAllByRole('rowheader').map((cell) => pl
 
 async function renderList(options: ProductPageOptions = {}) {
   const app = await renderProducts('/products', options);
-  await screen.findByRole('link', { name: 'Milk' });
+  await onPage(() => screen.queryByRole('link', { name: 'Milk' }));
   return app;
 }
 

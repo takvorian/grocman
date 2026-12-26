@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/app';
 import type { FakeServer } from '@/test/fakeServer';
-import { appeared, attributeSet, pageHas } from '@/test/events';
+import { appeared, attributeSet, onPage, pageBecomes, pageHas, titleShown } from '@/test/events';
 import { answerDeletion, chooseAction, holdAnswers, plain, replace, rowsOf, sent, type User } from '@/test/pageActions';
 import {
   button, choice, expectFocusOnPage, listPart, READER, renderProduct, type ProductPageOptions,
@@ -30,11 +30,11 @@ async function open(id: number, name: string, options: ProductPageOptions = {}, 
 
 async function openNew(user: User, product: string) {
   await user.click(button('Add barcode'));
-  const element = await screen.findByRole('dialog', { name: `New barcode for “${product}”` });
+  const element = await onPage(() => screen.queryByRole('dialog', { name: `New barcode for “${product}”` }));
   const dialog = within(element);
-  await vi.waitFor(() => expect(within(dialog.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').length)
+  await pageBecomes(() => expect(within(dialog.getByRole('combobox', { name: 'Unit' })).getAllByRole('option').length)
     .toBeGreaterThan(3));
-  await vi.waitFor(() => expect(within(dialog.getByRole('combobox', { name: 'Store' })).getAllByRole('option').length)
+  await pageBecomes(() => expect(within(dialog.getByRole('combobox', { name: 'Store' })).getAllByRole('option').length)
     .toBeGreaterThan(2));
   return { element, dialog, code: dialog.getByRole('textbox', { name: 'Barcode' }),
     amount: dialog.getByRole('textbox', { name: 'Amount' }), unit: dialog.getByRole('combobox', { name: 'Unit' }),
@@ -387,7 +387,7 @@ describe('the barcodes of a product (W04.4, FM-P-4)', () => {
     expect(await within(element).findByText(/This barcode belongs to “Milk”/)).toBeInTheDocument();
     await user.click(within(element).getByRole('link', { name: 'Go to “Milk”' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard changes' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Milk' })).toBeInTheDocument();
+    expect(await titleShown('Milk')).toBeInTheDocument();
     await listed(MILK);
   });
 

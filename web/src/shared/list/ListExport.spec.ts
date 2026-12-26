@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '@/app/features/registry';
 import { renderApp, settle, type AppOptions } from '@/test/app';
+import { onPage, pageBecomes } from '@/test/events';
 import { demoFeature } from '@/test/demo/demoFeature';
 import { DEMO_PATH, demoItem, installDemoServer, type DemoItem } from '@/test/demo/demoServer';
 import { jsonResponse, testUser, type FakeServer } from '@/test/fakeServer';
+import { expectReady } from '@/test/pageActions';
 
 /** A data set that breaks every naive CSV writer. */
 function trickyItems(): DemoItem[] {
@@ -62,8 +64,8 @@ async function renderDemo(items: DemoItem[], options: AppOptions = {}) {
       options.before?.(server);
     },
   });
-  await screen.findByRole('table');
-  await vi.waitFor(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThan(0));
+  await onPage(() => screen.queryByRole('table'));
+  await pageBecomes(() => expect(screen.getAllByRole('rowheader').length).toBeGreaterThan(0));
   return { ...app, user: userEvent.setup() };
 }
 
@@ -251,7 +253,7 @@ describe('CSV export (W00.6)', () => {
     const { user } = await renderDemo(trickyItems());
     const button = screen.getByRole('button', { name: 'Export CSV' });
     await user.click(button);
-    await vi.waitFor(() => expect(button).toBeEnabled());
+    await vi.waitFor(() => expectReady(button));
     await settle();
     expect(button).toHaveFocus();
   });
