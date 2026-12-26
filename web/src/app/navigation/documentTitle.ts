@@ -2,12 +2,14 @@ import { watchEffect } from 'vue';
 import { useRoute, type RouteLocationNormalized } from 'vue-router';
 import { useSessionStore } from '@/app/stores/session';
 import { useStartupStore } from '@/app/stores/startup';
+import { recordTitle } from '@/shared/composables/pageState';
 import { textKey, useText, type TextKey } from '@/shared/i18n';
 import { routePermitted, shownBreadcrumbKeys } from './access';
 
 /**
  * H5: the title of the page shown: the same key as the end of the breadcrumb (also when the page shows a state such as
- * "not found" in place of its content), or the state the application is in.
+ * "not found" in place of its content), or the state the application is in. The name of the record shown stands in its
+ * place (`useRecordTitle`).
  */
 export function pageTitleKey(route: RouteLocationNormalized, permitted: boolean, startupFailed: boolean):
   TextKey | undefined {
@@ -26,10 +28,13 @@ export function useDocumentTitle(): void {
   const route = useRoute();
   const session = useSessionStore();
   const startup = useStartupStore();
+  const record = recordTitle();
   watchEffect(() => {
     const permitted = routePermitted(route, (permissions) => session.holdsAny(permissions));
     const key = pageTitleKey(route, permitted, startup.failed);
     const application = t('common.app.name');
-    document.title = key === undefined ? application : t('web.login.system.documentTitle', [t(key), application]);
+    // W00.1: the name of the record the page shows in place of the page's own title
+    const name = permitted && !startup.failed ? record.value : undefined;
+    document.title = key === undefined ? application : t('web.login.system.documentTitle', [name ?? t(key), application]);
   });
 }
