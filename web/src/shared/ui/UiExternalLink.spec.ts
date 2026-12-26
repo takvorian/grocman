@@ -4,7 +4,8 @@ import UiExternalLink from './UiExternalLink.vue';
 import { webAddress } from './webAddress';
 
 describe('links to pages a service names (D34 (b))', () => {
-  it.each(['https://food.example.org/product/1', 'http://food.example.org', 'HTTPS://Food.Example.org/a?b=c#d'])(
+  it.each(['https://food.example.org/product/1', 'http://food.example.org', 'HTTPS://Food.Example.org/a?b=c#d',
+    'https://food.example.org:8443/@milk?by=a@b#c@d', 'https://food.example.org?a@b'])(
     'D34 (b): %s is linked as it is', (address) => {
       expect(webAddress(address)).toBe(address);
     });
@@ -12,6 +13,8 @@ describe('links to pages a service names (D34 (b))', () => {
   it.each(['javascript:alert(1)', 'JavaScript:alert(1)', ' javascript:alert(1)', 'java\nscript:alert(1)',
     'data:text/html,<script>alert(1)</script>', '/product/1', 'product/1', '//food.example.org', ' https://food.example.org',
     '\thttps://food.example.org', 'https:food.example.org', 'https://', 'https:///food', 'https://[broken', 'ftp://food.example.org',
+    'https://user:pw@food.example.org/', 'https://user@food.example.org', 'https://food.example.org@other.example/',
+    'https://@food.example.org/', 'https://food.example.org\\@other.example/', 'https://food.example.org\t@other.example/',
     ''])('D34 (b): %j is not linked', (address) => {
     expect(webAddress(address)).toBeUndefined();
   });
