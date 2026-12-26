@@ -98,7 +98,10 @@ describe('placement of the notices (W00, H6)', () => {
     await user.click(screen.getByText(MESSAGE));
     expect(inside).toHaveFocus();
 
-    await user.click(screen.getAllByRole('button', { name: 'Close message' })[0] as HTMLElement);
+    const close = screen.getAllByRole('button', { name: 'Close message' })[0] as HTMLElement;
+    await user.pointer({ keys: '[MouseLeft>]', target: close });
+    expect(close).toHaveFocus(); // its press is not prevented
+    await user.pointer({ keys: '[/MouseLeft]', target: close });
     await vi.waitFor(() => expect(inside).toHaveFocus());
     screen.getByRole('button', { name: 'Close message' }).focus();
     await user.keyboard('{Enter}');
@@ -110,6 +113,13 @@ describe('placement of the notices (W00, H6)', () => {
     if (kind === 'question') {
       expect(closed).toHaveBeenCalledWith(false);
     }
+  });
+
+  it('W00.7, Q-UX-1: without an open modal the text of a notice can be pressed as any other, to mark it', async () => {
+    await withNotice();
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    screen.getByText(MESSAGE).dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
   });
 
   it('W00, M1-W0b (N2) Q-UX-1: dismissing a notice without a modal returns the focus to where it was, else to the '
