@@ -45,7 +45,7 @@ public class NotificationMails {
         try {
             queue.begin(mailId).filter(attempt -> !attempt.notifications().isEmpty()).ifPresent(this::send);
         } catch (RuntimeException failed) {
-            LOG.warn("Mail {} about notifications failed; it is not sent again", mailId, failed);
+            LOG.warn("Mail {} about notifications failed unexpectedly", mailId, failed);
         }
     }
 
