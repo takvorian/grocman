@@ -26,7 +26,8 @@ public record StockTransactionView(long id, BookingType type, @Nullable KeyTag k
      * @param amount signed, in {@code unit}
      * @param amountOld what the entry held before the booking; {@code null}: the row created it
      * @param amountNew what it held afterwards; the same as before when it was opened, moved or dated as a whole
-     * @param value what the amount is worth, signed like it
+     * @param value what the booking added to the value of the entry, negative for what it took
+     *     ({@link EntryPrice#valueChange}); {@code null} without a price before or after
      */
     public record Row(long id, long stockEntryId, RecordRef product, boolean entryCreated, BigDecimal amount,
             @Nullable BigDecimal amountOld, BigDecimal amountNew, UnitSummary unit, @Nullable BigDecimal enteredAmount,

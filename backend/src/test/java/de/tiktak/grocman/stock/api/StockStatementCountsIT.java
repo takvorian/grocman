@@ -342,15 +342,16 @@ class StockStatementCountsIT {
                 .isEqualTo(statementsOfDivision(TransitionClient.MERGES, mergeOf(FEW), true));
     }
 
-    /** Every line another product, action, state and place; every second one takes a part. */
+    /** Every line another product, action, state and place, named or proposed; every second one takes a part. */
     private Map<String, Object> stateChangeOf(int count) throws Exception {
         TransitionClient transitions = new TransitionClient(new DivisionClient(mvc, json, units, users));
         List<Map<String, Object>> changed = new ArrayList<>();
         for (JsonNode entry : stock.purchaseLines(lines(count, 0)).get("entries")) {
             JsonNode transition = transitions.transition(entry.get("product"), "targetLocationId",
                     id(stock.location()));
-            changed.add(TransitionClient.line(entry, transition, changed.size() % 2 == 0 ? new Object[0]
-                    : new Object[] {"amount", 10, "unit", "g", "resultAmount", body("amount", 9, "unit", "g")}));
+            changed.add(TransitionClient.line(entry, transition, changed.size() % 2 == 0
+                    ? new Object[] {"locationId", id(stock.location())} : new Object[] {"amount", 10, "unit", "g",
+                        "resultAmount", body("amount", 9, "unit", "g")}));
         }
         return body("lines", changed);
     }
@@ -361,5 +362,14 @@ class StockStatementCountsIT {
                 false));
         assertThat(statementsOfDivision(TransitionClient.STATE_CHANGES, stateChangeOf(MANY), true))
                 .isEqualTo(statementsOfDivision(TransitionClient.STATE_CHANGES, stateChangeOf(FEW), true));
+    }
+
+    @Test // Q-NF-1, FM-BK-3, FM-BK-14: the entries get back stores, places and containers of their own
+    void reversalOfAMerge_loadsNothingPerEntry() throws Exception {
+        assertNothingPerLine(count -> {
+            long merge = id(stock.expect(stock.post(TransitionClient.MERGES, mergeOf(count + 1), newKey(),
+                    stock.user()), 200).get("transaction"));
+            return statementsOf(() -> stock.expect(stock.reverse(merge), 200));
+        });
     }
 }

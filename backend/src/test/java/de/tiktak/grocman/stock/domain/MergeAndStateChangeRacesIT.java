@@ -47,6 +47,10 @@ class MergeAndStateChangeRacesIT {
     @Autowired
     private StateChangeService stateChanges;
     @Autowired
+    private TransferService transfers;
+    @Autowired
+    private ReversalService reversals;
+    @Autowired
     private RecordReferences references;
     @Autowired
     private ProductBarcodeService barcodes;
@@ -143,6 +147,37 @@ class MergeAndStateChangeRacesIT {
     void stateChangeAfterAMerge_isRefusedAsClosed() throws Exception {
         held.race(() -> merge(one, other), () -> assertRefused(() -> change(line(other, transition, "1")),
                 ErrorCodes.STOCK_ENTRY_CLOSED));
+    }
+
+    private void move(JsonNode entry, String grams, long locationId) {
+        transfers.book(new TransferDraft(HEAD, List.of(new TransferDraft.Line(id(entry), new BigDecimal(grams), "g",
+                locationId, null, false)), true));
+    }
+
+    @Test // FM-BK-14, FM-BK-11, FM-S-2: nothing is moved out of an entry that was poured away, and nothing left behind
+    void mergeAndTransfer_neverUseTheSameAmountTwice() throws Exception {
+        long there = id(stock.location());
+        held.race(() -> move(other, "100", there), () -> assertRefused(() -> merge(one, other),
+                ErrorCodes.CONCURRENT_MODIFICATION));
+
+        JsonNode left = stock.entry(id(other));
+        held.race(() -> merge(one, left), () -> assertRefused(() -> move(left, "100", there),
+                ErrorCodes.STOCK_ENTRY_CLOSED));
+        assertThat(amount(one)).isEqualTo("900");
+        assertThat(amount(other)).isEqualTo("0");
+    }
+
+    @Test // FM-BK-14, FM-BK-3: a purchase is reversed or poured in, never both
+    void mergeAndReversalOfAPurchase_excludeEachOther() throws Exception {
+        JsonNode reversed = stock.purchase("productId", id(product), "amount", 100, "unit", "g");
+        held.race(() -> reversals.reverse(id(reversed.get("transaction")), HEAD),
+                () -> assertRefused(() -> merge(one, reversed.at("/entries/0")), ErrorCodes.STOCK_ENTRY_CLOSED));
+        assertThat(amount(one)).isEqualTo("500");
+
+        JsonNode poured = stock.purchase("productId", id(product), "amount", 100, "unit", "g");
+        held.race(() -> merge(one, poured.at("/entries/0")), () -> assertRefused(
+                () -> reversals.reverse(id(poured.get("transaction")), HEAD), ErrorCodes.REVERSAL_BLOCKED));
+        assertThat(amount(one)).isEqualTo("600");
     }
 
     /**

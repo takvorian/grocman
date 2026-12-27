@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.TestUsers;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -143,6 +144,12 @@ public final class DivisionClient {
                 assertThat(created.has("closedAt")).isTrue();
             }
         }
+    }
+
+    /** What the rows of a transaction together added to the value of the stock. */
+    public static BigDecimal valueOfRows(JsonNode transaction) {
+        return transaction.get("rows").valueStream().map(row -> StockClient.decimal(row.get("value")))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** What differs between two entries, besides number, version and time. */

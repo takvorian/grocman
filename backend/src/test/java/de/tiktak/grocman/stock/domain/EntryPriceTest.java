@@ -101,4 +101,16 @@ class EntryPriceTest {
         assertThat(EntryPrice.isStorable(EntryPrice.ofResult(BigDecimal.ONE, decimal("10000000000"),
                 decimal("0.0001")))).isFalse();
     }
+
+    @Test // FM-BK-18, FM-BK-14, FM-ST-4: exact value afterwards minus exact value before, rounded once
+    void valueChange_isTheDifferenceOfTheValues() {
+        assertThat(EntryPrice.valueChange(null, share("0.00398", "500"))).isEqualByComparingTo("1.99");
+        assertThat(EntryPrice.valueChange(share("0.00398", "500"), share("0.00398", "499")))
+                .isEqualByComparingTo("-0.0040");
+        assertThat(EntryPrice.valueChange(share("0.00398", "500"), share("0.01", "600"))).isEqualByComparingTo("4.01");
+        assertThat(EntryPrice.valueChange(share("0.00003", "1"), share("0.00006", "1"))).isZero(); // not 0.0001 - 0
+        assertThat(EntryPrice.valueChange(share("1", "5"), share(null, "5"))).isNull();
+        assertThat(EntryPrice.valueChange(share(null, "5"), share("1", "5"))).isNull();
+        assertThat(EntryPrice.valueChange(null, share(null, "5"))).isNull();
+    }
 }

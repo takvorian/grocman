@@ -20,7 +20,8 @@ public record StateChangeLineRequest(
         @Schema(description = StockApi.UNIT_RULE)
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit,
         @Schema(description = "What comes out; absent: amount times the yield factor of the transition. Its value is "
-                + "that of amount in any case.")
+                + "that of amount in any case. The row of the result keeps it as entered; when the whole entry is "
+                + "changed there is only one row, which keeps amount instead.")
         @Nullable @Valid StateChangeResultRequest resultAmount,
         @Schema(description = "Proposal by the transition: KEEP the present one, REPLACE the day of the booking + "
                 + "dueDays, EARLIEST the earlier of the two. The days of the product for freezing and thawing count "

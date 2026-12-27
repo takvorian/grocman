@@ -145,6 +145,41 @@ class StateChangesIT {
         assertThat(made.has("stateFrom")).isFalse();
     }
 
+    @Test // FM-BK-15, FM-ST-4, FM-BK-18, FM-BK-3: the value stays, so the rows add up to 0, whole or in part
+    void rowValues_ofAStateChangeAndItsReversal_addUpToNothing() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode transition = transitions.transition(product, "yieldFactor", 1.5);
+        JsonNode entry = client.entry(product); // 500 g for 1.99
+        for (Object[] amount : List.of(new Object[0], new Object[] {"amount", 200, "unit", "g"})) {
+            JsonNode change = client.book(STATE_CHANGES, request(List.of(line(entry, transition, amount))))
+                    .get("transaction");
+            JsonNode reversal = stock.expect(stock.reverse(id(change)), 200).get("transaction");
+
+            assertThat(decimal(change.at("/rows/0/value"))).isEqualByComparingTo(amount.length == 0 ? "0" : "-0.796");
+            assertThat(DivisionClient.valueOfRows(change)).isZero();
+            assertThat(DivisionClient.valueOfRows(reversal)).isZero();
+        }
+    }
+
+    @Test // FM-ST-4, FM-BK-1: the one row of a whole entry keeps what went in as entered, not what came out
+    void resultOfAWholeEntry_isTheNewAmountAndNotTheEnteredOne() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode transition = transitions.transition(product);
+        Map<String, Object> result = body("amount", 0.45, "unit", "kg");
+
+        JsonNode rows = client.book(STATE_CHANGES, request(List.of(
+                line(client.entry(product), transition, "resultAmount", result),
+                line(client.entry(product), transition, "amount", 0.5, "unit", "kg", "resultAmount", result))))
+                .at("/transaction/rows");
+
+        assertThat(rows).hasSize(2).allSatisfy(row -> {
+            assertThat(decimal(row.get("amountNew"))).isEqualByComparingTo("450");
+            assertThat(decimal(row.get("amount"))).isEqualByComparingTo("-50");
+        });
+        assertThat(rows.at("/0").has("enteredAmount")).isFalse(); // everything there was
+        assertThat(decimal(rows.at("/1/enteredAmount"))).isEqualByComparingTo("0.5");
+    }
+
     @Test // FM-ST-4: what the user weighed counts, in any unit that converts; the value stays that of what went in
     void resultAmount_canBeGiven() throws Exception {
         JsonNode product = stock.product();
@@ -342,6 +377,23 @@ class StateChangesIT {
                 "STATE_CHANGE_NOT_POSSIBLE");
     }
 
+    @Test // FM-ST-3: one action does something else to each product
+    void sameActionOnTwoProducts_followsTheTransitionOfEach() throws Exception {
+        long action = id(transitions.action());
+        JsonNode eggs = stock.product();
+        JsonNode rice = stock.product();
+        JsonNode ofEggs = transitions.transition(eggs, "actionId", action, "yieldFactor", 2);
+        JsonNode ofRice = transitions.transition(rice, "actionId", action, "yieldFactor", 3);
+
+        JsonNode entries = client.book(STATE_CHANGES, request(List.of(line(client.entry(eggs), ofEggs),
+                line(client.entry(rice), ofRice)))).get("entries");
+
+        assertThat(amount(entries.get(0))).isEqualTo("1000");
+        assertThat(entries.at("/0/state/id")).isEqualTo(ofEggs.at("/toState/id"));
+        assertThat(amount(entries.get(1))).isEqualTo("1500");
+        assertThat(entries.at("/1/state/id")).isEqualTo(ofRice.at("/toState/id"));
+    }
+
     @Test // FM-ST-1, FM-ST-3: an action or a state that is no longer used gets no new stock
     void inactiveActionOrState_isRefused() throws Exception {
         JsonNode product = stock.product();
@@ -354,7 +406,7 @@ class StateChangesIT {
 
         stock.assertViolations(client.refused(STATE_CHANGES, request(List.of(line(client.entry(product), byAction),
                 line(client.entry(product), toState)))), "lines[0].actionId:REFERENCE_INACTIVE",
-                "lines[1].actionId:REFERENCE_INACTIVE");
+                "lines[1].actionId:TARGET_STATE_INACTIVE");
     }
 
     @Test // FM-BK-15, FM-BK-1: all lines or none, every violated rule at its line

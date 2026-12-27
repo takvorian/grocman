@@ -171,6 +171,27 @@ class MergesIT {
         assertThat(decimal(rows.at("/1/amount"))).isEqualByComparingTo("-120.5");
     }
 
+    @Test // FM-BK-14, FM-BK-18, FM-BK-3: the stock is worth the same before and after, so the rows add up to 0
+    void rowValues_ofAMergeAndItsReversal_addUpToNothing() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode large = client.entry(product); // 500 g for 1.99
+        JsonNode small = client.entry(product, "amount", 100, "price", 7);
+        JsonNode merge = client.book(MERGES, merge(large, small)).get("transaction");
+        JsonNode reversal = stock.expect(stock.reverse(id(merge)), 200).get("transaction");
+
+        assertThat(decimal(merge.at("/rows/0/value"))).isEqualByComparingTo("7"); // the target: 8.99 instead of 1.99
+        assertThat(decimal(merge.at("/rows/1/value"))).isEqualByComparingTo("-7");
+        assertThat(DivisionClient.valueOfRows(merge)).isZero();
+        assertThat(reversal.get("rows")).hasSize(2);
+        assertThat(DivisionClient.valueOfRows(reversal)).isZero();
+
+        JsonNode unpriced = client.entry(product, "price", null);
+        JsonNode mixed = client.book(MERGES, with(merge(current(large, unpriced)), "targetEntryId", id(large)))
+                .get("transaction");
+        assertThat(mixed.at("/rows/0").has("value")).isFalse(); // nobody knows what it is worth now
+        assertThat(mixed.at("/rows/1").has("value")).isFalse();
+    }
+
     @Test // FM-BK-14: of equal amounts the oldest
     void proposedTarget_isTheLargestThenTheOldest() throws Exception {
         JsonNode product = stock.product();
@@ -214,6 +235,22 @@ class MergesIT {
 
         assertThat(text(merged(with(merge(one, other), "dueDateRule", "LATEST"), one, other), "chillFrom"))
                 .isEqualTo("2026-05-05");
+    }
+
+    @Test // FM-BK-14, FM-CH-1, D57: the earliest of all entries, and not that of the target or a day counted anew
+    void chillFrom_isNotThatOfTheTarget() throws Exception {
+        JsonNode plain = stock.product();
+        JsonNode large = client.entry(plain, "dueDate", "2026-06-01", "chillFrom", "2026-05-10");
+        JsonNode small = client.entry(plain, "amount", 1, "dueDate", "2026-06-01", "chillFrom", "2026-05-01");
+        assertThat(text(merged(merge(large, small), large, small), "chillFrom")).isEqualTo("2026-05-01");
+
+        JsonNode counted = stock.product("chillMode", "DAYS_BEFORE_DUE", "chillDays", 10);
+        JsonNode late = client.entry(counted, "dueDate", "2026-08-01", "chillFrom", "2026-07-01");
+        JsonNode early = client.entry(counted, "amount", 1, "dueDate", "2026-06-01", "chillFrom", "2026-05-20");
+        JsonNode target = merged(merge(late, early), late, early);
+        assertThat(id(target)).isEqualTo(id(late));
+        assertThat(text(target, "dueDate")).isEqualTo("2026-06-01");
+        assertThat(text(target, "chillFrom")).isEqualTo("2026-05-20"); // no date has changed: not 22 May
     }
 
     @Test // FM-BK-14, D35: no due date means it never expires, which a mixture must not claim
@@ -303,6 +340,10 @@ class MergesIT {
         assertThat(shown.at("/result/freezing").asBoolean()).isTrue();
         assertThat(shown.at("/result/thawing").asBoolean()).isFalse();
         assertThat(text(shown, "dueDateLatest")).isEqualTo("2027-03-01");
+
+        JsonNode takenOut = preview(with(merge(current(frozen, fresh)), "locationId", shelf)).get("result");
+        assertThat(takenOut.get("thawing").asBoolean()).isTrue();
+        assertThat(takenOut.get("freezing").asBoolean()).isFalse();
 
         JsonNode outside = merged(with(merge(current(frozen, fresh)), "locationId", shelf, "dueDateRule", "LATEST"),
                 frozen, fresh);

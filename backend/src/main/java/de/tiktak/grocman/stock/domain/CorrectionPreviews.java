@@ -38,7 +38,8 @@ class CorrectionPreviews {
                         new Planned(entry, entry.getProduct(), entry.getProductBarcodeId(), entry.getContent(), after,
                                 entered);
                 case EntryChange.Create(NewStockEntry entry, EntryContent _, EnteredAmount entered) ->
-                        new Planned(null, entry.product(), entry.content().productBarcodeId(), null, entry.content(), entered);
+                        new Planned(null, entry.product(), entry.content().productBarcodeId(), null, entry.content(),
+                                entered);
             };
         }
 
@@ -57,7 +58,8 @@ class CorrectionPreviews {
         }
 
         @Nullable BigDecimal value() {
-            return difference() == null ? null : EntryPrice.value(after.pricePerUnit(), difference());
+            return difference() == null ? null : EntryPrice.valueChange(before == null ? null
+                    : EntryPrice.Share.of(before), EntryPrice.Share.of(after));
         }
 
         Stream<StockAmounts.Item> amounts() {

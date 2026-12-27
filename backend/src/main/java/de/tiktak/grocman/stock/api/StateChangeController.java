@@ -49,8 +49,9 @@ public class StateChangeController {
                     + "amount that comes out. 422 STATE_CHANGE_NOT_POSSIBLE on actionId when the product has no such "
                     + "action in the present state of the entry, after STOCK_ENTRY_CLOSED and before everything else. "
                     + StockApi.DIVISION_ERRORS + "Besides, 400 DUPLICATE on stockEntryId (an entry may be named once), "
-                    + "REFERENCE_INACTIVE on actionId (the action or its new state is inactive), and on resultAmount "
-                    + "RESULT_AMOUNT_OUT_OF_RANGE (0 after rounding, or too large) and PRICE_OUT_OF_RANGE."
+                    + "REFERENCE_INACTIVE on actionId, TARGET_STATE_INACTIVE there (the new state is inactive), "
+                    + "and on resultAmount RESULT_AMOUNT_OUT_OF_RANGE (0 after rounding, or too large) "
+                    + "and PRICE_OUT_OF_RANGE."
                     + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
             content = @Content(schema = @Schema(implementation = StateChangeResponse.class)))

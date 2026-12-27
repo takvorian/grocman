@@ -9,10 +9,9 @@ import org.jspecify.annotations.Nullable;
 
 /** A merge as it would be booked (FM-BK-14). */
 public record MergePreviewResponse(Instant occurredAt,
-        @Schema(description = "The key asked for, else the default key (FM-BK-4). Only a proposal: a booking without "
-                + "keyId gets no key.")
+        @Schema(description = StockApi.PROPOSED_KEY)
         @Nullable BookingKeyRef key,
-        @Schema(description = "The booking is refused without a key.") Boolean keyRequired,
+        @Schema(description = StockApi.KEY_REQUIRED) Boolean keyRequired,
         Ref product, @Schema(description = "Absent: fresh.") @Nullable StockStateRef state,
         @Schema(description = "The one asked for, else the one with the largest amount.") Long targetEntryId,
         @Schema(description = "What dueDateRule EARLIEST gives at this location; absent: no entry has a due date.")
@@ -39,7 +38,8 @@ public record MergePreviewResponse(Instant occurredAt,
             @Schema(description = "One of the entries is opened.") Boolean opened,
             @Schema(description = "The earliest.") @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn,
             @Schema(description = "That of the target.") @Nullable Ref containerType,
-            @Schema(description = "That of the target, in grams.") @Nullable BigDecimal tareWeight,
+            @Schema(description = "That of the target, in grams; a merge does not change it. When the result is "
+                    + "put into another container, change the entry afterwards.") @Nullable BigDecimal tareWeight,
             @Schema(description = "That of the target.") @Nullable String note,
             @Schema(description = "Some of it gets into a freezer (FM-BK-12).") Boolean freezing,
             @Schema(description = "Some of it comes out of a freezer (FM-BK-12).") Boolean thawing,

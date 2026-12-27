@@ -2778,7 +2778,7 @@
             "description" : "Absent unless all entries have the same."
           },
           "tareWeight" : {
-            "description" : "That of the target, in grams.",
+            "description" : "That of the target, in grams; a merge does not change it. When the result is put into another container, change the entry afterwards.",
             "type" : "number"
           },
           "thawing" : {
@@ -6083,7 +6083,7 @@
           },
           "resultAmount" : {
             "$ref" : "#/components/schemas/StateChangeResultRequest",
-            "description" : "What comes out; absent: amount times the yield factor of the transition. Its value is that of amount in any case."
+            "description" : "What comes out; absent: amount times the yield factor of the transition. Its value is that of amount in any case. The row of the result keeps it as entered; when the whole entry is changed there is only one row, which keeps amount instead."
           },
           "stockEntryId" : {
             "format" : "int64",
@@ -6394,7 +6394,7 @@
             "type" : "string"
           },
           "enteredAmount" : {
-            "description" : "The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference.",
+            "description" : "The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew).",
             "type" : "number"
           },
           "enteredUnit" : {
@@ -6445,7 +6445,7 @@
             "description" : "The stock unit of the product at the time of the booking."
           },
           "value" : {
-            "description" : "What amount is worth, with its sign, rounded once to 4 places.",
+            "description" : "What the booking added to the value of the entry, negative for what it took, rounded once to 4 places: what amount is worth, unless the price changed with it (MERGE, STATE_CHANGE). The rows of a merge or a state change add up to 0, but for rounding. Absent: no price before or afterwards.",
             "type" : "number"
           }
         },
@@ -17180,7 +17180,7 @@
     },
     "/api/v1/stock/state-changes" : {
       "post" : {
-        "description" : "All lines or none. A part becomes an entry of its own; the value stays, whatever the amount that comes out. 422 STATE_CHANGE_NOT_POSSIBLE on actionId when the product has no such action in the present state of the entry, after STOCK_ENTRY_CLOSED and before everything else. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 DUPLICATE on stockEntryId (an entry may be named once), REFERENCE_INACTIVE on actionId (the action or its new state is inactive), and on resultAmount RESULT_AMOUNT_OUT_OF_RANGE (0 after rounding, or too large) and PRICE_OUT_OF_RANGE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. A part becomes an entry of its own; the value stays, whatever the amount that comes out. 422 STATE_CHANGE_NOT_POSSIBLE on actionId when the product has no such action in the present state of the entry, after STOCK_ENTRY_CLOSED and before everything else. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 400 DUPLICATE on stockEntryId (an entry may be named once), REFERENCE_INACTIVE on actionId, TARGET_STATE_INACTIVE there (the new state is inactive), and on resultAmount RESULT_AMOUNT_OUT_OF_RANGE (0 after rounding, or too large) and PRICE_OUT_OF_RANGE. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookStateChange",
         "parameters" : [ {
           "description" : "true: only show what would be booked, with all proposals; nothing is booked and Idempotency-Key is not needed.",

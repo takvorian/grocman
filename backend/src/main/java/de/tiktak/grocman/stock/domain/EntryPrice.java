@@ -27,12 +27,16 @@ final class EntryPrice {
 
     /** An amount with the price of one stock unit of it. */
     record Share(@Nullable BigDecimal pricePerUnit, BigDecimal amount) {
+
+        static Share of(EntryContent content) {
+            return new Share(content.pricePerUnit(), content.amount());
+        }
     }
 
     /**
      * The price of one stock unit of a mixture (FM-BK-14): the sum of the values divided by the sum of the amounts,
-     * exact until the only rounding. {@code null} when a share has no price: nobody knows what the mixture cost, and the mean
-     * of the others would invent a price for it. A price of 0 is a price.
+     * exact until the only rounding. {@code null} when a share has no price: nobody knows what the mixture cost, and
+     * the mean of the others would invent a price for it. A price of 0 is a price.
      *
      * @param shares at least one, with amounts above 0
      */
@@ -64,6 +68,22 @@ final class EntryPrice {
     /** What {@code amount} is worth; of a negative amount the negative value. */
     static @Nullable BigDecimal value(@Nullable BigDecimal pricePerUnit, BigDecimal amount) {
         return pricePerUnit == null ? null : shown(pricePerUnit.multiply(amount));
+    }
+
+    /**
+     * What a booking added to the value of an entry, negative for what it took: the exact value afterwards minus the
+     * exact value before, rounded once. A booking can change the price as well (FM-BK-14, FM-ST-4), so this is not the
+     * amount of the booking times a price. {@code null} when one side has no price.
+     *
+     * @param before {@code null}: the entry was not there
+     */
+    static @Nullable BigDecimal valueChange(@Nullable Share before, Share after) {
+        if (after.pricePerUnit() == null || before != null && before.pricePerUnit() == null) {
+            return null;
+        }
+        BigDecimal valueAfter = after.pricePerUnit().multiply(after.amount());
+        return shown(before == null ? valueAfter
+                : valueAfter.subtract(before.pricePerUnit().multiply(before.amount())));
     }
 
     /** A price as users see it. */

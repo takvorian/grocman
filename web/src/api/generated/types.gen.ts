@@ -1318,7 +1318,7 @@ export type MergePreviewResultResponse = {
      */
     store?: Ref;
     /**
-     * That of the target, in grams.
+     * That of the target, in grams; a merge does not change it. When the result is put into another container, change the entry afterwards.
      */
     tareWeight?: number;
     /**
@@ -2700,7 +2700,7 @@ export type StateChangeLineRequest = {
      */
     locationId?: number;
     /**
-     * What comes out; absent: amount times the yield factor of the transition. Its value is that of amount in any case.
+     * What comes out; absent: amount times the yield factor of the transition. Its value is that of amount in any case. The row of the result keeps it as entered; when the whole entry is changed there is only one row, which keeps amount instead.
      */
     resultAmount?: StateChangeResultRequest;
     stockEntryId: number;
@@ -2869,7 +2869,7 @@ export type StockBookingResponse = {
     dueDateNew?: string;
     dueDateOld?: string;
     /**
-     * The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference.
+     * The amount as it was entered, in enteredUnit; for a correction the amount found, not the difference. When a state change turned a whole entry, the amount that went in, not the one that came out (amountNew).
      */
     enteredAmount?: number;
     enteredUnit?: UnitRef;
@@ -2904,7 +2904,7 @@ export type StockBookingResponse = {
      */
     unit: UnitRef;
     /**
-     * What amount is worth, with its sign, rounded once to 4 places.
+     * What the booking added to the value of the entry, negative for what it took, rounded once to 4 places: what amount is worth, unless the price changed with it (MERGE, STATE_CHANGE). The rows of a merge or a state change add up to 0, but for rounding. Absent: no price before or afterwards.
      */
     value?: number;
 };

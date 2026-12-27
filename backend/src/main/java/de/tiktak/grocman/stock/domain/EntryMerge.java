@@ -74,8 +74,8 @@ record EntryMerge(StockEntry target, List<StockEntry> entries, Location location
     }
 
     private @Nullable BigDecimal priceOfOne() {
-        return EntryPrice.mean(entries.stream().map(StockEntry::getContent)
-                .map(content -> new EntryPrice.Share(content.pricePerUnit(), content.amount())).toList());
+        return EntryPrice.mean(entries.stream().map(StockEntry::getContent).map(EntryPrice.Share::of)
+                .toList());
     }
 
     /** The content of the target after the booking; only for an amount that {@link #isStorable}. */
