@@ -94,8 +94,16 @@ class StockStatementCountsIT {
 
     private void assertNothingPerLine(StatementsFor statements) throws Exception {
         statements.of(1); // the sequences are drawn in blocks: start with some left
-        long few = statements.of(FEW);
-        assertThat(statements.of(MANY)).isBetween(few - NEW_BLOCKS, few + NEW_BLOCKS);
+        long few = withoutBlocksPerBooking(statements, FEW);
+        assertThat(withoutBlocksPerBooking(statements, MANY)).isBetween(few - NEW_BLOCKS, few + NEW_BLOCKS);
+    }
+
+    /**
+     * The sequences of which a booking takes one id whatever its lines (transaction, idempotency key) need a new block
+     * every 50 bookings, so never in both of two measurements.
+     */
+    private static long withoutBlocksPerBooking(StatementsFor statements, int lines) throws Exception {
+        return Math.min(statements.of(lines), statements.of(lines));
     }
 
     private interface StatementsFor {
