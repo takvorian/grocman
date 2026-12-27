@@ -586,12 +586,12 @@
             "type" : "integer"
           },
           "productId" : {
-            "description" : "The product, when the entries are to be chosen: opened ones first, then by due date, purchase date and id, as many as it takes. Either this or stockEntryId (REQUIRED, INVALID).",
+            "description" : "The product, when the entries are to be chosen, wherever they are stored: opened ones first, then by due date (none last; expired ones are taken without a hint), purchase date (unknown last) and id, as many as it takes. Either this or stockEntryId (REQUIRED, INVALID).",
             "format" : "int64",
             "type" : "integer"
           },
           "stateId" : {
-            "description" : "Only with productId: takes from stock in this state. Absent: only from fresh stock.",
+            "description" : "Only with productId: takes from stock in this state. Absent: only from stock without a state (fresh).",
             "format" : "int64",
             "type" : "integer"
           },
@@ -634,11 +634,13 @@
             "type" : "string"
           },
           "referenceId" : {
+            "description" : "Id of the record of referenceType.",
+            "exclusiveMinimum" : 0,
             "format" : "int64",
             "type" : "integer"
           },
           "referenceType" : {
-            "description" : "What it belongs to, together with referenceId: RECIPE_STEP or COOKING, INVALID otherwise. It is only stored, not checked.",
+            "description" : "What it belongs to, together with referenceId: only RECIPE_STEP or COOKING for now, INVALID otherwise. It is only stored, not checked.",
             "enum" : [ "RECIPE_STEP", "COOKING", "SHOPPING_ITEM", "STOCKTAKING" ],
             "type" : "string"
           }
@@ -4934,41 +4936,27 @@
         "description" : "An amount of the request that is not there.",
         "properties" : {
           "available" : {
-            "$ref" : "#/components/schemas/ShortageQuantity",
-            "description" : "What can be booked instead, in the stock unit, exactly; 0 when there is nothing. What other lines of the same request take is not counted again."
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "What the line can take at most, in the stock unit, exactly; 0 when there is nothing. What lines served before it take is not counted again. Book this amount to take all there is."
           },
           "availableAsEntered" : {
-            "$ref" : "#/components/schemas/ShortageQuantity",
-            "description" : "available in the unit of the request, rounded to 4 places: for display, book available. Absent when the request names no unit or the amount cannot be shown in it."
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "available in the unit of the line, rounded to 4 places: for display. Absent when the line names no unit or the amount cannot be shown in it."
           },
           "field" : {
             "description" : "Path of the amount, as in errors, e.g. lines[0].amount.",
             "type" : "string"
           },
+          "inOtherStates" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none."
+          },
           "requested" : {
-            "$ref" : "#/components/schemas/ShortageQuantity",
-            "description" : "What was asked for, in the stock unit."
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "The amount asked for, in the stock unit."
           }
         },
         "required" : [ "available", "field", "requested" ],
-        "type" : "object"
-      },
-      "ShortageQuantity" : {
-        "description" : "An amount with its unit.",
-        "properties" : {
-          "amount" : {
-            "type" : "number"
-          },
-          "unit" : {
-            "description" : "Abbreviation of the unit.",
-            "type" : "string"
-          },
-          "unitId" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "amount", "unit", "unitId" ],
         "type" : "object"
       },
       "SpoilageLineRequest" : {
@@ -5017,11 +5005,13 @@
             "type" : "string"
           },
           "referenceId" : {
+            "description" : "Id of the record of referenceType.",
+            "exclusiveMinimum" : 0,
             "format" : "int64",
             "type" : "integer"
           },
           "referenceType" : {
-            "description" : "What it belongs to, together with referenceId: RECIPE_STEP or COOKING, INVALID otherwise. It is only stored, not checked.",
+            "description" : "What it belongs to, together with referenceId: only RECIPE_STEP or COOKING for now, INVALID otherwise. It is only stored, not checked.",
             "enum" : [ "RECIPE_STEP", "COOKING", "SHOPPING_ITEM", "STOCKTAKING" ],
             "type" : "string"
           }
@@ -6026,6 +6016,18 @@
         "required" : [ "actionId", "dueMode", "toStateId", "yieldFactor" ],
         "type" : "object"
       },
+      "UnitAmount" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "unit" : {
+            "$ref" : "#/components/schemas/UnitRef"
+          }
+        },
+        "required" : [ "amount", "unit" ],
+        "type" : "object"
+      },
       "UnitCreateRequest" : {
         "properties" : {
           "abbreviation" : {
@@ -6371,34 +6373,38 @@
             "type" : "number"
           },
           "available" : {
-            "$ref" : "#/components/schemas/StockAmountResponse",
-            "description" : "What the line can take at most; what other lines take is not counted again. To book it, send its amount in the stock unit: that is exact."
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "What the line can take at most, in the stock unit, exactly; 0 when there is nothing. What lines served before it take is not counted again. Book this amount to take all there is."
           },
           "availableAsEntered" : {
-            "description" : "available in unit, rounded to 4 places, for display. Absent without a unit or when it cannot be shown in it.",
-            "type" : "number"
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "available in the unit of the line, rounded to 4 places: for display. Absent when the line names no unit or the amount cannot be shown in it."
           },
           "entries" : {
-            "description" : "Every entry the line may take from, in the order in which they are to be used (FM-S-4), also those it does not need.",
+            "description" : "Every entry the line may take from, in the order in which they are to be used (FM-S-4), also those it does not need. Expired ones are not left out: compare their dueDate.",
             "items" : {
               "$ref" : "#/components/schemas/WithdrawalPreviewEntryResponse"
             },
             "type" : "array"
           },
+          "inOtherStates" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none."
+          },
           "missing" : {
-            "$ref" : "#/components/schemas/StockAmountResponse",
-            "description" : "What is not there: the booking would be refused. Absent: the stock suffices."
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "What is not there, in the stock unit: the booking would be refused. Absent: the stock suffices."
           },
           "product" : {
             "$ref" : "#/components/schemas/Ref"
           },
+          "requested" : {
+            "$ref" : "#/components/schemas/UnitAmount",
+            "description" : "The amount asked for, in the stock unit. Absent as long as none is given."
+          },
           "state" : {
             "$ref" : "#/components/schemas/StockStateRef",
             "description" : "The state it takes from. Absent: fresh."
-          },
-          "stockAmount" : {
-            "$ref" : "#/components/schemas/StockAmountResponse",
-            "description" : "The amount asked for, in the stock unit. Absent as long as none is given."
           },
           "stockEntryId" : {
             "description" : "The entry the line names.",
@@ -14800,10 +14806,10 @@
     },
     "/api/v1/stock/consumptions" : {
       "post" : {
-        "description" : "All lines or none. Lines that name an entry are served first. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up). 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less) and INSUFFICIENT_STOCK on amount (there is less of the product in that state), with the available amount of each line in shortages. Besides, 400 PRODUCT_NOT_STOCK_TRACKED and BARCODE_NOT_OF_PRODUCT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none. Lines that name an entry are served before those that name a product; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true and before every 400 that needs the stored data. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead) and INSUFFICIENT_STOCK on amount (there is less of the product without a state; the field has INSUFFICIENT_STOCK_IN_STATE when the line names a state), with the available amount of each line in shortages. Besides, 400 PRODUCT_NOT_STOCK_TRACKED and BARCODE_NOT_OF_PRODUCT. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookConsumption",
         "parameters" : [ {
-          "description" : "true: only show what would be taken from which entry and what is missing; nothing is booked, and neither key nor Idempotency-Key is needed.",
+          "description" : "true: only show what would be taken from which entry and what is missing (as data, no error); nothing is booked, and neither key nor Idempotency-Key is needed.",
           "in" : "query",
           "name" : "preview",
           "required" : false,
@@ -14950,10 +14956,10 @@
     },
     "/api/v1/stock/spoilages" : {
       "post" : {
-        "description" : "All lines or none. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up). 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less), with the available amount of each line in shortages. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
+        "description" : "All lines or none; two lines that name the same entry add up. 400 names every violated rule on lines[i].…: REQUIRED (also keyId when the key type requires one), UNKNOWN_ID, INVALID, UNIT_UNKNOWN, REFERENCE_INACTIVE (unit), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount. 422 STOCK_ENTRY_CLOSED on stockEntryId (used up), also with preview=true and before every 400 that needs the stored data. 422 STOCK_AMOUNT_EXCEEDED on amount (the entry named has less; the next one is never taken instead), with the available amount of each line in shortages. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
         "operationId" : "bookSpoilage",
         "parameters" : [ {
-          "description" : "true: only show what would be taken from which entry and what is missing; nothing is booked, and neither key nor Idempotency-Key is needed.",
+          "description" : "true: only show what would be taken from which entry and what is missing (as data, no error); nothing is booked, and neither key nor Idempotency-Key is needed.",
           "in" : "query",
           "name" : "preview",
           "required" : false,

@@ -22,6 +22,7 @@ import de.tiktak.grocman.stock.api.WithdrawalClient;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -165,9 +166,10 @@ class ConsumptionsIT {
         assertThat(shortage.get("field").asString()).isEqualTo("lines[0].amount");
         assertThat(decimal(shortage.at("/requested/amount"))).isEqualByComparingTo("1500");
         assertThat(decimal(shortage.at("/available/amount"))).isEqualByComparingTo("1250");
-        assertThat(shortage.at("/available/unit").asString()).isEqualTo("g");
+        assertThat(shortage.at("/available/unit")).isEqualTo(product.get("stockUnit"));
         assertThat(decimal(shortage.at("/availableAsEntered/amount"))).isEqualByComparingTo("1.25");
-        assertThat(shortage.at("/availableAsEntered/unit").asString()).isEqualTo("kg");
+        assertThat(shortage.at("/availableAsEntered/unit/abbreviation").asString()).isEqualTo("kg");
+        assertThat(shortage.has("inOtherStates")).isFalse();
         assertThat(decimal(problem.at("/shortages/2/available/amount"))).isZero(); // the first line has it all
         assertThat(problem.has("blockedBy")).isFalse();
     }
@@ -335,6 +337,90 @@ class ConsumptionsIT {
         Map<String, Object> onlyId = request(of(product, 10, "g"));
         onlyId.put("referenceId", 7);
         stock.assertViolations(withdrawals.send(onlyId), "referenceType:REQUIRED");
+        for (long invalid : new long[] {0, -7}) {
+            onlyId.putAll(body("referenceType", "COOKING", "referenceId", invalid));
+            stock.assertViolations(withdrawals.send(onlyId), "referenceId:POSITIVE");
+        }
+    }
+
+    @Test // FM-U-5: the second entry gives 0.04 g to the first line, nothing in kg, and 500 g to the second
+    void sharesThatRoundToZero_loseNoEnteredAmount() throws Exception {
+        long first = withdrawals.entry(product, 999.96, "dueDate", "2030-01-01");
+        long second = withdrawals.entry(product, 600);
+
+        JsonNode answer = withdrawals.consume(of(product, 1, "kg"), of(product, 0.5, "kg"));
+
+        assertThat(rows(answer)).containsExactly(first + ":-999.96", second + ":-500.04");
+        assertThat(decimal(answer.at("/transaction/rows/0/enteredAmount"))).isEqualByComparingTo("1");
+        assertThat(decimal(answer.at("/transaction/rows/1/enteredAmount"))).isEqualByComparingTo("0.5");
+    }
+
+    @Test // FM-U-5: whatever is rounded, the rows together record exactly what was entered
+    void enteredAmountsOfTheRows_addUp() throws Exception {
+        for (double grams : new double[] {333.33, 0.04, 333.37, 0.04, 900}) {
+            withdrawals.entry(product, grams);
+        }
+
+        JsonNode answer = withdrawals.consume(of(product, 0.5, "kg"), of(product, 0.7777, "kg"));
+
+        BigDecimal entered = BigDecimal.ZERO;
+        for (JsonNode row : answer.at("/transaction/rows")) {
+            entered = entered.add(row.has("enteredAmount") ? decimal(row.get("enteredAmount")) : BigDecimal.ZERO);
+        }
+        assertThat(entered).isEqualByComparingTo("1.2777");
+    }
+
+    @Test // FM-BK-8, FM-ST-5, FM-ST-6: says which stock was looked at, and what there is in other states
+    void shortage_namesTheStockInOtherStates() throws Exception {
+        JsonNode state = stock.state();
+        long fresh = withdrawals.entry(product, 100);
+        boiled(fresh, "30", state);
+        Map<String, Object> inState = of(product, 31, "g");
+        inState.put("stateId", id(state));
+
+        JsonNode problem = refused("INSUFFICIENT_STOCK", request(of(product, 71, "g")));
+        assertThat(problem.at("/errors/0/message").asString()).contains("70 g").contains("without a state");
+        assertThat(decimal(problem.at("/shortages/0/available/amount"))).isEqualByComparingTo("70");
+        assertThat(decimal(problem.at("/shortages/0/inOtherStates/amount"))).isEqualByComparingTo("30");
+        assertThat(problem.at("/shortages/0/inOtherStates/unit")).isEqualTo(product.get("stockUnit"));
+
+        JsonNode ofState = refused("INSUFFICIENT_STOCK", request(inState));
+        assertThat(errors(ofState)).containsExactly("lines[0].amount:INSUFFICIENT_STOCK_IN_STATE");
+        assertThat(ofState.at("/errors/0/message").asString()).contains("30 g")
+                .contains(state.get("name").asString());
+        assertThat(decimal(ofState.at("/shortages/0/inOtherStates/amount"))).isEqualByComparingTo("70");
+
+        JsonNode both = refused("INSUFFICIENT_STOCK", request(of(product, 71, "g"), inState));
+        assertThat(both.at("/shortages/0").has("inOtherStates")).isFalse(); // the other line takes it
+    }
+
+    @Test // FM-BK-8, FM-ST-6: nothing without a state, but something in one; preview and refusal say the same
+    void stockOnlyInAState_isNamedByPreviewAndRefusal() throws Exception {
+        long entry = withdrawals.entry(product, 30);
+        boiled(entry, "30", stock.state());
+
+        JsonNode shortage = refused("INSUFFICIENT_STOCK", request(of(product, 0.01, "kg"))).at("/shortages/0");
+        JsonNode line = withdrawals.preview(of(product, 0.01, "kg")).at("/lines/0");
+
+        assertThat(decimal(shortage.at("/available/amount"))).isZero();
+        assertThat(decimal(shortage.at("/inOtherStates/amount"))).isEqualByComparingTo("30");
+        for (String name : List.of("requested", "available", "availableAsEntered", "inOtherStates")) {
+            assertThat(line.get(name)).as(name).isNotNull().isEqualTo(shortage.get(name));
+        }
+        assertThat(decimal(line.at("/missing/amount"))).isEqualByComparingTo("10");
+        assertThat(line.get("entries")).isEmpty();
+    }
+
+    @Test // FM-BK-8, FM-S-2: who names a used up entry sees an old state: said before key and time are judged
+    void closedEntry_isReportedBeforeTheHead() throws Exception {
+        long entry = withdrawals.entry(product, 1);
+        withdrawals.consume(body("stockEntryId", entry));
+        Map<String, Object> request = request(body("stockEntryId", entry));
+        request.putAll(body("keyId", Long.MAX_VALUE, "occurredAt", "2999-01-01T00:00:00Z", "referenceId", 1));
+
+        refused("STOCK_ENTRY_CLOSED", request);
+        stock.assertProblem(stock.post(CONSUMPTIONS + PREVIEW, request, null, stock.user()), 422,
+                "STOCK_ENTRY_CLOSED");
     }
 
     @Test // FM-BK-8, API-STOCK: the preview shows what the booking does, entry by entry, and books nothing
@@ -352,9 +438,10 @@ class ConsumptionsIT {
         assertThat(line.has("missing")).isFalse();
         assertThat(decimal(line.get("amount"))).isEqualByComparingTo("0.15");
         assertThat(line.at("/unit/abbreviation").asString()).isEqualTo("kg");
-        assertThat(decimal(line.at("/stockAmount/amount"))).isEqualByComparingTo("150");
+        assertThat(decimal(line.at("/requested/amount"))).isEqualByComparingTo("150");
         assertThat(decimal(line.at("/available/amount"))).isEqualByComparingTo("300");
-        assertThat(decimal(line.get("availableAsEntered"))).isEqualByComparingTo("0.3");
+        assertThat(decimal(line.at("/availableAsEntered/amount"))).isEqualByComparingTo("0.3");
+        assertThat(line.at("/availableAsEntered/unit")).isEqualTo(line.get("unit"));
         assertThat(line.get("entries")).hasSize(3);
         assertThat(line.at("/entries/0/entry")).isEqualTo(stock.entry(early));
         assertThat(decimal(line.at("/entries/0/taken/amount"))).isEqualByComparingTo("100");
@@ -389,13 +476,13 @@ class ConsumptionsIT {
 
         JsonNode preview = withdrawals.preview(body("productId", id(product), "unit", "kg"));
         JsonNode line = preview.at("/lines/0");
-        assertThat(line.has("stockAmount")).isFalse();
+        assertThat(line.has("requested")).isFalse();
         assertThat(line.has("missing")).isFalse();
-        assertThat(decimal(line.get("availableAsEntered"))).isEqualByComparingTo("0.1");
+        assertThat(decimal(line.at("/availableAsEntered/amount"))).isEqualByComparingTo("0.1");
         assertThat(line.at("/entries/0").has("taken")).isFalse();
 
         JsonNode whole = withdrawals.preview(body("stockEntryId", entry)).at("/lines/0");
-        assertThat(decimal(whole.at("/stockAmount/amount"))).isEqualByComparingTo("100");
+        assertThat(decimal(whole.at("/requested/amount"))).isEqualByComparingTo("100");
         assertThat(whole.has("availableAsEntered")).isFalse();
         assertThat(decimal(whole.at("/entries/0/rest/amount"))).isZero();
         stock.assertViolations(stock.post(CONSUMPTIONS + PREVIEW, request(body("productId", id(product), "amount",

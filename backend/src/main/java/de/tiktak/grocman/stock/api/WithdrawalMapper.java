@@ -1,6 +1,7 @@
 package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.stock.domain.Availability;
 import de.tiktak.grocman.stock.domain.BookingHead;
 import de.tiktak.grocman.stock.domain.BookingSource;
 import de.tiktak.grocman.stock.domain.BookingView;
@@ -49,9 +50,11 @@ public class WithdrawalMapper {
     }
 
     private WithdrawalPreviewResponse.WithdrawalPreviewLineResponse toResponse(WithdrawalPreview.Line line) {
+        Availability there = line.availability();
         return new WithdrawalPreviewResponse.WithdrawalPreviewLineResponse(StockMapper.toRef(line.product()),
                 line.stockEntryId(), StockMapper.toRef(line.state()), line.amount(), StockMapper.toRef(line.unit()),
-                amount(line.requested()), amount(line.available()), line.availableAsEntered(), amount(line.missing()),
+                there.requested(), there.available(), there.availableAsEntered(), there.missing(),
+                there.inOtherStates(),
                 line.entries().stream().map(this::toResponse).toList());
     }
 

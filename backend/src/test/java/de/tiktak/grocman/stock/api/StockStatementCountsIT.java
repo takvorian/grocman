@@ -8,6 +8,8 @@ import static de.tiktak.grocman.stock.api.StockClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import de.tiktak.grocman.key.domain.BookingKeyService;
+import de.tiktak.grocman.key.domain.ShippedKey;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.TestUsers;
@@ -48,6 +50,8 @@ class StockStatementCountsIT {
     private TestUsers users;
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+    @Autowired
+    private BookingKeyService keys;
 
     private StockClient stock;
     private JsonNode pack;
@@ -99,8 +103,9 @@ class StockStatementCountsIT {
     }
 
     /**
-     * The sequences of which a booking takes one id whatever its lines (transaction, idempotency key) need a new block
-     * every 50 bookings, so never in both of two measurements.
+     * Ids come in blocks of 50 (increment of the sequences). A booking takes one id for its transaction and one for its
+     * idempotency record whatever its lines, so every 50th booking fetches two more blocks than the others: a cause
+     * that has nothing to do with the lines and never hits both of two measurements. A query per line is in both.
      */
     private static long withoutBlocksPerBooking(StatementsFor statements, int lines) throws Exception {
         return Math.min(statements.of(lines), statements.of(lines));
@@ -173,6 +178,31 @@ class StockStatementCountsIT {
         }
         stock.purchaseLines(bought);
         return body("lines", consumed);
+    }
+
+    /** The entries of a purchase: every second one is taken as a whole, the others in part. */
+    private Map<String, Object> entriesOf(int count) throws Exception {
+        List<Map<String, Object>> taken = new ArrayList<>();
+        for (JsonNode entry : stock.purchaseLines(lines(count, 0)).get("entries")) {
+            taken.add(taken.size() % 2 == 0 ? body("stockEntryId", id(entry))
+                    : body("stockEntryId", id(entry), "amount", 1, "unit", "g"));
+        }
+        return body("lines", taken);
+    }
+
+    private long statementsOfSpoilage(Map<String, Object> request, boolean preview) {
+        request.put("keyId", keys.findShipped(ShippedKey.SPOILAGE_REASON_MOULD).orElseThrow().id());
+        return statementsOf(() -> stock.expect(stock.post(WithdrawalClient.SPOILAGES + "?preview=" + preview,
+                request, newKey(), stock.user()), 200));
+    }
+
+    @Test // Q-NF-1, FM-BK-8, FM-BK-9: neither do lines that name their entries
+    void withdrawalOfNamedEntries_loadsNothingPerLine() throws Exception {
+        assertNothingPerLine(count -> statementsOfConsumption(entriesOf(count), false));
+        assertNothingPerLine(count -> statementsOfSpoilage(entriesOf(count), false));
+        assertThat(statementsOfConsumption(entriesOf(MANY), true))
+                .isEqualTo(statementsOfConsumption(entriesOf(FEW), true));
+        assertThat(statementsOfSpoilage(entriesOf(MANY), true)).isEqualTo(statementsOfSpoilage(entriesOf(FEW), true));
     }
 
     private long statementsOfConsumption(Map<String, Object> request, boolean preview) {

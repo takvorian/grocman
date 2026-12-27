@@ -149,16 +149,16 @@ class WithdrawalRacesIT {
         JsonNode other = stock.product();
         long otherEntry = withdrawals.entry(other, 1000);
         List<Callable<Boolean>> requests = new ArrayList<>();
-        for (int index = 0; index < 2; index++) {
-            requests.add(() -> tryConsume(line(product, "50"), line(other, "1")));
-            requests.add(() -> tryConsume(line(other, "1"), line(product, "50")));
+        for (int index = 0; index < 4; index++) {
+            requests.add(() -> tryConsume(line(product, "30"), line(other, "1")));
+            requests.add(() -> tryConsume(line(other, "1"), line(product, "30")));
         }
 
         List<Boolean> booked = ParallelRequests.run(requests);
 
-        assertThat(booked).filteredOn(done -> done).hasSize(3);
+        assertThat(booked).filteredOn(done -> done).hasSize(5);
         assertThat(available()).isZero();
-        withdrawals.assertAmount(otherEntry, "997");
+        withdrawals.assertAmount(otherEntry, "995");
     }
 
     private boolean tryConsume(WithdrawalDraft.Line... lines) {

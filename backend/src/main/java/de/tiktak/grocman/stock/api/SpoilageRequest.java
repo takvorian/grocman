@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -26,5 +27,5 @@ public record SpoilageRequest(
         @Nullable Instant occurredAt,
         @Nullable @Size(max = StockTransaction.NOTE_MAX_LENGTH) @StorableText String note,
         @Schema(description = WithdrawalApi.REFERENCE_RULE) @Nullable BookingReferenceType referenceType,
-        @Nullable Long referenceId) {
+        @Schema(description = "Id of the record of referenceType.") @Nullable @Positive Long referenceId) {
 }

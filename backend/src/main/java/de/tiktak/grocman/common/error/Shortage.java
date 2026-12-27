@@ -1,24 +1,28 @@
 package de.tiktak.grocman.common.error;
 
+import de.tiktak.grocman.common.api.UnitAmount;
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;
 
-/** An amount of a request that is not there, as a problem names it in {@code shortages} (FM-BK-8). */
+/**
+ * An amount of a request that is not there, as a problem names it in {@code shortages} (FM-BK-8). A preview uses the
+ * same names and types.
+ */
 @Schema(name = "Shortage", description = "An amount of the request that is not there.")
 public record Shortage(
         @Schema(description = "Path of the amount, as in errors, e.g. lines[0].amount.") String field,
-        @Schema(description = "What was asked for, in the stock unit.") Quantity requested,
-        @Schema(description = "What can be booked instead, in the stock unit, exactly; 0 when there is nothing. What "
-                + "other lines of the same request take is not counted again.")
-        Quantity available,
-        @Schema(description = "available in the unit of the request, rounded to 4 places: for display, book available. "
-                + "Absent when the request names no unit or the amount cannot be shown in it.")
-        @Nullable Quantity availableAsEntered) {
+        @Schema(description = Shortage.REQUESTED) UnitAmount requested,
+        @Schema(description = Shortage.AVAILABLE) UnitAmount available,
+        @Schema(description = Shortage.AVAILABLE_AS_ENTERED) @Nullable UnitAmount availableAsEntered,
+        @Schema(description = Shortage.IN_OTHER_STATES) @Nullable UnitAmount inOtherStates) {
 
-    /** An amount with its unit. */
-    @Schema(name = "ShortageQuantity", description = "An amount with its unit.")
-    public record Quantity(BigDecimal amount, Long unitId,
-            @Schema(description = "Abbreviation of the unit.") String unit) {
-    }
+    public static final String REQUESTED = "The amount asked for, in the stock unit.";
+    public static final String AVAILABLE = "What the line can take at most, in the stock unit, exactly; 0 when there "
+            + "is nothing. What lines served before it take is not counted again. Book this amount to take "
+            + "all there is.";
+    public static final String AVAILABLE_AS_ENTERED = "available in the unit of the line, rounded to 4 places: for "
+            + "display. Absent when the line names no unit or the amount cannot be shown in it.";
+    public static final String IN_OTHER_STATES = "Only for a line with productId: what is in stock of the product in "
+            + "states the line does not take from (fresh stock counts as one) and no line of the request takes, in the "
+            + "stock unit. Absent when there is none.";
 }

@@ -67,9 +67,15 @@ class SpoilagesIT {
         mould = keys.findShipped(ShippedKey.SPOILAGE_REASON_MOULD).orElseThrow().id();
     }
 
-    @SafeVarargs
-    private Map<String, Object> withReason(Map<String, Object>... lines) {
-        Map<String, Object> request = request(lines);
+    private Map<String, Object> withReason(Map<String, Object> line) {
+        return addReason(request(line));
+    }
+
+    private Map<String, Object> withReason(Map<String, Object> line, Map<String, Object> second) {
+        return addReason(request(line, second));
+    }
+
+    private Map<String, Object> addReason(Map<String, Object> request) {
         request.put("keyId", mould);
         return request;
     }
@@ -110,13 +116,23 @@ class SpoilagesIT {
     @Test // FM-BK-4, FM-BK-9: the key type decides whether a reason is required
     void reason_isOptionalWhenItsKeyTypeSaysSo() throws Exception {
         long entry = withdrawals.entry(product, 100);
+        withoutRequiredReason(() -> assertThat(stock.expect(send(request(from(entry, 1, "g"))), 200)
+                .get("transaction").has("key")).isFalse());
+    }
+
+    private void withoutRequiredReason(ThrowingRunnable action) throws Exception {
         long typeId = bookingTypes.setup(BookingType.SPOIL).keyType().id();
         setRequired(typeId, false);
         try {
-            assertThat(stock.expect(send(request(from(entry, 1, "g"))), 200).get("transaction").has("key")).isFalse();
+            action.run();
         } finally {
             setRequired(typeId, true);
         }
+    }
+
+    private interface ThrowingRunnable {
+
+        void run() throws Exception;
     }
 
     private void setRequired(long typeId, boolean required) {
@@ -143,6 +159,7 @@ class SpoilagesIT {
 
         assertThat(errors(problem)).containsExactly("lines[1].amount:STOCK_AMOUNT_EXCEEDED");
         assertThat(decimal(problem.at("/shortages/0/availableAsEntered/amount"))).isEqualByComparingTo("0.04");
+        assertThat(problem.at("/shortages/0").has("inOtherStates")).isFalse();
         withdrawals.assertAmount(entry, "100");
     }
 
@@ -173,7 +190,7 @@ class SpoilagesIT {
         withdrawals.assertAmount(entry, "100");
     }
 
-    @Test // FM-BK-6: booked once; a consumption is another request
+    @Test // FM-BK-6: booked once
     void repetition_booksOnce() throws Exception {
         long entry = withdrawals.entry(product, 100);
         String key = newKey();
@@ -183,7 +200,41 @@ class SpoilagesIT {
 
         assertThat(stock.expect(stock.post(SPOILAGES, request, key, stock.user()), 200)).isEqualTo(first);
         withdrawals.assertAmount(entry, "40");
-        stock.assertProblem(stock.post(WithdrawalClient.CONSUMPTIONS, request(from(entry, 60, "g")), key,
-                stock.user()), 409, "IDEMPOTENCY_KEY_REUSED");
+    }
+
+    @Test // FM-BK-6: the endpoint is part of the request: the same body under the same key is another booking
+    void sameBodyAtTheOtherEndpoint_isAnotherRequest() throws Exception {
+        long entry = withdrawals.entry(product, 100);
+        Map<String, Object> request = request(from(entry, 60, "g"));
+        for (List<String> paths : List.of(List.of(SPOILAGES, WithdrawalClient.CONSUMPTIONS),
+                List.of(WithdrawalClient.CONSUMPTIONS, SPOILAGES))) {
+            String key = newKey();
+            withoutRequiredReason(() -> {
+                JsonNode first = stock.expect(stock.post(paths.get(0), request, key, stock.user()), 200);
+                stock.assertProblem(stock.post(paths.get(1), request, key, stock.user()), 409,
+                        "IDEMPOTENCY_KEY_REUSED");
+                stock.expect(stock.reverse(id(first.get("transaction"))), 200);
+            });
+        }
+        withdrawals.assertAmount(entry, "100");
+    }
+
+    @Test // FM-BK-1: Id of the record it belongs to
+    void referenceId_isPositive() throws Exception {
+        Map<String, Object> request = withReason(body("stockEntryId", withdrawals.entry(product, 1)));
+        request.putAll(body("referenceType", "COOKING", "referenceId", 0));
+
+        stock.assertViolations(send(request), "referenceId:POSITIVE");
+    }
+
+    @Test // FM-BK-9, FM-S-2: a used up entry is said before the missing reason
+    void closedEntry_isReportedBeforeTheHead() throws Exception {
+        long entry = withdrawals.entry(product, 1);
+        stock.expect(send(withReason(body("stockEntryId", entry))), 200);
+        Map<String, Object> request = request(body("stockEntryId", entry));
+        request.put("occurredAt", "2999-01-01T00:00:00Z");
+
+        stock.assertProblem(send(request), 422, "STOCK_ENTRY_CLOSED");
+        stock.assertProblem(stock.post(SPOILAGES + PREVIEW, request, null, stock.user()), 422, "STOCK_ENTRY_CLOSED");
     }
 }

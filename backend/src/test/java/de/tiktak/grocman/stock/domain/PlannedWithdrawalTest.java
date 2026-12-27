@@ -27,9 +27,16 @@ class PlannedWithdrawalTest {
                 new BigDecimal(requested), new BigDecimal(requested), takes).portions();
     }
 
-    private static List<@Nullable String> entered(List<PlannedWithdrawal.Portion> portions) {
-        return portions.stream().map(portion -> portion.entered() == null ? null
-                : portion.entered().amount().toPlainString()).toList();
+    /** As the rows record it. */
+    private List<@Nullable String> entered(List<PlannedWithdrawal.Portion> portions) {
+        return portions.stream().map(this::entered).toList();
+    }
+
+    private @Nullable String entered(PlannedWithdrawal.Portion portion) {
+        Mockito.when(entry.getContent()).thenReturn(new EntryContent(new BigDecimal("99999999999"), null, null, null,
+                null, null, null, false, null, null, null, null));
+        EnteredAmount entered = ((EntryChange.Change) portion.toChange()).entered();
+        return entered == null ? null : entered.amount().toPlainString();
     }
 
     private PlannedWithdrawal.Portion portion(String amount, @Nullable String entered, Unit enteredUnit) {
@@ -57,10 +64,20 @@ class PlannedWithdrawalTest {
         PlannedWithdrawal.Portion sum = portion("500", "0.5", unit).plus(portion("250", "0.25", unit));
 
         assertThat(sum.amount()).isEqualByComparingTo("750");
-        assertThat(sum.entered().amount()).isEqualByComparingTo("0.75");
-        assertThat(portion("1", "1", unit).plus(portion("1", "1", otherUnit)).entered()).isNull();
-        assertThat(portion("1", null, unit).plus(portion("1", "1", unit)).entered()).isNull();
-        assertThat(portion("1", "1", unit).plus(portion("1", null, unit)).entered()).isNull();
-        assertThat(portion("1", "99999999999", unit).plus(portion("1", "1", unit)).entered()).isNull();
+        assertThat(entered(sum)).isEqualTo("0.75");
+        assertThat(entered(portion("1", "1", unit).plus(portion("1", "1", otherUnit)))).isNull();
+        assertThat(entered(portion("1", null, unit).plus(portion("1", "1", unit)))).isNull();
+        assertThat(entered(portion("1", "1", unit).plus(portion("1", null, unit)))).isNull();
+        assertThat(entered(portion("1", "99999999999", unit).plus(portion("1", "1", unit)))).isNull();
+    }
+
+    @Test // FM-U-5: a share that rounds to 0 is no other unit: what another line adds to it is recorded
+    void shareOfZero_keepsTheAmountOfTheOtherLine() {
+        PlannedWithdrawal.Portion nothing = portion("0.04", "0.0000", unit);
+
+        assertThat(entered(nothing.plus(portion("500", "0.5", unit)))).isEqualTo("0.5000");
+        assertThat(entered(portion("500", "0.5", unit).plus(nothing))).isEqualTo("0.5000");
+        assertThat(entered(nothing.plus(portion("1", "1", otherUnit)))).isNull();
+        assertThat(entered(nothing)).isNull();
     }
 }

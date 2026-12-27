@@ -395,8 +395,10 @@ public final class ErrorCodes {
     /** Field: no stock is kept of this product (FM-P-3). */
     public static final String FIELD_PRODUCT_NOT_STOCK_TRACKED = "PRODUCT_NOT_STOCK_TRACKED";
     // M2-B2: withdrawals (STOCK_AMOUNT_EXCEEDED and STOCK_ENTRY_CLOSED name their fields there, too).
-    /** 422, also field: only {0} {1} of the product {2} are in stock; the problem has {@code shortages} (FM-BK-8). */
+    /** 422, also field: only {0} {1} of product {2} without a state are there; has {@code shortages}. */
     public static final String INSUFFICIENT_STOCK = "INSUFFICIENT_STOCK";
+    /** Field of an {@link #INSUFFICIENT_STOCK}: the same for a line that takes from the state {3} (FM-BK-8). */
+    public static final String FIELD_INSUFFICIENT_STOCK_IN_STATE = "INSUFFICIENT_STOCK_IN_STATE";
 
     // --- mail and its settings (M2-B7a: FM-N-4, W23.2, Q-SEC-9) ----------------------------------------------------
     /** 422: no mail server or no sender address is set (W23.2). */

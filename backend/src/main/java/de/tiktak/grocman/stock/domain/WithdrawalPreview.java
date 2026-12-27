@@ -21,16 +21,10 @@ public record WithdrawalPreview(Instant occurredAt, @Nullable KeyTag key, boolea
      *
      * @param stockEntryId the entry the line names
      * @param state the state it takes from; {@code null}: fresh
-     * @param requested in the stock unit; {@code null} as long as no amount is given
-     * @param available what the line could take at most
-     * @param availableAsEntered the same in {@code unit}, for display
-     * @param missing {@code null}: the stock suffices
      * @param entries "use first" (FM-S-4), also those the line does not need
      */
     public record Line(RecordRef product, @Nullable Long stockEntryId, @Nullable StateView state,
-            @Nullable BigDecimal amount, @Nullable UnitSummary unit, @Nullable StockAmount requested,
-            StockAmount available, @Nullable BigDecimal availableAsEntered, @Nullable StockAmount missing,
-            List<Take> entries) {
+            @Nullable BigDecimal amount, @Nullable UnitSummary unit, Availability availability, List<Take> entries) {
     }
 
     /**

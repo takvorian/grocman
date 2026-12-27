@@ -264,11 +264,11 @@ export type ConsumptionLineRequest = {
      */
     productBarcodeId?: number;
     /**
-     * The product, when the entries are to be chosen: opened ones first, then by due date, purchase date and id, as many as it takes. Either this or stockEntryId (REQUIRED, INVALID).
+     * The product, when the entries are to be chosen, wherever they are stored: opened ones first, then by due date (none last; expired ones are taken without a hint), purchase date (unknown last) and id, as many as it takes. Either this or stockEntryId (REQUIRED, INVALID).
      */
     productId?: number;
     /**
-     * Only with productId: takes from stock in this state. Absent: only from fresh stock.
+     * Only with productId: takes from stock in this state. Absent: only from stock without a state (fresh).
      */
     stateId?: number;
     /**
@@ -289,9 +289,12 @@ export type ConsumptionRequest = {
      * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
      */
     occurredAt?: string;
+    /**
+     * Id of the record of referenceType.
+     */
     referenceId?: number;
     /**
-     * What it belongs to, together with referenceId: RECIPE_STEP or COOKING, INVALID otherwise. It is only stored, not checked.
+     * What it belongs to, together with referenceId: only RECIPE_STEP or COOKING for now, INVALID otherwise. It is only stored, not checked.
      */
     referenceType?: 'RECIPE_STEP' | 'COOKING' | 'SHOPPING_ITEM' | 'STOCKTAKING';
 };
@@ -1936,33 +1939,25 @@ export type SettingsUpdateRequest = {
  */
 export type Shortage = {
     /**
-     * What can be booked instead, in the stock unit, exactly; 0 when there is nothing. What other lines of the same request take is not counted again.
+     * What the line can take at most, in the stock unit, exactly; 0 when there is nothing. What lines served before it take is not counted again. Book this amount to take all there is.
      */
-    available: ShortageQuantity;
+    available: UnitAmount;
     /**
-     * available in the unit of the request, rounded to 4 places: for display, book available. Absent when the request names no unit or the amount cannot be shown in it.
+     * available in the unit of the line, rounded to 4 places: for display. Absent when the line names no unit or the amount cannot be shown in it.
      */
-    availableAsEntered?: ShortageQuantity;
+    availableAsEntered?: UnitAmount;
     /**
      * Path of the amount, as in errors, e.g. lines[0].amount.
      */
     field: string;
     /**
-     * What was asked for, in the stock unit.
+     * Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none.
      */
-    requested: ShortageQuantity;
-};
-
-/**
- * An amount with its unit.
- */
-export type ShortageQuantity = {
-    amount: number;
+    inOtherStates?: UnitAmount;
     /**
-     * Abbreviation of the unit.
+     * The amount asked for, in the stock unit.
      */
-    unit: string;
-    unitId: number;
+    requested: UnitAmount;
 };
 
 export type SpoilageLineRequest = {
@@ -1985,9 +1980,12 @@ export type SpoilageRequest = {
      * When it happened; absent: now. Up to 5 minutes ahead (a fast clock) counts as now, later is DATE_IN_FUTURE.
      */
     occurredAt?: string;
+    /**
+     * Id of the record of referenceType.
+     */
     referenceId?: number;
     /**
-     * What it belongs to, together with referenceId: RECIPE_STEP or COOKING, INVALID otherwise. It is only stored, not checked.
+     * What it belongs to, together with referenceId: only RECIPE_STEP or COOKING for now, INVALID otherwise. It is only stored, not checked.
      */
     referenceType?: 'RECIPE_STEP' | 'COOKING' | 'SHOPPING_ITEM' | 'STOCKTAKING';
 };
@@ -2438,6 +2436,11 @@ export type TransitionUpdateRequest = {
     yieldFactor: number;
 };
 
+export type UnitAmount = {
+    amount: number;
+    unit: UnitRef;
+};
+
 export type UnitCreateRequest = {
     /**
      * The server counts UTF-16 code units (an emoji counts as two or more), not code points as maxLength does, so it may refuse a name within maxLength as too long (NAME_TOO_LONG).
@@ -2596,30 +2599,34 @@ export type WithdrawalPreviewLineResponse = {
      */
     amount?: number;
     /**
-     * What the line can take at most; what other lines take is not counted again. To book it, send its amount in the stock unit: that is exact.
+     * What the line can take at most, in the stock unit, exactly; 0 when there is nothing. What lines served before it take is not counted again. Book this amount to take all there is.
      */
-    available: StockAmountResponse;
+    available: UnitAmount;
     /**
-     * available in unit, rounded to 4 places, for display. Absent without a unit or when it cannot be shown in it.
+     * available in the unit of the line, rounded to 4 places: for display. Absent when the line names no unit or the amount cannot be shown in it.
      */
-    availableAsEntered?: number;
+    availableAsEntered?: UnitAmount;
     /**
-     * Every entry the line may take from, in the order in which they are to be used (FM-S-4), also those it does not need.
+     * Every entry the line may take from, in the order in which they are to be used (FM-S-4), also those it does not need. Expired ones are not left out: compare their dueDate.
      */
     entries: Array<WithdrawalPreviewEntryResponse>;
     /**
-     * What is not there: the booking would be refused. Absent: the stock suffices.
+     * Only for a line with productId: what is in stock of the product in states the line does not take from (fresh stock counts as one) and no line of the request takes, in the stock unit. Absent when there is none.
      */
-    missing?: StockAmountResponse;
+    inOtherStates?: UnitAmount;
+    /**
+     * What is not there, in the stock unit: the booking would be refused. Absent: the stock suffices.
+     */
+    missing?: UnitAmount;
     product: Ref;
+    /**
+     * The amount asked for, in the stock unit. Absent as long as none is given.
+     */
+    requested?: UnitAmount;
     /**
      * The state it takes from. Absent: fresh.
      */
     state?: StockStateRef;
-    /**
-     * The amount asked for, in the stock unit. Absent as long as none is given.
-     */
-    stockAmount?: StockAmountResponse;
     /**
      * The entry the line names.
      */
@@ -7128,7 +7135,7 @@ export type BookConsumptionData = {
     path?: never;
     query?: {
         /**
-         * true: only show what would be taken from which entry and what is missing; nothing is booked, and neither key nor Idempotency-Key is needed.
+         * true: only show what would be taken from which entry and what is missing (as data, no error); nothing is booked, and neither key nor Idempotency-Key is needed.
          */
         preview?: boolean;
     };
@@ -7208,7 +7215,7 @@ export type BookSpoilageData = {
     path?: never;
     query?: {
         /**
-         * true: only show what would be taken from which entry and what is missing; nothing is booked, and neither key nor Idempotency-Key is needed.
+         * true: only show what would be taken from which entry and what is missing (as data, no error); nothing is booked, and neither key nor Idempotency-Key is needed.
          */
         preview?: boolean;
     };

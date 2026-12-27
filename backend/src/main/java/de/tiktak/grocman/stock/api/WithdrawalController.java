@@ -47,8 +47,10 @@ public class WithdrawalController {
     @PostMapping(CONSUMPTIONS)
     @RequiresPermission(Permission.STOCK_BOOK)
     @Operation(operationId = "bookConsumption", summary = "Consume stock of products or from chosen stock entries",
-            description = "All lines or none. Lines that name an entry are served first. " + WithdrawalApi.ERRORS
-                    + " and INSUFFICIENT_STOCK on amount (there is less of the product in that state)"
+            description = "All lines or none. Lines that name an entry are served before those that name a "
+                    + "product; two lines that name the same entry add up. " + WithdrawalApi.ERRORS
+                    + " and INSUFFICIENT_STOCK on amount (there is less of the product without a state; the field "
+                    + "has INSUFFICIENT_STOCK_IN_STATE when the line names a state)"
                     + WithdrawalApi.SHORTAGES + " Besides, 400 PRODUCT_NOT_STOCK_TRACKED and BARCODE_NOT_OF_PRODUCT."
                     + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
@@ -67,7 +69,8 @@ public class WithdrawalController {
     @PostMapping(SPOILAGES)
     @RequiresPermission(Permission.STOCK_BOOK)
     @Operation(operationId = "bookSpoilage", summary = "Throw away stock entries or parts of them",
-            description = "All lines or none. " + WithdrawalApi.ERRORS + WithdrawalApi.SHORTAGES
+            description = "All lines or none; two lines that name the same entry add up. " + WithdrawalApi.ERRORS
+                    + WithdrawalApi.SHORTAGES
                     + StockApi.CONFLICT_RULE)
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
             content = @Content(schema = @Schema(implementation = WithdrawalResponse.class)))

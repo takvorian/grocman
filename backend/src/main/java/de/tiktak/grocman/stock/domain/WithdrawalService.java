@@ -25,11 +25,21 @@ import org.springframework.transaction.annotation.Transactional;
  * Withdrawals: consumption (FM-BK-8) and spoilage (FM-BK-9). Both do the same to the stock and differ in their type,
  * hence in their key, and in what a request may name. The value withdrawn is not stored apart: the row has the
  * price of its entry and the amount (D50).
+ *
+ * <ul>
+ *   <li>A line for a product takes from stock without a state unless it names one (FM-ST-6), wherever it is stored, in
+ *       the order of FM-S-4, expired stock included and without a hint.</li>
+ *   <li>A line for an entry takes only from it, never from the next one. Such lines are served before those for a
+ *       product; two lines for the same entry add up. An entry has one row, without an entered amount if the lines
+ *       were entered in different units.</li>
+ *   <li>A used up entry refuses booking and preview before anything else is checked: the client shows an old state. An
+ *       amount that is not there refuses the booking only; the preview shows it.</li>
+ * </ul>
  */
 @Service
 public class WithdrawalService {
 
-    /** What a withdrawal may belong to; the other references have booking types of their own. */
+    /** What a withdrawal may belong to for now; the other references have booking types of their own. */
     private static final Set<BookingReferenceType> REFERENCE_TYPES =
             Set.of(BookingReferenceType.RECIPE_STEP, BookingReferenceType.COOKING);
 
@@ -71,9 +81,9 @@ public class WithdrawalService {
         List<FieldViolation> violations = new ArrayList<>();
         BookingReference reference = reference(draft, violations);
         TransactionDraft transaction = heads.check(draft.type(), draft.head(), violations).belongingTo(reference);
-        List<PlannedWithdrawal> lines = planner.plan(draft.lines(), stock, true, violations).lines();
-        requireInStock(lines);
-        return views.booking(ledger.book(transaction, changes(lines)));
+        WithdrawalPlanner.Plan plan = planner.plan(draft.lines(), stock, true, violations);
+        requireInStock(plan);
+        return views.booking(ledger.book(transaction, changes(plan.lines())));
     }
 
     /**
@@ -138,10 +148,10 @@ public class WithdrawalService {
         return type == null || id == null ? null : new BookingReference(type, id);
     }
 
-    private void requireInStock(List<PlannedWithdrawal> lines) {
-        List<PlannedWithdrawal> missing = lines.stream().filter(PlannedWithdrawal::isShort).toList();
+    private void requireInStock(WithdrawalPlanner.Plan plan) {
+        List<PlannedWithdrawal> missing = plan.lines().stream().filter(PlannedWithdrawal::isShort).toList();
         if (!missing.isEmpty()) {
-            throw new WithdrawalRefusedException(missing, planner.availableAsEntered(missing));
+            throw new WithdrawalRefusedException(missing, planner.availabilities(missing, plan.choice()));
         }
     }
 

@@ -222,11 +222,17 @@ class WithdrawalPlanner {
     }
 
     /**
-     * What each line could take, in the unit it names, for display.
+     * What is there for each of the lines.
      *
-     * @return one per line; {@code null} without a unit or where the amount cannot be shown in it
+     * @param choice what is left after all lines of the request
      */
-    List<@Nullable BigDecimal> availableAsEntered(List<PlannedWithdrawal> lines) {
+    List<Availability> availabilities(List<PlannedWithdrawal> lines, StockChoice choice) {
+        Iterator<@Nullable BigDecimal> asEntered = availableAsEntered(lines).iterator();
+        return lines.stream().map(line -> Availability.of(line, asEntered.next(), choice)).toList();
+    }
+
+    /** One per line; {@code null} without a unit or where the amount cannot be shown in it. */
+    private List<@Nullable BigDecimal> availableAsEntered(List<PlannedWithdrawal> lines) {
         Iterator<Resolution> resolutions = resolve(lines.stream().filter(line -> line.asked().unit() != null).toList(),
                 PlannedWithdrawal::asked, line -> new ConversionQuery(line.available(),
                         line.asked().product().getStockUnit().getId(), line.asked().unit().getId())).iterator();
