@@ -680,7 +680,7 @@ class PurchasePricesIT {
         buyAt(store, rival, 2, DAY);
         assertThat(plain(proposal(line).get("price"))).isEqualTo("2");
         JsonNode here = buyAt(store, barcode, 1, "2026-01-01");
-        JsonNode outlier = buyAt(store, barcode, 99, LATER);
+        JsonNode outlier = buyAt(store, barcode, 99, "2026-01-01");
         assertThat(plain(proposal(line).get("price"))).isEqualTo("99");
 
         exclude(product, entryOf(outlier), true);
