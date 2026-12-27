@@ -19,7 +19,6 @@ public class CorrectionMapper {
         this.stock = stock;
     }
 
-    /** @throws de.tiktak.grocman.common.error.ValidationException 400 for lines of neither kind or of both */
     public CorrectionDraft toDraft(CorrectionRequest request, BookingSource source) {
         return new CorrectionDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),
                 CorrectionLines.toDraft(request.lines()), !Boolean.FALSE.equals(request.useDefaults()));
@@ -46,7 +45,7 @@ public class CorrectionMapper {
     private static CorrectionPreviewResponse.@Nullable CorrectedContentResponse toResponse(
             CorrectionPreview.@Nullable Content content) {
         return content == null ? null : new CorrectionPreviewResponse.CorrectedContentResponse(
-                content.amount() == null ? null : StockMapper.toResponse(content.amount()),
+                StockMapper.toResponse(content.amount()),
                 StockMapper.toRef(content.state()), StockMapper.toRef(content.location()), content.dueDate(),
                 content.chillFrom(), content.purchasedOn(), content.pricePerUnit(), content.value(), content.opened(),
                 content.openedOn(), content.frozenOn(), StockMapper.toRef(content.containerType()),

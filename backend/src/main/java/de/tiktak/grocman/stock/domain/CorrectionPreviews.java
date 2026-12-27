@@ -1,12 +1,10 @@
 package de.tiktak.grocman.stock.domain;
 
-import de.tiktak.grocman.masterdata.domain.ChillMode;
 import de.tiktak.grocman.masterdata.domain.ConversionContexts;
 import de.tiktak.grocman.masterdata.domain.ConversionQuery;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.masterdata.domain.Resolution;
-import de.tiktak.grocman.masterdata.domain.ShelfLife;
 import de.tiktak.grocman.masterdata.domain.UnitConversionResolver;
 import de.tiktak.grocman.masterdata.domain.UnitSummary;
 import java.math.BigDecimal;
@@ -44,18 +42,17 @@ class CorrectionPreviews {
             };
         }
 
-        /** In the stock unit; {@code null} as long as a found entry has no amount. */
-        @Nullable BigDecimal difference() {
-            return before == null || after.amount() == null ? after.amount()
-                    : after.amount().subtract(before.amount());
+        /** In the stock unit. */
+        BigDecimal difference() {
+            return before == null ? after.amount() : after.amount().subtract(before.amount());
         }
 
         boolean isEntered() {
-            return entered != null && entered.unit() != null && difference() != null;
+            return entered != null;
         }
 
         Stream<StockAmounts.Item> amounts() {
-            return Stream.of(before, after).filter(content -> content != null && content.amount() != null)
+            return Stream.of(before, after).filter(Objects::nonNull)
                     .map(content -> new StockAmounts.Item(product, barcodeId, content.amount()));
         }
     }
@@ -73,8 +70,7 @@ class CorrectionPreviews {
                     UnitSummary.of(next.product().getStockUnit()),
                     next.isEntered() ? enteredDifference(differences.next()) : null,
                     next.isEntered() ? UnitSummary.of(next.entered().unit()) : null,
-                    next.difference() == null ? null
-                            : EntryPrice.value(next.after().pricePerUnit(), next.difference()),
+                    EntryPrice.value(next.after().pricePerUnit(), next.difference()),
                     next.before() == null && FreezerPassage.between(null, next.after().location())
                             .isUnsuitableFor(next.product()), warnings(next)));
         }
@@ -95,33 +91,16 @@ class CorrectionPreviews {
     }
 
     private static CorrectionPreview.Content content(EntryContent content, Iterator<StockAmount> described) {
-        BigDecimal amount = content.amount();
-        return new CorrectionPreview.Content(amount == null ? null : described.next(), StateView.of(content.state()),
-                StockViews.location(content.location()), content.dueDate(), content.chillFrom(), content.purchasedOn(),
+        return new CorrectionPreview.Content(described.next(), StateView.of(content.state()),
+                RecordRef.of(content.location()), content.dueDate(), content.chillFrom(), content.purchasedOn(),
                 EntryPrice.shown(content.pricePerUnit()),
-                amount == null ? null : EntryPrice.value(content.pricePerUnit(), amount), content.opened(),
+                EntryPrice.value(content.pricePerUnit(), content.amount()), content.opened(),
                 content.openedOn(), content.frozenOn(), StockViews.containerType(content.containerType()),
                 content.tareWeight());
     }
 
     private static List<CorrectionWarning> warnings(Planned planned) {
-        List<CorrectionWarning> warnings = new ArrayList<>();
-        if (planned.before() != null) {
-            if (planned.after().amount().signum() == 0) {
-                warnings.add(CorrectionWarning.CLOSES_ENTRY);
-            }
-            if (isChillDateKept(planned.product().getShelfLife(), planned.before(), planned.after())) {
-                warnings.add(CorrectionWarning.CHILL_DATE_KEPT);
-            }
-        }
-        return warnings;
-    }
-
-    private static boolean isChillDateKept(ShelfLife shelfLife, EntryContent before, EntryContent after) {
-        return shelfLife.chillMode() == ChillMode.DAYS_BEFORE_DUE
-                && !Objects.equals(before.dueDate(), after.dueDate())
-                && Objects.equals(before.chillFrom(), after.chillFrom())
-                && !Objects.equals(after.chillFrom(),
-                        ChillDates.chillFrom(shelfLife, after.dueDate(), after.purchasedOn()));
+        return planned.before() != null && planned.after().amount().signum() == 0
+                ? List.of(CorrectionWarning.CLOSES_ENTRY) : List.of();
     }
 }

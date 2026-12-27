@@ -49,6 +49,7 @@ class CorrectionsIT {
     @Autowired
     private InstallationCalendar calendar;
 
+    private DivisionClient divisions;
     private StockClient stock;
     private JsonNode product;
     private JsonNode entry;
@@ -56,7 +57,8 @@ class CorrectionsIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        stock = new StockClient(mvc, json, units, users);
+        divisions = new DivisionClient(mvc, json, units, users);
+        stock = divisions.stock();
         product = stock.product();
         entry = stock.purchase("productId", id(product), "amount", 500, "unit", "g", "price", 2, "dueDate",
                 "2026-09-01", "chillFrom", "2026-08-25", "purchasedOn", "2026-01-15").get("entries").get(0);
@@ -77,6 +79,11 @@ class CorrectionsIT {
 
     private JsonNode correct(Object... lines) throws Exception {
         return stock.expect(send(newKey(), lines), 200);
+    }
+
+    /** Books what must be refused; the preview refuses the same, with the same status, code and fields (D57 (j)). */
+    private ResultActions refused(Object... lines) throws Exception {
+        return divisions.refused(CORRECTIONS, body("keyId", reason, "lines", List.of(lines)));
     }
 
     private ResultActions sendPreview(Object... lines) throws Exception {
@@ -152,11 +159,11 @@ class CorrectionsIT {
     @Test // FM-BK-16, FM-U-5: an amount that does not convert is a violation of its line
     void amount_mustConvert() throws Exception {
         JsonNode pack = stock.packageUnit();
-        stock.assertViolations(send(newKey(), line("amount", 2, "unit", pack.get("abbreviation"))),
+        stock.assertViolations(refused(line("amount", 2, "unit", pack.get("abbreviation"))),
                 "lines[0].unit:CONVERSION_NOT_FOUND");
-        stock.assertViolations(send(newKey(), line("amount", new BigDecimal("99999999999"), "unit", "kg")),
+        stock.assertViolations(refused(line("amount", new BigDecimal("99999999999"), "unit", "kg")),
                 "lines[0].amount:CONVERSION_OUT_OF_RANGE");
-        stock.assertViolations(send(newKey(), line("amount", 2, "unit", "nothing")), "lines[0].unit:UNIT_UNKNOWN");
+        stock.assertViolations(refused(line("amount", 2, "unit", "nothing")), "lines[0].unit:UNIT_UNKNOWN");
     }
 
     @Test // FM-BK-16, FM-S-2: nothing is left: closed; only a reversal opens it again (FM-BK-3)
@@ -168,9 +175,9 @@ class CorrectionsIT {
 
         assertThat(answer.at("/entries/0").has("closedAt")).isTrue();
         assertNumber(answer.at("/transaction/rows/0/amount"), "-500");
-        stock.assertProblem(send(newKey(), line("amount", 10, "unit", "g")), 422, "STOCK_ENTRY_CLOSED");
-        stock.assertProblem(send(newKey(), line("amount", 0, "unit", "g")), 422, "STOCK_ENTRY_CLOSED");
-        stock.assertProblem(sendPreview(line("dueDate", "2026-10-01")), 422, "STOCK_ENTRY_CLOSED");
+        stock.assertProblem(refused(line("amount", 10, "unit", "g")), 422, "STOCK_ENTRY_CLOSED");
+        stock.assertProblem(refused(line("amount", 0, "unit", "g")), 422, "STOCK_ENTRY_CLOSED");
+        stock.assertProblem(refused(line("dueDate", "2026-10-01")), 422, "STOCK_ENTRY_CLOSED");
 
         stock.expect(stock.reverse(id(answer.get("transaction"))), 200);
         JsonNode open = stock.entry(id(entry));
@@ -178,7 +185,30 @@ class CorrectionsIT {
         assertNumber(open.at("/stockAmount/amount"), "500");
     }
 
-    @Test // FM-BK-16: another due date is a correction with the difference 0; the day to chill from does not follow
+    @Test // FM-S-2, D58 (h): a closed entry is named before everything else that is wrong with the request
+    void closedEntry_isReportedFirst() throws Exception {
+        JsonNode open = entry;
+        entry = stock.entryOf(product, 5, 1);
+        correct(line("amount", 0, "unit", "g"));
+        Map<String, Object> request = body("occurredAt", "9999-01-01T00:00:00Z", "lines", List.of(
+                body("stockEntryId", id(open), "version", 77, "amount", 1),
+                body("stockEntryId", id(entry), "productId", 1),
+                body("stockEntryId", id(entry), "version", 0, "amount", 1, "unit", "nothing"),
+                body("productId", Long.MAX_VALUE)));
+
+        JsonNode problem = stock.assertProblem(divisions.refused(CORRECTIONS, request), 422, "STOCK_ENTRY_CLOSED");
+
+        List<String> named = new ArrayList<>();
+        problem.get("errors").forEach(error -> {
+            named.add(error.get("field").asString() + ":" + error.get("code").asString());
+            assertThat(error.get("message").asString()).isNotBlank().doesNotContain("server.");
+        });
+        assertThat(named).containsExactly("lines[1].stockEntryId:STOCK_ENTRY_CLOSED",
+                "lines[2].stockEntryId:STOCK_ENTRY_CLOSED");
+        stock.assertViolations(stock.post(CORRECTIONS, request, null, stock.user()), "Idempotency-Key:REQUIRED");
+    }
+
+    @Test // FM-BK-16: another due date is a correction with the difference 0; without a rule nothing follows it
     void dueDate_isChangedWithTheDifferenceZero() throws Exception {
         JsonNode answer = correct(line("dueDate", "2026-10-15"));
 
@@ -190,6 +220,62 @@ class CorrectionsIT {
         assertThat(row.get("chillFromOld")).isEqualTo(row.get("chillFromNew"));
         assertThat(answer.at("/entries/0/dueDate").asString()).isEqualTo("2026-10-15");
         assertThat(answer.at("/entries/0/chillFrom").asString()).isEqualTo("2026-08-25");
+    }
+
+    /** The entry of this test is due on 30 June and, five days before it, to be chilled from 25 June. */
+    private void useMilk() throws Exception {
+        product = stock.product("chillMode", "DAYS_BEFORE_DUE", "chillDays", 5);
+        entry = stock.purchase("productId", id(product), "amount", 1, "unit", "g", "dueDate", "2026-06-30",
+                "purchasedOn", "2026-06-01").at("/entries/0");
+        assertThat(entry.get("chillFrom").asString()).isEqualTo("2026-06-25");
+    }
+
+    /** What the preview shows, and what is booked: the due date and the day to chill from, "none" without one. */
+    private String datesAfter(Object... namesAndValues) throws Exception {
+        JsonNode shown = preview(line(namesAndValues)).at("/lines/0");
+        assertThat(shown.get("warnings")).isEmpty();
+        assertThat(shown.at("/before/chillFrom")).isEqualTo(stock.entry(id(entry)).path("chillFrom"));
+        JsonNode booked = correct(line(namesAndValues));
+        String dates = dates(booked.at("/entries/0"));
+        assertThat(dates(shown.get("after"))).isEqualTo(dates);
+        stock.expect(stock.reverse(id(booked.get("transaction"))), 200);
+        assertThat(dates(stock.entry(id(entry)))).as("reversed").isEqualTo("2026-06-30 2026-06-25");
+        return dates;
+    }
+
+    private static String dates(JsonNode content) {
+        return content.path("dueDate").asString("none") + " " + content.path("chillFrom").asString("none");
+    }
+
+    @Test // FM-CH-1, FM-CH-2, D57 (a): the day to chill from follows the due date, unless the line says otherwise
+    void chillFrom_followsACorrectedDueDate() throws Exception {
+        useMilk();
+
+        assertThat(datesAfter("dueDate", "2026-07-10")).isEqualTo("2026-07-10 2026-07-05");
+        assertThat(datesAfter("clearDueDate", true)).isEqualTo("none none");
+        assertThat(datesAfter("dueDate", "2026-07-10", "chillFrom", "2026-07-01")).isEqualTo("2026-07-10 2026-07-01");
+        assertThat(datesAfter("dueDate", "2026-07-10", "clearChillFrom", true)).isEqualTo("2026-07-10 none");
+        assertThat(datesAfter("clearDueDate", true, "chillFrom", "2026-06-20")).isEqualTo("none 2026-06-20");
+    }
+
+    @Test // FM-CH-1, D57 (a): a day chosen by the user stays as long as the due date does
+    void chillFrom_staysWithTheDueDate() throws Exception {
+        useMilk();
+        correct(line("chillFrom", "2026-06-10"));
+
+        assertThat(dates(correct(line("amount", 3, "unit", "g", "dueDate", "2026-06-30")).at("/entries/0")))
+                .isEqualTo("2026-06-30 2026-06-10");
+        assertThat(dates(correct(line("dueDate", "2026-07-02")).at("/entries/0")))
+                .isEqualTo("2026-07-02 2026-06-27");
+    }
+
+    @Test // FM-CH-1: counted from the purchase, the day to chill from has nothing to do with the due date
+    void chillFrom_countedFromThePurchaseStays() throws Exception {
+        product = stock.product("chillMode", "DAYS_AFTER_PURCHASE", "chillDays", 2);
+        entry = stock.purchase("productId", id(product), "amount", 1, "unit", "g", "dueDate", "2026-06-30",
+                "purchasedOn", "2026-06-01").at("/entries/0");
+
+        assertThat(dates(correct(line("dueDate", "2026-07-10")).at("/entries/0"))).isEqualTo("2026-07-10 2026-06-03");
     }
 
     @Test // FM-BK-16, W03.7: dates are cleared, and the day to chill from is changed for itself
@@ -209,16 +295,15 @@ class CorrectionsIT {
     @Test // FM-BK-16: the difference 0 without any other change is no booking; the field the user filled in is named
     void lineThatChangesNothing_isRefused() throws Exception {
         String nothing = ":NOTHING_CHANGED";
-        stock.assertViolations(send(newKey(), line("amount", 500, "unit", "g", "dueDate", "2026-09-01")),
+        stock.assertViolations(refused(line("amount", 500, "unit", "g", "dueDate", "2026-09-01")),
                 "lines[0].amount" + nothing);
-        stock.assertViolations(send(newKey(), line("dueDate", "2026-09-01")), "lines[0].dueDate" + nothing);
-        stock.assertViolations(send(newKey(), line("chillFrom", "2026-08-25")), "lines[0].chillFrom" + nothing);
-        stock.assertViolations(send(newKey(), line()), "lines[0].stockEntryId" + nothing);
-        stock.assertViolations(send(newKey(), line("clearDueDate", false)), "lines[0].stockEntryId" + nothing);
+        stock.assertViolations(refused(line("dueDate", "2026-09-01")), "lines[0].dueDate" + nothing);
+        stock.assertViolations(refused(line("chillFrom", "2026-08-25")), "lines[0].chillFrom" + nothing);
+        stock.assertViolations(refused(line()), "lines[0].stockEntryId" + nothing);
+        stock.assertViolations(refused(line("clearDueDate", false)), "lines[0].stockEntryId" + nothing);
         correct(line("clearDueDate", true, "clearChillFrom", true));
-        stock.assertViolations(send(newKey(), line("clearDueDate", true)), "lines[0].dueDate" + nothing);
-        stock.assertViolations(send(newKey(), line("clearChillFrom", true)), "lines[0].chillFrom" + nothing);
-        assertNumber(preview(line("amount", 500, "unit", "g")).at("/lines/0/difference"), "0");
+        stock.assertViolations(refused(line("clearDueDate", true)), "lines[0].dueDate" + nothing);
+        stock.assertViolations(refused(line("clearChillFrom", true)), "lines[0].chillFrom" + nothing);
     }
 
     @Test // FM-BK-16, FM-BK-6: outdated, or repeated with a new key: never applied twice
@@ -226,12 +311,15 @@ class CorrectionsIT {
         Map<String, Object> outdated = line("amount", 480, "unit", "g");
         correct(outdated);
 
-        JsonNode problem = stock.assertProblem(send(newKey(), outdated), 409, "CONCURRENT_MODIFICATION");
+        JsonNode problem = stock.assertProblem(refused(outdated), 409, "CONCURRENT_MODIFICATION");
 
         assertThat(problem.at("/errors/0/field").asString()).isEqualTo("lines[0].version");
         assertThat(problem.at("/errors/0/message").asString()).isNotBlank();
-        stock.assertProblem(sendPreview(outdated), 409, "CONCURRENT_MODIFICATION");
         assertNumber(stock.entry(id(entry)).at("/stockAmount/amount"), "480");
+        Map<String, Object> seen = line("amount", 470, "unit", "g");
+        stock.expect(stock.patchJson(ENTRIES + "/" + id(entry), body("version", seen.get("version"), "note",
+                "half eaten"), stock.user()), 200);
+        stock.assertProblem(refused(seen), 409, "CONCURRENT_MODIFICATION");
     }
 
     @Test // FM-BK-6: the same request again gets the first answer and books nothing
@@ -273,12 +361,12 @@ class CorrectionsIT {
 
     @Test // FM-BK-16: a line is of one kind; every violation of the shape is named
     void lines_areEitherAnEntryOrAFind() throws Exception {
-        stock.assertViolations(send(newKey(), body("amount", 1, "unit", "g"),
+        stock.assertViolations(refused(body("amount", 1, "unit", "g"),
                         body("stockEntryId", id(entry), "amount", 1),
                         line("unit", "g"),
                         line("productId", id(product), "locationId", 1, "stateId", 1, "price", 1, "storeId", 1,
                                 "purchasedOn", "2026-01-01", "opened", false, "containerTypeId", 1, "tareWeight", 1,
-                                "note", "x", "productBarcodeId", 1),
+                                "note", "x", "productBarcodeId", 1, "confirmNotFreezable", false),
                         line("dueDate", "2026-09-09", "clearDueDate", true, "chillFrom", "2026-09-09",
                                 "clearChillFrom", true),
                         found("version", 0, "clearDueDate", false, "clearChillFrom", true, "amount", 0)),
@@ -288,18 +376,19 @@ class CorrectionsIT {
                 "lines[3].price:NOT_APPLICABLE", "lines[3].storeId:NOT_APPLICABLE",
                 "lines[3].purchasedOn:NOT_APPLICABLE", "lines[3].opened:NOT_APPLICABLE",
                 "lines[3].containerTypeId:NOT_APPLICABLE", "lines[3].tareWeight:NOT_APPLICABLE",
-                "lines[3].note:NOT_APPLICABLE", "lines[3].productBarcodeId:NOT_APPLICABLE",
+                "lines[3].note:NOT_APPLICABLE", "lines[3].confirmNotFreezable:NOT_APPLICABLE",
+                "lines[3].productBarcodeId:NOT_APPLICABLE",
                 "lines[4].clearDueDate:NOT_APPLICABLE", "lines[4].clearChillFrom:NOT_APPLICABLE",
                 "lines[5].version:NOT_APPLICABLE", "lines[5].clearDueDate:NOT_APPLICABLE",
                 "lines[5].clearChillFrom:NOT_APPLICABLE", "lines[5].amount:POSITIVE");
-        stock.assertViolations(send(newKey(), line("amount", -1, "unit", "g")), "lines[0].amount:POSITIVE_OR_ZERO");
-        stock.assertViolations(send(newKey()), "lines:NOT_EMPTY");
+        stock.assertViolations(refused(line("amount", -1, "unit", "g")), "lines[0].amount:POSITIVE_OR_ZERO");
+        stock.assertViolations(refused(), "lines:NOT_EMPTY");
     }
 
     @Test // FM-BK-16: every line is judged, and nothing is booked when one is wrong
     void violationsOfAllLines_areReportedTogether() throws Exception {
         long unknown = Long.MAX_VALUE;
-        stock.assertViolations(send(newKey(), line("amount", 1, "unit", "g"), line("amount", 2, "unit", "g"),
+        stock.assertViolations(refused(line("amount", 1, "unit", "g"), line("amount", 2, "unit", "g"),
                         body("stockEntryId", unknown, "version", 0, "amount", 1, "unit", "g"),
                         found("amount", 1, "unit", "g", "stateId", unknown, "locationId", unknown)),
                 "lines[1].stockEntryId:DUPLICATE", "lines[2].stockEntryId:UNKNOWN_ID",
@@ -312,7 +401,7 @@ class CorrectionsIT {
         JsonNode salt = stock.product("neverExpires", true);
         JsonNode bought = stock.entryOf(salt, 100, 1);
 
-        stock.assertViolations(send(newKey(), body("stockEntryId", id(bought), "version", 0, "dueDate",
+        stock.assertViolations(refused(body("stockEntryId", id(bought), "version", 0, "dueDate",
                         "2027-01-01"), body("productId", id(salt), "amount", 1, "unit", "g", "dueDate", "2027-01-01")),
                 "lines[0].dueDate:NEVER_EXPIRES", "lines[1].dueDate:NEVER_EXPIRES");
     }
@@ -385,7 +474,7 @@ class CorrectionsIT {
         stock.putMaster("/api/v1/states/" + id(state), body("name", state.get("name"), "color", "#AA3300", "active",
                 false, "version", state.get("version")));
 
-        stock.assertViolations(send(newKey(), line("amount", 3, "unit", "g"),
+        stock.assertViolations(refused(line("amount", 3, "unit", "g"),
                         body("productId", id(untracked), "amount", 1, "unit", "g"),
                         found("amount", 1, "unit", "g", "locationId", id(location), "stateId", id(state)),
                         found("unit", "g")),
@@ -393,10 +482,46 @@ class CorrectionsIT {
                 "lines[2].stateId:REFERENCE_INACTIVE", "lines[3].amount:REQUIRED");
     }
 
+    @Test // FM-BK-12, FM-BK-16: found in a freezer: the day of freezing, and the days a product keeps there
+    void foundInAFreezer_isFrozenFromThatDay() throws Exception {
+        JsonNode bread = stock.product("freezable", true, "dueDaysAfterFreezing", 90);
+        Map<String, Object> line = body("productId", id(bread), "amount", 7, "unit", "g", "locationId",
+                id(divisions.location("FREEZER")));
+
+        JsonNode shown = preview(line).at("/lines/0");
+        assertThat(shown.get("notFreezable").asBoolean()).isFalse();
+        assertThat(shown.at("/after/frozenOn").asString()).isEqualTo(calendar.today().toString());
+
+        JsonNode answer = correct(line);
+        JsonNode created = answer.at("/entries/0");
+        assertThat(created.get("frozenOn").asString()).isEqualTo(calendar.today().toString());
+        assertThat(created.get("dueDate").asString()).isEqualTo(calendar.today().plusDays(90).toString());
+        assertThat(created.get("dueDate")).isEqualTo(shown.at("/after/dueDate"));
+        stock.expect(stock.reverse(id(answer.get("transaction"))), 200);
+        assertThat(stock.entry(id(created)).has("closedAt")).isTrue();
+    }
+
+    @Test // FM-BK-12, FM-BK-16, D57 (e): what is not meant for a freezer needs the confirmation, also when found
+    void foundInAFreezer_needsTheConfirmation() throws Exception {
+        JsonNode salad = stock.product("freezable", false);
+        Map<String, Object> line = body("productId", id(salad), "amount", 7, "unit", "g", "locationId",
+                id(divisions.location("FREEZER")));
+
+        assertThat(preview(line).at("/lines/0/notFreezable").asBoolean()).isTrue();
+        stock.assertViolations(send(newKey(), line), "lines[0].confirmNotFreezable:NOT_FREEZABLE");
+        line.put("confirmNotFreezable", false);
+        stock.assertViolations(send(newKey(), line), "lines[0].confirmNotFreezable:NOT_FREEZABLE");
+        line.put("confirmNotFreezable", true);
+        JsonNode answer = correct(line);
+        assertThat(answer.at("/entries/0/frozenOn").asString()).isEqualTo(calendar.today().toString());
+        stock.expect(stock.reverse(id(answer.get("transaction"))), 200);
+        assertNumber(stock.entry(id(answer.at("/entries/0"))).at("/stockAmount/amount"), "0");
+    }
+
     @Test // FM-BK-16, D50: the preview shows each entry before and after and the difference, and books nothing
     void preview_showsBeforeAfterAndDifference() throws Exception {
         JsonNode shown = preview(line("amount", new BigDecimal("0.4"), "unit", "kg", "dueDate", "2026-09-20"),
-                found("amount", 20, "unit", "g", "price", 1), found());
+                found("amount", 20, "unit", "g", "price", 1));
 
         JsonNode corrected = shown.at("/lines/0");
         assertThat(corrected.get("stockEntryId").asLong()).isEqualTo(id(entry));
@@ -416,25 +541,11 @@ class CorrectionsIT {
         assertThat(created.has("before")).isFalse();
         assertNumber(created.get("difference"), "20");
         assertNumber(created.get("value"), "1");
-        JsonNode empty = shown.at("/lines/2");
-        assertThat(empty.has("difference")).isFalse();
-        assertThat(empty.has("value")).isFalse();
-        assertThat(empty.get("after").has("stockAmount")).isFalse();
+        assertThat(created.at("/after/purchasedOn").asString()).as("a proposal")
+                .isEqualTo(calendar.today().toString());
+        assertThat(created.get("notFreezable").asBoolean()).isFalse();
         assertThat(entriesOfProduct()).isEqualTo(1);
         assertThat(stock.entry(id(entry)).get("version").asLong()).isZero();
-    }
-
-    @Test // FM-BK-16, FM-CH-1: the preview says when the day to chill from no longer fits the due date
-    void preview_warnsWhenTheChillDateStays() throws Exception {
-        JsonNode milk = stock.product("chillMode", "DAYS_BEFORE_DUE", "chillDays", 5);
-        JsonNode bought = stock.purchase("productId", id(milk), "amount", 1, "unit", "g", "dueDate", "2026-06-30")
-                .get("entries").get(0);
-        Map<String, Object> line = body("stockEntryId", id(bought), "version", 0, "dueDate", "2026-07-10");
-
-        assertThat(preview(line).at("/lines/0/warnings")).hasSize(1);
-        assertThat(preview(line).at("/lines/0/warnings/0").asString()).isEqualTo("CHILL_DATE_KEPT");
-        line.put("chillFrom", "2026-07-05");
-        assertThat(preview(line).at("/lines/0/warnings")).isEmpty();
     }
 
     @Test // FM-BK-16: a difference too small for the unit the amount was entered in is shown in the stock unit only

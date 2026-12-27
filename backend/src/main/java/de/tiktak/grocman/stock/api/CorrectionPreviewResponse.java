@@ -23,9 +23,7 @@ public record CorrectionPreviewResponse(Instant occurredAt,
             @Schema(description = "Absent: stock that was found.") @Nullable Long stockEntryId, Ref product,
             @Schema(description = "Absent: stock that was found.") @Nullable CorrectedContentResponse before,
             CorrectedContentResponse after,
-            @Schema(description = "With its sign, in unit; 0 when only dates change. Absent as long as no amount is "
-                    + "given for stock that was found.")
-            @Nullable BigDecimal difference,
+            @Schema(description = "With its sign, in unit; 0 when only dates change.") BigDecimal difference,
             @Schema(description = "The stock unit.") UnitRef unit,
             @Schema(description = "The same difference in the unit the amount was entered in, rounded to 4 places. "
                     + "Absent without an entered amount, or when it is too small for that unit.")
@@ -34,17 +32,15 @@ public record CorrectionPreviewResponse(Instant occurredAt,
             @Nullable BigDecimal value,
             @Schema(description = "Only stock that was found: " + StockApi.NOT_FREEZABLE) Boolean notFreezable,
             @Schema(description = "CLOSES_ENTRY: the amount becomes 0, only a reversal opens the entry again. "
-                    + "CHILL_DATE_KEPT: the due date changes, but the day to chill from does not follow the rule of "
-                    + "the product. They refuse nothing.")
+                    + "It refuses nothing.")
             List<CorrectionWarning> warnings) {
     }
 
     /** The entry at one moment. */
     public record CorrectedContentResponse(
-            @Schema(description = "Absent as long as no amount is given.") @Nullable StockAmountResponse stockAmount,
+            StockAmountResponse stockAmount,
             @Schema(description = "Absent: fresh.") @Nullable StockStateRef state,
-            @Schema(description = "Absent: the booking needs one.") @Nullable Ref location,
-            @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
+            Ref location, @Nullable LocalDate dueDate, @Nullable LocalDate chillFrom, @Nullable LocalDate purchasedOn,
             @Schema(description = "Price of one stock unit, rounded for display.") @Nullable BigDecimal pricePerUnit,
             @Schema(description = "What the whole amount is worth.") @Nullable BigDecimal value, Boolean opened,
             @Nullable LocalDate openedOn, @Nullable LocalDate frozenOn, @Nullable Ref containerType,

@@ -14,6 +14,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -70,6 +71,7 @@ public class CorrectionService {
         locked.addAll(entryIds.isEmpty() ? Set.of() : entries.findProductIds(entryIds));
         Map<Long, Product> products = references.lockProducts(locked);
         Map<Long, StockEntry> corrected = byId(ledger.lock(entryIds));
+        planner.check(draft, corrected);
         List<FieldViolation> violations = new ArrayList<>();
         TransactionDraft transaction = heads.check(BookingType.INVENTORY, draft.head(), violations);
         return views.booking(ledger.book(transaction, planner.plan(draft,
@@ -77,19 +79,20 @@ public class CorrectionService {
     }
 
     /**
-     * What {@link #book} would book now, without booking; what is still missing is left out instead of refused, and a
-     * line may still change nothing.
+     * What {@link #book} would book now, without booking. Whatever does that refuses, this refuses as well, but a
+     * missing key and a missing confirmation (FM-BK-12), which it shows.
      */
     @Transactional(readOnly = true)
     public CorrectionPreview preview(CorrectionDraft draft) {
+        CorrectionPlanner.Records records = new CorrectionPlanner.Records(
+                byId(entries.findWithReferencesByIdIn(entryIds(draft))), references.findProducts(productIds(draft)));
+        planner.check(draft, records.entries());
         List<FieldViolation> violations = new ArrayList<>();
         BookingHead head = draft.head();
         if (head.keyId() != null) {
             heads.checkKey(BookingType.INVENTORY, head.keyId(), violations);
         }
         Instant occurredAt = heads.occurredAt(head, violations);
-        CorrectionPlanner.Records records = new CorrectionPlanner.Records(
-                byId(entries.findWithReferencesByIdIn(entryIds(draft))), references.findProducts(productIds(draft)));
         List<EntryChange> changes = planner.plan(draft, records, occurredAt, false, violations);
         KeyTag key = heads.proposedKey(BookingType.INVENTORY, head)
                 .flatMap(id -> keys.findTags(List.of(id)).stream().findFirst()).orElse(null);
@@ -98,8 +101,8 @@ public class CorrectionService {
     }
 
     private static Set<Long> entryIds(CorrectionDraft draft) {
-        return draft.lines().stream().filter(CorrectionDraft.OfEntry.class::isInstance)
-                .map(line -> ((CorrectionDraft.OfEntry) line).stockEntryId()).collect(Collectors.toSet());
+        return draft.lines().stream().map(CorrectionPlanner::entryIdOf).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
     private static Set<Long> productIds(CorrectionDraft draft) {

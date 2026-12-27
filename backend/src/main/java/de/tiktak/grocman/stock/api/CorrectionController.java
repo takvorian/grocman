@@ -48,15 +48,17 @@ public class CorrectionController {
             description = "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is "
                     + "there now: the amount, the due date, the day to chill from; the row shows the difference, 0 "
                     + "when only dates change. A line with productId creates an entry by the rules of a purchase. 400 "
-                    + "names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit "
-                    + "beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, or "
-                    + "a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, "
-                    + "NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a "
-                    + "purchase line for stock that was found; REQUIRED on keyId. 422 STOCK_ENTRY_CLOSED: the entry is "
-                    + "used up; reverse the booking that closed it, or enter the stock as found. With preview=true the "
-                    + "answer has only preview; the key and what stock that was found still needs may then be missing."
+                    + "names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, "
+                    + "unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of "
+                    + "line, false included, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry "
+                    + "twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, "
+                    + "CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is "
+                    + "tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 "
+                    + "STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these: the entry is used up; reverse "
+                    + "the booking that closed it, or enter the stock as found. With preview=true the answer has only "
+                    + "preview, and the same is refused but a missing key and NOT_FREEZABLE, which it shows."
                     + StockApi.CONFLICT_RULE + " It names lines[i].version when the entry is not as the user has seen "
-                    + "it.")
+                    + "it, also when only its note, container or tare was changed.")
     @ApiResponse(responseCode = StockApi.OK, description = StockApi.BOOKED,
             content = @Content(schema = @Schema(implementation = CorrectionResponse.class)))
     public BookingAnswer<CorrectionResponse> book(@Valid @RequestBody CorrectionRequest request,

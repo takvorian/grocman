@@ -29,11 +29,13 @@ public record CorrectionLineRequest(
         @Schema(description = "Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock "
                 + "that was found the proposal is the purchase unit of the product, else its stock unit.")
         @Nullable @Size(max = PurchaseLineRequest.UNIT_MAX_LENGTH) String unit,
-        @Schema(description = "With stockEntryId absent means unchanged. NEVER_EXPIRES for a product without due date.")
+        @Schema(description = "With stockEntryId absent means unchanged; for stock that was found the proposal "
+                + "is that of a purchase. NEVER_EXPIRES for a product without due date.")
         @Nullable LocalDate dueDate,
         @Schema(description = "Only with stockEntryId. true: the entry has no due date.")
         @Nullable Boolean clearDueDate,
-        @Schema(description = "With stockEntryId absent means unchanged, also when the due date changes.")
+        @Schema(description = "With stockEntryId absent means unchanged, unless the due date changes and "
+                + "the product is chilled some days before it: then it follows.")
         @Nullable LocalDate chillFrom,
         @Schema(description = "Only with stockEntryId. true: the entry has no day to chill from.")
         @Nullable Boolean clearChillFrom,

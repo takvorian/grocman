@@ -35,8 +35,8 @@ import org.springframework.stereotype.Component;
  * Turns the lines of a correction into what is booked (FM-BK-16). An entry gets the amount and the dates that are
  * right; everything else about it is the matter of another booking type: a place is a transfer (FM-BK-11), a state a
  * state change (FM-BK-15), a wrong purchase is reversed and booked again (FM-BK-3). A found entry follows the rules of
- * a purchase, so {@link PurchasePlanner} plans it, freezer rules (FM-BK-12) included once they are there. The number of
- * queries does not depend on the number of lines.
+ * a purchase, so {@link PurchasePlanner} plans it, freezer rules (FM-BK-12) included. The preview shows the same plan
+ * and refuses the same. The number of queries does not depend on the number of lines.
  */
 @Component
 class CorrectionPlanner {
@@ -87,26 +87,56 @@ class CorrectionPlanner {
     }
 
     /**
-     * One change per line, in the order of the lines.
+     * What is judged before everything else. A closed entry comes first: who names one has an old state before them
+     * (FM-S-2).
      *
-     * @param booking whether the plan is booked: then nothing may be missing, and every line changes something
+     * @throws BusinessRuleException 422 {@code STOCK_ENTRY_CLOSED} on each line whose entry is closed
+     * @throws ValidationException 400 for {@link CorrectionDraft.Invalid} lines
+     */
+    void check(CorrectionDraft draft, Map<Long, StockEntry> entries) {
+        List<EntryBookings.Named> named = new ArrayList<>();
+        List<FieldViolation> violations = new ArrayList<>();
+        for (int index = 0; index < draft.lines().size(); index++) {
+            Long entryId = entryIdOf(draft.lines().get(index));
+            if (entryId != null) {
+                named.add(new EntryBookings.Named(pathOf(index), entryId));
+            }
+            if (draft.lines().get(index) instanceof CorrectionDraft.Invalid line) {
+                violations.addAll(line.violations());
+            }
+        }
+        EntryBookings.requireInStock(named, entries);
+        if (!violations.isEmpty()) {
+            throw new ValidationException(violations);
+        }
+    }
+
+    static @Nullable Long entryIdOf(CorrectionDraft.Line line) {
+        return switch (line) {
+            case CorrectionDraft.OfEntry entry -> entry.stockEntryId();
+            case CorrectionDraft.Invalid invalid -> invalid.stockEntryId();
+            case CorrectionDraft.Found _ -> null;
+        };
+    }
+
+    /**
+     * One change per line, in the order of the lines, after {@link #check}.
+     *
+     * @param booking whether the plan is booked: then the confirmation of FM-BK-12 may not be missing; everything else
+     *     is refused in a preview as well
      * @param violations what the caller has found so far; all violations are reported together
      * @throws ValidationException 400 with every violated rule
      * @throws ConflictException 409 {@code CONCURRENT_MODIFICATION} naming the lines whose entry is not as the user has
      *     seen it
-     * @throws BusinessRuleException 422 {@code STOCK_ENTRY_CLOSED}
      */
     List<EntryChange> plan(CorrectionDraft draft, Records records, Instant occurredAt, boolean booking,
             List<FieldViolation> violations) {
         List<FieldViolation> stale = new ArrayList<>();
         List<EntryLine> lines = entryLines(draft, records.entries(), violations, stale);
-        SortedMap<Integer, EntryChange> changes = new TreeMap<>(corrected(lines, booking, violations));
+        SortedMap<Integer, EntryChange> changes = new TreeMap<>(corrected(lines, violations));
         changes.putAll(found(draft, records.products(), occurredAt, booking, violations));
         if (!stale.isEmpty()) {
             throw ConflictException.onFields(ErrorCodes.CONCURRENT_MODIFICATION, stale);
-        }
-        if (lines.stream().anyMatch(line -> line.entry().isClosed())) {
-            throw new BusinessRuleException(ErrorCodes.STOCK_ENTRY_CLOSED);
         }
         return List.copyOf(changes.values());
     }
@@ -138,8 +168,7 @@ class CorrectionPlanner {
     }
 
     /** Also for a product that is inactive or no longer tracked: what is in stock can always be set right. */
-    private Map<Integer, EntryChange> corrected(List<EntryLine> lines, boolean booking,
-            List<FieldViolation> violations) {
+    private Map<Integer, EntryChange> corrected(List<EntryLine> lines, List<FieldViolation> violations) {
         Iterator<Resolution> resolutions = converted(lines.stream().filter(EntryLine::isConvertible).toList());
         SortedMap<Integer, EntryChange> changes = new TreeMap<>();
         for (EntryLine next : lines) {
@@ -153,10 +182,11 @@ class CorrectionPlanner {
             if (amount == null) {
                 continue; // the violation is named
             }
-            EntryContent after = withDates(before.withAmount(amount),
-                    corrected(line.dueDate(), line.clearDueDate(), before.dueDate()),
-                    corrected(line.chillFrom(), line.clearChillFrom(), before.chillFrom()));
-            if (booking && after.equals(before) && !next.entry().isClosed()) {
+            LocalDate dueDate = corrected(line.dueDate(), line.clearDueDate(), before.dueDate());
+            EntryContent after = withDates(before.withAmount(amount), dueDate, corrected(line.chillFrom(),
+                    line.clearChillFrom(), ChillDates.following(next.entry().getProduct().getShelfLife(), before,
+                            dueDate)));
+            if (after.equals(before)) {
                 violations.add(new FieldViolation(next.path() + firstGiven(line), ErrorCodes.FIELD_NOTHING_CHANGED));
             }
             changes.put(next.index(), new EntryChange.Change(next.entry(), after,
@@ -175,8 +205,8 @@ class CorrectionPlanner {
     }
 
     private static @Nullable LocalDate corrected(@Nullable LocalDate given, boolean cleared,
-            @Nullable LocalDate current) {
-        return given == null && !cleared ? current : given;
+            @Nullable LocalDate otherwise) {
+        return given == null && !cleared ? otherwise : given;
     }
 
     private static EntryContent withDates(EntryContent content, @Nullable LocalDate dueDate,
@@ -209,14 +239,21 @@ class CorrectionPlanner {
             }
         }
         List<@Nullable State> states = states(lines, indexes, violations);
-        List<PlannedPurchaseLine> planned = purchases.plan(new PurchaseDraft(draft.head(),
-                lines.stream().map(CorrectionDraft.Found::entry).toList(), draft.useDefaults()),
-                position -> pathOf(indexes.get(position)), products, occurredAt, booking, violations);
+        PurchaseDraft entered = new PurchaseDraft(draft.head(), lines.stream()
+                .map(line -> booking ? line.entry() : confirmed(line.entry())).toList(), draft.useDefaults());
+        List<PlannedPurchaseLine> planned = purchases.plan(entered, position -> pathOf(indexes.get(position)),
+                products, occurredAt, true, violations);
         SortedMap<Integer, EntryChange> changes = new TreeMap<>();
         for (int position = 0; position < planned.size(); position++) {
             changes.put(indexes.get(position), planned.get(position).toChange(states.get(position)));
         }
         return changes;
+    }
+
+    private static PurchaseDraft.Line confirmed(PurchaseDraft.Line line) {
+        return new PurchaseDraft.Line(line.productId(), line.productBarcodeId(), line.amount(), line.unit(),
+                line.locationId(), line.dueDate(), line.chillFrom(), line.price(), line.storeId(), line.purchasedOn(),
+                line.opened(), line.containerTypeId(), line.tareWeight(), line.note(), true);
     }
 
     private List<@Nullable State> states(List<CorrectionDraft.Found> lines, List<Integer> indexes,

@@ -2,7 +2,6 @@ package de.tiktak.grocman.stock.api;
 
 import de.tiktak.grocman.common.error.ErrorCodes;
 import de.tiktak.grocman.common.error.FieldViolation;
-import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.stock.domain.CorrectionDraft;
 import de.tiktak.grocman.stock.domain.PurchaseDraft;
 import java.util.ArrayList;
@@ -21,20 +20,19 @@ final class CorrectionLines {
     private CorrectionLines() {
     }
 
-    /** @throws ValidationException 400 {@code REQUIRED}, {@code NOT_APPLICABLE}, {@code POSITIVE} on the lines */
+    /**
+     * One per line; {@code REQUIRED}, {@code NOT_APPLICABLE} and {@code POSITIVE} make it a
+     * {@link CorrectionDraft.Invalid}, because a closed entry is reported before them.
+     */
     static List<CorrectionDraft.Line> toDraft(List<CorrectionLineRequest> lines) {
-        List<FieldViolation> violations = new ArrayList<>();
         List<CorrectionDraft.Line> drafts = new ArrayList<>();
-        for (int index = 0; index < lines.size(); index++) {
-            CorrectionLineRequest line = lines.get(index);
-            List<FieldViolation> found = violationsOf(line, "lines[" + index + "].");
-            if (found.isEmpty()) {
+        for (CorrectionLineRequest line : lines) {
+            List<FieldViolation> violations = violationsOf(line, "lines[" + drafts.size() + "].");
+            if (violations.isEmpty()) {
                 drafts.add(line.stockEntryId() == null ? found(line) : ofEntry(line));
+            } else {
+                drafts.add(new CorrectionDraft.Invalid(line.stockEntryId(), violations));
             }
-            violations.addAll(found);
-        }
-        if (!violations.isEmpty()) {
-            throw new ValidationException(violations);
         }
         return drafts;
     }
