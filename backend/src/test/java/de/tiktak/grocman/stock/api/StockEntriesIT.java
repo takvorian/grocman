@@ -140,7 +140,10 @@ class StockEntriesIT {
         JsonNode entry = stock.purchase("productId", id(product), "productBarcodeId", id(barcode), "amount", 2,
                 "price", 3).get("entries").get(0);
 
-        stock.expect(stock.deleteMaster(StockClient.PRODUCTS + "/" + id(product) + "/barcodes", barcode), 204);
+        String barcodes = StockClient.PRODUCTS + "/" + id(product) + "/barcodes";
+        JsonNode withLastPrice = stock.master(barcodes).at("/content/0"); // a new version: the purchase set lastPrice
+
+        stock.expect(stock.deleteMaster(barcodes, withLastPrice), 204);
 
         JsonNode kept = stock.entry(id(entry));
         assertThat(kept.has("productBarcodeId")).isFalse();

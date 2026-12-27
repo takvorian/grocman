@@ -36,9 +36,9 @@ class StockStatementCountsIT {
     private static final int MANY = 12;
     /**
      * Writes go to the database in batches, so more lines need no more statements, except at most one new block of ids
-     * for each of the two sequences whose number of ids depends on the lines.
+     * for each of the three sequences whose number of ids depends on the lines (entries, rows, prices).
      */
-    private static final long NEW_BLOCKS = 2;
+    private static final long NEW_BLOCKS = 3;
 
     @Autowired
     private MockMvc mvc;
@@ -320,5 +320,41 @@ class StockStatementCountsIT {
         long few = statementsOfConsumption(consumptionOf(FEW, 2), true);
         assertThat(statementsOfConsumption(consumptionOf(MANY, 2), true)).isEqualTo(few);
         assertThat(statementsOfConsumption(consumptionOf(FEW, MANY), true)).isEqualTo(few);
+    }
+
+    /** Without prices, as somebody who asks for proposals. */
+    private List<Map<String, Object>> unpriced(List<Map<String, Object>> lines) {
+        lines.forEach(line -> line.remove("price"));
+        return lines;
+    }
+
+    @Test // Q-NF-1, FM-PR-5: products bought before, each at a store of its own and with a barcode of its own
+    void priceProposals_loadNothingPerLine() throws Exception {
+        List<Map<String, Object>> few = lines(FEW, 0);
+        List<Map<String, Object>> many = lines(MANY, 0);
+        stock.purchaseLines(few);
+        stock.purchaseLines(many);
+
+        assertThat(statementsOfPurchase(unpriced(many), true)).isEqualTo(statementsOfPurchase(unpriced(few), true));
+        assertThat(stock.preview(body("lines", many)).at("/preview/lines"))
+                .allSatisfy(line -> assertThat(line.has("priceProposal")).isTrue());
+    }
+
+    /** Lines that name different products, units, locations and stores. */
+    private List<Map<String, Object>> namedLines(int count) throws Exception {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            JsonNode unit = stock.packageUnit();
+            lines.add(body("productName", stock.product("stockUnitId", id(unit)).get("name"), "amount", 1, "unitName",
+                    unit.get("name"), "locationName", stock.location().get("name"), "storeName",
+                    stock.store().get("name")));
+        }
+        return lines;
+    }
+
+    @Test // Q-NF-1, API-SCRIPT-2
+    void names_areResolvedTogether() throws Exception {
+        assertNothingPerLine(count -> statementsOfPurchase(namedLines(count), false));
+        assertThat(statementsOfPurchase(namedLines(MANY), true)).isEqualTo(statementsOfPurchase(namedLines(FEW), true));
     }
 }

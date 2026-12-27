@@ -8,6 +8,7 @@ import de.tiktak.grocman.common.error.FieldViolation;
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.common.error.ValidationException;
 import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.masterdata.domain.PurchasePrices;
 import de.tiktak.grocman.stock.persistence.StockBookingRepository;
 import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
 import java.math.BigDecimal;
@@ -21,7 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Reverses a transaction (FM-BK-3) with a counter-transaction that puts every entry back as its row says it was. It
  * works on the rows alone, so it is the same for every booking type: a changed entry gets its content before the
- * booking (a closed one is open again), a created one is closed with the amount 0.
+ * booking (a closed one is open again), a created one is closed with the amount 0. The prices of a purchase leave the
+ * price history (FM-PR-2).
  */
 @Service
 public class ReversalService {
@@ -34,14 +36,16 @@ public class ReversalService {
     private final StockBookingRepository bookings;
     private final BookingHeads heads;
     private final StockViews views;
+    private final PurchasePrices prices;
 
     ReversalService(StockLedger ledger, StockTransactionRepository transactions, StockBookingRepository bookings,
-            BookingHeads heads, StockViews views) {
+            BookingHeads heads, StockViews views, PurchasePrices prices) {
         this.ledger = ledger;
         this.transactions = transactions;
         this.bookings = bookings;
         this.heads = heads;
         this.views = views;
+        this.prices = prices;
     }
 
     /**
@@ -64,9 +68,13 @@ public class ReversalService {
         }
         List<StockBooking> rows = bookings.findByTransaction(transactionId);
         requireReversible(original, rows, entryIds);
-        return views.booking(UniqueViolations.translate(
+        BookedTransaction booked = UniqueViolations.translate(
                 () -> ledger.book(reversal, rows.stream().map(ReversalService::undone).toList()),
-                ONCE_CONSTRAINT, () -> new ConflictException(ErrorCodes.ALREADY_REVERSED)));
+                ONCE_CONSTRAINT, () -> new ConflictException(ErrorCodes.ALREADY_REVERSED));
+        if (original.getBookingType() == BookingType.PURCHASE) {
+            prices.withdraw(transactionId); // FM-PR-2
+        }
+        return views.booking(booked);
     }
 
     private void requireReversible(StockTransaction original, List<StockBooking> rows, Set<Long> entryIds) {

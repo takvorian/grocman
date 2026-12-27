@@ -39,7 +39,8 @@ import org.springframework.stereotype.Component;
  * FM-BK-12, FM-CH-1, FM-CT-2) and converts the amounts (FM-U-5). The preview shows the same plan, so it never promises
  * anything else than the booking does. The number of queries does not depend on the number of lines.
  *
- * <p>Place for a later rule: a price proposal (FM-PR-5) belongs where {@link #plan} takes over the price.
+ * <p>A price is never filled in: the preview of a purchase only shows a proposal beside the line
+ * ({@link PurchaseLinePrices}).
  */
 @Component
 class PurchasePlanner {

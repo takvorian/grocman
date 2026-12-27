@@ -4,7 +4,7 @@ import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.security.domain.RequiresPermission;
 import de.tiktak.grocman.stock.domain.BookingAnswer;
 import de.tiktak.grocman.stock.domain.BookingRequests;
-import de.tiktak.grocman.stock.domain.CorrectionDraft;
+import de.tiktak.grocman.stock.domain.BookingSource;
 import de.tiktak.grocman.stock.domain.CorrectionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -54,7 +54,7 @@ public class CorrectionController {
                     + "twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, "
                     + "CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was "
                     + "found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, "
-                    + "PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 "
+                    + "PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. " + StockApi.NAMES_RULE + "422 "
                     + "STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these: the entry is used up; reverse "
                     + "the booking that closed it, or enter the stock as found. With preview=true the answer has only "
                     + "preview, and the same is refused with three exceptions: a missing confirmNotFreezable (shown as "
@@ -73,8 +73,9 @@ public class CorrectionController {
             @RequestHeader(name = StockApi.IDEMPOTENCY_KEY, required = false) @Nullable String idempotencyKey,
             @Parameter(description = StockApi.CLIENT_RULE)
             @RequestHeader(name = BookingSources.CLIENT_HEADER, required = false) @Nullable String client) {
-        CorrectionDraft draft = mapper.toDraft(request, sources.of(client));
-        return preview ? BookingAnswer.of(mapper.toResponse(corrections.preview(draft)))
-                : requests.once(idempotencyKey, PATH, request, () -> mapper.toResponse(corrections.book(draft)));
+        BookingSource source = sources.of(client);
+        return preview ? BookingAnswer.of(mapper.toResponse(corrections.preview(mapper.toDraft(request, source))))
+                : requests.once(idempotencyKey, PATH, request,
+                        () -> mapper.toResponse(corrections.book(mapper.toDraft(request, source))));
     }
 }

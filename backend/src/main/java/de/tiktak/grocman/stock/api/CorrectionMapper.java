@@ -14,14 +14,21 @@ import org.springframework.stereotype.Component;
 public class CorrectionMapper {
 
     private final StockMapper stock;
+    private final LineNames names;
 
-    public CorrectionMapper(StockMapper stock) {
+    public CorrectionMapper(StockMapper stock, LineNames names) {
         this.stock = stock;
+        this.names = names;
     }
 
+    /**
+     * Finds the records the lines name (API-SCRIPT-2); in the transaction of a booking before its locks.
+     *
+     * @throws de.tiktak.grocman.common.error.BusinessRuleException 422 {@code NAME_NOT_RESOLVED}
+     */
     public CorrectionDraft toDraft(CorrectionRequest request, BookingSource source) {
         return new CorrectionDraft(new BookingHead(request.keyId(), request.occurredAt(), request.note(), source),
-                CorrectionLines.toDraft(request.lines()), !Boolean.FALSE.equals(request.useDefaults()));
+                CorrectionLines.toDraft(request.lines(), names), !Boolean.FALSE.equals(request.useDefaults()));
     }
 
     public CorrectionResponse toResponse(BookingView booking) {

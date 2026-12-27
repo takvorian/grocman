@@ -19,6 +19,12 @@ final class StockApi {
             + "token is API; a web session is always WEB.";
     static final String CONFLICT_RULE = " 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted "
             + "meanwhile.";
+    // Names in purchases and found stock (API-SCRIPT-2).
+    static final String NAME_RULE = "For scripts: the name of an active record, compared without case and accents; "
+            + "beside its id it is NOT_APPLICABLE. Replaces ";
+    static final String NAMES_RULE = "422 NAME_NOT_RESOLVED, judged before the records are looked at, when a name "
+            + "does not name exactly one active record: NAME_UNKNOWN, NAME_AMBIGUOUS or REFERENCE_INACTIVE on each such name "
+            + "and what it may have meant in candidates. ";
     // Withdrawals, opening, transfer, split and purchase (FM-BK-7 to FM-BK-13).
     static final String FREEZER_RULE = "true: the product goes into a freezer although it is not freezable. Without it "
             + "such a booking is refused with NOT_FREEZABLE on this property (FM-BK-12); a preview shows notFreezable. "
