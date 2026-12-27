@@ -1,6 +1,7 @@
 package de.tiktak.grocman.masterdata.persistence;
 
 import de.tiktak.grocman.masterdata.domain.ProductTransition;
+import de.tiktak.grocman.masterdata.domain.StateAction;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import java.util.Collection;
 import java.util.List;
@@ -32,6 +33,12 @@ public interface ProductTransitionRepository extends JpaRepository<ProductTransi
             + "and t.fromStateKey = :fromStateKey")
     List<ProductTransition> findByOrigin(@Param("productIds") Collection<Long> productIds,
             @Param("actionId") long actionId, @Param("fromStateKey") long fromStateKey);
+
+    /** What can be done with the products, by the state it starts from; without inactive actions (FM-ST-3). */
+    @Query("select new de.tiktak.grocman.masterdata.domain.StateAction(t.product.id, t.fromState.id, a.id, a.name, "
+            + "a.icon) from ProductTransition t join t.action a where t.product.id in :productIds and a.active = true "
+            + "order by a.normalizedName, t.id")
+    List<StateAction> findActiveActions(@Param("productIds") Collection<Long> productIds);
 
     /** Transitions per action. */
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(t.action.id, count(t)) from ProductTransition t "

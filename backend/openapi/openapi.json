@@ -2649,6 +2649,27 @@
         "required" : [ "colorScheme", "displayName", "id", "mustChangePassword", "permissions", "roles", "username", "version" ],
         "type" : "object"
       },
+      "MinimumStockResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "available" : {
+            "description" : "What counts towards it, whatever the filter: all states and the stock of child products, also past a best-before date; without entries past their use-by date (discard) and without opened entries if the product says so.",
+            "type" : "number"
+          },
+          "incomplete" : {
+            "description" : "There is stock of a child product that does not convert into the stock unit and is not counted.",
+            "type" : "boolean"
+          },
+          "missing" : {
+            "description" : "0 when there is enough.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "amount", "available", "incomplete", "missing" ],
+        "type" : "object"
+      },
       "NutritionOfAmountResponse" : {
         "properties" : {
           "amount" : {
@@ -3385,6 +3406,30 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/StockEntryResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "page", "size", "totalElements" ],
+        "type" : "object"
+      },
+      "PageResponseStockedEntryResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StockedEntryResponse"
             },
             "type" : "array"
           },
@@ -5834,6 +5879,36 @@
         "required" : [ "lines" ],
         "type" : "object"
       },
+      "StateActionResponse" : {
+        "properties" : {
+          "icon" : {
+            "enum" : [ "COOK", "BAKE", "FRY", "GRILL", "STEAM", "BLANCH", "FREEZE", "THAW", "SOAK", "CUT", "PEEL", "GRATE", "MIX", "PORTION", "MARINATE", "PICKLE", "FERMENT", "DRY", "OPEN", "OTHER" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "icon", "id", "name" ],
+        "type" : "object"
+      },
+      "StateAmountResponse" : {
+        "properties" : {
+          "state" : {
+            "$ref" : "#/components/schemas/StockStateRef",
+            "description" : "Absent: fresh."
+          },
+          "stockAmount" : {
+            "$ref" : "#/components/schemas/StockAmountResponse"
+          }
+        },
+        "required" : [ "stockAmount" ],
+        "type" : "object"
+      },
       "StateCreateRequest" : {
         "properties" : {
           "active" : {
@@ -5936,6 +6011,21 @@
           }
         },
         "required" : [ "actions", "stockEntries", "total", "transitions" ],
+        "type" : "object"
+      },
+      "StatusCountResponse" : {
+        "properties" : {
+          "count" : {
+            "description" : "Products for BELOW_MIN and OUT_OF_STOCK, entries for the others. Dishes are never BELOW_MIN or OUT_OF_STOCK.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "EXPIRED", "EXPIRING", "TO_CHILL", "OPENED", "BELOW_MIN", "OUT_OF_STOCK" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "count", "status" ],
         "type" : "object"
       },
       "StockAmountResponse" : {
@@ -6159,6 +6249,119 @@
         "required" : [ "createdAt", "id", "location", "opened", "product", "stockAmount", "version" ],
         "type" : "object"
       },
+      "StockOverviewResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StockOverviewRowResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "statusCounts" : {
+            "description" : "Every status once, for the other filters: as if no status were chosen.",
+            "items" : {
+              "$ref" : "#/components/schemas/StatusCountResponse"
+            },
+            "type" : "array"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/TotalsResponse"
+          }
+        },
+        "required" : [ "content", "page", "size", "statusCounts", "totalElements", "totals" ],
+        "type" : "object"
+      },
+      "StockOverviewRowResponse" : {
+        "properties" : {
+          "active" : {
+            "description" : "false: the product is no longer used.",
+            "type" : "boolean"
+          },
+          "amountsByState" : {
+            "description" : "stockAmount by state, fresh first.",
+            "items" : {
+              "$ref" : "#/components/schemas/StateAmountResponse"
+            },
+            "type" : "array"
+          },
+          "chillFrom" : {
+            "description" : "The earliest of the entries of this row that lie in a location of type NORMAL.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "dueDate" : {
+            "description" : "The earliest of the entries of this row; absent: none expires.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "entries" : {
+            "description" : "By due date. With grouped=false exactly one; empty: there is nothing of the product.",
+            "items" : {
+              "$ref" : "#/components/schemas/StockedEntryResponse"
+            },
+            "type" : "array"
+          },
+          "kind" : {
+            "enum" : [ "FOOD", "DISH" ],
+            "type" : "string"
+          },
+          "minimumStock" : {
+            "$ref" : "#/components/schemas/MinimumStockResponse",
+            "description" : "Absent: no minimum stock, as always for a dish."
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "productGroup" : {
+            "$ref" : "#/components/schemas/Ref"
+          },
+          "statuses" : {
+            "description" : "Those of the product (BELOW_MIN, OUT_OF_STOCK) and of the entries of this row.",
+            "items" : {
+              "enum" : [ "EXPIRED", "EXPIRING", "TO_CHILL", "OPENED", "BELOW_MIN", "OUT_OF_STOCK" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "stockAmount" : {
+            "$ref" : "#/components/schemas/StockAmountResponse",
+            "description" : "Of the entries of this row, in all states. The second amount is this sum converted as a whole: in packages of the barcode if all entries have the same one, else as the product converts it. It need not be the sum of the second amounts of the entries, whose packages may differ."
+          },
+          "stockTracked" : {
+            "description" : "false: no stock is kept of the product any more; it takes no new stock.",
+            "type" : "boolean"
+          },
+          "tags" : {
+            "description" : "The tags of the product.",
+            "items" : {
+              "$ref" : "#/components/schemas/BookingKeyRef"
+            },
+            "type" : "array"
+          },
+          "totalAmount" : {
+            "$ref" : "#/components/schemas/StockAmountResponse",
+            "description" : "Everything there is of the product, whatever the filter."
+          },
+          "value" : {
+            "description" : "What the entries of this row are worth, added up and rounded once to 4 places.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "active", "amountsByState", "entries", "kind", "product", "statuses", "stockAmount", "stockTracked", "tags", "totalAmount", "value" ],
+        "type" : "object"
+      },
       "StockStateRef" : {
         "properties" : {
           "color" : {
@@ -6173,6 +6376,32 @@
           }
         },
         "required" : [ "color", "id", "name" ],
+        "type" : "object"
+      },
+      "StockSummaryResponse" : {
+        "properties" : {
+          "belowMinimum" : {
+            "description" : "Products.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expired" : {
+            "description" : "Entries.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expiring" : {
+            "description" : "Entries; none that has expired.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "toChill" : {
+            "description" : "Entries.",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "belowMinimum", "expired", "expiring", "toChill" ],
         "type" : "object"
       },
       "StockTransactionResponse" : {
@@ -6239,6 +6468,52 @@
           }
         },
         "required" : [ "createdAt", "id", "occurredAt", "rows", "source", "type" ],
+        "type" : "object"
+      },
+      "StockedEntryResponse" : {
+        "properties" : {
+          "discard" : {
+            "description" : "Past its use-by date: to be thrown away, not usable.",
+            "type" : "boolean"
+          },
+          "dueType" : {
+            "description" : "What the due date means.",
+            "enum" : [ "BEST_BEFORE", "USE_BY" ],
+            "type" : "string"
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/StockEntryResponse"
+          },
+          "kind" : {
+            "description" : "Of the product: FOOD or DISH.",
+            "enum" : [ "FOOD", "DISH" ],
+            "type" : "string"
+          },
+          "locationType" : {
+            "enum" : [ "NORMAL", "COOLING", "FREEZER" ],
+            "type" : "string"
+          },
+          "stateActions" : {
+            "description" : "The actions maintained for the product and the present state of the entry; empty: its state cannot be changed.",
+            "items" : {
+              "$ref" : "#/components/schemas/StateActionResponse"
+            },
+            "type" : "array"
+          },
+          "statuses" : {
+            "description" : "Computed for today in the time zone of the installation: EXPIRED, EXPIRING (never both), TO_CHILL, OPENED.",
+            "items" : {
+              "enum" : [ "EXPIRED", "EXPIRING", "TO_CHILL", "OPENED", "BELOW_MIN", "OUT_OF_STOCK" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "stockValue" : {
+            "description" : "What it is worth, rounded once to 4 places: entry.value if it has a price, else by the last known price of the product, else 0.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "discard", "dueType", "entry", "kind", "locationType", "stateActions", "statuses", "stockValue" ],
         "type" : "object"
       },
       "StoreCreateRequest" : {
@@ -6691,6 +6966,25 @@
           }
         },
         "required" : [ "accessToken", "token", "user" ],
+        "type" : "object"
+      },
+      "TotalsResponse" : {
+        "properties" : {
+          "entries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "products" : {
+            "description" : "Different products, those without stock that are shown included.",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "value" : {
+            "description" : "Added up exactly, rounded once to 4 places.",
+            "type" : "number"
+          }
+        },
+        "required" : [ "entries", "products", "value" ],
         "type" : "object"
       },
       "TransferLineRequest" : {
@@ -15364,6 +15658,202 @@
         "x-required-permission" : "MASTERDATA_WRITE"
       }
     },
+    "/api/v1/stock" : {
+      "get" : {
+        "description" : "What is in stock, per product or per entry, with sums and counters. Without sort parameter by the name of the product, and the entries of one product by due date. A product with several entries is sorted by the first of its locations, its earliest dates and the sums of its entries; id is that of the product. Rows without a value of the sort property come last.",
+        "operationId" : "getStockOverview",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: product, productGroup, location, amount, dueDate, chillFrom, value, id.",
+          "example" : "product,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "x-sortable-fields" : [ "product", "productGroup", "location", "amount", "dueDate", "chillFrom", "value", "id" ]
+        }, {
+          "description" : "Part of the product's name, ignoring case and accents, taken literally; or one of its barcodes, complete.",
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "description" : "Part of the product's name, ignoring case and accents, taken literally; or one of its barcodes, complete.",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Only entries at this location.",
+          "in" : "query",
+          "name" : "locationId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only entries at this location.",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only entries at locations of this type.",
+          "in" : "query",
+          "name" : "locationType",
+          "required" : false,
+          "schema" : {
+            "description" : "Only entries at locations of this type.",
+            "enum" : [ "NORMAL", "COOLING", "FREEZER" ],
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "description" : "Only products of this product group.",
+          "in" : "query",
+          "name" : "productGroupId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only products of this product group.",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only entries in one of these states; repeatable.",
+          "in" : "query",
+          "name" : "stateId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only entries in one of these states; repeatable.",
+            "items" : {
+              "description" : "Only entries in one of these states; repeatable.",
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : [ "array", "null" ]
+          }
+        }, {
+          "description" : "true: only entries without a state (fresh), which is what recipes and consumption take unless a state is asked for; together with stateId entries without a state or in one of those states. false or absent: no restriction.",
+          "in" : "query",
+          "name" : "withoutState",
+          "required" : false,
+          "schema" : {
+            "description" : "true: only entries without a state (fresh), which is what recipes and consumption take unless a state is asked for; together with stateId entries without a state or in one of those states. false or absent: no restriction.",
+            "type" : [ "boolean", "null" ]
+          }
+        }, {
+          "description" : "Only entries bought at this store.",
+          "in" : "query",
+          "name" : "storeId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only entries bought at this store.",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "description" : "Only products with at least one of these tags; repeatable.",
+          "in" : "query",
+          "name" : "keyId",
+          "required" : false,
+          "schema" : {
+            "description" : "Only products with at least one of these tags; repeatable.",
+            "items" : {
+              "description" : "Only products with at least one of these tags; repeatable.",
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 100,
+            "minItems" : 0,
+            "type" : [ "array", "null" ]
+          }
+        }, {
+          "description" : "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (location, type, state, store).",
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "description" : "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (location, type, state, store).",
+            "items" : {
+              "description" : "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish never has one), and never together with a filter on entries (location, type, state, store).",
+              "enum" : [ "EXPIRED", "EXPIRING", "TO_CHILL", "OPENED", "BELOW_MIN", "OUT_OF_STOCK" ],
+              "type" : "string"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : [ "array", "null" ]
+          }
+        }, {
+          "description" : "true: one row per product with its entries; false: one row per entry, and one without entry for a product without stock.",
+          "in" : "query",
+          "name" : "grouped",
+          "required" : false,
+          "schema" : {
+            "default" : true,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockOverviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Stock overview",
+        "tags" : [ "stock-overview" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_READ",
+        "x-sortable-fields" : [ "product", "productGroup", "location", "amount", "dueDate", "chillFrom", "value", "id" ]
+      }
+    },
     "/api/v1/stock-entries" : {
       "get" : {
         "description" : "Without sort parameter by due date. Entries without a value of the sort property come last, such as those that never expire.",
@@ -16395,6 +16885,175 @@
         "x-required-permission" : "STOCK_BOOK"
       }
     },
+    "/api/v1/stock/expiring" : {
+      "get" : {
+        "description" : "Without sort parameter by due date. Rows without a value of the sort property come last.",
+        "operationId" : "listExpiringStock",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: dueDate, product, location.",
+          "example" : "dueDate,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "x-sortable-fields" : [ "dueDate", "product", "location" ]
+        }, {
+          "description" : "Entries whose due date is at most this many days ahead, for this answer also their status EXPIRING. Absent: the lead times of the settings, which differ for best-before and use-by dates.",
+          "in" : "query",
+          "name" : "days",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "maximum" : 36500,
+            "minimum" : 0,
+            "type" : [ "integer", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseStockedEntryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Expired and expiring stock entries",
+        "tags" : [ "stock-overview" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_READ",
+        "x-sortable-fields" : [ "dueDate", "product", "location" ]
+      }
+    },
+    "/api/v1/stock/leftovers" : {
+      "get" : {
+        "description" : "Entries with discard=true are past their use-by date: throw them away, never plan with them. Without sort parameter by due date. Rows without a value of the sort property come last.",
+        "operationId" : "listLeftovers",
+        "parameters" : [ {
+          "description" : "0-based page number.",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "description" : "0-based page number.",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "description" : "Page size.",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Sort order field,asc|desc; repeatable. Sortable by: dueDate, product, location.",
+          "example" : "dueDate,asc",
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "description" : "Sort order field,asc|desc; repeatable.",
+            "items" : {
+              "description" : "Sort order field,asc|desc; repeatable.",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "x-sortable-fields" : [ "dueDate", "product", "location" ]
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseStockedEntryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Stock entries in cooled locations, to be used up",
+        "tags" : [ "stock-overview" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_READ",
+        "x-sortable-fields" : [ "dueDate", "product", "location" ]
+      }
+    },
     "/api/v1/stock/openings" : {
       "post" : {
         "description" : "An opened part becomes an entry of its own. 400 names every violated rule: UNKNOWN_ID, REFERENCE_INACTIVE, UNIT_UNKNOWN, REQUIRED (amount without unit or the other way round), CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, NEVER_EXPIRES on dueDate, NOT_FREEZABLE on confirmNotFreezable. 422 STOCK_ENTRY_CLOSED (used up) and STOCK_AMOUNT_EXCEEDED (not that much left), with the fields in errors and, for STOCK_AMOUNT_EXCEEDED, the available amounts in shortages; also with preview=true. Besides, 422 STOCK_ENTRY_OPENED on stockEntryId. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile.",
@@ -16693,6 +17352,43 @@
         "tags" : [ "stock-bookings" ],
         "x-access" : "permission",
         "x-required-permission" : "STOCK_BOOK"
+      }
+    },
+    "/api/v1/stock/summary" : {
+      "get" : {
+        "description" : "The same numbers as statusCounts of the overview without filter.",
+        "operationId" : "getStockSummary",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "Counters of the start page about the stock",
+        "tags" : [ "stock-overview" ],
+        "x-access" : "permission",
+        "x-required-permission" : "STOCK_READ"
       }
     },
     "/api/v1/stock/transfers" : {
