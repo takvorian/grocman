@@ -234,8 +234,9 @@ class PurchasePricesIT {
         packs(barcode, 1, 2, DAY);
         JsonNode purchase = packs(barcode, 1, 3, LATER);
         JsonNode target = purchase.at("/entries/0");
-        JsonNode merge = stock.expect(stock.post(TransitionClient.MERGES, TransitionClient.merge(target,
-                packs(other, 1, 4, LATER).at("/entries/0")), newKey(), stock.user()), 200);
+        Map<String, Object> request = TransitionClient.merge(target, packs(other, 1, 4, LATER).at("/entries/0"));
+        request.put("targetEntryId", id(target));
+        JsonNode merge = stock.expect(stock.post(TransitionClient.MERGES, request, newKey(), stock.user()), 200);
         assertThat(target.get("productBarcodeId").asLong()).isEqualTo(id(barcode));
         assertThat(merge.at("/entries/0/id").asLong()).isEqualTo(id(target));
         assertThat(merge.at("/entries/0").has("productBarcodeId")).isFalse();
