@@ -79,7 +79,7 @@ class NotificationsAfterBookingsIT {
         bookAndAwaitRun(stock.product());
     }
 
-    /** Runs follow one another, so all before it have ended too. */
+    /** For a product never booked before. Runs follow one another, so all before it have ended too. */
     private Run bookAndAwaitRun(JsonNode product) throws Exception {
         buyToChill(product);
         Run next;
@@ -162,7 +162,8 @@ class NotificationsAfterBookingsIT {
                     id(product), "amount", 10, "unit", "g"))), StockClient.newKey(), stock.user()), 200);
         }
 
-        bookAndAwaitRun(product);
+        buyToChill(product);
+        bookAndAwaitRun(stock.product()); // the runs so far may all have been those of earlier bookings
 
         assertThat(fixture.of(product).stream().filter(Notification::isOpen)).hasSize(1);
     }
