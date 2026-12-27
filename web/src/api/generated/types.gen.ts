@@ -456,6 +456,10 @@ export type CorrectionLineRequest = {
      */
     locationId?: number;
     /**
+     * For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces locationId.
+     */
+    locationName?: string;
+    /**
      * Note of the new entry.
      */
     note?: string;
@@ -476,6 +480,10 @@ export type CorrectionLineRequest = {
      */
     productId?: number;
     /**
+     * Like the other names only for stock that was found. For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces productId.
+     */
+    productName?: string;
+    /**
      * Proposal: the day of the booking. Never in the future (DATE_IN_FUTURE).
      */
     purchasedOn?: string;
@@ -489,6 +497,10 @@ export type CorrectionLineRequest = {
     stockEntryId?: number;
     storeId?: number;
     /**
+     * For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces storeId.
+     */
+    storeName?: string;
+    /**
      * In grams. Proposal: the tare of the container type, else that of the product.
      */
     tareWeight?: number;
@@ -496,6 +508,10 @@ export type CorrectionLineRequest = {
      * Id (digits only) or abbreviation. Required beside amount with stockEntryId; for stock that was found the proposal is the purchase unit of the product, else its stock unit.
      */
     unit?: string;
+    /**
+     * For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces unit; the name or the abbreviation of a unit.
+     */
+    unitName?: string;
     /**
      * Required with stockEntryId: the version of the entry the user has seen. Another one is 409 CONCURRENT_MODIFICATION, so an outdated or repeated correction never counts twice.
      */
@@ -1220,6 +1236,28 @@ export type MeResponse = {
     version: number;
 };
 
+/**
+ * An active record a name may have meant.
+ */
+export type NameCandidate = {
+    id: number;
+    name: string;
+};
+
+/**
+ * The records a name of the request may have meant.
+ */
+export type NameCandidates = {
+    /**
+     * Path of the name, as in errors, e.g. lines[0].productName.
+     */
+    field: string;
+    /**
+     * For an ambiguous name every record with it, else active records with a similar name, the closest first, at most 10; empty when there is none.
+     */
+    records: Array<NameCandidate>;
+};
+
 export type NutritionOfAmountResponse = {
     amount: number;
     carbohydrates?: number;
@@ -1580,6 +1618,21 @@ export type PriceHistoryResponse = {
     unit: UnitRef;
 };
 
+export type PriceProposalResponse = {
+    /**
+     * The day of the price it is calculated from. Absent: the last price of the barcode.
+     */
+    date?: string;
+    /**
+     * Of the whole amount, like price.
+     */
+    price: number;
+    /**
+     * The store of that price; absent: unknown.
+     */
+    store?: Ref;
+};
+
 export type PriceStatisticsResponse = {
     /**
      * Last price less the first one of the period, rounded once like the mean; 0 for a single entry.
@@ -1642,6 +1695,10 @@ export type Problem = {
      * The records that stand in the way: for REVERSAL_BLOCKED the later stock transactions, oldest first.
      */
     blockedBy?: Array<BlockingRecord>;
+    /**
+     * What the names may have meant: for NAME_NOT_RESOLVED, one per name that names no active record or several.
+     */
+    candidates?: Array<NameCandidates>;
     /**
      * Stable error code, see ErrorCodes.
      */
@@ -1909,6 +1966,10 @@ export type ProductPriceResponse = {
      * What packAmount is in unit, converted when the package was recorded; a conversion changed later does not change it. pricePerUnit is packPrice divided by it. It has up to 10 decimal places, more than an amount of the stock, because prices are calculated from it: one piece of a pack of six is 0.1666666667 packs.
      */
     stockAmount: number;
+    /**
+     * The stock transaction of the purchase that recorded the price (source PURCHASE); its reversal deletes the entry.
+     */
+    stockTransactionId?: number;
     store?: PriceStoreRef;
     /**
      * The stock unit of the product when the price was recorded.
@@ -2126,25 +2187,40 @@ export type PurchaseLineRequest = {
      * Proposal: the default location of the product.
      */
     locationId?: number;
+    /**
+     * For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces locationId.
+     */
+    locationName?: string;
     note?: string;
     /**
      * Absent: false. Opened on the purchase date, without one on the day of the booking.
      */
     opened?: boolean;
     /**
-     * What the entered amount cost, not the price of one unit.
+     * What the entered amount cost, not the price of one unit. It goes into the price history (not for a dish, nor if the price per stock unit is too small or large to be stored). Without one the preview has a priceProposal; the booking takes no price by itself.
      */
     price?: number;
     /**
      * A barcode of the product: its package counts for the conversion of the amount.
      */
     productBarcodeId?: number;
-    productId: number;
+    /**
+     * Required, unless productName is given (NOT_NULL).
+     */
+    productId?: number;
+    /**
+     * For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces productId.
+     */
+    productName?: string;
     /**
      * Proposal: the day of the booking. Never in the future (DATE_IN_FUTURE).
      */
     purchasedOn?: string;
     storeId?: number;
+    /**
+     * For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces storeId.
+     */
+    storeName?: string;
     /**
      * In grams. Proposal: the tare of the container type, else that of the product.
      */
@@ -2153,6 +2229,10 @@ export type PurchaseLineRequest = {
      * Id (digits only) or abbreviation. Proposal: the purchase unit of the product, else its stock unit.
      */
     unit?: string;
+    /**
+     * For scripts: the name of an active record, compared without case and accents; beside its id it is NOT_APPLICABLE. Replaces unit; the name or the abbreviation of a unit.
+     */
+    unitName?: string;
 };
 
 export type PurchasePreviewLineResponse = {
@@ -2177,6 +2257,10 @@ export type PurchasePreviewLineResponse = {
      * Price of one stock unit, rounded for display.
      */
     pricePerUnit?: number;
+    /**
+     * Only for a line with an amount and no price, and not with useDefaults=false: what the amount probably costs (FM-PR-5). The first that is known: the last price of the product at the store of the line; for whole packages of the barcode its last price; the last price of the product at any store. A booking does not take it by itself: send it as price.
+     */
+    priceProposal?: PriceProposalResponse;
     product: Ref;
     productBarcodeId?: number;
     purchasedOn?: string;
