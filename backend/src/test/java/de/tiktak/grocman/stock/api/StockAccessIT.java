@@ -9,6 +9,8 @@ import static de.tiktak.grocman.stock.api.StockClient.newKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import de.tiktak.grocman.key.domain.BookingKeyService;
+import de.tiktak.grocman.key.domain.ShippedKey;
 import de.tiktak.grocman.masterdata.domain.UnitService;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -39,6 +41,8 @@ class StockAccessIT {
     private UnitService units;
     @Autowired
     private TestUsers users;
+    @Autowired
+    private BookingKeyService keys;
 
     private StockClient stock;
     private Map<String, Object> request;
@@ -141,6 +145,29 @@ class StockAccessIT {
                 .header("Idempotency-Key", newKey()).content(json.writeValueAsString(request));
         return stock.expect(mvc.perform(client == null ? purchase : purchase.header("X-Grocman-Client", client)),
                 200).get("transaction");
+    }
+
+    @Test // Q-SEC-5, FM-BK-16, FM-BK-18: corrections need the right to book, the journal one of its two
+    void correctionsAndJournal_followTheirPermissions() throws Exception {
+        long entry = id(stock.entryOf(stock.product(), 5, 1));
+        Map<String, Object> correction = body("keyId", keys.findShipped(ShippedKey.INVENTORY_REASON_FOUND)
+                .orElseThrow().id(), "lines", List.of(body("stockEntryId", entry, "version", 0, "amount", 4, "unit",
+                "g")));
+        for (String query : List.of("", "?preview=true")) {
+            stock.assertProblem(stock.post(CorrectionController.PATH + query, correction, newKey(),
+                    allBut(Permission.STOCK_BOOK)), 403, "FORBIDDEN");
+        }
+        stock.expect(stock.post(CorrectionController.PATH, correction, newKey(),
+                stock.userWith(Permission.STOCK_BOOK)), 200);
+
+        for (String path : List.of("?size=1", "/totals", "/users", "/export?productId=" + Long.MAX_VALUE)) {
+            stock.assertProblem(stock.getAs(TRANSACTIONS + path, allBut(Permission.STOCK_READ,
+                    Permission.JOURNAL_READ)), 403, "FORBIDDEN");
+            for (Permission either : List.of(Permission.STOCK_READ, Permission.JOURNAL_READ)) {
+                assertThat(stock.getAs(TRANSACTIONS + path, stock.userWith(either)).andReturn().getResponse()
+                        .getStatus()).as(path + " with " + either).isEqualTo(200);
+            }
+        }
     }
 
     @Test // Q-SEC-5, FM-BK-8, FM-BK-9: STOCK_BOOK is needed and enough, for the preview too
