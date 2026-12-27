@@ -174,14 +174,6 @@ type MissingStockStatus = Exclude<StatusCountResponse['status'], (typeof STOCK_S
 const everyStockStatusListed: [MissingStockStatus] extends [never] ? true : never = true;
 void everyStockStatusListed;
 
-/** FM-N: the events of notifications and of the settings about them; the type check fails when the contract changes. */
-const NOTIFICATION_TYPES = [
-  'TO_CHILL', 'EXPIRING', 'EXPIRED', 'BELOW_MIN', 'UNMAPPED_INGREDIENTS',
-] as const satisfies readonly NotificationResponse['type'][];
-type MissingNotificationType = Exclude<NotificationResponse['type'], (typeof NOTIFICATION_TYPES)[number]>;
-const everyNotificationTypeListed: [MissingNotificationType] extends [never] ? true : never = true;
-void everyNotificationTypeListed;
-
 /**
  * Q-I18N-8: enums whose labels the web app shows, with all their values. Enum values are never shown raw; the label key
  * is `common.enum.<EnumName>.<VALUE>`, built only by {@link enumKey}. The key-consistency test checks every key of
@@ -217,13 +209,20 @@ export const DECLARED_ENUMS = {
   LookupPart: LOOKUP_PARTS,
   /** `shopping.priceHistoryPeriod`. */
   PriceHistoryPeriod: ['SIX_MONTHS', 'ONE_YEAR', 'ALL'],
-  NotificationType: NOTIFICATION_TYPES,
+  /** The events of notifications (FM-N) and `user.unsubscribedNotifications`. */
+  NotificationType: ['TO_CHILL', 'EXPIRING', 'EXPIRED', 'BELOW_MIN', 'UNMAPPED_INGREDIENTS'],
   /** `notifications.toChillChannels` and the channels of the other events. */
   NotificationChannel: ['UI', 'EMAIL', 'APP'],
   /** `notifications.smtpSecurity`. */
   SmtpSecurity: ['NONE', 'STARTTLS', 'TLS'],
   StockStatus: STOCK_STATUSES,
 } as const satisfies Record<string, readonly string[]>;
+
+/** FM-N: the type check fails when the contract gains an event that is not listed above. */
+type MissingNotificationType = Exclude<NotificationResponse['type'],
+  (typeof DECLARED_ENUMS.NotificationType)[number]>;
+const everyNotificationTypeListed: [MissingNotificationType] extends [never] ? true : never = true;
+void everyNotificationTypeListed;
 
 export type DeclaredEnum = keyof typeof DECLARED_ENUMS;
 export type EnumValue<E extends DeclaredEnum> = (typeof DECLARED_ENUMS)[E][number];
