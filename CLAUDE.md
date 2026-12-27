@@ -998,6 +998,28 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   damaged codes again, with a fresh seed. Tests use `installFakeCamera()` (`test/scan/fakeCamera.ts`) and drawn codes
   (`test/scan/drawnCodes.ts`). The licence check understands SPDX expressions (`OR`, `AND`;
   `web/scripts/dependencyRules.mjs`): never add an exception for one package.
+- Stock pages and bookings (W03, W00.8): a page that shows stock calls `useStockBooking(reload)` from `@/shared/booking`
+  in its setup and opens bookings only through its `book(request)`: `reload` runs once for every change of the stock,
+  whoever made it, and `book` answers after it with the focus returned; never reload again after a booking. A `reload`
+  that rejects is reported once by the global handler, and `book` still answers what was booked. Whoever changes stock
+  without a booking dialog (an undone booking) calls `stockChanged()`. A booking dialog is registered in
+  `features/<feature>/bookingDialogs.ts` with `defineBookingDialogs` (one dialog per kind, checked by the types; found
+  by the shell by itself); it gets the read-only prop `request` (copy what is edited, field by field) and emits
+  `booked(result)`, `changed` (the stock may differ: a lost answer, a conflict; the dialog stays open) and `close`. A
+  request made while a dialog is open or loading is answered `undefined`: one booking dialog cannot open another. An
+  action is offered only if `isBookingAvailable(kind)` and the permission in `BOOKING_KINDS` allow it, with label and
+  pictogram (W00.9) from there; the names of bookings are `web.booking.*` (`web-booking_*.properties`). Tests register
+  dialogs with `withBookings` (`test/booking`). The stock page (`features/stock/StockView.vue`) shows amounts, second
+  units, statuses, counters and sums as the server sends them and computes none; the name of an entry for assistive
+  technology tells it apart by everything the page shows apart (`stockTexts.ts`).
+- More of the shared list (W03): rows below rows (`subRows`; they are not counted or exported), marks (`canMark`,
+  `list.marks`, slot `marks`; marks exist only for rows that are shown and only while the list is ready), buttons in
+  rows (`rowButtons`, each with an icon), a remembered choice of `arrangements` (with `count`: what the pager counts),
+  sums of the server (slot `summary`), a column's `wordInstead` (a word for a missing value, also in the export), a
+  filter's `offered`, `open` and `complete` (while it is `false`, chosen values that are not among the options stay,
+  also when the user changes the choice). Demo `src/test/demo/DemoNestedView.vue`. A button that shows only its icon has
+  an `aria-label` and `tooltip` (`UiTooltip`: shown under the mouse and at keyboard focus; the Escape that hides it is
+  used up, so a dialog around it stays), never a `title`.
 - Texts only screen readers hear go through `useAnnouncer()` and `<UiLiveRegion :announcer politeness>`; never add
   marks to repeat a text. A visible message that reports a state, not a failure, is
   `<UiMessage politeness="polite">`.
