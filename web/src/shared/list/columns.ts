@@ -26,6 +26,11 @@ export interface ListColumn<Row, S extends string = string> {
   labelArgs?: readonly TextArgument[];
   value: (row: Row) => CellValue;
   type?: ColumnType;
+  /**
+   * A word that stands in the row for a value there is none of ("chilled" in a column of dates), in the table and in the
+   * export; asked only for an empty value.
+   */
+  wordInstead?: (row: Row) => string | undefined;
   /** The server's sort field (`sort=<field>,asc`); without it the column cannot be sorted. */
   sortField?: S;
   /** `false`: always shown (the first column, which names the row). Default `true`. */
@@ -64,7 +69,7 @@ export interface CellFormat {
 export function cellText<Row>(column: ListColumn<Row>, row: Row, format: CellFormat): string {
   const value = column.value(row);
   if (value === null || value === undefined) {
-    return '';
+    return column.wordInstead?.(row) ?? '';
   }
   switch (columnType(column)) {
     case 'number':
