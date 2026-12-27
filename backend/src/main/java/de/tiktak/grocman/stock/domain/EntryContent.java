@@ -3,6 +3,7 @@ package de.tiktak.grocman.stock.domain;
 import de.tiktak.grocman.masterdata.domain.ContainerType;
 import de.tiktak.grocman.masterdata.domain.Location;
 import de.tiktak.grocman.masterdata.domain.State;
+import de.tiktak.grocman.masterdata.domain.Store;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.FetchType;
@@ -24,6 +25,9 @@ import org.jspecify.annotations.Nullable;
  * @param chillFrom day from which the entry must be chilled (FM-CH-1)
  * @param pricePerUnit price of one stock unit as a step of a calculation, see {@link EntryPrice}
  * @param tareWeight in grams (FM-CT-2)
+ * @param store where it was bought
+ * @param productBarcodeId the barcode it was bought with, information only; the database empties it when the barcode is
+ *     deleted. That happens with the product locked, so whoever writes an entry locks its product first
  */
 @Embeddable
 public record EntryContent(
@@ -39,7 +43,9 @@ public record EntryContent(
         @Nullable LocalDate frozenOn,
         @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "container_type_id")
         @Nullable ContainerType containerType,
-        @Column(precision = 15, scale = EntryContent.AMOUNT_SCALE) @Nullable BigDecimal tareWeight) {
+        @Column(precision = 15, scale = EntryContent.AMOUNT_SCALE) @Nullable BigDecimal tareWeight,
+        @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "store_id") @Nullable Store store,
+        @Nullable Long productBarcodeId) {
 
     /** Decimal places of amounts and weights ({@code DECIMAL(15,4)}). */
     static final int AMOUNT_SCALE = 4;
@@ -51,18 +57,28 @@ public record EntryContent(
         tareWeight = stored(tareWeight);
     }
 
+    /** Whether a calculated amount fits its column. */
+    static boolean isStorable(BigDecimal amount) {
+        return amount.precision() - amount.scale() <= AMOUNT_INTEGER_DIGITS;
+    }
+
     private static @Nullable BigDecimal stored(@Nullable BigDecimal value) {
         return value == null ? null : value.setScale(AMOUNT_SCALE, RoundingMode.UNNECESSARY);
     }
 
     EntryContent withAmount(BigDecimal newAmount) {
         return new EntryContent(newAmount, state, location, dueDate, chillFrom, purchasedOn, pricePerUnit, opened,
-                openedOn, frozenOn, containerType, tareWeight);
+                openedOn, frozenOn, containerType, tareWeight, store, productBarcodeId);
+    }
+
+    EntryContent withPricePerUnit(@Nullable BigDecimal newPrice) {
+        return new EntryContent(amount, state, location, dueDate, chillFrom, purchasedOn, newPrice, opened,
+                openedOn, frozenOn, containerType, tareWeight, store, productBarcodeId);
     }
 
     EntryContent withContainer(@Nullable ContainerType newType, @Nullable BigDecimal newTare) {
         return new EntryContent(amount, state, location, dueDate, chillFrom, purchasedOn, pricePerUnit, opened,
-                openedOn, frozenOn, newType, newTare);
+                openedOn, frozenOn, newType, newTare, store, productBarcodeId);
     }
 
     /**

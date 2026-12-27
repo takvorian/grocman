@@ -32,7 +32,13 @@ final class ChillDates {
      * changed due date moves it, and only where the rule counts from the due date.
      */
     static @Nullable LocalDate following(ShelfLife shelfLife, EntryContent before, @Nullable LocalDate dueDate) {
-        return shelfLife.chillMode() != ChillMode.DAYS_BEFORE_DUE || Objects.equals(before.dueDate(), dueDate)
-                ? before.chillFrom() : chillFrom(shelfLife, dueDate, before.purchasedOn());
+        return following(shelfLife, before.dueDate(), before.chillFrom(), before.purchasedOn(), dueDate);
+    }
+
+    /** The same for stock from several entries, with the dates it has without a change (FM-BK-14). */
+    static @Nullable LocalDate following(ShelfLife shelfLife, @Nullable LocalDate dueBefore,
+            @Nullable LocalDate chillBefore, @Nullable LocalDate purchasedOn, @Nullable LocalDate dueDate) {
+        return shelfLife.chillMode() != ChillMode.DAYS_BEFORE_DUE || Objects.equals(dueBefore, dueDate)
+                ? chillBefore : chillFrom(shelfLife, dueDate, purchasedOn);
     }
 }

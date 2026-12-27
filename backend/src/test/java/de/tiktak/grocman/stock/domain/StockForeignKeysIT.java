@@ -21,7 +21,8 @@ class StockForeignKeysIT {
 
     /** Products and entries are locked; a barcode belongs to its product; transactions are never deleted. */
     private static final Set<String> LOCKED = Set.of("fk_stock_entry_product", "fk_stock_entry_product_barcode",
-            "fk_stock_booking_product", "fk_stock_booking_stock_entry", "fk_stock_booking_transaction",
+            "fk_stock_booking_product", "fk_stock_booking_product_barcode_old", "fk_stock_booking_product_barcode_new",
+            "fk_stock_booking_stock_entry", "fk_stock_booking_transaction",
             "fk_stock_transaction_reverses", "fk_stock_transaction_reversed_by");
 
     @Autowired

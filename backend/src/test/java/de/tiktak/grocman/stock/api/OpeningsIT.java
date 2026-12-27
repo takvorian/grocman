@@ -211,6 +211,16 @@ class OpeningsIT {
         stock.assertProblem(client.refused(OPENINGS, at("stockEntryId", unopened)), 422, "STOCK_ENTRY_CLOSED");
     }
 
+    @Test // FM-BK-10, API-C-9: a unit that is wrong and an amount that is missing are both named
+    void unitWithoutAmount_isNamedTogetherWithWhatIsWrongAboutIt() throws Exception {
+        long entry = id(client.entry(stock.product()));
+
+        stock.assertViolations(client.refused(OPENINGS, at("stockEntryId", entry, "unit", "no such unit")),
+                "amount:REQUIRED", "unit:UNIT_UNKNOWN");
+        stock.assertViolations(client.refused(OPENINGS, at("stockEntryId", entry, "unit", client.inactiveUnit())),
+                "amount:REQUIRED", "unit:REFERENCE_INACTIVE");
+    }
+
     @Test // FM-BK-6, FM-BK-3: once, and blocked by what came later
     void repetition_booksOnce() throws Exception {
         JsonNode entry = client.entry(stock.product());

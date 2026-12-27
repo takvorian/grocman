@@ -39,3 +39,5 @@ databaseChangeLog:
       file: db/changelog/masterdata/006-prices.yaml
   - include:
       file: db/changelog/stock/001-stock.yaml
+  - include:
+      file: db/changelog/stock/006-origin.yaml

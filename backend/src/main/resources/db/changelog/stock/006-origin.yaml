@@ -1,0 +1,94 @@
+# Store and barcode belong to the content of an entry a booking can change: a merge empties what its entries do not
+# agree on (FM-BK-14), and a reversal restores it (FM-BK-3).
+databaseChangeLog:
+  - changeSet:
+      id: stock-006-1
+      author: grocman
+      comment: Store and barcode of the entry before and after a booking
+      changes:
+        - addColumn:
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: store_old_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_store_old
+                    references: store(id)
+              - column:
+                  name: store_new_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_stock_booking_store_new
+                    references: store(id)
+              - column:
+                  name: product_barcode_old_id
+                  type: BIGINT
+              - column:
+                  name: product_barcode_new_id
+                  type: BIGINT
+        # Information only, as in stock_entry: emptied when the barcode is deleted (FM-P-4).
+        - addForeignKeyConstraint:
+            constraintName: fk_stock_booking_product_barcode_old
+            baseTableName: stock_booking
+            baseColumnNames: product_barcode_old_id
+            referencedTableName: product_barcode
+            referencedColumnNames: id
+            onDelete: SET NULL
+        # Information only, as in stock_entry: emptied when the barcode is deleted (FM-P-4).
+        - addForeignKeyConstraint:
+            constraintName: fk_stock_booking_product_barcode_new
+            baseTableName: stock_booking
+            baseColumnNames: product_barcode_new_id
+            referencedTableName: product_barcode
+            referencedColumnNames: id
+            onDelete: SET NULL
+        - createIndex:
+            indexName: ix_stock_booking_store_old
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: store_old_id
+        - createIndex:
+            indexName: ix_stock_booking_store_new
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: store_new_id
+        - createIndex:
+            indexName: ix_stock_booking_product_barcode_old
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: product_barcode_old_id
+        - createIndex:
+            indexName: ix_stock_booking_product_barcode_new
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: product_barcode_new_id
+  - changeSet:
+      id: stock-006-2
+      author: grocman
+      comment: Rows booked before have what their entry has; until now no booking changed it
+      changes:
+        - update:
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: store_new_id
+                  valueComputed: (select e.store_id from stock_entry e where e.id = stock_booking.stock_entry_id)
+              - column:
+                  name: product_barcode_new_id
+                  valueComputed: (select e.product_barcode_id from stock_entry e where e.id = stock_booking.stock_entry_id)
+        # A row without an amount before created its entry from outside.
+        - update:
+            tableName: stock_booking
+            columns:
+              - column:
+                  name: store_old_id
+                  valueComputed: store_new_id
+              - column:
+                  name: product_barcode_old_id
+                  valueComputed: product_barcode_new_id
+            where: amount_old is not null

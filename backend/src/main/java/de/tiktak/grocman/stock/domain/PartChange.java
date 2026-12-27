@@ -56,7 +56,8 @@ record PartChange(String path, @Nullable Location location, @Nullable Boolean op
                 ChillDates.following(shelfLife, old, due), old.purchasedOn(), old.pricePerUnit(), open,
                 openedNow == null ? openedBefore : openedNow, passage.frozenOn(old.frozenOn(), rules.day()),
                 container == null ? old.containerType() : container.type(),
-                container == null ? old.tareWeight() : container.tareWeight());
+                container == null ? old.tareWeight() : container.tareWeight(), old.store(),
+                old.productBarcodeId());
     }
 
     private void check(Product product, EntryContent old, FreezerPassage passage, Rules rules,

@@ -57,6 +57,11 @@ public class StockConfig {
     }
 
     @Bean
+    RecordUseCounter bookingStoreUses(StockBookingRepository bookings) {
+        return RecordUseCounter.of(RecordUse.STORE_OTHER, bookings::countByStores);
+    }
+
+    @Bean
     RecordUseCounter bookingUnitUses(StockBookingRepository bookings) {
         return RecordUseCounter.of(RecordUse.UNIT_OTHER, bookings::countByUnits);
     }

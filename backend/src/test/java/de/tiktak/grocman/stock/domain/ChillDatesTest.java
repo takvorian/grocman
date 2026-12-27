@@ -39,7 +39,7 @@ class ChillDatesTest {
 
     private static EntryContent content(LocalDate dueDate, LocalDate chillFrom) {
         return new EntryContent(BigDecimal.ONE, null, mock(Location.class), dueDate, chillFrom, BOUGHT, null, false,
-                null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     @Test // FM-CH-1 to FM-CH-3: a changed due date moves it, a removed one clears it, one that stays leaves it alone

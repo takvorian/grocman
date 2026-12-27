@@ -81,7 +81,7 @@ class PurchasePlanner {
         List<LineAt> planned = new ArrayList<>();
         for (int index = 0; index < lines.size(); index++) {
             PurchaseDraft.Line line = lines.get(index);
-            String path = "lines[" + index + "].";
+            String path = FieldPaths.line(index);
             Product product = products.get(line.productId());
             if (isPurchasable(product, path, violations)) {
                 List<FieldViolation> found = new ArrayList<>();

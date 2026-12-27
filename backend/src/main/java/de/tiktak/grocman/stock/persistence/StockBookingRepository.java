@@ -15,7 +15,8 @@ public interface StockBookingRepository extends JpaRepository<StockBooking, Long
 
     /** The rows of a transaction in the order they were booked, with the records they show. */
     @EntityGraph(attributePaths = {"product", "unit", "enteredUnit", "before.state", "before.location",
-        "before.containerType", "after.state", "after.location", "after.containerType"})
+        "before.containerType", "before.store", "after.state", "after.location", "after.containerType",
+        "after.store"})
     @Query("select b from StockBooking b where b.transaction.id = :transactionId order by b.id")
     List<StockBooking> findByTransaction(@Param("transactionId") long transactionId);
 
@@ -53,4 +54,11 @@ public interface StockBookingRepository extends JpaRepository<StockBooking, Long
             + "and (b.before.containerType.id = c.id or b.after.containerType.id = c.id) "
             + "and (e.content.containerType.id is null or e.content.containerType.id <> c.id) group by c.id")
     List<UsageCount> countByContainerTypes(@Param("ids") Collection<Long> ids);
+
+    /** Rows per store, before or after the booking, whose entry has another one or none now; as container types. */
+    @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(s.id, count(b)) "
+            + "from Store s, StockBooking b join b.stockEntry e where s.id in :ids "
+            + "and (b.before.store.id = s.id or b.after.store.id = s.id) "
+            + "and (e.content.store.id is null or e.content.store.id <> s.id) group by s.id")
+    List<UsageCount> countByStores(@Param("ids") Collection<Long> ids);
 }

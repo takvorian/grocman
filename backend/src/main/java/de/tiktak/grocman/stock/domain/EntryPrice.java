@@ -2,6 +2,7 @@ package de.tiktak.grocman.stock.domain;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,6 +23,42 @@ final class EntryPrice {
     /** The price of one stock unit when {@code amount}, above 0, cost {@code price}. */
     static @Nullable BigDecimal perUnit(@Nullable BigDecimal price, BigDecimal amount) {
         return price == null ? null : price.divide(amount, SCALE, RoundingMode.HALF_UP);
+    }
+
+    /** An amount with the price of one stock unit of it. */
+    record Share(@Nullable BigDecimal pricePerUnit, BigDecimal amount) {
+    }
+
+    /**
+     * The price of one stock unit of a mixture (FM-BK-14): the sum of the values divided by the sum of the amounts,
+     * exact until the only rounding. {@code null} when a share has no price: nobody knows what the mixture cost, and the mean
+     * of the others would invent a price for it. A price of 0 is a price.
+     *
+     * @param shares at least one, with amounts above 0
+     */
+    static @Nullable BigDecimal mean(List<Share> shares) {
+        BigDecimal value = BigDecimal.ZERO;
+        BigDecimal amount = BigDecimal.ZERO;
+        for (Share share : shares) {
+            if (share.pricePerUnit() == null) {
+                return null;
+            }
+            value = value.add(share.pricePerUnit().multiply(share.amount()));
+            amount = amount.add(share.amount());
+        }
+        return perUnit(value, amount);
+    }
+
+    /**
+     * The price of one stock unit when {@code taken} becomes {@code result}, above 0, and the value stays (FM-ST-4).
+     * It may be too large to be stored ({@link #isStorable}).
+     */
+    static @Nullable BigDecimal ofResult(@Nullable BigDecimal pricePerUnit, BigDecimal taken, BigDecimal result) {
+        return pricePerUnit == null ? null : perUnit(pricePerUnit.multiply(taken), result);
+    }
+
+    static boolean isStorable(@Nullable BigDecimal pricePerUnit) {
+        return pricePerUnit == null || pricePerUnit.precision() - pricePerUnit.scale() <= PRECISION - SCALE;
     }
 
     /** What {@code amount} is worth; of a negative amount the negative value. */

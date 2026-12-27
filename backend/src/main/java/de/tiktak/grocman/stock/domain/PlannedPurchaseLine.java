@@ -38,8 +38,9 @@ record PlannedPurchaseLine(Product product, @Nullable ProductBarcode barcode, @N
     /** FM-BK-7: always an entry of its own. */
     EntryChange toChange() {
         EntryContent content = new EntryContent(stockAmount, null, location, dueDate, chillFrom, purchasedOn,
-                pricePerUnit(), openedOn != null, openedOn, frozenOn, containerType, tareWeight);
-        return new EntryChange.Create(new NewStockEntry(product, content, store,
-                barcode == null ? null : barcode.getId(), note, null), null, new EnteredAmount(amount, unit));
+                pricePerUnit(), openedOn != null, openedOn, frozenOn, containerType, tareWeight,
+                store, barcode == null ? null : barcode.getId());
+        return new EntryChange.Create(new NewStockEntry(product, content, note, null), null,
+                new EnteredAmount(amount, unit));
     }
 }
