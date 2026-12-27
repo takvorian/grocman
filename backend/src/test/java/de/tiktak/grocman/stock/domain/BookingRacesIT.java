@@ -19,6 +19,7 @@ import de.tiktak.grocman.key.domain.BookingType;
 import de.tiktak.grocman.key.domain.BookingTypeService;
 import de.tiktak.grocman.key.domain.KeyDraft;
 import de.tiktak.grocman.key.domain.KeyView;
+import de.tiktak.grocman.key.domain.ShippedKey;
 import de.tiktak.grocman.masterdata.domain.LocationService;
 import de.tiktak.grocman.masterdata.domain.ProductBarcodeService;
 import de.tiktak.grocman.masterdata.domain.ProductService;
@@ -69,6 +70,8 @@ class BookingRacesIT {
     private ReversalService reversals;
     @Autowired
     private PurchaseService purchases;
+    @Autowired
+    private CorrectionService corrections;
     @Autowired
     private ProductService products;
     @Autowired
@@ -364,5 +367,66 @@ class BookingRacesIT {
                         stock.unit(ShippedUnit.KILOGRAM)))), StockClient.MASTER).andReturn().getResponse()
                 .getStatus())));
         assertThat(status.get()).isEqualTo(422);
+    }
+
+    /** FM-BK-16: the entry of this test has {@code amount} g, as somebody saw who read it with this version. */
+    private void correct(String amount, long version) {
+        long reason = keys.findShipped(ShippedKey.INVENTORY_REASON_COUNT_CORRECTION).orElseThrow().id();
+        corrections.book(new CorrectionDraft(new BookingHead(reason, null, null, BookingSource.SYSTEM),
+                List.of(new CorrectionDraft.OfEntry(entry, version, new BigDecimal(amount), "g", null, false, null,
+                        false)), true));
+    }
+
+    @Test // FM-BK-16, Q-NF-2: the second correction was made for an amount that is no longer there
+    void twoCorrections_areNotBothBooked() throws Exception {
+        held.race(() -> correct("80", 0),
+                () -> assertRefused(() -> correct("90", 0), ErrorCodes.CONCURRENT_MODIFICATION));
+
+        assertAmount("80");
+        correct("90", stock.entry(entry).get("version").asLong());
+        assertAmount("90");
+    }
+
+    @Test // FM-BK-3, FM-BK-16, Q-NF-2: whichever comes first refuses the other
+    void correctionAndReversalOfThePurchase_excludeEachOther() throws Exception {
+        held.race(() -> correct("80", 0),
+                () -> assertRefused(() -> reversals.reverse(purchase, HEAD), ErrorCodes.REVERSAL_BLOCKED));
+        assertAmount("80");
+
+        JsonNode other = stock.purchase("productId", id(stock.product()), "amount", 100, "unit", "g");
+        entry = id(other.get("entries").get(0));
+        held.race(() -> reversals.reverse(id(other.get("transaction")), HEAD),
+                () -> assertRefused(() -> correct("80", 0), ErrorCodes.STOCK_ENTRY_CLOSED));
+        assertAmount("0");
+    }
+
+    @Test // FM-BK-16, Q-NF-2: products of corrected and of found entries are locked at once, in the order of their ids
+    void correctionWaitingForAProduct_holdsNoOther() throws Exception {
+        JsonNode first = stock.product();
+        JsonNode second = stock.product();
+        long ofFirst = id(stock.entryOf(first, 1, 1));
+        long ofSecond = id(stock.entryOf(second, 1, 1));
+
+        whileItWaitsForTheFirst(first, second, () -> correctAndFind(ofFirst, second));
+        whileItWaitsForTheFirst(first, second, () -> correctAndFind(ofSecond, first));
+
+        for (long corrected : List.of(ofFirst, ofSecond)) {
+            assertThat(decimal(stock.entry(corrected).at("/stockAmount/amount"))).isEqualByComparingTo("10");
+        }
+    }
+
+    /** Would be a deadlock if {@code correction} had locked the second product before it waits for the first one. */
+    private void whileItWaitsForTheFirst(JsonNode first, JsonNode second, Runnable correction) throws Exception {
+        held.race(() -> {
+            references.lockProducts(List.of(id(first)));
+            whenWaitedFor(() -> references.lockProducts(List.of(id(second))));
+        }, correction);
+    }
+
+    private void correctAndFind(long corrected, JsonNode found) {
+        long reason = keys.findShipped(ShippedKey.INVENTORY_REASON_FOUND).orElseThrow().id();
+        corrections.book(new CorrectionDraft(new BookingHead(reason, null, null, BookingSource.SYSTEM), List.of(
+                new CorrectionDraft.OfEntry(corrected, 0, BigDecimal.TEN, "g", null, false, null, false),
+                new CorrectionDraft.Found(line(found, null), null)), true));
     }
 }

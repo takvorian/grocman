@@ -77,6 +77,25 @@ final class LedgerActions {
         });
     }
 
+    /** FM-BK-8, FM-BK-9: a part is consumed or spoils at a time and for a reason; no reference. */
+    long take(BookingType type, long entryId, String amount, Instant occurredAt, Long keyId) {
+        return inTransaction(() -> {
+            StockEntry entry = lock(entryId);
+            EntryContent content = entry.getContent();
+            return ledger.book(new TransactionDraft(type, keyId, occurredAt, BookingSource.SYSTEM, null, null, null),
+                    List.of(change(entry, content.withAmount(content.amount().subtract(new BigDecimal(amount))))))
+                    .transaction().getId();
+        });
+    }
+
+    /** What cooking yields: a new entry with the price of another one. */
+    long produce(long likeId, String amount) {
+        return inTransaction(() -> {
+            StockEntry like = lock(likeId);
+            return book(BookingType.PRODUCE, create(like, like.getContent().withAmount(new BigDecimal(amount))));
+        });
+    }
+
     /** FM-BK-10, FM-BK-11: opens and moves the entry, with every date changed. */
     long openAndMove(long entryId, long locationId) {
         return inTransaction(() -> {

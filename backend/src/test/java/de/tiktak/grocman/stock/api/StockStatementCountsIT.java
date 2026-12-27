@@ -209,6 +209,67 @@ class StockStatementCountsIT {
         });
     }
 
+    /** Corrected and found entries by turns, of different products, barcodes, locations, states and stores. */
+    private List<Map<String, Object>> corrections(int count) throws Exception {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        JsonNode entries = stock.purchaseLines(lines(count, 0)).get("entries");
+        for (Map<String, Object> found : lines(count, 0)) {
+            JsonNode entry = entries.get(lines.size() / 2);
+            lines.add(body("stockEntryId", id(entry), "version", entry.get("version"), "amount", 3, "unit",
+                    pack.get("abbreviation"), "dueDate", "2027-01-01"));
+            found.put("stateId", id(stock.state()));
+            lines.add(found);
+        }
+        return lines;
+    }
+
+    private long statementsOfCorrection(int count, boolean preview) throws Exception {
+        long reason = keys.findShipped(ShippedKey.INVENTORY_REASON_FOUND).orElseThrow().id();
+        Map<String, Object> correction = body("keyId", reason, "lines", corrections(count));
+        return statementsOf(() -> stock.expect(stock.post(CorrectionController.PATH + "?preview=" + preview,
+                correction, newKey(), stock.user()), 200));
+    }
+
+    @Test // Q-NF-1, FM-BK-16
+    void correction_loadsNothingPerLine() throws Exception {
+        assertNothingPerLine(count -> statementsOfCorrection(count, false));
+        assertThat(statementsOfCorrection(MANY, true)).isEqualTo(statementsOfCorrection(FEW, true));
+    }
+
+    @Test // Q-NF-1, FM-BK-18: products, units, states, locations, keys, users and reversals of a page read together
+    void journal_loadsNothingPerRow() throws Exception {
+        JsonNode location = stock.location();
+        for (Map<String, Object> line : lines(MANY + 1, id(location))) {
+            StockClient other = new StockClient(mvc, json, units, users);
+            JsonNode booked = other.purchaseLines(List.of(line));
+            other.expect(other.reverse(id(booked.get("transaction"))), 200);
+        }
+        String journal = StockClient.TRANSACTIONS + "?locationId=" + id(location) + "&reversed=true&size=";
+
+        assertThat(statementsOfJournal(journal, MANY)).isEqualTo(statementsOfJournal(journal, FEW));
+    }
+
+    @Test // Q-NF-1, W21.1: the names of all users are read together
+    void journalUsers_loadNothingPerUser() throws Exception {
+        long before = statementsOf(() -> stock.expect(stock.getAs(StockClient.TRANSACTIONS + "/users", stock.user()),
+                200));
+        for (int index = 0; index < 3; index++) {
+            StockClient other = new StockClient(mvc, json, units, users);
+            other.purchaseLines(lines(1, 0));
+        }
+
+        assertThat(statementsOf(() -> stock.expect(stock.getAs(StockClient.TRANSACTIONS + "/users", stock.user()),
+                200))).isEqualTo(before);
+    }
+
+    private long statementsOfJournal(String journal, int size) {
+        return statementsOf(() -> {
+            JsonNode page = stock.expect(stock.getAs(journal + size, stock.user()), 200).get("content");
+            assertThat(page).hasSize(size);
+            page.forEach(row -> assertThat(row.has("userName") && row.has("reversedAt")).isTrue());
+        });
+    }
+
     /** Consumes one gram more than all but the last of {@code entriesEach} entries of each product hold. */
     private Map<String, Object> consumptionOf(int count, int entriesEach) throws Exception {
         List<Map<String, Object>> consumed = new ArrayList<>();

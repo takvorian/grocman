@@ -4,6 +4,7 @@ import de.tiktak.grocman.masterdata.domain.ContainerType;
 import de.tiktak.grocman.masterdata.domain.Location;
 import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.masterdata.domain.ProductBarcode;
+import de.tiktak.grocman.masterdata.domain.State;
 import de.tiktak.grocman.masterdata.domain.Store;
 import de.tiktak.grocman.masterdata.domain.Unit;
 import java.math.BigDecimal;
@@ -37,7 +38,12 @@ record PlannedPurchaseLine(Product product, @Nullable ProductBarcode barcode, @N
 
     /** FM-BK-7: always an entry of its own. */
     EntryChange toChange() {
-        EntryContent content = new EntryContent(stockAmount, null, location, dueDate, chillFrom, purchasedOn,
+        return toChange(null);
+    }
+
+    /** Likewise in a state: only an entry that was found has one (FM-BK-16). */
+    EntryChange toChange(@Nullable State state) {
+        EntryContent content = new EntryContent(stockAmount, state, location, dueDate, chillFrom, purchasedOn,
                 pricePerUnit(), openedOn != null, openedOn, frozenOn, containerType, tareWeight);
         return new EntryChange.Create(new NewStockEntry(product, content, store,
                 barcode == null ? null : barcode.getId(), note, null), null, new EnteredAmount(amount, unit));
