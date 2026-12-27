@@ -1,5 +1,6 @@
 package de.tiktak.grocman.notification.domain;
 
+import de.tiktak.grocman.masterdata.domain.DueType;
 import de.tiktak.grocman.stock.domain.LowStock;
 import de.tiktak.grocman.stock.domain.StockEntryView;
 import java.math.BigDecimal;
@@ -60,17 +61,34 @@ class NotificationMailTexts {
     }
 
     private static MailText entry(NotificationView view, StockEntryView entry) {
+        MailText stock = MailText.of(TEXTS + "stock", name(entry), shown(entry.amount().amount()),
+                entry.amount().unit().abbreviation(), entry.location().name());
         LocalDate date = date(view);
-        String text = view.type() == NotificationType.TO_CHILL ? "toChill" : "due";
-        Object[] stock = {view.product().name(), shown(entry.amount().amount()), entry.amount().unit().abbreviation(),
-                entry.location().name()};
-        return date == null ? MailText.of(TEXTS + "stock", stock)
-                : MailText.of(TEXTS + text, stock[0], stock[1], stock[2], stock[3], date);
+        if (date == null) {
+            return stock;
+        }
+        if (view.type() != NotificationType.TO_CHILL) {
+            return MailText.of(TEXTS + (view.dueType() == DueType.USE_BY ? "useBy" : "bestBefore"), stock, date);
+        }
+        return view.chillLocation() == null ? MailText.of(TEXTS + "toChill", stock, date)
+                : MailText.of(TEXTS + "toChillAt", stock, date, view.chillLocation().name());
+    }
+
+    /** The product, with the state of the entry and whether it is opened in brackets. */
+    private static Object name(StockEntryView entry) {
+        String product = entry.product().name();
+        MailText opened = MailText.of(TEXTS + "opened");
+        if (entry.state() == null) {
+            return entry.opened() ? MailText.of(TEXTS + "described", product, opened) : product;
+        }
+        return entry.opened() ? MailText.of(TEXTS + "describedTwice", product, entry.state().name(), opened)
+                : MailText.of(TEXTS + "described", product, entry.state().name());
     }
 
     private static MailText lowStock(LowStock low) {
-        return MailText.of(TEXTS + "belowMinimum", low.product().name(), shown(low.minimum().available()),
+        MailText line = MailText.of(TEXTS + "belowMinimum", low.product().name(), shown(low.minimum().available()),
                 low.unit().abbreviation(), shown(low.minimum().amount()), shown(low.minimum().missing()));
+        return low.minimum().incomplete() ? MailText.of(TEXTS + "incomplete", line) : line;
     }
 
     /** Exact, but without the zeros with which it is stored. */

@@ -34,7 +34,8 @@ public interface NotificationRepository
 
     /** The products, and the location to chill their stock at: the consume location if it fits (FM-CH-4). */
     @Query("""
-            select new de.tiktak.grocman.notification.domain.NotifiedProduct(p.id, p.name, l.id, l.name)
+            select new de.tiktak.grocman.notification.domain.NotifiedProduct(p.id, p.name, p.shelfLife.dueType,
+                l.id, l.name)
             from Product p left join p.consumeLocation l on l.active = true and l.type = :cooling
             where p.id in :ids""")
     List<NotifiedProduct> findProducts(@Param("ids") Collection<Long> ids, @Param("cooling") LocationType cooling);

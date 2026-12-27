@@ -67,7 +67,7 @@ public class NotificationMail extends BaseEntity {
         return sentAt;
     }
 
-    /** Every attempt failed for now, and none can have arrived: its notifications may go into another mail. */
+    /** It is not tried again, and no attempt can have arrived: its notifications may go into another mail. */
     boolean isGivenUp() {
         return givenUp;
     }
@@ -84,9 +84,20 @@ public class NotificationMail extends BaseEntity {
     /** After an attempt that certainly did not arrive. */
     void tryAgainLater(Instant now) {
         if (attempts >= MAX_ATTEMPTS) {
-            givenUp = true;
+            giveUp();
             return;
         }
         nextAttemptAt = now.plus(FIRST_WAIT.multipliedBy((long) Math.pow(WAIT_FACTOR, attempts - 1.0)));
+    }
+
+    /** After an attempt cut short by the end of the application, which certainly did not arrive: it does not count. */
+    void takeBackAttempt(Instant now) {
+        attempts--;
+        nextAttemptAt = now;
+    }
+
+    void giveUp() {
+        givenUp = true;
+        nextAttemptAt = null;
     }
 }

@@ -3,20 +3,30 @@ package de.tiktak.grocman.notification.domain;
 import static de.tiktak.grocman.notification.domain.NotificationFixture.TODAY;
 import static de.tiktak.grocman.notification.domain.NotificationTestData.mailServer;
 import static de.tiktak.grocman.stock.api.StockClient.body;
+import static de.tiktak.grocman.stock.api.StockClient.id;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.icegreen.greenmail.util.GreenMail;
 import com.icegreen.greenmail.util.ServerSetup;
+import de.tiktak.grocman.masterdata.domain.Product;
+import de.tiktak.grocman.masterdata.persistence.ProductRepository;
 import de.tiktak.grocman.notification.persistence.NotificationMailRepository;
 import de.tiktak.grocman.notification.persistence.NotificationReadRepository;
 import de.tiktak.grocman.notification.persistence.NotificationRepository;
 import de.tiktak.grocman.security.domain.UserAdministrationService;
 import de.tiktak.grocman.security.persistence.UserAccountRepository;
+import de.tiktak.grocman.stock.api.DivisionClient;
 import de.tiktak.grocman.stock.api.StockClient;
-import de.tiktak.grocman.testsupport.IntegrationTest;
+import de.tiktak.grocman.stock.persistence.StockBookingRepository;
+import de.tiktak.grocman.stock.persistence.StockEntryRepository;
+import de.tiktak.grocman.stock.persistence.StockTransactionRepository;
 import de.tiktak.grocman.testsupport.MutableClockConfiguration;
+import de.tiktak.grocman.testsupport.TestDatabaseInitializer;
+import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.mail.Message;
 import jakarta.mail.internet.MimeMessage;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -28,17 +38,36 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
 import tools.jackson.databind.JsonNode;
 
-/** The mails about notifications (FM-N-2, FM-N-4, D56 h), sent to mail servers inside this JVM. */
-@IntegrationTest
-@Import({MutableClockConfiguration.class, NotificationTestData.class, NotificationFixture.class})
+/**
+ * The mails about notifications (FM-N-2, FM-N-4, D56 h), sent to mail servers inside this JVM. Before the daily mail
+ * all stock of the house is looked at, so these tests have a database of their own, emptied before each of them.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@ContextConfiguration(initializers = NotificationMailsIT.MailsDatabase.class)
+@Import({TestUsers.class, MutableClockConfiguration.class, NotificationTestData.class, NotificationFixture.class})
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationMailsIT {
+
+    /** The database of this test only. */
+    public static class MailsDatabase extends TestDatabaseInitializer {
+
+        public MailsDatabase() {
+            super("grocman_notification_mails");
+        }
+    }
 
     private static final String TIME_ZONE = "general.timeZone";
     private static final String DAILY_TIME = "notifications.dailyMailTime";
@@ -56,6 +85,14 @@ class NotificationMailsIT {
     @Autowired
     private NotificationMails mails;
     @Autowired
+    private NotificationRun run;
+    @Autowired
+    private NotificationMailQueue queue;
+    @Autowired
+    private NotificationMailTexts texts;
+    @Autowired
+    private MailService service;
+    @Autowired
     private NotificationRepository notifications;
     @Autowired
     private NotificationMailRepository mailRows;
@@ -67,6 +104,14 @@ class NotificationMailsIT {
     private UserAdministrationService administration;
     @Autowired
     private UserAccountRepository users;
+    @Autowired
+    private StockBookingRepository bookings;
+    @Autowired
+    private StockTransactionRepository transactions;
+    @Autowired
+    private StockEntryRepository entries;
+    @Autowired
+    private ProductRepository products;
 
     private StockClient stock;
     private GreenMail mailbox;
@@ -77,6 +122,7 @@ class NotificationMailsIT {
     void setUp() throws Exception {
         data.resetSettings();
         stock = fixture.stock();
+        emptyTheHouse();
         fixture.reset();
         mailbox = new GreenMail(new ServerSetup(0, "127.0.0.1", ServerSetup.PROTOCOL_SMTP));
         mailbox.start();
@@ -95,13 +141,23 @@ class NotificationMailsIT {
         fixture.reset();
     }
 
+    /** No stock, and no product that could lack some. */
+    private void emptyTheHouse() {
+        bookings.deleteAllInBatch();
+        transactions.deleteAllInBatch();
+        entries.deleteAllInBatch();
+        List<Product> all = products.findAll();
+        all.forEach(product -> product.setActive(false));
+        products.saveAll(all);
+    }
+
     private void change(Map<String, Object> settings) throws Exception {
         assertThat(data.change(settings).andReturn().getResponse().getStatus()).isEqualTo(200);
     }
 
     private void runAt(Instant time) {
         fixture.at(time);
-        mails.run();
+        mails.sendDue();
     }
 
     /** The mails received so far, by address, in no particular order. */
@@ -152,7 +208,7 @@ class NotificationMailsIT {
                 %1$s: 1 g, %2$s, to chill from Mar 9, 2026
 
                 Expired:
-                %1$s: 1 g, %2$s, due date Mar 10, 2026
+                %1$s: 1 g, %2$s, best before Mar 10, 2026
 
                 Below minimum stock:
                 %1$s: 1 g in stock, minimum stock 2.5 g, missing 1.5 g
@@ -165,7 +221,7 @@ class NotificationMailsIT {
                 %1$s: 1 g, %2$s, zu kühlen ab 09.03.2026
 
                 Abgelaufen:
-                %1$s: 1 g, %2$s, haltbar bis 10.03.2026
+                %1$s: 1 g, %2$s, mindestens haltbar bis 10.03.2026
 
                 Mindestbestand unterschritten:
                 %1$s: 1 g vorhanden, Mindestbestand 2,5 g, es fehlen 1,5 g
@@ -173,10 +229,76 @@ class NotificationMailsIT {
         assertThat(fixture.of(milk)).allMatch(one -> SEVEN.equals(one.getMailedAt()));
     }
 
+    @Test // FM-N-2, FM-ST-2, FM-CH-4: state, opened, where to chill it, and "use by" where the date means that
+    void lines_describeTheEntry() throws Exception {
+        JsonNode fridge = fixture.location("COOLING");
+        JsonNode meat = stock.product("dueType", "USE_BY", "consumeLocationId", id(fridge));
+        JsonNode cooked = fixture.changeState(fixture.buy(meat, 1, "dueDate", "2026-03-12", "chillFrom",
+                "2026-03-10"), Map.of());
+        fixture.book(DivisionClient.OPENINGS, body("stockEntryId", id(cooked)));
+        JsonNode opened = fixture.buy(stock.product(), 2, "dueDate", "2026-03-12", "opened", true);
+        JsonNode peeled = fixture.changeState(fixture.buy(stock.product(), 3, "dueDate", "2026-03-12"), Map.of());
+
+        runAt(SEVEN);
+
+        String place = cooked.at("/location/name").asString();
+        String name = cooked.at("/product/name").asString() + " (" + cooked.at("/state/name").asString();
+        assertThat(textTo("anna").lines()).contains(
+                "%s, opened): 1 g, %s, to chill from Mar 10, 2026, move to %s".formatted(name, place,
+                        fridge.get("name").asString()),
+                "%s, opened): 1 g, %s, use by Mar 12, 2026".formatted(name, place),
+                "%s (opened): 2 g, %s, best before Mar 12, 2026".formatted(opened.at("/product/name").asString(),
+                        opened.at("/location/name").asString()),
+                "%s (%s): 3 g, %s, best before Mar 12, 2026".formatted(peeled.at("/product/name").asString(),
+                        peeled.at("/state/name").asString(), peeled.at("/location/name").asString()));
+        assertThat(textTo("ben").lines()).contains(
+                "%s, geöffnet): 1 g, %s, zu kühlen ab 10.03.2026, umlagern nach %s".formatted(name, place,
+                        fridge.get("name").asString()),
+                "%s, geöffnet): 1 g, %s, zu verbrauchen bis 12.03.2026".formatted(name, place));
+    }
+
+    @Test // FM-N-2, FM-U-4: stock of a child product that does not convert is not counted, and the mail says so
+    void incompleteMinimum_isSaid() throws Exception {
+        change(Map.of("notifications.belowMinChannels", List.of("EMAIL")));
+        JsonNode parent = stock.product("minStockAmount", 10);
+        JsonNode packs = stock.packageUnit();
+        JsonNode child = stock.product("parentProductId", id(parent), "stockUnitId", id(packs));
+        stock.purchase("productId", id(child), "amount", 1, "unit", packs.get("abbreviation").asString());
+
+        runAt(SEVEN);
+
+        assertThat(textTo("anna")).contains(parent.get("name").asString() + ": 0 g in stock, minimum stock 10 g, "
+                + "missing 10 g. Stock of other products that counts here could not be converted");
+    }
+
+    @ParameterizedTest // FM-N-2, Q-NF-5: time and day are those of the installation, not of the JVM (Europe/Berlin)
+    @CsvSource({"07:00, 2026-03-11T10:59:59Z, 2026-03-11T11:00:00Z",
+        "20:30, 2026-03-12T00:29:59Z, 2026-03-12T00:30:00Z"})
+    void dailyTime_isThatOfTheInstallation(String time, Instant before, Instant due) throws Exception {
+        change(Map.of(TIME_ZONE, "America/New_York", DAILY_TIME, time));
+        expiring();
+
+        runAt(before);
+        assertThat(received()).isEmpty();
+        runAt(due);
+        assertThat(received()).hasSize(2);
+    }
+
+    @Test // FM-N-1, FM-N-2: shortly after midnight, before any hourly run, the mail knows that the day has changed
+    void dailyMail_saysWhatIsSoToday() throws Exception {
+        change(Map.of(DAILY_TIME, "00:01"));
+        fixture.at(SEVEN);
+        fixture.buy(stock.product(), 1, "dueDate", TODAY.toString());
+
+        runAt(Instant.parse("2026-03-11T23:01:00Z"));
+
+        assertThat(textTo("anna")).startsWith("Expired:").doesNotContain("Expiring soon");
+    }
+
     @Test // FM-N-2: at the set time, once a day, and the next day only what is new
     void collectedMail_isSentOnceADay() throws Exception {
         JsonNode first = expiring();
-        mails.run();
+        mails.sendDue();
         assertThat(received()).as("one second early").isEmpty();
 
         runAt(SEVEN);
@@ -220,7 +342,7 @@ class NotificationMailsIT {
         assertThat(received()).isEmpty();
 
         change(Map.of(DAILY_TIME, "06:30"));
-        mails.run();
+        mails.sendDue();
         assertThat(received()).hasSize(2);
 
         change(Map.of(DAILY_TIME, "18:00"));
@@ -236,7 +358,7 @@ class NotificationMailsIT {
         change(Map.of(DAILY_TIME, "02:30"));
         fixture.at(before);
         expiring(); // long expired in October, which is reported as well
-        mails.run();
+        mails.sendDue();
         assertThat(received()).isEmpty();
 
         runAt(due);
@@ -289,8 +411,8 @@ class NotificationMailsIT {
         expiring();
         assertThat(received()).as("no mail in the thread of the booking").isEmpty();
 
-        mails.run();
-        mails.run();
+        mails.sendDue();
+        mails.sendDue();
         assertThat(received()).hasSize(2);
         assertThat(mailTo("anna").getSubject()).isEqualTo("GrocMan: stock to chill now");
         assertThat(textTo("anna")).contains(product.get("name").asString()).doesNotContain("Expiring");
@@ -304,7 +426,7 @@ class NotificationMailsIT {
     @Test // FM-N-2: switched off, it waits for the collected mail
     void toChillNotAtOnce_waits() throws Exception {
         fixture.buyToChill(stock.product());
-        mails.run();
+        mails.sendDue();
         assertThat(received()).isEmpty();
     }
 
@@ -338,11 +460,89 @@ class NotificationMailsIT {
         assertThat(received()).hasSize(1);
     }
 
+    @Test // D56 h: a wrong password is nobody's fault but the installation's: once right, what is open is mailed
+    void failureOfTheInstallation_isMadeUpForByTheNextDailyMail() throws Exception {
+        JsonNode product = expiring();
+        try (SmtpTestServer server = new SmtpTestServer(null, false).reply("MAIL", "530 sign in first")) {
+            change(Map.of("notifications.smtpPort", server.port()));
+            runAt(SEVEN);
+            runAt(SEVEN.plus(HOUR));
+            assertThat(server.commands()).filteredOn(line -> line.startsWith("MAIL")).as("once each").hasSize(2);
+        }
+        change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
+        mails.sendDue();
+        assertThat(received()).as("not before the next daily mail").isEmpty();
+
+        runAt(SEVEN.plus(DAY));
+
+        assertThat(received()).hasSize(2);
+        assertThat(textTo("anna")).contains(product.get("name").asString());
+    }
+
+    @Test // FM-N-2: a mail of yesterday that still waits is dropped for the one of today, which says all that is open
+    void waitingMailOfYesterday_givesWayToThatOfToday() throws Exception {
+        JsonNode old = expiring();
+        try (SmtpTestServer server = new SmtpTestServer(null, false).reply("RCPT", "451 later")) {
+            change(Map.of("notifications.smtpPort", server.port()));
+            runAt(SEVEN);
+        }
+        change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
+        JsonNode recent = expiring();
+
+        runAt(SEVEN.plus(DAY));
+        runAt(SEVEN.plus(DAY).plus(HOUR));
+
+        assertThat(received()).containsExactlyInAnyOrder("anna@example.org", "ben@example.org");
+        assertThat(textTo("anna")).contains(old.get("name").asString(), recent.get("name").asString());
+    }
+
+    @ParameterizedTest // FM-N-2, D56 h: the application ends during the first mail; after the start nothing is missing
+    @CsvSource({"RCPT, 2", "., 1"})
+    void applicationEndingWhileSending_losesNoMail(String silentAt, int sentLater) throws Exception {
+        expiring();
+        fixture.at(SEVEN);
+        try (SmtpTestServer server = new SmtpTestServer(null, false).reply(silentAt, SmtpTestServer.SILENCE)) {
+            change(Map.of("notifications.smtpPort", server.port()));
+            try (NotificationMails ending = new NotificationMails(run, queue, texts, service)) {
+                ending.run();
+                server.awaitCommand(silentAt);
+            }
+            assertThat(attempts(server)).as("the second mail is not begun").isEqualTo(1);
+        }
+        change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
+
+        mails.sendDue();
+        runAt(SEVEN.plus(DAY));
+
+        assertThat(received()).as("without the one that may have arrived").hasSize(sentLater);
+        assertThat(mailRows.findAll()).extracting(NotificationMail::getAttempts).containsOnly(1);
+    }
+
+    @Test // FM-N-2: a server that is down is asked once in a round; the other mail counts no attempt and goes out next
+    void serverDown_costsTheOthersNoAttempt() throws Exception {
+        expiring();
+        change(Map.of("notifications.smtpPort", closedPort()));
+        runAt(SEVEN);
+        assertThat(mailRows.findAll()).extracting(NotificationMail::getAttempts).containsExactlyInAnyOrder(0, 1);
+
+        change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
+        mails.sendDue();
+        assertThat(received()).hasSize(1);
+        runAt(SEVEN.plus(HOUR));
+        assertThat(received()).containsExactlyInAnyOrder("anna@example.org", "ben@example.org");
+    }
+
+    private static int closedPort() throws Exception {
+        try (ServerSocket free = new ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))) {
+            return free.getLocalPort();
+        }
+    }
+
     private static long attempts(SmtpTestServer server) {
         return server.commands().stream().filter(command -> command.startsWith("RCPT")).count();
     }
 
-    @Test // D56 h: "to chill" at once that was given up is not tried anew every minute, only once more with the daily mail
+    @Test // D56 h: "to chill" at once that was given up is not tried every minute, only once more with the daily mail
     void givenUpMailAtOnce_waitsForTheDailyMail() throws Exception {
         change(body(AT_ONCE, true, RECIPIENTS, Long.toString(anna)));
         Instant start = SEVEN.minus(HOUR.multipliedBy(6));
@@ -360,7 +560,7 @@ class NotificationMailsIT {
         assertThat(received()).hasSize(1);
     }
 
-    @ParameterizedTest // D56 h: refused for good, or perhaps arrived: never sent again, not even with the next daily mail
+    @ParameterizedTest // D56 h: refused for good, or perhaps arrived: never sent again, not even with a daily mail
     @CsvSource({"RCPT, 550 unknown", ".," + SmtpTestServer.HANG_UP})
     void finalOrUnclearFailure_isNeverRepeated(String command, String reply) throws Exception {
         JsonNode product = expiring();
@@ -389,25 +589,41 @@ class NotificationMailsIT {
         runAt(SEVEN.plus(HOUR));
 
         assertThat(received()).containsExactly("anna@example.org");
+        assertThat(fixture.only(product).getMailedAt()).as("of the first mail").isEqualTo(SEVEN);
     }
 
     private static long deliveries(SmtpTestServer server) {
         return server.commands().stream().filter("DATA"::equals).count();
     }
 
-    @Test // FM-N-2: what is resolved between two attempts is not mailed any more
-    void resolvedBetweenAttempts_isNotSent() throws Exception {
-        JsonNode product = expiring();
+    @ParameterizedTest // FM-N-2: what is resolved between two attempts is not mailed any more
+    @EnumSource(BetweenAttempts.class)
+    void changedBetweenAttempts_isNotSent(BetweenAttempts change) throws Exception {
+        JsonNode product = stock.product();
+        JsonNode entry = fixture.buy(product, 1, "dueDate", TODAY.plusDays(3).toString());
+        change(body(RECIPIENTS, Long.toString(anna)));
         try (SmtpTestServer server = new SmtpTestServer(null, false).reply("RCPT", "451 later")) {
             change(Map.of("notifications.smtpPort", server.port()));
             runAt(SEVEN);
         }
         change(Map.of("notifications.smtpPort", mailbox.getSmtp().getPort()));
-        fixture.consume(product, 1);
+        switch (change) {
+            case RESOLVED_BUT_IN_STOCK -> fixture.correct(entry, "dueDate", TODAY.plusDays(300).toString());
+            case USED_UP_AHEAD_OF_ITS_RUN -> stock.expect(stock.post("/api/v1/stock/consumptions", body("lines",
+                    List.of(body("productId", id(product), "amount", 1, "unit", "g"))), StockClient.newKey(),
+                    stock.user()), 200);
+            case UNSUBSCRIBED -> data.changeOwn(anna, Map.of("user.unsubscribedNotifications", List.of("EXPIRING")));
+        }
+        assertThat(fixture.only(product).isOpen()).isEqualTo(change != BetweenAttempts.RESOLVED_BUT_IN_STOCK);
 
         runAt(SEVEN.plus(HOUR));
 
         assertThat(received()).isEmpty();
+        assertThat(mailRows.findAll()).extracting(NotificationMail::getAttempts).as("begun").containsExactly(2);
+    }
+
+    private enum BetweenAttempts {
+        RESOLVED_BUT_IN_STOCK, USED_UP_AHEAD_OF_ITS_RUN, UNSUBSCRIBED
     }
 
     @Test // FM-N-4: without mail server nothing is planned; once there is one, only what is open then is mailed
@@ -442,7 +658,7 @@ class NotificationMailsIT {
         assertThat(mailRows.findAll()).extracting(NotificationMail::getUserId).containsExactly(ben);
     }
 
-    @Test // FM-N: resolved ones go after 30 days with all that belongs to them; an open one stays, and is not mailed again
+    @Test // FM-N: resolved ones go after 30 days with all that belongs to them; an open one stays, not mailed again
     void cleanUp_removesWhatWasResolvedLongAgo() throws Exception {
         JsonNode resolved = expiring();
         JsonNode open = stock.product();
@@ -460,7 +676,7 @@ class NotificationMailsIT {
         assertThat(fixture.of(resolved)).isEmpty();
         assertThat(fixture.reported(open)).containsExactly("TO_CHILL");
         assertThat(mailRows.count()).as("they also tell that the open one was mailed").isEqualTo(2);
-        mails.run();
+        mails.sendDue();
         assertThat(received()).hasSize(2);
 
         fixture.consume(open, 100);

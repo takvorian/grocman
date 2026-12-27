@@ -3,8 +3,10 @@
 # - uk_notification_open_key: one open notification per event and stock entry or product. open_key is set exactly while
 #   the notification is open; NULLs are never equal to each other in a unique constraint, so any number of resolved
 #   ones may exist.
-# - Every reference deletes with the record it names (deleteCascade): a notification never keeps a product or a user from
-#   being deleted. Stock entries are closed, never deleted (FM-S-2).
+# - product_id and stock_entry_id have no foreign key, on purpose: the check of a foreign key locks the row it names
+#   (MariaDB and PostgreSQL), so a run would wait for bookings, block those of other products meanwhile and deadlock with
+#   them. A notification whose product is gone is resolved by the next run, shown nowhere and cleaned up like any other.
+# - All other references delete with the record they name (deleteCascade): what belongs to a user goes with the user.
 # - uk_notification_mail_user_day: at most one collected mail per user and day. uk_mailed_notification_user: a
 #   notification goes to a user with one mail only.
 databaseChangeLog:
@@ -55,18 +57,11 @@ databaseChangeLog:
               - column:
                   name: stock_entry_id
                   type: BIGINT
-                  constraints:
-                    foreignKeyName: fk_notification_stock_entry
-                    references: stock_entry(id)
-                    deleteCascade: true
               - column:
                   name: product_id
                   type: BIGINT
                   constraints:
                     nullable: false
-                    foreignKeyName: fk_notification_product
-                    references: product(id)
-                    deleteCascade: true
               - column:
                   name: open_key
                   type: VARCHAR(60)
@@ -80,12 +75,6 @@ databaseChangeLog:
             tableName: notification
             columnNames: open_key
             constraintName: uk_notification_open_key
-        - createIndex:
-            tableName: notification
-            indexName: ix_notification_stock_entry_id
-            columns:
-              - column:
-                  name: stock_entry_id
         - createIndex:
             tableName: notification
             indexName: ix_notification_product_id

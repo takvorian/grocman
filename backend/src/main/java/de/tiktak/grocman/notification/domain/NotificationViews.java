@@ -27,7 +27,7 @@ class NotificationViews {
         this.stock = stock;
     }
 
-    /** One view per notification, in their order; one whose product was deleted meanwhile is left out. */
+    /** One view per notification, in their order; one whose product or entry is gone is left out. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<NotificationView> of(Collection<Notification> shown) {
         if (shown.isEmpty()) {
@@ -41,6 +41,7 @@ class NotificationViews {
         boolean anyLow = shown.stream().anyMatch(one -> one.getType() == NotificationType.BELOW_MIN);
         Map<Long, LowStock> low = byId(anyLow ? stock.belowMinimum() : List.of(), one -> one.product().id());
         return shown.stream().filter(one -> products.containsKey(one.getProductId()))
+                .filter(one -> one.getStockEntryId() == null || entries.containsKey(one.getStockEntryId()))
                 .map(one -> view(one, products.get(one.getProductId()), entries, low)).toList();
     }
 
@@ -52,7 +53,8 @@ class NotificationViews {
             Map<Long, LowStock> low) {
         boolean toChill = one.getType() == NotificationType.TO_CHILL && one.isOpen();
         return new NotificationView(one.getId(), one.getType(), one.getCreatedAt(), one.getResolvedAt(),
-                product.ref(), one.getStockEntryId() == null ? null : entries.get(one.getStockEntryId()),
+                product.ref(), product.dueType(),
+                one.getStockEntryId() == null ? null : entries.get(one.getStockEntryId()),
                 one.getType() == NotificationType.BELOW_MIN ? low.get(product.id()) : null,
                 toChill ? product.chillLocation() : null);
     }

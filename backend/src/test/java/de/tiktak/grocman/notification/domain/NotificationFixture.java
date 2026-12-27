@@ -12,11 +12,13 @@ import de.tiktak.grocman.notification.persistence.NotificationMailRepository;
 import de.tiktak.grocman.notification.persistence.NotificationRepository;
 import de.tiktak.grocman.stock.api.DivisionClient;
 import de.tiktak.grocman.stock.api.StockClient;
+import de.tiktak.grocman.stock.api.TransitionClient;
 import de.tiktak.grocman.testsupport.MutableClock;
 import de.tiktak.grocman.testsupport.TestUsers;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +41,7 @@ public class NotificationFixture {
     private static final String CORRECTIONS = "/api/v1/stock/corrections";
     private static final String CONSUMPTIONS = "/api/v1/stock/consumptions";
 
+    private final DivisionClient division;
     private final StockClient stock;
     private final BookingKeyService keys;
     private final NotificationRepository notifications;
@@ -53,7 +56,8 @@ public class NotificationFixture {
             BookingKeyService keys, NotificationRepository notifications, NotificationMailRepository mails,
             NotificationGuardRepository guard, NotificationsAfterBookings afterBookings, NotificationRun run,
             MutableClock clock, TransactionOperations transactions) {
-        this.stock = new StockClient(mvc, json, units, users);
+        this.division = new DivisionClient(mvc, json, units, users);
+        this.stock = division.stock();
         this.keys = keys;
         this.notifications = notifications;
         this.mails = mails;
@@ -89,6 +93,10 @@ public class NotificationFixture {
 
     public void runAfterBookings() {
         afterBookings.runWaiting();
+    }
+
+    public static NotificationRead read(long notificationId, long userId) {
+        return new NotificationRead(notificationId, userId, NOW);
     }
 
     /** Everything ever reported about a product, the oldest first: its type, with "-" in front once resolved. */
@@ -146,6 +154,26 @@ public class NotificationFixture {
         line.putAll(body(changes));
         book(CORRECTIONS, body("keyId", keys.findShipped(ShippedKey.INVENTORY_REASON_COUNT_CORRECTION).orElseThrow()
                 .id(), "lines", List.of(line)));
+    }
+
+    /** Gives the entry, or a part of it, another state by a new transition of its product; returns what came out. */
+    public JsonNode changeState(JsonNode entry, Map<String, Object> amount, Object... transition) throws Exception {
+        TransitionClient transitions = new TransitionClient(division);
+        Map<String, Object> line = TransitionClient.line(entry, transitions.transition(entry.get("product"),
+                transition));
+        line.putAll(amount);
+        return book(TransitionClient.STATE_CHANGES, body("lines", List.of(line))).get("entries").valueStream()
+                .filter(one -> one.has("state")).findFirst().orElseThrow();
+    }
+
+    /** Pours the entries, as they are now, into the first one. */
+    public JsonNode merge(JsonNode... entries) throws Exception {
+        List<JsonNode> current = new ArrayList<>();
+        for (JsonNode entry : entries) {
+            current.add(stock.entry(id(entry)));
+        }
+        return book(TransitionClient.MERGES, body("entries", TransitionClient.merge(current.toArray(JsonNode[]::new))
+                .get("entries")));
     }
 
     public JsonNode book(String path, Map<String, Object> request) throws Exception {

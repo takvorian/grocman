@@ -24,4 +24,15 @@ public record MailResult(MailStatus status, @Nullable String address, boolean ma
     public boolean isTemporary() {
         return status.isTemporary();
     }
+
+    /** Whether every other mail would end the same way at the moment, after the same long wait. */
+    boolean isServerDown() {
+        return status == MailStatus.SERVER_UNREACHABLE || status == MailStatus.TIMEOUT;
+    }
+
+    /** Whether it failed because of this user; every other failure for good lies in the settings or at the server. */
+    boolean concernsRecipient() {
+        return status == MailStatus.USER_INACTIVE || status == MailStatus.ADDRESS_MISSING
+                || status == MailStatus.RECIPIENT_REFUSED;
+    }
 }

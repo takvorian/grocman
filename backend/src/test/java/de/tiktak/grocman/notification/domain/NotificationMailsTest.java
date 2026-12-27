@@ -1,13 +1,18 @@
 package de.tiktak.grocman.notification.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,19 +20,29 @@ import static org.mockito.Mockito.when;
 import de.tiktak.grocman.notification.domain.NotificationMailQueue.Attempt;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.springframework.dao.CannotAcquireLockException;
 
 /** What becomes of a mail when something fails that no mail server is to blame for (FM-N-2, D56 h). */
 class NotificationMailsTest {
 
+    private static final long WAIT_SECONDS = 30;
     private static final MailContent CONTENT = new MailContent(MailText.of("subject"), List.of());
 
     private final NotificationMailQueue queue = mock(NotificationMailQueue.class);
     private final NotificationMailTexts texts = mock(NotificationMailTexts.class);
     private final MailService service = mock(MailService.class);
-    private final NotificationMails mails = new NotificationMails(queue, texts, service);
+    private final NotificationRun run = mock(NotificationRun.class);
+    private final NotificationMails mails = new NotificationMails(run, queue, texts, service);
 
     @BeforeEach
     void setUp() {
@@ -39,11 +54,21 @@ class NotificationMailsTest {
         when(service.send(anyLong(), any())).thenReturn(new MailResult(MailStatus.SENT, "a@example.org", false));
     }
 
+    @AfterEach
+    void close() {
+        mails.close();
+        Thread.interrupted(); // set by some of the tests
+    }
+
+    private static MailResult failed(MailStatus status, boolean mayHaveArrived) {
+        return new MailResult(status, "a@example.org", mayHaveArrived);
+    }
+
     @Test // FM-N-4
     void withoutMailServer_nothingIsTouched() {
         when(service.isConfigured()).thenReturn(false);
 
-        mails.run();
+        mails.sendDue();
 
         verifyNoInteractions(queue);
     }
@@ -52,7 +77,7 @@ class NotificationMailsTest {
     void settingsRemovedMeanwhile_freeTheNotifications() {
         when(service.send(anyLong(), any())).thenReturn(new MailResult(MailStatus.NOT_CONFIGURED, null, false));
 
-        mails.run();
+        mails.sendDue();
 
         verify(queue).withdraw(1);
         verify(queue, never()).tryAgainLater(anyLong());
@@ -63,7 +88,7 @@ class NotificationMailsTest {
     void unreadableStock_isTriedAgain() {
         when(texts.of(any(), anyBoolean())).thenThrow(new CannotAcquireLockException("busy"));
 
-        mails.run();
+        mails.sendDue();
 
         verify(queue).tryAgainLater(1);
         verify(queue).tryAgainLater(2);
@@ -74,7 +99,7 @@ class NotificationMailsTest {
     void nothingLeftToSay_isNotSent() {
         when(texts.of(any(), anyBoolean())).thenReturn(Optional.empty());
 
-        mails.run();
+        mails.sendDue();
 
         verify(service, never()).send(anyLong(), any());
         verify(queue, never()).tryAgainLater(anyLong());
@@ -85,7 +110,7 @@ class NotificationMailsTest {
         when(service.send(anyLong(), any())).thenThrow(new IllegalStateException("defect"))
                 .thenReturn(new MailResult(MailStatus.SENT, "a@example.org", false));
 
-        mails.run();
+        mails.sendDue();
 
         verify(queue, never()).tryAgainLater(anyLong());
         verify(queue, never()).markSent(eq(1L), any());
@@ -94,9 +119,101 @@ class NotificationMailsTest {
 
     @Test // FM-N-2: the next run tries again
     void failedPlan_isOnlyLogged() {
-        doThrow(new CannotAcquireLockException("busy")).when(queue).plan();
+        doThrow(new CannotAcquireLockException("busy")).when(queue).plan(anyBoolean());
 
-        assertThatCode(mails::run).doesNotThrowAnyException();
+        assertThatCode(mails::sendDue).doesNotThrowAnyException();
         verify(service, never()).send(anyLong(), any());
+    }
+
+    @Test // FM-N-2: the schedule only hands over, and a round that is still at work is never joined by a second one
+    void rounds_runOneAtATimeInTheirOwnThread() throws Exception {
+        CompletableFuture<Thread> sender = new CompletableFuture<>();
+        CountDownLatch answer = new CountDownLatch(1);
+        when(service.send(anyLong(), any())).thenAnswer(_ -> {
+            sender.complete(Thread.currentThread());
+            answer.await();
+            return failed(MailStatus.SENT, true);
+        });
+
+        mails.run();
+        assertThat(sender.get(WAIT_SECONDS, TimeUnit.SECONDS)).isNotSameAs(Thread.currentThread());
+        mails.run();
+        mails.run();
+        answer.countDown();
+
+        verify(queue, timeout(WAIT_SECONDS * 1000)).markSent(eq(2L), any());
+        mails.close();
+        verify(service, times(1)).isConfigured();
+    }
+
+    @ParameterizedTest // FM-N-2: a server that is down is not asked again in this round; the others count no attempt
+    @CsvSource({"SERVER_UNREACHABLE, false", "TIMEOUT, false", "TIMEOUT, true"})
+    void serverDown_endsTheRound(MailStatus status, boolean mayHaveArrived) {
+        when(service.send(anyLong(), any())).thenReturn(failed(status, mayHaveArrived));
+
+        mails.sendDue();
+
+        verify(queue).begin(1);
+        verify(queue, never()).begin(2);
+        verify(queue, times(mayHaveArrived ? 0 : 1)).tryAgainLater(1);
+    }
+
+    @ParameterizedTest // D56 h: the settings or the server are to blame, not the user: free for the next daily mail
+    @EnumSource(value = MailStatus.class, names = {"ENCRYPTION_FAILED", "AUTHENTICATION_FAILED", "SENDER_REFUSED",
+        "NOT_SENT"})
+    void failureOfTheInstallation_givesUpTheMailOnly(MailStatus status) {
+        when(service.send(anyLong(), any())).thenReturn(failed(status, false));
+
+        mails.sendDue();
+
+        verify(queue).giveUp(1);
+        verify(queue).giveUp(2);
+        verify(queue, never()).tryAgainLater(anyLong());
+    }
+
+    @ParameterizedTest // D56 h: this user cannot be reached, or the mail may have arrived: as noted at the beginning
+    @CsvSource({"USER_INACTIVE, false", "ADDRESS_MISSING, false", "RECIPIENT_REFUSED, false", "NOT_SENT, true"})
+    void failureOfTheRecipientOrUnclear_isFinal(MailStatus status, boolean mayHaveArrived) {
+        when(service.send(anyLong(), any())).thenReturn(failed(status, mayHaveArrived));
+
+        mails.sendDue();
+
+        verify(queue, never()).giveUp(anyLong());
+        verify(queue, never()).tryAgainLater(anyLong());
+        verify(queue, never()).takeBackAttempt(anyLong());
+        verify(queue).begin(2);
+    }
+
+    @ParameterizedTest // FM-N-2, D56 h: the application ends during the first mail; the second is not begun
+    @CsvSource({"false, 1", "true, 0"})
+    void interruptedMail_isTakenBackUnlessItMayHaveArrived(boolean mayHaveArrived, int takenBack) {
+        when(service.send(anyLong(), any())).thenAnswer(_ -> {
+            Thread.currentThread().interrupt();
+            return failed(MailStatus.NOT_SENT, mayHaveArrived);
+        });
+        doAnswer(_ -> {
+            assertThat(Thread.currentThread().isInterrupted()).as("noting it is not disturbed").isFalse();
+            return null;
+        }).when(queue).takeBackAttempt(1);
+
+        mails.sendDue();
+
+        assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        verify(queue, times(takenBack)).takeBackAttempt(1);
+        verify(queue, never()).giveUp(anyLong());
+        verify(queue, never()).begin(2);
+    }
+
+    @Test // FM-N-1, FM-N-2: the daily mail says what is so now; every other round reads no stock
+    void dailyMail_isPrecededByAComparison() {
+        mails.sendDue();
+        verify(run, never()).compareAll();
+        verify(queue).plan(false);
+
+        when(queue.isCollectedMailDue()).thenReturn(true);
+        mails.sendDue();
+        InOrder order = inOrder(run, queue);
+        order.verify(run).compareAll();
+        order.verify(queue).plan(true);
     }
 }

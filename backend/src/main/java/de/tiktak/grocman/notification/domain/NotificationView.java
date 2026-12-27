@@ -1,5 +1,6 @@
 package de.tiktak.grocman.notification.domain;
 
+import de.tiktak.grocman.masterdata.domain.DueType;
 import de.tiktak.grocman.masterdata.domain.RecordRef;
 import de.tiktak.grocman.stock.domain.LowStock;
 import de.tiktak.grocman.stock.domain.StockEntryView;
@@ -9,12 +10,13 @@ import org.jspecify.annotations.Nullable;
 /**
  * A notification with what it is about, as that is now.
  *
+ * @param dueType what the due date of the product means
  * @param entry {@code null}: it is about the product as a whole
  * @param lowStock only for {@code BELOW_MIN}, and only while it is so
  * @param chillLocation only for {@code TO_CHILL} while it is open: where the quick action moves the entry (FM-CH-4);
  *     {@code null}: the user has to choose
  */
 public record NotificationView(long id, NotificationType type, Instant createdAt, @Nullable Instant resolvedAt,
-        RecordRef product, @Nullable StockEntryView entry, @Nullable LowStock lowStock,
+        RecordRef product, DueType dueType, @Nullable StockEntryView entry, @Nullable LowStock lowStock,
         @Nullable RecordRef chillLocation) {
 }

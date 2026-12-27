@@ -9,8 +9,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import de.tiktak.grocman.notification.domain.NotificationFixture;
 import de.tiktak.grocman.notification.domain.NotificationTestData;
+import de.tiktak.grocman.notification.persistence.NotificationReadRepository;
+import de.tiktak.grocman.security.domain.AuthenticatedUser;
 import de.tiktak.grocman.security.domain.Permission;
 import de.tiktak.grocman.stock.api.StockClient;
+import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
 import de.tiktak.grocman.testsupport.MutableClockConfiguration;
 import de.tiktak.grocman.testsupport.ParallelRequests;
@@ -19,6 +22,7 @@ import de.tiktak.grocman.testsupport.TestToken;
 import de.tiktak.grocman.testsupport.TestUsers;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +38,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 
 /** The notifications of the signed-in user (API-SYS, W00.5, FM-CH-4): the list and what has been read. */
@@ -52,6 +57,10 @@ class NotificationsIT {
     private NotificationTestData data;
     @Autowired
     private TestUsers users;
+    @Autowired
+    private NotificationReadRepository reads;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
@@ -96,7 +105,7 @@ class NotificationsIT {
 
     // --- content -----------------------------------------------------------------------------------------------
 
-    @Test // API-SYS, FM-CH-4: everything the quick action and the row need; the consume location cools, so it is offered
+    @Test // API-SYS, FM-CH-4: what the quick action and the row need; the consume location cools, so it is offered
     void toChill_namesTheEntryAndTheTargetLocation() throws Exception {
         JsonNode cooled = fixture.location("COOLING");
         JsonNode product = stock.product("consumeLocationId", id(cooled));
@@ -225,6 +234,29 @@ class NotificationsIT {
         assertThat(list(anna, "unread=true").get("totalElements").asInt()).isZero();
     }
 
+    @Test // API-SYS: forced: the second request finds nothing yet and then runs into the row of the first
+    void readWhileTheSameIsBeingWritten_succeeds() throws Exception {
+        AuthenticatedUser user = users.existing(Permission.STOCK_READ);
+        fixture.buyToChill(stock.product());
+        long id = ids(list(anna, "")).getFirst();
+        List<Integer> answers = new ArrayList<>();
+
+        HeldTransactions.defaultIsolation(transactionManager).race(
+                () -> reads.saveAndFlush(NotificationFixture.read(id, user.id())),
+                () -> answers.add(statusOfRead(id, user)));
+
+        assertThat(answers).containsExactly(204);
+        assertThat(reads.findReadIds(user.id(), List.of(id))).containsExactly(id);
+    }
+
+    private int statusOfRead(long id, AuthenticatedUser user) {
+        try {
+            return read(id, TestUsers.as(user)).andReturn().getResponse().getStatus();
+        } catch (Exception failed) {
+            throw new IllegalStateException(failed);
+        }
+    }
+
     @Test // API-SYS
     void unknownNotification_isNotFound() throws Exception {
         stock.assertProblem(stock.post(UNKNOWN, body(), null, anna), 404, "NOT_FOUND");
@@ -270,7 +302,9 @@ class NotificationsIT {
         stock.expect(stock.deleteMaster(StockClient.PRODUCTS, stock.master(StockClient.PRODUCTS + "/"
                 + id(product))), 204);
 
-        assertThat(ids(list(anna, "size=500&since=" + NOW))).doesNotContain(id);
+        JsonNode all = list(anna, "size=500&since=" + NOW);
+        assertThat(ids(all)).doesNotContain(id);
+        assertThat(all.get("totalElements").asInt()).as("nor is it counted").isEqualTo(ids(all).size());
     }
 
     @Test // Q-NF-1: a page of many needs as many statements as a page of few

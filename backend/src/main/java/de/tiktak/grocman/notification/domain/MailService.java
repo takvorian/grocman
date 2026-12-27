@@ -42,7 +42,9 @@ public class MailService {
     }
 
     /**
-     * Sends a mail and waits until the mail server has answered, at most 25 seconds.
+     * Sends a mail and waits until the mail server has answered, at most 25 seconds. When the waiting thread is
+     * interrupted, it ends at once with {@code NOT_SENT}, {@link MailResult#mayHaveArrived} as ever, and the thread
+     * stays interrupted.
      *
      * @throws IllegalStateException inside a transaction: its connection and its locks would wait for the mail server
      */

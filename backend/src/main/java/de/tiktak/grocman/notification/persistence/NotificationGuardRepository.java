@@ -15,6 +15,15 @@ public interface NotificationGuardRepository extends JpaRepository<NotificationG
 
     /** The one row, locked until the end of the transaction; the change log creates it. */
     default NotificationGuard lock() {
-        return findLocked().orElseThrow(() -> new IllegalStateException("The table notification_guard is empty"));
+        return findLocked().orElseThrow(NotificationGuardRepository::missing);
+    }
+
+    /** The one row as it is, without waiting for anybody. */
+    default NotificationGuard read() {
+        return findAll().stream().findFirst().orElseThrow(NotificationGuardRepository::missing);
+    }
+
+    private static IllegalStateException missing() {
+        return new IllegalStateException("The table notification_guard is empty");
     }
 }

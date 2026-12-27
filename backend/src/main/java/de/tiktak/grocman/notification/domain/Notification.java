@@ -10,8 +10,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * An event users are told about (FM-N-1): open as long as what it says is so, resolved afterwards. The same event later
- * is a notification of its own (FM-CH-3). The database deletes it with its product, so it never keeps one from being
- * deleted.
+ * is a notification of its own (FM-CH-3). It names product and stock entry without foreign key, so that writing it
+ * locks nothing a booking needs; the product may therefore be gone, and then nobody is told about it any more.
  */
 @Entity
 public class Notification extends BaseEntity {

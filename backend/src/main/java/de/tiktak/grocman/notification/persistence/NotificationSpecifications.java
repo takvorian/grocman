@@ -1,10 +1,13 @@
 package de.tiktak.grocman.notification.persistence;
 
+import de.tiktak.grocman.masterdata.domain.Product;
 import de.tiktak.grocman.notification.domain.Notification;
 import de.tiktak.grocman.notification.domain.NotificationFilter;
 import de.tiktak.grocman.notification.domain.NotificationRead;
+import de.tiktak.grocman.stock.domain.StockEntry;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -22,6 +25,9 @@ public final class NotificationSpecifications {
         return (notification, query, builder) -> {
             List<Predicate> conditions = new ArrayList<>();
             conditions.add(notification.get("type").in(filter.types()));
+            conditions.add(builder.exists(named(Product.class, notification.get("productId"), query, builder)));
+            conditions.add(builder.or(builder.isNull(notification.get("stockEntryId")), builder.exists(
+                    named(StockEntry.class, notification.get("stockEntryId"), query, builder))));
             conditions.add(filter.since() == null
                     ? builder.isNotNull(notification.get("openKey"))
                     : builder.or(builder.greaterThanOrEqualTo(notification.get("createdAt"), filter.since()),
@@ -31,6 +37,14 @@ public final class NotificationSpecifications {
             }
             return builder.and(conditions.toArray(Predicate[]::new));
         };
+    }
+
+    /** The record a notification names without foreign key, if it is still there. */
+    private static Subquery<Long> named(Class<?> type, Path<Long> id, CriteriaQuery<?> query,
+            CriteriaBuilder builder) {
+        Subquery<Long> subquery = query.subquery(Long.class);
+        Root<?> record = subquery.from(type);
+        return subquery.select(record.get("id")).where(builder.equal(record.get("id"), id));
     }
 
     private static Subquery<Long> readBy(long userId, Root<Notification> notification, CriteriaQuery<?> query,

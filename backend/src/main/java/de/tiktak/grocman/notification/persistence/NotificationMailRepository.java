@@ -2,6 +2,7 @@ package de.tiktak.grocman.notification.persistence;
 
 import de.tiktak.grocman.notification.domain.NotificationMail;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Limit;
@@ -14,6 +15,10 @@ public interface NotificationMailRepository extends JpaRepository<NotificationMa
 
     @Query("select m.id from NotificationMail m where m.nextAttemptAt <= :now order by m.nextAttemptAt, m.id")
     List<Long> findDue(@Param("now") Instant now);
+
+    /** Collected mails of earlier days that wait for another attempt. */
+    @Query("select m from NotificationMail m where m.collectedOn < :day and m.nextAttemptAt is not null")
+    List<NotificationMail> findWaitingOfDaysBefore(@Param("day") LocalDate day);
 
     /** Finished mails whose notifications are gone; while one is there, its mail tells that it has been mailed. */
     @Query("""

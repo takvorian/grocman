@@ -57,17 +57,26 @@ class NotificationMailQueue {
         this.clock = clock;
     }
 
+    @Transactional(readOnly = true)
+    public boolean isCollectedMailDue() {
+        Instant now = clock.instant();
+        return isCollectedMailDue(guard.read(), now, LocalDate.ofInstant(now, settings.timeZone()));
+    }
+
     /**
      * Plans the mails for what is open and in no mail to its recipients yet: once a day everything, from the set time
      * on, and "to chill" at any time if the installation wants it at once.
+     *
+     * @param collected whether the collected mail may be planned: the notifications have been brought up to date for it
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void plan() {
+    public void plan(boolean collected) {
         NotificationGuard state = guard.lock();
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, settings.timeZone());
-        if (isCollectedMailDue(state, now, today)) {
+        if (collected && isCollectedMailDue(state, now, today)) {
             state.setCollectedOn(today);
+            mails.findWaitingOfDaysBefore(today).forEach(NotificationMail::giveUp); // the new one says what is still so
             plan(notifications.findOpen(), today, now);
         } else if (settings.value(NotificationSettings.TO_CHILL_AT_ONCE)) {
             plan(notifications.findOpenOfType(NotificationType.TO_CHILL), null, now);
@@ -162,6 +171,18 @@ class NotificationMailQueue {
             mail.tryAgainLater(clock.instant());
             return !mail.isGivenUp();
         }).orElse(false);
+    }
+
+    /** After an attempt that certainly did not arrive, because the application ends: the next start sends it. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void takeBackAttempt(long mailId) {
+        mails.findById(mailId).ifPresent(mail -> mail.takeBackAttempt(clock.instant()));
+    }
+
+    /** What is still open goes into the next collected mail. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void giveUp(long mailId) {
+        mails.findById(mailId).ifPresent(NotificationMail::giveUp);
     }
 
     /** As if it had never been planned: its notifications are free for the next mail. */

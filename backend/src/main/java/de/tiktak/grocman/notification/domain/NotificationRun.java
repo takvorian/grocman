@@ -7,7 +7,6 @@ import de.tiktak.grocman.stock.domain.StockStatusService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,17 +26,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Compares the status of the stock with the open notifications (FM-N-1): creates what is new and resolves what is no
  * longer so. Every run locks the {@link NotificationGuard} before it reads anything ({@code READ_COMMITTED}), so runs
  * follow one another, and the later one sees all that was booked and reported before it: nothing is reported twice, and
- * no resolution is lost to a run that read an older state.
+ * no resolution is lost to a run that read an older state. A run locks nothing but that row and notifications, never a
+ * product or a stock entry: it does not wait for bookings, and no booking waits for it.
  */
 @Component
 public class NotificationRun {
 
     private static final Logger LOG = LoggerFactory.getLogger(NotificationRun.class);
-    /** The order in which bookings lock products and entries: a run that waits for one of them never waits crosswise. */
-    private static final Comparator<NotificationEvent> LOCK_ORDER = Comparator
-            .comparingLong(NotificationEvent::productId)
-            .thenComparing(NotificationEvent::stockEntryId, Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(NotificationEvent::type);
 
     private final NotificationRepository notifications;
     private final NotificationGuardRepository guard;
@@ -96,6 +91,6 @@ public class NotificationRun {
             }
         }
         notifications.saveAll(events.values().stream().filter(event -> !known.contains(event.key()))
-                .sorted(LOCK_ORDER).map(Notification::new).toList());
+                .map(Notification::new).toList());
     }
 }

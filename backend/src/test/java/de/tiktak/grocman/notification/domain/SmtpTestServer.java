@@ -1,5 +1,7 @@
 package de.tiktak.grocman.notification.domain;
 
+import static org.awaitility.Awaitility.await;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -8,6 +10,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,6 +38,7 @@ public final class SmtpTestServer implements AutoCloseable {
     public static final String GREETING = "GREETING";
 
     private static final long PAUSE_MILLIS = 20;
+    private static final Duration WAIT = Duration.ofSeconds(30);
 
     private final ServerSocket listener;
     private final @Nullable SSLContext tls;
@@ -74,6 +78,11 @@ public final class SmtpTestServer implements AutoCloseable {
     /** The commands and lines received, in their order. */
     public List<String> commands() {
         return List.copyOf(commands);
+    }
+
+    /** Waits until a client has sent a line that begins like this. */
+    public void awaitCommand(String start) {
+        await().atMost(WAIT).until(() -> commands.stream().anyMatch(line -> line.startsWith(start)));
     }
 
     /** Waits until a client left alone with {@link #SILENCE} has closed its connection. */
@@ -116,7 +125,8 @@ public final class SmtpTestServer implements AutoCloseable {
         String line = input.readLine();
         while (line != null) {
             commands.add(line);
-            String command = line.equals(".") || replies.containsKey(line) ? line : line.split(" ")[0].toUpperCase(Locale.ROOT);
+            String command = line.equals(".") || replies.containsKey(line) ? line
+                    : line.split(" ")[0].toUpperCase(Locale.ROOT);
             boolean known = replies.containsKey(command) || command.equals("MAIL") || command.equals("RCPT");
             if (known && !answer(client, command)) {
                 return;

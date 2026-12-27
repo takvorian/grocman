@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tiktak.grocman.notification.persistence.NotificationGuardRepository;
 import de.tiktak.grocman.notification.persistence.NotificationRepository;
+import de.tiktak.grocman.notification.persistence.NotificationSpecifications;
 import de.tiktak.grocman.stock.api.StockClient;
 import de.tiktak.grocman.testsupport.HeldTransactions;
 import de.tiktak.grocman.testsupport.IntegrationTest;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -42,6 +44,10 @@ class NotificationRunIT {
     private NotificationTestData data;
     @Autowired
     private NotificationRun run;
+    @Autowired
+    private NotificationViews views;
+    @Autowired
+    private NotificationCleanUp cleanUp;
     @Autowired
     private NotificationRepository notifications;
     @Autowired
@@ -339,8 +345,38 @@ class NotificationRunIT {
         }
     }
 
-    @Test // FM-N: a notification keeps no product from being deleted
-    void deletedProduct_takesItsNotificationsAlong() throws Exception {
+    @Test // FM-CH-3, FM-BK-15: a part that spoils sooner in its new state is to chill; another action resolves it
+    void stateChange_reportsTheNewEntryAndResolves() throws Exception {
+        JsonNode product = stock.product("chillMode", "DAYS_BEFORE_DUE", "chillDays", 10);
+        JsonNode raw = fixture.buy(product, 100, "dueDate", TODAY.plusDays(100).toString());
+        assertThat(fixture.reported(product)).isEmpty();
+
+        JsonNode cooked = fixture.changeState(raw, body("amount", 40, "unit", "g"), "dueMode", "REPLACE", "dueDays",
+                9);
+        assertThat(id(cooked)).isNotEqualTo(id(raw));
+        assertThat(fixture.reported(product)).containsExactly("TO_CHILL");
+        assertThat(fixture.only(product).getStockEntryId()).isEqualTo(id(cooked));
+
+        fixture.changeState(cooked, Map.of(), "dueMode", "REPLACE", "dueDays", 90, "fromStateId",
+                cooked.at("/state/id").asLong());
+        assertThat(fixture.reported(product)).containsExactly("-TO_CHILL");
+    }
+
+    @Test // FM-N-1, FM-BK-14: a merge closes the entries poured into another one, which resolves what was said of them
+    void merge_resolvesWhatItCloses() throws Exception {
+        JsonNode product = stock.product();
+        JsonNode target = fixture.buyToChill(product);
+        JsonNode second = fixture.buyToChill(product);
+        JsonNode third = fixture.buyToChill(product);
+
+        fixture.merge(target, second, third);
+
+        assertThat(fixture.reported(product)).containsExactly("TO_CHILL", "-TO_CHILL", "-TO_CHILL");
+        assertThat(fixture.of(product).getFirst().getStockEntryId()).isEqualTo(id(target));
+    }
+
+    @Test // FM-N: a notification keeps no product from being deleted; the next run resolves it, the clean-up takes it
+    void deletedProduct_isResolvedByTheNextRun() throws Exception {
         JsonNode product = stock.product("minStockAmount", 100);
         fixture.runAll();
         long reported = fixture.only(product).getId();
@@ -348,6 +384,25 @@ class NotificationRunIT {
         assertThat(stock.deleteMaster(StockClient.PRODUCTS, stock.master(StockClient.PRODUCTS + "/" + id(product)))
                 .andReturn().getResponse().getStatus()).isEqualTo(204);
 
+        assertThat(fixture.reported(product)).containsExactly("BELOW_MIN");
+        assertThat(views.of(notifications.findAllById(List.of(reported)))).as("shown and mailed nowhere").isEmpty();
+        fixture.runAll();
+        assertThat(fixture.reported(product)).containsExactly("-BELOW_MIN");
+
+        fixture.at(NOW.plus(NotificationCleanUp.RETENTION).plusSeconds(1));
+        cleanUp.run();
         assertThat(notifications.existsById(reported)).isFalse();
+    }
+
+    @Test // FM-N: nor does one show a row with holes whose entry cannot be read
+    void missingEntry_isShownNowhere() throws Exception {
+        JsonNode product = stock.product();
+        Notification orphan = notifications.save(new Notification(new NotificationEvent(NotificationType.EXPIRED,
+                id(product), Long.MAX_VALUE)));
+
+        assertThat(views.of(List.of(orphan))).isEmpty();
+        assertThat(notifications.findAll(NotificationSpecifications.matching(new NotificationFilter(1,
+                Set.of(NotificationType.values()), null, false)))).noneMatch(one ->
+                        one.getId().equals(orphan.getId()));
     }
 }
