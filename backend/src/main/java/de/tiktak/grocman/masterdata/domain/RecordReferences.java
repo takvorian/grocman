@@ -102,6 +102,16 @@ public class RecordReferences {
                 ErrorCodes.FIELD_UNKNOWN_ID, violations);
     }
 
+    /** Reads the states a request names with one query; {@link #state} then needs none. */
+    public void preloadStates(Set<Long> ids) {
+        states.findAllById(ids);
+    }
+
+    public @Nullable State state(String field, @Nullable Long id, List<FieldViolation> violations) {
+        return ProductReferenceFinder.find(field, id, states, NamedRecord::isActive, null,
+                ErrorCodes.FIELD_UNKNOWN_ID, violations);
+    }
+
     /** @param current the container type the record already has */
     public @Nullable ContainerType containerType(String field, @Nullable Long id, @Nullable ContainerType current,
             List<FieldViolation> violations) {

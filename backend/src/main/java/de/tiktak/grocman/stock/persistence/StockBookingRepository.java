@@ -1,5 +1,7 @@
 package de.tiktak.grocman.stock.persistence;
 
+import de.tiktak.grocman.key.domain.BookingType;
+import de.tiktak.grocman.masterdata.domain.Unit;
 import de.tiktak.grocman.masterdata.domain.UsageCount;
 import de.tiktak.grocman.stock.domain.StockBooking;
 import java.util.Collection;
@@ -11,7 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 /** Booking rows. Only {@code StockLedger} saves them (FM-BK-2). */
-public interface StockBookingRepository extends JpaRepository<StockBooking, Long> {
+public interface StockBookingRepository extends JpaRepository<StockBooking, Long>, StockJournal {
 
     /** The rows of a transaction in the order they were booked, with the records they show. */
     @EntityGraph(attributePaths = {"product", "unit", "enteredUnit", "before.state", "before.location",
@@ -23,6 +25,33 @@ public interface StockBookingRepository extends JpaRepository<StockBooking, Long
     /** The entries a transaction changed. */
     @Query("select b.stockEntry.id from StockBooking b where b.transaction.id = :transactionId")
     Set<Long> findEntryIds(@Param("transactionId") long transactionId);
+
+    /** The rows of the journal with their transactions and the records they show, in no particular order (FM-BK-18). */
+    @EntityGraph(attributePaths = {"transaction", "product", "unit", "enteredUnit", "before.state", "before.location",
+        "after.state", "after.location"})
+    @Query("select b from StockBooking b where b.id in :ids")
+    List<StockBooking> findJournalRows(@Param("ids") Collection<Long> ids);
+
+    /** Rows per transaction (W21.3). */
+    @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(b.transaction.id, count(b)) "
+            + "from StockBooking b where b.transaction.id in :ids group by b.transaction.id")
+    List<UsageCount> countByTransactions(@Param("ids") Collection<Long> ids);
+
+    /**
+     * FM-BK-3: which of these transactions cannot be reversed because of their entries: a later transaction that still
+     * counts changed one of them (as {@code StockTransactionRepository.findBlocking} finds it), or the product has
+     * another stock unit now.
+     */
+    @Query("select distinct b.transaction.id from StockBooking b where b.transaction.id in :ids "
+            + "and (b.unit.id <> b.product.stockUnit.id or exists (select later.id from StockBooking later "
+            + "where later.stockEntry = b.stockEntry and later.transaction.id > b.transaction.id "
+            + "and later.transaction.bookingType <> :reversal "
+            + "and later.transaction.reversedByTransactionId is null))")
+    Set<Long> findBlockedTransactions(@Param("ids") Collection<Long> ids, @Param("reversal") BookingType reversal);
+
+    /** The units with these ids. */
+    @Query("select u from Unit u where u.id in :ids")
+    List<Unit> findUnits(@Param("ids") Collection<Long> ids);
 
     /** Rows per product (FM-P-8). */
     @Query("select new de.tiktak.grocman.masterdata.domain.UsageCount(b.product.id, count(b)) from StockBooking b "

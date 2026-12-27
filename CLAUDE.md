@@ -488,9 +488,9 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   (`ChillDates.following`), else it stays. `useDefaults=false` leaves the due date of an existing entry as it is. The
   day is that of the installation (`BookingDayIT`). Stock that is not freezable gets into a freezer only with
   `confirmNotFreezable` (400 `NOT_FREEZABLE` on it). A preview refuses whatever the booking refuses, except this
-  confirmation (shown as `notFreezable`), a missing key (`keyRequired`) and, for withdrawals only, stock that is not
-  there (shown as data, D58): integration tests send refused requests through `DivisionClient.refused`, which checks
-  both.
+  confirmation (shown as `notFreezable`), a missing key (`keyRequired`), for withdrawals only stock that is not there
+  (shown as data, D58), and for found stock of a correction a missing amount, unit or location (it gets the proposals of
+  a purchase, D59): integration tests send refused requests through `DivisionClient.refused`, which checks both.
 - Withdrawals (`stock`, FM-BK-8, FM-BK-9, D58): consumption and spoilage are one `WithdrawalService`. The order "use
   first" (FM-S-4) exists once, in `StockChoice.USE_FIRST` (an unknown purchase date comes last). A line for a product
   takes only stock without a state unless it names one, wherever it is stored; a line for an entry never goes on with
@@ -506,6 +506,22 @@ The specification is in `Planung/` (German). It is the source of truth; code, te
   found only by `EntryBookings.requireInStock` and is reported, in a preview too, before every other rule except the
   form of the single values and the `Idempotency-Key`. A test that counts the statements of bookings takes the smaller
   of two measurements: ids come in blocks of 50.
+- Corrections (`stock`, FM-BK-16, D59): `CorrectionService` books the counted amount of an entry together with the
+  `version` the count was made against (a stale one is 409 on `lines[i].version`); the row stores the difference.
+  Amount, due date and `chillFrom` can be corrected, nothing else. Stock that was found is planned by `PurchasePlanner`
+  like a line of a purchase (same rules, proposals and freezer confirmation) but writes no price entry. Refusals come in
+  the order of every booking: `Idempotency-Key` and the form of the single values, then closed entries
+  (`EntryBookings.requireInStock`), then the shape of the lines, then everything else.
+- Journal (`stock`, FM-BK-18, W21, D59): what a booking type counts as in the sums (inflow, consumption, spoilage,
+  corrections up and down, nothing) is decided once, by `JournalPart`, in a `switch` without default, so a new
+  `BookingType` does not compile until it is assigned; reversed transactions and their reversals count nowhere, rows
+  without price are counted in `rowsWithoutPrice`, never valued with another price. List, `/totals` and `/export` share
+  `JournalListFilter` (the parameters as sent; a form it cannot use is 400 `INVALID` on the parameter) and
+  `JournalFilter`. Every row names the amount of its entry before and after (`amountOld`, `amountNew`). The columns of
+  the CSV export are the enum `JournalColumn` with texts `server.stockJournal.column.<key>`; times are in the
+  installation's time zone with seconds, and in UTC beside them; more than `JournalExportService.MAX_ROWS` rows are 422
+  `JOURNAL_EXPORT_TOO_LARGE`. The users of the filter come from `GET /stock-transactions/users`, readable like the
+  journal with `STOCK_READ` or `JOURNAL_READ`.
 - A race test never lets many requests queue for one product: its lock is waited for at most 3 s
   (`StoreRepository.LOCK_TIMEOUT_MILLIS`), which a slow machine reaches without any deadlock. Use
   `HeldTransactions.race`, at most two requests at once per product, or a product for each request; a test of the lock
