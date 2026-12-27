@@ -61,7 +61,7 @@ class BarcodeConversions {
     }
 
     /** The unit that stands for one package with a barcode of the product; {@code null}: none does. */
-    private static @Nullable Unit packageUnit(Product product) {
+    static @Nullable Unit packageUnit(Product product) {
         Unit purchaseUnit = product.getPurchaseUnit();
         if (purchaseUnit != null) {
             return purchaseUnit.getKind().isMeasure() ? null : purchaseUnit;

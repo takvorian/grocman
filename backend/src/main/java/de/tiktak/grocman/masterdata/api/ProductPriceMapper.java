@@ -40,7 +40,8 @@ public class ProductPriceMapper {
                 units.toRef(view.packUnit()), view.stockAmount(),
                 barcode == null ? null
                         : new ProductPriceResponse.PriceBarcodeRef(barcode.id(), barcode.barcode()),
-                view.source(), view.discounted(), view.excluded(), view.note());
+                view.source(), view.discounted(), view.excluded(), view.note(),
+                view.stockTransactionId());
     }
 
     public PriceHistoryResponse toResponse(PriceHistory history) {

@@ -41,3 +41,5 @@ databaseChangeLog:
       file: db/changelog/stock/001-stock.yaml
   - include:
       file: db/changelog/stock/004-journal.yaml
+  - include:
+      file: db/changelog/masterdata/007-purchase-prices.yaml

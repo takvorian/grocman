@@ -76,6 +76,11 @@ public class ProductBarcode extends BaseEntity {
         note = OrderedRecord.optionalText(draft.note());
     }
 
+    /** FM-P-4: what one package cost last; {@code null}: unknown. */
+    void setLastPrice(@Nullable BigDecimal lastPrice) {
+        this.lastPrice = lastPrice;
+    }
+
     public Product getProduct() {
         return product;
     }

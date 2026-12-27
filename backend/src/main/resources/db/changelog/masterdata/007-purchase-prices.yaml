@@ -1,0 +1,28 @@
+# Prices of purchases (FM-PR-2) and the last price of a barcode (FM-P-4).
+databaseChangeLog:
+  - changeSet:
+      id: masterdata-007-1
+      author: grocman
+      comment: The booking a price entry comes from, and the price of one package of its barcode (FM-PR-2, FM-PR-5)
+      changes:
+        - addColumn:
+            tableName: product_price
+            columns:
+              # The purchase that recorded the price; its reversal deletes the entry (FM-BK-3).
+              - column:
+                  name: stock_transaction_id
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: fk_product_price_stock_transaction
+                    references: stock_transaction(id)
+              # What one package of the barcode cost, calculated when the purchase was recorded: the last price of the
+              # barcode goes back to it when a later purchase is reversed.
+              - column:
+                  name: barcode_price
+                  type: DECIMAL(12,4)
+        - createIndex:
+            indexName: ix_product_price_stock_transaction
+            tableName: product_price
+            columns:
+              - column:
+                  name: stock_transaction_id

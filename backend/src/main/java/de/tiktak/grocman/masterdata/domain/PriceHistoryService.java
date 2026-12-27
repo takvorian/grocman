@@ -13,13 +13,13 @@ import de.tiktak.grocman.setting.domain.SettingsService;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
@@ -36,9 +36,6 @@ public class PriceHistoryService {
     static final String FROM_FIELD = "from";
     static final String TO_FIELD = "to";
     static final String UNIT_FIELD = "unit";
-    /** The latest entry last; ids grow in the order the entries are recorded. */
-    private static final Comparator<ProductPrice> CHRONOLOGICAL = Comparator.comparing(ProductPrice::getPriceDate)
-            .thenComparing(ProductPrice::getId);
 
     private final ProductPriceRepository prices;
     private final ProductRepository products;
@@ -89,7 +86,7 @@ public class PriceHistoryService {
             return List.of();
         }
         return prices.findAll(ProductPriceSpecifications.matching(product.getId(), period.from(), period.to(),
-                storeId)).stream().sorted(CHRONOLOGICAL).toList();
+                storeId)).stream().sorted(ProductPrice.CHRONOLOGICAL).toList();
     }
 
     /** FM-PR-4, FM-PR-6: outliers and prices of units that cannot be compared count for no key figure. */
@@ -155,41 +152,82 @@ public class PriceHistoryService {
         if (productIds.isEmpty()) {
             return Map.of();
         }
-        LastPrices latest = lastOf(latestPerUnit(productIds, storeId));
+        LastPrices<Long> latest = lastOf(latestPerUnit(productIds, storeId), PriceHistoryService::productId);
         if (latest.passedOver().isEmpty()) {
             return latest.found();
         }
         Map<Long, LastPrice> last = new HashMap<>(latest.found());
-        last.putAll(lastOf(prices.findCounting(latest.passedOver(), storeId)).found());
+        last.putAll(lastOf(prices.findCounting(latest.passedOver(), storeId), PriceHistoryService::productId)
+                .found());
         return last;
     }
 
     /**
-     * The last price of every product.
+     * The last prices of many products at each of these stores, by the rules of {@link #lastPrices} and with the same
+     * number of queries however many products and stores.
      *
-     * @param passedOver the products whose latest price could not be converted
+     * @return products without a price that counts at a store are missing there
      */
-    private record LastPrices(Map<Long, LastPrice> found, Set<Long> passedOver) {
+    @Transactional(readOnly = true)
+    public Map<StoreProduct, LastPrice> lastPricesAtStores(Collection<Long> productIds, Collection<Long> storeIds) {
+        if (productIds.isEmpty() || storeIds.isEmpty()) {
+            return Map.of();
+        }
+        LastPrices<StoreProduct> latest = lastOf(latestAtStores(productIds, storeIds),
+                PriceHistoryService::storeProduct);
+        if (latest.passedOver().isEmpty()) {
+            return latest.found();
+        }
+        Map<StoreProduct, LastPrice> last = new HashMap<>(latest.found());
+        last.putAll(lastOf(prices.findCounting(latest.passedOver().stream().map(StoreProduct::productId)
+                .collect(Collectors.toSet()), null).stream()
+                .filter(price -> price.getStore() != null && latest.passedOver().contains(storeProduct(price)))
+                .toList(), PriceHistoryService::storeProduct).found());
+        return last;
     }
 
-    private LastPrices lastOf(List<ProductPrice> candidates) {
-        List<ProductPrice> oldestFirst = candidates.stream().sorted(CHRONOLOGICAL).toList();
+    private List<ProductPrice> latestAtStores(Collection<Long> productIds, Collection<Long> storeIds) {
+        Set<StorePriceDay> days = new HashSet<>(prices.findLatestDaysAtStores(productIds, storeIds));
+        return days.isEmpty() ? List.of() : prices.findAtStoresOnDays(productIds, storeIds,
+                days.stream().map(StorePriceDay::date).collect(Collectors.toSet())).stream()
+                .filter(price -> days.contains(new StorePriceDay(productId(price), price.getStore().getId(),
+                        price.getUnit().getId(), price.getPriceDate()))).toList();
+    }
+
+    private static long productId(ProductPrice price) {
+        return price.getProduct().getId();
+    }
+
+    private static StoreProduct storeProduct(ProductPrice price) {
+        return new StoreProduct(price.getStore().getId(), productId(price));
+    }
+
+    /**
+     * The last price of every product, or of every product at a store.
+     *
+     * @param passedOver those whose latest price could not be converted
+     */
+    private record LastPrices<K>(Map<K, LastPrice> found, Set<K> passedOver) {
+    }
+
+    private <K> LastPrices<K> lastOf(List<ProductPrice> candidates, Function<ProductPrice, K> keyOf) {
+        List<ProductPrice> oldestFirst = candidates.stream().sorted(ProductPrice.CHRONOLOGICAL).toList();
         List<Optional<ConvertedPrice>> converted = conversions.convert(oldestFirst,
                 price -> price.getProduct().getStockUnit().getId());
-        Map<Long, LastPrice> found = new HashMap<>();
-        Set<Long> passedOver = new HashSet<>();
+        Map<K, LastPrice> found = new HashMap<>();
+        Set<K> passedOver = new HashSet<>();
         for (int index = 0; index < oldestFirst.size(); index++) {
             ProductPrice price = oldestFirst.get(index);
-            long productId = price.getProduct().getId();
+            K key = keyOf.apply(price);
             Optional<LastPrice> last = converted.get(index).map(perUnit -> lastPrice(price, perUnit));
             if (last.isPresent()) {
-                found.put(productId, last.get());
-                passedOver.remove(productId);
+                found.put(key, last.get());
+                passedOver.remove(key);
             } else {
-                passedOver.add(productId);
+                passedOver.add(key);
             }
         }
-        return new LastPrices(found, passedOver);
+        return new LastPrices<>(found, passedOver);
     }
 
     /** The latest price per product and unit it was recorded in: first the day, then the last one of that day. */

@@ -148,6 +148,10 @@ class PriceRecordingIT {
         assertThat(histories.lastPrice(product.id(), storeId)).hasValueSatisfying(last -> {
             assertThat(last.priceId()).isEqualTo(expected.id());
             assertThat(last.pricePerUnit()).isEqualByComparingTo(pricePerUnit);
+            if (storeId != null) {
+                assertThat(histories.lastPricesAtStores(List.of(product.id()), List.of(storeId)))
+                        .isEqualTo(Map.of(new StoreProduct(storeId, product.id()), last));
+            }
         });
     }
 
@@ -385,6 +389,28 @@ class PriceRecordingIT {
         assertThat(last.get(product.id()).priceId()).isEqualTo(first.id());
         assertThat(last.get(other.id()).priceId()).isEqualTo(second.id());
         assertThat(histories.lastPrices(List.of(), null)).isEmpty();
+    }
+
+    @Test // FM-PR-5: many products at several stores at once, each with a latest day of its own
+    void lastPrices_ofManyProductsAtSeveralStores() {
+        ProductView other = product(ProductKind.FOOD);
+        long here = store().id();
+        long there = store().id();
+        record(product, perGram(DAY.minusDays(1), "9", here));
+        ProductPriceView productHere = record(product, perGram(DAY, "1", here));
+        ProductPriceView productThere = record(product, perGram(DAY.minusDays(1), "2", there));
+        ProductPriceView otherHere = record(other, perGram(DAY.minusDays(1), "3", here));
+        record(other, perGram(DAY, "4", null));
+
+        Map<StoreProduct, LastPrice> last = histories.lastPricesAtStores(List.of(product.id(), other.id()),
+                List.of(here, there));
+
+        assertThat(last).hasSize(3);
+        assertThat(last.get(new StoreProduct(here, product.id())).priceId()).isEqualTo(productHere.id());
+        assertThat(last.get(new StoreProduct(there, product.id())).priceId()).isEqualTo(productThere.id());
+        assertThat(last.get(new StoreProduct(here, other.id())).priceId()).isEqualTo(otherHere.id());
+        assertThat(histories.lastPricesAtStores(List.of(product.id()), List.of())).isEmpty();
+        assertThat(histories.lastPricesAtStores(List.of(), List.of(here))).isEmpty();
     }
 
     @Test // FM-PR-8: a product deleted while it gets a price: no product, or the price goes with it
