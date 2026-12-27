@@ -351,10 +351,7 @@ export type CorrectedContentResponse = {
     containerType?: Ref;
     dueDate?: string;
     frozenOn?: string;
-    /**
-     * Absent: the booking needs one.
-     */
-    location?: Ref;
+    location: Ref;
     opened: boolean;
     openedOn?: string;
     /**
@@ -366,10 +363,7 @@ export type CorrectedContentResponse = {
      * Absent: fresh.
      */
     state?: StockStateRef;
-    /**
-     * Absent as long as no amount is given.
-     */
-    stockAmount?: StockAmountResponse;
+    stockAmount: StockAmountResponse;
     tareWeight?: number;
     /**
      * What the whole amount is worth.
@@ -383,7 +377,7 @@ export type CorrectionLineRequest = {
      */
     amount?: number;
     /**
-     * With stockEntryId absent means unchanged, also when the due date changes.
+     * With stockEntryId absent means unchanged, unless the due date changes and the product is chilled some days before it: then it follows.
      */
     chillFrom?: string;
     /**
@@ -403,7 +397,7 @@ export type CorrectionLineRequest = {
      */
     containerTypeId?: number;
     /**
-     * With stockEntryId absent means unchanged. NEVER_EXPIRES for a product without due date.
+     * With stockEntryId absent means unchanged; for stock that was found the proposal is that of a purchase. NEVER_EXPIRES for a product without due date.
      */
     dueDate?: string;
     /**
@@ -464,9 +458,9 @@ export type CorrectionPreviewLineResponse = {
      */
     before?: CorrectedContentResponse;
     /**
-     * With its sign, in unit; 0 when only dates change. Absent as long as no amount is given for stock that was found.
+     * With its sign, in unit; 0 when only dates change.
      */
-    difference?: number;
+    difference: number;
     /**
      * The same difference in the unit the amount was entered in, rounded to 4 places. Absent without an entered amount, or when it is too small for that unit.
      */
@@ -490,9 +484,9 @@ export type CorrectionPreviewLineResponse = {
      */
     value?: number;
     /**
-     * CLOSES_ENTRY: the amount becomes 0, only a reversal opens the entry again. CHILL_DATE_KEPT: the due date changes, but the day to chill from does not follow the rule of the product. They refuse nothing.
+     * CLOSES_ENTRY: the amount becomes 0, only a reversal opens the entry again. It refuses nothing.
      */
-    warnings: Array<'CLOSES_ENTRY' | 'CHILL_DATE_KEPT'>;
+    warnings: Array<'CLOSES_ENTRY'>;
 };
 
 export type CorrectionPreviewResponse = {
@@ -684,6 +678,17 @@ export type JournalAmountResponse = {
     unit: UnitRef;
 };
 
+export type JournalCorrectionsResponse = {
+    /**
+     * There was less than the books said.
+     */
+    decrease: JournalTotalResponse;
+    /**
+     * There was more than the books said.
+     */
+    increase: JournalTotalResponse;
+};
+
 export type JournalRowResponse = {
     booking: StockBookingResponse;
     createdAt: string;
@@ -750,10 +755,22 @@ export type JournalTotalResponse = {
 export type JournalTotalsResponse = {
     consumption: JournalTotalResponse;
     /**
+     * By how much the amounts of existing entries were set right. A correction of dates counts nowhere.
+     */
+    corrections: JournalCorrectionsResponse;
+    /**
      * Purchases, results of cooking and stock that was found. A corrected amount of an existing entry is no receipt.
      */
     receipts: JournalTotalResponse;
     spoilage: JournalTotalResponse;
+};
+
+export type JournalUserResponse = {
+    id: number;
+    /**
+     * The display name. Absent: the user was deleted.
+     */
+    name?: string;
 };
 
 export type KeyCreateRequest = {
@@ -2442,9 +2459,17 @@ export type StockAmountResponse = {
 
 export type StockBookingResponse = {
     /**
-     * With its sign, in unit.
+     * What the booking changed, with its sign, in unit; 0 when the entry was opened, moved or got another date as a whole.
      */
     amount: number;
+    /**
+     * What the entry held afterwards, in unit.
+     */
+    amountNew: number;
+    /**
+     * What the entry held before, in unit. Absent: the row created it.
+     */
+    amountOld?: number;
     chillFromNew?: string;
     chillFromOld?: string;
     dueDateNew?: string;
@@ -7425,7 +7450,7 @@ export type ListStockJournalData = {
          */
         before?: string | null;
         /**
-         * Only bookings of these types; repeatable.
+         * Only bookings of these types; repeatable, or one value with commas between them.
          */
         type?: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'> | null;
         /**
@@ -7441,7 +7466,7 @@ export type ListStockJournalData = {
          */
         locationId?: number | null;
         /**
-         * Only bookings of this user.
+         * Only bookings of this user; the choices: listStockJournalUsers.
          */
         userId?: number | null;
         /**
@@ -7503,7 +7528,7 @@ export type ExportStockJournalData = {
          */
         before?: string | null;
         /**
-         * Only bookings of these types; repeatable.
+         * Only bookings of these types; repeatable, or one value with commas between them.
          */
         type?: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'> | null;
         /**
@@ -7519,7 +7544,7 @@ export type ExportStockJournalData = {
          */
         locationId?: number | null;
         /**
-         * Only bookings of this user.
+         * Only bookings of this user; the choices: listStockJournalUsers.
          */
         userId?: number | null;
         /**
@@ -7569,7 +7594,7 @@ export type GetStockJournalTotalsData = {
          */
         before?: string | null;
         /**
-         * Only bookings of these types; repeatable.
+         * Only bookings of these types; repeatable, or one value with commas between them.
          */
         type?: Array<'PURCHASE' | 'CONSUME' | 'SPOIL' | 'OPEN' | 'TRANSFER' | 'SPLIT' | 'MERGE' | 'STATE_CHANGE' | 'INVENTORY' | 'PRODUCE' | 'REVERSAL'> | null;
         /**
@@ -7585,7 +7610,7 @@ export type GetStockJournalTotalsData = {
          */
         locationId?: number | null;
         /**
-         * Only bookings of this user.
+         * Only bookings of this user; the choices: listStockJournalUsers.
          */
         userId?: number | null;
         /**
@@ -7621,6 +7646,31 @@ export type GetStockJournalTotalsResponses = {
 };
 
 export type GetStockJournalTotalsResponse = GetStockJournalTotalsResponses[keyof GetStockJournalTotalsResponses];
+
+export type ListStockJournalUsersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock-transactions/users';
+};
+
+export type ListStockJournalUsersErrors = {
+    /**
+     * Error as RFC 9457 problem details (API-C-5).
+     */
+    default: Problem;
+};
+
+export type ListStockJournalUsersError = ListStockJournalUsersErrors[keyof ListStockJournalUsersErrors];
+
+export type ListStockJournalUsersResponses = {
+    /**
+     * OK
+     */
+    200: Array<JournalUserResponse>;
+};
+
+export type ListStockJournalUsersResponse = ListStockJournalUsersResponses[keyof ListStockJournalUsersResponses];
 
 export type GetStockTransactionData = {
     body?: never;

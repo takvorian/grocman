@@ -864,8 +864,7 @@
             "type" : "string"
           },
           "location" : {
-            "$ref" : "#/components/schemas/Ref",
-            "description" : "Absent: the booking needs one."
+            "$ref" : "#/components/schemas/Ref"
           },
           "opened" : {
             "type" : "boolean"
@@ -887,8 +886,7 @@
             "description" : "Absent: fresh."
           },
           "stockAmount" : {
-            "$ref" : "#/components/schemas/StockAmountResponse",
-            "description" : "Absent as long as no amount is given."
+            "$ref" : "#/components/schemas/StockAmountResponse"
           },
           "tareWeight" : {
             "type" : "number"
@@ -898,7 +896,7 @@
             "type" : "number"
           }
         },
-        "required" : [ "opened" ],
+        "required" : [ "location", "opened", "stockAmount" ],
         "type" : "object"
       },
       "CorrectionLineRequest" : {
@@ -909,7 +907,7 @@
             "type" : "number"
           },
           "chillFrom" : {
-            "description" : "With stockEntryId absent means unchanged, also when the due date changes.",
+            "description" : "With stockEntryId absent means unchanged, unless the due date changes and the product is chilled some days before it: then it follows.",
             "format" : "date",
             "type" : "string"
           },
@@ -931,7 +929,7 @@
             "type" : "integer"
           },
           "dueDate" : {
-            "description" : "With stockEntryId absent means unchanged. NEVER_EXPIRES for a product without due date.",
+            "description" : "With stockEntryId absent means unchanged; for stock that was found the proposal is that of a purchase. NEVER_EXPIRES for a product without due date.",
             "format" : "date",
             "type" : "string"
           },
@@ -1013,7 +1011,7 @@
             "description" : "Absent: stock that was found."
           },
           "difference" : {
-            "description" : "With its sign, in unit; 0 when only dates change. Absent as long as no amount is given for stock that was found.",
+            "description" : "With its sign, in unit; 0 when only dates change.",
             "type" : "number"
           },
           "enteredDifference" : {
@@ -1044,15 +1042,15 @@
             "type" : "number"
           },
           "warnings" : {
-            "description" : "CLOSES_ENTRY: the amount becomes 0, only a reversal opens the entry again. CHILL_DATE_KEPT: the due date changes, but the day to chill from does not follow the rule of the product. They refuse nothing.",
+            "description" : "CLOSES_ENTRY: the amount becomes 0, only a reversal opens the entry again. It refuses nothing.",
             "items" : {
-              "enum" : [ "CLOSES_ENTRY", "CHILL_DATE_KEPT" ],
+              "enum" : [ "CLOSES_ENTRY" ],
               "type" : "string"
             },
             "type" : "array"
           }
         },
-        "required" : [ "after", "notFreezable", "product", "unit", "warnings" ],
+        "required" : [ "after", "difference", "notFreezable", "product", "unit", "warnings" ],
         "type" : "object"
       },
       "CorrectionPreviewResponse" : {
@@ -1398,6 +1396,20 @@
         "required" : [ "amount", "unit" ],
         "type" : "object"
       },
+      "JournalCorrectionsResponse" : {
+        "properties" : {
+          "decrease" : {
+            "$ref" : "#/components/schemas/JournalTotalResponse",
+            "description" : "There was less than the books said."
+          },
+          "increase" : {
+            "$ref" : "#/components/schemas/JournalTotalResponse",
+            "description" : "There was more than the books said."
+          }
+        },
+        "required" : [ "decrease", "increase" ],
+        "type" : "object"
+      },
       "JournalRowResponse" : {
         "properties" : {
           "booking" : {
@@ -1507,6 +1519,10 @@
           "consumption" : {
             "$ref" : "#/components/schemas/JournalTotalResponse"
           },
+          "corrections" : {
+            "$ref" : "#/components/schemas/JournalCorrectionsResponse",
+            "description" : "By how much the amounts of existing entries were set right. A correction of dates counts nowhere."
+          },
           "receipts" : {
             "$ref" : "#/components/schemas/JournalTotalResponse",
             "description" : "Purchases, results of cooking and stock that was found. A corrected amount of an existing entry is no receipt."
@@ -1515,7 +1531,21 @@
             "$ref" : "#/components/schemas/JournalTotalResponse"
           }
         },
-        "required" : [ "consumption", "receipts", "spoilage" ],
+        "required" : [ "consumption", "corrections", "receipts", "spoilage" ],
+        "type" : "object"
+      },
+      "JournalUserResponse" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "description" : "The display name. Absent: the user was deleted.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id" ],
         "type" : "object"
       },
       "KeyCreateRequest" : {
@@ -5756,7 +5786,15 @@
       "StockBookingResponse" : {
         "properties" : {
           "amount" : {
-            "description" : "With its sign, in unit.",
+            "description" : "What the booking changed, with its sign, in unit; 0 when the entry was opened, moved or got another date as a whole.",
+            "type" : "number"
+          },
+          "amountNew" : {
+            "description" : "What the entry held afterwards, in unit.",
+            "type" : "number"
+          },
+          "amountOld" : {
+            "description" : "What the entry held before, in unit. Absent: the row created it.",
             "type" : "number"
           },
           "chillFromNew" : {
@@ -5831,7 +5869,7 @@
             "type" : "number"
           }
         },
-        "required" : [ "amount", "entryCreated", "id", "locationTo", "openedNew", "product", "stockEntryId", "unit" ],
+        "required" : [ "amount", "amountNew", "entryCreated", "id", "locationTo", "openedNew", "product", "stockEntryId", "unit" ],
         "type" : "object"
       },
       "StockEntryPatchRequest" : {
@@ -15244,7 +15282,7 @@
     },
     "/api/v1/stock-transactions" : {
       "get" : {
-        "description" : "Without sort parameter the latest first. The sort property location is the one after the booking. 400 INVALID on from or before, PERIOD_REVERSED on before.",
+        "description" : "Without sort parameter the latest first. The sort property location is the one after the booking; type and source sort by their codes, not by the labels. 400 INVALID on a filter that is empty or cannot be read, PERIOD_REVERSED on before.",
         "operationId" : "listStockJournal",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -15307,14 +15345,14 @@
             "type" : [ "string", "null" ]
           }
         }, {
-          "description" : "Only bookings of these types; repeatable.",
+          "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
           "in" : "query",
           "name" : "type",
           "required" : false,
           "schema" : {
-            "description" : "Only bookings of these types; repeatable.",
+            "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
             "items" : {
-              "description" : "Only bookings of these types; repeatable.",
+              "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
@@ -15351,12 +15389,12 @@
             "type" : [ "integer", "null" ]
           }
         }, {
-          "description" : "Only bookings of this user.",
+          "description" : "Only bookings of this user; the choices: listStockJournalUsers.",
           "in" : "query",
           "name" : "userId",
           "required" : false,
           "schema" : {
-            "description" : "Only bookings of this user.",
+            "description" : "Only bookings of this user; the choices: listStockJournalUsers.",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
@@ -15425,7 +15463,7 @@
     },
     "/api/v1/stock-transactions/export" : {
       "get" : {
-        "description" : "Filters and sort order are those of listStockJournal; page and size have no effect: all rows found are exported, at most 10000 (422 JOURNAL_EXPORT_TOO_LARGE). UTF-8 with byte-order mark, lines end with CRLF, cells quoted per RFC 4180. Accept-Language chooses the language of the column heads and labels, and separator and decimal mark (German: semicolon and comma). Times are YYYY-MM-DD HH:mm in the time zone of the installation, dates YYYY-MM-DD. A text that a spreadsheet would run as a formula is preceded by an apostrophe.",
+        "description" : "Filters and sort order are those of listStockJournal; page and size have no effect: all rows found are exported, at most 10000 (422 JOURNAL_EXPORT_TOO_LARGE). UTF-8 with byte-order mark, lines end with CRLF, cells quoted per RFC 4180. Accept-Language chooses the language of the column heads and labels, and separator and decimal mark (German: semicolon and comma). Times are YYYY-MM-DD HH:mm:ss in the time zone of the installation, beside them in UTC as ISO-8601; dates are YYYY-MM-DD. A text that a spreadsheet would run as a formula is preceded by an apostrophe.",
         "operationId" : "exportStockJournal",
         "parameters" : [ {
           "description" : "0-based page number.",
@@ -15488,14 +15526,14 @@
             "type" : [ "string", "null" ]
           }
         }, {
-          "description" : "Only bookings of these types; repeatable.",
+          "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
           "in" : "query",
           "name" : "type",
           "required" : false,
           "schema" : {
-            "description" : "Only bookings of these types; repeatable.",
+            "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
             "items" : {
-              "description" : "Only bookings of these types; repeatable.",
+              "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
@@ -15532,12 +15570,12 @@
             "type" : [ "integer", "null" ]
           }
         }, {
-          "description" : "Only bookings of this user.",
+          "description" : "Only bookings of this user; the choices: listStockJournalUsers.",
           "in" : "query",
           "name" : "userId",
           "required" : false,
           "schema" : {
-            "description" : "Only bookings of this user.",
+            "description" : "Only bookings of this user; the choices: listStockJournalUsers.",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
@@ -15607,7 +15645,7 @@
     },
     "/api/v1/stock-transactions/totals" : {
       "get" : {
-        "description" : "Over everything the filter finds, not only one page; the filters are those of listStockJournal. A booking that was reversed counts nowhere, nor does its reversal. Amounts of different stock units are not added.",
+        "description" : "Over everything the filter finds, not only one page; the filters are those of listStockJournal. A booking that was reversed counts nowhere, nor does its reversal, also when only one of them lies in the period; with reversed=true or reversal=true all sums are therefore 0 beside a list that is not empty. Rows without a price are left out of the values and counted. Amounts of different stock units are not added.",
         "operationId" : "getStockJournalTotals",
         "parameters" : [ {
           "description" : "Only bookings at or after this moment (occurredAt). For a period of days send the first moment of the first day in the time zone of the installation.",
@@ -15630,14 +15668,14 @@
             "type" : [ "string", "null" ]
           }
         }, {
-          "description" : "Only bookings of these types; repeatable.",
+          "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
           "in" : "query",
           "name" : "type",
           "required" : false,
           "schema" : {
-            "description" : "Only bookings of these types; repeatable.",
+            "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
             "items" : {
-              "description" : "Only bookings of these types; repeatable.",
+              "description" : "Only bookings of these types; repeatable, or one value with commas between them.",
               "enum" : [ "PURCHASE", "CONSUME", "SPOIL", "OPEN", "TRANSFER", "SPLIT", "MERGE", "STATE_CHANGE", "INVENTORY", "PRODUCE", "REVERSAL" ],
               "type" : "string"
             },
@@ -15674,12 +15712,12 @@
             "type" : [ "integer", "null" ]
           }
         }, {
-          "description" : "Only bookings of this user.",
+          "description" : "Only bookings of this user; the choices: listStockJournalUsers.",
           "in" : "query",
           "name" : "userId",
           "required" : false,
           "schema" : {
-            "description" : "Only bookings of this user.",
+            "description" : "Only bookings of this user; the choices: listStockJournalUsers.",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
@@ -15739,7 +15777,47 @@
         }, {
           "bearerToken" : [ ]
         } ],
-        "summary" : "Receipts, consumption and spoilage in the journal",
+        "summary" : "The sums of the journal: receipts, consumption, spoilage, corrections",
+        "tags" : [ "stock-transactions" ],
+        "x-access" : "permission",
+        "x-required-any-permission" : [ "STOCK_READ", "JOURNAL_READ" ]
+      }
+    },
+    "/api/v1/stock-transactions/users" : {
+      "get" : {
+        "description" : "The choices of the filter userId, by name; deleted users come last. At most 500.",
+        "operationId" : "listStockJournalUsers",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/JournalUserResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "default" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Error as RFC 9457 problem details (API-C-5)."
+          }
+        },
+        "security" : [ {
+          "sessionCookie" : [ ]
+        }, {
+          "bearerToken" : [ ]
+        } ],
+        "summary" : "The users who have booked",
         "tags" : [ "stock-transactions" ],
         "x-access" : "permission",
         "x-required-any-permission" : [ "STOCK_READ", "JOURNAL_READ" ]
@@ -15866,7 +15944,7 @@
     },
     "/api/v1/stock/corrections" : {
       "post" : {
-        "description" : "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found; REQUIRED on keyId. 422 STOCK_ENTRY_CLOSED: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview; the key and what stock that was found still needs may then be missing. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it.",
+        "description" : "Books an INVENTORY transaction, all lines or none. A line with stockEntryId says what is there now: the amount, the due date, the day to chill from; the row shows the difference, 0 when only dates change. A line with productId creates an entry by the rules of a purchase. 400 names every violated rule on lines[i].…: REQUIRED (neither stockEntryId nor productId, version, unit beside amount; what a purchase needs), NOT_APPLICABLE (a property of the other kind of line, false included, or a date both given and cleared), UNKNOWN_ID, DUPLICATE (an entry twice), NOTHING_CHANGED, NEVER_EXPIRES, CONVERSION_NOT_FOUND on unit, CONVERSION_OUT_OF_RANGE on amount, and those of a purchase line for stock that was found, which has to be of an active product whose stock is tracked (REFERENCE_INACTIVE, PRODUCT_NOT_STOCK_TRACKED); REQUIRED on keyId. 422 STOCK_ENTRY_CLOSED on lines[i].stockEntryId, before all of these: the entry is used up; reverse the booking that closed it, or enter the stock as found. With preview=true the answer has only preview, and the same is refused but a missing key and NOT_FREEZABLE, which it shows. 409 CONCURRENT_MODIFICATION when a record involved was changed or deleted meanwhile. It names lines[i].version when the entry is not as the user has seen it, also when only its note, container or tare was changed.",
         "operationId" : "bookCorrection",
         "parameters" : [ {
           "description" : "true: only show what would be booked; nothing is booked and Idempotency-Key is not needed.",
