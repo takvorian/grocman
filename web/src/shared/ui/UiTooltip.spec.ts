@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
-import { installUiKit, LAYER, UiButton } from '.';
+import { installUiKit, LAYER, UiButton, UiDialog } from '.';
 
 /** W00.9: the hint of a button that shows only its icon. */
 const hint = (): HTMLElement | null => document.querySelector('.ui-tooltip');
@@ -91,5 +91,45 @@ describe('the hint of a pictogram (W00.9, Q-UX-1)', () => {
     await vi.waitFor(() => expect(hint()?.style.left).toBe('256px'));
     expect(hint()?.style.top).toBe(`${window.innerHeight - 30 - 6 - 24}px`);
     vi.restoreAllMocks();
+  });
+
+  it('W00.9: a mouse that leaves does not take it from the button that has the keyboard focus', async () => {
+    await userEvent.setup().tab();
+    vi.useFakeTimers();
+    await fireEvent.pointerEnter(button());
+    await fireEvent.pointerLeave(button());
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(hint()).not.toBeNull();
+  });
+
+  it('W00.9: a finger does not open it, which would only cover what is touched next', async () => {
+    vi.useFakeTimers();
+    await fireEvent(button(), Object.assign(new Event('pointerenter'), { pointerType: 'touch' }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(hint()).toBeNull();
+    await fireEvent(button(), Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(hint()).not.toBeNull();
+  });
+});
+
+describe('the hint of a pictogram in a dialog (W00.9, W00.7)', () => {
+  it('Q-UX-1: the Escape that takes the hint away leaves the dialog, the next one closes it', async () => {
+    const close = vi.fn();
+    render(defineComponent({ setup: () => () => h(UiDialog, { open: true, title: 'Dialog', closeLabel: 'Close', onClose: close },
+      { default: () => h(UiButton, { icon: 'bookingSplit', tooltip: 'Split', 'aria-label': 'Split: Eggs' }) }) }),
+    { global: { plugins: [{ install: installUiKit }], stubs: { transition: false } } });
+    const user = userEvent.setup();
+    const inDialog = screen.getByRole('button', { name: 'Split: Eggs' });
+    await vi.waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
+    while (document.activeElement !== inDialog) {
+      await user.tab();
+    }
+    expect(hint()).toHaveTextContent('Split');
+    await user.keyboard('{Escape}');
+    expect(hint()).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(close).toHaveBeenCalledOnce();
   });
 });

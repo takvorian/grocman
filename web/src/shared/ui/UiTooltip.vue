@@ -5,7 +5,7 @@ import { LAYER } from './layers';
 /**
  * W00.9, Q-UX-1: the name of a button that shows only its icon, for the eye: under the mouse and with the keyboard's focus.
  * It stands inside that button (`tooltip` of `UiButton`), whose `aria-label` already says it, so screen readers do not get it
- * again. Escape takes it away without closing a dialog around it, a press as well; the mouse may move onto it.
+ * again. The Escape that takes it away is used up, so a dialog around it stays; a press takes it away as well; the mouse may move onto it.
  */
 defineProps<{ text: string }>();
 const place = useTemplateRef<HTMLElement>('place');
@@ -61,6 +61,8 @@ function later(action: () => unknown, delay: number): void {
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation(); // here on its way down, before the dialog gets it
     hide();
   }
 }
