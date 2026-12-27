@@ -85,7 +85,7 @@ describe('the rows (W03.2, FM-S-5)', () => {
     expect(heads().filter((head) => head.startsWith('Milk'))).toEqual(
       ['MilkFrozenOrganicPurchased 12/14/2026 · ALDI', 'MilkFrozenOrganicPurchased 12/15/2026']);
     expect(screen.queryByRole('button', { name: /^Entries of/ })).toBeNull();
-    expect(sums()).toEqual(['Products 4', 'Entries 7', 'Value €12.64']);
+    expect(sums()).toEqual(['Products 4', 'Stock entries 7', 'Value €12.64']);
     await flushViewSaves();
     expect(server.views.get(VIEW)?.content).toMatchObject({ arrangement: 'entries' });
   });
@@ -247,13 +247,13 @@ describe('the sums (W03.6)', () => {
         tags: [], active: true, barcodes: [], unit: GRAM, statuses: [],
         entries: [stockedEntry(300 + index, { ...MANY, id: 30 + index }, 'Pantry', { amount: 1, unit: GRAM }, { value: 1 })] })));
     } });
-    expect(sums()).toEqual(['Products 64', 'Entries 67', 'Value €72.64']);
+    expect(sums()).toEqual(['Products 64', 'Stock entries 67', 'Value €72.64']);
     expect(heads()).toHaveLength(25);
     await user.click(screen.getByRole('button', { name: 'Last page' }));
     await pageBecomes(() => expect(heads()).toHaveLength(14));
-    expect(sums()).toEqual(['Products 64', 'Entries 67', 'Value €72.64']);
+    expect(sums()).toEqual(['Products 64', 'Stock entries 67', 'Value €72.64']);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Product group' }), 'Bread');
-    await pageBecomes(() => expect(sums()).toEqual(['Products 1', 'Entries 2', 'Value €1.35']));
+    await pageBecomes(() => expect(sums()).toEqual(['Products 1', 'Stock entries 2', 'Value €1.35']));
   });
 
   it('W03.6: the page says how stock without a price is valued', async () => {
