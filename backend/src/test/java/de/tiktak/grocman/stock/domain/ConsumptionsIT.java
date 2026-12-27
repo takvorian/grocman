@@ -411,6 +411,35 @@ class ConsumptionsIT {
         assertThat(line.get("entries")).isEmpty();
     }
 
+    @Test // FM-BK-8, FM-ST-6: per line only its own product, only the states it does not take from, never for an entry
+    void inOtherStates_isThatOfTheLine() throws Exception {
+        JsonNode state = stock.state();
+        long fresh = withdrawals.entry(product, 100);
+        boiled(fresh, "30", state);
+        JsonNode scarce = stock.product();
+        boiled(withdrawals.entry(scarce, 20), "5", state);
+
+        JsonNode lines = withdrawals.preview(of(product, 50, "g"), of(scarce, 40, "g"), from(fresh, 10, "g"))
+                .get("lines");
+
+        assertThat(lines.get(0).has("missing")).isFalse();
+        assertThat(decimal(lines.at("/0/inOtherStates/amount"))).isEqualByComparingTo("30");
+        assertThat(decimal(lines.at("/1/missing/amount"))).isEqualByComparingTo("25");
+        assertThat(decimal(lines.at("/1/inOtherStates/amount"))).isEqualByComparingTo("5");
+        assertThat(lines.get(2).has("inOtherStates")).isFalse();
+    }
+
+    @Test // FM-BK-8, FM-S-2: the entry named is what counts, whatever state it is in
+    void exceededEntryInAState_isAnEntryWithTooLittle() throws Exception {
+        long boiled = boiled(withdrawals.entry(product, 100), "30", stock.state());
+
+        JsonNode problem = refused("STOCK_AMOUNT_EXCEEDED", request(from(boiled, 31, "g")));
+
+        assertThat(errors(problem)).containsExactly("lines[0].amount:STOCK_AMOUNT_EXCEEDED");
+        assertThat(decimal(problem.at("/shortages/0/available/amount"))).isEqualByComparingTo("30");
+        assertThat(problem.at("/shortages/0").has("inOtherStates")).isFalse();
+    }
+
     @Test // FM-BK-8, FM-S-2: who names a used up entry sees an old state: said before key and time are judged
     void closedEntry_isReportedBeforeTheHead() throws Exception {
         long entry = withdrawals.entry(product, 1);
