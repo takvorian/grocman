@@ -124,7 +124,7 @@ class ScriptNamesIT {
         stock.assertViolations(refusedAlike(shapeless, unknown(), named()), "lines[0].version:REQUIRED");
         assertThat(refused(refusedAlike(outdated, unknown(), named())))
                 .containsOnlyKeys("lines[1].productName:NAME_UNKNOWN");
-        assertThat(entries()).isEqualTo(2);
+        assertThat(entries()).as("only the open one, nothing found was booked").isEqualTo(1);
     }
 
     @Test // API-SCRIPT-2, API-C-5: beside the other field errors, and before the key of the booking is asked for
