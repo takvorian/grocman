@@ -19,6 +19,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
  * `aria-disabled`, also where `disabled` applies as well.
  * `blocked`: like that, but for the action of another button that runs (saving in another way): without the sign of
  * being busy. For a button that may have the focus when the other action starts, as a shortcut starts it from anywhere.
+ * `tooltip`: what a button that shows only its icon does, for the mouse (W00.9); it does not replace the `aria-label`.
  */
 const props = withDefaults(defineProps<{
   label?: string;
@@ -29,9 +30,10 @@ const props = withDefaults(defineProps<{
   blocked?: boolean;
   disabled?: boolean;
   fullWidth?: boolean;
+  tooltip?: string;
 }>(), {
   label: undefined, icon: undefined, variant: 'primary', type: 'button', busy: false, blocked: false, disabled: false,
-  fullWidth: false,
+  fullWidth: false, tooltip: undefined,
 });
 const emit = defineEmits<{ click: [event: MouseEvent] }>();
 const SEVERITIES: Record<ButtonVariant, string | undefined> = {
@@ -57,6 +59,7 @@ function press(event: MouseEvent): void {
     class="ui-button"
     :type="props.type"
     :label="props.label"
+    :title="props.tooltip"
     :loading="props.busy"
     :disabled="props.disabled && !takesNoPress"
     :aria-disabled="takesNoPress || undefined"

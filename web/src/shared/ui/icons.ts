@@ -57,6 +57,13 @@ import actionPickle from './icons/action-pickle.svg?url&no-inline';
 import actionPortion from './icons/action-portion.svg?url&no-inline';
 import actionSteam from './icons/action-steam.svg?url&no-inline';
 import actionThaw from './icons/action-thaw.svg?url&no-inline';
+import bookingConsumption from './icons/booking-consumption.svg?url&no-inline';
+import bookingContainer from './icons/booking-container.svg?url&no-inline';
+import bookingMerge from './icons/booking-merge.svg?url&no-inline';
+import bookingNote from './icons/booking-note.svg?url&no-inline';
+import bookingPurchase from './icons/booking-purchase.svg?url&no-inline';
+import bookingSplit from './icons/booking-split.svg?url&no-inline';
+import bookingStateChange from './icons/booking-state-change.svg?url&no-inline';
 import camera from './icons/camera.svg?url&no-inline';
 
 /**
@@ -64,8 +71,8 @@ import camera from './icons/camera.svg?url&no-inline';
  * ones inline); no icon font and no class of the icon set reaches application code. A new icon is added here.
  * Icons of the shell are inlined into the main chunk; icons only list and edit pages show (`?url&no-inline`) stay
  * separate files, so they cost the start nothing and are loaded (and cached) with the first such page.
- * The symbols of the actions (W09.1) the icon set lacks and the camera of the scan (W04.4) are drawn for GrocMan
- * (`icons/*.svg`: 24 × 24, lines of 1.5).
+ * The symbols of the actions (W09.1) and bookings (W00.9) the icon set lacks and the camera of the scan (W04.4) are
+ * drawn for GrocMan (`icons/*.svg`: 24 × 24, lines of 1.5).
  */
 export const ICONS = {
   home,
@@ -130,6 +137,19 @@ export const ICONS = {
   actionDry: sun,
   actionOpen,
   actionOther,
+  bookingPurchase,
+  bookingConsumption,
+  bookingOpening: actionOpen,
+  bookingSpoilage: trash,
+  bookingTransfer: arrows,
+  bookingStateChange,
+  bookingSplit,
+  bookingMerge,
+  bookingAmount: pencil,
+  bookingDueDate: calendar,
+  bookingChillFrom: snowflake,
+  bookingContainer,
+  bookingNote,
 } as const;
 
 export type IconName = keyof typeof ICONS;
