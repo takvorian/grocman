@@ -1,9 +1,10 @@
 import { screen } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
+import { withBookings } from '@/test/booking/testBookings';
 import { onPage, pageBecomes, routeIs } from '@/test/events';
 import { ENTRIES_PATH } from '@/test/labels/labelsServer';
 import { expectBusyWithFocus, holdAnswers, sent, type User } from '@/test/pageActions';
-import { named, renderStock } from '@/test/stock/stockPages';
+import { BOOKER, named, renderStock } from '@/test/stock/stockPages';
 import { STOCK_PATH } from '@/test/stock/stockServer';
 
 const mark = (user: User, name: string) => user.click(screen.getByRole('checkbox', { name: named(`Mark ${name}`) }));
@@ -14,7 +15,7 @@ describe('labels of marked products (W03.8, W27)', () => {
     const { user, server, router } = await renderStock();
     await user.click(screen.getByRole('button', { name: 'Entries of Milk' }));
     await mark(user, 'Milk');
-    await mark(user, 'Milk, 500 ml, Fridge, due 12/29/2026');
+    await mark(user, 'Milk, 500 ml, Fridge, Opened, purchased 12/15/2026, due 12/29/2026');
     await mark(user, 'Flour');
     await user.click(print());
     await routeIs(router, (route) => expect(route.path).toBe('/labels'));
@@ -71,5 +72,24 @@ describe('labels of marked products (W03.8, W27)', () => {
     held.open();
     await leaving;
     expect(await onPage(() => screen.queryByText(/^The labels could not be put on the print list/))).toBeInTheDocument();
+  });
+
+  it('W03.8, W03.4: while labels are being sent, neither the menus of the rows nor "merge" can be used', async () => {
+    withBookings(['merge', 'note', 'split']);
+    const held = holdAnswers('POST', ENTRIES_PATH);
+    const { user } = await renderStock({ permissions: BOOKER, before: held.before });
+    await user.click(screen.getByRole('button', { name: 'Entries of Cheese' }));
+    await mark(user, 'Cheese, 200 g, Pantry, due 02/01/2027');
+    await mark(user, 'Cheese, 300 g, Fridge, due 02/03/2027');
+    const menu = screen.getByRole('button', { name: named('Actions for Cheese, 300 g, Fridge, due 02/03/2027') });
+    const split = screen.getByRole('button', { name: named('Split: Cheese, 300 g, Fridge, due 02/03/2027') });
+    const merge = screen.getByRole('button', { name: 'Merge: Cheese' });
+    await user.click(print());
+    expect(menu).toBeDisabled();
+    expect(split).toHaveAttribute('aria-disabled', 'true');
+    expect(merge).toHaveAttribute('aria-disabled', 'true');
+    await user.click(merge);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    held.open();
   });
 });

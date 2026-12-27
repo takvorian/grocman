@@ -1,3 +1,4 @@
+import { watch } from 'vue';
 import { useSessionStore } from '@/app/stores/session';
 import { useFormat } from '@/shared/format';
 import { enumKey, textKey, useText } from '@/shared/i18n';
@@ -13,7 +14,6 @@ type Named = { id: number; name: string; active: boolean; color?: string };
 
 /** D60 (c): stock without a state, beside the states; no id. */
 const WITHOUT_STATE = 'none';
-const NOTHING_TO_LOAD = (): Promise<Named[]> => Promise.resolve([]);
 
 const LABELS = {
   location: textKey('web.stock.location'), group: textKey('web.stock.productGroup'), state: textKey('web.stock.state'),
@@ -31,8 +31,12 @@ export function useStockFilters(counts: () => StockOverview['statusCounts'] | un
   const format = useFormat();
   const session = useSessionStore();
   const mayReadRecords = (): boolean => session.holdsAny(['MASTERDATA_READ']);
-  const records = (load: (signal: AbortSignal) => Promise<Named[]>): ReferenceList<Named> =>
-    useReferenceList<Named>(mayReadRecords() ? load : NOTHING_TO_LOAD);
+  /** Follows the permission: read again when it comes or goes while the page is open. */
+  function records(load: (signal: AbortSignal) => Promise<Named[]>): ReferenceList<Named> {
+    const list = useReferenceList<Named>((signal) => (mayReadRecords() ? load(signal) : Promise.resolve([])));
+    watch(mayReadRecords, () => void list.refresh());
+    return list;
+  }
   const lists = {
     location: records(loadLocations), group: records(loadProductGroups), state: records(loadStates),
     store: records(loadStores), tags: useReferenceList<Named>(loadTags),
@@ -41,9 +45,9 @@ export function useStockFilters(counts: () => StockOverview['statusCounts'] | un
   const optionsOf = (name: keyof typeof lists): readonly ChoiceOption[] => (lists[name].records.value ?? [])
     .map(({ id, name: called, active, color }) => ({ value: String(id),
       label: active ? called : t('web.stock.inactiveChoice', [called]), ...(color === undefined ? {} : { color }) }));
-  /** Nothing until the states are there: a remembered state would count as unknown and be dropped. */
-  const stateOptions = (): readonly ChoiceOption[] => (lists.state.records.value === undefined ? []
-    : [{ value: WITHOUT_STATE, label: t('web.stock.withoutState') }, ...optionsOf('state')]);
+  /** "Without state" needs no state to be read; it is there before them, and also when they cannot be loaded. */
+  const stateOptions = (): readonly ChoiceOption[] =>
+    [{ value: WITHOUT_STATE, label: t('web.stock.withoutState') }, ...optionsOf('state')];
 
   function statusOptions(): readonly ChoiceOption[] {
     return STOCK_STATUSES.map((status) => {
@@ -58,7 +62,7 @@ export function useStockFilters(counts: () => StockOverview['statusCounts'] | un
     locationType: choiceFilter(textKey('web.stock.locationType'),
       () => LOCATION_TYPES.map((type) => ({ value: type, label: t(enumKey('LocationType', type)) }))),
     group: { ...choiceFilter(LABELS.group, () => optionsOf('group')), offered: mayReadRecords },
-    state: multiChoiceFilter(LABELS.state, stateOptions),
+    state: { ...multiChoiceFilter(LABELS.state, stateOptions), complete: () => lists.state.records.value !== undefined },
     store: { ...choiceFilter(LABELS.store, () => optionsOf('store')), offered: mayReadRecords },
     tags: multiChoiceFilter(LABELS.tags, () => optionsOf('tags')),
     status: multiChoiceFilter(textKey('web.stock.status'), statusOptions, { open: true }),

@@ -24,14 +24,21 @@ const total = computed(() => {
 </script>
 
 <template>
-  <!-- on one line: the space between the two amounts is part of the text -->
-  <span>{{ texts.single(amount) }}</span> <span v-if="amount.second !== undefined" class="stock-amount__muted">{{
-    t('web.stock.secondAmount', [texts.single(amount.second)]) }}</span>
+  <!-- in one line of the source: the space between the two amounts is part of the text -->
+  <div class="stock-amount">
+    <span>{{ texts.single(amount) }}</span> <span v-if="amount.second !== undefined" class="stock-amount__muted">{{
+      t('web.stock.secondAmount', [texts.single(amount.second)]) }}</span>
+  </div>
   <div v-for="part in inStates" :key="part" class="stock-amount__muted">{{ part }}</div>
   <div v-if="total !== undefined" class="stock-amount__muted">{{ total }}</div>
 </template>
 
 <style scoped>
+/* Where the width is short, the second amount goes below the first; no amount breaks in itself (`format.amount`). */
+.stock-amount {
+  white-space: normal;
+}
+
 .stock-amount__muted {
   font-size: 0.875rem;
   color: var(--app-text-muted);

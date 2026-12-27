@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/vue';
 import { describe, expect, it } from 'vitest';
-import type { BookingRequest } from '@/shared/booking';
+import { stockChanged, type BookingRequest } from '@/shared/booking';
 import { withBookings } from '@/test/booking/testBookings';
 import { onPage, pageBecomes, removed, routeIs } from '@/test/events';
 import { chooseFrom, closeMenu, openMenu, plain, type User } from '@/test/pageActions';
@@ -8,7 +8,7 @@ import { BOOKER, buttonsOf, heads, named, READER, renderStock, rowOf, table } fr
 import { COOKED, removeEntry, STOCK_PATH } from '@/test/stock/stockServer';
 
 /** W03.3, W03.4, W03.7: the actions, whose dialogs stand for those of later packages. */
-const MILK_ENTRY = 'Milk, 1,000 ml, Fridge, due 12/20/2026';
+const MILK_ENTRY = 'Milk, 1,000 ml, Fridge, purchased 12/14/2026, ALDI, due 12/20/2026';
 const unfold = (user: User, product: string) => user.click(screen.getByRole('button', { name: `Entries of ${product}` }));
 const press = (user: User, name: string) => user.click(screen.getByRole('button', { name: named(name) }));
 const mark = (user: User, name: string) => user.click(screen.getByRole('checkbox', { name: named(`Mark ${name}`) }));
@@ -83,7 +83,7 @@ describe('which actions are offered (W03.3, W03.4, W03.7)', () => {
       .map((action) => `${action}: ${MILK_ENTRY}`).concat(`Actions for ${MILK_ENTRY}`));
     const details = ['Correct amount', 'Change due date', 'Change "chill from"', 'Container and tare', 'Note'];
     expect(await menuOf(user, MILK_ENTRY)).toEqual(['Cook', ...details]);
-    const opened = 'Milk, 500 ml, Fridge, due 12/29/2026'; // opened already, and no state change is maintained for it
+    const opened = 'Milk, 500 ml, Fridge, Opened, purchased 12/15/2026, due 12/29/2026'; // opened already, and no state change is maintained for it
     expect(buttonsOf(rowOf('MilkPurchased 12/15'))).not.toContain(`Open: ${opened}`);
     expect(await menuOf(user, opened)).toEqual(details);
   });
@@ -155,13 +155,31 @@ describe('merging (W03.4)', () => {
       state.products[2]?.entries.forEach((stocked) => Object.assign(stocked.entry, { state: COOKED }));
     } });
     await unfold(user, 'Flour');
-    await mark(user, 'Flour, 250 g, Fridge, due 01/02/2027');
-    await mark(user, 'Flour, 1,250 g, Pantry');
+    await mark(user, 'Flour, 250 g, Fridge, cooked, due 01/02/2027');
+    await mark(user, 'Flour, 1,250 g, Pantry, purchased 12/01/2026');
     expect(screen.queryByRole('button', { name: /^Merge/ })).toBeNull();
     await unfold(user, 'Cheese');
-    await mark(user, PANTRY);
-    await mark(user, FRIDGE);
+    await mark(user, PANTRY.replace('Pantry', 'Pantry, cooked'));
+    await mark(user, FRIDGE.replace('Fridge', 'Fridge, cooked'));
     expect(screen.getByRole('button', { name: 'Merge: Cheese, cooked' })).toBeInTheDocument();
+  });
+});
+
+describe('merging in a mixed selection (W03.4)', () => {
+  it('W03.4: two entries without a state and two in one are two merges, each with entries of its own', async () => {
+    withBookings(['merge']);
+    const { user } = await renderStock({ permissions: BOOKER, arrange: (state) => {
+      const cheese = state.products[2];
+      cheese?.entries.push(...cheese.entries.map((stocked) => ({ ...stocked,
+        entry: { ...stocked.entry, id: stocked.entry.id + 100, state: COOKED } })));
+    } });
+    await user.click(screen.getByRole('radio', { name: 'Single entries' }));
+    await pageBecomes(() => expect(heads()).toHaveLength(9));
+    await user.click(screen.getByRole('checkbox', { name: 'Mark all entries of this page' }));
+    expect(screen.getAllByRole('button', { name: /^Merge: Cheese/ }).map((button) => button.textContent.trim()))
+      .toEqual(['Merge: Cheese', 'Merge: Cheese, cooked']);
+    await press(user, 'Merge: Cheese');
+    expect(await handedOver()).toMatchObject({ entries: [{ entry: { id: 105 } }, { entry: { id: 106 } }] });
   });
 });
 
@@ -176,6 +194,7 @@ describe('after the dialog (W03.3, Q-UX-1)', () => {
     await pageBecomes(() => expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + 1));
     await pageBecomes(() => expect(screen.getByRole('button', { name: named(`Move: ${MILK_ENTRY}`) })).toHaveFocus());
     expect(heads()).toContain('MilkPurchased 12/14/2026 · ALDI'); // still unfolded
+    expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + 1); // once for one booking
   });
 
   it('W03.3, Q-UX-1: when the line is gone, the focus is on the list', async () => {
@@ -209,5 +228,20 @@ describe('after the dialog (W03.3, Q-UX-1)', () => {
     await user.click(within(await dialog()).getByRole('button', { name: 'Try again' }));
     await pageBecomes(() => expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + 1));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('W00.8: when the stock changes without a dialog of the page, list, sums, counters and marks follow', async () => {
+    const { user, server, state } = await renderStock({ permissions: BOOKER });
+    await unfold(user, 'Milk');
+    await mark(user, MILK_ENTRY);
+    await mark(user, 'Milk');
+    const reads = server.requestsTo('GET', STOCK_PATH).length;
+    removeEntry(state, 101);
+    stockChanged(); // as the confirmation does after an undone booking
+    await pageBecomes(() => expect(heads()).not.toContain('MilkPurchased 12/14/2026 · ALDI'));
+    expect(screen.getByText('Marked: 1')).toBeInTheDocument();
+    expect(screen.getByText('Stock entries').nextElementSibling).toHaveTextContent('6');
+    expect(screen.getByRole('checkbox', { name: 'Expired (0)' })).toBeInTheDocument();
+    expect(server.requestsTo('GET', STOCK_PATH)).toHaveLength(reads + 1);
   });
 });

@@ -3,9 +3,9 @@ import { useRouter } from 'vue-router';
 import { routePermitted } from '@/app/navigation/access';
 import { useSessionStore } from '@/app/stores/session';
 import {
-  BOOKING_KINDS, isBookingAvailable, openBooking, type BookedEntry, type BookingKind, type BookingProduct, type BookingRequest,
+  BOOKING_KINDS, isBookingAvailable, useStockBooking, type BookedEntry, type BookingKind, type BookingProduct,
+  type BookingRequest,
 } from '@/shared/booking';
-import { keepingFocus } from '@/shared/composables/focusReturn';
 import { useText } from '@/shared/i18n';
 import { ACTION_ICON_NAMES } from '@/shared/transitions';
 import type { MenuAction, MenuEntry } from '@/shared/ui';
@@ -35,25 +35,22 @@ function bookingProduct({ product, kind, stockAmount: { unit } }: StockRow): Boo
 }
 
 /**
- * W03.3, W03.4, W03.7: what can be done with a line. Every booking goes through `openBooking`; afterwards the list is read
- * again, and the focus is back on the control, or on the list if that went with its line (Q-UX-1).
+ * W03.3, W03.4, W03.7: what can be done with a line. Every booking goes through `useStockBooking`: the list is read again
+ * whenever the stock changed, and the focus is back on the control, or on the list if that went with its line (Q-UX-1).
  */
 export function useStockActions(reload: () => Promise<void>): StockActions {
   const { t } = useText();
   const router = useRouter();
   const session = useSessionStore();
+  const booking = useStockBooking(reload);
   const offers = (kind: BookingKind): boolean => isBookingAvailable(kind)
     && session.holdsAny([BOOKING_KINDS[kind].permission]);
   const leadsToProducts = computed(() => router.hasRoute(PRODUCT_ROUTE)
     && routePermitted({ ...router.resolve({ name: PRODUCT_ROUTE, params: { id: 1 } }), name: PRODUCT_ROUTE },
       session.holdsAny));
 
-  function ask(request: BookingRequest): Promise<void> {
-    return keepingFocus(async () => {
-      if (await openBooking(request, { changed: reload }) !== undefined) {
-        await reload();
-      }
-    });
+  async function ask(request: BookingRequest): Promise<void> {
+    await booking.book(request);
   }
 
   /** The action if it is offered: `flatMap` leaves out the others. */

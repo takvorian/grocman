@@ -13,7 +13,8 @@ import { useStockActions } from './stockActions';
 import type { StockOverview } from './stockApi';
 import { stockFilterParams, useStockFilters } from './stockFilters';
 import {
-  amountOf, Arranged, chillFromOf, dueDateOf, isChilled, linesOf, locationsOf, partsOf, statusesOf, valueOf, type StockLine,
+  amountOf, Arranged, chillFromOf, dueDateOf, isChilled, linesOf, locationsOf, partsOf, statesOf, statusesOf, storesOf, valueOf,
+  type StockLine,
 } from './stockLines';
 import StockMarkActions from './StockMarkActions.vue';
 import StockProductCell from './StockProductCell.vue';
@@ -43,15 +44,20 @@ const canMark = computed(() => labels.permitted.value || actions.offers('merge')
 
 const columns = listColumns<StockLine>()([
   { key: 'product', label: textKey('web.stock.product'), value: ({ row }) => row.product.name, sortField: 'product',
-    hideable: false, width: { min: 9, max: 18 } },
+    hideable: false, width: { min: 8, max: 18 } },
   { key: 'productGroup', label: textKey('web.stock.productGroup'), value: ({ row }) => row.productGroup?.name,
     sortField: 'productGroup', width: { min: 7, max: 12 }, hiddenByDefault: true },
   { key: 'amount', label: textKey('web.stock.amount'), value: (line) => texts.amount(amountOf(line)), sortField: 'amount',
     singleLine: true },
+  { key: 'state', label: textKey('web.stock.state'), value: statesOf, width: { min: 7, max: 12 }, hiddenByDefault: true },
   { key: 'location', label: textKey('web.stock.location'), value: locationsOf, sortField: 'location',
-    width: { min: 6, max: 12 } },
+    width: { min: 7, max: 12 } },
   { key: 'dueDate', label: textKey('web.stock.dueDate'), type: 'date', value: dueDateOf, sortField: 'dueDate' },
-  { key: 'chillFrom', label: textKey('web.stock.chillFrom'), type: 'date', value: chillFromOf, sortField: 'chillFrom' },
+  { key: 'chillFrom', label: textKey('web.stock.chillFrom'), type: 'date', value: chillFromOf, sortField: 'chillFrom',
+    wordInstead: ({ entry }) => (entry !== undefined && isChilled(entry) ? t('web.stock.chilled') : undefined) },
+  { key: 'store', label: textKey('web.stock.store'), value: storesOf, width: { min: 7, max: 12 }, hiddenByDefault: true },
+  { key: 'purchasedOn', label: textKey('web.stock.purchasedOnColumn'), type: 'date',
+    value: ({ entry }) => entry?.entry.purchasedOn, hiddenByDefault: true },
   { key: 'status', label: textKey('web.stock.status'), width: { min: 8, max: 14 },
     value: (line) => statusesOf(line).map(texts.status).join(', ') },
   { key: 'value', label: textKey('web.stock.value'), type: 'price', value: valueOf, sortField: 'value' },
@@ -69,7 +75,8 @@ const stock = useListView({
   canMark: () => canMark.value,
   defaultSort: { field: 'product', direction: 'asc' },
   arrangements: { label: textKey('web.stock.arrangement'), options: [
-    { value: Arranged.BY_PRODUCT, label: textKey('web.stock.byProduct') },
+    { value: Arranged.BY_PRODUCT, label: textKey('web.stock.byProduct'),
+      count: textKey('web.stock.countProducts') },
     { value: Arranged.BY_ENTRY, label: textKey('web.stock.byEntry') },
   ] },
   rowButtons: (line) => actions.buttons(line),
@@ -114,9 +121,6 @@ const stock = useListView({
         <StockProductCell :line="row" :leads-to-product="actions.leadsToProducts.value" />
       </template>
       <template #cell-amount="{ row }"><StockAmountCell :line="row" /></template>
-      <template #cell-chillFrom="{ row, text }">
-        {{ text || (row.entry !== undefined && isChilled(row.entry) ? t('web.stock.chilled') : '–') }}
-      </template>
       <template #cell-status="{ row }"><StockStatusCell :line="row" /></template>
       <template #summary><StockSummary v-if="overview !== undefined" :totals="overview.totals" /></template>
     </DataTable>

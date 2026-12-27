@@ -1,11 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { defineComponent, type PropType } from 'vue';
 import { shippedTexts } from '@/test/shippedTexts';
 import { ICONS } from '@/shared/ui/icons';
 import {
   BOOKING_KINDS, defineBookingDialogs, isBookingAvailable, openBooking, openedBooking, registerBookingDialogs, type BookingKind,
+  type BookingRequest,
 } from '.';
 
-const load = () => Promise.resolve({ default: {} });
+const dialogOf = <K extends BookingKind>() => () => Promise.resolve({ default: defineComponent({
+  props: { request: { type: Object as PropType<BookingRequest<K>>, required: true } } }) });
+const load = dialogOf<BookingKind>();
 const opened = openedBooking();
 let remove: (() => void) | undefined;
 
@@ -52,13 +56,30 @@ describe('the seam of the booking dialogs (W03.3)', () => {
     expect(opened.value).toBe(first);
   });
 
-  it('W03.3: a dialog can say that the page is outdated without having booked', () => {
-    remove = registerBookingDialogs({ purchase: load });
-    const changed = vi.fn();
-    void openBooking({ kind: 'purchase' }, { changed });
-    opened.value?.changed();
-    expect(changed).toHaveBeenCalledOnce();
-    expect(opened.value).toBeDefined(); // it stays open
+  it('W03.3: a request that has ended answers nothing any more; the one opened since then stays and gets its own answer', async () => {
+    remove = registerBookingDialogs({ purchase: load, split: load });
+    const first = openBooking({ kind: 'purchase' });
+    const ended = opened.value;
+    ended?.answer(undefined);
+    await expect(first).resolves.toBeUndefined();
+    const second = openBooking({ kind: 'split' });
+    ended?.answer(undefined);
+    ended?.answer({});
+    expect(opened.value?.request.kind).toBe('split');
+    opened.value?.answer({});
+    await expect(second).resolves.toEqual({});
+  });
+
+  it('W03.3: the types refuse a dialog under a kind whose request it does not take (checked by vue-tsc)', () => {
+    const transfer = dialogOf<'transfer'>();
+    const withdrawal = dialogOf<'consumption' | 'spoilage'>();
+    expect(defineBookingDialogs({ transfer, consumption: withdrawal, spoilage: withdrawal, split: load })).toHaveProperty('split');
+    // @ts-expect-error a transfer dialog does not take what merging hands over
+    defineBookingDialogs({ merge: transfer });
+    // @ts-expect-error there is no such booking
+    defineBookingDialogs({ transfers: transfer });
+    // @ts-expect-error a dialog without the prop `request`
+    defineBookingDialogs({ transfer: () => Promise.resolve({ default: defineComponent({}) }) });
   });
 
   it('W00.9: every kind has a pictogram of its own and a text in both languages', () => {

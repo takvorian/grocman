@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/vue';
 import { onTestFinished, describe, expect, it } from 'vitest';
-import { openBooking, registerBookingDialogs } from '@/shared/booking';
+import { defineComponent, h, nextTick, onMounted } from 'vue';
+import { openBooking, openedBooking, registerBookingDialogs, type BookingDialogLoader } from '@/shared/booking';
 import { arrivalAt, onPage, pageBecomes, removed } from '@/test/events';
 import { withBookings } from '@/test/booking/testBookings';
 import { BOOKER, READER, renderStock } from '@/test/stock/stockPages';
@@ -57,5 +58,64 @@ describe('BookingHost (W03.3)', () => {
     const { notices } = await renderStock({ permissions: BOOKER });
     await expect(openBooking({ kind: 'purchase' })).resolves.toBeUndefined();
     await pageBecomes(() => expect(notices.notices).toHaveLength(1));
+  });
+
+  describe('a dialog that loads slowly', () => {
+    /** The purchase, whose loading the test ends, was asked for on the stock page and given up by going to the products. */
+    async function givenUpWhileLoading() {
+      withBookings(['split']);
+      let end: { resolve: (loaded: Awaited<ReturnType<BookingDialogLoader>>) => void; reject: (error: Error) => void }
+        | undefined;
+      onTestFinished(registerBookingDialogs({ purchase: () => new Promise((resolve, reject) => { end = { resolve, reject }; }) }));
+      const app = await renderStock({ permissions: BOOKER });
+      const purchase = openBooking({ kind: 'purchase' });
+      await nextTick(); // the shell begins to load it
+      const arrived = arrivalAt(app.router, '/products');
+      await app.router.push('/products');
+      await arrived;
+      await expect(purchase).resolves.toBeUndefined();
+      return { ...app, end: end as NonNullable<typeof end> };
+    }
+
+    it('W03.3: its failure leaves the dialog opened since then alone, which still answers', async () => {
+      const { reportRejectionsToWindow } = await import('@/test/rejections');
+      reportRejectionsToWindow();
+      const { user, notices, end } = await givenUpWhileLoading();
+      const split = openBooking({ kind: 'split' });
+      const shown = await dialog('split');
+      end.reject(new Error('chunk'));
+      await pageBecomes(() => expect(notices.notices).toHaveLength(1));
+      expect(shown).toBeInTheDocument();
+      await user.click(within(shown).getByRole('button', { name: 'Book stock' }));
+      await expect(split).resolves.toEqual({});
+    });
+
+    it('W03.3: once given up it is not shown when it has loaded, neither alone nor in place of another', async () => {
+      const { end } = await givenUpWhileLoading();
+      void openBooking({ kind: 'split' });
+      const shown = await dialog('split');
+      end.resolve({ default: defineComponent(() => () => h('p', 'late')) });
+      await new Promise((resolve) => { setTimeout(resolve); });
+      expect(screen.queryByText('late')).toBeNull();
+      expect(shown).toBeInTheDocument();
+    });
+  });
+
+  it('W03.3: each opening is a dialog of its own, also right after one of the same kind', async () => {
+    let mounted = 0;
+    const own = defineComponent({ emits: ['close'], setup(_, { emit }) {
+      onMounted(() => { mounted += 1; });
+      return () => h('button', { onClick: () => emit('close') }, 'Give up');
+    } });
+    onTestFinished(registerBookingDialogs({ purchase: () => Promise.resolve({ default: own }) }));
+    const { user } = await renderStock({ permissions: BOOKER });
+    const again = openBooking({ kind: 'purchase' }).then(() => void openBooking({ kind: 'purchase' }));
+    await user.click(await onPage(() => screen.queryByRole('button', { name: 'Give up' })));
+    await again;
+    await pageBecomes(() => expect(mounted).toBe(2));
+    openedBooking().value?.answer(undefined);
+    void openBooking({ kind: 'purchase' }); // before the shell has drawn that the last one ended
+    await pageBecomes(() => expect(mounted).toBe(3));
+    expect(screen.getAllByRole('button', { name: 'Give up' })).toHaveLength(1);
   });
 });

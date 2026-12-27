@@ -58,7 +58,21 @@ export function chillFromOf(line: StockLine): string | undefined {
 
 /** The places of a line, each once. */
 export function locationsOf(line: StockLine): string {
-  return [...new Map(entriesOf(line).map(({ entry: { location } }) => [location.id, location.name])).values()].join(', ');
+  return namesOf(entriesOf(line).map(({ entry: { location } }) => location));
+}
+
+/** The states of a line, each once; nothing for stock without a state. */
+export function statesOf(line: StockLine): string {
+  return namesOf(entriesOf(line).map(({ entry: { state } }) => state));
+}
+
+export function storesOf(line: StockLine): string {
+  return namesOf(entriesOf(line).map(({ entry: { store } }) => store));
+}
+
+function namesOf(records: readonly ({ id: number; name: string } | undefined)[]): string {
+  return [...new Map(records.flatMap((record) => (record === undefined ? [] : [[record.id, record.name]])))
+    .values()].join(', ');
 }
 
 /** W03.4: marked entries that can be merged: at least two of one product in one state. */

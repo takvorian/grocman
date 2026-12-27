@@ -3,34 +3,52 @@ import type { BookingKind, BookingRequest, BookingResult } from './requests';
 
 /**
  * Loads the dialog of a booking. It is drawn once per request, open from the start, with the prop `request`
- * ({@link BookingDialogProps}) and says how it ended ({@link BookingDialogEvents}).
+ * ({@link BookingDialogProps}) and says how it ended ({@link BookingDialogEvents}). It opens no other booking dialog.
  */
 export type BookingDialogLoader = () => Promise<{ default: Component }>;
 export type BookingDialogs = Readonly<Partial<Record<BookingKind, BookingDialogLoader>>>;
 
 export interface BookingDialogProps<K extends BookingKind = BookingKind> {
+  /** Read-only in every part: copy what the user edits, field by field (`structuredClone` refuses it). */
   request: BookingRequest<K>;
 }
 
 export interface BookingDialogEvents {
+  /** Before the dialog leaves: leaving the page waits for a running save (`useForm`), so this still arrives. */
   booked: [result: BookingResult];
   /** The user gave up, asked about input before (`form.confirmDiscard()`). */
   close: [];
-  /** What the page shows is outdated although nothing is known to be booked: a lost answer, a conflict. */
+  /** The stock may be another although nothing is known to be booked (a lost answer, a conflict); the dialog stays open. */
   changed: [];
 }
 
 const dialogs = shallowRef<BookingDialogs>({});
 
+/** The type of the prop `request` of a component written with `<script setup>`; `never` without it (Vue calls it `unknown`). */
+type RequestOf<Dialog> = Dialog extends new (...args: never[]) => { $props: { request: infer Request } }
+  ? (unknown extends Request ? never : Request) : never;
+/** The loader itself if its dialog takes the requests of the kind, else a type that no loader has. */
+type CheckedLoader<Kind, Loader> = Kind extends BookingKind
+  ? Loader extends () => Promise<{ default: infer Dialog }>
+    ? [BookingRequest<Kind>] extends [RequestOf<Dialog>] ? Loader : { takesNoRequestOf: Kind }
+    : never
+  : { noBooking: Kind };
+
 /**
  * For `src/features/<feature>/bookingDialogs.ts`, which the shell finds by itself:
- * `export default defineBookingDialogs({ transfer: () => import('./TransferDialog.vue') })`.
+ * `export default defineBookingDialogs({ transfer: () => import('./TransferDialog.vue') })`. The types refuse a dialog whose
+ * prop `request` does not take the kind it is registered for; one dialog may serve several kinds
+ * (`request: BookingRequest<'consumption' | 'spoilage'>`).
  */
-export function defineBookingDialogs(definition: BookingDialogs): BookingDialogs {
+export function defineBookingDialogs<const Loaders extends Record<string, BookingDialogLoader>>(
+  definition: { [Kind in keyof Loaders]: CheckedLoader<Kind, Loaders[Kind]> }): BookingDialogs {
   return definition;
 }
 
-/** Makes dialogs available; the answer takes them away again. A kind has one dialog: a second one is a defect. */
+/**
+ * For the shell and tests: makes dialogs available; the answer takes them away again. A kind has one dialog: a second one is
+ * a defect.
+ */
 export function registerBookingDialogs(added: BookingDialogs): () => void {
   const kinds = Object.keys(added) as BookingKind[];
   const taken = kinds.filter((kind) => dialogs.value[kind] !== undefined);
@@ -54,35 +72,34 @@ export function isBookingAvailable(kind: BookingKind): boolean {
 export interface OpenBooking {
   readonly request: BookingRequest;
   readonly load: BookingDialogLoader;
+  /** Ends this request, once: an answer that comes after it ended leaves the dialog opened since then alone. */
   readonly answer: (result: BookingResult | undefined) => void;
-  readonly changed: () => void;
 }
 
 const open = shallowRef<OpenBooking>();
 
-export interface BookingOptions {
-  /** Reads what the page shows again when the dialog says that it is outdated. After a booking the caller reads itself. */
-  changed?: () => unknown;
-}
-
 /**
  * W03.3: opens the dialog of a booking above the page, which keeps its state, and answers what was booked, or `undefined`
- * when the user gave up, the page below changed, or nothing could be opened (no dialog, no permission, another one open).
- * The focus returns to the control that had it; run the call in `keepingFocus` if that control can go with the booking.
+ * when the user gave up, the page below changed, or nothing could be opened: no dialog, no permission, or a second request
+ * while a dialog is open or still loading (one booking dialog cannot open another). A page that shows stock opens it through
+ * `useStockBooking`, which also reads again and returns the focus; the answer alone does not say that the stock is unchanged.
  */
-export function openBooking(request: BookingRequest, { changed }: BookingOptions = {}): Promise<BookingResult | undefined> {
+export function openBooking(request: BookingRequest): Promise<BookingResult | undefined> {
   const load = dialogs.value[request.kind];
   if (load === undefined || open.value !== undefined) {
     return Promise.resolve(undefined);
   }
   return new Promise((resolve) => {
-    open.value = {
-      request, load, changed: () => void changed?.(),
+    const own: OpenBooking = {
+      request, load,
       answer(result) {
-        open.value = undefined;
-        resolve(result);
+        if (open.value === own) {
+          open.value = undefined;
+          resolve(result);
+        }
       },
     };
+    open.value = own;
   });
 }
 

@@ -1,12 +1,17 @@
 import { screen, within } from '@testing-library/vue';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@/api';
 import { pageBecomes, onPage, routeIs } from '@/test/events';
-import type { FakeServer } from '@/test/fakeServer';
+import { jsonResponse, withPermissions, type FakeServer } from '@/test/fakeServer';
 import { lastQuery, plain } from '@/test/pageActions';
 import { heads, renderStock, rowOf, table } from '@/test/stock/stockPages';
 import { GRAM, STOCK_PATH, stockedEntry } from '@/test/stock/stockServer';
+import { downloadText } from '@/shared/list/csv';
 import { flushViewSaves } from '@/shared/list/viewMemory';
+import type { StockOverview } from './stockApi';
+
+vi.mock('@/shared/list/csv', async (original) => ({ ...await original<object>(), downloadText: vi.fn() }));
+beforeEach(() => void vi.mocked(downloadText).mockClear());
 
 const VIEW = 'stock.overview';
 
@@ -68,7 +73,7 @@ describe('the rows (W03.2, FM-S-5)', () => {
       'MilkFrozenOrganic', 'MilkPurchased 12/14/2026 · ALDI', 'MilkPurchased 12/15/2026', 'Stew']);
     const expired = rowOf('MilkPurchased 12/14/2026');
     expect(column(expired, 'Amount')).toBe('1,000 ml (1 pack)');
-    expect(column(expired, 'Status')).toBe('Expired: Use byThrow away');
+    expect(column(expired, 'Status')).toBe('Expired Use byThrow away');
     expect(column(expired, 'Value')).toBe('€1.19');
     // chilled already (FM-CH-3); no due date (D35); worth what the server says without a price of its own
     expect(column(rowOf('FlourEntry'), 'Chill from')).toBe('chilled');
@@ -124,9 +129,9 @@ describe('the rows (W03.2, FM-S-5)', () => {
     await user.click(screen.getByRole('button', { name: 'Einträge von Milk' }));
     const row = rowOf('MilkGekauft 14.12.2026');
     expect(cells(row)).toEqual(['MilkGekauft 14.12.2026 · ALDI', '1.000 ml (1 pack)', 'Fridge', '20.12.2026', '–',
-      'Abgelaufen: VerbrauchsdatumEntsorgen', '1,19 €']);
+      'Abgelaufen VerbrauchsdatumEntsorgen', '1,19 €']);
     expect(within(row).getByRole('checkbox', { name: (name) =>
-      plain(name) === 'Milk, 1.000 ml, Fridge, fällig 20.12.2026 markieren' })).toBeInTheDocument();
+      plain(name) === 'Milk, 1.000 ml, Fridge, gekauft 14.12.2026, ALDI, fällig 20.12.2026 markieren' })).toBeInTheDocument();
     expect(cells(rowOf('MilkFrozen'))[5]).toContain('Minimum 2.000 ml, es fehlen 1.500 ml');
     expect(screen.getByRole('checkbox', { name: 'Abgelaufen (1)' })).toBeInTheDocument();
     expect(cells(rowOf('Flour'))[1]).toBe('1.500 g davon 250 g cooked');
@@ -225,6 +230,28 @@ describe('the filters (W03.1, FM-S-5)', () => {
     expect(notices.notices).toEqual([]);
   });
 
+  it('W03.1: a permission that comes while the page is open brings the filters with their choices', async () => {
+    const { server, session } = await renderStock({ permissions: ['STOCK_READ'] });
+    server.user = withPermissions('STOCK_READ', 'MASTERDATA_READ');
+    await session.refresh();
+    const options = (name: string) => within(screen.getByRole('combobox', { name })).getAllByRole('option').length;
+    await pageBecomes(() => expect(['Location', 'Product group', 'Store'].map(options).every((count) => count > 1)).toBe(true));
+    expect(screen.getByRole('checkbox', { name: 'cooked', hidden: true })).toBeInTheDocument();
+  });
+
+  it('W03.1: "without state" is there although the states cannot be loaded, and a remembered state is kept', async () => {
+    const { user, server } = await renderStock({ before: (fake) => {
+      fake.on('GET', '/api/v1/states', () => new Response(null, { status: 500 }));
+      fake.views.set(VIEW, { version: 0, content: { filters: { state: ['1'] } } });
+    } });
+    expect(await screen.findByText('These choices of the filters could not be loaded: State.')).toBeInTheDocument();
+    expect(values(server, 'stateId')).toEqual(['1']);
+    await user.click(screen.getByRole('button', { name: 'Reset filters' }));
+    await user.click(screen.getByText(/^State: /, { selector: 'summary' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Without state' }));
+    await pageBecomes(() => expect(values(server, 'withoutState')).toEqual(['true']));
+  });
+
   it('W03.1: choices that could not be loaded are named once, with "try again"', async () => {
     let fails = true;
     const { user } = await renderStock({ before: (fake) => {
@@ -259,5 +286,86 @@ describe('the sums (W03.6)', () => {
   it('W03.6: the page says how stock without a price is valued', async () => {
     await renderStock();
     expect(screen.getByText(/^Stock without a price of its own counts/)).toBeInTheDocument();
+  });
+
+  it('W03.6: while the list cannot be shown there are no sums, no marks and nothing to do with them', async () => {
+    let fails = false;
+    const { user } = await renderStock({ before: (fake) => {
+      const original = fake.handlerFor('GET', STOCK_PATH);
+      fake.on('GET', STOCK_PATH, (request) => (fails ? new Response(null, { status: 500 }) : original(request)));
+    } });
+    await user.click(screen.getByRole('checkbox', { name: 'Mark Milk' }));
+    expect(screen.getByRole('button', { name: 'Print labels' })).toBeInTheDocument();
+    fails = true;
+    await user.click(screen.getByRole('button', { name: 'Value' }));
+    await pageBecomes(() => expect(screen.getByText('Marked: 0')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Print labels' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Mark all entries of this page' })).toBeDisabled();
+    expect(sums()).toEqual([]);
+  });
+
+  it('W03.6: an answer the list no longer waits for replaces neither counters nor sums', async () => {
+    let end: () => void = () => undefined;
+    const { user } = await renderStock({ before: (fake) => {
+      const original = fake.handlerFor('GET', STOCK_PATH);
+      // the head of the answer is there at once, its content only after the list has gone on
+      fake.on('GET', STOCK_PATH, (request) => (!request.url.includes('locationId=2') ? original(request)
+        : new Response(new ReadableStream({ async start(body) {
+          const content = await (original(request) as Response).text();
+          end = () => {
+            body.enqueue(new TextEncoder().encode(content));
+            body.close();
+          };
+        } }), { headers: { 'Content-Type': 'application/json' } })));
+    } });
+    const location = screen.getByRole('combobox', { name: 'Location' });
+    await user.selectOptions(location, 'Freezer');
+    await user.selectOptions(location, 'Pantry');
+    const pantry = ['Products 2', 'Stock entries 2', 'Value €3.10'];
+    await pageBecomes(() => expect(sums()).toEqual(pantry));
+    end();
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    expect(sums()).toEqual(pantry);
+  });
+
+  it('W03.6: the pager says what it counts, products or stock entries', async () => {
+    const { user } = await renderStock();
+    expect(within(table().closest('section') as HTMLElement).getAllByText('Products: 4').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('radio', { name: 'Single entries' }));
+    await pageBecomes(() => expect(screen.getAllByText('Entries: 7').length).toBeGreaterThan(0));
+    expect(screen.queryByText(/^Products: /)).toBeNull();
+  });
+});
+
+describe('the export (W00.6, W03)', () => {
+  const download = () => vi.mocked(downloadText);
+
+  it('W00.6: single entries can be told apart: state, store, day of purchase, and "chilled" where the table says so', async () => {
+    const { user } = await renderStock({ before: (fake) => void fake.views.set(VIEW, { version: 0, content: {
+      arrangement: 'entries', columns: { state: true, store: true, purchasedOn: true } } }) });
+    await pageBecomes(() => expect(heads()).toHaveLength(7));
+    expect(column(rowOf('FlourBreadEntry'), 'State')).toBe('cooked');
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await vi.waitFor(() => expect(download()).toHaveBeenCalled());
+    const rows = plain(download().mock.calls[0]?.[1]).split('\r\n');
+    expect(rows[0]).toContain('Product,Amount,State,Location,Due date,Chill from,Store,Purchased on,Status,Value');
+    expect(rows).toContain('Flour,250 g,cooked,Fridge,2027-01-02,chilled,,,,0.25');
+    expect(rows.find((row) => row.startsWith('Milk,"1,000 ml'))).toContain('Fridge,2026-12-20,,ALDI,2026-12-14,"Expired, Below minimum stock",1.19');
+  });
+
+  it('W03.6: the pages of an export replace neither counters nor sums', async () => {
+    const { user } = await renderStock({ before: (fake) => {
+      const original = fake.handlerFor('GET', STOCK_PATH);
+      let answers = 0;
+      fake.on('GET', STOCK_PATH, async (request) => {
+        const answer = await (original(request) as Response).json() as StockOverview;
+        answers += 1;
+        return jsonResponse({ ...answer, totals: { ...answer.totals, products: 100 * answers } });
+      });
+    } });
+    expect(sums()[0]).toBe('Products 100');
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await vi.waitFor(() => expect(download()).toHaveBeenCalled());
+    expect(sums()[0]).toBe('Products 100');
   });
 });
