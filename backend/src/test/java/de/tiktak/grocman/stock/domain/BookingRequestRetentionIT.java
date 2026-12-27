@@ -12,6 +12,9 @@ import static org.mockito.Mockito.mock;
 
 import de.tiktak.grocman.common.error.NotFoundException;
 import de.tiktak.grocman.masterdata.domain.UnitService;
+import de.tiktak.grocman.security.domain.NewUserAccount;
+import de.tiktak.grocman.security.domain.RoleService;
+import de.tiktak.grocman.security.domain.UserAccountService;
 import de.tiktak.grocman.security.domain.UserAdministrationService;
 import de.tiktak.grocman.security.domain.UserDirectory;
 import de.tiktak.grocman.stock.api.StockClient;
@@ -28,9 +31,15 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Limit;
@@ -71,6 +80,10 @@ class BookingRequestRetentionIT {
     private List<ScheduledTaskHolder> scheduledTasks;
     @Autowired
     private UserDirectory directory;
+    @Autowired
+    private UserAccountService accounts;
+    @Autowired
+    private RoleService roles;
     @Autowired
     private UserAdministrationService administration;
     @Autowired
@@ -199,19 +212,82 @@ class BookingRequestRetentionIT {
         assertThat(keys.findAllById(old)).isEmpty();
     }
 
-    @Test // FM-BK-6, Q-NF-2: bookings and clean-ups at the same time: all are booked, the old answers go
-    void cleanUpDuringBookings_disturbsNone() throws Exception {
+    /** Users who have done nothing but book: as many old records as {@code counts} says, one user for each number. */
+    private List<Long> usersWithRecords(int... counts) {
+        long role = roles.createRole(StockClient.unique("Role"), Set.of());
+        List<Long> created = new ArrayList<>();
+        for (int count : counts) {
+            String name = "gone-" + UUID.randomUUID();
+            long userId = accounts.createUser(new NewUserAccount(name, name, null, null, Set.of(role), null,
+                    false));
+            keys.saveAll(Stream.generate(() -> new IdempotencyRecord(userId, newKey(), "0")).limit(count).toList());
+            created.add(userId);
+            clock.advance(Duration.ofMillis(1));
+        }
+        return created;
+    }
+
+    private static int[] onceEach(int users) {
+        return IntStream.generate(() -> 1).limit(users).toArray();
+    }
+
+    private List<Integer> oldRecordsOf(List<Long> owners) {
+        Instant limit = clock.instant().minus(BookingRequests.RETENTION);
+        return owners.stream().map(owner -> keys.findIdsOlderThan(owner, limit, Limit.unlimited()).size()).toList();
+    }
+
+    /** From now on the records just made are old; those of other tests, made before {@link #START}, are gone. */
+    private void ageOnlyTheseRecords() {
+        clock.advance(Duration.between(clock.instant(), START.plus(BookingRequests.RETENTION)));
+        cleanUp.run();
+        clock.advance(Duration.ofSeconds(1));
+    }
+
+    @Test // FM-BK-6: the number of users does not limit a run, only that of the records
+    void oldAnswersOfManyUsers_goInOneRun() {
+        List<Long> owners = new ArrayList<>(usersWithRecords(3 * IdempotencyCleanUp.BATCH_SIZE + 1));
+        owners.addAll(usersWithRecords(onceEach(130)));
+        clock.advance(BookingRequests.RETENTION.plusSeconds(1));
+        assertThat(oldRecordsOf(owners)).doesNotContain(0);
+
+        cleanUp.run();
+
+        assertThat(oldRecordsOf(owners)).containsOnly(0);
+    }
+
+    @Test // FM-BK-6: what one run leaves is the first that the next one takes
+    void runThatStopsAtItsLimit_isContinuedByTheNext() {
+        List<Long> owners = usersWithRecords(7, 1, 1);
+        ageOnlyTheseRecords();
+        assertThat(oldRecordsOf(owners)).containsExactly(7, 1, 1);
+
+        cleanUp.run(5);
+        assertThat(oldRecordsOf(owners)).containsExactly(2, 1, 1);
+        cleanUp.run(3);
+        assertThat(oldRecordsOf(owners)).containsExactly(0, 0, 1);
+        cleanUp.run(5);
+        assertThat(oldRecordsOf(owners)).containsExactly(0, 0, 0);
+    }
+
+    @ParameterizedTest // FM-BK-6, Q-NF-2: bookings and clean-ups at the same time: all are booked, the old answers go
+    @ValueSource(ints = {0, 130})
+    void cleanUpDuringBookings_disturbsNone(int othersWithOldAnswers) throws Exception {
+        usersWithRecords(onceEach(othersWithOldAnswers));
         for (int index = 0; index < 10; index++) {
             book(newKey());
         }
         clock.advance(BookingRequests.RETENTION.plusSeconds(1));
+        assertThat(oldAnswers()).hasSize(10);
         List<Callable<Integer>> all = new ArrayList<>();
         for (int index = 0; index < 4; index++) {
             all.add(() -> {
                 cleanUp.run();
                 return 200;
             });
-            all.add(() -> stock.post(PURCHASES, request, newKey(), stock.user()).andReturn().getResponse()
+            // A product each: bookings of one product would only wait for each other, at most 3 s (its lock limit).
+            Map<String, Object> purchase = body("lines", List.of(body("productId", id(stock.product()), "amount", 1,
+                    "unit", "g")));
+            all.add(() -> stock.post(PURCHASES, purchase, newKey(), stock.user()).andReturn().getResponse()
                     .getStatus());
         }
 
