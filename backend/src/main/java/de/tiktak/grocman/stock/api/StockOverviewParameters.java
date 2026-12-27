@@ -28,7 +28,8 @@ public record StockOverviewParameters(
         @Size(max = StockOverviewParameters.IDS_MAX_SIZE) @Nullable List<@NotNull Long> keyId,
         @Schema(description = "Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, "
                 + "OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status "
-                + "named here (a dish is never OUT_OF_STOCK), and never together with a filter on entries (location, type, state, store).")
+                + "named here (a dish is never "
+                + "OUT_OF_STOCK), and never together with a filter on entries (location, type, state, store).")
         @Size(max = StockOverviewParameters.STATUS_MAX_SIZE) @Nullable List<@NotNull StockStatus> status) {
 
     static final int TEXT_MAX_LENGTH = 100;

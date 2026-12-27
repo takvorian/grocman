@@ -929,7 +929,7 @@ export type MeResponse = {
 export type MinimumStockResponse = {
     amount: number;
     /**
-     * What counts towards it, whatever the filter: all states and the stock of child products, without opened entries if the product says so.
+     * What counts towards it, whatever the filter: all states and the stock of child products, also past a best-before date; without entries past their use-by date (discard) and without opened entries if the product says so.
      */
     available: number;
     /**
@@ -2297,7 +2297,7 @@ export type StateUsageResponse = {
 
 export type StatusCountResponse = {
     /**
-     * Products for BELOW_MIN and OUT_OF_STOCK, entries for the others.
+     * Products for BELOW_MIN and OUT_OF_STOCK, entries for the others. Dishes are never OUT_OF_STOCK.
      */
     count: number;
     status: 'EXPIRED' | 'EXPIRING' | 'TO_CHILL' | 'OPENED' | 'BELOW_MIN' | 'OUT_OF_STOCK';
@@ -7439,7 +7439,7 @@ export type GetStockOverviewData = {
          */
         keyId?: Array<number> | null;
         /**
-         * Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here, and never together with a filter on entries (location, type, state, store).
+         * Only what has at least one of these; repeatable. A status of a product (BELOW_MIN, OUT_OF_STOCK) keeps all its entries. Products without stock are shown only when they have a status named here (a dish is never OUT_OF_STOCK), and never together with a filter on entries (location, type, state, store).
          */
         status?: Array<'EXPIRED' | 'EXPIRING' | 'TO_CHILL' | 'OPENED' | 'BELOW_MIN' | 'OUT_OF_STOCK'> | null;
         /**
