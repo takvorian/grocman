@@ -82,7 +82,7 @@ class WithdrawalRacesIT {
 
     private void buy(String amount) {
         purchases.book(new PurchaseDraft(HEAD, List.of(new PurchaseDraft.Line(id(product), null,
-                new BigDecimal(amount), "g", null, null, null, null, null, null, false, null, null, null)), true));
+                new BigDecimal(amount), "g", null, null, null, null, null, null, false, null, null, null, false)), true));
     }
 
     private static void assertRefused(Runnable action, String code) {

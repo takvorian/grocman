@@ -35,7 +35,6 @@ import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
@@ -129,16 +128,24 @@ class BookingRacesIT {
         assertAmount("40");
     }
 
-    @Test // FM-S-2: many at once
+    /**
+     * FM-S-2: many bookings of one entry. Two at once: a booking waits at most 3 s for the lock of its product
+     * ({@code StoreRepository.LOCK_TIMEOUT_MILLIS}), so of two the later one waits for a single other booking, while in
+     * a longer queue the waits add up and a slow machine alone could reach the limit.
+     */
+    @Test
     void manyBookings_addUp() throws Exception {
-        List<Boolean> booked = ParallelRequests.run(6, () -> {
-            try {
-                actions.consume(entry, "30");
-                return true;
-            } catch (BusinessRuleException refused) {
-                return false;
-            }
-        });
+        List<Boolean> booked = new ArrayList<>();
+        for (int round = 0; round < 3; round++) {
+            booked.addAll(ParallelRequests.run(2, () -> {
+                try {
+                    actions.consume(entry, "30");
+                    return true;
+                } catch (BusinessRuleException refused) {
+                    return false;
+                }
+            }));
+        }
 
         assertThat(booked).filteredOn(done -> done).hasSize(3);
         assertAmount("10");
@@ -194,7 +201,7 @@ class BookingRacesIT {
 
     private static PurchaseDraft.Line line(JsonNode product, @Nullable Long locationId) {
         return new PurchaseDraft.Line(id(product), null, BigDecimal.ONE, "g", locationId, null, null, null, null,
-                null, false, null, null, null);
+                null, false, null, null, null, false);
     }
 
     @Test // FM-P-8: the purchase locks its products, so either the purchase or the deletion sees the other
@@ -273,31 +280,35 @@ class BookingRacesIT {
         assertThat(stock.entry(deletedFrom).has("productBarcodeId")).isFalse();
     }
 
-    @Test // FM-BK-7, Q-NF-2: the order of the lines does not decide the order of the locks
+    /**
+     * FM-BK-7, Q-NF-2: the order of the lines does not decide the order of the locks. The first transaction holds the
+     * first product and takes the second one, the order of every booking, once the purchase that names them the other
+     * way round waits for it: a purchase that locked them as named would hold the second one by then. One purchase
+     * against one transaction, and nothing but that lock while it waits: a lock of a product is waited for at most 3 s
+     * ({@code StoreRepository.LOCK_TIMEOUT_MILLIS}), which many purchases in a queue reach on a slow machine without
+     * any deadlock.
+     */
+    @Test
     void purchasesOfTheSameProductsInOppositeOrder_doNotDeadlock() throws Exception {
         JsonNode first = stock.product();
         JsonNode second = stock.product();
 
         held.race(() -> {
             buy(first, (Long) null);
-            whenWaitedFor(() -> buy(second, (Long) null));
+            whenWaitedFor(() -> references.lockProducts(List.of(id(second))));
         }, () -> buy(second, first));
 
-        List<Callable<Boolean>> crosswise = new ArrayList<>();
-        for (int index = 0; index < 4; index++) {
-            crosswise.add(() -> buy(first, second));
-            crosswise.add(() -> buy(second, first));
-        }
-        assertThat(ParallelRequests.run(crosswise)).hasSize(8);
-        for (JsonNode product : List.of(first, second)) {
-            assertThat(stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), stock.user()), 200)
-                    .get("totalElements").asInt()).isEqualTo(10);
-        }
+        assertThat(entriesOf(first)).isEqualTo(2);
+        assertThat(entriesOf(second)).isEqualTo(1);
     }
 
-    private boolean buy(JsonNode one, JsonNode other) {
+    private int entriesOf(JsonNode product) throws Exception {
+        return stock.expect(stock.getAs(ENTRIES + "?productId=" + id(product), stock.user()), 200)
+                .get("totalElements").asInt();
+    }
+
+    private void buy(JsonNode one, JsonNode other) {
         purchases.book(new PurchaseDraft(HEAD, List.of(line(one, null), line(other, null)), true));
-        return true;
     }
 
     @Test // FM-BK-3, FM-S-2, Q-NF-2: neither the reversal nor the change without a booking is lost

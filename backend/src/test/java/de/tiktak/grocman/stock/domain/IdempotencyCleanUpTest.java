@@ -37,13 +37,17 @@ class IdempotencyCleanUpTest {
         when(users.lock(anyLong())).thenReturn(true);
     }
 
-    @Test // FM-BK-6
-    void run_endsAfterItsLastBatch() {
+    @Test // FM-BK-6: what is removed is limited, and one user's many records do not keep the others waiting
+    void run_endsAtItsLimit_afterATurnForEveryUser() {
         when(records.findIdsOlderThan(anyLong(), any(), any())).thenReturn(FULL_BATCH);
 
         cleanUp.run();
 
-        verify(records, times(IdempotencyCleanUp.MOST_BATCHES)).findIdsOlderThan(anyLong(), any(), any());
+        verify(records, times(IdempotencyCleanUp.MOST_RECORDS)).removeById(anyLong());
+        for (long userId : List.of(1L, 2L)) {
+            verify(records, times(IdempotencyCleanUp.MOST_RECORDS / IdempotencyCleanUp.BATCH_SIZE / 2))
+                    .findIdsOlderThan(eq(userId), any(), any());
+        }
     }
 
     @Test // FM-BK-6

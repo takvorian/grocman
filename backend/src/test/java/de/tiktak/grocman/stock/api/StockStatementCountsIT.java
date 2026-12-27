@@ -148,6 +148,48 @@ class StockStatementCountsIT {
         });
     }
 
+    /** The entries of {@link #lines}, to be moved: every other one as a whole, the others in part. */
+    private Map<String, Object> transferOf(int count) throws Exception {
+        List<Map<String, Object>> moved = new ArrayList<>();
+        for (JsonNode entry : stock.purchaseLines(lines(count, 0)).get("entries")) {
+            Map<String, Object> line = body("stockEntryId", id(entry), "locationId", id(stock.location()));
+            if (moved.size() % 2 == 1) {
+                line.putAll(body("amount", 10, "unit", "g"));
+            }
+            moved.add(line);
+        }
+        return body("lines", moved);
+    }
+
+    private long statementsOfDivision(String path, Map<String, Object> request, boolean preview) {
+        return statementsOf(() -> stock.expect(stock.post(path + "?preview=" + preview, request, newKey(),
+                stock.user()), 200));
+    }
+
+    @Test // Q-NF-1, FM-BK-11
+    void transfer_loadsNothingPerLine() throws Exception {
+        assertNothingPerLine(count -> statementsOfDivision(DivisionClient.TRANSFERS, transferOf(count), false));
+        assertThat(statementsOfDivision(DivisionClient.TRANSFERS, transferOf(MANY), true))
+                .isEqualTo(statementsOfDivision(DivisionClient.TRANSFERS, transferOf(FEW), true));
+    }
+
+    private Map<String, Object> splitInto(int count) throws Exception {
+        JsonNode entry = stock.purchaseLines(lines(1, 0)).at("/entries/0");
+        List<Map<String, Object>> parts = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            parts.add(body("amount", 1, "unit", "g", "locationId", id(stock.location()), "container",
+                    body("containerTypeId", id(stock.containerType(index)))));
+        }
+        return body("stockEntryId", id(entry), "parts", parts);
+    }
+
+    @Test // Q-NF-1, FM-BK-13
+    void split_loadsNothingPerPart() throws Exception {
+        assertNothingPerLine(count -> statementsOfDivision(DivisionClient.SPLITS, splitInto(count), false));
+        assertThat(statementsOfDivision(DivisionClient.SPLITS, splitInto(MANY), true))
+                .isEqualTo(statementsOfDivision(DivisionClient.SPLITS, splitInto(FEW), true));
+    }
+
     @Test // Q-NF-1, FM-U-8: products, second units and conversions of a page are read together
     void list_loadsNothingPerEntry() throws Exception {
         JsonNode location = stock.location();
